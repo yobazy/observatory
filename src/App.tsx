@@ -55,6 +55,7 @@ import { useLeadRunner } from "./nebula/leadRunner";
 import { useChatLead, useLeadCallRunner } from "./nebula/leadCalls";
 import { ProjectChat } from "./components/ProjectChat";
 import { useThreadIndexRunner } from "./nebula/threadIndexRunner";
+import { useLineageRunner } from "./nebula/lineageRunner";
 import { useParkRunner } from "./nebula/parkRunner";
 import { useReviewRunner } from "./nebula/reviewRunner";
 import { ParkConfirm } from "./components/Park";
@@ -208,6 +209,7 @@ export default function App() {
   useLeadRunner();
   useLeadCallRunner();
   useThreadIndexRunner();
+  useLineageRunner();
   useParkRunner();
   useReviewRunner();
   useUsagePolling();

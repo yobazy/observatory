@@ -6,6 +6,7 @@ import { defaultAgentName, settingsStem } from "./status";
 import { flash, getState, selectInPlace, setState, type State } from "./store";
 import { remoteOf, type GitStatus, type ShipKind } from "./git";
 import { BOOTING_MS } from "./queuegate";
+import { recordStart, type Origin } from "./lineage";
 import type { Agent, AgentKind, AgentPreset } from "./types";
 
 type Settings = Record<string, unknown>;
@@ -28,7 +29,8 @@ export function defaultKind(settings: Settings): AgentKind {
 /** Start an agent in `worktree` and select it — unless `select: false`, for
  *  launches the user didn't make one by one (Dispatch's batches), which
  *  mustn't pull the terminal away from what they're looking at. Resolves
- *  with its id. */
+ *  with its id. `origin` is who started it, for the record of who started
+ *  each thread (lineage.ts); unset is you. */
 export async function createAgent(opts: {
   worktree: string;
   kind: AgentKind;
@@ -36,6 +38,7 @@ export async function createAgent(opts: {
   prompt: string | null;
   preset?: AgentPreset;
   select?: boolean;
+  origin?: Origin;
 }): Promise<string | null> {
   const { worktree, settings, preset } = opts;
   const kind = preset?.kind ?? opts.kind;
@@ -60,6 +63,7 @@ export async function createAgent(opts: {
     issue_url: null,
   });
   if (created && "Agent" in created) {
+    recordStart(created.Agent, opts.origin);
     if (opts.select !== false) setState({ selectedSession: { Agent: created.Agent } });
     return created.Agent;
   }
