@@ -55,10 +55,10 @@ export function trafficRecent(entries: readonly TrafficEntry[], now: number, min
   return entries.filter((e) => e.at >= since);
 }
 
-/** The log's last `limit` entries, oldest first; none in the browser mock. */
+/** The log's last `limit` entries, oldest first; the browser mock's own. */
 export async function readTraffic(limit = 200): Promise<TrafficEntry[]> {
   const { isPreview } = await import("./client");
-  if (isPreview()) return [];
+  if (isPreview()) return (await import("./mock")).mockTraffic().slice(-limit);
   const { invoke } = await import("@tauri-apps/api/core");
   return parseTraffic(await invoke<string[]>("traffic_read", { limit }));
 }
