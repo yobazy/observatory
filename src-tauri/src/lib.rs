@@ -21,6 +21,7 @@ mod router;
 mod scope_guard;
 mod serving;
 mod settings;
+mod spawns;
 mod stale;
 mod thread_edits;
 mod title;
@@ -159,6 +160,7 @@ pub fn run() {
             settings::read_desktop_prefs,
             settings::write_desktop_prefs,
             settings::open_worktree,
+            spawns::spawn_log_tail,
             nebula_setup::nebula_status,
             nebula_setup::install_nebula,
             relocate::missing_dirs,
