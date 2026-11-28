@@ -245,55 +245,9 @@ export async function startProjectLead(
     },
     answerRules({ name: leadName(project.name), notes: opts.notes }),
   );
-  const saved = { ...lead, ...keep };
-  await guardLead(projectId, saved);
-  return saved;
-}
-
-// ---- keeping a lead in its project ----
-
-/** The folders a lead's project is in: its repo, every worktree, and the
- *  folder its worktrees sit in when that's named for the repo. */
-export function projectRoots(projectId: string, s: Pick<State, "projects" | "worktrees"> = getState()): string[] {
-  const repo = s.projects[projectId]?.repo_path.replace(/\/+$/, "");
-  if (!repo) return [];
-  const base = repo.split("/").pop() ?? "";
-  const out = new Set([repo]);
-  for (const w of Object.values(s.worktrees)) {
-    if (w.project_id !== projectId) continue;
-    const path = w.path.replace(/\/+$/, "");
-    out.add(path);
-    const parent = path.slice(0, path.lastIndexOf("/"));
-    const name = parent.split("/").pop() ?? "";
-    if (base && name.startsWith(base) && parent !== repo) out.add(parent);
-  }
-  return [...out];
-}
-
-/** Put the lead's guard in its main checkout (lead_guard.rs): a hook that
- *  runs only in the lead's session and keeps it to its project's folders,
- *  its notes and your notes folder. A failure is shown, not thrown: the app's own checks on
- *  what the lead does still hold. */
-async function guardLead(projectId: string, lead: CardLead) {
-  if (isPreview()) return;
-  const s = getState();
-  const main = Object.values(s.worktrees).find((w) => w.project_id === projectId && w.is_main);
-  if (!main) return;
-  await invoke("lead_guard_install", {
-    checkout: main.path,
-    agentId: lead.agentId,
-    // Your notes folder too, to read (never write): leads cite vault notes.
-    roots: [...projectRoots(projectId, s), ...(s.prefs.notesFolder ? [s.prefs.notesFolder] : [])],
-    notes: lead.notes,
-    level: levelOf(lead),
-  }).catch((e) => flash(`Couldn't keep the lead to its project: ${errText(e)}`, 6000));
-}
-
-/** Take the guard out when a project's lead is removed. */
-export async function unguardLead(projectId: string) {
-  if (isPreview()) return;
-  const main = Object.values(getState().worktrees).find((w) => w.project_id === projectId && w.is_main);
-  if (main) await invoke("lead_guard_remove", { checkout: main.path }).catch((e) => flash(`Couldn't take the lead's guard out: ${errText(e)}`));
+  // Its guard comes from scopes.json (scopesRunner.ts), rewritten as the
+  // new agent shows up.
+  return { ...lead, ...keep };
 }
 
 // ---- the top lead (S26) ----
@@ -670,14 +624,13 @@ export function answerLeadAsk(leadId: string, n: number, ask: AskAction, yes: bo
   });
 }
 
-/** The lead's level, from Settings or its card: saved, its guard updated,
- *  and a running lead told what it may do now, from its next reply on. */
+/** The lead's level, from Settings or its card: saved (which updates its
+ *  guard, through scopes.json), and a running lead told what it may do now, from its next reply on. */
 export function setLeadLevel(projectId: string, lead: CardLead, level: LeadLevel) {
   const { acts: _was, ...rest } = lead;
   const next = { ...rest, level };
   saveLead(projectId, next);
   if (leadState(lead, getState().agents) !== "running") return;
-  void guardLead(projectId, next);
   const id = lead.agentId;
   // What it said before now isn't acted on.
   const n = latestReply(id)?.n;
@@ -717,17 +670,9 @@ export function useLeadRunner() {
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;
     let leadsBefore: RosterEntry[] | null = null;
-    // Leads guarded since launch: one started before guards existed, or
-    // whose checkout lost its hook, gets it back once.
-    const guarded = new Set<string>();
     const tick = () => {
       const s = getState();
       if (!s.loaded || s.link.state !== "connected") return;
-      for (const [projectId, card] of Object.entries(allCards())) {
-        if (!card.lead || guarded.has(card.lead.agentId) || leadState(card.lead, s.agents) !== "running") continue;
-        guarded.add(card.lead.agentId);
-        void guardLead(projectId, card.lead);
-      }
       // The top lead hears when a project's lead starts or stops.
       const leadsNow = currentRoster(s);
       const top = s.prefs.topLead;

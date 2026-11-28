@@ -31,6 +31,7 @@ import { rubOut, unsentLine } from "../nebula/typed";
 import { harnessLabel, relativeTime, statusLabel } from "../nebula/status";
 import type { Agent } from "../nebula/types";
 import type { Choice, Question } from "../nebula/screen";
+import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
 import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
@@ -844,6 +845,8 @@ export function Reader({
 }) {
   const t = useTranscript(agent);
   const state = useAppState();
+  // The project guard's ask (S32): a thread about to leave its project.
+  const leaving = question ? leavingProject(question) : null;
   // Its turn is over and only subagents are out: it reads what you send now,
   // as its terminal would, though the daemon still says running.
   const turnEndedAt = t?.turnEndedAt ?? null;
@@ -1618,6 +1621,7 @@ export function Reader({
         <div className="rd-compose">
           {waiting && question ? (
             <div className="rd-ask">
+              {leaving && <h4 className="rd-ask-leaving">Leaving {leaving}</h4>}
               {question.detail && <pre className="rd-ask-detail">{question.detail.join("\n")}</pre>}
               {question.prompt && <p className="rd-wait">{question.prompt}</p>}
               <AskChoices question={question} onPick={onPick} />

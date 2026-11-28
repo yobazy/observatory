@@ -388,3 +388,11 @@ export function lastRows(lines: string[], n: number): string[] {
     .filter((l) => l.trim())
     .slice(-n);
 }
+
+/** The project a permission prompt says a thread is leaving: the guard's
+ *  ask (scope_guard.rs) reads "Observatory: Leaving <project>: …", wrapped
+ *  over the panel's rows however the screen is wide. */
+export function leavingProject(q: Pick<Question, "prompt" | "detail">): string | null {
+  const text = [...(q.detail ?? []), q.prompt].join(" ").replace(/\s+/g, " ");
+  return /Observatory: Leaving (.+?): /.exec(text)?.[1] ?? null;
+}

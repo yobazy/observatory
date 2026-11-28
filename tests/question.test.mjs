@@ -392,3 +392,12 @@ test("Claude Code's input line is no question, with or without a footer", () => 
   assert.equal(findQuestion(['Done.', '', '❯ ', '', '  ? for shortcuts']), null);
   assert.equal(findQuestion(['Done.', '', '❯ fix it', '', ' Enter to confirm']), null);
 });
+
+import { leavingProject } from '../src/nebula/question.ts';
+
+test('the project guard\'s ask names the project being left, however it wraps', () => {
+  const detail = ['Bash command', '', '  cat ../billing/README.md', '', 'Hook PreToolUse:Bash requires confirmation: Observatory: Leaving', 'shop: /Users/me/code/billing/README.md is outside shop.'];
+  assert.equal(leavingProject({ prompt: 'Do you want to proceed?', detail }), 'shop');
+  assert.equal(leavingProject({ prompt: 'Do you want to proceed?', detail: ['Bash command', 'ls'] }), null);
+  assert.equal(leavingProject({ prompt: 'Observatory: Leaving my app: x is outside my app.' }), 'my app');
+});
