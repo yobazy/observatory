@@ -23,3 +23,5 @@
 - Put the Observatory icon back as the app's Dock icon. The Dock shows the plate of whichever thread needs you most (dockIcon.ts, dock.rs), which changes all the time; the plain app icon is enough, and the red count badge already says when a thread waits (2026-11-15).
 - S32 spawn log: `nebula spawn --worktree <branch>` logs the spawning thread's worktree id, not the new worktree's (the guard can't know its id yet), so S33 can't pair that child.
 - S32: check whether Claude Code picks up a hook added to a worktree's settings.local.json after its session started; a brand-new worktree may get the guard a moment after its first agent starts.
+- S39: a lead's NUDGE (leadRunner's `nudge`, lead → thread) isn't in the traffic log; log it as `send` if the map should draw it.
+- S39: two guard processes trimming traffic.log at the same moment can drop a line written between one's read and its rename; lock the file if that ever matters.
