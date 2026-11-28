@@ -169,6 +169,16 @@ test('Given a new agent seen a moment ago, then it waits for the app\'s own star
   assert.equal(run([agentIn('N')], [], { N: T0 }, T0 + 2_500).entries.N.startedBy, 'you');
 });
 
+test("Given the line S32's guard writes, with nebula's ids, then it parses", () => {
+  assert.deepEqual(parseSpawnLine('2026-11-18T11:06:40Z agent-7 proj-3 wt-12 write the tests'), {
+    at: Date.parse('2026-11-18T11:06:40Z'),
+    agentId: 'agent-7',
+    projectId: 'proj-3',
+    worktreeId: 'wt-12',
+    task: 'write the tests',
+  });
+});
+
 test('Given lines that aren\'t the log\'s format, then they\'re skipped', () => {
   assert.equal(parseSpawnLine(''), null);
   assert.equal(parseSpawnLine('not-a-time A P W task'), null);

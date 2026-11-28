@@ -17,9 +17,9 @@
 //!
 //! The hook is in your settings only while some project is on Run free, and
 //! it's inert outside nebula threads (it checks `NEBULA_AGENT_ID`) and for
-//! leads, which keep their own guard (lead_guard.rs).
+//! leads, which keep their own guard (scope_guard.rs).
 
-use crate::lead_guard::{home, lexical, quote, subcommand, words};
+use crate::scope_guard::{home, lexical, quote, subcommand, words};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::io::Read;

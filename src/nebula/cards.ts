@@ -54,6 +54,9 @@ export interface ProjectCard {
    *  Code asks as usual; "free": they run without prompts, within
    *  permissions.rs's limits. */
   permissions?: PermissionLevel;
+  /** "Keep threads to this project" is off (scopes.ts): its task threads
+   *  aren't stopped from acting outside it. Unset: they're kept to it. */
+  scopeOff?: boolean;
   /** The project's lead (lead.ts): a long-lived thread told of each task's
    *  turn ends, failures, waits and PRs. Unset: no lead, and nothing sent. */
   lead?: CardLead;
@@ -300,6 +303,7 @@ function normalize(x: unknown): ProjectCard | null {
     ...(Array.isArray(c.checks) ? { checks: strings(c.checks).map((x) => x.trim()).filter(Boolean) } : {}),
     ...(c.reviewOff === true ? { reviewOff: true } : {}),
     ...(c.permissions === "free" ? { permissions: "free" as const } : {}),
+    ...(c.scopeOff === true ? { scopeOff: true } : {}),
     ...(leadOf(c.lead) ? { lead: leadOf(c.lead)! } : {}),
   };
 }

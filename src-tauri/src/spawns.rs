@@ -1,4 +1,4 @@
-//! The spawn log's last lines (S33): `~/.config/observatory/spawns.log`,
+//! The spawn log's last lines (S33): `spawns.log` in the guard's folder,
 //! one line per `nebula spawn` the scope guard (S32) let through. The app
 //! pairs each new thread with the line that started it (lineage.ts).
 
@@ -10,9 +10,10 @@ use std::path::{Path, PathBuf};
 /// few hundred bytes (the task text is cut at 200 characters).
 const TAIL_BYTES: u64 = 64 * 1024;
 
+/// Where the guard writes it: `~/.config/observatory/`, its `dev` folder
+/// for a debug build.
 fn log_path() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-        .join(".config/observatory/spawns.log")
+    crate::scope_guard::guard_dir().join(crate::scope_guard::SPAWNS)
 }
 
 /// The last `n` lines of `path`, oldest first; none when it's missing.
