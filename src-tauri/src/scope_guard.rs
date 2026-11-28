@@ -545,6 +545,30 @@ const TOOL_DIRS: &[&str] = &[
     ".claude", ".local", ".cargo", ".rustup", ".npm", ".nvm", ".bun", ".pyenv", ".cache",
 ];
 
+/// Folders outside your home a thread reads from without asking: the
+/// system's own and its toolchains'. Anything else outside its project asks.
+const SYSTEM_READS: &[&str] = &[
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/opt",
+    "/etc",
+    "/private/etc",
+    "/dev",
+    "/System",
+    "/Library",
+    "/Applications",
+    "/nix",
+];
+/// Folders a thread writes scratch files to without asking.
+const TEMP_DIRS: &[&str] = &[
+    "/tmp",
+    "/private/tmp",
+    "/var/folders",
+    "/private/var/folders",
+    "/dev",
+];
+
 /// A task thread's limits.
 struct TaskGuard<'a> {
     me: &'a Scope,
@@ -553,6 +577,8 @@ struct TaskGuard<'a> {
     worktree: PathBuf,
     home: PathBuf,
     cwd: PathBuf,
+    /// `$TMPDIR`, beside TEMP_DIRS.
+    temp: Option<PathBuf>,
 }
 
 impl TaskGuard<'_> {
@@ -593,6 +619,54 @@ impl TaskGuard<'_> {
         TOOL_DIRS.iter().any(|d| p.starts_with(self.home.join(d)))
     }
 
+    fn temp_dir(&self, p: &Path) -> bool {
+        TEMP_DIRS.iter().any(|d| p.starts_with(d))
+            || self.temp.as_ref().is_some_and(|t| p.starts_with(t))
+    }
+
+    /// The other project whose folders `p` is in, wherever they are.
+    fn theirs(&self, p: &Path) -> Option<&Scope> {
+        self.all.agents.iter().find(|a| {
+            a.project != self.me.project
+                && a.roots
+                    .iter()
+                    .any(|r| p.starts_with(lexical(&expand(&self.home, r))))
+        })
+    }
+
+    /// A path outside its project: `~/Library` is refused; another
+    /// project's folders ask; system and toolchain folders read freely and
+    /// scratch folders take writes; anything else asks.
+    fn elsewhere(&self, p: &Path, write: bool) -> Verdict {
+        if p.starts_with(self.home.join("Library")) {
+            return self.library(p);
+        }
+        if let Some(other) = self.theirs(p) {
+            let name = if other.project_name.is_empty() {
+                &other.project
+            } else {
+                &other.project_name
+            };
+            return Verdict::Ask(self.leaving(format!(
+                "{} is in {name}, outside {}.",
+                p.display(),
+                self.project()
+            )));
+        }
+        let free = if write {
+            self.temp_dir(p)
+        } else {
+            self.temp_dir(p)
+                || self.tool_dir(p)
+                || (!p.starts_with(&self.home) && SYSTEM_READS.iter().any(|d| p.starts_with(d)))
+        };
+        if free {
+            Verdict::Allow
+        } else {
+            self.outside(p)
+        }
+    }
+
     fn outside(&self, p: &Path) -> Verdict {
         Verdict::Ask(self.leaving(format!("{} is outside {}.", p.display(), self.project())))
     }
@@ -610,9 +684,8 @@ impl TaskGuard<'_> {
         };
         let p = resolve_in(&self.home, &self.cwd, raw);
         match self.place(&p) {
-            Place::Library => self.library(&p),
-            Place::Home if !self.tool_dir(&p) => self.outside(&p),
-            _ => Verdict::Allow,
+            Place::Project => Verdict::Allow,
+            _ => self.elsewhere(&p, false),
         }
     }
 
@@ -629,9 +702,7 @@ impl TaskGuard<'_> {
                 self.project(),
                 self.worktree.display()
             )),
-            Place::Library => self.library(&p),
-            Place::Home => self.outside(&p),
-            Place::Notes | Place::System => Verdict::Allow,
+            _ => self.elsewhere(&p, true),
         }
     }
 
@@ -708,10 +779,23 @@ impl TaskGuard<'_> {
                     continue;
                 }
                 let p = resolve_in(&self.home, &self.cwd, w);
-                match self.place(&p) {
-                    Place::Library => return self.library(&p),
-                    Place::Home if !self.tool_dir(&p) => return self.outside(&p),
-                    _ => {}
+                if self.place(&p) == Place::Project {
+                    continue;
+                }
+                // A word like `/api/users` in a grep or curl isn't a folder:
+                // outside your home and other projects, only a path that's
+                // there on disk counts.
+                let real = p.starts_with(&self.home)
+                    || self.theirs(&p).is_some()
+                    || p.exists()
+                    || p.parent()
+                        .is_some_and(|d| d != Path::new("/") && d.exists());
+                if !real {
+                    continue;
+                }
+                let v = self.elsewhere(&p, false);
+                if v != Verdict::Allow {
+                    return v;
                 }
             }
         }
@@ -769,6 +853,7 @@ pub fn decide(scopes: &Scopes, me: &Scope, call: &Value, home: &Path) -> Verdict
             worktree: lexical(&expand(home, &me.worktree_path)),
             home: home.to_path_buf(),
             cwd,
+            temp: std::env::var_os("TMPDIR").map(|t| lexical(Path::new(&t))),
         }
         .judge(tool, &input),
     }
@@ -1527,6 +1612,86 @@ mod tests {
         )));
     }
 
+    /// Two projects outside your home, as the PC sandbox keeps them.
+    fn scratch() -> Scopes {
+        let at = |id: &str, project: &str| Scope {
+            id: id.into(),
+            name: format!("Thread {id}"),
+            kind: Kind::Task,
+            project: format!("p-{project}"),
+            project_name: project.into(),
+            roots: vec![format!("/data/scratch/{project}")],
+            worktree: format!("w-{project}"),
+            worktree_path: format!("/data/scratch/{project}"),
+            level: None,
+            notes: None,
+            guarded: true,
+        };
+        Scopes {
+            agents: vec![at("d1", "demo-api"), at("d2", "demo-web")],
+        }
+    }
+
+    fn d1(tool: &str, input: Value) -> Verdict {
+        let all = scratch();
+        let me = all.get("d1").unwrap();
+        let c = json!({ "tool_name": tool, "tool_input": input, "cwd": "/data/scratch/demo-api" });
+        decide(&all, me, &c, Path::new(HOME))
+    }
+
+    #[test]
+    fn a_sibling_project_outside_home_asks_too() {
+        for v in [
+            d1("Bash", json!({ "command": "cat ../demo-web/README.md" })),
+            d1(
+                "Read",
+                json!({ "file_path": "/data/scratch/demo-web/README.md" }),
+            ),
+            d1("Write", json!({ "file_path": "../demo-web/src/a.ts" })),
+            d1("Grep", json!({ "path": "/data/scratch/demo-web" })),
+        ] {
+            let Verdict::Ask(r) = &v else {
+                panic!("{v:?} not asked")
+            };
+            assert!(r.starts_with("Leaving demo-api: "), "{r}");
+            assert!(r.contains("is in demo-web"), "{r}");
+        }
+        // Anywhere else outside the project asks too, but system folders
+        // read freely and scratch folders take writes.
+        assert!(is_ask(&d1(
+            "Read",
+            json!({ "file_path": "/data/other/secret.txt" })
+        )));
+        assert!(is_ask(&d1("Write", json!({ "file_path": "/etc/hosts" }))));
+        assert!(is_ask(&d1(
+            "Write",
+            json!({ "file_path": "/data/scratch/new.txt" })
+        )));
+        assert_eq!(
+            d1("Read", json!({ "file_path": "/usr/include/stdio.h" })),
+            Verdict::Allow
+        );
+        assert_eq!(
+            d1("Write", json!({ "file_path": "/tmp/notes.txt" })),
+            Verdict::Allow
+        );
+        assert_eq!(
+            d1("Read", json!({ "file_path": "src/main.rs" })),
+            Verdict::Allow
+        );
+        for cmd in [
+            "grep -r \"/api/users\" src",
+            "cargo test > /dev/null",
+            "ls ../demo-api/src",
+        ] {
+            assert_eq!(
+                d1("Bash", json!({ "command": cmd })),
+                Verdict::Allow,
+                "{cmd}"
+            );
+        }
+    }
+
     #[test]
     fn a_task_thread_is_refused_library_and_other_projects_threads() {
         assert!(is_deny(&call(
@@ -1579,7 +1744,16 @@ mod tests {
             panic!()
         };
         assert!(
-            r.starts_with("Leaving shop: /Users/me/code/billing/README.md is outside shop."),
+            r.starts_with(
+                "Leaving shop: /Users/me/code/billing/README.md is in billing, outside shop."
+            ),
+            "{r}"
+        );
+        let Verdict::Ask(r) = t1_bash("cat ~/Documents/plan.md") else {
+            panic!()
+        };
+        assert!(
+            r.starts_with("Leaving shop: /Users/me/Documents/plan.md is outside shop."),
             "{r}"
         );
     }
