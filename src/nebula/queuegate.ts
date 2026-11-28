@@ -37,6 +37,9 @@ export interface Sends {
  *  never started one) and not waiting on you. */
 export function isIdle(a: GateAgent, now = Date.now()): boolean {
   if (a.archived) return false;
+  // Disconnected with no process: its session died mid-turn, and that turn
+  // will never end. Sending wakes it (followUp attaches), like one asleep.
+  if (a.status === "disconnected" && !a.alive) return true;
   // A fresh agent this young is most likely still booting with a prompt.
   return a.status === "finished" || (a.status === "fresh" && now - a.status_changed_at >= BOOTING_MS);
 }
