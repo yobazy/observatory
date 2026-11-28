@@ -109,7 +109,7 @@ export async function enqueue(
   const now = s.agents[agent.id] ?? agent;
   const ahead = s.queue[agent.id] ?? [];
   const reading = gate.reads(now, opts.turnEndedAt, sends(now.id));
-  if (!ahead.length && (reading || gate.readyForNext(now, sends(now.id)))) {
+  if (!ahead.length && s.link.state === "connected" && (reading || gate.readyForNext(now, sends(now.id)))) {
     await type(now, text, !opts.stay, opts.stay);
     return "sent";
   }
