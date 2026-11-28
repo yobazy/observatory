@@ -6,6 +6,13 @@ import { allLineage, byYou, type Lineage } from "../nebula/lineage";
 import { logHandoff, readTraffic, type TrafficEntry } from "../nebula/traffic";
 import {
   ageLabel,
+  fitView,
+  labelScale,
+  layoutToFit,
+  toMapPoint,
+  toMapRect,
+  zoomAt,
+  type View,
   mapDrop,
   mapLayout,
   nextWaiting,
@@ -34,8 +41,13 @@ const POSITIONS_KEY = "observatory.mapPositions";
 const TRAFFIC_MS = 5_000;
 /** How many of the log's entries the strip lists. */
 const STRIP = 20;
-/** Past this the map shrinks no further and scrolls instead. */
-const MIN_SCALE = 0.5;
+/** Zoomed out past this, thread names show only for the selected, waiting
+ *  or hovered ones, so the names that show can be read. */
+const QUIET_BELOW = 0.7;
+/** Room the fit keeps above and below the map, for New task, the stop dock and the zoom buttons. */
+const OVERLAY_ROOM = 54;
+/** The press that pans the map rather than dragging a star. */
+const PAN = "__pan";
 
 type Pending = { type: "handoff"; id: string; to: string } | { type: "stop"; id: string } | { type: "new"; lead: string };
 
@@ -112,7 +124,32 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
     [state.prefs.topLead, state.agents, state.projects],
   );
   const lineage = allLineage();
-  const layout = useMemo(() => mapLayout(Object.values(state.agents), state.worktrees, projects, lineage, leads), [state.agents, state.worktrees, projects, lineage, leads]);
+  // The viewport's size, measured: the layout's rows are picked to fill it.
+  const viewport = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = viewport.current;
+    if (!el) return;
+    const measure = () => {
+      // Rounded, so a pixel's jitter doesn't lay the map out again.
+      const w = Math.round(el.clientWidth / 8) * 8;
+      const h = Math.round(el.clientHeight / 8) * 8;
+      setBox((b) => (b.w === w && b.h === h ? b : { w, h }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const layout = useMemo(
+    () =>
+      layoutToFit(
+        (rowWidth, minRadius) => mapLayout(Object.values(state.agents), state.worktrees, projects, lineage, leads, { rowWidth, minRadius }),
+        box.w,
+        box.h - 2 * OVERLAY_ROOM,
+      ),
+    [state.agents, state.worktrees, projects, lineage, leads, box.w, box.h],
+  );
 
   // Stars you've dragged stay put; those of agents gone are forgotten.
   const [saved, setSaved] = useState<Positions>(loadPositions);
@@ -146,42 +183,83 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
   }, []);
   useEffect(() => () => void (noteTimer.current && clearTimeout(noteTimer.current)), []);
 
-  // ---- fitting the map to the column ----
-  const viewport = useRef<HTMLDivElement>(null);
+  // ---- the camera: fitted to the viewport until you zoom or pan ----
   const layer = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
+  const [view, setViewState] = useState<View>({ k: 1, x: 0, y: 0 });
+  const viewRef = useRef(view);
+  const fitted = useRef(true);
+  const setView = useCallback((v: View, fit = false) => {
+    fitted.current = fit;
+    viewRef.current = v;
+    setViewState(v);
+  }, []);
+  const fit = useCallback(() => {
+    if (box.w && box.h) setView(fitView(layout.width, layout.height, box.w, box.h, 12, OVERLAY_ROOM), true);
+  }, [box.w, box.h, layout.width, layout.height, setView]);
+  useEffect(() => {
+    if (fitted.current) fit();
+  }, [fit]);
+  /** A viewport-relative point for a client point. */
+  const local = (cx: number, cy: number) => {
+    const r = viewport.current!.getBoundingClientRect();
+    return { x: cx - r.left, y: cy - r.top };
+  };
+  const toMap = useCallback((cx: number, cy: number) => {
+    const p = local(cx, cy);
+    return toMapPoint(viewRef.current, p.x, p.y);
+  }, []);
+  const stopRect = useCallback((): Rect => {
+    const d = dock.current?.getBoundingClientRect();
+    if (!d || !viewport.current) return { x: -1e6, y: -1e6, w: 0, h: 0 };
+    const at = local(d.left - 16, d.top - 16);
+    return toMapRect(viewRef.current, { x: at.x, y: at.y, w: d.width + 32, h: d.height + 32 });
+  }, []);
+  const zoomBy = (factor: number, at?: { x: number; y: number }) => setView(zoomAt(viewRef.current, factor, at?.x ?? box.w / 2, at?.y ?? box.h / 2));
+
+  // ⌘-scroll or a pinch zooms about the pointer; a plain scroll pans.
   useEffect(() => {
     const el = viewport.current;
     if (!el) return;
-    const fit = () => {
-      const k = Math.min(el.clientWidth / layout.width, el.clientHeight / layout.height, 1);
-      setScale(Math.max(MIN_SCALE, Math.floor(k * 100) / 100));
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const p = local(e.clientX, e.clientY);
+        setView(zoomAt(viewRef.current, Math.exp(-e.deltaY * 0.01), p.x, p.y));
+      } else {
+        const v = viewRef.current;
+        setView({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY });
+      }
     };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [layout.width, layout.height]);
+    // WebKit's own pinch events (the app's webview).
+    let pinch: { v: View; at: { x: number; y: number } } | null = null;
+    const gStart = (e: Event) => {
+      e.preventDefault();
+      const g = e as unknown as { clientX: number; clientY: number };
+      pinch = { v: viewRef.current, at: local(g.clientX, g.clientY) };
+    };
+    const gChange = (e: Event) => {
+      e.preventDefault();
+      if (pinch) setView(zoomAt(pinch.v, (e as unknown as { scale: number }).scale, pinch.at.x, pinch.at.y));
+    };
+    const gEnd = () => (pinch = null);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("gesturestart", gStart);
+    el.addEventListener("gesturechange", gChange);
+    el.addEventListener("gestureend", gEnd);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("gesturestart", gStart);
+      el.removeEventListener("gesturechange", gChange);
+      el.removeEventListener("gestureend", gEnd);
+    };
+  }, [setView]);
 
-  // ---- dragging ----
-  const press = useRef<{ id: string; sx: number; sy: number; moved: boolean } | null>(null);
+  // ---- dragging: a star, New task, or the sky itself to pan ----
+  const press = useRef<{ id: string; sx: number; sy: number; moved: boolean; from: View } | null>(null);
   const suppressClick = useRef(false);
   const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
-  const toMap = useCallback(
-    (cx: number, cy: number) => {
-      const r = layer.current!.getBoundingClientRect();
-      return { x: (cx - r.left) / scale, y: (cy - r.top) / scale };
-    },
-    [scale],
-  );
-  const stopRect = useCallback((): Rect => {
-    const r = dock.current?.getBoundingClientRect();
-    if (!r) return { x: -1e6, y: -1e6, w: 0, h: 0 };
-    const a = toMap(r.left - 16, r.top - 16);
-    const b = toMap(r.right + 16, r.bottom + 16);
-    return { x: a.x, y: a.y, w: b.x - a.x, h: b.y - a.y };
-  }, [toMap]);
+  const [panning, setPanning] = useState(false);
 
   const drop = useCallback(
     (id: string, at: { x: number; y: number }) => {
@@ -215,12 +293,17 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
       if (!p || !layer.current) return;
       if (!p.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 5) return;
       p.moved = true;
+      if (p.id === PAN) {
+        setPanning(true);
+        return setView({ ...p.from, x: p.from.x + e.clientX - p.sx, y: p.from.y + e.clientY - p.sy });
+      }
       setDrag({ id: p.id, ...toMap(e.clientX, e.clientY) });
     };
     const up = (e: PointerEvent) => {
       const p = press.current;
       press.current = null;
       if (!p?.moved || !layer.current) return;
+      if (p.id === PAN) return setPanning(false);
       suppressClick.current = true;
       setTimeout(() => (suppressClick.current = false), 0);
       setDrag(null);
@@ -229,6 +312,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
     const cancel = () => {
       press.current = null;
       setDrag(null);
+      setPanning(false);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -238,11 +322,20 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [toMap, drop]);
+  }, [toMap, drop, setView]);
   const down = (id: string) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
-    press.current = { id, sx: e.clientX, sy: e.clientY, moved: false };
+    e.stopPropagation();
+    press.current = { id, sx: e.clientX, sy: e.clientY, moved: false, from: viewRef.current };
   };
+  // A press on empty sky pans; on a star, a button or an overlay it doesn't.
+  const downSky = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, .map-zoom")) return;
+    press.current = { id: PAN, sx: e.clientX, sy: e.clientY, moved: false, from: viewRef.current };
+  };
+  // Far out, stars grow a little so they stay findable; labels keep their size.
+  const dotScale = Math.min(labelScale(view.k), 1.7);
+  const clusterR = useMemo(() => new Map(layout.clusters.map((c) => [c.lead, Math.max(c.r, 60)])), [layout.clusters]);
   const pos = (id: string) => (drag && drag.id === id ? drag : starById.get(id));
   // While dragging: what letting go here would do.
   const hover = drag ? mapDrop(drag.id, drag, stars, stopRect()) : null;
@@ -378,77 +471,91 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
 
       <div className="map-body">
         <div className="map-main">
-          <div className="map-viewport" ref={viewport}>
-            <div className="map-scroll">
-              <div className="map-sizer" style={{ width: layout.width * scale, height: layout.height * scale }}>
-                <div ref={layer} className="map-layer" style={{ width: layout.width, height: layout.height, transform: `scale(${scale})` }}>
-                  {dust.map((d, i) => (
-                    <span key={i} className="map-dust" aria-hidden style={{ left: d.x, top: d.y, width: d.z, height: d.z, opacity: d.o }} />
-                  ))}
-                  {layout.clusters.map((c) => {
-                    const p = pos(c.lead);
-                    if (!p) return null;
-                    const r = Math.max(c.r, 60);
-                    return (
-                      <div
-                        key={c.project}
-                        className={`map-halo${starById.get(c.lead)?.placeholder ? " is-bare" : ""}`}
-                        aria-hidden
-                        style={{ left: p.x - r, top: p.y - r, width: 2 * r, height: 2 * r }}
-                      >
-                        <span>{c.name}</span>
-                      </div>
-                    );
-                  })}
-                  {lines.map((e) => {
-                    const a = pos(e.from);
-                    const b = pos(e.to);
-                    if (!a || !b) return null;
-                    const len = Math.hypot(b.x - a.x, b.y - a.y);
-                    const deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-                    const lit = e.kind === "talk" && !!hiLine && e.from === hiLine.from && e.to === hiLine.to;
-                    const touch = selected && (e.from === selected.id || e.to === selected.id);
-                    return (
-                      <div
-                        key={`${e.kind}:${e.from}>${e.to}`}
-                        className={`map-edge is-${e.kind}${touch ? " is-touch" : ""}${lit ? " is-lit" : ""}`}
-                        aria-hidden
-                        style={{ left: a.x, top: a.y, width: len, transform: `rotate(${deg}deg)`, opacity: e.kind === "talk" ? Math.max(0.25, e.strength) : undefined }}
-                      >
-                        {e.live && <span className="map-pulse" />}
-                      </div>
-                    );
-                  })}
-                  {stars.map((s) => {
-                    const p = pos(s.id)!;
-                    const big = s.kind === "top" ? 26 : s.kind === "lead" ? 20 : 12;
-                    const box = big + 28;
-                    const isSel = selected?.id === s.id;
-                    const isTarget =
-                      target === s.id ||
-                      (pending?.type === "handoff" && pending.to === s.id) ||
-                      (pending?.type === "new" && pending.lead === s.id) ||
-                      (picking && s.kind === "lead" && s.project !== selected?.project);
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        className={`map-star is-${s.kind} st-${s.state}${s.placeholder ? " is-placeholder" : ""}${isSel ? " is-selected" : ""}${isTarget ? " is-target" : ""}${drag?.id === s.id ? " is-held" : ""}`}
-                        aria-label={`${s.name}, ${s.placeholder ? "no lead" : LABEL[s.state]}`}
-                        aria-pressed={isSel}
-                        onPointerDown={down(s.id)}
-                        onClick={() => choose(s.id)}
-                        style={{ left: p.x - box / 2, top: p.y - box / 2, width: box, height: box, ["--big" as string]: `${big}px` }}
-                      >
-                        {s.state === "waiting" && <span className="map-ring" aria-hidden />}
-                        <span className="map-dot" aria-hidden />
-                        <span className="map-label">{s.name}</span>
-                      </button>
-                    );
-                  })}
-                  {drag?.id === NEW_TASK && <div className="map-ghost" aria-hidden style={{ left: drag.x - 8, top: drag.y - 8 }} />}
-                </div>
-              </div>
+          <div className={`map-viewport${panning ? " is-panning" : ""}`} ref={viewport} onPointerDown={downSky}>
+            <div
+              ref={layer}
+              className={`map-layer${view.k < QUIET_BELOW ? " is-far" : ""}`}
+              style={{
+                width: layout.width,
+                height: layout.height,
+                transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
+                ["--ls" as string]: labelScale(view.k),
+              }}
+            >
+              {dust.map((d, i) => (
+                <span key={i} className="map-dust" aria-hidden style={{ left: d.x, top: d.y, width: d.z, height: d.z, opacity: d.o }} />
+              ))}
+              {layout.clusters.map((c) => {
+                const p = pos(c.lead);
+                if (!p) return null;
+                const r = Math.max(c.r, 60);
+                return (
+                  <div
+                    key={c.project}
+                    className={`map-halo${starById.get(c.lead)?.placeholder ? " is-bare" : ""}`}
+                    aria-hidden
+                    style={{ left: p.x - r, top: p.y - r, width: 2 * r, height: 2 * r }}
+                  >
+                    <span>{c.name}</span>
+                  </div>
+                );
+              })}
+              {lines.map((e) => {
+                const a = pos(e.from);
+                const b = pos(e.to);
+                if (!a || !b) return null;
+                const len = Math.hypot(b.x - a.x, b.y - a.y);
+                const deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+                const lit = e.kind === "talk" && !!hiLine && e.from === hiLine.from && e.to === hiLine.to;
+                const touch = selected && (e.from === selected.id || e.to === selected.id);
+                return (
+                  <div
+                    key={`${e.kind}:${e.from}>${e.to}`}
+                    className={`map-edge is-${e.kind}${touch ? " is-touch" : ""}${lit ? " is-lit" : ""}`}
+                    aria-hidden
+                    style={{ left: a.x, top: a.y, width: len, transform: `rotate(${deg}deg)`, opacity: e.kind === "talk" ? Math.max(0.25, e.strength) : undefined }}
+                  >
+                    {e.live && <span className="map-pulse" />}
+                  </div>
+                );
+              })}
+              {stars.map((s) => {
+                const p = pos(s.id)!;
+                const big = s.kind === "top" ? 26 : s.kind === "lead" ? 20 : 12;
+                const size = (big + 28) * dotScale;
+                // A lead's name is never wider than its cluster, so neighbours' names don't run together.
+                const room = s.kind === "lead" ? clusterR.get(s.id) : undefined;
+                const isSel = selected?.id === s.id;
+                const isTarget =
+                  target === s.id ||
+                  (pending?.type === "handoff" && pending.to === s.id) ||
+                  (pending?.type === "new" && pending.lead === s.id) ||
+                  (picking && s.kind === "lead" && s.project !== selected?.project);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`map-star is-${s.kind} st-${s.state}${s.placeholder ? " is-placeholder" : ""}${isSel ? " is-selected" : ""}${isTarget ? " is-target" : ""}${drag?.id === s.id ? " is-held" : ""}`}
+                    aria-label={`${s.name}, ${s.placeholder ? "no lead" : LABEL[s.state]}`}
+                    aria-pressed={isSel}
+                    onPointerDown={down(s.id)}
+                    onClick={() => choose(s.id)}
+                    style={{
+                      left: p.x - size / 2,
+                      top: p.y - size / 2,
+                      width: size,
+                      height: size,
+                      ["--big" as string]: `${big * dotScale}px`,
+                      ...(room ? { ["--lw" as string]: `${2 * room}px` } : {}),
+                    }}
+                  >
+                    {s.state === "waiting" && <span className="map-ring" aria-hidden />}
+                    <span className="map-dot" aria-hidden />
+                    <span className="map-label">{s.name}</span>
+                  </button>
+                );
+              })}
+              {drag?.id === NEW_TASK && <div className="map-ghost" aria-hidden style={{ left: drag.x - 8, top: drag.y - 8 }} />}
             </div>
             <button
               type="button"
@@ -466,6 +573,17 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
                 <rect x="3" y="3" width="8" height="8" rx="1.5" />
               </svg>
               Drop here to stop
+            </div>
+            <div className="map-zoom" role="group" aria-label="Zoom">
+              <button className="btn btn-sm" onClick={() => zoomBy(1 / 1.25)} title="Zoom out (⌘-scroll or pinch)" aria-label="Zoom out">
+                −
+              </button>
+              <button className="btn btn-sm" onClick={fit} title="Fit the whole map in view" aria-pressed={fitted.current}>
+                Fit
+              </button>
+              <button className="btn btn-sm" onClick={() => zoomBy(1.25)} title="Zoom in (⌘-scroll or pinch)" aria-label="Zoom in">
+                +
+              </button>
             </div>
             {note && (
               <div className="map-note" role="status">

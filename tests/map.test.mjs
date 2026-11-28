@@ -182,3 +182,65 @@ test('Star colours follow status, and a lead that finished is listening, not don
   assert.equal(ageLabel(1000, 1000), 'now');
   assert.equal(ageLabel(0, 6 * 60_000), '6m');
 });
+
+const { layoutToFit, fitView, toMapPoint, toMapRect, zoomAt, labelScale } = await import('../src/nebula/map.ts');
+
+const manyProjects = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, name: `project-${i}` }));
+const manyAgents = manyProjects.flatMap((p, i) => [agent(`l${i}`, `w${i}`, 'finished'), agent(`t${i}a`, `w${i}`), agent(`t${i}b`, `w${i}`, 'needs_feedback')]);
+const manyWts = Object.fromEntries(manyProjects.map((p, i) => [`w${i}`, { id: `w${i}`, project_id: p.id }]));
+const manyLeads = { top: null, byProject: Object.fromEntries(manyProjects.map((p, i) => [p.id, `l${i}`])) };
+const build = (rowWidth, minRadius) => mapLayout(manyAgents, manyWts, manyProjects, {}, manyLeads, { rowWidth, minRadius });
+
+test('Given a tall narrow column or a wide one, then layoutToFit() picks the row width that draws the map largest', () => {
+  const tall = layoutToFit(build, 430, 720);
+  const wide = layoutToFit(build, 1600, 500);
+  assert.ok(tall.height / tall.width > wide.height / wide.width);
+  const k = (l, vw, vh) => Math.min(vw / l.width, vh / l.height);
+  // Better than one long row in the narrow column.
+  assert.ok(k(tall, 430, 720) > k(build(Infinity), 430, 720));
+  // Clusters never overlap, however they're packed.
+  for (const l of [tall, wide])
+    for (const a of l.clusters)
+      for (const b of l.clusters) {
+        if (a === b) continue;
+        const pa = l.stars.find((s) => s.id === a.lead);
+        const pb = l.stars.find((s) => s.id === b.lead);
+        assert.ok(Math.hypot(pa.x - pb.x, pa.y - pb.y) >= a.r + b.r - 1, `${a.name} overlaps ${b.name}`);
+      }
+  // Same space, same map.
+  assert.deepEqual(layoutToFit(build, 430, 720).stars, tall.stars);
+});
+
+test('Given a viewport, then fitView() shows the whole map centred, with no part outside it', () => {
+  const v = fitView(1000, 500, 430, 720, 12);
+  assert.ok(1000 * v.k <= 430 - 24 + 1e-9);
+  assert.ok(Math.abs(v.x - (430 - 1000 * v.k) / 2) < 1e-9);
+  assert.ok(v.y > 0);
+  // A small map isn't blown up past 1.25.
+  assert.equal(fitView(100, 100, 2000, 2000).k, 1.25);
+  // Room kept top and bottom for the overlays.
+  const tallPad = fitView(400, 1000, 430, 720, 12, 60);
+  assert.ok(tallPad.y >= 60 - 1e-9);
+});
+
+test('Given a zoomed and panned view, then screen points convert to map points in one place, and drops land on the right star', () => {
+  const v = { k: 0.5, x: 40, y: -20 };
+  assert.deepEqual(toMapPoint(v, 40, -20), { x: 0, y: 0 });
+  assert.deepEqual(toMapPoint(v, 140, 80), { x: 200, y: 200 });
+  assert.deepEqual(toMapRect(v, { x: 40, y: 80, w: 100, h: 50 }), { x: 0, y: 200, w: 200, h: 100 });
+  // Zooming about a point keeps that point under the pointer.
+  const z = zoomAt(v, 2, 300, 200);
+  const before = toMapPoint(v, 300, 200);
+  const after = toMapPoint(z, 300, 200);
+  assert.ok(Math.abs(before.x - after.x) < 1e-9 && Math.abs(before.y - after.y) < 1e-9);
+  assert.equal(zoomAt(v, 100, 0, 0).k, 2.5);
+  // A thread let go over another project's lead, as seen on screen.
+  const m = mapLayout(agents, worktrees, projects, lineage, leads);
+  const lb = star(m, 'lb');
+  const screen = { x: lb.x * v.k + v.x, y: lb.y * v.k + v.y };
+  const stop = toMapRect(v, { x: 0, y: 0, w: 10, h: 10 });
+  assert.deepEqual(mapDrop('t1', toMapPoint(v, screen.x, screen.y), m.stars, stop), { kind: 'handoff', id: 't1', to: 'lb' });
+  // Labels keep their size when zoomed out, and don't grow when zoomed in.
+  assert.equal(labelScale(0.5), 2);
+  assert.equal(labelScale(2), 1);
+});

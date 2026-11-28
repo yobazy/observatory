@@ -114,7 +114,8 @@ export const MAP = {
   bare: 70,
   /** Room between the top lead and the first row of clusters. */
   drop: 70,
-  /** How wide a row of clusters gets before the next starts. */
+  /** How wide a row of clusters gets before the next starts, unless
+   *  layoutToFit() picks a width for the space there is. */
   rowWidth: 860,
   /** How far a row's middle dips below its ends. */
   sag: 36,
@@ -131,7 +132,9 @@ export function mapLayout(
   projects: readonly MapProject[],
   lineage: Readonly<Record<string, { parent: string | null }>>,
   leads: MapLeads,
+  opts: { rowWidth?: number; minRadius?: number } = {},
 ): MapLayout {
+  const rowWidth = opts.rowWidth ?? MAP.rowWidth;
   const live = new Map(agents.filter((a) => !a.archived).map((a) => [a.id, a]));
   const projectOf = (a: MapAgent) => worktrees[a.worktree_id]?.project_id ?? null;
   const listed = new Set(projects.map((p) => p.id));
@@ -186,7 +189,7 @@ export function mapLayout(
       const a = turn + (i * 2 * Math.PI) / slots;
       place(id, r * Math.cos(a), r * Math.sin(a), a, 0);
     });
-    radius[p.id] = ring.length ? far + 40 : MAP.bare;
+    radius[p.id] = Math.max(ring.length ? far + 40 : MAP.bare, opts.minRadius ?? 0);
   }
 
   // The leads in rows under the top lead, in order, each row centred and
@@ -196,7 +199,7 @@ export function mapLayout(
   let used = 0;
   for (const p of projects) {
     const w = 2 * radius[p.id];
-    if (rows[rows.length - 1].length && used + MAP.gap + w > MAP.rowWidth) {
+    if (rows[rows.length - 1].length && used + MAP.gap + w > rowWidth) {
       rows.push([]);
       used = 0;
     }
@@ -405,3 +408,70 @@ export function ageLabel(at: number, now: number): string {
   if (s < 86_400) return `${Math.floor(s / 3600)}h`;
   return `${Math.floor(s / 86_400)}d`;
 }
+
+// ---- fitting it to the column, zoom and pan ----
+
+/** The layout whose shape best fits a `vw` × `vh` viewport: every row width
+ *  from one cluster a row to all in one, and the one drawn largest wins
+ *  (fewer rows on a tie). `build` lays the map out at a row width. */
+export function layoutToFit(build: (rowWidth: number, minRadius: number) => MapLayout, vw: number, vh: number): MapLayout {
+  const pick = (minRadius: number): { layout: MapLayout; k: number } => {
+    const wide = build(Infinity, minRadius);
+    const sizes = wide.clusters.map((c) => 2 * c.r);
+    let best = { layout: wide, k: Math.min(vw / wide.width, vh / wide.height) };
+    if (sizes.length < 2 || vw <= 0 || vh <= 0) return best;
+    const total = sizes.reduce((a, b) => a + b, 0) + (sizes.length - 1) * MAP.gap;
+    const biggest = Math.max(...sizes);
+    for (let rows = 2; rows <= sizes.length; rows++) {
+      const l = build(Math.max(biggest, Math.ceil(total / rows)), minRadius);
+      const k = Math.min(vw / l.width, vh / l.height);
+      if (k > best.k * 1.001) best = { layout: l, k };
+    }
+    return best;
+  };
+  return pick(0).layout;
+}
+
+/** Where the map sits in its viewport: map point p shows at p·k + (x, y),
+ *  in viewport pixels. */
+export interface View {
+  k: number;
+  x: number;
+  y: number;
+}
+
+export const ZOOM_MIN = 0.2;
+export const ZOOM_MAX = 2.5;
+/** Fitting never blows a small map up past this. */
+export const FIT_MAX = 1.25;
+
+const clampK = (k: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k));
+
+/** The view that shows the whole `w` × `h` map in a `vw` × `vh` viewport, centred. */
+export function fitView(w: number, h: number, vw: number, vh: number, pad = 12, padY = pad): View {
+  const k = clampK(Math.min((vw - 2 * pad) / w, (vh - 2 * padY) / h, FIT_MAX));
+  return { k, x: (vw - w * k) / 2, y: (vh - h * k) / 2 };
+}
+
+/** A point in the viewport (pixels from its top left) as a map point. The
+ *  one place screen positions become map positions: drags, drops, the dock. */
+export function toMapPoint(v: View, sx: number, sy: number): { x: number; y: number } {
+  return { x: (sx - v.x) / v.k, y: (sy - v.y) / v.k };
+}
+
+/** A viewport rectangle as a map rectangle. */
+export function toMapRect(v: View, r: Rect): Rect {
+  const a = toMapPoint(v, r.x, r.y);
+  return { x: a.x, y: a.y, w: r.w / v.k, h: r.h / v.k };
+}
+
+/** Zoom by `factor` about viewport point (sx, sy), which stays put. */
+export function zoomAt(v: View, factor: number, sx: number, sy: number): View {
+  const k = clampK(v.k * factor);
+  const at = toMapPoint(v, sx, sy);
+  return { k, x: sx - at.x * k, y: sy - at.y * k };
+}
+
+/** Labels keep at least their size on screen when zoomed out: what to
+ *  multiply them by in map pixels. */
+export const labelScale = (k: number) => 1 / Math.min(1, k);

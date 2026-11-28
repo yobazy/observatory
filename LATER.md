@@ -26,3 +26,4 @@
 - S32: check whether Claude Code picks up a hook added to a worktree's settings.local.json after its session started; a brand-new worktree may get the guard a moment after its first agent starts.
 - S39: a lead's NUDGE (leadRunner's `nudge`, lead → thread) isn't in the traffic log; log it as `send` if the map should draw it.
 - S39: two guard processes trimming traffic.log at the same moment can drop a line written between one's read and its rename; lock the file if that ever matters.
+- S39: the guard logs a `nebula send` / `nebula ask` before the command runs, so an attempt nebula rejects (no such agent, refused) still shows in Traffic; log after it succeeds, or mark the failures.

@@ -11048,6 +11048,8 @@ button.board-main:hover .board-title {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  cursor: grab;
+  touch-action: none;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--term) 88%, black);
@@ -11055,16 +11057,13 @@ button.board-main:hover .board-title {
 :root[data-mode="light"] .map-viewport {
   background: var(--term);
 }
-.map-scroll {
-  position: absolute;
-  inset: 0;
-  overflow: auto;
+.map-viewport.is-panning {
+  cursor: grabbing;
 }
-.map-sizer {
-  position: relative;
-  margin: 0 auto;
-}
+/* --ls: how much labels and lines grow in map pixels so they keep their
+   size on screen when zoomed out (map.ts labelScale()). */
 .map-layer {
+  --ls: 1;
   position: absolute;
   left: 0;
   top: 0;
@@ -11096,7 +11095,7 @@ button.board-main:hover .board-title {
   left: 50%;
   top: 12px;
   transform: translateX(-50%);
-  font: 11px var(--mono);
+  font: calc(11px * var(--ls)) var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
@@ -11107,29 +11106,29 @@ button.board-main:hover .board-title {
   height: 0;
   transform-origin: 0 0;
   pointer-events: none;
-  border-top: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  border-top: calc(1px * var(--ls)) solid color-mix(in srgb, var(--text) 18%, transparent);
 }
 .map-edge.is-tree.is-touch {
   border-top-color: color-mix(in srgb, var(--text) 42%, transparent);
 }
 .map-edge.is-talk {
-  border-top: 2px dashed color-mix(in srgb, var(--amber) 65%, transparent);
+  border-top: calc(2px * var(--ls)) dashed color-mix(in srgb, var(--amber) 65%, transparent);
 }
 .map-edge.is-talk.is-touch {
   border-top-color: var(--amber);
 }
 .map-edge.is-talk.is-lit {
-  border-top-width: 3px;
+  border-top-width: calc(3px * var(--ls));
   border-top-color: var(--amber);
   opacity: 1 !important;
 }
 .map-pulse {
   position: absolute;
-  top: -4px;
+  top: calc(-4px * var(--ls));
   left: 0;
-  margin-left: -3px;
-  width: 6px;
-  height: 6px;
+  margin-left: calc(-3px * var(--ls));
+  width: calc(6px * var(--ls));
+  height: calc(6px * var(--ls));
   border-radius: 50%;
   background: var(--amber-fill);
   box-shadow: 0 0 8px var(--amber-fill);
@@ -11203,24 +11202,32 @@ button.board-main:hover .board-title {
   top: calc(100% - 2px);
   left: 50%;
   transform: translateX(-50%);
-  max-width: 170px;
+  max-width: min(calc(170px * var(--ls)), var(--lw, 9999px));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: calc(13px * var(--ls));
   font-weight: 600;
   color: var(--text);
   pointer-events: none;
   text-shadow: 0 1px 3px var(--term);
 }
 .map-star.is-thread .map-label {
-  max-width: 140px;
-  font-size: 11.5px;
+  max-width: calc(140px * var(--ls));
+  font-size: calc(11.5px * var(--ls));
   font-weight: 400;
   color: var(--muted);
 }
 .map-star.is-thread.is-selected .map-label {
   color: var(--text);
+}
+.map-layer.is-far .map-halo > span {
+  display: none;
+}
+/* Far out, only the thread names worth reading show: the selected one, a
+   waiting one, the one under the pointer or a drop target. */
+.map-layer.is-far .map-star.is-thread:not(.is-selected, .st-waiting, .is-target, :hover) .map-label {
+  display: none;
 }
 .map-star.is-placeholder .map-label {
   color: var(--faint);
@@ -11276,6 +11283,20 @@ button.board-main:hover .board-title {
 .map-stop.is-over {
   border-style: solid;
   background: color-mix(in srgb, var(--st-error) 18%, var(--panel));
+}
+.map-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 7;
+  display: flex;
+  gap: 4px;
+  cursor: default;
+}
+.map-zoom .btn {
+  min-width: 30px;
+  justify-content: center;
+  background: var(--panel);
 }
 .map-note {
   position: absolute;
