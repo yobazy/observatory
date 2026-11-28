@@ -4,7 +4,7 @@ import { readCardSources } from "../nebula/client";
 import { dollars } from "../nebula/budgetHold";
 import { useSessionCosts } from "../nebula/budget";
 import { DEFAULT_LEAD_MODEL, defaultNotes, leadModelOptions, leadName, leadState } from "../nebula/lead";
-import { levelFlash, setLeadLevel, setLeadMaxTasks, setLeadModel, startedTasks, startProjectLead, unguardLead } from "../nebula/leadRunner";
+import { levelFlash, setLeadLevel, setLeadMaxTasks, setLeadModel, startedTasks, startProjectLead } from "../nebula/leadRunner";
 import { DEFAULT_LEVEL, LEVELS, levelOf, type LeadLevel } from "../nebula/leadLevel";
 import { DEFAULT_MAX_TASKS, useLeadActs } from "../nebula/leadActions";
 import { sessionKey } from "../nebula/usageData";
@@ -184,7 +184,6 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
   const remove = () => {
     if (!lead) return;
     saveLead(projectId, undefined);
-    void unguardLead(projectId);
     flash(`${projectName} has no lead now${state === "running" ? "; its thread is still there to archive" : ""}`);
     close();
   };

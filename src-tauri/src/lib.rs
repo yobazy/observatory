@@ -10,7 +10,6 @@ mod editor;
 mod gh;
 mod git;
 mod icons;
-mod lead_guard;
 mod moments;
 mod nebula_setup;
 mod notes;
@@ -19,6 +18,7 @@ mod preview;
 mod relocate;
 mod review;
 mod router;
+mod scope_guard;
 mod serving;
 mod settings;
 mod stale;
@@ -63,10 +63,14 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // A lead's guard hook (lead_guard.rs) runs this binary for one check.
+    // Each worktree's guard hook (scope_guard.rs) runs this binary for one
+    // check, and so does S31's older per-lead hook.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some(lead_guard::FLAG) {
-        std::process::exit(lead_guard::run_cli(&args[1..]));
+    if args.first().map(String::as_str) == Some(scope_guard::SCOPE_FLAG) {
+        std::process::exit(scope_guard::run_scope_cli(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some(scope_guard::FLAG) {
+        std::process::exit(scope_guard::run_cli(&args[1..]));
     }
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
@@ -97,8 +101,7 @@ pub fn run() {
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
-            lead_guard::lead_guard_install,
-            lead_guard::lead_guard_remove,
+            scope_guard::scopes_sync,
             permissions::permissions_sync,
             daemon::connect,
             daemon::send,

@@ -468,7 +468,7 @@ Acceptance criteria:
 - Given installing or removing the hook in a worktree, then every other hook in its settings file is kept (Rust test).
 - Given the sandbox with a task that runs `cat ../other-project/README.md`, then the Read view shows a "Leaving <project>" prompt; saying no leaves the thread in its project with the hand-off reason in its transcript (manual check against the sandbox).
 
-Status: todo
+Status: built, in review. `scope_guard.rs` (was `lead_guard.rs`) guards every agent from `scopes.json`, which `scopes.ts`/`scopesRunner.ts` rewrite; the hook goes into every worktree and replaces S31's per-lead hook (the `--lead-guard` flag still runs for checkouts not yet rewritten). A debug build keeps its files in `~/.config/observatory/dev/`. The manual sandbox check is still owed.
 
 ### S33: Who started each thread
 As a user, I want Observatory to record who started each thread (me, a lead, the top lead, another thread, or an automation) and which thread it belongs under, so that the app knows the tree instead of guessing it from names.

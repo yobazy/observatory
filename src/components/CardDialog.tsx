@@ -307,6 +307,23 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
 
               {!folderHome && (
                 <div className="field field-top field-switch">
+                  <label htmlFor="card-scope">Scope</label>
+                  <div className="card-stack">
+                    <div className="card-row">
+                      <Switch id="card-scope" on={card.scopeOff !== true} onChange={(on) => setCard({ ...card, scopeOff: on ? undefined : true })} />
+                      <span className="dialog-note card-flat">Keep threads to this project</span>
+                    </div>
+                    <span className="dialog-note">
+                      {card.scopeOff !== true
+                        ? "Threads work freely in their own worktree, and ask before they edit elsewhere in the project or read, edit or start threads outside it."
+                        : "Threads here may reach other projects and folders. Who started each thread is still recorded."}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {!folderHome && (
+                <div className="field field-top field-switch">
                   <label htmlFor="card-review">Checks</label>
                   <div className="card-stack">
                     <div className="card-row">
