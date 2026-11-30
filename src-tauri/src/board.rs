@@ -55,6 +55,24 @@ pub fn open_board(
     b.build().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Whether the board goes when the window `label` is gone: the main window
+/// feeds it, and is never made again once closed for good (closing it with
+/// "Keep running in the menu bar" off), so a board left up would sit there
+/// with nothing in it. Hiding the main window doesn't count: it still feeds.
+pub fn follows(label: &str) -> bool {
+    label == "main"
+}
+
+/// A window was destroyed: close the board too when it was the main one.
+pub fn window_gone(app: &AppHandle, label: &str) {
+    if !follows(label) {
+        return;
+    }
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.close();
+    }
+}
+
 /// A screen's place and size, in logical pixels: x, y, width, height.
 type Screen = (f64, f64, f64, f64);
 
@@ -70,6 +88,13 @@ pub fn on_a_screen(x: f64, y: f64, screens: &[Screen]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_board_closes_with_the_main_window_only() {
+        assert!(follows("main"));
+        assert!(!follows(LABEL));
+        assert!(!follows("preview"));
+    }
 
     #[test]
     fn a_saved_place_is_used_only_while_a_screen_is_still_there() {

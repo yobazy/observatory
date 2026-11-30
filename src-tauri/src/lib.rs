@@ -96,6 +96,11 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // observatory:// links: an agent handing a task to another project.
         .plugin(tauri_plugin_deep_link::init())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                board::window_gone(tauri::Manager::app_handle(window), window.label());
+            }
+        })
         .setup(|app| {
             main_window(app.handle())?;
             tray::install(app.handle())?;
