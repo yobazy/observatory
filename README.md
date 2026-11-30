@@ -37,8 +37,8 @@
 
 ### Waiting on you
 
-Every agent stuck on a question or a permission prompt, across every project, in one list. Answer
-a prompt with a button, and step through the rest with `⌘J`.
+Agents stuck on a question or a permission prompt, in any project, show up in one list. Answer a
+prompt with its buttons and step through the rest with `⌘J`.
 
 [More →](docs/FEATURES.md#sessions)
 
@@ -51,7 +51,7 @@ a prompt with a button, and step through the rest with `⌘J`.
 ### Read a thread like a chat
 
 Any Claude Code or Codex thread opens as a conversation, starting at what's new. Lettered options
-in a reply turn into buttons, so a round of answers is a few clicks.
+in a reply turn into buttons, so answering a round of questions takes a few clicks.
 
 [More →](docs/FEATURES.md#reading-a-thread)
 
@@ -102,19 +102,19 @@ and sits up when an agent starts waiting on you.
 **Also in the box:**
 
 - **[Sand plates](docs/FEATURES.md#sessions)**: each thread's status dot is a sand figure that moves while the agent works and settles when it's done.
-- **[Decisions](docs/FEATURES.md#sessions)** (`⌥⌘J`): every open question from every thread on one screen, answered all at once.
-- **[Previews](docs/FEATURES.md#previews)**: rest on a file path an agent printed to see the mockup, doc, image or PDF, and pin comments on it for the agent.
-- **[Git and pull requests](docs/FEATURES.md#git-and-shipping)**: each branch shows what's changed, its PR and its checks, with **Commit & push**, **Fix CI** and **Merge** one click away.
-- **[Run the project](docs/FEATURES.md#running-the-project)**: start the dev server for any branch and open it from its address.
+- **[Decisions](docs/FEATURES.md#sessions)** (`⌥⌘J`): every open question from every thread on one screen, and one **Send** answers them all.
+- **[Previews](docs/FEATURES.md#previews)**: rest the pointer on a file path an agent printed to see the mockup, doc, image or PDF, and pin comments on it for the agent.
+- **[Git and pull requests](docs/FEATURES.md#git-and-shipping)**: each branch shows what's changed, its PR and its checks, with buttons to commit and push, fix CI and merge.
+- **[Run the project](docs/FEATURES.md#running-the-project)**: start the dev server for any branch and click its address to open it.
 - **[Try it several ways](docs/FEATURES.md#sessions)**: give one task to several agents on separate branches, then keep the best attempt.
 - **[Ideas and Dispatch](docs/FEATURES.md#organizing)**: jot an idea from any app, or paste a to-do list and let it route each item to a project.
-- **[Mark this moment](docs/FEATURES.md#usage-log-and-marked-moments)** (`⇧⌘M`): saves a screenshot and what just happened, ready to hand to an agent to fix.
+- **[Mark this moment](docs/FEATURES.md#usage-log-and-marked-moments)** (`⇧⌘M`): saves a screenshot and the last minute of what you did, and can start an agent on fixing it.
 - **[Command palette](docs/FEATURES.md#sessions)** (`⌘K`): every action, thread and project.
 - **[Everything else](docs/FEATURES.md)**, and what changed in each [release](https://github.com/yobazy/observatory/releases).
 
 ## Supported agents
 
-Works with **any agent CLI nebula runs**. If nebula can start it, Observatory can show it.
+Works with any agent CLI that nebula can start:
 
 <kbd>Claude Code</kbd> <kbd>Codex</kbd> <kbd>Cursor</kbd> <kbd>Pi</kbd> <kbd>OpenCode</kbd> <kbd>Grok</kbd> <kbd>Muse</kbd>
 
@@ -129,7 +129,7 @@ for macOS (Apple Silicon and Intel), open it, and drag the app into Applications
 - It updates itself. **Restart to update** appears in the sidebar when a new version is ready, and
   your agents keep running while it restarts.
 
-Or build it yourself. This installs the build tools, nebula and the app:
+To build it yourself instead, this one command installs the build tools, nebula and the app:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yobazy/observatory/main/scripts/setup.sh | bash
@@ -137,8 +137,8 @@ curl -fsSL https://raw.githubusercontent.com/yobazy/observatory/main/scripts/set
 
 ## Developing
 
-Want to run it from source or send a fix? See [docs/DEVELOPING.md](docs/DEVELOPING.md) for the
-sandbox, the layout and releasing, and [CONTRIBUTING.md](CONTRIBUTING.md) before you open a PR.
+[docs/DEVELOPING.md](docs/DEVELOPING.md) covers running it from source, the sandbox, the layout and
+releasing. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a PR.
 
 ## License
 
