@@ -9,7 +9,7 @@ import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
-import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsSentence, type Entry, type Transcript } from "../nebula/transcript";
+import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
@@ -1011,6 +1011,26 @@ function TurnRail({
   );
 }
 
+/** What Claude thought before a reply or a run of steps: "Thought for 12s",
+ *  opening to the thinking in a box that scrolls past 20rem.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/messages/reasoning/NativeChatReasoningRow.tsx */
+function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rd-thought">
+      <button className={`rd-thought-line${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {thoughtLine(thought.secs)}
+      </button>
+      {open && (
+        <div className="rd-thought-body" tabIndex={0}>
+          <Md text={thought.text} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** How long the turn under way has run, ticking. */
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
@@ -1751,6 +1771,7 @@ export function Reader({
                         </p>,
                       ]
                     : []),
+                  ...(e.thought && e.kind !== "you" ? [<Thought key={`thought-${e.n}`} thought={e.thought} />] : []),
                   e.kind === "you" ? (
                     <Fragment key={e.n}>
                       <div data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`}>

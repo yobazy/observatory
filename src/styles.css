@@ -5304,6 +5304,58 @@ td.task-last {
   align-self: flex-end;
   margin: -12px 4px -4px 0;
 }
+/* What Claude thought, folded to how long it took; open, it scrolls past
+   20rem rather than pushing the thread down. */
+.rd-thought {
+  font-size: 13px;
+  color: var(--faint);
+}
+.rd-thought + .rd-steps,
+.rd-thought + .rd-reply {
+  margin-top: -10px;
+}
+.rd-thought-line {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.rd-thought-line::before {
+  content: "›";
+  display: inline-block;
+  width: 14px;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+  margin-right: 4px;
+  transition: transform 160ms ease;
+}
+.rd-thought-line.is-open::before {
+  transform: rotate(90deg);
+}
+.rd-thought-line:hover {
+  color: var(--muted);
+}
+.rd-thought-body {
+  max-height: 20rem;
+  overflow-y: auto;
+  margin: 8px 0 2px 6px;
+  padding: 2px 0 2px 14px;
+  border-left: 1px solid var(--line);
+}
+.rd-thought-body .md-doc.rd-md {
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-thought-line::before {
+    transition: none;
+  }
+}
 /* A finished turn's work, folded behind how long it took. */
 .rd-worked {
   align-self: flex-start;

@@ -24,6 +24,16 @@ export interface Entry {
   /** Unix seconds. */
   at: number;
   steps: TStep[];
+  /** What Claude thought before saying this or taking these steps, and for
+   *  how long when the log's times say. */
+  thought?: { text: string; secs: number | null };
+}
+
+/** "Thought for 12s", or "Thought" when how long isn't known.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/shared/native-chat/transcript/row-content/native-chat-reasoning-row.ts */
+export function thoughtLine(secs: number | null | undefined): string {
+  return secs == null ? "Thought" : `Thought for ${clock(Math.max(1, secs))}`;
 }
 
 export interface Transcript {

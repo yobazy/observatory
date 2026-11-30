@@ -51,6 +51,11 @@ struct Reading {
     /// When the turn ended, in ms, while that's the log's last word: the CLI
     /// is at its prompt. None once another turn starts.
     turn_ended_at: Option<i64>,
+    /// What Claude thought since its last reply or step, until the next one
+    /// takes it.
+    thought: Option<Thought>,
+    /// The last line's time, in ms: thinking took from then to its own line.
+    last_ms: i64,
 }
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
@@ -64,6 +69,29 @@ pub struct Entry {
     /// Unix seconds.
     at: i64,
     steps: Vec<Step>,
+    /// What Claude thought before saying this or taking these steps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thought: Option<Thought>,
+}
+
+#[derive(Clone, Serialize, Debug, PartialEq)]
+pub struct Thought {
+    text: String,
+    /// How long it thought, when the log's times say.
+    secs: Option<i64>,
+}
+
+impl Thought {
+    /// Two thoughts in a row, as one.
+    fn and(self, next: Thought) -> Thought {
+        Thought {
+            text: format!("{}\n\n{}", self.text, next.text),
+            secs: match (self.secs, next.secs) {
+                (Some(a), Some(b)) => Some(a + b),
+                (a, b) => a.or(b),
+            },
+        }
+    }
 }
 
 #[derive(Clone, Serialize, Debug, PartialEq, Default)]
@@ -322,12 +350,19 @@ impl Reading {
 
     fn push(&mut self, kind: &'static str, text: String, at: i64) {
         let n = self.next_n();
+        // A reply or a run of steps takes the thinking before it; anything
+        // else starts afresh.
+        let thought = self
+            .thought
+            .take()
+            .filter(|_| kind == "claude" || kind == "steps");
         self.entries.push_back(Entry {
             n,
             kind,
             text,
             at,
             steps: vec![],
+            thought,
         });
         if self.entries.len() > MAX_ENTRIES {
             self.entries.pop_front();
@@ -348,6 +383,10 @@ impl Reading {
             return;
         }
         let ended = l.timestamp.as_deref().and_then(parse_ms).unwrap_or(0);
+        let since = self.last_ms;
+        if ended > 0 {
+            self.last_ms = ended;
+        }
         if matches!(
             l.subtype.as_deref(),
             Some("stop_hook_summary" | "turn_duration")
@@ -363,7 +402,7 @@ impl Reading {
             Some("user") => self.user(&content, l.tool_use_result.as_ref(), l.is_meta, at, ended),
             Some("assistant") => {
                 self.turn_ended_at = None;
-                self.assistant(&content, at, ended);
+                self.assistant(&content, at, ended, since);
             }
             _ => {}
         }
@@ -501,12 +540,32 @@ impl Reading {
     }
 
     /// `ms` is the line's time in Unix ms, 0 when it has none.
-    fn assistant(&mut self, content: &serde_json::Value, at: i64, ms: i64) {
+    /// `since` is the line before's time in ms: thinking took from then.
+    fn assistant(&mut self, content: &serde_json::Value, at: i64, ms: i64, since: i64) {
         let serde_json::Value::Array(blocks) = content else {
             return;
         };
         for b in blocks {
             match b.get("type").and_then(|t| t.as_str()) {
+                Some("thinking") => {
+                    let text = b
+                        .get("thinking")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let thought = Thought {
+                        text: clip_to(text, MAX_REPLY),
+                        secs: (since > 0 && ms >= since)
+                            .then(|| ((ms - since + 500) / 1000).max(1)),
+                    };
+                    self.thought = Some(match self.thought.take() {
+                        Some(before) => before.and(thought),
+                        None => thought,
+                    });
+                }
                 Some("text") => {
                     let text = b.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
                     if !text.is_empty() {
@@ -521,7 +580,15 @@ impl Reading {
                         self.push("steps", String::new(), at);
                     }
                     let n = self.next_n() - 1;
+                    let thought = self.thought.take();
                     let entry = self.entries.back_mut().expect("just pushed");
+                    // Thinking between calls in a row goes with the run.
+                    if let Some(t) = thought {
+                        entry.thought = Some(match entry.thought.take() {
+                            Some(before) => before.and(t),
+                            None => t,
+                        });
+                    }
                     if let Some(id) = b.get("id").and_then(|i| i.as_str()) {
                         self.pending.insert(id.to_string(), (n, entry.steps.len()));
                     }
@@ -770,6 +837,60 @@ mod tests {
         let json = serde_json::to_value(&steps[1]).unwrap();
         assert_eq!(json["exit"], 2);
         assert!(json["startMs"].is_i64() && json["endMs"].is_i64());
+    }
+
+    #[test]
+    fn thinking_goes_with_what_follows_it_and_says_how_long_it_took() {
+        let prompt = r#"{"type":"user","timestamp":"2026-10-14T01:00:00Z","message":{"content":"fix the build"}}"#;
+        let think = |at: &str, text: &str| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"{at}","message":{{"content":[{{"type":"thinking","thinking":"{text}","signature":"x"}}]}}}}"#
+            )
+        };
+        let call = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:13Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/r/a.ts"}}]}}"#;
+        let result = r#"{"type":"user","timestamp":"2026-10-14T01:00:14Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#;
+        let call2 = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:20Z","message":{"content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/r/b.ts"}}]}}"#;
+        let reply = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:40Z","message":{"content":[{"type":"text","text":"Fixed."}]}}"#;
+        let r = read(&[
+            prompt,
+            &think("2026-10-14T01:00:12Z", "Where is it built?"),
+            call,
+            result,
+            &think("2026-10-14T01:00:18Z", "Now b."),
+            call2,
+            &think("2026-10-14T01:00:39Z", ""),
+            reply,
+        ]);
+        let kinds: Vec<_> = r.entries.iter().map(|e| e.kind).collect();
+        assert_eq!(
+            kinds,
+            ["you", "steps", "claude"],
+            "thinking between calls doesn't split the run"
+        );
+        let steps = r.entries[1].thought.as_ref().unwrap();
+        assert_eq!(steps.text, "Where is it built?\n\nNow b.");
+        assert_eq!(steps.secs, Some(12 + 4));
+        assert_eq!(r.entries[2].thought, None, "empty thinking says nothing");
+        assert_eq!(r.entries[0].thought, None);
+        let json = serde_json::to_value(&r.entries[1]).unwrap();
+        assert_eq!(json["thought"]["secs"], 16);
+        assert!(serde_json::to_value(&r.entries[2])
+            .unwrap()
+            .get("thought")
+            .is_none());
+    }
+
+    #[test]
+    fn thinking_with_no_times_still_shows() {
+        let think = r#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"Done."}]}}"#;
+        let r = read(&[PROMPT, think]);
+        assert_eq!(
+            r.entries[1].thought,
+            Some(Thought {
+                text: "hmm".into(),
+                secs: None
+            })
+        );
     }
 
     #[test]

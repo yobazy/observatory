@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsLine, stepsSentence } from '../src/nebula/transcript.ts';
+import { failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsLine, stepsSentence, thoughtLine } from '../src/nebula/transcript.ts';
 
 const e = (n, kind = 'claude', text = `e${n}`) => ({ n, kind, text, at: 0, steps: [] });
 const s = (tool, target = '', ok = true) => ({ tool, target, ok });
@@ -111,6 +111,14 @@ test('a step group says what it did in one sentence, and what it is doing while 
   assert.equal(stepsSentence([], true), 'Working');
   assert.equal(stepsSentence([]), 'Worked');
   assert.equal(failedSteps([s('Read', '', false), s('Edit', '', null)]), 1, 'any tool can fail, not only commands');
+});
+
+test('thinking says how long it took', () => {
+  assert.equal(thoughtLine(12), 'Thought for 12s');
+  assert.equal(thoughtLine(130), 'Thought for 2m 10s');
+  assert.equal(thoughtLine(0), 'Thought for 1s', 'never less than a second');
+  assert.equal(thoughtLine(null), 'Thought');
+  assert.equal(thoughtLine(undefined), 'Thought');
 });
 
 test('a command says how long it took', () => {

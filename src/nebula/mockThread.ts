@@ -153,8 +153,8 @@ The upstream issue about Cyrillic names is https://github.com/example/storefront
 export function longThread(root: string, nowSec: number): Entry[] {
   const entries: Entry[] = [];
   // `ago` is minutes before now.
-  const add = (ago: number, kind: Entry["kind"], text = "", steps: TStep[] = []) =>
-    entries.push({ n: entries.length, kind, text, at: Math.round(nowSec - ago * 60), steps });
+  const add = (ago: number, kind: Entry["kind"], text = "", steps: TStep[] = [], thought?: Entry["thought"]) =>
+    entries.push({ n: entries.length, kind, text, at: Math.round(nowSec - ago * 60), steps, ...(thought ? { thought } : {}) });
   const p = (rel: string) => `${root}/${rel}`;
   const step = (tool: string, target: string, ok: boolean | null = true, detail?: string): TStep =>
     detail === undefined ? { tool, target, ok } : { tool, target, ok, detail };
@@ -166,7 +166,10 @@ export function longThread(root: string, nowSec: number): Entry[] {
 
   // Turn 1: a long run of work, a failed command and a multi-file change.
   add(184, "you", "accept unicode product names in URL slugs");
-  add(183.6, "claude", "I'll find where slugs are made first, then change them and run the catalog tests.");
+  add(183.6, "claude", "I'll find where slugs are made first, then change them and run the catalog tests.", [], {
+    secs: 12,
+    text: "Slugs are probably made in one helper, but the sitemap and the product route might build their own. If I only change `slugify`, a link from the sitemap could still point at the old ASCII slug.\n\nI should check for other places that lower-case product names before changing anything, then decide whether old slugs need to keep working. They do if anyone has linked to them, which is likely for a shop.\n\nFor letters outside ASCII there are two choices:\n\n1. Keep them in the slug and let the browser encode them.\n2. Spell them out (é to e, ж to zh) so the slug stays readable when pasted.\n\nThe second reads better in a chat or an email, and search engines handle both. I'll spell them out where there's a common spelling and keep the letter where there isn't, so nothing is lost.",
+  });
   add(183.5, "steps", "", [
     step("Grep", "slugify"),
     step("Glob", "src/**/slug*"),
@@ -204,6 +207,8 @@ export function longThread(root: string, nowSec: number): Entry[] {
     148,
     "claude",
     "The second one gets a number on the end: `cafe-creme-tee-2`. `uniqueSlug` in `src/catalog/slug.ts` checks the slugs already taken in that shop before it hands one out, so two shops can both have `cafe-creme-tee`.",
+    [],
+    { secs: 4, text: "`uniqueSlug` already handles this: it appends a number. Worth saying it's per shop, not global." },
   );
 
   // Turn 3: redirects, more pictures, and the end of the thread.
