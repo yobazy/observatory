@@ -99,6 +99,7 @@ pub fn run() {
         .manage(thread_edits::EditsState::default())
         .manage(turns::TurnsState::default())
         .manage(transcript::TranscriptState::default())
+        .manage(transcript::SubagentState::default())
         .manage(preview::PreviewScope::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
@@ -153,6 +154,7 @@ pub fn run() {
             thread_edits::thread_edits,
             turns::thread_turn,
             transcript::thread_transcript,
+            transcript::subagent_transcript,
             reader_extras::reader_files,
             reader_extras::reader_skills,
             link_preview::link_preview,

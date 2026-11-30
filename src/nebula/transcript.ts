@@ -20,6 +20,25 @@ export interface TStep {
   /** What its result gave back, for the tools the reader draws from it: the
    *  id a TaskCreate's task got, the tasks a TaskList or TaskGet saw. */
   output?: unknown;
+  /** A subagent's call: its tool-use id, which its own log is found by. */
+  id?: string;
+  /** A subagent's call: what its result and the CLI's notes say of it. */
+  agent?: AgentRun;
+}
+
+/** What the log says of a subagent sent off by a call (transcript.rs). */
+export interface AgentRun {
+  /** The CLI's id for it, which names its log. */
+  id?: string;
+  /** Its kind: "Explore", "general-purpose". */
+  kind?: string;
+  tokens?: number;
+  /** How long it ran, as the CLI counted it. */
+  ms?: number;
+  /** Sent to the background: its call came back at once. */
+  background?: boolean;
+  /** How a background one ended: "completed", "failed", "killed". */
+  ended?: string;
 }
 
 export interface Entry {

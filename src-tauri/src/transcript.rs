@@ -56,6 +56,12 @@ struct Reading {
     thought: Option<Thought>,
     /// The last line's time, in ms: thinking took from then to its own line.
     last_ms: i64,
+    /// A subagent's own log, whose lines are all marked as a sidechain: read
+    /// them rather than leave them out.
+    sidechain: bool,
+    /// Subagent calls by tool-use id, for the CLI's later word on one sent to
+    /// the background: entry number and step.
+    agents: HashMap<String, (u64, usize)>,
 }
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
@@ -121,15 +127,100 @@ pub struct Step {
     /// id a TaskCreate's task got, the tasks a TaskList or TaskGet saw.
     #[serde(skip_serializing_if = "Option::is_none")]
     output: Option<serde_json::Value>,
+    /// A subagent's call: its tool-use id, which its own log is found by.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    /// A subagent's call: what its result and the CLI's notes say of it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    agent: Option<AgentRun>,
 }
+
+/// What the log says of a subagent sent off by a call.
+#[derive(Clone, Serialize, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentRun {
+    /// The CLI's id for it, which names its log (`agent-<id>.jsonl`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    id: Option<String>,
+    /// Its kind: "Explore", "general-purpose".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tokens: Option<u64>,
+    /// How long it ran, as the CLI counted it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ms: Option<i64>,
+    /// Sent to the background: its call came back at once, and the CLI says
+    /// when it ends with a notification.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    background: bool,
+    /// How a background one ended, as that notification says: "completed",
+    /// "failed", "killed".
+    #[serde(skip_serializing_if = "Option::is_none")]
+    ended: Option<String>,
+}
+
+/// The tools that send off a subagent: "Task" in older Claude Code.
+const SUBAGENTS: [&str; 2] = ["Agent", "Task"];
 
 /// Tools whose input the reader draws, and the fields of it kept (all of
 /// them when none are named).
-const KEEPS_INPUT: [(&str, &[&str]); 3] = [
+const KEEPS_INPUT: [(&str, &[&str]); 5] = [
     ("TodoWrite", &[]),
     ("TaskCreate", &["subject", "activeForm"]),
     ("TaskUpdate", &["taskId", "status", "subject", "activeForm"]),
+    ("Agent", &["subagent_type", "description"]),
+    ("Task", &["subagent_type", "description"]),
 ];
+
+/// A number after `label` in `text`: "subagent_tokens: 1200".
+fn number_after(text: &str, label: &str) -> Option<i64> {
+    let rest = &text[text.find(label)? + label.len()..];
+    let digits: String = rest
+        .trim_start_matches([':', ' ', '>'])
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// What a subagent call's result says of it: what the CLI logged beside it
+/// (`logged`, when the line carries only this result), else its words.
+fn agent_run(
+    input: &serde_json::Value,
+    logged: Option<&serde_json::Value>,
+    text: &str,
+) -> AgentRun {
+    let field = |k: &str| logged.and_then(|r| r.get(k));
+    let word = |k: &str| field(k).and_then(|v| v.as_str()).map(str::to_string);
+    // "agentId: a1b2c3 (…)" in the result's words.
+    let said_id = text.find("agentId: ").and_then(|at| {
+        let id: String = text[at + 9..]
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        (!id.is_empty()).then_some(id)
+    });
+    AgentRun {
+        id: word("agentId").or(said_id),
+        kind: word("agentType").or_else(|| {
+            input
+                .get("subagent_type")
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        }),
+        tokens: field("totalTokens")
+            .and_then(|v| v.as_u64())
+            .or_else(|| number_after(text, "subagent_tokens").map(|n| n as u64)),
+        ms: field("totalDurationMs")
+            .and_then(|v| v.as_i64())
+            .or_else(|| number_after(text, "duration_ms")),
+        background: field("isAsync").and_then(|v| v.as_bool()) == Some(true)
+            || word("status").as_deref() == Some("async_launched")
+            || text.trim_start().starts_with("Async agent launched"),
+        ended: None,
+    }
+}
 
 /// What the reader keeps of a call's input, if anything.
 fn kept_input(tool: &str, input: &serde_json::Value) -> Option<serde_json::Value> {
@@ -470,7 +561,7 @@ impl Reading {
         let Ok(l) = serde_json::from_str::<Line>(raw) else {
             return;
         };
-        if l.is_sidechain {
+        if l.is_sidechain && !self.sidechain {
             return;
         }
         let ended = l.timestamp.as_deref().and_then(parse_ms).unwrap_or(0);
@@ -551,6 +642,10 @@ impl Reading {
                     if !failed {
                         step.output = task_output(&step.tool, logged, &text);
                     }
+                    if step.agent.is_some() {
+                        let input = step.input.clone().unwrap_or_default();
+                        step.agent = Some(agent_run(&input, logged, &text));
+                    }
                     let command = step.tool == "Bash";
                     if failed {
                         // The exit code shows beside the command, so its
@@ -573,6 +668,12 @@ impl Reading {
                 }
             }
         }
+        if let Some(text) = content
+            .as_str()
+            .filter(|t| t.contains("<task-notification>"))
+        {
+            self.notified(text, ended);
+        }
         if meta {
             return;
         }
@@ -582,6 +683,33 @@ impl Reading {
         if let Some(prompt) = typed_prompt(content) {
             self.pending.clear();
             self.push("you", clip_to(&prompt, MAX_PROMPT), at);
+        }
+    }
+
+    /// The CLI's note that something sent to the background stopped: for a
+    /// subagent, how it ended, how long it ran and what it spent.
+    fn notified(&mut self, text: &str, ended: i64) {
+        let Some(id) = between(text, "tool-use-id").map(str::trim) else {
+            return;
+        };
+        let Some(&(n, i)) = self.agents.get(id) else {
+            return;
+        };
+        let status = between(text, "status").map(|s| s.trim().to_string());
+        let Some(step) = self.get_mut(n).and_then(|e| e.steps.get_mut(i)) else {
+            return;
+        };
+        let Some(run) = step.agent.as_mut() else {
+            return;
+        };
+        run.ended = status.or(Some("completed".into()));
+        let usage = between(text, "usage").unwrap_or("");
+        run.tokens = number_after(usage, "subagent_tokens")
+            .map(|t| t as u64)
+            .or(run.tokens);
+        run.ms = number_after(usage, "duration_ms").or(run.ms);
+        if ended > 0 {
+            step.end_ms = Some(ended);
         }
     }
 
@@ -684,8 +812,13 @@ impl Reading {
                             None => t,
                         });
                     }
-                    if let Some(id) = b.get("id").and_then(|i| i.as_str()) {
+                    let id = b.get("id").and_then(|i| i.as_str());
+                    if let Some(id) = id {
                         self.pending.insert(id.to_string(), (n, entry.steps.len()));
+                    }
+                    let subagent = SUBAGENTS.contains(&tool);
+                    if let Some(id) = id.filter(|_| subagent) {
+                        self.agents.insert(id.to_string(), (n, entry.steps.len()));
                     }
                     entry.steps.push(Step {
                         tool: tool.to_string(),
@@ -694,6 +827,8 @@ impl Reading {
                         detail: change_of(tool, &input),
                         start_ms: (ms > 0).then_some(ms),
                         input: kept_input(tool, &input),
+                        id: id.filter(|_| subagent).map(str::to_string),
+                        agent: subagent.then(|| agent_run(&input, None, "")),
                         ..Step::default()
                     });
                 }
@@ -710,6 +845,7 @@ impl Reading {
             *self = Reading {
                 log: self.log.clone(),
                 codex: self.codex,
+                sidechain: self.sidechain,
                 ..Reading::default()
             };
         }
@@ -784,12 +920,248 @@ pub async fn thread_transcript(
         }
         let r = readings.get_mut(&session).expect("just inserted");
         r.catch_up();
-        let from = from.unwrap_or(0).max(r.dropped);
-        Ok(Some(Transcript {
-            entries: r.entries.iter().filter(|e| e.n >= from).cloned().collect(),
-            dropped: r.dropped,
-            turn_ended_at: r.turn_ended_at,
-        }))
+        Ok(Some(r.since(from)))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+impl Reading {
+    /// The entries numbered `from` on (all kept ones when `from` is none).
+    fn since(&self, from: Option<u64>) -> Transcript {
+        let from = from.unwrap_or(0).max(self.dropped);
+        Transcript {
+            entries: self
+                .entries
+                .iter()
+                .filter(|e| e.n >= from)
+                .cloned()
+                .collect(),
+            dropped: self.dropped,
+            turn_ended_at: self.turn_ended_at,
+        }
+    }
+}
+
+// Subagents. Claude Code writes what a subagent does to its own log,
+// `<session>/subagents/agent-<agentId>.jsonl` beside the session's, with an
+// `agent-<agentId>.meta.json` naming the call that sent it (`toolUseId`).
+// Older versions wrote its lines into the session's own log, marked
+// `isSidechain`, starting from the prompt the call gave it. Either way it's
+// found by its call's tool-use id and read as a thread of its own. The
+// thread's own view never shows these lines.
+
+/// Each subagent opened, read as it grows: from its own log, or picked out
+/// of its session's when that's where it wrote.
+#[derive(Default)]
+pub struct SubagentState(Arc<Mutex<Subagents>>);
+
+#[derive(Default)]
+struct Subagents {
+    /// By "<session>/<tool-use id>", one read from its own log.
+    own: HashMap<String, Reading>,
+    /// By session, the subagent lines of its log.
+    inline: HashMap<String, Inline>,
+}
+
+/// A session's log read for the subagent lines in it, each run of them put
+/// with the call that started it.
+#[derive(Default)]
+struct Inline {
+    log: PathBuf,
+    offset: u64,
+    /// Prompts given to subagent calls whose lines haven't started: prompt
+    /// and tool-use id.
+    asked: Vec<(String, String)>,
+    /// Which call each subagent line (by uuid) belongs to.
+    lines: HashMap<String, String>,
+    /// Which call each subagent (by its agent id, when lines carry one) belongs to.
+    agents: HashMap<String, String>,
+    /// Each call's subagent, read as a thread.
+    reads: HashMap<String, Reading>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SideLine {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    #[serde(default)]
+    is_sidechain: bool,
+    uuid: Option<String>,
+    parent_uuid: Option<String>,
+    agent_id: Option<String>,
+    message: Option<Message>,
+}
+
+/// Subagent calls whose lines a log may hold, kept at most: a session that
+/// sends off more than this has the oldest forgotten.
+const MAX_ASKED: usize = 200;
+
+impl Inline {
+    fn read_line(&mut self, raw: &str) {
+        let Ok(l) = serde_json::from_str::<SideLine>(raw) else {
+            return;
+        };
+        let content = l.message.and_then(|m| m.content);
+        if !l.is_sidechain {
+            // A call sending a subagent off: its prompt starts its lines.
+            if l.kind.as_deref() != Some("assistant") {
+                return;
+            }
+            let Some(serde_json::Value::Array(blocks)) = content else {
+                return;
+            };
+            for b in blocks {
+                let tool = b.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                let id = b.get("id").and_then(|i| i.as_str());
+                let prompt = b.pointer("/input/prompt").and_then(|p| p.as_str());
+                if let (true, Some(id), Some(prompt)) = (SUBAGENTS.contains(&tool), id, prompt) {
+                    self.asked.push((prompt.trim().to_string(), id.to_string()));
+                    if self.asked.len() > MAX_ASKED {
+                        self.asked.remove(0);
+                    }
+                }
+            }
+            return;
+        }
+        let call = l
+            .parent_uuid
+            .as_ref()
+            .and_then(|p| self.lines.get(p))
+            .or_else(|| l.agent_id.as_ref().and_then(|a| self.agents.get(a)))
+            .cloned()
+            .or_else(|| {
+                // Its first line: the prompt a call gave it.
+                let said = match content.as_ref()? {
+                    serde_json::Value::String(t) => t.trim().to_string(),
+                    other => result_text(other).trim().to_string(),
+                };
+                let at = self.asked.iter().position(|(p, _)| *p == said)?;
+                Some(self.asked.remove(at).1)
+            });
+        let Some(call) = call else {
+            return;
+        };
+        if let Some(uuid) = l.uuid {
+            self.lines.insert(uuid, call.clone());
+        }
+        if let Some(agent) = l.agent_id {
+            self.agents.insert(agent, call.clone());
+        }
+        self.reads
+            .entry(call)
+            .or_insert_with(|| Reading {
+                sidechain: true,
+                ..Reading::default()
+            })
+            .read_line(raw);
+    }
+
+    fn catch_up(&mut self) {
+        let Ok(len) = std::fs::metadata(&self.log).map(|m| m.len()) else {
+            return;
+        };
+        if len < self.offset {
+            *self = Inline {
+                log: self.log.clone(),
+                ..Inline::default()
+            };
+        }
+        let Ok(mut f) = File::open(&self.log) else {
+            return;
+        };
+        if len == self.offset || f.seek(SeekFrom::Start(self.offset)).is_err() {
+            return;
+        }
+        let mut reader = BufReader::new(f);
+        let mut line = Vec::new();
+        loop {
+            line.clear();
+            let Ok(n) = reader.read_until(b'\n', &mut line) else {
+                break;
+            };
+            if n == 0 || line.last() != Some(&b'\n') {
+                break;
+            }
+            self.offset += n as u64;
+            if let Ok(text) = std::str::from_utf8(&line) {
+                // Cheap reject: only calls and subagent lines matter here.
+                if text.contains("\"isSidechain\":true") || text.contains("\"tool_use\"") {
+                    self.read_line(text);
+                }
+            }
+        }
+    }
+}
+
+/// A subagent's own log beside the session's: the one whose meta names
+/// `call`, else the one named by `agent`, its agent id.
+fn own_log(
+    main: &std::path::Path,
+    session: &str,
+    call: &str,
+    agent: Option<&str>,
+) -> Option<PathBuf> {
+    let dir = main.parent()?.join(session).join("subagents");
+    let named = std::fs::read_dir(&dir).ok()?.flatten().find_map(|e| {
+        let path = e.path();
+        let name = path.file_name()?.to_str()?;
+        let stem = name.strip_suffix(".meta.json")?;
+        let meta: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+        (meta.get("toolUseId").and_then(|t| t.as_str()) == Some(call))
+            .then(|| dir.join(format!("{stem}.jsonl")))
+    });
+    named
+        .or_else(|| agent.map(|a| dir.join(format!("agent-{a}.jsonl"))))
+        .filter(|p| p.is_file())
+}
+
+/// What the subagent sent off by the call `call` in `session` did, read as a
+/// thread from its own log or its lines in the session's; the entries
+/// numbered `from` on. `agent` is its agent id, when the call's result said.
+/// None when no log has it (yet).
+#[tauri::command]
+pub async fn subagent_transcript(
+    session: String,
+    call: String,
+    agent: Option<String>,
+    from: Option<u64>,
+    state: State<'_, SubagentState>,
+) -> Result<Option<Transcript>, String> {
+    let subagents = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let agent = agent.filter(|a| plain_id(a));
+        if !plain_id(&session) || !plain_id(&call) {
+            return Ok(None);
+        }
+        let mut s = subagents.lock().map_err(|e| e.to_string())?;
+        let key = format!("{session}/{call}");
+        if !s.own.contains_key(&key) {
+            let root = logs_root().ok_or("no home folder to find Claude Code's logs in")?;
+            let Some(main) = find_log(&root, &session) else {
+                return Ok(None);
+            };
+            if let Some(log) = own_log(&main, &session, &call, agent.as_deref()) {
+                let read = Reading {
+                    log,
+                    sidechain: true,
+                    ..Reading::default()
+                };
+                s.own.insert(key.clone(), read);
+            } else {
+                let inline = s.inline.entry(session.clone()).or_insert_with(|| Inline {
+                    log: main,
+                    ..Inline::default()
+                });
+                inline.catch_up();
+                return Ok(inline.reads.get(&call).map(|r| r.since(from)));
+            }
+        }
+        let r = s.own.get_mut(&key).expect("just inserted");
+        r.catch_up();
+        Ok(Some(r.since(from)))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1033,6 +1405,222 @@ mod tests {
         );
         let json = serde_json::to_value(&steps[0]).unwrap();
         assert_eq!(json["output"]["id"], "1");
+    }
+
+    const SEND: &str = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:05Z","message":{"content":[{"type":"tool_use","id":"toolu_s1","name":"Agent","input":{"description":"Find every slug builder","prompt":"Find every place that builds a product URL.","subagent_type":"Explore"}},{"type":"tool_use","id":"toolu_s2","name":"Task","input":{"description":"Check the sitemap","prompt":"Read the sitemap route.","subagent_type":"general-purpose","run_in_background":true}}]}}"#;
+
+    #[test]
+    fn a_subagent_call_says_its_kind_tokens_and_time() {
+        let r = read(&[PROMPT, SEND]);
+        let step = &r.entries[1].steps[0];
+        assert_eq!(step.id.as_deref(), Some("toolu_s1"));
+        assert_eq!(step.target, "Find every slug builder");
+        let run = step.agent.as_ref().expect("a subagent");
+        assert_eq!(
+            (run.kind.as_deref(), run.tokens, run.background),
+            (Some("Explore"), None, false),
+            "its kind from the call while it runs"
+        );
+        let done = r#"{"type":"user","timestamp":"2026-10-14T01:01:10Z","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_s1","content":[{"type":"text","text":"Three places."}]}]},"toolUseResult":{"status":"completed","agentId":"af00a1","agentType":"Explore","content":[],"totalDurationMs":64000,"totalTokens":18250,"totalToolUseCount":9}}"#;
+        let r = read(&[PROMPT, SEND, done]);
+        let step = &r.entries[1].steps[0];
+        assert_eq!(step.ok, Some(true));
+        assert_eq!(
+            step.agent,
+            Some(AgentRun {
+                id: Some("af00a1".into()),
+                kind: Some("Explore".into()),
+                tokens: Some(18_250),
+                ms: Some(64_000),
+                background: false,
+                ended: None,
+            })
+        );
+        let json = serde_json::to_value(step).unwrap();
+        assert_eq!(json["id"], "toolu_s1");
+        assert_eq!(json["agent"]["tokens"], 18_250);
+        assert!(
+            json["agent"].get("background").is_none(),
+            "said only when so"
+        );
+        assert!(serde_json::to_value(&r.entries[0])
+            .unwrap()
+            .get("agent")
+            .is_none());
+    }
+
+    #[test]
+    fn a_subagent_in_the_background_ends_when_the_cli_says_so() {
+        let launched = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_s2","content":"Async agent launched successfully.\nagentId: ab77 (internal ID)\nThe agent is working in the background."}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ab77","description":"Check the sitemap"}}"#;
+        let notice = r#"{"type":"user","timestamp":"2026-10-14T01:03:00Z","message":{"content":"<task-notification>\n<task-id>ab77</task-id>\n<tool-use-id>toolu_s2</tool-use-id>\n<status>completed</status>\n<summary>Agent finished</summary>\n<usage><subagent_tokens>4200</subagent_tokens><tool_uses>3</tool_uses><duration_ms>9000</duration_ms></usage>\n</task-notification>"}}"#;
+        let r = read(&[PROMPT, SEND, launched]);
+        let run = r.entries[1].steps[1].agent.clone().unwrap();
+        assert_eq!(
+            (run.id.as_deref(), run.background, run.ended.as_deref()),
+            (Some("ab77"), true, None),
+            "out in the background"
+        );
+        let r = read(&[PROMPT, SEND, launched, notice]);
+        let step = &r.entries[1].steps[1];
+        let run = step.agent.clone().unwrap();
+        assert_eq!(
+            (run.ended.as_deref(), run.tokens, run.ms),
+            (Some("completed"), Some(4200), Some(9000))
+        );
+        assert_eq!(step.end_ms, parse_ms("2026-10-14T01:03:00Z"));
+        assert_eq!(
+            r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(),
+            ["you", "steps"],
+            "the notice isn't a prompt"
+        );
+        // A notice for something else changes nothing.
+        let other = notice.replace("toolu_s2", "toolu_zz");
+        let r = read(&[PROMPT, SEND, launched, &other]);
+        assert_eq!(r.entries[1].steps[1].agent.as_ref().unwrap().ended, None);
+    }
+
+    #[test]
+    fn a_subagents_id_is_read_from_its_words_when_nothing_else_says() {
+        let done = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_s1","content":[{"type":"text","text":"ok"},{"type":"text","text":"agentId: a9f-2 (for resuming)\n<usage>subagent_tokens: 1300\nduration_ms: 2100</usage>"}]},{"type":"tool_result","tool_use_id":"toolu_s2","content":"x"}]},"toolUseResult":{"agentId":"wrong"}}"#;
+        let r = read(&[PROMPT, SEND, done]);
+        let run = r.entries[1].steps[0].agent.clone().unwrap();
+        assert_eq!(
+            (run.id.as_deref(), run.tokens, run.ms),
+            (Some("a9f-2"), Some(1300), Some(2100)),
+            "the line has two results, so what's logged beside them isn't this one's"
+        );
+    }
+
+    /// A subagent's lines as older Claude Code wrote them into the session's
+    /// own log: two at once, interleaved, each chained by its parent.
+    fn side(uuid: &str, parent: Option<&str>, kind: &str, content: &str) -> String {
+        let parent = parent.map_or("null".to_string(), |p| format!("\"{p}\""));
+        format!(
+            r#"{{"type":"{kind}","isSidechain":true,"uuid":"{uuid}","parentUuid":{parent},"timestamp":"2026-10-14T01:00:10Z","message":{{"content":{content}}}}}"#
+        )
+    }
+
+    #[test]
+    fn subagent_lines_in_the_sessions_log_go_with_their_call_and_stay_out_of_the_thread() {
+        let lines = [
+            PROMPT.to_string(),
+            SEND.to_string(),
+            side("b1", None, "user", r#""Read the sitemap route.""#),
+            side(
+                "a1",
+                None,
+                "user",
+                r#""Find every place that builds a product URL.""#,
+            ),
+            side(
+                "a2",
+                Some("a1"),
+                "assistant",
+                r#"[{"type":"tool_use","id":"t9","name":"Grep","input":{"pattern":"slugify"}}]"#,
+            ),
+            side(
+                "b2",
+                Some("b1"),
+                "assistant",
+                r#"[{"type":"text","text":"It uses p.slug."}]"#,
+            ),
+            side(
+                "a3",
+                Some("a2"),
+                "user",
+                r#"[{"type":"tool_result","tool_use_id":"t9","content":"3 files"}]"#,
+            ),
+            side(
+                "a4",
+                Some("a3"),
+                "assistant",
+                r#"[{"type":"text","text":"Three places build one."}]"#,
+            ),
+            // A stray run nobody asked for, and the thread's own reply.
+            side("c1", None, "user", r#""Something else.""#),
+            DONE.to_string(),
+        ];
+        let mut inline = Inline::default();
+        for l in &lines {
+            inline.read_line(l);
+        }
+        let said = |call: &str| {
+            inline.reads[call]
+                .entries
+                .iter()
+                .map(|e| format!("{} {}", e.kind, e.text))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            said("toolu_s1"),
+            [
+                "you Find every place that builds a product URL.",
+                "steps ",
+                "claude Three places build one."
+            ]
+        );
+        assert_eq!(inline.reads["toolu_s1"].entries[1].steps[0].ok, Some(true));
+        assert_eq!(
+            said("toolu_s2"),
+            ["you Read the sitemap route.", "claude It uses p.slug."]
+        );
+        assert_eq!(inline.reads.len(), 2, "a run no call started is left out");
+        let main = read(&lines.iter().map(String::as_str).collect::<Vec<_>>());
+        assert_eq!(
+            main.entries.iter().map(|e| e.kind).collect::<Vec<_>>(),
+            ["you", "steps", "claude"],
+            "the thread itself reads as it did"
+        );
+    }
+
+    #[test]
+    fn a_subagents_own_log_is_found_by_its_call() {
+        let root = std::env::temp_dir().join(format!("subagents-{}", std::process::id()));
+        let dir = root.join("sess-1").join("subagents");
+        std::fs::create_dir_all(&dir).unwrap();
+        let main = root.join("sess-1.jsonl");
+        std::fs::write(&main, format!("{PROMPT}\n{SEND}\n")).unwrap();
+        std::fs::write(
+            dir.join("agent-af00a1.meta.json"),
+            r#"{"agentType":"Explore","description":"Find every slug builder","toolUseId":"toolu_s1"}"#,
+        )
+        .unwrap();
+        let first = side(
+            "a1",
+            None,
+            "user",
+            r#""Find every place that builds a product URL.""#,
+        );
+        let reply = side(
+            "a2",
+            Some("a1"),
+            "assistant",
+            r#"[{"type":"text","text":"Three places."}]"#,
+        );
+        std::fs::write(
+            dir.join("agent-af00a1.jsonl"),
+            format!("{first}\n{reply}\n"),
+        )
+        .unwrap();
+        std::fs::write(dir.join("agent-bb.jsonl"), format!("{first}\n")).unwrap();
+        let found = own_log(&main, "sess-1", "toolu_s1", None);
+        let by_id = own_log(&main, "sess-1", "toolu_s2", Some("bb"));
+        let none = own_log(&main, "sess-1", "toolu_s2", Some("cc"));
+        let mut r = Reading {
+            log: found.clone().unwrap(),
+            sidechain: true,
+            ..Reading::default()
+        };
+        r.catch_up();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(found, Some(dir.join("agent-af00a1.jsonl")), "by its meta");
+        assert_eq!(by_id, Some(dir.join("agent-bb.jsonl")), "by its agent id");
+        assert_eq!(none, None);
+        assert_eq!(
+            r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(),
+            ["you", "claude"],
+            "its own lines, sidechain and all"
+        );
     }
 
     #[test]

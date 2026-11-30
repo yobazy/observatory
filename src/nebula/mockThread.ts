@@ -1,9 +1,9 @@
 // A long thread for the browser preview's Read view: several turns over a
 // couple of hours, one with a long run of steps, a failed command, a
 // multi-file change, code and HTML in a reply, todo lists (TodoWrite, then the
-// Task tools), pictures and a GitHub link. All of it made up. Never loaded in
-// the app.
-import type { Entry, TStep } from "./transcript";
+// Task tools), two subagents with their own threads, pictures and a GitHub
+// link. All of it made up. Never loaded in the app.
+import type { Entry, TStep, Transcript } from "./transcript";
 import type { LinkPreview } from "./linkPreview";
 
 /** Diff lines as transcript.rs writes them: "- old", "+ new". */
@@ -178,6 +178,12 @@ export function longThread(root: string, nowSec: number): Entry[] {
     return { ...step("Bash", target, exit === 0, detail), startMs, endMs: startMs + ms, exit };
   };
 
+  // A subagent sent off `ago` minutes back that ran for `ms`.
+  const sent = (id: string, about: string, ago: number, ms: number, agent: NonNullable<TStep["agent"]>): TStep => {
+    const startMs = Math.round((nowSec - ago * 60) * 1000);
+    return { tool: "Agent", target: about, ok: true, id, startMs, endMs: startMs + ms, agent: { ms, ...agent } };
+  };
+
   // Turn 1: a long run of work, a failed command and a multi-file change.
   add(184, "you", "accept unicode product names in URL slugs");
   add(183.6, "claude", "I'll find where slugs are made first, then change them and run the catalog tests.", [], {
@@ -185,6 +191,7 @@ export function longThread(root: string, nowSec: number): Entry[] {
     text: "Slugs are probably made in one helper, but the sitemap and the product route might build their own. If I only change `slugify`, a link from the sitemap could still point at the old ASCII slug.\n\nI should check for other places that lower-case product names before changing anything, then decide whether old slugs need to keep working. They do if anyone has linked to them, which is likely for a shop.\n\nFor letters outside ASCII there are two choices:\n\n1. Keep them in the slug and let the browser encode them.\n2. Spell them out (é to e, ж to zh) so the slug stays readable when pasted.\n\nThe second reads better in a chat or an email, and search engines handle both. I'll spell them out where there's a common spelling and keep the letter where there isn't, so nothing is lost.",
   });
   add(183.5, "steps", "", [
+    sent(EXPLORE, "Find every place that builds a product URL", 183.5, 41_000, { id: "a3f91c", kind: "Explore", tokens: 18_250 }),
     step("Grep", "slugify"),
     step("Glob", "src/**/slug*"),
     step("Read", p("src/catalog/slug.ts")),
@@ -239,6 +246,13 @@ export function longThread(root: string, nowSec: number): Entry[] {
     ran("npm test -- src/routes", 112, 2_410),
     taskUpdate("1", "completed"),
     taskUpdate("2", "in_progress"),
+    sent(PHONE, "Check an old link on a slow phone connection", 111, 52_000, {
+      id: "b20e7d",
+      kind: "general-purpose",
+      tokens: 7_400,
+      background: true,
+      ended: "completed",
+    }),
     ran("npx playwright screenshot --device 'iPhone 13' http://localhost:5173/p/cafe-creme-tee docs/shots/phone.png", 110, 6_300),
   ]);
   add(
@@ -247,6 +261,77 @@ export function longThread(root: string, nowSec: number): Entry[] {
     `**Old slugs redirect to the new ones, and the product page reads well on a phone.**\n\n✅ Tests pass · ✅ Redirects work · 🟠 Not committed\n\n\`${p("docs/shots/phone.png")}\`\n\`${p("docs/shots/phone-menu.png")}\`\n\nA screen recording of an old link redirecting: \`${p("docs/shots/redirect.webm")}\`\n\nA request for an old slug looks it up in \`old-slugs.ts\` and answers with a 301 to the new one. A slug nobody ever had is still a 404.\n\n**🟠 Keep open:** commit and push when you're happy with it.`,
   );
   return entries;
+}
+
+// The thread's subagents, by the tool-use id of the call that sent each.
+const EXPLORE = "toolu_mock_explore";
+const PHONE = "toolu_mock_phone";
+
+/** What a subagent of the thread did, as subagent_transcript would read it
+ *  from its own log. Paths are left relative, as a subagent often says them. */
+export async function mockSubagent(call: string): Promise<Transcript | null> {
+  await new Promise((r) => setTimeout(r, 120));
+  const at = Math.floor(Date.now() / 1000);
+  const entry = (n: number, ago: number, kind: Entry["kind"], text: string, steps: TStep[] = [], thought?: Entry["thought"]): Entry => ({
+    n,
+    kind,
+    text,
+    at: at - Math.round(ago * 60),
+    steps,
+    ...(thought ? { thought } : {}),
+  });
+  const did = (tool: string, target: string, ok: boolean | null = true): TStep => ({ tool, target, ok });
+  if (call === EXPLORE)
+    return {
+      dropped: 0,
+      entries: [
+        entry(
+          0,
+          183.5,
+          "you",
+          "Find every place in this repo that builds a product URL or a slug from a product name. Give file paths and line numbers, and say which ones don't go through `slugify`.",
+        ),
+        entry(
+          1,
+          183.4,
+          "steps",
+          "",
+          [
+            did("Grep", "slugify"),
+            did("Grep", "encodeURIComponent\\(p(roduct)?\\.name"),
+            did("Glob", "src/routes/**/*.ts"),
+            did("Read", "src/catalog/slug.ts"),
+            did("Read", "src/routes/product.ts"),
+            did("Read", "src/routes/sitemap.ts"),
+          ],
+          { secs: 3, text: "Start with the helper's callers, then anything that builds a URL by hand from the name." },
+        ),
+        entry(
+          2,
+          182.9,
+          "claude",
+          "Three places build a product URL:\n\n1. `src/catalog/slug.ts:1` makes the slug with `slugify`.\n2. `src/routes/product.ts:14` looks a product up by that slug.\n3. `src/routes/sitemap.ts:28` builds `/p/${encodeURIComponent(p.name)}` by hand. It skips `slugify`, so for a name outside ASCII the sitemap links to a page that doesn't exist.\n\nNothing else lower-cases product names.",
+        ),
+      ],
+    };
+  if (call === PHONE)
+    return {
+      dropped: 0,
+      entries: [
+        entry(0, 111, "you", "Open http://localhost:5173/p/cafe-creme on a throttled iPhone 13 profile and check it lands on /p/cafe-creme-tee with one 301. Report the redirect chain and the time to first paint."),
+        entry(1, 110.8, "steps", "", [
+          did("Bash", "npx playwright test e2e/old-slug.spec.ts --project='iPhone 13 slow 4G'"),
+          did("Read", "test-results/old-slug/trace.json"),
+        ]),
+        entry(
+          2,
+          110.2,
+          "claude",
+          "One redirect: `/p/cafe-creme` answered **301** to `/p/cafe-creme-tee`, which answered 200. First paint came 1.9s after the request on the slow profile, about the same as a page with no redirect.",
+        ),
+      ],
+    };
+  return null;
 }
 
 /** Cards for the thread's GitHub links, as link_preview.rs would make them. */
