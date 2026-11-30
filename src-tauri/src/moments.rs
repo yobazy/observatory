@@ -13,7 +13,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Window};
 
 /// The oldest moments past this many are deleted as new ones are saved.
 const KEEP: usize = 100;
@@ -58,7 +58,7 @@ extern "C" {
 /// The window's number in the window server, for `screencapture -l`, read
 /// on the main thread as AppKit wants.
 #[cfg(target_os = "macos")]
-fn window_number(window: &WebviewWindow) -> Result<i64, String> {
+fn window_number(window: &Window) -> Result<i64, String> {
     let (tx, rx) = std::sync::mpsc::channel();
     let w = window.clone();
     window
@@ -85,7 +85,7 @@ fn window_number(window: &WebviewWindow) -> Result<i64, String> {
 /// The window alone, even under others, into `out`. Screen Recording has
 /// to be allowed for the app; the first time, macOS asks.
 #[cfg(target_os = "macos")]
-pub(crate) fn screenshot(window: &WebviewWindow, out: &Path) -> Result<(), String> {
+pub(crate) fn screenshot(window: &Window, out: &Path) -> Result<(), String> {
     if !unsafe { CGPreflightScreenCaptureAccess() } {
         unsafe { CGRequestScreenCaptureAccess() };
         return Err("Screen Recording isn't allowed for Observatory (System Settings › Privacy & Security), so there's no screenshot.".into());
@@ -107,7 +107,7 @@ pub(crate) fn screenshot(window: &WebviewWindow, out: &Path) -> Result<(), Strin
 /// sandbox app on the always-on PC runs alone on a virtual display
 /// (`scripts/sandbox.sh up`), so the screen is the window.
 #[cfg(target_os = "linux")]
-pub(crate) fn screenshot(_window: &WebviewWindow, out: &Path) -> Result<(), String> {
+pub(crate) fn screenshot(_window: &Window, out: &Path) -> Result<(), String> {
     if std::env::var_os("DISPLAY").is_none() {
         return Err("No X display to take a screenshot of.".into());
     }
@@ -130,7 +130,7 @@ pub(crate) fn screenshot(_window: &WebviewWindow, out: &Path) -> Result<(), Stri
 
 /// Elsewhere the moment is saved without one, so the Rust side still builds.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub(crate) fn screenshot(_window: &WebviewWindow, _out: &Path) -> Result<(), String> {
+pub(crate) fn screenshot(_window: &Window, _out: &Path) -> Result<(), String> {
     Err("Screenshots are only taken on macOS and Linux.".into())
 }
 
@@ -165,7 +165,7 @@ fn prune(root: &Path, keep: usize) {
 #[tauri::command]
 pub async fn save_moment(
     app: AppHandle,
-    window: WebviewWindow,
+    window: Window,
     stamp: String,
     moment: Value,
     thread: Option<Value>,

@@ -19,6 +19,8 @@
   const mount = () => document.body && !layer.isConnected && document.body.appendChild(layer);
 
   const ours = (el) => el && el.closest && el.closest("[data-observatory]");
+  // The in-app browser turns comment mode off without reloading the page.
+  let on = true;
 
   /** A selector that finds `el` again: its id if that's unique, else a
    *  short path of tags, a class, and positions among same-tag siblings. */
@@ -64,7 +66,7 @@
     (e) => {
       mount();
       const el = e.target;
-      if (!el || ours(el) || el === document.documentElement) return (box.style.display = "none");
+      if (!on || !el || ours(el) || el === document.documentElement) return (box.style.display = "none");
       box.style.display = "block";
       place(box, el);
     },
@@ -74,7 +76,7 @@
 
   // A click picks; nothing on the page acts on it.
   const swallow = (e) => {
-    if (ours(e.target)) return;
+    if (!on || ours(e.target)) return;
     e.preventDefault();
     e.stopPropagation();
   };
@@ -84,6 +86,7 @@
   document.addEventListener(
     "click",
     (e) => {
+      if (!on) return;
       swallow(e);
       const el = e.target;
       if (!el || ours(el) || el === document.documentElement) return;
@@ -98,7 +101,7 @@
     },
     true,
   );
-  document.addEventListener("keydown", (e) => e.key === "Escape" && send({ type: "escape" }), true);
+  document.addEventListener("keydown", (e) => on && e.key === "Escape" && send({ type: "escape" }), true);
 
   // Pins for the comments made so far: numbered, where each element is.
   let pins = [];
@@ -125,7 +128,10 @@
   }
   window.addEventListener("message", (e) => {
     if (e.source !== app || !e.data || e.data.observatory !== true) return;
-    if (e.data.type === "pins") {
+    if (e.data.type === "mode") {
+      on = !!e.data.on;
+      if (!on) box.style.display = "none";
+    } else if (e.data.type === "pins") {
       pins = e.data.pins || [];
       draw();
     }

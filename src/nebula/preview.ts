@@ -10,7 +10,7 @@ import { isPreview, onFilesOpened } from "./client";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 
-export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "text";
+export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "text" | "web";
 
 export interface PreviewFile {
   path: string;

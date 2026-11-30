@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getState, projectOfWorktree, setState, type State } from "./store";
 import { openPreview } from "./preview";
+import { goTo } from "./browser";
 import { snapshot } from "./moments";
 import { setPaneMode, standIn, type PaneMode } from "./pane";
 import { chord, labelOf, matching, pick } from "./drive";
@@ -93,16 +94,20 @@ async function run(req: Req): Promise<unknown> {
     }
     case "open": {
       const paths = req.paths;
-      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && p.startsWith("/"))) {
-        throw new Error("open needs \"paths\", absolute paths");
+      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && (p.startsWith("/") || /^https?:\/\//.test(p)))) {
+        throw new Error("open needs \"paths\", absolute paths or web addresses");
       }
-      await openPreview(paths as string[]);
+      // A web address goes to the browser tab, the way a dev server's link does.
+      const urls = (paths as string[]).filter((p) => /^https?:\/\//.test(p));
+      urls.forEach((u) => goTo(u));
+      const files = (paths as string[]).filter((p) => !urls.includes(p));
+      if (files.length) await openPreview(files);
       const preview = getState().preview;
       return preview ? preview.files.map((f) => ({ path: f.path, kind: f.kind })) : [];
     }
     case "drop": {
       const paths = req.paths;
-      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && p.startsWith("/"))) {
+      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && (p.startsWith("/") || /^https?:\/\//.test(p)))) {
         throw new Error("drop needs \"paths\", absolute paths");
       }
       // Where Finder would let go of them: the middle of the open thread.

@@ -452,6 +452,22 @@ function Previews() {
           onChange={(on) => void savePrefs({ ...prefs, previewShownFiles: on })}
         />
       </div>
+      <div className="setting">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-dev-in-app">
+            Open dev servers here
+          </label>
+          <span className="setting-hint">
+            A dev server's address opens in the preview, with its errors a click from the agent. Off, it opens in
+            your browser.
+          </span>
+        </div>
+        <Switch
+          id="set-dev-in-app"
+          on={prefs.devServersInApp !== false}
+          onChange={(on) => void savePrefs({ ...prefs, devServersInApp: on })}
+        />
+      </div>
     </Group>
   );
 }

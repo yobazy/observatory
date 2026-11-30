@@ -1,6 +1,7 @@
 mod activity;
 mod app_dirs;
 mod automations;
+mod browser;
 mod cards;
 mod codex_log;
 mod control;
@@ -98,6 +99,7 @@ pub fn run() {
         .manage(turns::TurnsState::default())
         .manage(transcript::TranscriptState::default())
         .manage(preview::PreviewScope::default())
+        .manage(browser::BrowserState::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
@@ -164,6 +166,18 @@ pub fn run() {
             preview::read_preview_text,
             preview::read_preview_bytes,
             preview::preview_modified,
+            browser::browser_open,
+            browser::browser_place,
+            browser::browser_go,
+            browser::browser_navigate,
+            browser::browser_zoom,
+            browser::browser_close,
+            browser::browser_find,
+            browser::browser_poll,
+            browser::browser_logs,
+            browser::browser_clear_logs,
+            browser::browser_comment,
+            browser::snapshot,
             relocate::carry_project_state,
             icons::read_icon,
             icons::project_logo,

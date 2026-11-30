@@ -10991,3 +10991,289 @@ button.board-main:hover .board-title {
   background: var(--fill-on);
   box-shadow: inset 4px 0 0 var(--active-mark), inset 0 0 0 2px var(--fill-ring);
 }
+
+/* ---------- in-app browser (Browser.tsx) ---------- */
+
+.browser {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 10px 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.browser-nav,
+.browser-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.browser-address {
+  position: relative;
+  flex: 1;
+  min-width: 120px;
+}
+.browser-address input {
+  width: 100%;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--night);
+  color: var(--muted);
+  font: 12px var(--mono);
+  text-overflow: ellipsis;
+}
+.browser-address input:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  color: var(--text);
+}
+/* Loading: a thin line along the bottom of the address, like Safari's. */
+.browser-address.is-loading::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 50% 100%;
+  background-repeat: no-repeat;
+  animation: browser-load 1.1s ease-in-out infinite;
+}
+@keyframes browser-load {
+  from { background-position: -50% 0; }
+  to { background-position: 150% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .browser-address.is-loading::after { animation: none; background-position: 50% 0; }
+}
+.browser-zoom-pct {
+  min-width: 42px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.browser-zoom-pct:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.browser-console-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.browser-console-btn:hover,
+.browser-console-btn.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.browser-console-btn.has-errors {
+  color: var(--st-error);
+  border-color: color-mix(in srgb, var(--st-error) 35%, var(--line));
+}
+.browser-err-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-error);
+}
+.globe-glyph {
+  flex: none;
+  margin-right: 6px;
+  vertical-align: -1px;
+  opacity: 0.8;
+}
+.fpv-tab button[role="tab"] {
+  display: inline-flex;
+  align-items: center;
+}
+
+.browser-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  background:
+    repeating-conic-gradient(color-mix(in srgb, var(--line) 40%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+/* Where the page webview sits: it's drawn over this box, not in it. */
+.browser-page {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  background: var(--panel);
+}
+.browser-page.is-framed {
+  flex: none;
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
+}
+.browser-frozen,
+.browser-demo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: fill;
+  background: #fff;
+}
+.browser-under {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.browser-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--night);
+  color: var(--faint);
+}
+.browser-find input {
+  flex: 0 1 280px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12.5px;
+}
+.browser-find input:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+.browser-find-n {
+  min-width: 70px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.browser-find .icon-btn:last-child {
+  margin-left: auto;
+}
+
+.browser-console {
+  display: flex;
+  flex-direction: column;
+  height: 38%;
+  min-height: 140px;
+  border-top: 1px solid var(--line);
+  background: var(--night);
+}
+.browser-console-head,
+.browser-console-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 16px;
+}
+.browser-console-head .hint {
+  flex: 1;
+}
+.browser-console-foot {
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+}
+.browser-console-foot .comment-to {
+  margin-right: auto;
+}
+.browser-warn-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.browser-logs {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 12px/1.45 var(--mono);
+}
+.browser-logs-empty {
+  padding: 14px 16px;
+  color: var(--faint);
+  font-family: var(--ui);
+}
+.browser-log {
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.browser-log-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 12px 4px 16px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+}
+.browser-log-line:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+}
+.browser-log-level {
+  flex: none;
+  width: 64px;
+  font-family: var(--ui);
+  font-size: 11px;
+  color: var(--faint);
+}
+.browser-log.is-error .browser-log-level,
+.browser-log.is-error .browser-log-text {
+  color: var(--st-error);
+}
+.browser-log.is-warn .browser-log-level,
+.browser-log.is-warn .browser-log-text {
+  color: var(--amber);
+}
+.browser-log-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.browser-log-at {
+  flex: none;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.browser-log-more {
+  margin: 0;
+  padding: 2px 16px 8px 90px;
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
