@@ -4988,6 +4988,66 @@ td.task-last {
   font-family: var(--mono);
   font-size: 11.5px;
 }
+/* When a message was sent, shown on hover like the reply's buttons. */
+.rd-time {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+.rd-tools .rd-time {
+  align-self: center;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  background: var(--term);
+}
+.rd-reply:hover .rd-time,
+.rd-tools:focus-within .rd-time,
+.rd-you:hover + .rd-you-time,
+.rd-you-time:hover {
+  opacity: 1;
+}
+.rd-you-time {
+  align-self: flex-end;
+  margin: -12px 4px -4px 0;
+}
+/* A finished turn's work, folded behind how long it took. */
+.rd-worked {
+  align-self: flex-start;
+  margin: -4px 0 -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.rd-worked::before {
+  content: "›";
+  display: inline-block;
+  width: 14px;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+  margin-right: 4px;
+  transition: transform 160ms ease;
+}
+.rd-worked.is-open::before {
+  transform: rotate(90deg);
+}
+.rd-worked:hover {
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-worked::before,
+  .rd-time {
+    transition: none;
+  }
+}
 .rd-note {
   margin: 0;
   font-size: 12.5px;

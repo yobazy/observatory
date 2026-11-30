@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -10,6 +10,7 @@ import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
 import { actOf, clock, doingLine, heldAtPrompt, liveStep, merge, stepsLine, type Entry, type Transcript } from "../nebula/transcript";
+import { fullTime, messageTime, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
 import { untilText } from "../nebula/checkin";
@@ -742,6 +743,30 @@ function StepDetail({ detail, failed, output }: { detail: string; failed: boolea
   );
 }
 
+/** When a message was sent, the whole date on hover.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/messages/rows/NativeChatMessageTimestamp.tsx */
+function Stamp({ at, className = "rd-time" }: { at: number; className?: string }) {
+  if (!at) return null;
+  return (
+    <time className={className} dateTime={new Date(at * 1000).toISOString()} title={fullTime(at)}>
+      {messageTime(at)}
+    </time>
+  );
+}
+
+/** A finished turn's line under its prompt, "Worked for 2m 10s": it opens
+ *  and folds the turn's work.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/conversation/turns/NativeChatWorkingStatus.tsx */
+function WorkedFor({ line, open, onToggle }: { line: string; open: boolean; onToggle: (open: boolean) => void }) {
+  return (
+    <button className={`rd-worked${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => onToggle(!open)}>
+      {line}
+    </button>
+  );
+}
+
 /** How long the turn under way has run, ticking. */
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
@@ -1073,6 +1098,18 @@ export function Reader({
     [t?.entries, latest, dismissed],
   );
   const turns = useMemo(() => turnsOf(t?.entries ?? []), [t?.entries]);
+  // A finished turn's work folds behind "Worked for 2m 10s", unless it
+  // changed files or opened a PR; a click opens or folds it either way.
+  const lastLive = (agent.status === "running" && !atPrompt) || !!state.shellRuns[agent.id]?.length;
+  const work = useMemo(() => turnWork(t?.entries ?? [], lastLive), [t?.entries, lastLive]);
+  const [turnOpen, setTurnOpen] = useState<Record<number, boolean>>({});
+  const unread = plan.current?.unread ?? null;
+  const folded = useMemo(() => {
+    const out = new Set<number>();
+    if (finding) return out;
+    for (const w of work.values()) if (!(turnOpen[w.prompt] ?? workShows(w, unread))) w.work.forEach((n) => out.add(n));
+    return out;
+  }, [work, turnOpen, unread, finding]);
   // What you might send next, asked of a cheap model once the latest reply
   // is in and the agent has stopped, offered as chips under it. Only for a
   // reply that's new to you, not an old thread opened to read.
@@ -1398,7 +1435,7 @@ export function Reader({
                     {plan.current!.turns === 1 ? "1 earlier turn" : `${plan.current!.turns} earlier turns`}
                   </button>
                 )}
-                {t.entries.filter((e) => foldTo === null || e.n >= foldTo).flatMap((e) => [
+                {t.entries.filter((e) => (foldTo === null || e.n >= foldTo) && !folded.has(e.n)).flatMap((e) => [
                   ...(e.n === plan.current?.unread
                     ? [
                         <p key="since" className="rd-since" role="separator">
@@ -1407,10 +1444,20 @@ export function Reader({
                       ]
                     : []),
                   e.kind === "you" ? (
-                    <div key={e.n} data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`}>
-                      {e.text}
-                      <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agent.id} />
-                    </div>
+                    <Fragment key={e.n}>
+                      <div data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`}>
+                        {e.text}
+                        <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agent.id} />
+                      </div>
+                      <Stamp at={e.at} className="rd-time rd-you-time" />
+                      {work.get(e.n)?.ended && (
+                        <WorkedFor
+                          line={workedLine(work.get(e.n)!)}
+                          open={!work.get(e.n)!.work.some((n) => folded.has(n))}
+                          onToggle={(open) => setTurnOpen((was) => ({ ...was, [e.n]: open }))}
+                        />
+                      )}
+                    </Fragment>
                   ) : e.kind === "claude" ? (
                     <Revealed
                       key={e.n}
@@ -1436,6 +1483,7 @@ export function Reader({
                         thread={e.n === latest ? latestThread : undefined}
                       />
                       <div className="rd-tools">
+                        <Stamp at={e.at} />
                         <button className="rd-point" onClick={() => copy(e.text, "the reply")} title="Copy this reply as Markdown. To copy part of it, select that part and press ⌘C">
                           Copy
                         </button>
