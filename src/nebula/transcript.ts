@@ -99,7 +99,11 @@ export function stepsSentence(steps: TStep[], live = false): string {
 /** How many of `steps` failed. */
 export const failedSteps = (steps: TStep[]) => steps.filter((s) => s.ok === false).length;
 
-/** "exit 1 · 2s": a command's exit code and how long it took, when known.
+/** "exit 1" when a command failed with a code. Nothing when it passed, so a
+ *  run of good commands shows only how long each took. */
+export const stepExit = (s: TStep): string | null => (s.exit ? `exit ${s.exit}` : null);
+
+/** "2s": how long a command took, when known.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/lines/NativeChatToolAnnotations.tsx */
 export function stepTook(s: TStep): string | null {

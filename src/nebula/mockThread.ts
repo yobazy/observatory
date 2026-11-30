@@ -170,7 +170,8 @@ export function longThread(root: string, nowSec: number): Entry[] {
   const p = (rel: string) => `${root}/${rel}`;
   const step = (tool: string, target: string, ok: boolean | null = true, detail?: string): TStep =>
     detail === undefined ? { tool, target, ok } : { tool, target, ok, detail };
-  // A command run `ago` minutes back that took `ms`, with its exit code.
+  // A command run `ago` minutes back that took `ms`, with its exit code (the
+  // Read view shows the code only when it isn't 0).
   const ran = (target: string, ago: number, ms: number, exit = 0, detail?: string): TStep => {
     const startMs = Math.round((nowSec - ago * 60) * 1000);
     return { ...step("Bash", target, exit === 0, detail), startMs, endMs: startMs + ms, exit };

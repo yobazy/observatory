@@ -9,7 +9,7 @@ import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
-import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
+import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
 import { githubLine, previewFor, previewable, type LinkPreview } from "../nebula/linkPreview";
@@ -1430,7 +1430,8 @@ const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 
 /** A run of tool calls, said in one sentence that opens to each call: a
  *  live run's sentence pulses, a finished one gets a check, and what failed
- *  is counted beside it. A command says its exit code and how long it took.
+ *  is counted beside it. A command says how long it took, and its exit code
+ *  when it failed.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx */
 function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh: boolean; live: boolean }) {
@@ -1452,6 +1453,7 @@ function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh
       <ul>
         {entry.steps.map((s, i) => {
           const took = s.tool === "Bash" ? stepTook(s) : null;
+          const exit = stepExit(s);
           const change = s.detail && EDIT_TOOLS.has(s.tool) && s.ok !== false ? parseStepDiff(s.detail) : null;
           const todos = todosOf(s);
           return (
@@ -1462,11 +1464,11 @@ function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh
               <span className="rd-tool">{todos ? "Updated the plan" : s.tool.replace(/^mcp__.+?__/, "")}</span>
               {s.target && <code title={s.target}>{rel(s.target)}</code>}
               {todos && todos.length > 0 && <TodoList todos={todos} />}
-              {(s.exit !== undefined || took || change) && (
+              {(exit || took || change) && (
                 <span className="rd-step-meta">
                   {change && <Counts added={change.added} removed={change.removed} />}
                   {change?.truncated && <span>Diff truncated</span>}
-                  {s.exit !== undefined && <span className={s.exit ? "is-bad" : ""}>exit {s.exit}</span>}
+                  {exit && <span className="is-bad">{exit}</span>}
                   {took && <span>{took}</span>}
                 </span>
               )}

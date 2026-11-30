@@ -5028,7 +5028,7 @@ td.task-last {
   margin-left: 6px;
   font-size: 11px;
 }
-/* A command's exit code and how long it took, at the end of its line. */
+/* How long a command took, and its exit code when it failed, at the end of its line. */
 .rd-step-meta {
   margin-left: auto;
   display: flex;

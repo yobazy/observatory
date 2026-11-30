@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsLine, stepsSentence, thoughtLine } from '../src/nebula/transcript.ts';
+import { failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsLine, stepsSentence, thoughtLine } from '../src/nebula/transcript.ts';
 
 const e = (n, kind = 'claude', text = `e${n}`) => ({ n, kind, text, at: 0, steps: [] });
 const s = (tool, target = '', ok = true) => ({ tool, target, ok });
@@ -131,4 +131,12 @@ test('a command says how long it took', () => {
   assert.equal(stepTook(s('Bash', 'x')), null, 'no times logged');
   assert.equal(stepTook({ ...s('Bash', 'x'), startMs: 5 }), null, 'still running');
   assert.equal(stepTook(at(9, 5)), null, 'clocks out of order');
+});
+
+test('a command shows its exit code only when it failed', () => {
+  const ran = (exit) => ({ ...s('Bash', 'x'), exit });
+  assert.equal(stepExit(ran(1)), 'exit 1');
+  assert.equal(stepExit(ran(127)), 'exit 127');
+  assert.equal(stepExit(ran(0)), null, 'a passing command shows only its time');
+  assert.equal(stepExit(s('Bash', 'x')), null, 'backgrounded or still running');
 });
