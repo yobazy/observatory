@@ -15,6 +15,18 @@ import type { PreviewState } from "./preview";
 import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
 import type { AgentUrl } from "./serving";
+import type { Live, Reason } from "./programStatus";
+
+/** A status shown over the daemon's (programStatusWatch.ts). */
+export interface StatusOverride {
+  /** The daemon's status and status_changed_at it was set against. */
+  from: AgentStatus;
+  since: number;
+  status: AgentStatus;
+  reason: Reason | null;
+  /** When it was set: activity after this lets a quiet one go. */
+  at: number;
+}
 import type {
   Agent,
   AgentStatus,
@@ -89,6 +101,13 @@ export interface State {
    *  daemon it ended, by agent id: the daemon's status_changed_at it was read
    *  against (stallWatch.ts). Shown as finished meanwhile. */
   stalls: Record<string, { since: number }>;
+  /** What each agent's CLI last said about itself, by agent id: its terminal's
+   *  OSC 7501 report and Observatory's own hook events (programStatus.ts). */
+  live: Record<string, { osc?: Live; hook?: Live }>;
+  /** A status shown over the daemon's, by agent id, while the daemon's stays
+   *  `from` at `since` (programStatusWatch.ts): a report that took over, a
+   *  quiet working thread, a turn you interrupted. */
+  overrides: Record<string, StatusOverride>;
   /** Each project's own logo, by repo path; null when it keeps none (icons.ts). */
   logos: Record<string, string | null>;
   /** A one-line flash at the bottom of the window, e.g. "x is already a project". */
@@ -158,6 +177,8 @@ let state: State = {
   agentUrls: {},
   limits: {},
   stalls: {},
+  live: {},
+  overrides: {},
   logos: {},
   missingProjects: {},
   preview: null,

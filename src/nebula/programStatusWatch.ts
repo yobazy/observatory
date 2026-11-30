@@ -1,0 +1,215 @@
+// Wires programStatus.ts to the app: reads OSC 7501 out of every agent's
+// output (the live stream for threads the app is attached to, the output
+// tail every few seconds for the rest), answers the probe so the CLI starts
+// reporting, keeps each thread's latest report in `live`, and shows a status
+// over the daemon's (`overrides`) when a report takes over, a working
+// thread goes quiet for 30 minutes, or an Escape interrupted its turn.
+//
+// The probe can only be answered while the app is attached to the thread
+// when its CLI starts (a thread you open, or start from New task); one that
+// starts unseen never hears the answer and never reports. nebula answering
+// the probe itself would cover those (see NOTES: needs a nebula change).
+import { useEffect } from "react";
+import { isAttached, isPreview, onAnyInput, onAnyPty, sendInput, statusChanged, tailOutput } from "./client";
+import { readScreen } from "./screen";
+import { getState, setState, type StatusOverride } from "./store";
+import {
+  createScanner,
+  INTERRUPT_SETTLE_MS,
+  isInterruptKey,
+  isQuiet,
+  latin1,
+  pickLive,
+  PROBE_REPLY,
+  screenSaysInterrupted,
+  shown,
+  type Live,
+  type ProgramReport,
+  type ScanEvent,
+} from "./programStatus.ts";
+import type { Agent, PtyChunk } from "./types";
+
+const POLL_MS = 5_000;
+const TAIL_BYTES = 16_384;
+
+/** Per agent: its scanner, the output position read up to, and when its
+ *  output last moved. */
+const feeds = new Map<string, { scan: (s: string) => ScanEvent[]; end: number; activity: number }>();
+
+function feedOf(id: string) {
+  let f = feeds.get(id);
+  if (!f) {
+    f = { scan: createScanner(), end: -1, activity: 0 };
+    feeds.set(id, f);
+  }
+  return f;
+}
+
+function setLive(id: string, source: "osc" | "hook", live: Live | null) {
+  setState((s) => {
+    const was = s.live[id] ?? {};
+    const next = { ...was };
+    if (live) next[source] = live;
+    else delete next[source];
+    return { live: { ...s.live, [id]: next } };
+  });
+}
+
+/** A report from a hook (statusHooks.ts) or the terminal. */
+export function noteReport(id: string, source: "osc" | "hook", r: ProgramReport, at = Date.now()) {
+  // Sub-task reports (an `id`) don't speak for the thread.
+  if (r.id) return;
+  if (r.state === "clear") return setLive(id, source, null);
+  setLive(id, source, { state: r.state, kind: r.kind, msg: r.msg, at, source });
+  touch(id, at);
+}
+
+/** Something happened in the thread: a quiet one isn't quiet any more. */
+export function touch(id: string, at = Date.now()) {
+  const f = feedOf(id);
+  f.activity = Math.max(f.activity, at);
+  const o = getState().overrides[id];
+  if (o?.reason === "quiet" && at > o.at) release(id);
+}
+
+function handle(id: string, events: ScanEvent[], answer: boolean) {
+  for (const e of events) {
+    if (e.type === "probe") {
+      if (answer) void sendInput({ Agent: id }, PROBE_REPLY).catch(() => {});
+    } else if (e.type === "report") noteReport(id, "osc", e.report);
+    else {
+      // A new prompt or a reset: what the terminal said before is over,
+      // except that it finished or failed.
+      const was = getState().live[id]?.osc;
+      if (was && was.state !== "done" && was.state !== "error") setLive(id, "osc", null);
+    }
+  }
+}
+
+/** Read `bytes` starting at output position `start`: only what's past what
+ *  was read already; after a gap, the scanner starts over. */
+function feed(id: string, start: number, bytes: Uint8Array, answer: boolean) {
+  const f = feedOf(id);
+  const stop = start + bytes.length;
+  if (stop <= f.end) return;
+  if (start > f.end) f.scan = createScanner();
+  const fresh = start < f.end ? bytes.subarray(f.end - start) : bytes;
+  f.end = stop;
+  if (fresh.length) touch(id);
+  handle(id, f.scan(latin1(fresh)), answer);
+}
+
+function onChunk(chunk: PtyChunk, bytes: Uint8Array) {
+  if (!("Agent" in chunk.session)) return;
+  // Replayed scrollback is the past: its probe was answered (or not) then.
+  if (chunk.replay) {
+    const f = feedOf(chunk.session.Agent);
+    f.scan = createScanner();
+    f.end = chunk.seq;
+  }
+  feed(chunk.session.Agent, chunk.seq, bytes, !chunk.replay);
+}
+
+/** Show `status` over the daemon's while the daemon's stays as it is now. */
+function override(a: Agent, status: Agent["status"], reason: StatusOverride["reason"], notifyChange: boolean) {
+  const o: StatusOverride = { from: a.status, since: a.status_changed_at, status, reason, at: Date.now() };
+  setState((s) => ({
+    overrides: { ...s.overrides, [a.id]: o },
+    agents: s.agents[a.id] ? { ...s.agents, [a.id]: { ...s.agents[a.id], status } } : s.agents,
+  }));
+  if (notifyChange) statusChanged({ ...a, status }, a.status);
+}
+
+function release(id: string) {
+  const o = getState().overrides[id];
+  if (!o) return;
+  setState((s) => {
+    const overrides = { ...s.overrides };
+    delete overrides[id];
+    const a = s.agents[id];
+    const back = a && a.status_changed_at === o.since ? { ...s.agents, [id]: { ...a, status: o.from } } : s.agents;
+    return { overrides, agents: back };
+  });
+}
+
+/** An Escape or Ctrl-C sent to a working thread: once it has had a moment,
+ *  if the screen says the turn was interrupted, it stops showing as working
+ *  (Claude Code fires no Stop hook for it). */
+function onInput(session: { Agent: string } | { Terminal: string }, data: string) {
+  if (!("Agent" in session) || !isInterruptKey(data)) return;
+  const a = getState().agents[session.Agent];
+  if (!a || a.status !== "running") return;
+  const since = a.status_changed_at;
+  setTimeout(() => {
+    void (async () => {
+      const now = getState().agents[a.id];
+      if (!now || now.status !== "running" || now.status_changed_at !== since) return;
+      const lines = await readScreen(now, 16_000);
+      const after = getState().agents[a.id];
+      if (!lines || !after || after.status !== "running" || after.status_changed_at !== since) return;
+      if (screenSaysInterrupted(lines)) override(after, "finished", "interrupted", false);
+    })();
+  }, INTERRUPT_SETTLE_MS);
+}
+
+/** Read the output tail of threads the app isn't attached to. */
+async function pollTails() {
+  const s = getState();
+  const open = Object.values(s.agents).filter(
+    (a) => a.alive && !a.archived && (a.status === "running" || a.status === "needs_feedback" || s.overrides[a.id]),
+  );
+  for (const id of feeds.keys()) if (!s.agents[id]) feeds.delete(id);
+  for (const a of open) {
+    if (isAttached({ Agent: a.id })) continue;
+    const f = feedOf(a.id);
+    const tail = await tailOutput({ Agent: a.id }, TAIL_BYTES, f.end >= 0 ? f.end : null);
+    if (!tail || !tail.data.length) continue;
+    feed(a.id, tail.end_seq - tail.data.length, tail.data, false);
+  }
+}
+
+/** Settle each thread's shown status against its reports and activity. */
+export function settle(now = Date.now()) {
+  const s = getState();
+  for (const a of Object.values(s.agents)) {
+    if (a.archived) continue;
+    const o = s.overrides[a.id];
+    // The status the daemon has, under any override.
+    const daemon = o ? { ...a, status: o.from } : a;
+    const live = pickLive(s.live[a.id]?.hook, s.live[a.id]?.osc);
+    const view = shown(daemon, live, now);
+    if (view.takeover) {
+      if (!o || o.status !== view.status) override(daemon, view.status, view.reason, true);
+      continue;
+    }
+    if (o && o.reason !== "quiet" && o.reason !== "interrupted") {
+      release(a.id);
+      continue;
+    }
+    const activity = Math.max(daemon.status_changed_at, feeds.get(a.id)?.activity ?? 0, live?.at ?? 0);
+    if (!o && isQuiet(daemon.status, activity, now)) override(daemon, "finished", "quiet", false);
+  }
+}
+
+/** Mount once. */
+export function useProgramStatusWatch() {
+  useEffect(() => {
+    if (isPreview()) return;
+    const offPty = onAnyPty(onChunk);
+    const offInput = onAnyInput(onInput);
+    let polling = false;
+    const t = setInterval(() => {
+      settle();
+      if (polling) return;
+      polling = true;
+      void pollTails().finally(() => {
+        polling = false;
+      });
+    }, POLL_MS);
+    return () => {
+      offPty();
+      offInput();
+      clearInterval(t);
+    };
+  }, []);
+}

@@ -163,8 +163,23 @@ export function tailOutput(session: SessionRef, maxBytes: number, afterSeq: numb
   });
 }
 
+/** Listeners on every PTY chunk and every input sent, whichever session
+ *  (programStatusWatch.ts reads them for OSC 7501 and interrupts). */
+type PtyTap = (chunk: PtyChunk, bytes: Uint8Array) => void;
+const ptyTaps = new Set<PtyTap>();
+const inputTaps = new Set<(session: SessionRef, data: string) => void>();
+export function onAnyPty(tap: PtyTap): () => void {
+  ptyTaps.add(tap);
+  return () => ptyTaps.delete(tap);
+}
+export function onAnyInput(tap: (session: SessionRef, data: string) => void): () => void {
+  inputTaps.add(tap);
+  return () => inputTaps.delete(tap);
+}
+
 export function sendInput(session: SessionRef, data: string): Promise<void> {
   if ("Agent" in session) noteKeys(session.Agent, data);
+  inputTaps.forEach((t) => t(session, data));
   if (mockSend) {
     mockSend("SendInput", { session, data });
     return Promise.resolve();
@@ -395,6 +410,16 @@ function held(a: Agent): Agent {
     if (a.status === "needs_feedback" && a.status_changed_at === since) a = { ...a, status: "running" };
     else answered.delete(a.id);
   }
+  const o = getState().overrides[a.id];
+  if (o) {
+    if (a.status === o.from && a.status_changed_at === o.since) a = { ...a, status: o.status };
+    else
+      setState((s) => {
+        const overrides = { ...s.overrides };
+        delete overrides[a.id];
+        return { overrides };
+      });
+  }
   const stall = getState().stalls[a.id];
   if (stall) {
     if (a.status === "running" && a.status_changed_at === stall.since) return { ...a, status: "finished" };
@@ -575,7 +600,11 @@ export async function start() {
   await listen<ServerEvent>("nebula://event", (e) => handle(e.payload));
   await listen<PtyChunk>("nebula://pty", (e) => {
     const handler = ptyHandlers.get(sessionKey(e.payload.session));
-    handler?.(e.payload, decode(e.payload.data));
+    const bytes = decode(e.payload.data);
+    // Taps first: an OSC 7501 probe is answered before the terminal answers
+    // the query that follows it.
+    ptyTaps.forEach((t) => t(e.payload, bytes));
+    handler?.(e.payload, bytes);
   });
   await listen<LinkState>("nebula://link", (e) => {
     setLink(e.payload);

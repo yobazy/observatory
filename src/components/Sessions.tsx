@@ -11,7 +11,7 @@ import {
   worktreeAgents,
   worktreeTerminals,
 } from "../nebula/store";
-import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, usualHarness } from "../nebula/status";
+import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
 import { request } from "../nebula/client";
 import { changedFiles, neverPushed, shipKind, type GitState, type GitStatus } from "../nebula/git";
 import { pushNote } from "../nebula/autopush";
@@ -809,7 +809,9 @@ function AgentRow({
   const state = useAppState();
   const selected = sameSession(state.selectedSession, { Agent: agent.id });
   const prompt = lastPrompt(agent);
-  const detail = prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
+  // While it works or waits, the line its CLI gave about what it's doing.
+  const line = agent.status === "running" || agent.status === "needs_feedback" ? statusLine(agent) : null;
+  const detail = line || prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
   const pinned = !agent.archived && isPinned(state, agent);
   const flagged = isFollowUp(state, agent.id);
   const active = isActive(state, agent);

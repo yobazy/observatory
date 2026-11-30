@@ -9,6 +9,9 @@ https://github.com/stablyai/orca, used under the MIT License:
 
 - `src/nebula/launch.ts` and `src-tauri/src/trust.rs`: the per-agent launch table and the
   folder-trust preflight (`src/shared/agent-launch/`, `src/main/agent-launch/trust/`).
+- `src/nebula/programStatus.ts`: the OSC 7501 scanner, its reply, and the precedence, freshness
+  and interrupt rules (`src/shared/program-status/`, `src/shared/agent-status/`,
+  `src/main/agent-hooks/server/program-status/hook-precedence.ts`).
 
 ```
 MIT License
