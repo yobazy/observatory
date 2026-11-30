@@ -162,6 +162,10 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs 
    *  app creates (launch.ts, trust.rs); off unless true, since it writes to
    *  the CLI's own config (Claude Code's ~/.claude.json). */
   trustPreflight?: boolean;
+  /** Observatory's extra Claude Code hooks for status (status_hooks.rs):
+   *  failed turns, failed tool calls, MCP questions, session ends; on unless
+   *  turned off. */
+  statusHooks?: boolean;
   /** Label prefixes of the launchd agents the Automations view lists
    *  (automations.ts); unset is every prefix not from Apple, Google, Adobe or Valve. */
   automationLabels?: string[];

@@ -265,8 +265,9 @@ export interface Shown {
 }
 
 /** What to show for a thread: nebula's status, with the reason and line a
- *  report adds when it agrees, or the report's status when nebula has been
- *  silent for 2 minutes since the report and they disagree. */
+ *  report adds when it agrees, or the report's status when they disagree
+ *  and the report is newer: a hook's at once, the terminal's once nebula
+ *  has been silent for 2 minutes. */
 export function shown(
   a: { status: AgentStatus; status_changed_at: number; alive: boolean },
   live: Live | undefined,
@@ -278,7 +279,9 @@ export function shown(
   const reason: Reason | null = live.state === "blocked" ? (live.kind ?? null) : live.state === "error" ? "error" : null;
   if (theirs === a.status) return { ...base, reason, msg: live.msg ?? null };
   const open = a.alive && (a.status === "running" || a.status === "needs_feedback" || a.status === "finished");
-  if (open && live.at > a.status_changed_at && now - a.status_changed_at >= TAKEOVER_MS) {
+  // A hook is as sure as nebula's own: newer than its news, it holds at once.
+  const waited = live.source === "hook" || now - a.status_changed_at >= TAKEOVER_MS;
+  if (open && live.at > a.status_changed_at && waited) {
     return { status: theirs, reason, msg: live.msg ?? null, takeover: true };
   }
   return base;

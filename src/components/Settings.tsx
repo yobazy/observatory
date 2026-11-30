@@ -48,7 +48,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { StartingAgents } from "./SettingsMore";
+import { StartingAgents, StatusHooks } from "./SettingsMore";
 
 const TABS = ["Appearance", "General", "Sessions", "Agents", "Leads", "Project", "Shortcuts", "Experimental"] as const;
 type Tab = (typeof TABS)[number];
@@ -144,6 +144,7 @@ export function SettingsView() {
       <>
         <Rows rows={AGENTS_HEAD} settings={settings} save={save} />
         <StartingAgents />
+        <StatusHooks />
         <Handoffs />
         {harnessRows().map((h) => (
           <Group key={h.title} title={h.title}>

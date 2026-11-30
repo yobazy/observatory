@@ -22,6 +22,7 @@ mod scope_guard;
 mod serving;
 mod settings;
 mod stale;
+mod status_hooks;
 mod thread_edits;
 mod title;
 mod transcript;
@@ -73,6 +74,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(scope_guard::FLAG) {
         std::process::exit(scope_guard::run_cli(&args[1..]));
     }
+    // So do the status hooks (status_hooks.rs), in the background.
+    if args.first().map(String::as_str) == Some(status_hooks::FLAG) {
+        std::process::exit(status_hooks::run_cli(&args[1..]));
+    }
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));
@@ -105,6 +110,8 @@ pub fn run() {
             scope_guard::scopes_sync,
             permissions::permissions_sync,
             trust::trust_folder,
+            status_hooks::status_hooks_sync,
+            status_hooks::status_hook_events,
             daemon::connect,
             daemon::send,
             daemon::send_input,

@@ -42,6 +42,7 @@ import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
 import { useProgramStatusWatch } from "./nebula/programStatusWatch";
+import { useStatusHooks } from "./nebula/statusHooksRunner";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
@@ -223,6 +224,7 @@ export default function App() {
   useLimitWatch();
   useStallWatch();
   useProgramStatusWatch();
+  useStatusHooks();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();
