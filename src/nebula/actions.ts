@@ -6,6 +6,8 @@ import { defaultAgentName, settingsStem } from "./status";
 import { flash, getState, selectInPlace, setState, type State } from "./store";
 import { remoteOf, type GitStatus, type ShipKind } from "./git";
 import { BOOTING_MS } from "./queuegate";
+import { createAgentFields, type LaunchOptions } from "./launch.ts";
+import { preflightTrust } from "./worktrees";
 import type { Agent, AgentKind, AgentPreset } from "./types";
 
 type Settings = Record<string, unknown>;
@@ -36,9 +38,17 @@ export async function createAgent(opts: {
   prompt: string | null;
   preset?: AgentPreset;
   select?: boolean;
+  /** This task's own model and effort, over the preset's and Settings'. */
+  launch?: LaunchOptions;
 }): Promise<string | null> {
   const { worktree, settings, preset } = opts;
   const kind = preset?.kind ?? opts.kind;
+  // What nebula passes to the CLI today (launch.ts): model and effort.
+  const fields = createAgentFields(kind, {
+    model: opts.launch?.model ?? preset?.model ?? launchModel(settings, kind, "model"),
+    effort: opts.launch?.effort ?? preset?.effort ?? launchModel(settings, kind, "effort"),
+  });
+  await preflightTrust(kind, worktree);
   const composed = [preset?.prefix ?? "", opts.prompt ?? "", preset?.postfix ?? ""]
     .map((s) => s.trim())
     .filter(Boolean)
@@ -52,8 +62,8 @@ export async function createAgent(opts: {
     name: defaultAgentName(taken),
     kind,
     custom_harness: preset?.custom_harness ?? null,
-    model: preset?.model ?? launchModel(settings, kind, "model"),
-    effort: preset?.effort ?? launchModel(settings, kind, "effort"),
+    model: fields.model,
+    effort: fields.effort,
     auto_title: true,
     cloud_prompt: null,
     starting_prompt: composed || null,

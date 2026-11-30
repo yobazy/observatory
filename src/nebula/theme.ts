@@ -158,6 +158,10 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs 
   topLead?: TopLead;
   /** Note what you do in the app to a file on this Mac (uselog.ts); off unless on. */
   keepUseLog?: boolean;
+  /** Pre-accept an agent CLI's "trust this folder?" prompt in worktrees the
+   *  app creates (launch.ts, trust.rs); off unless true, since it writes to
+   *  the CLI's own config (Claude Code's ~/.claude.json). */
+  trustPreflight?: boolean;
   /** Label prefixes of the launchd agents the Automations view lists
    *  (automations.ts); unset is every prefix not from Apple, Google, Adobe or Valve. */
   automationLabels?: string[];

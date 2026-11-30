@@ -5,6 +5,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request } from "./client";
 import { createAgent } from "./actions";
+import { newWorktree } from "./worktrees";
 import { freeName } from "./branches";
 import { useEffect } from "react";
 import { getState, setState, subscribe, type State } from "./store";
@@ -89,10 +90,9 @@ export async function fanOut(opts: {
     const branch = freeName(attempt.branch, taken);
     taken.add(branch);
     try {
-      const created = await request("CreateWorktree", { project: opts.project, branch, base: opts.baseBranch });
-      if (!created || !("Worktree" in created)) throw new Error("the daemon didn't return the worktree");
-      group.worktrees.push(created.Worktree);
-      await createAgent({ worktree: created.Worktree, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt });
+      const worktree = await newWorktree(opts.project, branch, opts.baseBranch);
+      group.worktrees.push(worktree);
+      await createAgent({ worktree, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt });
     } catch (e) {
       failed.push(`${branch}: ${e instanceof Error ? e.message : String(e)}`);
     }

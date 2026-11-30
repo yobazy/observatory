@@ -26,6 +26,7 @@ mod thread_edits;
 mod title;
 mod transcript;
 mod tray;
+mod trust;
 mod turns;
 mod usage;
 mod uselog;
@@ -103,6 +104,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scope_guard::scopes_sync,
             permissions::permissions_sync,
+            trust::trust_folder,
             daemon::connect,
             daemon::send,
             daemon::send_input,
