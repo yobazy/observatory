@@ -79,8 +79,7 @@ import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, verdictKnown } from "./verdicts";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
-import { followReports } from "./workerReportRunner";
-import { replyMessage } from "./workerReport";
+import { followReports, openAsk, sendReply } from "./workerReportRunner";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
@@ -488,7 +487,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       branches,
       threads,
       nudges: (id) => nudgesWithin(leadActs().nudges, id),
-      asked: (id) => leadActs().tasks.some((t) => t.leadId === leadId && t.agentId === id && !!t.asked),
+      asked: (id) => openAsk(leadId, id),
       prs,
       green,
       worktrees,
@@ -514,11 +513,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       await enqueue(getState().agents[agentId], message, { stay: true });
       updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: Date.now() }] }));
     },
-    reply: async (agentId, answer) => {
-      await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true });
-      // Answered: a second REPLY to the same question is refused.
-      updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.leadId === leadId && t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
-    },
+    reply: (agentId, answer) => sendReply(leadId, agentId, answer),
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
     archive: (agentId) => {
       const a = getState().agents[agentId];

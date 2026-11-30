@@ -15,7 +15,10 @@ import { sessionKey } from "./types";
 import { forgetKeys, noteKeys } from "./typed";
 import { exitTaps, inputTaps, ptyTaps } from "./taps";
 import type { CardSources } from "./cards";
-import { disconnectedAgents, withSessionStatus } from "./sessionStatus";
+import { disconnectedAgents } from "./sessionStatus";
+import { held } from "./holds";
+// Where TerminalPane and the Inbox (screen.ts) have always found it.
+export { promptAnswered } from "./holds";
 
 // ---- requests ----
 
@@ -371,69 +374,6 @@ function decode(b64: string): Uint8Array {
 }
 
 // ---- event handling ----
-
-// Prompts answered from this app, by agent: since when it was waiting.
-// nebula only hears a permission prompt was answered once the command it
-// allowed ends or the next one starts, so a long command would leave the
-// agent "waiting on you" all the while it runs.
-const answered = new Map<string, number>();
-
-/** You answered the prompt `a` is waiting on: it shows as working until
- *  the daemon has status news of its own. */
-export function promptAnswered(a: Agent) {
-  if (a.status !== "needs_feedback") return;
-  answered.set(a.id, a.status_changed_at);
-  setState((s) => (s.agents[a.id] ? { agents: { ...s.agents, [a.id]: { ...s.agents[a.id], status: "running" } } } : {}));
-}
-
-/** An agent row from the daemon, kept waiting on you while limits.ts holds
- *  it at a usage limit, finished while stallWatch.ts holds it stopped at
- *  its prompt, or working once you've answered its prompt: until
- *  the daemon has status news of its own. */
-function held(a: Agent): Agent {
-  // A status shown over these (programStatusWatch.ts) was set against the
-  // status they give, so it's compared with that.
-  return overridden(holds(a));
-}
-
-function overridden(a: Agent): Agent {
-  const o = getState().overrides[a.id];
-  if (!o) return a;
-  if (a.status === o.from && a.status_changed_at === o.since) return { ...a, status: o.status };
-  setState((s) => {
-    const overrides = { ...s.overrides };
-    delete overrides[a.id];
-    return { overrides };
-  });
-  return a;
-}
-
-function holds(a: Agent): Agent {
-  a = withSessionStatus(a);
-  const since = answered.get(a.id);
-  if (since !== undefined) {
-    if (a.status === "needs_feedback" && a.status_changed_at === since) a = { ...a, status: "running" };
-    else answered.delete(a.id);
-  }
-  const stall = getState().stalls[a.id];
-  if (stall) {
-    if (a.status === "running" && a.status_changed_at === stall.since) return { ...a, status: "finished" };
-    setState((s) => {
-      const stalls = { ...s.stalls };
-      delete stalls[a.id];
-      return { stalls };
-    });
-  }
-  const hit = getState().limits[a.id];
-  if (!hit) return a;
-  if (a.status === "running" && a.status_changed_at === hit.since) return { ...a, status: "needs_feedback" };
-  setState((s) => {
-    const limits = { ...s.limits };
-    delete limits[a.id];
-    return { limits };
-  });
-  return a;
-}
 
 function handle(event: ServerEvent) {
   if ("Snapshot" in event) {

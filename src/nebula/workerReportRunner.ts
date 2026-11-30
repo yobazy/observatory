@@ -21,7 +21,9 @@ import {
   escalationLine,
   parseAskLead,
   parseDone,
+  replyMessage,
 } from "./workerReport.ts";
+import { enqueue } from "./queue";
 
 /** Sessions that ended with an error code, by agent id: when. */
 const crashed = new Map<string, number>();
@@ -29,6 +31,19 @@ let tapped = false;
 const reading = new Set<string>();
 /** Per task, a mark of the reply last read (its length and end). */
 const lastRead = new Map<string, string>();
+
+/** Whether a task of `leadId`'s has an ASK LEAD question open to it: a
+ *  REPLY needs one. */
+export function openAsk(leadId: string, agentId: string): boolean {
+  return leadActs().tasks.some((t) => t.leadId === leadId && t.agentId === agentId && !!t.asked);
+}
+
+/** Wake a task with its lead's answer, and close its question: a second
+ *  REPLY to it is refused. */
+export async function sendReply(leadId: string, agentId: string, answer: string) {
+  await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true });
+  updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.leadId === leadId && t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
+}
 
 function patch(taskId: string, p: Partial<LeadTask>) {
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.taskId === taskId ? { ...t, ...p } : t)) }));
