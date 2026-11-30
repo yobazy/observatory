@@ -1,6 +1,7 @@
 mod activity;
 mod app_dirs;
 mod automations;
+mod board;
 mod cards;
 mod cleanup;
 mod codex_log;
@@ -119,6 +120,7 @@ pub fn run() {
             drafting::draft_context,
             drafting::draft_text,
             pick_shot::pick_shot,
+            board::open_board,
             daemon::connect,
             daemon::send,
             daemon::send_input,

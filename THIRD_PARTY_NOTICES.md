@@ -22,6 +22,9 @@ https://github.com/stablyai/orca, used under the MIT License:
 - `src-tauri/src/pick.js` and `src/nebula/pickPayload.ts`: the element pick's selector, styles,
   accessibility, React chain, redaction and caps (`src/main/browser/element-grab/`,
   `src/shared/browser/element-grab/browser-grab-types.ts`).
+- `src/nebula/miniBoard.ts` and `src/nebula/resets.ts`: the board's lanes and the reset
+  countdown's format and limit-line parsing (`src/renderer/src/components/dashboard/board/`,
+  `src/main/rate-limits/`, `src/shared/agent-usage/rate-limits/`).
 - `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
   (`src/main/claude/hooks/claude-managed-hook-events.ts`).
 

@@ -14,6 +14,13 @@ import { failStep, hookTurn, isExit, KEEP_FAILS, parseHookEvent, reportOf, type 
 const POLL_MS = 3_000;
 
 const fails = new Map<string, FailStep[]>();
+/** Claude turns that failed on a rate limit, by agent: the reply's text,
+ *  which says when it resets (resets.ts). */
+const limitHits = new Map<string, { at: number; text: string }>();
+
+export function rateLimitHits(): { agent: string; at: number; text: string }[] {
+  return [...limitHits].map(([agent, h]) => ({ agent, ...h }));
+}
 const exits = new Map<string, { at: number; reason: string }>();
 const exitListeners = new Set<(agent: string) => void>();
 
@@ -39,6 +46,7 @@ function take(raw: unknown) {
   touch(e.agent, e.at);
   const r = reportOf(e);
   if (r) noteReport(e.agent, "hook", r, e.at);
+  if (e.event === "StopFailure" && e.error === "rate_limit" && e.message) limitHits.set(e.agent, { at: e.at, text: e.message });
   const f = failStep(e);
   if (f) fails.set(e.agent, [...(fails.get(e.agent) ?? []), f].slice(-KEEP_FAILS));
   if (isExit(e)) {

@@ -84,6 +84,8 @@ pub struct UsageReport {
     files: usize,
     sources: Vec<sources::Coverage>,
     buckets: Vec<Bucket>,
+    /// Each provider's rate-limit windows as its logs last reported them.
+    rate_limits: Vec<sources::RateWindow>,
 }
 
 // ---- the log line, only the fields read ----
@@ -347,6 +349,7 @@ fn report(state: &Scan, root: PathBuf, since: i64) -> UsageReport {
         }],
         files: state.offsets.len(),
         buckets,
+        rate_limits: Vec::new(),
     }
 }
 

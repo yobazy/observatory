@@ -25,6 +25,7 @@ import type { Agent } from "../nebula/types";
 import { homeCard } from "../nebula/cards";
 import { afterClosing, recentThreads } from "../nebula/recentThreads";
 import { cleanTag } from "../nebula/folders";
+import { openMiniBoard } from "../nebula/miniBoardBridge";
 import { isActive, toggleActive } from "../nebula/organize";
 import { carriedTags, threadAnswersTag, threadTagsOf } from "../nebula/threadtags";
 
@@ -142,6 +143,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
     if (left.length >= 2) act(`compare:${f.id}`, `Compare ${left.length} attempts`, () => openCompare(f.id), undefined, f.prompt);
   }
   act("grid", "Watch tasks in a grid", ctx.toggleGrid, "⌘G");
+  act("mini-board", "Mini board: a small window on top with what needs you, what's working and what's done", () => void openMiniBoard());
   act("usage", "Agent usage", () => setState({ view: "usage" }), "⌘U");
   act("activity", "Activity: what's running in your projects", () => setState({ view: "activity" }), "⌥⌘U");
   act("automations", "Automations: your background jobs and their health", () => setState({ view: "automations" }));
