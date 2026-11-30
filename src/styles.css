@@ -5505,6 +5505,69 @@ td.task-last {
   margin: 0 auto;
   padding: 10px 28px 18px;
 }
+/* The reply box's picker, just above it: commands after "/", files after "@". */
+.rd-picker {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: calc(100% - 6px);
+  z-index: 5;
+  display: grid;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  animation: fade 100ms ease-out;
+}
+.rd-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rd-pick.is-at {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.rd-pick-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.rd-pick-about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+}
+.rd-pick-tag {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-picker {
+    animation: none;
+  }
+}
 .rd-compose textarea {
   /* Keeps room to type; a chip that leaves less goes on its own line above. */
   flex: 1 1 320px;

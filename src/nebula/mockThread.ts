@@ -228,3 +228,34 @@ export function longThread(root: string, nowSec: number): Entry[] {
   return entries;
 }
 
+/** The checkout's files and skills, for the reply box's pickers. */
+export async function mockPickables() {
+  const files = [
+    "README.md",
+    "package.json",
+    "tsconfig.json",
+    "docs/shots/phone.png",
+    "docs/shots/slug-after.png",
+    "docs/shots/slug-before.png",
+    "src/catalog/index.ts",
+    "src/catalog/old-slugs.ts",
+    "src/catalog/product.ts",
+    "src/catalog/products.ts",
+    "src/catalog/slug.test.ts",
+    "src/catalog/slug.ts",
+    "src/catalog/transliterate.ts",
+    "src/cart/retry.ts",
+    "src/cart/sync.test.ts",
+    "src/cart/sync.ts",
+    "src/routes/product.ts",
+    "src/routes/sitemap.ts",
+    "src/search/analyzer.ts",
+    "src/search/index.ts",
+  ];
+  const skills = [
+    { name: "release-notes", description: "Write the release notes for what's merged since the last tag", skill: true },
+    { name: "seed-catalog", description: "Fill the local database with sample products", skill: true },
+  ];
+  return { files, skills };
+}
+

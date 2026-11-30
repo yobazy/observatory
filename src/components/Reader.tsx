@@ -11,6 +11,7 @@ import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
 import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
+import { SLASH_COMMANDS, choose, filterFiles, filterPicks, tokenAt, type Pick, type Token } from "../nebula/pickers";
 import { currentTodo, openTodos, todosDone, todosOf, type Todo, type TodoStatus } from "../nebula/readerTodos";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
@@ -1032,6 +1033,101 @@ function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
   );
 }
 
+/** A checkout's files and skills, read once per checkout while the app
+ *  runs; files again after a minute, as agents add them. */
+const pickables = new Map<string, { at: number; files: Promise<string[]>; skills: Promise<Pick[]> }>();
+
+function loadPickables(root: string) {
+  const had = pickables.get(root);
+  if (had && Date.now() - had.at < 60_000) return had;
+  const got = isPreview()
+    ? import("../nebula/mockThread").then((m) => m.mockPickables())
+    : null;
+  const next = {
+    at: Date.now(),
+    files: got
+      ? got.then((g) => g.files)
+      : invoke<string[]>("reader_files", { root }).catch(() => had?.files ?? Promise.resolve([] as string[])),
+    skills:
+      had?.skills ??
+      (got
+        ? got.then((g) => g.skills)
+        : invoke<{ name: string; description: string }[]>("reader_skills", { root }).then(
+            (s) => s.map((x) => ({ name: x.name, description: x.description, skill: true })),
+            () => [],
+          )),
+  };
+  pickables.set(root, next);
+  return next;
+}
+
+/** What the reply box's picker offers for the token at the caret. */
+function usePicks(root: string, token: Token | null): Pick[] {
+  const [files, setFiles] = useState<string[]>([]);
+  const [skills, setSkills] = useState<Pick[]>([]);
+  const kind = token?.kind ?? null;
+  useEffect(() => {
+    if (!kind || !root) return;
+    let live = true;
+    const p = loadPickables(root);
+    if (kind === "file") void p.files.then((f) => live && setFiles(f));
+    else void p.skills.then((s) => live && setSkills(s));
+    return () => {
+      live = false;
+    };
+  }, [root, kind]);
+  return useMemo(() => {
+    if (!token) return [];
+    if (token.kind === "slash") return filterPicks([...SLASH_COMMANDS, ...skills], token.query).slice(0, 30);
+    return filterFiles(files, token.query).map((f) => ({ name: f }));
+  }, [token?.kind, token?.query, files, skills]);
+}
+
+/** The picker over the reply box: commands and skills after `/`, files
+ *  after `@`. ↑ and ↓ move, Enter or Tab choose, Esc closes. */
+function PickerMenu({ kind, picks, at, onChoose, onHover }: { kind: Token["kind"]; picks: Pick[]; at: number; onChoose: (p: Pick) => void; onHover: (i: number) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [at]);
+  return (
+    <div ref={list} className="rd-picker" role="listbox" id="rd-picker" aria-label={kind === "slash" ? "Commands" : "Files"}>
+      {picks.map((p, i) => {
+        const cut = p.name.lastIndexOf("/") + 1;
+        return (
+          <button
+            key={p.name}
+            id={`rd-pick-${i}`}
+            data-i={i}
+            role="option"
+            aria-selected={i === at}
+            className={`rd-pick${i === at ? " is-at" : ""}`}
+            // Before the box loses focus: it keeps the caret.
+            onPointerDown={(e) => {
+              e.preventDefault();
+              if (e.button === 0) onChoose(p);
+            }}
+            onMouseMove={(e) => (e.movementX || e.movementY) && i !== at && onHover(i)}
+          >
+            {kind === "slash" ? (
+              <>
+                <span className="rd-pick-name">/{p.name}</span>
+                {p.description && <span className="rd-pick-about">{p.description}</span>}
+                {p.skill && <span className="rd-pick-tag">Project skill</span>}
+              </>
+            ) : (
+              <>
+                <span className="rd-pick-name">{p.name.slice(cut)}</span>
+                <span className="rd-pick-about">{p.name.slice(0, cut)}</span>
+              </>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A todo's mark: a circle to do, a dotted one under way, a checked one
  *  done. */
 function TodoMark({ status }: { status: TodoStatus }) {
@@ -1611,6 +1707,25 @@ export function Reader({
   }, []);
   const [pointing, setPointing] = useState<number | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // The reply box's pickers: `/` at the start for commands and skills, `@`
+  // for files. Esc shuts one until the text changes.
+  const [caret, setCaret] = useState(0);
+  const [pickAt, setPickAt] = useState(0);
+  const [pickShut, setPickShut] = useState<string | null>(null);
+  const token = useMemo(() => (pickShut === draft ? null : tokenAt(draft, caret)), [draft, caret, pickShut]);
+  const offered = usePicks(root, token);
+  const picking = !!token && offered.length > 0;
+  useEffect(() => setPickAt(0), [token?.kind, token?.query]);
+  const pickIt = (p: Pick) => {
+    if (!token) return;
+    const next = choose(draft, token, p.name);
+    setDraft(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
   // A file sent here from the Files list lands in the box, ready to say why.
   useEffect(
     () =>
@@ -2110,6 +2225,7 @@ export function Reader({
                   box.current?.focus();
                 }}
               />
+              {picking && token && <PickerMenu kind={token.kind} picks={offered} at={pickAt} onChoose={pickIt} onHover={setPickAt} />}
               <textarea
                 ref={box}
                 rows={2}
@@ -2130,8 +2246,35 @@ export function Reader({
                         : `Queue a reply for when ${agent.name} is done`
                 }
                 aria-label="Reply"
-                onChange={(e) => setDraft(e.target.value)}
+                aria-autocomplete="list"
+                aria-expanded={picking}
+                aria-controls={picking ? "rd-picker" : undefined}
+                aria-activedescendant={picking ? `rd-pick-${pickAt}` : undefined}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setCaret(e.target.selectionStart);
+                }}
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
                 onKeyDown={(e) => {
+                  if (picking && !e.nativeEvent.isComposing) {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const step = e.key === "ArrowDown" ? 1 : -1;
+                      setPickAt((i) => (i + step + offered.length) % offered.length);
+                      return;
+                    }
+                    if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.metaKey) {
+                      e.preventDefault();
+                      pickIt(offered[pickAt] ?? offered[0]);
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setPickShut(draft);
+                      return;
+                    }
+                  }
                   if (e.key === "Tab" && !e.shiftKey && ghost) {
                     e.preventDefault();
                     setTapped({ entry: latest, picks: recommended });
