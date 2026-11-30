@@ -16,6 +16,7 @@ mod moments;
 mod nebula_setup;
 mod notes;
 mod permissions;
+mod pick_shot;
 mod preview;
 mod relocate;
 mod review;
@@ -117,6 +118,7 @@ pub fn run() {
             cleanup::cleanup_check,
             drafting::draft_context,
             drafting::draft_text,
+            pick_shot::pick_shot,
             daemon::connect,
             daemon::send,
             daemon::send_input,

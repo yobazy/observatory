@@ -19,6 +19,9 @@ https://github.com/stablyai/orca, used under the MIT License:
   `src/main/workspaces/removal/`).
 - `src/nebula/drafting.ts` and `src-tauri/src/drafting.rs`: commit and PR message drafting, its
   diff budget and reply parsing (`src/main/text-generation/`).
+- `src-tauri/src/pick.js` and `src/nebula/pickPayload.ts`: the element pick's selector, styles,
+  accessibility, React chain, redaction and caps (`src/main/browser/element-grab/`,
+  `src/shared/browser/element-grab/browser-grab-types.ts`).
 - `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
   (`src/main/claude/hooks/claude-managed-hook-events.ts`).
 
