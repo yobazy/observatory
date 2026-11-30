@@ -37,9 +37,9 @@ const TAIL_BYTES = 16_384;
 /** A pause between ticks this long means the app was asleep. */
 const WAKE_GAP_MS = 5 * 60_000;
 
-/** Per agent: its scanner, the output position read up to, and when its
- *  output last moved. */
-const feeds = new Map<string, { scan: (s: string) => ScanEvent[]; end: number; activity: number }>();
+/** Per agent: its scanner, the output position read up to, when its
+ *  output last moved, and whether a report was read off it live. */
+const feeds = new Map<string, { scan: (s: string) => ScanEvent[]; end: number; activity: number; heard?: boolean }>();
 
 function feedOf(id: string) {
   let f = feeds.get(id);
@@ -90,12 +90,15 @@ function markQuiet(id: string, on: boolean, at = Date.now()) {
 }
 
 function handle(id: string, events: ScanEvent[], answer: boolean, past: boolean) {
-  // What was read live already knows better than the same story replayed.
-  if (past && getState().live[id]?.osc) return;
+  // What was read live already knows better than the same story replayed
+  // (replays come in several chunks: only a live report counts here).
+  const f = feedOf(id);
+  if (past && f.heard) return;
   for (const e of events) {
     if (e.type === "probe") {
       if (answer) void sendInput({ Agent: id }, PROBE_REPLY).catch(() => {});
     } else if (e.type === "report") {
+      if (!past) f.heard = true;
       const at = reportTime(past, Date.now(), getState().agents[id]?.status_changed_at);
       noteReport(id, "osc", e.report, at, !past);
     } else {
