@@ -13,7 +13,7 @@ test('private, local and tailnet links never do', () => {
     'http://localhost:5173/',
     'http://app.localhost/',
     'http://printer.local/',
-    'https://pc.tail1234.ts.net:11434/',
+    'https://devbox.tail1234.ts.net:8443/',
     'http://intranet/',
     'http://10.1.2.3/',
     'http://172.16.0.1/',

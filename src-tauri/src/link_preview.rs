@@ -191,8 +191,11 @@ fn github_of(url: &str) -> Option<GitHub> {
     let path = url.split_once("://")?.1;
     let path = path.split(['?', '#']).next()?;
     let parts: Vec<&str> = path.split('/').skip(1).filter(|p| !p.is_empty()).collect();
+    // Not "." or "..": those would walk `gh api` off to another endpoint.
     let name = |s: &str| {
         !s.is_empty()
+            && s != "."
+            && s != ".."
             && s.chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
     };
@@ -297,9 +300,10 @@ fn curl(url: &str, host: &str, port: u16, at: SocketAddr) -> Option<Vec<u8>> {
         IpAddr::V4(ip) => format!("{name}:{port}:{ip}"),
     };
     let mut command = Command::new(bin);
-    // -q first: no ~/.curlrc, whose options could undo these.
+    // -q first: no ~/.curlrc, whose options could undo these. --globoff: a
+    // link written "…/[1-9999]" is one page, not a request for each number.
     command
-        .args(["-q", "--silent", "--include", "--compressed"])
+        .args(["-q", "--globoff", "--silent", "--include", "--compressed"])
         .args([
             "--max-redirs",
             "0",
@@ -336,37 +340,46 @@ fn curl(url: &str, host: &str, port: u16, at: SocketAddr) -> Option<Vec<u8>> {
 
 /// A response curl printed with its headers: the status, where it
 /// redirects to (made whole against `url`), and the body.
-fn parse_response<'a>(out: &'a [u8], url: &str) -> Option<(u16, Option<String>, &'a [u8])> {
-    let end = out
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .map(|i| (i, i + 4))
-        .or_else(|| {
-            out.windows(2)
-                .position(|w| w == b"\n\n")
-                .map(|i| (i, i + 2))
-        })?;
-    let head = String::from_utf8_lossy(&out[..end.0]);
-    let mut lines = head.lines();
-    let status = lines.next()?.split_whitespace().nth(1)?.parse().ok()?;
-    let location = lines.find_map(|l| {
-        let (k, v) = l.split_once(':')?;
-        k.trim()
-            .eq_ignore_ascii_case("location")
-            .then(|| v.trim().to_string())
-    });
-    let redirect = location.and_then(|to| {
-        if to.starts_with("http://") || to.starts_with("https://") {
-            Some(to)
-        } else if to.starts_with('/') && !to.starts_with("//") {
-            let (scheme, rest) = url.split_once("://")?;
-            let authority = rest.split(['/', '?', '#']).next()?;
-            Some(format!("{scheme}://{authority}{to}"))
-        } else {
-            None
+fn parse_response<'a>(mut out: &'a [u8], url: &str) -> Option<(u16, Option<String>, &'a [u8])> {
+    // "103 Early Hints" and its like come ahead of the real answer: a few
+    // are stepped over, no more.
+    for _ in 0..4 {
+        let end = out
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .map(|i| (i, i + 4))
+            .or_else(|| {
+                out.windows(2)
+                    .position(|w| w == b"\n\n")
+                    .map(|i| (i, i + 2))
+            })?;
+        let (head, rest) = (String::from_utf8_lossy(&out[..end.0]), &out[end.1..]);
+        let mut lines = head.lines();
+        let status: u16 = lines.next()?.split_whitespace().nth(1)?.parse().ok()?;
+        if (100..200).contains(&status) {
+            out = rest;
+            continue;
         }
-    });
-    Some((status, redirect, &out[end.1..]))
+        let location = lines.find_map(|l| {
+            let (k, v) = l.split_once(':')?;
+            k.trim()
+                .eq_ignore_ascii_case("location")
+                .then(|| v.trim().to_string())
+        });
+        let redirect = location.and_then(|to| {
+            if to.starts_with("http://") || to.starts_with("https://") {
+                Some(to)
+            } else if to.starts_with('/') && !to.starts_with("//") {
+                let (scheme, rest) = url.split_once("://")?;
+                let authority = rest.split(['/', '?', '#']).next()?;
+                Some(format!("{scheme}://{authority}{to}"))
+            } else {
+                None
+            }
+        });
+        return Some((status, redirect, rest));
+    }
+    None
 }
 
 /// A page's title and description, from its head.
@@ -587,6 +600,14 @@ mod tests {
             Some("http://10.0.0.1/"),
             "followed only after the same checks as the first"
         );
+        let hinted =
+            b"HTTP/2 103\r\nlink: </a.css>; rel=preload\r\n\r\nHTTP/2 200\r\n\r\n<title>Hi</title>";
+        let (status, to, body) = parse_response(hinted, "https://a.example/x").unwrap();
+        assert_eq!(
+            (status, to, body),
+            (200, None, &b"<title>Hi</title>"[..]),
+            "early hints aren't the answer"
+        );
         let odd = b"HTTP/1.1 302 Found\r\nLocation: //evil.example/\r\n\r\n";
         assert_eq!(parse_response(odd, "https://a.example/").unwrap().1, None);
         assert_eq!(
@@ -603,7 +624,7 @@ mod tests {
             "app.localhost",
             "printer.local",
             "build.internal",
-            "pc.tail1234.ts.net",
+            "devbox.tail1234.ts.net",
             "nas.home.arpa",
             "router",
             "10.0.0.5",
@@ -667,6 +688,12 @@ mod tests {
         assert_eq!(github_of("https://github.com/example"), None);
         assert_eq!(github_of("https://gitlab.com/example/storefront"), None);
         assert_eq!(github_of("https://github.com/ex;ample/x"), None);
+        assert_eq!(
+            github_of("https://github.com/../user"),
+            None,
+            "gh api is never walked out of repos/"
+        );
+        assert_eq!(github_of("https://github.com/example/../pull/1"), None);
     }
 
     #[test]
