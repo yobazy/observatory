@@ -3026,6 +3026,20 @@ td.task-last {
   /* The terminal draws no ligatures; neither do its samples. */
   font-variant-ligatures: none;
 }
+.cleanup-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.cleanup-list .is-kept {
+  color: var(--muted);
+}
+.cleanup-list code {
+  font: 11px/1.4 var(--mono);
+  margin-right: 6px;
+}
 .launch-table {
   border-collapse: collapse;
   font-size: 12px;

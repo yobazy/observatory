@@ -4,9 +4,146 @@ import { useState } from "react";
 import { savePrefs } from "../nebula/theme";
 import { flash, useAppState } from "../nebula/store";
 import { syncStatusHooks } from "../nebula/statusHooksRunner";
+import { previewCleanup } from "../nebula/cleanupRunner";
+import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "../nebula/cleanupPolicy";
 import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
 import { Group, Switch } from "./Settings";
+
+/** Old worktrees cleaning themselves up (cleanupPolicy.ts), with the list
+ *  of what would go and why to OK before the first automatic run. */
+export function WorktreeCleanup() {
+  const { prefs, worktrees } = useAppState();
+  const policy = prefs.cleanup ?? {};
+  const [list, setList] = useState<Verdict[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = (next: CleanupPolicy) => {
+    // A changed policy is a new list to OK.
+    const changed = next.merged !== policy.merged || next.idleDays !== policy.idleDays || next.keepWhen !== policy.keepWhen;
+    void savePrefs({ ...prefs, cleanup: { ...next, ...(changed ? { confirmed: false } : {}) } });
+    setList(null);
+  };
+  const look = async () => {
+    setBusy(true);
+    try {
+      setList(await previewCleanup());
+    } finally {
+      setBusy(false);
+    }
+  };
+  const going = list?.filter((v) => !v.keep) ?? [];
+  return (
+    <Group title="Old worktrees">
+      <div className="setting">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-cleanup">
+            Clean up old worktrees on their own
+          </label>
+          <span className="setting-hint">
+            Removes a worktree and its branch once it's done with. Never the main checkout, one with a thread still open,
+            uncommitted or unpushed work, a pinned thread, or anything outside the project's worktree folder. You see
+            the list and OK it before the first one goes.
+          </span>
+        </div>
+        <Switch id="set-cleanup" on={policy.on === true} onChange={(on) => save({ ...policy, on: on || undefined })} />
+      </div>
+      {policy.on && (
+        <>
+          <div className="setting">
+            <div className="setting-text">
+              <label className="setting-label" htmlFor="set-cleanup-merged">
+                When its PR merged
+              </label>
+              <span className="setting-hint">At the commit checked out, so nothing after the merge is lost.</span>
+            </div>
+            <Switch id="set-cleanup-merged" on={policy.merged !== false} onChange={(on) => save({ ...policy, merged: on ? undefined : false })} />
+          </div>
+          <div className="setting">
+            <div className="setting-text">
+              <label className="setting-label" htmlFor="set-cleanup-days">
+                When nobody has touched it for
+              </label>
+              <span className="setting-hint">Days since a thread there last moved or its last commit. Empty: never on age alone.</span>
+            </div>
+            <span className="budget-input">
+              <input
+                id="set-cleanup-days"
+                key={policy.idleDays ?? "never"}
+                className="setting-input"
+                type="number"
+                min={1}
+                step={1}
+                placeholder="never"
+                defaultValue={policy.idleDays ?? ""}
+                onBlur={(e) => {
+                  const n = Math.floor(Number(e.target.value));
+                  const next = e.target.value && n > 0 ? n : undefined;
+                  if (next !== (policy.idleDays ?? undefined)) save({ ...policy, idleDays: next });
+                }}
+              />
+              days
+            </span>
+          </div>
+          <div className="setting">
+            <div className="setting-text">
+              <span className="setting-label" id="cleanup-keep-label">
+                Keep one that has
+              </span>
+              <span className="setting-hint">Files git ignores are things like a .env; build output and node_modules don't count.</span>
+            </div>
+            <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="cleanup-keep-label">
+              {KEEP_CHOICES.map((o) => {
+                const on = (policy.keepWhen ?? "any-local-files") === o.id;
+                return (
+                  <button key={o.id} role="radio" aria-checked={on} className={on ? "is-on" : ""} onClick={() => save({ ...policy, keepWhen: o.id })}>
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="setting setting-stack">
+            <div className="setting-text">
+              <span className="setting-label">
+                {policy.confirmed ? "Running on its own" : "What it would remove now"}
+              </span>
+              <span className="setting-hint">
+                {policy.confirmed
+                  ? "Due worktrees go every 10 minutes or so. Check what's due now:"
+                  : "Nothing goes until you OK this list. Untick nothing here: change the rules above instead."}
+              </span>
+            </div>
+            <div className="setting-inline">
+              <button className="btn btn-sm" disabled={busy} onClick={() => void look()}>
+                {busy ? "Checking…" : list ? "Check again" : `Check ${Object.keys(worktrees).length} worktrees`}
+              </button>
+              {list && !policy.confirmed && (
+                <button className="btn btn-sm btn-primary" onClick={() => void savePrefs({ ...prefs, cleanup: { ...policy, confirmed: true } })}>
+                  {going.length ? `OK, remove these ${going.length} and keep cleaning up` : "OK, clean up from now on"}
+                </button>
+              )}
+            </div>
+            {list && (
+              <ul className="cleanup-list">
+                {list.length === 0 && <li className="setting-hint">No worktree matches the rules now.</li>}
+                {list.map((v) => (
+                  <li key={v.worktreeId} className={v.keep ? "is-kept" : "is-going"}>
+                    <code>{v.branch}</code> {verdictText(v)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </Group>
+  );
+}
+
+const KEEP_CHOICES: { id: KeepWhen; label: string }[] = [
+  { id: "any-local-files", label: "Any local files" },
+  { id: "uncommitted", label: "Uncommitted work" },
+];
 
 /** Observatory's own Claude Code hooks for status (status_hooks.rs). */
 export function StatusHooks() {

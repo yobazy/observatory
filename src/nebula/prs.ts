@@ -145,6 +145,7 @@ export function usePrPolling() {
     };
     const tick = setInterval(() => {
       autoClean();
+      void import("./cleanupRunner").then((m) => m.runCleanup());
       if (document.hidden) return;
       if (document.hasFocus()) void refreshPrs(selected(), FAST_MS - 5_000);
       void refreshPrs(Object.keys(getState().worktrees), SLOW_MS);

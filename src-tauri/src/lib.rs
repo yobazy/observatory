@@ -2,6 +2,7 @@ mod activity;
 mod app_dirs;
 mod automations;
 mod cards;
+mod cleanup;
 mod codex_log;
 mod control;
 mod daemon;
@@ -112,6 +113,7 @@ pub fn run() {
             trust::trust_folder,
             status_hooks::status_hooks_sync,
             status_hooks::status_hook_events,
+            cleanup::cleanup_check,
             daemon::connect,
             daemon::send,
             daemon::send_input,

@@ -11,6 +11,7 @@ import type { PriorityPrefs } from "./priority";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
+import type { CleanupPolicy } from "./cleanupPolicy";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -166,6 +167,8 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs 
    *  failed turns, failed tool calls, MCP questions, session ends; on unless
    *  turned off. */
   statusHooks?: boolean;
+  /** Old worktrees removing themselves (cleanupPolicy.ts); off unless on. */
+  cleanup?: CleanupPolicy;
   /** Label prefixes of the launchd agents the Automations view lists
    *  (automations.ts); unset is every prefix not from Apple, Google, Adobe or Valve. */
   automationLabels?: string[];

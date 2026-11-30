@@ -14,6 +14,9 @@ https://github.com/stablyai/orca, used under the MIT License:
   `src/main/agent-hooks/server/program-status/hook-precedence.ts`).
 - `src/nebula/workerReport.ts`: the shape of a worker's done report, stop-reason escalation and
   ask/reply through turn-end delivery (`src/main/runtime/orchestration/`).
+- `src/nebula/cleanupPolicy.ts` and `src-tauri/src/cleanup.rs`: the worktree cleanup policy and
+  its removal guards (`src/shared/workspace-cleanup/workspace-cleanup-policy.ts`,
+  `src/main/workspaces/removal/`).
 - `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
   (`src/main/claude/hooks/claude-managed-hook-events.ts`).
 

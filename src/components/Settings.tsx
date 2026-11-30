@@ -48,7 +48,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { StartingAgents, StatusHooks } from "./SettingsMore";
+import { StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 
 const TABS = ["Appearance", "General", "Sessions", "Agents", "Leads", "Project", "Shortcuts", "Experimental"] as const;
 type Tab = (typeof TABS)[number];
@@ -133,6 +133,7 @@ export function SettingsView() {
         <Previews />
         <ReadView />
         <ClosingThreads />
+        <WorktreeCleanup />
         <DispatchSettings />
         <AutomationsSettings />
         <Updates />
