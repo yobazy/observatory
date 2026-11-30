@@ -499,7 +499,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     context,
     start: (branch, brief) => {
       const batch = queueNewTask({ text: brief, projectId, branch, report: true }, allCards());
-      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, ...(at !== undefined ? { replyAt: at } : {}) };
+      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, ...(at !== undefined ? { replyAt: at } : {}) };
       updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
       void import("./batchRunner").then((m) => m.kickBatches());
       const s = getState();

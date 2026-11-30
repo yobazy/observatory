@@ -492,15 +492,15 @@ export interface LeadTask {
    *  after a restart numbers entries from 0 again. */
   replyAt?: number;
   agentId?: string;
-  /** Its START has been reported back (started, or refused once its
-   *  launch failed). */
+  /** Its START has been reported back (started, or refused once its launch failed). */
   told?: boolean;
-  /** Its DONE report (workerReport.ts), with when it was read (ms). */
+  /** Its START asked for a DONE report (workerReport.ts): only then is one read, or missed. */
+  reports?: boolean;
+  /** Its DONE report, with when it was read (ms). */
   report?: DoneReport & { at: number };
   /** Escalated to the lead for stopping without one. */
   escalated?: Stop;
-  /** When its thread was first seen gone or archived, and its CLI seen to
-   *  exit (ms), for the escalation's grace. */
+  /** When its thread was first seen gone or archived, and its CLI seen to exit (ms), for the escalation's grace. */
   goneAt?: number;
   exitedAt?: number;
   /** `${status_changed_at}` of the turn whose last reply was read. */

@@ -27,6 +27,8 @@ import {
 const crashed = new Map<string, number>();
 let tapped = false;
 const reading = new Set<string>();
+/** Per task, a mark of the reply last read (its length and end). */
+const lastRead = new Map<string, string>();
 
 function patch(taskId: string, p: Partial<LeadTask>) {
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.taskId === taskId ? { ...t, ...p } : t)) }));
@@ -45,7 +47,12 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
   const id = rec.agentId!;
   reading.add(id);
   try {
-    const text = await lastText(id);
+    const read = await lastText(id);
+    // A status change with nothing new said (a permission prompt before the
+    // task wrote anything): the reply read last time isn't passed on again.
+    const key = read ? `${read.length}:${read.slice(-200)}` : "";
+    const text = read && lastRead.get(id) !== key ? read : null;
+    if (read) lastRead.set(id, key);
     const s = getState();
     const a = s.agents[id];
     const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
@@ -83,9 +90,10 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
   if (!s.loaded || s.link.state !== "connected") return;
   for (const rec of leadActs().tasks) {
     const id = rec.agentId;
-    // A task that said it's done is done; one blocked or failed may go on
-    // (its lead answered, say) and report again.
-    if (!id || rec.report?.outcome === "done" || rec.escalated) continue;
+    // Only tasks whose START asked for a report: one started before reports
+    // existed, long archived, isn't lost. A task that said it's done is done;
+    // one blocked or failed may go on (its lead answered, say) and report again.
+    if (!id || !rec.reports || rec.report?.outcome === "done" || rec.escalated) continue;
     const a = s.agents[id];
     const p: Partial<LeadTask> = {};
     const gone = !a || a.archived;
@@ -93,7 +101,9 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
     if (!gone && rec.goneAt !== undefined) p.goneAt = undefined;
     // Only an exit in its current turn counts: one before it was woken again
     // (a REPLY after it slept) is over.
-    const exit = sessionExit(id)?.at ?? crashed.get(id);
+    // The later of the two: an old hook exit mustn't hide a newer crash.
+    const exits = [sessionExit(id)?.at, crashed.get(id)].filter((t): t is number => t !== undefined);
+    const exit = exits.length ? Math.max(...exits) : undefined;
     const current = exit !== undefined && (!a || exit >= a.status_changed_at);
     if (current && rec.exitedAt === undefined) p.exitedAt = exit;
     if (rec.exitedAt !== undefined && a && a.status_changed_at > rec.exitedAt) p.exitedAt = undefined;
