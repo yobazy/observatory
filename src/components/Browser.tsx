@@ -174,9 +174,12 @@ function usePageEvents() {
 
 /** Drain what the page said a few times a second: the error count, and
  *  comment mode's picks. */
-function usePoll(onEvent: (e: Record<string, unknown>) => void) {
+function usePoll(onEvent: (e: Record<string, unknown>) => void, quick: boolean) {
   const handler = useRef(onEvent);
   handler.current = onEvent;
+  // Picks want an answer at once; the error count can wait a second.
+  const pace = useRef(quick);
+  pace.current = quick;
   useEffect(() => {
     if (isPreview()) {
       patchBrowser({ errors: 2, warnings: 1, loading: false });
@@ -193,7 +196,7 @@ function usePoll(onEvent: (e: Record<string, unknown>) => void) {
         } catch {
           // Not open yet, or mid-load.
         }
-        await new Promise((r) => setTimeout(r, 400));
+        await new Promise((r) => setTimeout(r, pace.current ? 300 : 1000));
       }
     };
     void tick();
@@ -230,7 +233,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
         { x: at.left + rect.x * zoom, y: at.top + rect.y * zoom, w: rect.width * zoom, h: rect.height * zoom },
       );
     }
-  });
+  }, commenting);
 
   const setZoomTo = (z: number) => {
     setZoom(z);
