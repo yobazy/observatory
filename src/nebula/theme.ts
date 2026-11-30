@@ -167,6 +167,9 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs 
    *  failed turns, failed tool calls, MCP questions, session ends; on unless
    *  turned off. */
   statusHooks?: boolean;
+  /** The agent CLI that drafts commit messages and PRs, headless and
+   *  read-only (drafting.rs); unset is Claude with read-only tools. */
+  draftCommand?: string;
   /** Old worktrees removing themselves (cleanupPolicy.ts); off unless on. */
   cleanup?: CleanupPolicy;
   /** Label prefixes of the launchd agents the Automations view lists

@@ -8,7 +8,40 @@ import { previewCleanup } from "../nebula/cleanupRunner";
 import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "../nebula/cleanupPolicy";
 import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
-import { Group, Switch } from "./Settings";
+import { Group, Switch, TextSetting } from "./Settings";
+
+export const DRAFT_DEFAULT = "claude -p --no-session-persistence --tools Read,Grep,Glob";
+
+/** The CLI that drafts commit messages and PRs (drafting.rs). */
+export function Drafting() {
+  const { prefs } = useAppState();
+  return (
+    <Group title="Drafting messages">
+      <div className="setting">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-draft">
+            Draft command
+          </label>
+          <span className="setting-hint">
+            Draft beside Commit & push and Open PR runs this in the worktree with the diff on its input, and puts
+            what it writes in a box for you to edit. Give it tools that only read.
+          </span>
+        </div>
+        <TextSetting
+          id="set-draft"
+          value={prefs.draftCommand ?? ""}
+          placeholder={DRAFT_DEFAULT}
+          suggestions={[
+            DRAFT_DEFAULT,
+            "claude -p --model haiku --no-session-persistence --tools Read,Grep,Glob",
+            "codex exec --sandbox read-only --skip-git-repo-check",
+          ]}
+          onCommit={(v) => void savePrefs({ ...prefs, draftCommand: v || undefined })}
+        />
+      </div>
+    </Group>
+  );
+}
 
 /** Old worktrees cleaning themselves up (cleanupPolicy.ts), with the list
  *  of what would go and why to OK before the first automatic run. */

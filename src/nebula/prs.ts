@@ -181,10 +181,12 @@ export function usePrPolling() {
   }, []);
 }
 
-export async function createPr(wt: Worktree, draft = false): Promise<string> {
+/** Open a PR for the branch: titled from its commits, or with `text` (a
+ *  draft you edited, DraftDialog.tsx). */
+export async function createPr(wt: Worktree, draft = false, text?: { title: string; body: string }): Promise<string> {
   const url = isPreview()
     ? `https://github.com/acme/${wt.branch}/pull/42`
-    : await invoke<string>("gh_pr_create", { path: wt.path, draft });
+    : await invoke<string>("gh_pr_create", { path: wt.path, draft, title: text?.title ?? null, body: text?.body ?? null });
   void refreshPrs([wt.id]);
   return url;
 }

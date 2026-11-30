@@ -7,6 +7,7 @@ mod codex_log;
 mod control;
 mod daemon;
 mod dock;
+mod drafting;
 mod editor;
 mod gh;
 mod git;
@@ -114,6 +115,8 @@ pub fn run() {
             status_hooks::status_hooks_sync,
             status_hooks::status_hook_events,
             cleanup::cleanup_check,
+            drafting::draft_context,
+            drafting::draft_text,
             daemon::connect,
             daemon::send,
             daemon::send_input,

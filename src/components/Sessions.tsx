@@ -13,6 +13,8 @@ import {
 } from "../nebula/store";
 import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
 import { useLeadActs } from "../nebula/leadActions";
+import { commitWith } from "../nebula/drafting";
+import { DraftDialog } from "./DraftDialog";
 import { reportText } from "../nebula/workerReport";
 import { request } from "../nebula/client";
 import { changedFiles, neverPushed, shipKind, type GitState, type GitStatus } from "../nebula/git";
@@ -752,6 +754,7 @@ function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
 export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStatus }) {
   const state = useAppState();
   const [sending, setSending] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const kind = shipKind(git, worktree);
   if (!kind || !git.branch) return null;
   const branch = git.branch;
@@ -792,6 +795,31 @@ export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStat
         <UpGlyph />
         {sending ? "Sending…" : SHIP_LABEL[kind]}
       </button>
+      {kind === "commit" && (
+        <button
+          className="btn btn-sm"
+          aria-disabled={blocked}
+          title="Draft the commit message from the diff with your agent CLI, read-only, to edit before committing"
+          onClick={() => (blocked ? flash(why) : setDrafting(true))}
+        >
+          Draft
+        </button>
+      )}
+      {drafting && (
+        <DraftDialog
+          worktree={worktree}
+          kind="commit"
+          onClose={() => setDrafting(false)}
+          onUse={async ({ body }) => {
+            setSending(true);
+            try {
+              await runOnWorktree(worktree.id, commitWith(shipPrompt("commit", git), body), shipWhat("commit", branch));
+            } finally {
+              setTimeout(() => setSending(false), 2500);
+            }
+          }}
+        />
+      )}
       <span className="sr-only" aria-live="polite">
         {sending ? `Sending to ${taker.kind === "agent" ? taker.agent.name : "a new agent"}` : ""}
       </span>

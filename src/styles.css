@@ -3026,6 +3026,17 @@ td.task-last {
   /* The terminal draws no ligatures; neither do its samples. */
   font-variant-ligatures: none;
 }
+.draft-dialog {
+  width: min(640px, 92vw);
+}
+.draft-dialog .run-input {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.draft-body {
+  width: 100%;
+  font: 13px/1.5 var(--mono);
+}
 .cleanup-list {
   margin: 0;
   padding: 0;

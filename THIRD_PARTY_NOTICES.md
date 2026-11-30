@@ -17,6 +17,8 @@ https://github.com/stablyai/orca, used under the MIT License:
 - `src/nebula/cleanupPolicy.ts` and `src-tauri/src/cleanup.rs`: the worktree cleanup policy and
   its removal guards (`src/shared/workspace-cleanup/workspace-cleanup-policy.ts`,
   `src/main/workspaces/removal/`).
+- `src/nebula/drafting.ts` and `src-tauri/src/drafting.rs`: commit and PR message drafting, its
+  diff budget and reply parsing (`src/main/text-generation/`).
 - `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
   (`src/main/claude/hooks/claude-managed-hook-events.ts`).
 
