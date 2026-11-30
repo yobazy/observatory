@@ -112,7 +112,14 @@ pub struct Step {
     /// A command's exit code, when the log says it.
     #[serde(skip_serializing_if = "Option::is_none")]
     exit: Option<i32>,
+    /// What the call was given, for the tools the reader draws from it: a
+    /// TodoWrite's list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    input: Option<serde_json::Value>,
 }
+
+/// Tools whose input the reader draws.
+const KEEPS_INPUT: [&str; 1] = ["TodoWrite"];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -598,6 +605,7 @@ impl Reading {
                         ok: None,
                         detail: change_of(tool, &input),
                         start_ms: (ms > 0).then_some(ms),
+                        input: KEEPS_INPUT.contains(&tool).then(|| input.clone()),
                         ..Step::default()
                     });
                 }
@@ -877,6 +885,25 @@ mod tests {
         assert!(serde_json::to_value(&r.entries[2])
             .unwrap()
             .get("thought")
+            .is_none());
+    }
+
+    #[test]
+    fn a_todo_list_keeps_what_it_was_given() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"TodoWrite","input":{"todos":[{"content":"Find it","status":"completed","activeForm":"Finding it"},{"content":"Fix it","status":"in_progress","activeForm":"Fixing it"}]}},{"type":"tool_use","id":"r","name":"Read","input":{"file_path":"/r/a.ts"}}]}}"#;
+        let r = read(&[PROMPT, call]);
+        let steps = &r.entries[1].steps;
+        let input = steps[0].input.as_ref().expect("the list");
+        assert_eq!(input["todos"][1]["status"], "in_progress");
+        assert_eq!(
+            steps[1].input, None,
+            "only the tools the reader draws keep theirs"
+        );
+        let json = serde_json::to_value(&steps[0]).unwrap();
+        assert_eq!(json["input"]["todos"][0]["content"], "Find it");
+        assert!(serde_json::to_value(&steps[1])
+            .unwrap()
+            .get("input")
             .is_none());
     }
 

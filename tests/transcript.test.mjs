@@ -111,6 +111,8 @@ test('a step group says what it did in one sentence, and what it is doing while 
   assert.equal(stepsSentence([], true), 'Working');
   assert.equal(stepsSentence([]), 'Worked');
   assert.equal(failedSteps([s('Read', '', false), s('Edit', '', null)]), 1, 'any tool can fail, not only commands');
+  assert.equal(stepsSentence([s('Read'), s('TodoWrite'), s('TodoWrite')]), 'Read 1 file, updated the plan');
+  assert.equal(stepsSentence([s('TodoWrite')], true), 'Updating the plan');
 });
 
 test('thinking says how long it took', () => {

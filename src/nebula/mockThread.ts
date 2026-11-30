@@ -177,7 +177,7 @@ export function longThread(root: string, nowSec: number): Entry[] {
     step("Read", p("src/catalog/slug.test.ts")),
     step("Read", p("src/catalog/product.ts")),
     step("Read", p("package.json")),
-    step("TodoWrite", "", true),
+    { ...step("TodoWrite", ""), input: TODOS_FIRST },
     step("Edit", p("src/catalog/slug.ts"), true, `${patch(1, SLUG_OLD, SLUG_NEW).split("\n").slice(0, 41).join("\n")}\n… 12 more lines`),
     step("Edit", p("src/catalog/slug.test.ts"), true, patch(18, [], TEST_NEW, ["});", ""], ['test("caps the length", () => {'])),
     step("Write", p("src/catalog/transliterate.ts"), true, patch(0, [], TRANSLIT).replace("@@ -0,0 +0,", "@@ -0,0 +1,")),
@@ -202,7 +202,7 @@ export function longThread(root: string, nowSec: number): Entry[] {
 
   // Turn 2: a short one, all reading.
   add(150, "you", "1A. Also, what happens to two products with the same name?");
-  add(149.7, "steps", "", [step("TodoWrite", "", true), step("Read", p("src/catalog/slug.ts")), step("Grep", "uniqueSlug")]);
+  add(149.7, "steps", "", [{ ...step("TodoWrite", ""), input: TODOS_LATER }, step("Read", p("src/catalog/slug.ts")), step("Grep", "uniqueSlug")]);
   add(
     148,
     "claude",
@@ -228,5 +228,3 @@ export function longThread(root: string, nowSec: number): Entry[] {
   return entries;
 }
 
-/** The todo lists the thread's TodoWrite calls were given, for later. */
-export const MOCK_TODOS = [TODOS_FIRST, TODOS_LATER];

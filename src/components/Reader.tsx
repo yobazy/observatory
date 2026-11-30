@@ -11,6 +11,7 @@ import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
 import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
+import { currentTodo, openTodos, todosDone, todosOf, type Todo, type TodoStatus } from "../nebula/readerTodos";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
@@ -1031,6 +1032,67 @@ function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
   );
 }
 
+/** A todo's mark: a circle to do, a dotted one under way, a checked one
+ *  done. */
+function TodoMark({ status }: { status: TodoStatus }) {
+  return (
+    <svg className="rd-todo-mark" width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+      <circle
+        cx="8"
+        cy="8"
+        r="6.25"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeDasharray={status === "in_progress" ? "2 2.2" : undefined}
+      />
+      {status === "completed" && (
+        <path d="M5.2 8.3l1.9 1.9 3.7-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+    </svg>
+  );
+}
+
+const TODO_SAID: Record<TodoStatus, string> = { pending: "To do", in_progress: "Under way", completed: "Done" };
+
+/** A todo list: the one under way in medium weight, done ones struck
+ *  through.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/tasks/NativeChatTaskList.tsx */
+function TodoList({ todos }: { todos: Todo[] }) {
+  return (
+    <ul className="rd-todos" aria-label="Tasks">
+      {todos.map((t, i) => (
+        <li key={i} className={`rd-todo is-${t.status}`}>
+          <TodoMark status={t.status} />
+          <span className="sr-only">{TODO_SAID[t.status]}: </span>
+          <span className="rd-todo-text">{t.content}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The thread's todo list over the reply box while some of it is left: how
+ *  many are done and what's under way, opening to the whole list.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/tasks/NativeChatDockedTaskList.tsx */
+function DockedTodos({ todos }: { todos: Todo[] }) {
+  const now = currentTodo(todos);
+  return (
+    <details className="rd-open rd-docked-todos">
+      <summary>
+        <span className="rd-docked-now">{now ?? "Tasks"}</span>
+        <span className="rd-docked-count" aria-label={`${todosDone(todos).replace("/", " of ")} done`}>
+          {todosDone(todos)}
+        </span>
+        <span className="rd-open-fold" aria-hidden />
+      </summary>
+      <TodoList todos={todos} />
+    </details>
+  );
+}
+
 /** How long the turn under way has run, ticking. */
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now());
@@ -1121,13 +1183,15 @@ function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh
         {entry.steps.map((s, i) => {
           const took = s.tool === "Bash" ? stepTook(s) : null;
           const change = s.detail && EDIT_TOOLS.has(s.tool) && s.ok !== false ? parseStepDiff(s.detail) : null;
+          const todos = todosOf(s);
           return (
             <li key={i}>
               <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
                 {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
               </span>
-              <span className="rd-tool">{s.tool.replace(/^mcp__.+?__/, "")}</span>
-              <code title={s.target}>{rel(s.target)}</code>
+              <span className="rd-tool">{todos ? "Updated the plan" : s.tool.replace(/^mcp__.+?__/, "")}</span>
+              {s.target && <code title={s.target}>{rel(s.target)}</code>}
+              {todos && todos.length > 0 && <TodoList todos={todos} />}
               {(s.exit !== undefined || took || change) && (
                 <span className="rd-step-meta">
                   {change && <Counts added={change.added} removed={change.removed} />}
@@ -1391,6 +1455,8 @@ export function Reader({
     [t?.entries, latest, dismissed],
   );
   const turns = useMemo(() => turnsOf(t?.entries ?? []), [t?.entries]);
+  // The latest todo list, over the reply box while some of it is left.
+  const docked = useMemo(() => openTodos(t?.entries ?? []), [t?.entries]);
   // The turn you're reading, lit on the rail, and what its hover card says.
   const [activeTurn, setActiveTurn] = useState<number | null>(null);
   const turnPreview = (n: number) => {
@@ -1984,6 +2050,7 @@ export function Reader({
             {catching !== null ? "Catching you up…" : "Catch me up"}
           </button>
         )}
+        {!waiting && docked && <DockedTodos todos={docked} />}
         {!waiting && undecided.length > 0 && (
           <OpenDecisions
             open={undecided}

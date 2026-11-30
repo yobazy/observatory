@@ -14,6 +14,9 @@ export interface TStep {
   endMs?: number;
   /** A command's exit code, when the log says it. */
   exit?: number;
+  /** What the call was given, for the tools the reader draws from it: a
+   *  TodoWrite's list. */
+  input?: unknown;
 }
 
 export interface Entry {
@@ -134,7 +137,8 @@ function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
     if (did) artifacts.set(did, (artifacts.get(did) ?? 0) + 1);
   }
   const said = [...artifacts.values()].reduce((a, b) => a + b, 0);
-  const other = steps.length - counted - looked - commands.length - web - subagents - said;
+  const plans = steps.filter((s) => s.tool === "TodoWrite").length;
+  const other = steps.length - counted - looked - commands.length - web - subagents - said - plans;
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   const parts: string[] = [];
   if (looked) parts.push(`${say("read")} ${n(looked, "file")}`);
@@ -145,6 +149,7 @@ function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
   if (web) parts.push(say("searched the web"));
   if (subagents) parts.push(`${say("sent")} ${n(subagents, "subagent")}`);
   for (const [did, k] of artifacts) parts.push(`${say(did)} ${k === 1 ? "an artifact" : `${k} artifacts`}`);
+  if (plans) parts.push(say("updated the plan"));
   if (other) parts.push(`${say("used")} ${n(other, parts.length ? "other tool" : "tool")}`);
   const line = parts.join(", ");
   return line ? line[0].toUpperCase() + line.slice(1) : live ? "Working" : "Worked";
