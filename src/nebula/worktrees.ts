@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request } from "./client";
 import { getState } from "./store";
 import { markCreated, shouldPreflight } from "./launch.ts";
+import { runSetup } from "./workspaceHooks";
 import type { AgentKind, Worktree } from "./types";
 
 /** Create a worktree on `branch` and note that the app made it. Resolves
@@ -14,7 +15,10 @@ export async function newWorktree(project: string, branch: string, base: string 
   const created = await request("CreateWorktree", { project, branch, base });
   if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
   markCreated(created.Worktree);
-  return created.Worktree;
+  // The project's setup script, in the background: the thread starts meanwhile.
+  const id = created.Worktree;
+  void worktreeRow(id).then((wt) => wt && runSetup(wt));
+  return id;
 }
 
 /** The worktree's row, waiting a moment for the daemon's upsert to land

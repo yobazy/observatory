@@ -25,6 +25,9 @@ https://github.com/stablyai/orca, used under the MIT License:
 - `src/nebula/miniBoard.ts` and `src/nebula/resets.ts`: the board's lanes and the reset
   countdown's format and limit-line parsing (`src/renderer/src/components/dashboard/board/`,
   `src/main/rate-limits/`, `src/shared/agent-usage/rate-limits/`).
+- `src-tauri/src/workspace_hooks.rs`: per-project worktree setup and archive scripts
+  (`src/main/workspace-hooks/`), and `scripts/max-lines.mjs`, the idea of a max-lines ratchet
+  (`config/scripts/static-analysis/ratchets/`).
 - `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
   (`src/main/claude/hooks/claude-managed-hook-events.ts`).
 

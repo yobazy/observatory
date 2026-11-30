@@ -35,6 +35,7 @@ mod trust;
 mod turns;
 mod usage;
 mod uselog;
+mod workspace_hooks;
 
 /// Show and focus the main window, e.g. for the quick-capture hotkey.
 #[tauri::command]
@@ -121,6 +122,7 @@ pub fn run() {
             drafting::draft_text,
             pick_shot::pick_shot,
             board::open_board,
+            workspace_hooks::workspace_hook,
             daemon::connect,
             daemon::send,
             daemon::send_input,

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus, request } from "./client";
 import { cleanable } from "./autoclean";
+import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
 import type { Worktree } from "./types";
 
@@ -220,6 +221,8 @@ export async function readyPr(wt: Worktree, pr: PullRequest): Promise<void> {
  *  still has commits nothing else holds. */
 export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, done = `Cleaned up ${wt.branch}`) {
   const project = getState().projects[wt.project_id];
+  // The project's archive script first; a failure is shown, not a stop.
+  await runArchive(wt);
   await request("DeleteWorktree", { id: wt.id, force });
   if (!project || isPreview()) {
     flash(done);
