@@ -75,12 +75,31 @@ fn write_if_unchanged(
         ));
     }
     let tmp = path.with_extension("observatory-trust-tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    // Private from the start: the copy holds everything the CLI's config
+    // does, and mustn't be readable by others even for a moment.
+    let _ = std::fs::remove_file(&tmp);
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        open.mode(0o600);
+    }
+    let written = open
+        .open(&tmp)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
     #[cfg(unix)]
     if let Ok(m) = std::fs::metadata(path) {
         let _ = std::fs::set_permissions(&tmp, m.permissions());
     }
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        e.to_string()
+    })
 }
 
 /// `config` (Claude Code's `.claude.json`) with each of `keys` trusted.
@@ -460,6 +479,28 @@ mod tests {
         std::fs::write(&path, "{\"theirs\":1}").unwrap();
         assert!(write_if_unchanged(&path, seen, "{\"mine\":1}").is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"theirs\":1}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_private_config_stays_private_and_no_temporary_file_is_left() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp("mode");
+        let config = dir.join(".claude.json");
+        std::fs::write(&config, "{}").unwrap();
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+        // A temporary file left by a crashed write doesn't get in the way.
+        std::fs::write(dir.join(".claude.observatory-trust-tmp"), "stale").unwrap();
+        assert!(apply("claude-json", &config, "/r/wt").unwrap());
+        let mode = std::fs::metadata(&config).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, [".claude.json"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
