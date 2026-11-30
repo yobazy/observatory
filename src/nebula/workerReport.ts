@@ -32,6 +32,13 @@ export const WORKER_RULES = [
   "If you need your lead to decide something before you can go on, write one line `ASK LEAD: <your question>` and end your turn. Its answer comes back as your next message.",
 ].join("\n");
 
+/** Whether the app can read a task's replies, and so its report: only
+ *  Claude Code's and Codex's transcripts (a custom harness's aren't known).
+ *  Other CLIs aren't asked for one, and aren't missed without one. */
+export function canReport(kind: string | null | undefined): boolean {
+  return kind === "claude" || kind === "codex";
+}
+
 /** The task's brief with the rules after it. */
 export function withWorkerRules(brief: string): string {
   return `${brief.trim()}\n\n${WORKER_RULES}`;
@@ -121,28 +128,51 @@ export type Stop = "exited" | "lost";
  *  when the turn ends, which can come a moment after the exit). */
 export const ESCALATE_GRACE_MS = 30_000;
 
+/** nebula changes a thread's status a moment after the SessionEnd hook of
+ *  the exit that changed it (the hook's time is stamped first), so an exit
+ *  this close to a status change belongs with it. */
+export const EXIT_SLACK_MS = 15_000;
+
+/** The task's current exit, given the one kept so far (`was`), the latest
+ *  exit seen for its thread, and the thread's last status change: an exit
+ *  counts unless it came before that change (give or take the race above),
+ *  and a kept one is over once the thread changes status well after it
+ *  (woken again, by a REPLY or a NUDGE). */
+export function currentExit(was: number | undefined, exit: number | undefined, changedAt: number | undefined): number | undefined {
+  if (was !== undefined && changedAt !== undefined && changedAt > was + EXIT_SLACK_MS) was = undefined;
+  if (was !== undefined) return was;
+  return exit !== undefined && (changedAt === undefined || exit >= changedAt - EXIT_SLACK_MS) ? exit : undefined;
+}
+
 export interface WorkerView {
   /** Its thread as the store has it now; undefined when nebula dropped it. */
-  agent?: { archived: boolean; status: string };
+  agent?: { archived: boolean; status: string; status_changed_at?: number };
   /** When its CLI was seen to exit: a SessionEnd hook, or a session that
    *  ended with an error code. */
   exitedAt?: number;
   /** When its thread was first seen missing or archived. */
   goneAt?: number;
   reported: boolean;
+  /** When its latest report was read. */
+  reportedAt?: number;
   escalated?: Stop;
 }
 
 /** Whether to escalate a task now, and why; null when it reported, was
  *  escalated already, or is still within the grace. */
 export function escalation(v: WorkerView, now: number): Stop | null {
-  if (v.reported || v.escalated) return null;
-  if (v.goneAt !== undefined && now - v.goneAt >= ESCALATE_GRACE_MS) return "lost";
+  if (v.escalated) return null;
+  if (v.goneAt !== undefined) return !v.reported && now - v.goneAt >= ESCALATE_GRACE_MS ? "lost" : null;
+  // A report read before the exit (an earlier turn's, and the task was
+  // nudged again since) doesn't speak for the turn the exit cut short.
+  if (v.reported && (v.reportedAt === undefined || v.exitedAt === undefined || v.reportedAt >= v.exitedAt)) return null;
+  if (v.exitedAt === undefined || now - v.exitedAt < ESCALATE_GRACE_MS || !v.agent || v.agent.archived) return null;
   // A thread at rest whose session ended was put to sleep (nebula reaps idle
   // sessions), not lost mid-work: its turn's end already reached the lead.
-  if (v.exitedAt !== undefined && now - v.exitedAt >= ESCALATE_GRACE_MS && v.agent && !v.agent.archived && v.agent.status !== "finished")
-    return "exited";
-  return null;
+  // Finished by the exit itself (within moments of it) is mid-work.
+  const changed = v.agent.status_changed_at;
+  const rested = v.agent.status === "finished" && (changed === undefined || v.exitedAt - changed > EXIT_SLACK_MS);
+  return rested ? null : "exited";
 }
 
 /** The escalation as the lead hears it. */

@@ -12,6 +12,8 @@ const {
   withWorkerRules,
   reportText,
   ESCALATE_GRACE_MS,
+  canReport,
+  currentExit,
 } = await import('../src/nebula/workerReport.ts');
 const { parseActions, decide, runActions, reportLine, withoutActions } = await import('../src/nebula/leadActions.ts');
 const { buildStartingPrompt, newTaskBatch } = await import('../src/nebula/batch.ts');
@@ -85,6 +87,53 @@ test('escalation waits out the grace, then says exited or lost, once', () => {
   assert.equal(escalation(live, T + 10 * ESCALATE_GRACE_MS), null);
   // A thread at rest whose session ended was put to sleep, not lost.
   assert.equal(escalation({ ...live, agent: { archived: false, status: 'finished' }, exitedAt: T }, T + 10 * ESCALATE_GRACE_MS), null);
+});
+
+test("an exit whose SessionEnd hook is stamped just before nebula's status change still counts, and escalates", () => {
+  const T = 1_000_000;
+  // The hook fires at T; nebula marks the thread finished 300 ms later.
+  const changedAt = T + 300;
+  let exitedAt = currentExit(undefined, T, changedAt);
+  assert.equal(exitedAt, T);
+  // It stays on the next ticks, rather than being cleared by the change it caused.
+  exitedAt = currentExit(exitedAt, T, changedAt);
+  assert.equal(exitedAt, T);
+  const agent = { archived: false, status: 'finished', status_changed_at: changedAt };
+  assert.equal(escalation({ agent, exitedAt, reported: false }, T + ESCALATE_GRACE_MS), 'exited');
+  // Still running by nebula's word (it hasn't heard): an exit counts too.
+  assert.equal(escalation({ agent: { ...agent, status: 'running', status_changed_at: T - 60_000 }, exitedAt: currentExit(undefined, T, T - 60_000), reported: false }, T + ESCALATE_GRACE_MS), 'exited');
+});
+
+test('an exit from before the task was woken again is over; one long after its turn ended was nebula putting it to sleep', () => {
+  const T = 1_000_000;
+  // Woken (a REPLY) a minute after the exit: the kept exit is cleared and the old one doesn't come back.
+  assert.equal(currentExit(T, T, T + 60_000), undefined);
+  assert.equal(currentExit(undefined, T, T + 60_000), undefined);
+  // At rest since T, its session reaped an hour later: no escalation.
+  const resting = { archived: false, status: 'finished', status_changed_at: T };
+  const reaped = currentExit(undefined, T + 3_600_000, T);
+  assert.equal(reaped, T + 3_600_000);
+  assert.equal(escalation({ agent: resting, exitedAt: reaped, reported: false }, reaped + ESCALATE_GRACE_MS), null);
+});
+
+test('a task can report again after DONE: a report from before an exit no longer covers it', () => {
+  const T = 1_000_000;
+  const live = { agent: { archived: false, status: 'running', status_changed_at: T }, exitedAt: T + 1_000 };
+  // Reported done at T - 5 min, nudged since (CI failed), and its CLI exited mid-turn.
+  assert.equal(escalation({ ...live, reported: true, reportedAt: T - 300_000 }, T + 1_000 + ESCALATE_GRACE_MS), 'exited');
+  // A report read after the exit (the turn's end, read a moment later) covers it.
+  assert.equal(escalation({ ...live, reported: true, reportedAt: T + 2_000 }, T + 1_000 + ESCALATE_GRACE_MS), null);
+  // A gone thread with any report isn't lost.
+  assert.equal(escalation({ agent: undefined, goneAt: T, reported: true, reportedAt: T - 300_000 }, T + ESCALATE_GRACE_MS), null);
+});
+
+test("tasks on CLIs whose replies can't be read aren't asked for a DONE report", () => {
+  assert.equal(canReport('claude'), true);
+  assert.equal(canReport('codex'), true);
+  for (const kind of ['cursor', 'gemini', 'my-harness', null, undefined]) assert.equal(canReport(kind), false);
+  const task = newTaskBatch({ text: 'Fix the clipping', projectId: 'p', branch: 'fix', report: true }, {}).tasks[0];
+  assert.match(buildStartingPrompt(task, { kind: 'codex' }), /DONE <done/);
+  assert.doesNotMatch(buildStartingPrompt(task, { kind: 'cursor' }), /DONE|ASK LEAD/);
 });
 
 test('a lead START asks its task for a report; a task you start yourself does not', () => {

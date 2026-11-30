@@ -11,7 +11,7 @@ import { canSchedule, homeCard, isFolderKey, type Cards } from "./cards.ts";
 import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchItem } from "./dispatch.ts";
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
-import { WORKER_RULES } from "./workerReport.ts";
+import { canReport, WORKER_RULES } from "./workerReport.ts";
 import type { Agent, AgentKind, AgentStatus } from "./types";
 
 /** Where a task is in launching:
@@ -136,7 +136,7 @@ export function buildStartingPrompt(
   const instruction = opts.schedulingInstruction?.trim();
   if (instruction && task.target !== "project") parts.push(`How I schedule things: ${instruction}`);
   if (opts.askLine) parts.push(opts.askLine);
-  if (task.report) parts.push(WORKER_RULES);
+  if (task.report && canReport(opts.kind)) parts.push(WORKER_RULES);
   if (task.planCheckpoint) parts.push(PLAN_POSTFIX);
   return parts.join("\n\n");
 }

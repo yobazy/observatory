@@ -16,6 +16,8 @@ import { sessionExit } from "./statusHooksRunner";
 import type { Transcript } from "./transcript";
 import {
   askLeadLine,
+  canReport,
+  currentExit,
   doneLine,
   escalation,
   escalationLine,
@@ -51,7 +53,7 @@ function patch(taskId: string, p: Partial<LeadTask>) {
 
 async function lastText(agentId: string): Promise<string | null> {
   const a = getState().agents[agentId];
-  if (!a?.session_id || (a.kind !== "claude" && a.kind !== "codex")) return null;
+  if (!a?.session_id || !canReport(a.custom_harness ?? a.kind)) return null;
   if (isPreview()) return null;
   const t = await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind }).catch(() => null);
   return lastReply(t?.entries)?.text ?? null;
@@ -106,22 +108,27 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
   for (const rec of leadActs().tasks) {
     const id = rec.agentId;
     // Only tasks whose START asked for a report: one started before reports
-    // existed, long archived, isn't lost. A task that said it's done is done;
-    // one blocked or failed may go on (its lead answered, say) and report again.
-    if (!id || !rec.reports || rec.report?.outcome === "done" || rec.escalated) continue;
+    // existed, long archived, isn't lost. Any task may report again after a
+    // report (nudged after CI failed, say): the newest one wins.
+    if (!id || !rec.reports) continue;
     const a = s.agents[id];
+    // A CLI whose replies can't be read wasn't asked for a report, and isn't
+    // missed without one: settled for good once its thread is seen.
+    if (a && !canReport(a.custom_harness ?? a.kind)) {
+      patch(rec.taskId, { reports: false });
+      continue;
+    }
     const p: Partial<LeadTask> = {};
     const gone = !a || a.archived;
     if (gone && rec.goneAt === undefined && now - rec.at > ARRIVAL_MS) p.goneAt = now;
     if (!gone && rec.goneAt !== undefined) p.goneAt = undefined;
-    // Only an exit in its current turn counts: one before it was woken again
-    // (a REPLY after it slept) is over.
     // The later of the two: an old hook exit mustn't hide a newer crash.
     const exits = [sessionExit(id)?.at, crashed.get(id)].filter((t): t is number => t !== undefined);
-    const exit = exits.length ? Math.max(...exits) : undefined;
-    const current = exit !== undefined && (!a || exit >= a.status_changed_at);
-    if (current && rec.exitedAt === undefined) p.exitedAt = exit;
-    if (rec.exitedAt !== undefined && a && a.status_changed_at > rec.exitedAt) p.exitedAt = undefined;
+    // Only an exit in its current turn counts (one before it was woken again
+    // is over), but the SessionEnd hook is stamped a moment before nebula's
+    // status change it causes: currentExit() allows for that.
+    const exitedAt = currentExit(rec.exitedAt, exits.length ? Math.max(...exits) : undefined, a?.status_changed_at);
+    if (exitedAt !== rec.exitedAt) p.exitedAt = exitedAt;
     if (Object.keys(p).length) patch(rec.taskId, p);
     const view = { ...rec, ...p };
     // A turn that ended: read its last reply once.
@@ -130,7 +137,10 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
       continue;
     }
     if (reading.has(id)) continue;
-    const stop = escalation({ agent: a, exitedAt: view.exitedAt, goneAt: view.goneAt, reported: !!view.report, escalated: view.escalated }, now);
+    const stop = escalation(
+      { agent: a, exitedAt: view.exitedAt, goneAt: view.goneAt, reported: !!view.report, reportedAt: view.report?.at, escalated: view.escalated },
+      now,
+    );
     if (!stop) continue;
     patch(rec.taskId, { escalated: stop });
     const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
