@@ -9365,6 +9365,78 @@ button.board-main:hover .board-title {
 .rd-rail-tick.is-idle {
   --tone: var(--st-idle);
 }
+/* A video that won't play here says so, with your default app instead. */
+.rd-video-failed {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: 13px;
+}
+/* A link's card under it, after a short pause on it. */
+.rd-peek {
+  position: absolute;
+  z-index: 6;
+  width: 20rem;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: none;
+  animation: fade 120ms ease-out;
+}
+.rd-peek.is-above {
+  transform: translateY(-100%);
+}
+.rd-peek p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rd-peek-site {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.rd-peek-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 2px !important;
+  color: var(--text);
+  font-weight: 500;
+}
+.rd-peek-state {
+  margin-top: 4px !important;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rd-peek-state.is-open {
+  color: var(--st-done);
+}
+.rd-peek-state.is-merged {
+  color: var(--st-merged);
+}
+.rd-peek-state.is-closed {
+  color: var(--st-error);
+}
+.rd-peek-about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-top: 6px !important;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-peek {
+    animation: none;
+  }
+}
 /* A tick's turn, beside it: the prompt in two lines, the reply in three. */
 .rd-rail-card {
   position: absolute;

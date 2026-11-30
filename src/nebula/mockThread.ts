@@ -3,6 +3,7 @@
 // multi-file change, code and HTML in a reply, a todo list, pictures and a
 // GitHub link. All of it made up. Never loaded in the app.
 import type { Entry, TStep } from "./transcript";
+import type { LinkPreview } from "./linkPreview";
 
 /** Diff lines as transcript.rs writes them: "- old", "+ new". */
 const diff = (old: string[], next: string[]) => [...old.map((l) => `- ${l}`), ...next.map((l) => `+ ${l}`)].join("\n");
@@ -223,9 +224,35 @@ export function longThread(root: string, nowSec: number): Entry[] {
   add(
     96,
     "claude",
-    `**Old slugs redirect to the new ones, and the product page reads well on a phone.**\n\n✅ Tests pass · ✅ Redirects work · 🟠 Not committed\n\n\`${p("docs/shots/phone.png")}\`\n\`${p("docs/shots/phone-menu.png")}\`\n\nA request for an old slug looks it up in \`old-slugs.ts\` and answers with a 301 to the new one. A slug nobody ever had is still a 404.\n\n**🟠 Keep open:** commit and push when you're happy with it.`,
+    `**Old slugs redirect to the new ones, and the product page reads well on a phone.**\n\n✅ Tests pass · ✅ Redirects work · 🟠 Not committed\n\n\`${p("docs/shots/phone.png")}\`\n\`${p("docs/shots/phone-menu.png")}\`\n\nA screen recording of an old link redirecting: \`${p("docs/shots/redirect.webm")}\`\n\nA request for an old slug looks it up in \`old-slugs.ts\` and answers with a 301 to the new one. A slug nobody ever had is still a 404.\n\n**🟠 Keep open:** commit and push when you're happy with it.`,
   );
   return entries;
+}
+
+/** Cards for the thread's GitHub links, as link_preview.rs would make them. */
+export async function mockLinkPreview(url: string): Promise<LinkPreview | null> {
+  await new Promise((r) => setTimeout(r, 150));
+  if (url.endsWith("/pull/221"))
+    return {
+      kind: "github",
+      title: "Keep letters outside ASCII in product slugs",
+      description: "Slugs spell out letters with a common ASCII spelling and keep the rest. Old slugs redirect with a 301.",
+      site: "example/storefront",
+      state: "draft",
+      number: 221,
+      author: "shop-dev",
+    };
+  if (url.endsWith("/issues/214"))
+    return {
+      kind: "github",
+      title: "Cyrillic product names make empty slugs",
+      description: "A product named Футболка gets the slug item-1 and its page can't be shared.",
+      site: "example/storefront",
+      state: "open",
+      number: 214,
+      author: "catalog-team",
+    };
+  return null;
 }
 
 /** The checkout's files and skills, for the reply box's pickers. */

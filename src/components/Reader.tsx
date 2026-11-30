@@ -11,6 +11,8 @@ import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
 import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
+import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
+import { githubLine, previewFor, previewable, type LinkPreview } from "../nebula/linkPreview";
 import { SLASH_COMMANDS, choose, filterFiles, filterPicks, tokenAt, type Pick, type Token } from "../nebula/pickers";
 import { currentTodo, openTodos, todosDone, todosOf, type Todo, type TodoStatus } from "../nebula/readerTodos";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
@@ -137,6 +139,9 @@ export const Where = createContext<{
   /** Whether command blocks get a Run, as "! cmd"; the project chat's lead
    *  runs nothing typed at its prompt. */
   run?: boolean;
+  /** Every picture the thread shows, in order, for a click on one to open
+   *  them all: ← and → in the preview then step across every reply's. */
+  gallery?: string[];
 }>({
   from: "",
   root: "",
@@ -420,10 +425,24 @@ function useShowable(paths: string[]): string[] {
   return ready;
 }
 
-/** The images a reply names, shown in it; a click opens them all in the
- *  preview, that one in front, for ← and → to step through. */
+/** Open `front` in the preview with the rest of `all` beside it, in order;
+ *  ones that can't be shown any more are left out, quietly. With the whole
+ *  thread's pictures (Where.gallery), ← and → step across every reply's.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/media/images/gallery/NativeChatImageGallery.tsx */
+async function openGallery(all: string[], from: string, front: string) {
+  const there = await Promise.all(all.map((p) => describe(p).then(() => p, () => null)));
+  const shown = there.filter((p): p is string => !!p);
+  void openPreview(shown.includes(front) ? shown : [front], from, front);
+}
+
+/** The images a reply names, shown in it; a click opens every picture in
+ *  the thread in the preview, that one in front, for ← and → to step
+ *  through. */
 function Pictures({ paths, from, pair = null }: { paths: string[]; from: string; pair?: [string, string] | null }) {
   const ready = useShowable(paths);
+  const gallery = useContext(Where).gallery ?? [];
+  const open = (p: string) => void openGallery(gallery.includes(p) ? gallery : ready, from, p);
   if (!ready.length) return null;
   // Before and after side by side, at the same size, to compare.
   if (pair && pair.every((p) => ready.includes(p)))
@@ -431,7 +450,7 @@ function Pictures({ paths, from, pair = null }: { paths: string[]; from: string;
       <div className="rd-pics is-pair">
         {pair.map((p, i) => (
           <figure key={p}>
-            <button className="rd-pic" onClick={() => void openPreview(pair, from)} title={`Open ${p}`}>
+            <button className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
               <img src={previewUrl(p)} alt={i ? "After" : "Before"} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
             </button>
             <figcaption>{i ? "After" : "Before"}</figcaption>
@@ -442,7 +461,7 @@ function Pictures({ paths, from, pair = null }: { paths: string[]; from: string;
   return (
     <div className="rd-pics">
       {ready.map((p) => (
-        <button key={p} className="rd-pic" onClick={() => void openPreview(ready, from, p)} title={`Open ${p}`}>
+        <button key={p} className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
           <img src={previewUrl(p)} alt="" onError={(e) => (e.currentTarget.closest(".rd-pic") as HTMLElement).remove()} />
         </button>
       ))}
@@ -473,6 +492,86 @@ function Attached({ draft, from, onRemove }: { draft: string; from: string; onRe
   );
 }
 
+/** A video in a reply: it picks up where you left it at the speed you had,
+ *  shares one volume and mute with every other, says how long a screen
+ *  recording really is, and lets go of its decoder when it leaves. One
+ *  that won't play offers your default app instead.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/editor/document-media/MediaViewer.tsx */
+function ThreadVideo({ path }: { path: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const shared = volumeOf(localStorage);
+    v.volume = shared.volume;
+    v.muted = shared.muted;
+    const onVolume = () => {
+      const now = volumeOf(localStorage);
+      if (now.volume === v.volume && now.muted === v.muted) return;
+      keepVolume({ volume: v.volume, muted: v.muted }, localStorage);
+      window.dispatchEvent(new Event(VOLUME_EVENT));
+    };
+    // Another video's volume changed: this one follows.
+    const onShared = () => {
+      const now = volumeOf(localStorage);
+      if (v.volume !== now.volume) v.volume = now.volume;
+      if (v.muted !== now.muted) v.muted = now.muted;
+    };
+    let stopFixing = () => {};
+    let settled = false;
+    // Loading resets the speed to normal, so it comes back with the place.
+    const onMeta = () => {
+      stopFixing = fixInfiniteDuration(v, () => {
+        settled = true;
+        const saved = placeOf(path, localStorage);
+        if (!saved) return;
+        v.playbackRate = saved.rate;
+        const at = resumeAt(saved.time, v.duration);
+        if (at) v.currentTime = at;
+      });
+    };
+    const save = () => {
+      if (settled && !Number.isNaN(v.duration)) keepPlace(path, { time: v.ended ? 0 : v.currentTime, rate: v.playbackRate }, localStorage);
+    };
+    v.addEventListener("volumechange", onVolume);
+    window.addEventListener(VOLUME_EVENT, onShared);
+    v.addEventListener("loadedmetadata", onMeta, { once: true });
+    v.addEventListener("pause", save);
+    v.addEventListener("ratechange", save);
+    v.src = previewUrl(path);
+    return () => {
+      stopFixing();
+      save();
+      v.removeEventListener("volumechange", onVolume);
+      window.removeEventListener(VOLUME_EVENT, onShared);
+      v.removeEventListener("loadedmetadata", onMeta);
+      v.removeEventListener("pause", save);
+      v.removeEventListener("ratechange", save);
+      // Frees the decoder: a paused video still holds one.
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    };
+  }, [path]);
+  if (failed)
+    return (
+      <p className="rd-video-failed" role="alert">
+        This video won't play here.{" "}
+        <button
+          className="link-btn"
+          onClick={() =>
+            void import("@tauri-apps/plugin-opener").then(({ openPath }) => openPath(path)).catch(() => flash("Couldn't open it", 4000))
+          }
+        >
+          Open in default app
+        </button>
+      </p>
+    );
+  return <video ref={ref} controls playsInline preload="metadata" aria-label={baseName(path)} onError={() => setFailed(true)} />;
+}
+
 /** The videos a reply names, ready to play in it; Open puts one in the
  *  preview, bigger. */
 function Videos({ paths, from }: { paths: string[]; from: string }) {
@@ -491,7 +590,7 @@ function Videos({ paths, from }: { paths: string[]; from: string }) {
     <div className="rd-pics">
       {ready.map((p) => (
         <figure key={p} className="rd-video">
-          <video src={previewUrl(p)} controls playsInline preload="metadata" />
+          <ThreadVideo path={p} />
           <figcaption>
             <span title={p}>{baseName(p)}</span>
             <button className="btn btn-sm" onClick={() => void openPreview([p], from)} title="Open in the preview">
@@ -1033,6 +1132,76 @@ function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
   );
 }
 
+/** How a link's card is fetched: by link_preview.rs, or made up in the
+ *  browser preview. */
+const fetchCard = (url: string): Promise<LinkPreview | null> =>
+  isPreview() ? import("../nebula/mockThread").then((m) => m.mockLinkPreview(url)) : invoke<LinkPreview | null>("link_preview", { url });
+
+/** A card for the GitHub or web link under the pointer, after a short
+ *  pause: what it is, from the link's own page. Public links only, and
+ *  nothing at all when it can't be fetched.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/links/previews/NativeChatLinkPeek.tsx */
+function LinkPeek({ scroller }: { scroller: React.RefObject<HTMLDivElement | null> }) {
+  const [card, setCard] = useState<{ got: LinkPreview; left: number; top: number; above: boolean } | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    let over: HTMLAnchorElement | null = null;
+    let wait = 0;
+    const onOver = (e: PointerEvent) => {
+      const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>("a[href]");
+      if (!a || a === over || e.pointerType === "touch") return;
+      const href = a.getAttribute("href") ?? "";
+      if (!previewable(href)) return;
+      over = a;
+      window.clearTimeout(wait);
+      wait = window.setTimeout(() => {
+        void previewFor(href, fetchCard).then((got) => {
+          if (over !== a || !got) return;
+          const at = a.getBoundingClientRect();
+          const box = host.getBoundingClientRect();
+          const above = at.bottom + 170 > box.bottom;
+          setCard({
+            got,
+            left: Math.max(12, Math.min(at.left - box.left, box.width - 340)),
+            top: above ? at.top - box.top - 8 : at.bottom - box.top + 8,
+            above,
+          });
+        });
+      }, 450);
+    };
+    const onOut = (e: PointerEvent) => {
+      if (!over || over.contains(e.relatedTarget as Node | null)) return;
+      over = null;
+      window.clearTimeout(wait);
+      setCard(null);
+    };
+    const onScroll = () => setCard(null);
+    el.addEventListener("pointerover", onOver);
+    el.addEventListener("pointerout", onOut);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(wait);
+      el.removeEventListener("pointerover", onOver);
+      el.removeEventListener("pointerout", onOut);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [scroller]);
+  if (!card) return null;
+  const { got } = card;
+  const line = got.kind === "github" ? githubLine(got) : "";
+  return (
+    <div className={`rd-peek${card.above ? " is-above" : ""}`} style={{ left: card.left, top: card.top }} role="tooltip">
+      <p className="rd-peek-site">{got.site}</p>
+      <p className="rd-peek-title">{got.title}</p>
+      {line && <p className={`rd-peek-state is-${got.state ?? "none"}`}>{line}</p>}
+      {got.description && <p className="rd-peek-about">{got.description}</p>}
+    </div>
+  );
+}
+
 /** A checkout's files and skills, read once per checkout while the app
  *  runs; files again after a minute, as agents add them. */
 const pickables = new Map<string, { at: number; files: Promise<string[]>; skills: Promise<Pick[]> }>();
@@ -1329,14 +1498,25 @@ export function Reader({
   // as its terminal would, though the daemon still says running.
   const turnEndedAt = t?.turnEndedAt ?? null;
   const atPrompt = heldAtPrompt(agent, turnEndedAt);
+  // Every picture the thread shows, in order, for the preview to step through.
+  const gallery = useMemo(
+    () => [
+      ...new Set(
+        (t?.entries ?? []).flatMap((e) =>
+          e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [],
+        ),
+      ),
+    ],
+    [t?.entries],
+  );
   const where = useMemo(() => {
     const project = state.worktrees[agent.worktree_id]?.project_id;
     const pr = Object.values(state.worktrees)
       .filter((w) => w.project_id === project)
       .map((w) => state.prs[w.id])
       .find((p) => p?.kind === "found");
-    return { from: agent.id, root, prUrl: pr?.kind === "found" ? pr.pr.url : null, turnEndedAt };
-  }, [agent.id, agent.worktree_id, root, state.worktrees, state.prs, turnEndedAt]);
+    return { from: agent.id, root, prUrl: pr?.kind === "found" ? pr.pr.url : null, turnEndedAt, gallery };
+  }, [agent.id, agent.worktree_id, root, state.worktrees, state.prs, turnEndedAt, gallery]);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const lastTop = useRef(0);
@@ -1901,6 +2081,7 @@ export function Reader({
             }}
           />
         )}
+        <LinkPeek scroller={scroller} />
         {turns.length >= 3 && (
           <TurnRail turns={turns} active={activeTurn} preview={turnPreview} onPick={(n) => showReply(n, ".rd-you")} />
         )}
