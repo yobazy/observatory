@@ -32,6 +32,8 @@ import type { Agent, PtyChunk } from "./types";
 
 const POLL_MS = 5_000;
 const TAIL_BYTES = 16_384;
+/** A pause between ticks this long means the app was asleep. */
+const WAKE_GAP_MS = 5 * 60_000;
 
 /** Per agent: its scanner, the output position read up to, and when its
  *  output last moved. */
@@ -57,12 +59,12 @@ function setLive(id: string, source: "osc" | "hook", live: Live | null) {
 }
 
 /** A report from a hook (statusHooks.ts) or the terminal. */
-export function noteReport(id: string, source: "osc" | "hook", r: ProgramReport, at = Date.now()) {
+export function noteReport(id: string, source: "osc" | "hook", r: ProgramReport, at = Date.now(), fresh = true) {
   // Sub-task reports (an `id`) don't speak for the thread.
   if (r.id) return;
   if (r.state === "clear") return setLive(id, source, null);
   setLive(id, source, { state: r.state, kind: r.kind, msg: r.msg, at, source });
-  touch(id, at);
+  if (fresh) touch(id, at);
 }
 
 /** Something happened in the thread: a quiet one isn't quiet any more. */
@@ -73,11 +75,11 @@ export function touch(id: string, at = Date.now()) {
   if (o?.reason === "quiet" && at > o.at) release(id);
 }
 
-function handle(id: string, events: ScanEvent[], answer: boolean) {
+function handle(id: string, events: ScanEvent[], answer: boolean, past: boolean) {
   for (const e of events) {
     if (e.type === "probe") {
       if (answer) void sendInput({ Agent: id }, PROBE_REPLY).catch(() => {});
-    } else if (e.type === "report") noteReport(id, "osc", e.report);
+    } else if (e.type === "report") noteReport(id, "osc", e.report, Date.now(), !past);
     else {
       // A new prompt or a reset: what the terminal said before is over,
       // except that it finished or failed.
@@ -89,15 +91,17 @@ function handle(id: string, events: ScanEvent[], answer: boolean) {
 
 /** Read `bytes` starting at output position `start`: only what's past what
  *  was read already; after a gap, the scanner starts over. */
-function feed(id: string, start: number, bytes: Uint8Array, answer: boolean) {
+function feed(id: string, start: number, bytes: Uint8Array, answer: boolean, past = false) {
   const f = feedOf(id);
   const stop = start + bytes.length;
   if (stop <= f.end) return;
   if (start > f.end) f.scan = createScanner();
   const fresh = start < f.end ? bytes.subarray(f.end - start) : bytes;
   f.end = stop;
-  if (fresh.length) touch(id);
-  handle(id, f.scan(latin1(fresh)), answer);
+  // Scrollback played back when you open a thread isn't the thread doing
+  // something: a quiet one stays quiet.
+  if (fresh.length && !past) touch(id);
+  handle(id, f.scan(latin1(fresh)), answer, past);
 }
 
 function onChunk(chunk: PtyChunk, bytes: Uint8Array) {
@@ -108,7 +112,7 @@ function onChunk(chunk: PtyChunk, bytes: Uint8Array) {
     f.scan = createScanner();
     f.end = chunk.seq;
   }
-  feed(chunk.session.Agent, chunk.seq, bytes, !chunk.replay);
+  feed(chunk.session.Agent, chunk.seq, bytes, !chunk.replay, chunk.replay);
 }
 
 /** Show `status` over the daemon's while the daemon's stays as it is now. */
@@ -223,7 +227,13 @@ export function useProgramStatusWatch() {
     const offPty = onAnyPty(onChunk);
     const offInput = onAnyInput(onInput);
     let polling = false;
+    let lastTick = Date.now();
     const t = setInterval(() => {
+      // After a long gap (the Mac slept) nothing was read meanwhile, as at
+      // launch: threads aren't called quiet on what was known before it.
+      const now = Date.now();
+      if (now - lastTick > WAKE_GAP_MS) mountedAt = now;
+      lastTick = now;
       settle();
       if (polling) return;
       polling = true;

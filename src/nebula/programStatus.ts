@@ -274,7 +274,10 @@ export function shown(
   now: number,
 ): Shown {
   const base: Shown = { status: a.status, reason: null, msg: null, takeover: false };
-  if (!live || live.at < a.status_changed_at - SLACK_MS || now - live.at >= QUIET_MS) return base;
+  // Only "working" goes stale: a thread that said it's waiting on you, done
+  // or failed still is, however long ago it said so.
+  const stale = live?.state === "working" && now - live.at >= QUIET_MS;
+  if (!live || live.at < a.status_changed_at - SLACK_MS || stale) return base;
   const theirs = statusOf(live.state);
   const reason: Reason | null = live.state === "blocked" ? (live.kind ?? null) : live.state === "error" ? "error" : null;
   if (theirs === a.status) return { ...base, reason, msg: live.msg ?? null };

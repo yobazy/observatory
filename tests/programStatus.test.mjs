@@ -112,6 +112,21 @@ test('a hook report wins over the terminal unless the terminal is 2 minutes newe
   assert.equal(pickLive(undefined, live('done', T)).state, 'done');
 });
 
+test('a waiting or failed report holds however old it is; only a working one goes stale', () => {
+  const waiting = { status: 'needs_feedback', status_changed_at: T, alive: true };
+  const asked = live('blocked', T + 50, { kind: 'permission', msg: 'Run npm test?' });
+  assert.deepEqual(shown(waiting, asked, T + 3 * QUIET_MS), { status: 'needs_feedback', reason: 'permission', msg: 'Run npm test?', takeover: false });
+  // An MCP question shown over nebula's "running" stays up while you're away.
+  const running = { status: 'running', status_changed_at: T, alive: true };
+  const hook = { state: 'blocked', kind: 'question', at: T + 1000, source: 'hook' };
+  assert.deepEqual(shown(running, hook, T + 3 * QUIET_MS), { status: 'needs_feedback', reason: 'question', msg: null, takeover: true });
+  assert.equal(shown(running, live('error', T + 1000), T + 3 * QUIET_MS).takeover, true);
+  // "Working" said 30 minutes ago says nothing about now.
+  const done = { status: 'finished', status_changed_at: T, alive: true };
+  assert.equal(shown(done, live('working', T + 1000), T + 1000 + QUIET_MS - 1).takeover, true);
+  assert.equal(shown(done, live('working', T + 1000), T + 1000 + QUIET_MS).takeover, false);
+});
+
 test('working with no activity for 30 minutes is quiet; other states never are', () => {
   assert.equal(isQuiet('running', T, T + QUIET_MS - 1), false);
   assert.equal(isQuiet('running', T, T + QUIET_MS), true);
