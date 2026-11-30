@@ -16,6 +16,8 @@ use tauri::{AppHandle, WebviewWindow};
 const KEEP: usize = 200;
 /// The largest side captured, in points, so a page-sized pick stays small.
 const MAX_SIDE: f64 = 2400.0;
+/// The farthest a rect may start from the window's corner, in points.
+const MAX_AT: f64 = 100_000.0;
 
 /// The element's rect on screen, in the window's points, clamped to sane
 /// sizes: None when it has no area.
@@ -23,9 +25,10 @@ pub fn clamp_rect(x: f64, y: f64, w: f64, h: f64) -> Option<(i64, i64, i64, i64)
     if ![x, y, w, h].iter().all(|v| v.is_finite()) || w < 1.0 || h < 1.0 {
         return None;
     }
+    // No screen is this far across: a bound keeps the sums below in range.
     Some((
-        x.max(0.0).round() as i64,
-        y.max(0.0).round() as i64,
+        x.clamp(0.0, MAX_AT).round() as i64,
+        y.clamp(0.0, MAX_AT).round() as i64,
         w.min(MAX_SIDE).round() as i64,
         h.min(MAX_SIDE).round() as i64,
     ))
@@ -175,6 +178,10 @@ mod tests {
         assert_eq!(clamp_rect(0.0, 0.0, 9000.0, 20.0), Some((0, 0, 2400, 20)));
         assert_eq!(clamp_rect(0.0, 0.0, 0.0, 20.0), None);
         assert_eq!(clamp_rect(f64::NAN, 0.0, 10.0, 20.0), None);
+        assert_eq!(
+            clamp_rect(1e300, 5.0, 10.0, 20.0),
+            Some((100_000, 5, 10, 20))
+        );
     }
 
     #[test]

@@ -73,7 +73,8 @@ const str = (v: unknown, max: number): string => {
  *  http(s) or file URL a person could open. */
 export function cleanUrl(u: string): string {
   const t = u.trim();
-  if (/^(https?:|file:)/i.test(t)) return t.replace(/[?#].*$/, "");
+  // Without a `user:password@` before the host, too.
+  if (/^(https?:|file:)/i.test(t)) return t.replace(/[?#].*$/, "").replace(/^(https?:\/\/)[^/@]*@/i, "$1");
   if (/^[./\w-][^:]*$/.test(t)) return t.replace(/[?#].*$/, "");
   return "";
 }
@@ -102,6 +103,30 @@ export function parseDebugStack(stack: string): string | null {
     return `${file}:${m[2]}`;
   }
   return null;
+}
+
+/** The pick's own selector, tag and text, checked like the rest: each on
+ *  one line and capped, and the tag only ever a tag's name, since all three
+ *  go into the prompt as the page sent them. */
+export function pickTarget(raw: Record<string, unknown>): { selector: string; tag: string; text: string } {
+  const one = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+  const tag = one(raw.tag, 40).toLowerCase();
+  return { selector: one(raw.selector, CAPS.selector), tag: /^[a-z][a-z0-9-]*$/.test(tag) ? tag : "element", text: one(raw.text, CAPS.text) };
+}
+
+/** The part of the element's box (`r`, window points) that's inside the
+ *  preview's frame, for the screenshot: a box the page says reaches past the
+ *  frame would otherwise capture whatever is beside it on screen. Null when
+ *  none of it shows. */
+export function clipRect(
+  r: { x: number; y: number; w: number; h: number },
+  frame: { left: number; top: number; right: number; bottom: number },
+): { x: number; y: number; w: number; h: number } | null {
+  const x = Math.max(r.x, frame.left);
+  const y = Math.max(r.y, frame.top);
+  const w = Math.min(r.x + r.w, frame.right) - x;
+  const h = Math.min(r.y + r.h, frame.bottom) - y;
+  return w >= 1 && h >= 1 ? { x, y, w, h } : null;
 }
 
 /** The pick as the page sent it, checked: capped, redacted, and only what
