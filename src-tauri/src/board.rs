@@ -31,7 +31,58 @@ pub fn open_board(
             .resizable(true)
             .focused(false);
     if let (Some(x), Some(y)) = (x, y) {
-        b = b.position(x, y);
+        // Only where a screen still is: a display unplugged since would
+        // leave the board open but out of reach.
+        let screens: Vec<Screen> = app
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| {
+                let s = m.scale_factor();
+                let (p, z) = (m.position(), m.size());
+                (
+                    p.x as f64 / s,
+                    p.y as f64 / s,
+                    z.width as f64 / s,
+                    z.height as f64 / s,
+                )
+            })
+            .collect();
+        if on_a_screen(x, y, &screens) {
+            b = b.position(x, y);
+        }
     }
     b.build().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// A screen's place and size, in logical pixels: x, y, width, height.
+type Screen = (f64, f64, f64, f64);
+
+/// Whether a window placed at (`x`, `y`) would have the start of its title
+/// bar, the part you drag it by, on one of `screens`.
+pub fn on_a_screen(x: f64, y: f64, screens: &[Screen]) -> bool {
+    let (px, py) = (x + 40.0, y + 10.0);
+    screens
+        .iter()
+        .any(|(sx, sy, w, h)| px >= *sx && px < sx + w && py >= *sy && py < sy + h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_place_is_used_only_while_a_screen_is_still_there() {
+        let laptop = (0.0, 0.0, 1440.0, 900.0);
+        let beside = (1440.0, -200.0, 2560.0, 1440.0);
+        assert!(on_a_screen(1000.0, 300.0, &[laptop]));
+        assert!(on_a_screen(3000.0, 100.0, &[laptop, beside]));
+        // The second display is gone: its place isn't on any screen.
+        assert!(!on_a_screen(3000.0, 100.0, &[laptop]));
+        // Off the edges, and with no screens known.
+        assert!(!on_a_screen(1420.0, 300.0, &[laptop]));
+        assert!(!on_a_screen(100.0, 895.0, &[laptop]));
+        assert!(!on_a_screen(-500.0, 300.0, &[laptop]));
+        assert!(!on_a_screen(100.0, 100.0, &[]));
+    }
 }

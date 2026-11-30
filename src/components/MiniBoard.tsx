@@ -57,6 +57,8 @@ export function MiniBoard() {
     if (!TAURI) return;
     const off = listen<Board>("board://snapshot", (e) => setBoard(e.payload));
     void off.then(() => emitTo("main", "board://hello", {}));
+    // The main window asks again after it reloads.
+    const offPing = listen("board://ping", () => void emitTo("main", "board://hello", {}));
     const bye = () => void emitTo("main", "board://bye", {});
     window.addEventListener("beforeunload", bye);
     // Remember where it is, for the next time it opens.
@@ -77,6 +79,7 @@ export function MiniBoard() {
       window.removeEventListener("beforeunload", bye);
       bye();
       void off.then((f) => f());
+      void offPing.then((f) => f());
       void offMoved.then((f) => f());
       void offResized.then((f) => f());
     };

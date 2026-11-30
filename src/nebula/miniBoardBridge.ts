@@ -91,6 +91,11 @@ export function useMiniBoardBridge() {
       listen("nebula://open-board", () => void openMiniBoard().catch(() => {})),
     ];
     const offStore = subscribe(soon);
+    // A board left open from before this window reloaded says hello again,
+    // asked once this side is listening for it.
+    void Promise.all(offs)
+      .then(() => emitTo("board", "board://ping", {}))
+      .catch(() => {});
     return () => {
       offStore();
       if (timer) clearTimeout(timer);
