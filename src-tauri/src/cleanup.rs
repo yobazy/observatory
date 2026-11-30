@@ -81,13 +81,20 @@ pub fn path_refusal(path: &Path, repo: &Path, home: &Path, roots: &[PathBuf]) ->
     None
 }
 
+/// A path as git names it: with any symlinks on the way resolved (macOS's
+/// `/var` is one, to `/private/var`), so the folder the app knows and the
+/// one git lists compare equal. A path that's gone is only tidied.
+fn real(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| lexical(path))
+}
+
 /// The linked worktrees git lists for the repo, main first, by path.
 fn listed(repo: &Path) -> Result<Vec<PathBuf>, String> {
     let out = git(repo, &["worktree", "list", "--porcelain"])?;
     Ok(out
         .lines()
         .filter_map(|l| l.strip_prefix("worktree "))
-        .map(|p| lexical(Path::new(p)))
+        .map(|p| real(Path::new(p)))
         .collect())
 }
 
@@ -96,7 +103,7 @@ fn listed(repo: &Path) -> Result<Vec<PathBuf>, String> {
 /// `.git` file must point into the repo's `worktrees/` folder whose
 /// `gitdir` points back.
 pub fn git_refusal(path: &Path, repo: &Path) -> Result<Option<String>, String> {
-    let path = lexical(path);
+    let path = real(path);
     let all = listed(repo)?;
     let Some(main) = all.first() else {
         return Ok(Some("git lists no worktrees for the project".into()));
@@ -119,19 +126,19 @@ pub fn git_refusal(path: &Path, repo: &Path) -> Result<Option<String>, String> {
     let Some(admin) = text.trim().strip_prefix("gitdir: ") else {
         return Ok(Some("its .git file has no gitdir".into()));
     };
-    let admin = lexical(&path.join(admin.trim()));
+    let admin = real(&path.join(admin.trim()));
     let common = git(
         repo,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?;
-    let common = lexical(Path::new(common.trim()));
+    let common = real(Path::new(common.trim()));
     if admin.parent() != Some(common.join("worktrees").as_path()) {
         return Ok(Some(
             "its .git file points outside the repo's worktrees".into(),
         ));
     }
     let back = std::fs::read_to_string(admin.join("gitdir")).unwrap_or_default();
-    if lexical(Path::new(back.trim())) != dot_git {
+    if real(Path::new(back.trim())) != dot_git {
         return Ok(Some("the repo's record of it points somewhere else".into()));
     }
     Ok(None)
@@ -376,6 +383,28 @@ mod tests {
         assert_eq!(c.local, vec![".env".to_string()]);
         // keepWhen: uncommitted doesn't look at ignored files.
         assert_eq!(check(&wt, &repo, &home, &roots, false, &MERGED).keep, None);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// macOS's temp folder is reached through a symlink (`/var` to
+    /// `/private/var`), and git lists worktrees by their resolved paths.
+    #[cfg(unix)]
+    #[test]
+    fn a_worktree_reached_through_a_symlinked_folder_is_the_one_git_lists() {
+        let (tmp, _, _, _) = fixture("link");
+        let link = tmp.with_extension("link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&tmp, &link).unwrap();
+        let home = link.join("home");
+        let repo = home.join("code/shop");
+        let wt = home.join("code/shop-worktrees/fix");
+        let roots = vec![home.join("code/shop-worktrees")];
+        assert_eq!(check(&wt, &repo, &home, &roots, true, &MERGED).keep, None);
+        assert_eq!(
+            git_refusal(&repo, &repo).unwrap().as_deref(),
+            Some("git says it's the main checkout")
+        );
+        let _ = std::fs::remove_file(&link);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
