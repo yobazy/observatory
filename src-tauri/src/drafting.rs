@@ -16,7 +16,8 @@ use std::time::Duration;
 use tauri::AppHandle;
 
 /// Claude, headless, saving no session, with only tools that read.
-pub const DEFAULT_COMMAND: &str = "claude -p --no-session-persistence --tools Read,Grep,Glob";
+pub const DEFAULT_COMMAND: &str =
+    "claude -p --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob";
 const TIMEOUT: Duration = Duration::from_secs(90);
 /// The most diff read before it's left out: a diff this size is summed up
 /// from its file list instead.
@@ -276,6 +277,7 @@ mod tests {
                 "claude",
                 "-p",
                 "--no-session-persistence",
+                "--strict-mcp-config",
                 "--tools",
                 "Read,Grep,Glob"
             ]

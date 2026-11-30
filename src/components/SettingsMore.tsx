@@ -10,7 +10,7 @@ import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
 import { Group, Switch, TextSetting } from "./Settings";
 
-export const DRAFT_DEFAULT = "claude -p --no-session-persistence --tools Read,Grep,Glob";
+export const DRAFT_DEFAULT = "claude -p --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob";
 
 /** The CLI that drafts commit messages and PRs (drafting.rs). */
 export function Drafting() {
@@ -24,7 +24,8 @@ export function Drafting() {
           </label>
           <span className="setting-hint">
             Draft beside Commit & push and Open PR runs this in the worktree with the diff on its input, and puts
-            what it writes in a box for you to edit. Give it tools that only read.
+            what it writes in a box for you to edit. Give it tools that only read; <code>--strict-mcp-config</code> keeps
+            your MCP servers out of it.
           </span>
         </div>
         <TextSetting
@@ -33,7 +34,7 @@ export function Drafting() {
           placeholder={DRAFT_DEFAULT}
           suggestions={[
             DRAFT_DEFAULT,
-            "claude -p --model haiku --no-session-persistence --tools Read,Grep,Glob",
+            "claude -p --model haiku --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob",
             "codex exec --sandbox read-only --skip-git-repo-check",
           ]}
           onCommit={(v) => void savePrefs({ ...prefs, draftCommand: v || undefined })}
@@ -205,10 +206,14 @@ export function StatusHooks() {
             Hear more from Claude Code
           </label>
           <span className="setting-hint">
-            Adds hooks beside nebula's in each worktree's <code>.claude/settings.local.json</code>, so a thread shows when
-            its turn ended on an API error (a limit, an overload), when a tool keeps failing, when an MCP server asks
-            you something, and when its session ended. They write a line to a file this app reads, in the background,
-            and only in nebula sessions.
+            On, Observatory writes five hook entries (StopFailure, PostToolUseFailure, Elicitation,
+            ElicitationResult, SessionEnd) into <code>.claude/settings.local.json</code> in every nebula worktree, beside
+            nebula's own and tagged as Observatory's, so a thread shows when its turn ended on an API error (a limit,
+            an overload), when a tool keeps failing, when an MCP server asks you something, and when its session ended.
+            In a nebula session each event adds one line to <code>~/.config/observatory/hook-events.jsonl</code>: the
+            time, the thread's id, the event's name and any error, tool name, message, MCP server or end reason, each cut
+            to 300 characters, never a tool's input. Past 512 KB it moves to <code>hook-events.jsonl.1</code>, replacing
+            the one before. Nothing leaves your Mac.
           </span>
         </div>
         <Switch id="set-status-hooks" on={on} onChange={(v) => void savePrefs({ ...prefs, statusHooks: v ? undefined : false })} />
@@ -216,7 +221,10 @@ export function StatusHooks() {
       <div className="setting">
         <div className="setting-text">
           <span className="setting-label">Remove Observatory's status hooks</span>
-          <span className="setting-hint">Takes them out of every worktree's settings and turns them off. Other hooks stay.</span>
+          <span className="setting-hint">
+            Takes Observatory's five entries out of every worktree's <code>.claude/settings.local.json</code> and turns
+            them off. nebula's hooks and your own stay.
+          </span>
         </div>
         <button className="btn" disabled={busy} onClick={() => void remove()}>
           {busy ? "Removing…" : "Remove"}
