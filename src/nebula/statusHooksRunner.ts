@@ -98,6 +98,10 @@ export function useStatusHooks() {
     if (isPreview() || !on) return;
     void poll();
     const t = setInterval(() => void poll(), POLL_MS);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      // Turned back on later, it starts again from the log's end.
+      offset = null;
+    };
   }, [on]);
 }

@@ -83,6 +83,8 @@ test('escalation waits out the grace, then says exited or lost, once', () => {
   assert.equal(escalation({ ...live, exitedAt: T, reported: true }, T + 10 * ESCALATE_GRACE_MS), null);
   assert.equal(escalation({ ...live, exitedAt: T, escalated: 'exited' }, T + 10 * ESCALATE_GRACE_MS), null);
   assert.equal(escalation(live, T + 10 * ESCALATE_GRACE_MS), null);
+  // A thread at rest whose session ended was put to sleep, not lost.
+  assert.equal(escalation({ ...live, agent: { archived: false, status: 'finished' }, exitedAt: T }, T + 10 * ESCALATE_GRACE_MS), null);
 });
 
 test('a lead START asks its task for a report; a task you start yourself does not', () => {

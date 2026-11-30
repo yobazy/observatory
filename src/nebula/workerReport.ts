@@ -138,7 +138,10 @@ export interface WorkerView {
 export function escalation(v: WorkerView, now: number): Stop | null {
   if (v.reported || v.escalated) return null;
   if (v.goneAt !== undefined && now - v.goneAt >= ESCALATE_GRACE_MS) return "lost";
-  if (v.exitedAt !== undefined && now - v.exitedAt >= ESCALATE_GRACE_MS && v.agent && !v.agent.archived) return "exited";
+  // A thread at rest whose session ended was put to sleep (nebula reaps idle
+  // sessions), not lost mid-work: its turn's end already reached the lead.
+  if (v.exitedAt !== undefined && now - v.exitedAt >= ESCALATE_GRACE_MS && v.agent && !v.agent.archived && v.agent.status !== "finished")
+    return "exited";
   return null;
 }
 
