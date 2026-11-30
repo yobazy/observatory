@@ -1,0 +1,205 @@
+// A long thread for the browser preview's Read view: several turns over a
+// couple of hours, one with a long run of steps, a failed command, a
+// multi-file change, code and HTML in a reply, a todo list, pictures and a
+// GitHub link. All of it made up. Never loaded in the app.
+import type { Entry, TStep } from "./transcript";
+
+/** Diff lines as transcript.rs writes them: "- old", "+ new". */
+const diff = (old: string[], next: string[]) => [...old.map((l) => `- ${l}`), ...next.map((l) => `+ ${l}`)].join("\n");
+
+const SLUG_OLD = [
+  "export function slugify(name: string): string {",
+  "  return name",
+  "    .toLowerCase()",
+  "    .replace(/[^a-z0-9]+/g, \"-\")",
+  "    .replace(/^-|-$/g, \"\");",
+  "}",
+];
+
+// Long enough that transcript.rs clips it, as it does past 40 lines.
+const SLUG_NEW = [
+  'import { transliterate } from "./transliterate";',
+  "",
+  "/** A product name as a URL slug: lower case, words joined by hyphens.",
+  " *  Letters outside ASCII are spelled out where there's a common",
+  " *  spelling, and kept as they are where there isn't. */",
+  "export function slugify(name: string, max = 80): string {",
+  "  const spelled = transliterate(name.normalize(\"NFKC\"));",
+  "  const words = spelled",
+  "    .toLocaleLowerCase(\"en\")",
+  "    .split(/[^\\p{L}\\p{N}]+/u)",
+  "    .filter(Boolean);",
+  "  let out = \"\";",
+  "  for (const word of words) {",
+  "    const next = out ? `${out}-${word}` : word;",
+  "    if (next.length > max) break;",
+  "    out = next;",
+  "  }",
+  "  return out || fallbackSlug(name);",
+  "}",
+  "",
+  "/** A name with no letters or digits at all still gets a slug. */",
+  "function fallbackSlug(name: string): string {",
+  "  let hash = 0;",
+  "  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;",
+  "  return `item-${hash.toString(36)}`;",
+  "}",
+  "",
+  "/** Two products can't share a slug: the second gets a number. */",
+  "export function uniqueSlug(name: string, taken: Set<string>): string {",
+  "  const base = slugify(name);",
+  "  if (!taken.has(base)) return base;",
+  "  for (let n = 2; ; n++) {",
+  "    const next = `${base}-${n}`;",
+];
+
+const TEST_NEW = [
+  'test("keeps letters outside ASCII", () => {',
+  '  expect(slugify("Café Crème")).toBe("cafe-creme");',
+  '  expect(slugify("Ünïcödé Tee")).toBe("unicode-tee");',
+  '  expect(slugify("Футболка")).toBe("futbolka");',
+  "});",
+];
+
+const TRANSLIT = [
+  "const MAP: Record<string, string> = {",
+  '  ß: "ss", æ: "ae", ø: "o", ł: "l", đ: "d",',
+  '  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh",',
+  "};",
+  "",
+  "export function transliterate(s: string): string {",
+  '  const bare = s.normalize("NFD").replace(/\\p{M}/gu, "");',
+  '  return [...bare].map((c) => MAP[c.toLowerCase()] ?? c).join("");',
+  "}",
+];
+
+const TODOS_FIRST = {
+  todos: [
+    { content: "Find where slugs are made", status: "completed", activeForm: "Finding where slugs are made" },
+    { content: "Spell out letters outside ASCII", status: "in_progress", activeForm: "Spelling out letters outside ASCII" },
+    { content: "Keep slugs unique per shop", status: "pending", activeForm: "Keeping slugs unique per shop" },
+    { content: "Run the catalog tests", status: "pending", activeForm: "Running the catalog tests" },
+  ],
+};
+
+const TODOS_LATER = {
+  todos: [
+    { content: "Find where slugs are made", status: "completed", activeForm: "Finding where slugs are made" },
+    { content: "Spell out letters outside ASCII", status: "completed", activeForm: "Spelling out letters outside ASCII" },
+    { content: "Keep slugs unique per shop", status: "completed", activeForm: "Keeping slugs unique per shop" },
+    { content: "Redirect old slugs to new ones", status: "in_progress", activeForm: "Redirecting old slugs to new ones" },
+    { content: "Run the catalog tests", status: "pending", activeForm: "Running the catalog tests" },
+  ],
+};
+
+const FAILED_TEST = [
+  "> storefront@0.4.0 test",
+  "> vitest run src/catalog",
+  "",
+  " FAIL  src/catalog/slug.test.ts > keeps letters outside ASCII",
+  "AssertionError: expected 'futbolka' to be 'futbolka' // Object.is equality",
+  "  - Expected  \"futbolka\"",
+  "  + Received  \"футболка\"",
+  "",
+  " Test Files  1 failed | 3 passed (4)",
+  "      Tests  1 failed | 41 passed (42)",
+].join("\n");
+
+const REPLY_CODE = `Slugs keep their letters now. Names are normalized, spelled out in ASCII where there's a common spelling, and split on anything that isn't a letter or a digit:
+
+\`\`\`ts
+export function slugify(name: string, max = 80): string {
+  const spelled = transliterate(name.normalize("NFKC"));
+  const words = spelled
+    .toLocaleLowerCase("en")
+    .split(/[^\\p{L}\\p{N}]+/u)
+    .filter(Boolean);
+  let out = "";
+  for (const word of words) {
+    const next = out ? \`\${out}-\${word}\` : word;
+    if (next.length > max) break;
+    out = next;
+  }
+  return out || fallbackSlug(name);
+}
+\`\`\`
+
+The product page links them like this, so the old ASCII-only slugs still resolve:
+
+\`\`\`html
+<link rel="canonical" href="/p/cafe-creme-tee">
+<a class="crumb" href="/c/tees">Tees</a>
+<h1 class="title">Café Crème Tee</h1>
+<p class="slug">Slug: <code>cafe-creme-tee</code></p>
+\`\`\`
+
+Run the catalog tests again with:
+
+\`\`\`sh
+npm test -- src/catalog
+\`\`\`
+
+The upstream issue about Cyrillic names is https://github.com/example/storefront/issues/214, and the draft PR is https://github.com/example/storefront/pull/221.`;
+
+export function longThread(root: string, nowSec: number): Entry[] {
+  const entries: Entry[] = [];
+  // `ago` is minutes before now.
+  const add = (ago: number, kind: Entry["kind"], text = "", steps: TStep[] = []) =>
+    entries.push({ n: entries.length, kind, text, at: Math.round(nowSec - ago * 60), steps });
+  const p = (rel: string) => `${root}/${rel}`;
+  const step = (tool: string, target: string, ok: boolean | null = true, detail?: string): TStep =>
+    detail === undefined ? { tool, target, ok } : { tool, target, ok, detail };
+
+  // Turn 1: a long run of work, a failed command and a multi-file change.
+  add(184, "you", "accept unicode product names in URL slugs");
+  add(183.6, "claude", "I'll find where slugs are made first, then change them and run the catalog tests.");
+  add(183.5, "steps", "", [
+    step("Grep", "slugify"),
+    step("Glob", "src/**/slug*"),
+    step("Read", p("src/catalog/slug.ts")),
+    step("Read", p("src/catalog/slug.test.ts")),
+    step("Read", p("src/catalog/product.ts")),
+    step("Read", p("package.json")),
+    step("TodoWrite", "", true),
+    step("Edit", p("src/catalog/slug.ts"), true, `${diff(SLUG_OLD, SLUG_NEW).split("\n").slice(0, 40).join("\n")}\n… 12 more lines`),
+    step("Edit", p("src/catalog/slug.test.ts"), true, diff([], TEST_NEW)),
+    step("Write", p("src/catalog/transliterate.ts"), true, diff([], TRANSLIT)),
+    step("Bash", "npm test -- src/catalog", false, FAILED_TEST),
+    step("Edit", p("src/catalog/transliterate.ts"), true, diff(['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh",'], ['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z",', '  и: "i", к: "k", л: "l", о: "o", т: "t", у: "u", ф: "f",'])),
+    step("Bash", "npm test -- src/catalog"),
+    step("Bash", "npm run lint"),
+  ]);
+  add(
+    171,
+    "claude",
+    `**Product names keep their letters in URL slugs now.**\n\n✅ Tests pass · 🟠 Not committed\n\nBefore and after, on the product page:\n\n\`${p("docs/shots/slug-before.png")}\`\n\`${p("docs/shots/slug-after.png")}\`\n\n${REPLY_CODE}\n\n**Needs you**\n1. Redirect the old slugs too?  A yes, with a 301 · B no\n\n**🟠 Keep open:** the change isn't committed.`,
+  );
+
+  // Turn 2: a short one, all reading.
+  add(150, "you", "1A. Also, what happens to two products with the same name?");
+  add(149.7, "steps", "", [step("TodoWrite", "", true), step("Read", p("src/catalog/slug.ts")), step("Grep", "uniqueSlug")]);
+  add(
+    148,
+    "claude",
+    "The second one gets a number on the end: `cafe-creme-tee-2`. `uniqueSlug` in `src/catalog/slug.ts` checks the slugs already taken in that shop before it hands one out, so two shops can both have `cafe-creme-tee`.",
+  );
+
+  // Turn 3: redirects, more pictures, and the end of the thread.
+  add(120, "you", "Good. Add the redirects and show me the product page on a phone.");
+  add(119.6, "steps", "", [
+    step("Read", p("src/routes/product.ts")),
+    step("Edit", p("src/routes/product.ts"), true, diff(['  const product = await products.bySlug(params.slug);', "  if (!product) return notFound();"], ['  const product = await products.bySlug(params.slug);', "  if (!product) {", "    const moved = await products.byOldSlug(params.slug);", "    return moved ? redirect(`/p/${moved.slug}`, 301) : notFound();", "  }"])),
+    step("Write", p("src/catalog/old-slugs.ts"), true, diff([], ["export async function byOldSlug(slug: string) {", "  return db.oldSlugs.find({ slug });", "}"])),
+    step("Bash", "npm test -- src/routes"),
+    step("Bash", "npx playwright screenshot --device 'iPhone 13' http://localhost:5173/p/cafe-creme-tee docs/shots/phone.png"),
+  ]);
+  add(
+    96,
+    "claude",
+    `**Old slugs redirect to the new ones, and the product page reads well on a phone.**\n\n✅ Tests pass · ✅ Redirects work · 🟠 Not committed\n\n\`${p("docs/shots/phone.png")}\`\n\`${p("docs/shots/phone-menu.png")}\`\n\nA request for an old slug looks it up in \`old-slugs.ts\` and answers with a 301 to the new one. A slug nobody ever had is still a 404.\n\n**🟠 Keep open:** commit and push when you're happy with it.`,
+  );
+  return entries;
+}
+
+/** The todo lists the thread's TodoWrite calls were given, for later. */
+export const MOCK_TODOS = [TODOS_FIRST, TODOS_LATER];
