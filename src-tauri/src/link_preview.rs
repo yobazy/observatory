@@ -68,8 +68,9 @@ fn host_of(url: &str) -> Option<(String, u16)> {
         Some(p) => p.parse().ok()?,
         None => default,
     };
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    (!host.is_empty()).then_some((host, port))
+    // "example.com." would reach curl as written, not as checked: refused.
+    let host = host.to_ascii_lowercase();
+    (!host.is_empty() && !host.ends_with('.')).then_some((host, port))
 }
 
 /// Names that only mean something on this machine or a private network.
@@ -109,8 +110,30 @@ pub fn public_ip(ip: IpAddr) -> bool {
             if let Some(v4) = v6.to_ipv4_mapped() {
                 return public_v4(v4);
             }
-            let first = v6.segments()[0];
+            let s = v6.segments();
+            let first = s[0];
+            // An IPv4 address carried inside: IPv4-compatible (::a.b.c.d)
+            // and 6to4 (2002:a.b.c.d::) are judged by it.
+            if s[..6] == [0; 6] && !v6.is_loopback() && !v6.is_unspecified() {
+                return public_v4(Ipv4Addr::new(
+                    (s[6] >> 8) as u8,
+                    s[6] as u8,
+                    (s[7] >> 8) as u8,
+                    s[7] as u8,
+                ));
+            }
+            if first == 0x2002 {
+                return public_v4(Ipv4Addr::new(
+                    (s[1] >> 8) as u8,
+                    s[1] as u8,
+                    (s[2] >> 8) as u8,
+                    s[2] as u8,
+                ));
+            }
             !(v6.is_loopback()
+                // NAT64 (64:ff9b::/96, 64:ff9b:1::/48): a gateway turns these
+                // into any IPv4 address, private ones too.
+                || (first == 0x0064 && s[1] == 0xff9b)
                 || v6.is_unspecified()
                 || v6.is_multicast()
                 // Unique local (fc00::/7, Tailscale's fd7a:…) and link-local.
@@ -134,6 +157,9 @@ fn public_v4(ip: Ipv4Addr) -> bool {
         || a == 0
         // Carrier-grade NAT, where Tailscale gives out addresses.
         || (a == 100 && (64..128).contains(&b))
+        // Protocol assignments, and benchmarking networks.
+        || (a == 192 && b == 0 && ip.octets()[2] == 0)
+        || (a == 198 && (b == 18 || b == 19))
         // Reserved for future use.
         || a >= 240)
 }
@@ -240,48 +266,107 @@ fn clip(s: &str, max: usize) -> String {
     }
 }
 
-/// `curl` with nothing followed on its own: the page's first `MAX_PAGE`
-/// bytes, its status and where it redirects to.
-fn curl(url: &str, host: &str, port: u16, at: SocketAddr) -> Option<(Vec<u8>, u16, String)> {
+/// What a proxy or a curlrc could use to send curl somewhere other than the
+/// address that was checked: none of it reaches curl.
+const PROXY_VARS: [&str; 8] = [
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "CURL_HOME",
+    "SSL_CERT_FILE",
+];
+
+/// `curl` pinned to the checked address, with nothing followed on its own:
+/// the response's first `MAX_PAGE` bytes, headers and all. It stops there,
+/// however much the page (or a compressed bomb) would go on.
+fn curl(url: &str, host: &str, port: u16, at: SocketAddr) -> Option<Vec<u8>> {
     let bin = ["/usr/bin/curl", "/bin/curl"]
         .into_iter()
         .find(|p| std::path::Path::new(p).exists())
         .unwrap_or("curl");
-    let pin = match at.ip() {
-        IpAddr::V6(ip) => format!("{host}:{port}:[{ip}]"),
-        IpAddr::V4(ip) => format!("{host}:{port}:{ip}"),
+    let name = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
     };
-    let mut child = Command::new(bin)
+    let pin = match at.ip() {
+        IpAddr::V6(ip) => format!("{name}:{port}:[{ip}]"),
+        IpAddr::V4(ip) => format!("{name}:{port}:{ip}"),
+    };
+    let mut command = Command::new(bin);
+    // -q first: no ~/.curlrc, whose options could undo these.
+    command
+        .args(["-q", "--silent", "--include", "--compressed"])
         .args([
-            "--silent",
-            "--compressed",
             "--max-redirs",
             "0",
             "--proto",
             "=http,https",
+            "--noproxy",
+            "*",
         ])
+        .args(["--max-filesize", "5000000"])
         .args(["--max-time", &FETCH_TIMEOUT.as_secs().to_string()])
         .args(["--resolve", &pin])
         .args(["-A", "Mozilla/5.0 (compatible; link preview)"])
         .args(["-H", "Accept: text/html,application/xhtml+xml"])
-        .args(["-o", "-", "-w", "\n%{http_code}\n%{redirect_url}"])
         .arg("--")
         .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+        .stderr(Stdio::null());
+    for v in PROXY_VARS {
+        command.env_remove(v);
+    }
+    let mut child = command.spawn().ok()?;
     let mut out = Vec::new();
-    child.stdout.take()?.read_to_end(&mut out).ok()?;
+    let read = child
+        .stdout
+        .take()?
+        .take(MAX_PAGE as u64)
+        .read_to_end(&mut out);
+    let _ = child.kill();
     let _ = child.wait();
-    // The last two lines are curl's own: the status, then the redirect.
-    let mut tail = out.rsplitn(3, |b| *b == b'\n');
-    let redirect = String::from_utf8_lossy(tail.next()?).trim().to_string();
-    let status = String::from_utf8_lossy(tail.next()?).trim().parse().ok()?;
-    let mut body = tail.next().unwrap_or_default().to_vec();
-    body.truncate(MAX_PAGE);
-    Some((body, status, redirect))
+    read.ok()?;
+    Some(out)
+}
+
+/// A response curl printed with its headers: the status, where it
+/// redirects to (made whole against `url`), and the body.
+fn parse_response<'a>(out: &'a [u8], url: &str) -> Option<(u16, Option<String>, &'a [u8])> {
+    let end = out
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .map(|i| (i, i + 4))
+        .or_else(|| {
+            out.windows(2)
+                .position(|w| w == b"\n\n")
+                .map(|i| (i, i + 2))
+        })?;
+    let head = String::from_utf8_lossy(&out[..end.0]);
+    let mut lines = head.lines();
+    let status = lines.next()?.split_whitespace().nth(1)?.parse().ok()?;
+    let location = lines.find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        k.trim()
+            .eq_ignore_ascii_case("location")
+            .then(|| v.trim().to_string())
+    });
+    let redirect = location.and_then(|to| {
+        if to.starts_with("http://") || to.starts_with("https://") {
+            Some(to)
+        } else if to.starts_with('/') && !to.starts_with("//") {
+            let (scheme, rest) = url.split_once("://")?;
+            let authority = rest.split(['/', '?', '#']).next()?;
+            Some(format!("{scheme}://{authority}{to}"))
+        } else {
+            None
+        }
+    });
+    Some((status, redirect, &out[end.1..]))
 }
 
 /// A page's title and description, from its head.
@@ -290,15 +375,17 @@ fn web_preview(url: &str) -> Option<LinkPreview> {
     for _ in 0..=MAX_REDIRECTS {
         let (host, port) = host_of(&url)?;
         let at = resolve(&host, port)?;
-        let (body, status, redirect) = curl(&url, &host, port, at)?;
-        if (300..400).contains(&status) && !redirect.is_empty() {
-            url = redirect;
+        let out = curl(&url, &host, port, at)?;
+        let (status, redirect, body) = parse_response(&out, &url)?;
+        if (300..400).contains(&status) {
+            // Checked again from the top, like the first.
+            url = redirect?;
             continue;
         }
         if !(200..300).contains(&status) {
             return None;
         }
-        return page_preview(&String::from_utf8_lossy(&body), &host);
+        return page_preview(&String::from_utf8_lossy(body), &host);
     }
     None
 }
@@ -471,6 +558,42 @@ mod tests {
         );
         assert_eq!(host_of("https://example.com:99999/"), None);
         assert_eq!(host_of("https:///nohost"), None);
+        assert_eq!(
+            host_of("https://example.com./"),
+            None,
+            "curl would get it as written"
+        );
+    }
+
+    #[test]
+    fn a_response_reads_its_status_redirect_and_body() {
+        let page = b"HTTP/2 200\r\ncontent-type: text/html\r\n\r\n<title>Hi</title>";
+        let (status, to, body) = parse_response(page, "https://a.example/x").unwrap();
+        assert_eq!((status, to, body), (200, None, &b"<title>Hi</title>"[..]));
+        let moved = b"HTTP/1.1 301 Moved\r\nLocation: /new?q=1\r\n\r\n";
+        assert_eq!(
+            parse_response(moved, "https://a.example:8443/old")
+                .unwrap()
+                .1
+                .as_deref(),
+            Some("https://a.example:8443/new?q=1")
+        );
+        let away = b"HTTP/1.1 302 Found\nlocation: http://10.0.0.1/\n\n";
+        assert_eq!(
+            parse_response(away, "https://a.example/")
+                .unwrap()
+                .1
+                .as_deref(),
+            Some("http://10.0.0.1/"),
+            "followed only after the same checks as the first"
+        );
+        let odd = b"HTTP/1.1 302 Found\r\nLocation: //evil.example/\r\n\r\n";
+        assert_eq!(parse_response(odd, "https://a.example/").unwrap().1, None);
+        assert_eq!(
+            parse_response(b"HTTP/1.1 200 OK\r\n", "https://a.example/"),
+            None,
+            "cut off in its headers"
+        );
     }
 
     #[test]
@@ -494,6 +617,12 @@ mod tests {
             "fd7a:115c:a1e0::1",
             "fe80::1",
             "::ffff:10.0.0.1",
+            "::a00:1",
+            "2002:a00:1::",
+            "64:ff9b::a00:1",
+            "64:ff9b:1::1",
+            "192.0.0.8",
+            "198.18.0.1",
             "under_score.example",
         ] {
             assert!(!public_name(host), "{host} must not be fetched");
@@ -503,6 +632,7 @@ mod tests {
             "docs.rs",
             "8.8.8.8",
             "2606:4700::1111",
+            "2002:808:808::",
             "100.128.0.1",
         ] {
             assert!(public_name(host), "{host} is public");

@@ -102,6 +102,17 @@ const TODOS_LATER = {
   ],
 };
 
+const TODOS_LAST = {
+  todos: [
+    { content: "Find where slugs are made", status: "completed", activeForm: "Finding where slugs are made" },
+    { content: "Spell out letters outside ASCII", status: "completed", activeForm: "Spelling out letters outside ASCII" },
+    { content: "Keep slugs unique per shop", status: "completed", activeForm: "Keeping slugs unique per shop" },
+    { content: "Redirect old slugs to new ones", status: "completed", activeForm: "Redirecting old slugs to new ones" },
+    { content: "Check the product page on a phone", status: "in_progress", activeForm: "Checking the product page on a phone" },
+    { content: "Commit and push", status: "pending", activeForm: "Committing and pushing" },
+  ],
+};
+
 const FAILED_TEST = [
   "> storefront@0.4.0 test",
   "> vitest run src/catalog",
@@ -215,6 +226,7 @@ export function longThread(root: string, nowSec: number): Entry[] {
   // Turn 3: redirects, more pictures, and the end of the thread.
   add(120, "you", "Good. Add the redirects and show me the product page on a phone.");
   add(119.6, "steps", "", [
+    { ...step("TodoWrite", ""), input: TODOS_LAST },
     step("Read", p("src/routes/product.ts")),
     step("Edit", p("src/routes/product.ts"), true, diff(['  const product = await products.bySlug(params.slug);', "  if (!product) return notFound();"], ['  const product = await products.bySlug(params.slug);', "  if (!product) {", "    const moved = await products.byOldSlug(params.slug);", "    return moved ? redirect(`/p/${moved.slug}`, 301) : notFound();", "  }"])),
     step("Write", p("src/catalog/old-slugs.ts"), true, diff([], ["export async function byOldSlug(slug: string) {", "  return db.oldSlugs.find({ slug });", "}"])),

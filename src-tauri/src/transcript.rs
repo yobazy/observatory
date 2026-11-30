@@ -85,7 +85,8 @@ impl Thought {
     /// Two thoughts in a row, as one.
     fn and(self, next: Thought) -> Thought {
         Thought {
-            text: format!("{}\n\n{}", self.text, next.text),
+            // Capped as a whole too: the run's entry is sent again on every read.
+            text: clip_to(&format!("{}\n\n{}", self.text, next.text), MAX_REPLY),
             secs: match (self.secs, next.secs) {
                 (Some(a), Some(b)) => Some(a + b),
                 (a, b) => a.or(b),

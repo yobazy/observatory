@@ -40,10 +40,11 @@ export function todosOf(s: TStep): Todo[] | null {
   return s.tool === "TodoWrite" ? parseTodos(s.input) : null;
 }
 
-/** The thread's latest todo list, while any of it is left to do: what docks
- *  over the reply box. */
+/** The latest turn's todo list, while any of it is left to do: what docks
+ *  over the reply box. A list from a turn before your last message has had
+ *  its day, done or not. */
 export function openTodos(entries: Entry[]): Todo[] | null {
-  for (let i = entries.length - 1; i >= 0; i--) {
+  for (let i = entries.length - 1; i >= 0 && entries[i].kind !== "you"; i--) {
     const steps = entries[i].steps;
     for (let j = steps.length - 1; j >= 0; j--) {
       const list = todosOf(steps[j]);

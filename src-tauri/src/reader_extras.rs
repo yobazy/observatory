@@ -24,11 +24,22 @@ fn checkout(root: &str) -> Result<PathBuf, String> {
 pub async fn reader_files(root: String) -> Result<Vec<String>, String> {
     let dir = checkout(&root)?;
     tauri::async_runtime::spawn_blocking(move || {
+        // -z: names as they are, not C-quoted ("caf\303\251.md").
         let out = git(
             &dir,
-            &["ls-files", "--cached", "--others", "--exclude-standard"],
+            &[
+                "ls-files",
+                "-z",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+            ],
         )?;
-        let mut files: Vec<String> = out.lines().map(str::to_string).collect();
+        let mut files: Vec<String> = out
+            .split('\0')
+            .filter(|f| !f.is_empty())
+            .map(str::to_string)
+            .collect();
         files.dedup();
         files.truncate(MAX_FILES);
         Ok(files)

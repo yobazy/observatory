@@ -46,4 +46,7 @@ test('the latest list docks while some of it is left', () => {
   assert.equal(openTodos([e(0, [step(LIST)]), e(1, [step(done)])]), null, 'all done since');
   assert.equal(openTodos([e(0, [step(done), step(LIST)])]).length, 3, 'the last call in a run counts');
   assert.equal(openTodos([]), null);
+  const you = { n: 9, kind: 'you', text: 'next thing', at: 0, steps: [] };
+  assert.equal(openTodos([e(0, [step(LIST)]), you]), null, 'a list from before your last message');
+  assert.equal(openTodos([you, e(10, [step(LIST)])]).length, 3, 'one from this turn');
 });

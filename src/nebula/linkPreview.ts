@@ -21,8 +21,10 @@ const PRIVATE_SUFFIXES = [".localhost", ".local", ".internal", ".lan", ".home", 
 
 /** An IPv4 address out on the internet. */
 function publicV4(ip: string): boolean {
-  const [a, b] = ip.split(".").map(Number);
+  const [a, b, c] = ip.split(".").map(Number);
   return !(
+    (a === 192 && b === 0 && c === 0) ||
+    (a === 198 && (b === 18 || b === 19)) ||
     a === 0 ||
     a === 10 ||
     a === 127 ||

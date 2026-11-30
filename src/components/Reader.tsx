@@ -1247,7 +1247,12 @@ function usePicks(root: string, token: Token | null): Pick[] {
   }, [root, kind]);
   return useMemo(() => {
     if (!token) return [];
-    if (token.kind === "slash") return filterPicks([...SLASH_COMMANDS, ...skills], token.query).slice(0, 30);
+    if (token.kind === "slash") {
+      // A skill named like a command (or like another skill) is listed once.
+      const named = new Set<string>();
+      const all = [...SLASH_COMMANDS, ...skills].filter((p) => !named.has(p.name) && !!named.add(p.name));
+      return filterPicks(all, token.query).slice(0, 30);
+    }
     return filterFiles(files, token.query).map((f) => ({ name: f }));
   }, [token?.kind, token?.query, files, skills]);
 }
@@ -1538,6 +1543,9 @@ export function Reader({
   const setDraft = (text: string) => {
     keepDraft(agent.id, text);
     setDraftState(text);
+    // Text set from elsewhere leaves the caret at its end, so a picker
+    // doesn't open on where it used to be. Typing sets it right after.
+    setCaret(text.length);
   };
   // What you typed in the terminal and didn't send comes over into the box,
   // and off the terminal's line: left there, it would go out unseen in
