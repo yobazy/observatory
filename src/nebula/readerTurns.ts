@@ -78,6 +78,19 @@ export function workedLine(t: Pick<TurnWork, "seconds" | "stopped">): string {
   return `${t.stopped ? "Stopped after" : "Worked for"} ${clock(t.seconds)}`;
 }
 
+/** Markdown read as plain words, for a preview a few lines long: no code
+ *  blocks, marks, link targets or list bullets, and one space between. */
+export function plainPreview(md: string): string {
+  return md
+    .replace(/(```|~~~)[\s\S]*?(\1|$)/g, " ")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/gm, "")
+    .replace(/(\*\*|__|\*|_|`)(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** When a message was sent: the time today, "Yesterday 3:42 PM", else the
  *  date and time, with the year when it isn't this one. `at` and `now` are
  *  Unix seconds and ms. */

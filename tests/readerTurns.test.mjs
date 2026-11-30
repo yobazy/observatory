@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { messageTime, turnWork, workShows, workedLine } from '../src/nebula/readerTurns.ts';
+import { messageTime, plainPreview, turnWork, workShows, workedLine } from '../src/nebula/readerTurns.ts';
+
+test('a reply previews as plain words', () => {
+  assert.equal(
+    plainPreview('## Done\n\nSync applies **one** update at a time, see `sync.ts` and [the PR](https://x/1).\n\n```ts\nconst a = 1;\n```\n\n- in order\n- no races'),
+    'Done Sync applies one update at a time, see sync.ts and the PR. in order no races',
+  );
+  assert.equal(plainPreview('![shot](/a.png) Looks right'), 'Looks right');
+  assert.equal(plainPreview('2 * 3 = 6'), '2 * 3 = 6', 'a lone star is not emphasis');
+  assert.equal(plainPreview('```sh\nnpm test'), '', 'an unclosed block is still code');
+});
 
 let n = 0;
 const e = (kind, at, steps = [], text = '') => ({ n: n++, kind, text, at, steps });

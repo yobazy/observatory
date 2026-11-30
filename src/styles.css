@@ -9114,53 +9114,118 @@ button.board-main:hover .board-title {
   color: var(--night);
 }
 
-/* The thread's turns down its edge: one dot each, colored by how the turn
-   ended. */
+/* The thread's turns down its edge: one tick each, colored by how the turn
+   ended, the one you're reading lit. They widen while you're over them.
+   Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+   src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx */
 .rd-rail {
   position: absolute;
   top: 50%;
-  right: 14px;
+  right: 10px;
   z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  width: 24px;
   max-height: 70%;
   overflow: hidden;
   transform: translateY(-50%);
 }
-.rd-rail-dot {
-  --tone: var(--line);
-  width: 16px;
-  height: 14px;
-  padding: 0;
+.rd-rail-tick {
+  --tone: var(--faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 100%;
+  /* Padding, not a gap, so the pointer never falls between two ticks. */
+  padding: 4.5px 0;
   border: none;
+  border-radius: var(--r-sm);
   background: none;
   cursor: pointer;
 }
-.rd-rail-dot::before {
-  content: "";
+.rd-rail-tick > span {
   display: block;
-  width: 7px;
-  height: 7px;
-  margin: auto;
-  border-radius: 50%;
+  width: 8px;
+  height: 2px;
+  border-radius: var(--r-pill);
   background: var(--tone);
-  transition: transform 120ms;
+  opacity: 0.45;
+  transition:
+    width 150ms ease-out,
+    opacity 150ms ease-out;
 }
-.rd-rail-dot:hover::before {
-  transform: scale(1.5);
+.rd-rail-tick.is-lit > span {
+  width: 10px;
+  opacity: 0.8;
 }
-.rd-rail-dot.is-done {
+.rd-rail:hover .rd-rail-tick > span,
+.rd-rail:focus-within .rd-rail-tick > span,
+.rd-rail.is-open .rd-rail-tick > span {
+  width: 12px;
+  opacity: 0.75;
+}
+.rd-rail:hover .rd-rail-tick.is-lit > span,
+.rd-rail:focus-within .rd-rail-tick.is-lit > span,
+.rd-rail.is-open .rd-rail-tick.is-lit > span {
+  width: 20px;
+  opacity: 1;
+}
+.rd-rail-tick:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -2px;
+}
+.rd-rail-tick.is-done {
   --tone: var(--st-done);
 }
-.rd-rail-dot.is-wait {
+.rd-rail-tick.is-wait {
   --tone: var(--st-waiting);
 }
-.rd-rail-dot.is-bad {
+.rd-rail-tick.is-bad {
   --tone: var(--st-error);
 }
-.rd-rail-dot.is-idle {
+.rd-rail-tick.is-idle {
   --tone: var(--st-idle);
+}
+/* A tick's turn, beside it: the prompt in two lines, the reply in three. */
+.rd-rail-card {
+  position: absolute;
+  right: 42px;
+  z-index: 4;
+  width: 18rem;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+  line-height: 1.4;
+  transform: translateY(-24px);
+  animation: fade 120ms ease-out;
+  pointer-events: auto;
+}
+.rd-rail-card p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.rd-rail-prompt {
+  -webkit-line-clamp: 2;
+  color: var(--text);
+}
+.rd-rail-reply {
+  -webkit-line-clamp: 3;
+  margin-top: 4px !important;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-rail-tick > span,
+  .rd-rail-card {
+    transition: none;
+    animation: none;
+  }
 }
 
 /* Before and after, side by side at the same size. */
