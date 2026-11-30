@@ -105,9 +105,13 @@ export interface State {
    *  OSC 7501 report and Observatory's own hook events (programStatus.ts). */
   live: Record<string, { osc?: Live; hook?: Live }>;
   /** A status shown over the daemon's, by agent id, while the daemon's stays
-   *  `from` at `since` (programStatusWatch.ts): a report that took over, a
-   *  quiet working thread, a turn you interrupted. */
+   *  `from` at `since` (programStatusWatch.ts): a report that took over, or
+   *  a turn you interrupted. */
   overrides: Record<string, StatusOverride>;
+  /** Working threads with nothing new for 30 minutes, by agent id: when they
+   *  were marked (programStatusWatch.ts). A label only ("Quiet 30m+"): they
+   *  stay running for the queue, leads and everything else. */
+  quiet: Record<string, number>;
   /** Each project's own logo, by repo path; null when it keeps none (icons.ts). */
   logos: Record<string, string | null>;
   /** A one-line flash at the bottom of the window, e.g. "x is already a project". */
@@ -179,6 +183,7 @@ let state: State = {
   stalls: {},
   live: {},
   overrides: {},
+  quiet: {},
   logos: {},
   missingProjects: {},
   preview: null,

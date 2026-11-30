@@ -1,4 +1,4 @@
-import { getState } from "./store";
+import { getState } from "./store.ts";
 import { oneLine, pickLive, reasonText, shown, type Reason } from "./programStatus.ts";
 import type { Agent, AgentKind, AgentStatus } from "./types";
 
@@ -23,6 +23,8 @@ export function statusReason(a: Agent, now = Date.now()): Reason | null {
   const s = getState();
   const o = s.overrides[a.id];
   if (o && o.status === a.status && o.reason) return o.reason;
+  // Still running, only labelled: nothing new from it for 30 minutes.
+  if (a.status === "running" && s.quiet[a.id] !== undefined) return "quiet";
   const l = s.live[a.id];
   return shown(a, pickLive(l?.hook, l?.osc), now).reason;
 }

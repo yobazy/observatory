@@ -2,8 +2,9 @@
 // output (the live stream for threads the app is attached to, the output
 // tail every few seconds for the rest), answers the probe so the CLI starts
 // reporting, keeps each thread's latest report in `live`, and shows a status
-// over the daemon's (`overrides`) when a report takes over, a working
-// thread goes quiet for 30 minutes, or an Escape interrupted its turn.
+// over the daemon's (`overrides`) when a report takes over or an Escape
+// interrupted its turn. A working thread silent for 30 minutes is labelled
+// `quiet`, and only labelled: it still counts as working.
 //
 // The probe can only be answered while the app is attached to the thread
 // when its CLI starts (a thread you open, or start from New task); one that
@@ -71,8 +72,20 @@ export function noteReport(id: string, source: "osc" | "hook", r: ProgramReport,
 export function touch(id: string, at = Date.now()) {
   const f = feedOf(id);
   f.activity = Math.max(f.activity, at);
-  const o = getState().overrides[id];
-  if (o?.reason === "quiet" && at > o.at) release(id);
+  const q = getState().quiet[id];
+  if (q !== undefined && at > q) markQuiet(id, false);
+}
+
+/** Label a working thread quiet, or not. Only a label: its status stays. */
+function markQuiet(id: string, on: boolean, at = Date.now()) {
+  const was = getState().quiet[id] !== undefined;
+  if (was === on) return;
+  setState((s) => {
+    const quiet = { ...s.quiet };
+    if (on) quiet[id] = at;
+    else delete quiet[id];
+    return { quiet };
+  });
 }
 
 function handle(id: string, events: ScanEvent[], answer: boolean, past: boolean) {
@@ -195,28 +208,32 @@ let mountedAt = 0;
 /** Settle each thread's shown status against its reports and activity. */
 export function settle(now = Date.now()) {
   const s = getState();
-  for (const a of Object.values(s.agents)) {
-    // Held at a usage limit or a stall (limits.ts, stallWatch.ts): those
-    // know better, and two holds would fight.
-    if (a.archived || s.limits[a.id] || s.stalls[a.id]) continue;
-    const o = s.overrides[a.id];
-    // The status the daemon has, under any override.
-    const daemon = o ? { ...a, status: o.from } : a;
-    const live = pickLive(s.live[a.id]?.hook, s.live[a.id]?.osc);
-    const view = shown(daemon, live, now);
-    if (view.takeover) {
-      if (!o || o.status !== view.status) override(daemon, view.status, view.reason, true);
-      continue;
-    }
-    if (o && o.reason !== "quiet" && o.reason !== "interrupted") {
-      release(a.id);
-      continue;
-    }
-    // Since the app started counts as activity: it hasn't read the thread's
-    // output yet, so it can't call it quiet.
-    const activity = Math.max(daemon.status_changed_at, feeds.get(a.id)?.activity ?? 0, live?.at ?? 0, mountedAt);
-    if (!o && isQuiet(daemon.status, activity, now)) override(daemon, "finished", "quiet", false);
+  for (const id of Object.keys(s.quiet)) if (!s.agents[id]) markQuiet(id, false);
+  for (const a of Object.values(s.agents)) markQuiet(a.id, settleOne(a, now), now);
+}
+
+/** Settle one thread's override; whether it reads as quiet. */
+function settleOne(a: Agent, now: number): boolean {
+  const s = getState();
+  // Held at a usage limit or a stall (limits.ts, stallWatch.ts): those
+  // know better, and two holds would fight.
+  if (a.archived || s.limits[a.id] || s.stalls[a.id]) return false;
+  const o = s.overrides[a.id];
+  // The status the daemon has, under any override.
+  const daemon = o ? { ...a, status: o.from } : a;
+  const live = pickLive(s.live[a.id]?.hook, s.live[a.id]?.osc);
+  const view = shown(daemon, live, now);
+  if (view.takeover) {
+    if (!o || o.status !== view.status) override(daemon, view.status, view.reason, true);
+    return false;
   }
+  if (o && o.reason !== "interrupted") release(a.id);
+  if (o) return false;
+  // Since the app started counts as activity: it hasn't read the thread's
+  // output yet, so it can't call it quiet. Quiet is a label on a thread
+  // that's still working: it doesn't count as finished anywhere.
+  const activity = Math.max(daemon.status_changed_at, feeds.get(a.id)?.activity ?? 0, live?.at ?? 0, mountedAt);
+  return isQuiet(daemon.status, activity, now);
 }
 
 /** Mount once. */
