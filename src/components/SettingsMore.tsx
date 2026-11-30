@@ -51,8 +51,10 @@ export function WorktreeCleanup() {
   const [list, setList] = useState<Verdict[] | null>(null);
   const [busy, setBusy] = useState(false);
   const save = (next: CleanupPolicy) => {
-    // A changed policy is a new list to OK.
-    const changed = next.merged !== policy.merged || next.idleDays !== policy.idleDays || next.keepWhen !== policy.keepWhen;
+    // A changed policy is a new list to OK, and so is turning it back on:
+    // what's due after weeks off isn't the list you OK'd then.
+    const changed =
+      next.on !== policy.on || next.merged !== policy.merged || next.idleDays !== policy.idleDays || next.keepWhen !== policy.keepWhen;
     void savePrefs({ ...prefs, cleanup: { ...next, ...(changed ? { confirmed: false } : {}) } });
     setList(null);
   };
