@@ -1678,6 +1678,7 @@ const SHORTCUTS: [string, string][] = [
   ["⌘O", "Add a project"],
   ["⌘P", "Open a file in the selected project, by name"],
   ["⇧⌘F", "Search the selected project's files for text"],
+  ["⇧⌘E", "Show or hide the file tree"],
   ["⌥⌘P", "Filter projects"],
   ["⌘1 – ⌘9", "Jump to a project"],
   ["⌘J", "Next in the triage queue, or the next session waiting on you"],

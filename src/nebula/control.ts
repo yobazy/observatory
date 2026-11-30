@@ -17,7 +17,7 @@ type Req = Record<string, unknown> & { cmd?: string };
 const VIEWS: State["view"][] = ["sessions", "usage", "activity", "ideas", "settings", "review", "compare", "dispatch", "uncommitted"];
 
 /** What can be clicked. */
-const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], summary, label, input[type=checkbox]";
+const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], [role=treeitem], summary, label, input[type=checkbox]";
 
 const visible = (el: Element) => el.getClientRects().length > 0 && !el.closest("[aria-hidden=true], [hidden]");
 
