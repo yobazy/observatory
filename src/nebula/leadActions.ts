@@ -142,6 +142,9 @@ export interface DecideContext {
   threads: Record<string, { projectId: string | null; archived?: boolean; safe?: boolean }>;
   /** Nudges sent to a thread within the last hour. */
   nudges: (agentId: string) => number;
+  /** Whether a task of this lead's has an ASK LEAD question open to it, not
+   *  yet answered (workerReport.ts): a REPLY needs one, and answers it. */
+  asked: (agentId: string) => boolean;
   /** The open PRs in the project, by number. */
   prs: ReadonlySet<number>;
   /** Of those, the ones whose checks all passed. */
@@ -196,6 +199,8 @@ export function decide(a: LeadAction, c: DecideContext): Decision {
     if (t.projectId !== c.projectId) return no("that thread is in another project");
     if (t.archived) return no("that thread is archived");
     if (a.kind === "nudge" && c.nudges(id) >= MAX_NUDGES) return no(`it was nudged ${MAX_NUDGES} times in the last hour`);
+    // One answer per question: otherwise REPLY would be a NUDGE without its cap.
+    if (a.kind === "reply" && !c.asked(id)) return no("it hasn't asked you anything; use NUDGE");
     if (a.kind === "archive" && !t.safe) return no("it hasn't said ✅ Safe to close");
     return { ok: true };
   }

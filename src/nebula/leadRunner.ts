@@ -488,6 +488,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       branches,
       threads,
       nudges: (id) => nudgesWithin(leadActs().nudges, id),
+      asked: (id) => leadActs().tasks.some((t) => t.leadId === leadId && t.agentId === id && !!t.asked),
       prs,
       green,
       worktrees,
@@ -515,7 +516,8 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     },
     reply: async (agentId, answer) => {
       await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true });
-      updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
+      // Answered: a second REPLY to the same question is refused.
+      updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.leadId === leadId && t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
     },
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
     archive: (agentId) => {

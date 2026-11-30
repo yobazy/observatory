@@ -108,6 +108,7 @@ const ctx = (over = {}) => ({
   branches: new Set(),
   threads: { a1: { projectId: 'p' }, b1: { projectId: 'q' }, old: { projectId: 'p', archived: true } },
   nudges: () => 0,
+  asked: (id) => id === 'a1' || id === 'b1' || id === 'old',
   prs: new Set(),
   green: new Set(),
   worktrees: {},
@@ -123,6 +124,33 @@ test('REPLY is read, kept out of the chat, and goes only to a live thread of the
   assert.equal(decide({ ...r, agentId: 'old' }, ctx()).ok, false);
   assert.equal(decide({ ...r, agentId: 'lead' }, ctx()).ok, false);
   assert.match(decide(r, ctx({ level: 2 })).reason, /answering your tasks' questions needs Act on safe things \(3\)/);
+});
+
+test('REPLY needs an open ASK from that task, and answers it once', async () => {
+  const [r] = parseActions('REPLY a1: Use SQLite.');
+  // No question open: refused like any other action, with NUDGE (and its cap) the way to write.
+  assert.deepEqual(decide(r, ctx({ asked: () => false })), { ok: false, reason: "it hasn't asked you anything; use NUDGE" });
+  // Two answers to one question in a reply: the first goes, the second is refused.
+  let open = true;
+  const sent = [];
+  const out = await runActions(parseActions('REPLY a1: Use SQLite.\nREPLY a1: Actually Postgres.'), {
+    context: () => ctx({ asked: (id) => id === 'a1' && open }),
+    start: () => ({ full: null }),
+    nudge: async () => {},
+    reply: async (id, answer) => {
+      sent.push(answer);
+      open = false;
+    },
+    name: (id) => id,
+    archive: () => {},
+    remove: async () => {},
+    merge: async () => {},
+  });
+  assert.deepEqual(sent, ['Use SQLite.']);
+  assert.deepEqual(out.reports.map(reportLine), [
+    '[observatory] sent your answer to a1',
+    "[observatory] refused REPLY a1: it hasn't asked you anything; use NUDGE",
+  ]);
 });
 
 test('a REPLY is sent once through the reply step and reported back', async () => {
