@@ -34,6 +34,7 @@ import {
   subagentOf,
   tokensLine,
   turnStart,
+  waitingFrom,
   type Subagent,
   type SubagentState,
 } from "../nebula/subagents";
@@ -125,7 +126,11 @@ export function useTranscript(agent: Agent): Transcript | null {
           const same = prev && from !== null && t.dropped === prev.dropped && t.turnEndedAt === prev.turnEndedAt;
           if (same && JSON.stringify(t.entries) === JSON.stringify(prev.entries.filter((e) => e.n >= from))) return prev;
           const entries = from === null || !prev ? t.entries : merge(prev.entries, t.entries, t.dropped);
-          last.current = entries.length ? entries[entries.length - 1].n : null;
+          // From the last entry, which can still gain results, or from a
+          // subagent still out in the background, whose end lands further up.
+          const end = entries.length ? entries[entries.length - 1].n : null;
+          const waiting = waitingFrom(entries);
+          last.current = end === null || waiting === null ? end : Math.min(end, waiting);
           return { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt };
         });
       } catch {
@@ -1625,24 +1630,37 @@ function SubagentRow({ sub, onOpen }: { sub: Subagent; onOpen?: (sub: Subagent) 
   );
 }
 
+/** `sub` as its row in `entries` says it is now, or as it was when it was
+ *  opened if they don't have it. `live` says where the thread is at an entry. */
+function follow(sub: Subagent, entries: Entry[], live: (e: Entry) => { running: boolean; thisTurn: boolean }): Subagent {
+  for (const e of entries) for (const s of e.steps) if (s.id === sub.call) return subagentOf(s, live(e)) ?? sub;
+  return sub;
+}
+
 /** What a subagent did, read as it grows: from transcript.rs, or made up in
- *  the browser preview. Read again while it runs. */
-function useSubagentTranscript(session: string, sub: Subagent): Transcript | null | undefined {
-  const [got, setGot] = useState<Transcript | null | undefined>(undefined);
-  const running = sub.state === "running";
+ *  the browser preview. Read again while it runs; nothing for no subagent. */
+function useSubagentTranscript(session: string, sub: Subagent | null): Transcript | null | undefined {
+  // What was read, and for which call: another call shows nothing until read.
+  const [got, setGot] = useState<{ call: string; t: Transcript | null } | null>(null);
+  const call = sub?.call ?? "";
+  const running = sub?.state === "running";
   useEffect(() => {
+    if (!call) return;
     let live = true;
     const read = async () => {
+      let t: Transcript | null = null;
       try {
-        const t = isPreview()
-          ? await (await import("../nebula/mockThread")).mockSubagent(sub.call ?? "")
-          : await invoke<Transcript | null>("subagent_transcript", { session, call: sub.call, agent: sub.agentId ?? null, from: null });
-        if (!live) return;
-        // Nothing new: keep what's shown as it is.
-        setGot((prev) => (prev && t && JSON.stringify(prev.entries) === JSON.stringify(t.entries) ? prev : t));
+        t = isPreview()
+          ? await (await import("../nebula/mockThread")).mockSubagent(call)
+          : await invoke<Transcript | null>("subagent_transcript", { session, call, agent: sub?.agentId ?? null, from: null });
       } catch {
-        if (live) setGot(null);
+        // No log to read: the sheet says so.
       }
+      if (!live) return;
+      // Nothing new: keep what's shown as it is.
+      setGot((prev) =>
+        prev?.call === call && prev.t && t && JSON.stringify(prev.t.entries) === JSON.stringify(t.entries) ? prev : { call, t },
+      );
     };
     void read();
     const timer = running ? window.setInterval(read, 2500) : undefined;
@@ -1650,8 +1668,8 @@ function useSubagentTranscript(session: string, sub: Subagent): Transcript | nul
       live = false;
       window.clearInterval(timer);
     };
-  }, [session, sub.call, sub.agentId, running]);
-  return got;
+  }, [session, call, sub?.agentId, running]);
+  return call && got?.call === call ? got.t : undefined;
 }
 
 /** What a subagent was asked, folded to a line like thinking is: the
@@ -1718,20 +1736,20 @@ function SubagentSheet({
   onClose: () => void;
 }) {
   const t = useSubagentTranscript(session, sub);
-  const sheet = useRef<HTMLDivElement>(null);
-  const entries = t?.entries ?? [];
+  // Focus starts on what scrolls, so the arrow keys and Space read on.
+  const body = useRef<HTMLDivElement>(null);
+  const entries = useMemo(() => t?.entries ?? [], [t]);
   const plans = useMemo(() => replayPlans(entries), [entries]);
   const last = entries[entries.length - 1];
   // Its own subagents are going while it is.
   const agents = useMemo(() => ({ running: running && sub.state === "running", turnFrom: -1 }), [running, sub.state]);
   useLayoutEffect(() => {
-    sheet.current?.focus({ preventScroll: true });
+    body.current?.focus({ preventScroll: true });
   }, [sub.call]);
   return (
     <>
       <div className="rd-sheet-scrim" aria-hidden onClick={onClose} />
       <div
-        ref={sheet}
         className="rd-sheet"
         role="dialog"
         aria-modal="true"
@@ -1766,7 +1784,7 @@ function SubagentSheet({
             ×
           </button>
         </div>
-        <div className="rd-sheet-body">
+        <div className="rd-sheet-body" ref={body} tabIndex={-1}>
           <div className="rd-col">
             {t === undefined ? (
               <p className="rd-note">Reading what it did…</p>
@@ -2021,7 +2039,8 @@ export function Reader({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const inside = readerEl.current?.contains(document.activeElement);
-      if (!e.metaKey || e.altKey || e.ctrlKey || !inside) return;
+      // Under a subagent's sheet the thread is out of reach, keys and all.
+      if (!e.metaKey || e.altKey || e.ctrlKey || !inside || sheetAgent) return;
       if (e.key === "f") {
         e.preventDefault();
         setUnfolded(true);
@@ -2084,28 +2103,38 @@ export function Reader({
     () => ({ running: agent.status === "running", turnFrom: turnStart(t?.entries ?? []) }),
     [agent.status, t?.entries],
   );
-  const [sheets, setSheets] = useState<Subagent[]>([]);
+  // The sheets open, kept with the thread they were opened in: another
+  // thread starts with none.
+  const [sheetsOpen, setSheetsOpen] = useState<{ thread: string; subs: Subagent[] }>({ thread, subs: [] });
+  const sheets = sheetsOpen.thread === thread ? sheetsOpen.subs : [];
+  const setSheets = (change: (was: Subagent[]) => Subagent[]) =>
+    setSheetsOpen((o) => ({ thread, subs: change(o.thread === thread ? o.subs : []) }));
   const opener = useRef<HTMLElement | null>(null);
   const openAgent = (sub: Subagent) => {
     if (!sheets.length) opener.current = document.activeElement as HTMLElement | null;
     setSheets((was) => [...was, sub]);
   };
   const closeSheets = () => {
-    setSheets([]);
+    setSheets(() => []);
     // Back to the row it was opened from.
     requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
   };
-  // A sheet opened from the thread follows its row as the thread moves on.
-  const sheetAgent = useMemo(() => {
-    const top = sheets[sheets.length - 1];
-    if (!top || sheets.length > 1) return top ?? null;
-    for (const e of t?.entries ?? [])
-      for (const s of e.steps)
-        if (s.id === top.call) return subagentOf(s, { running: agents.running, thisTurn: e.n > agents.turnFrom }) ?? top;
-    return top;
-  }, [sheets, t?.entries, agents]);
-  // Another thread, another set of subagents.
-  useEffect(() => setSheets([]), [agent.id, agent.session_id]);
+  // A sheet follows its row as things move on: one opened from the thread,
+  // the thread's row; one opened from a subagent's sheet, the row in that
+  // subagent's thread, read again here while it shows.
+  const first = useMemo(
+    () => (sheets[0] ? follow(sheets[0], t?.entries ?? [], (e) => ({ running: agents.running, thisTurn: e.n > agents.turnFrom })) : null),
+    [sheets, t?.entries, agents],
+  );
+  const parent = sheets.length === 2 ? first : sheets.length > 2 ? sheets[sheets.length - 2] : null;
+  const parentThread = useSubagentTranscript(agent.session_id ?? "", parent);
+  const sheetAgent =
+    sheets.length <= 1
+      ? first
+      : follow(sheets[sheets.length - 1], parentThread?.entries ?? [], () => ({
+          running: agents.running && parent?.state === "running",
+          thisTurn: true,
+        }));
   // The turn you're reading, lit on the rail, and what its hover card says.
   const [activeTurn, setActiveTurn] = useState<number | null>(null);
   const turnPreview = (n: number) => {
@@ -2875,7 +2904,7 @@ export function Reader({
             session={agent.session_id ?? ""}
             root={root.replace(/\/+$/, "")}
             running={agents.running}
-            back={sheets.length > 1 ? sheets[sheets.length - 2] : null}
+            back={parent}
             onOpen={openAgent}
             onBack={() => setSheets((was) => was.slice(0, -1))}
             onClose={closeSheets}

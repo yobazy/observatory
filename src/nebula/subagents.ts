@@ -44,8 +44,9 @@ export interface Live {
  *  thread is (a call in the background, while the thread runs at all; one
  *  it waits on, while its turn does) and stopped once not. */
 export function subagentState(s: TStep, live: Live): SubagentState {
-  if (s.ok === false) return "failed";
   const run = s.agent;
+  // Stopped by you, it reads as an error to the CLI.
+  if (s.ok === false) return run?.ended === "interrupted" ? "stopped" : "failed";
   if (run?.background) {
     if (run.ended === undefined) return live.running ? "running" : "stopped";
     if (run.ended === "completed") return "done";
@@ -93,6 +94,15 @@ const SAID: Record<SubagentState, string> = { running: "Running", done: "Done", 
 /** "Running", "Done": how it's going, in words, for its row and its sheet. */
 export function stateLine(sub: Subagent): string {
   return sub.state === "running" && sub.background ? "Running in the background" : SAID[sub.state];
+}
+
+/** The first entry with a subagent still out in the background, if any: the
+ *  CLI's word on how it ended lands on that entry's step, however far back,
+ *  so the thread is read again from there until it does. */
+export function waitingFrom(entries: Entry[]): number | null {
+  for (const e of entries)
+    if (e.steps.some((s) => s.agent?.background && s.agent.ended === undefined && s.ok !== false)) return e.n;
+  return null;
 }
 
 /** The number of the last entry that started a turn: your message, or a

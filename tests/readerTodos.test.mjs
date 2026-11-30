@@ -137,6 +137,11 @@ test('a TaskList puts the list right, and a TaskGet a task', () => {
   entries[0].steps.push(update('2', { status: 'completed' }), { tool: 'TaskGet', target: '', ok: true, output: { task: { id: '1', subject: 'A', status: 'completed' } } });
   assert.equal(openTodos(entries), null, 'all done');
   assert.equal(planStepSaid(entries[0].steps[2]), 'Looked over the plan');
+  // A list that comes back empty empties the plan; one not back yet says nothing.
+  entries.push(steps(1, [{ tool: 'TaskList', target: '', ok: true, output: { tasks: [] } }]));
+  assert.deepEqual(runPlan(entries[1], replayPlans(entries)).list, []);
+  entries.push(steps(2, [{ tool: 'TaskList', target: '', ok: null }]));
+  assert.equal(runPlan(entries[2], replayPlans(entries)), null);
 });
 
 test('whichever tool was used last says what the plan is', () => {

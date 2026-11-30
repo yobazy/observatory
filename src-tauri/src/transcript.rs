@@ -644,7 +644,12 @@ impl Reading {
                     }
                     if step.agent.is_some() {
                         let input = step.input.clone().unwrap_or_default();
-                        step.agent = Some(agent_run(&input, logged, &text));
+                        let mut run = agent_run(&input, logged, &text);
+                        // You stopped it: it didn't fail.
+                        if failed && text.trim_start().starts_with("[Request interrupted") {
+                            run.ended = Some("interrupted".into());
+                        }
+                        step.agent = Some(run);
                     }
                     let command = step.tool == "Bash";
                     if failed {
@@ -668,11 +673,20 @@ impl Reading {
                 }
             }
         }
-        if let Some(text) = content
-            .as_str()
-            .filter(|t| t.contains("<task-notification>"))
-        {
-            self.notified(text, ended);
+        // Notes the CLI queued while Claude worked can arrive together, in
+        // one line or as text blocks of one.
+        let said = match content {
+            serde_json::Value::String(t) => t.clone(),
+            serde_json::Value::Array(blocks) => blocks
+                .iter()
+                .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("text"))
+                .filter_map(|b| b.get("text").and_then(|t| t.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => String::new(),
+        };
+        for note in said.split("<task-notification>").skip(1) {
+            self.notified(note, ended);
         }
         if meta {
             return;
@@ -958,11 +972,17 @@ pub struct SubagentState(Arc<Mutex<Subagents>>);
 
 #[derive(Default)]
 struct Subagents {
-    /// By "<session>/<tool-use id>", one read from its own log.
-    own: HashMap<String, Reading>,
-    /// By session, the subagent lines of its log.
-    inline: HashMap<String, Inline>,
+    /// By "<session>/<tool-use id>", one read from its own log, with when it
+    /// was last asked for (a count of asks).
+    own: HashMap<String, (Reading, u64)>,
+    asks: u64,
+    /// The subagent lines of one session's log: the last one asked about.
+    inline: Option<(String, Inline)>,
 }
+
+/// Subagents read from their own logs, kept at most: the one asked about
+/// longest ago goes first.
+const MAX_OPENED: usize = 24;
 
 /// A session's log read for the subagent lines in it, each run of them put
 /// with the call that started it.
@@ -1144,22 +1164,36 @@ pub async fn subagent_transcript(
                 return Ok(None);
             };
             if let Some(log) = own_log(&main, &session, &call, agent.as_deref()) {
+                if s.own.len() >= MAX_OPENED {
+                    let oldest = s.own.iter().min_by_key(|(_, (_, at))| *at);
+                    if let Some(k) = oldest.map(|(k, _)| k.clone()) {
+                        s.own.remove(&k);
+                    }
+                }
                 let read = Reading {
                     log,
                     sidechain: true,
                     ..Reading::default()
                 };
-                s.own.insert(key.clone(), read);
+                s.own.insert(key.clone(), (read, 0));
             } else {
-                let inline = s.inline.entry(session.clone()).or_insert_with(|| Inline {
-                    log: main,
-                    ..Inline::default()
-                });
+                // Another session's lines make way.
+                if s.inline.as_ref().map(|(id, _)| id.as_str()) != Some(session.as_str()) {
+                    let read = Inline {
+                        log: main,
+                        ..Inline::default()
+                    };
+                    s.inline = Some((session.clone(), read));
+                }
+                let (_, inline) = s.inline.as_mut().expect("just set");
                 inline.catch_up();
                 return Ok(inline.reads.get(&call).map(|r| r.since(from)));
             }
         }
-        let r = s.own.get_mut(&key).expect("just inserted");
+        s.asks += 1;
+        let asks = s.asks;
+        let (r, at) = s.own.get_mut(&key).expect("just inserted");
+        *at = asks;
         r.catch_up();
         Ok(Some(r.since(from)))
     })
@@ -1477,6 +1511,68 @@ mod tests {
         let other = notice.replace("toolu_s2", "toolu_zz");
         let r = read(&[PROMPT, SEND, launched, &other]);
         assert_eq!(r.entries[1].steps[1].agent.as_ref().unwrap().ended, None);
+    }
+
+    #[test]
+    fn notes_that_arrive_together_each_end_their_subagent() {
+        let send = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_b1","name":"Agent","input":{"description":"One","prompt":"p1","run_in_background":true}},{"type":"tool_use","id":"toolu_b2","name":"Agent","input":{"description":"Two","prompt":"p2","run_in_background":true}}]}}"#;
+        let launched = |id: &str| {
+            format!(
+                r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"{id}","content":"Async agent launched successfully."}}]}}}}"#
+            )
+        };
+        let note = |id: &str, status: &str| {
+            format!(
+                r"<task-notification>\n<tool-use-id>{id}</tool-use-id>\n<status>{status}</status>\n</task-notification>"
+            )
+        };
+        let merged = format!(
+            r#"{{"type":"user","message":{{"content":"{}\n{}"}}}}"#,
+            note("toolu_b1", "completed"),
+            note("toolu_b2", "failed")
+        );
+        let ended = |r: &Reading, i: usize| r.entries[1].steps[i].agent.clone().unwrap().ended;
+        let r = read(&[
+            PROMPT,
+            send,
+            &launched("toolu_b1"),
+            &launched("toolu_b2"),
+            &merged,
+        ]);
+        assert_eq!(
+            (ended(&r, 0).as_deref(), ended(&r, 1).as_deref()),
+            (Some("completed"), Some("failed")),
+            "two notes in one line"
+        );
+        let blocks = format!(
+            r#"{{"type":"user","message":{{"content":[{{"type":"text","text":"{}"}},{{"type":"text","text":"{}"}}]}}}}"#,
+            note("toolu_b2", "completed"),
+            note("toolu_b1", "killed")
+        );
+        let r = read(&[
+            PROMPT,
+            send,
+            &launched("toolu_b1"),
+            &launched("toolu_b2"),
+            &blocks,
+        ]);
+        assert_eq!(
+            (ended(&r, 0).as_deref(), ended(&r, 1).as_deref()),
+            (Some("killed"), Some("completed")),
+            "as text blocks"
+        );
+    }
+
+    #[test]
+    fn a_subagent_you_stopped_says_so() {
+        let stopped = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_s1","is_error":true,"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}]}}"#;
+        let r = read(&[PROMPT, SEND, stopped]);
+        let step = &r.entries[1].steps[0];
+        assert_eq!(step.ok, Some(false));
+        assert_eq!(
+            step.agent.as_ref().unwrap().ended.as_deref(),
+            Some("interrupted")
+        );
     }
 
     #[test]

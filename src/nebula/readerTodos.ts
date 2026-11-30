@@ -121,7 +121,8 @@ export function replayPlans(entries: Entry[]): Plans {
           const seen = (s.tool === "TaskGet" ? [output.task] : Array.isArray(output.tasks) ? output.tasks : null) as
             | { id?: unknown; subject?: unknown; status?: unknown }[]
             | null;
-          if (!seen?.[0]) return;
+          // An empty list is a list: everything's gone.
+          if (!seen || (s.tool === "TaskGet" && !seen[0])) return;
           // The whole list as it is: what it leaves out is gone.
           if (s.tool === "TaskList") {
             const was = new Map(tasks);

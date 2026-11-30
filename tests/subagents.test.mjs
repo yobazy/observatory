@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateLine, subagentClock, subagentOf, subagentState, tokensLine, turnStart } from '../src/nebula/subagents.ts';
+import { stateLine, subagentClock, subagentOf, subagentState, tokensLine, turnStart, waitingFrom } from '../src/nebula/subagents.ts';
 
 const T0 = Date.UTC(2026, 9, 14, 1, 0, 5);
 const RUNNING = { running: true, thisTurn: true };
@@ -28,6 +28,7 @@ test('a row says how it is going', () => {
   assert.equal(subagentState(call(), IDLE), 'stopped', 'its thread stopped without word back');
   assert.equal(subagentState(call({ ok: true }), IDLE), 'done');
   assert.equal(subagentState(call({ ok: false }), RUNNING), 'failed');
+  assert.equal(subagentState(call({ ok: false }, { ended: 'interrupted' }), RUNNING), 'stopped', 'you stopped it');
   const away = (ended) => call({ ok: true }, { background: true, ...(ended ? { ended } : {}) });
   assert.equal(subagentState(away(), { running: true, thisTurn: false }), 'running', 'out in the background past its turn');
   assert.equal(subagentState(away(), IDLE), 'stopped');
@@ -80,6 +81,15 @@ test('tokens read short', () => {
   assert.equal(tokensLine(18_250), '18.3k tokens');
   assert.equal(tokensLine(32_000), '32k tokens');
   assert.equal(tokensLine(1_250_000), '1.3M tokens');
+});
+
+test('the thread is read again from a subagent still out in the background', () => {
+  const e = (n, steps = []) => ({ n, kind: 'steps', text: '', at: 0, steps });
+  const away = (over = {}) => call({ ok: true }, { background: true, ...over });
+  assert.equal(waitingFrom([e(0), e(1, [call({ ok: true })]), e(2)]), null, 'one it waited on came back with its call');
+  assert.equal(waitingFrom([e(0), e(1, [away()]), e(2, [away()]), e(3)]), 1, 'the first one out');
+  assert.equal(waitingFrom([e(1, [away({ ended: 'completed' })]), e(2, [away()])]), 2);
+  assert.equal(waitingFrom([e(1, [{ ...away(), ok: false }])]), null, 'its launch failed');
 });
 
 test('a turn starts at your message or a stop', () => {

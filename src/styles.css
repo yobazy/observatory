@@ -5547,6 +5547,9 @@ button.rd-sub:focus-visible .rd-sub-open {
   overflow: auto;
   scrollbar-gutter: stable both-edges;
 }
+.rd-sheet-body:focus {
+  outline: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .rd-sub-mark.is-running {
     animation: none;
