@@ -211,9 +211,10 @@ export function StatusHooks() {
             nebula's own and tagged as Observatory's, so a thread shows when its turn ended on an API error (a limit,
             an overload), when a tool keeps failing, when an MCP server asks you something, and when its session ended.
             In a nebula session each event adds one line to <code>~/.config/observatory/hook-events.jsonl</code>: the
-            time, the thread's id, the event's name and any error, tool name, message, MCP server or end reason, each cut
-            to 300 characters, never a tool's input. Past 512 KB it moves to <code>hook-events.jsonl.1</code>, replacing
-            the one before. Nothing leaves your Mac.
+            time, the thread's id, the event's name and any error text, tool name, MCP server and its question, end
+            reason, and for a failed turn the start of Claude's last reply, each cut to 300 characters, never a tool's
+            input. Past 512 KB it moves to <code>hook-events.jsonl.1</code>, replacing the one before. Nothing leaves
+            your Mac.
           </span>
         </div>
         <Switch id="set-status-hooks" on={on} onChange={(v) => void savePrefs({ ...prefs, statusHooks: v ? undefined : false })} />
