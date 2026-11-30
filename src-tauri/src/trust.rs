@@ -264,6 +264,10 @@ fn trust_cursor(projects: &Path, folder: &str) -> Result<bool, String> {
 /// The step for one CLI, against its config file (or, for Cursor, its
 /// projects folder) at `config`.
 pub fn apply(step: &str, config: &Path, folder: &str) -> Result<bool, String> {
+    // A config that's a symlink (a dotfiles repo) is written where it points,
+    // so the rename doesn't replace the link with a plain file.
+    let resolved = std::fs::canonicalize(config).ok();
+    let config = resolved.as_deref().unwrap_or(config);
     match step {
         "claude-json" => trust_claude(config, folder),
         "codex-toml" => trust_codex(config, folder),
@@ -329,6 +333,24 @@ mod tests {
         assert_eq!(after["projects"]["/r/wt"]["history"], json!([1, 2]));
         // Again: nothing to do, the file isn't touched.
         assert!(!apply("claude-json", &config, "/r/wt").unwrap());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_config_is_written_through_and_stays_a_link() {
+        let dir = temp("link");
+        let real = dir.join("dotfiles-claude.json");
+        std::fs::write(&real, "{}").unwrap();
+        let link = dir.join(".claude.json");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        assert!(apply("claude-json", &link, "/r/wt").unwrap());
+        assert!(std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&real).unwrap()).unwrap();
+        assert_eq!(v["projects"]["/r/wt"]["hasTrustDialogAccepted"], true);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
