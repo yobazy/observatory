@@ -172,15 +172,13 @@ fn toml_string(s: &str) -> String {
 }
 
 /// `config` (Codex's `config.toml`) with a trusted table for `folder` added
-/// at the end. None when it already has a table for the folder (trusted or
-/// not: a choice you made there stands).
+/// at the end. None when the file names the folder anywhere already, as a
+/// table header (with a comment after it or not) or an inline entry in a
+/// `[projects]` table: a choice you made there stands, and a second table
+/// for it would make the file invalid.
 pub fn codex_trusted(config: &str, folder: &str) -> Option<String> {
     let header = format!("[projects.{}]", toml_string(folder));
-    let single = format!("[projects.'{folder}']");
-    if config
-        .lines()
-        .any(|l| l.trim() == header || l.trim() == single)
-    {
+    if config.contains(&toml_string(folder)) || config.contains(&format!("'{folder}'")) {
         return None;
     }
     let mut out = config.to_string();
@@ -280,16 +278,25 @@ pub fn apply(step: &str, config: &Path, folder: &str) -> Result<bool, String> {
 /// a project whose checkouts sit under `roots`. True when a file was changed,
 /// false when it was already trusted or the CLI has no config yet.
 #[tauri::command]
-pub fn trust_folder(step: String, folder: String, roots: Vec<String>) -> Result<bool, String> {
-    let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
-    trustable(Path::new(&folder), &home(), &roots)?;
-    let config = match step.as_str() {
-        "claude-json" => claude_config(),
-        "codex-toml" => codex_config(),
-        "cursor-file" => cursor_projects(),
-        other => return Err(format!("no trust step called {other}")),
-    };
-    apply(&step, &config, &folder)
+pub async fn trust_folder(
+    step: String,
+    folder: String,
+    roots: Vec<String>,
+) -> Result<bool, String> {
+    // Off the main thread: a large ~/.claude.json takes a moment to rewrite.
+    tauri::async_runtime::spawn_blocking(move || {
+        let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
+        trustable(Path::new(&folder), &home(), &roots)?;
+        let config = match step.as_str() {
+            "claude-json" => claude_config(),
+            "codex-toml" => codex_config(),
+            "cursor-file" => cursor_projects(),
+            other => return Err(format!("no trust step called {other}")),
+        };
+        apply(&step, &config, &folder)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -385,6 +392,19 @@ mod tests {
         let made = "[projects.\"/r/wt\"]\ntrust_level = \"untrusted\"\n";
         assert_eq!(codex_trusted(made, "/r/wt"), None);
         assert_eq!(codex_trusted("[projects.'/r/wt']\n", "/r/wt"), None);
+        assert_eq!(
+            codex_trusted("[projects.\"/r/wt\"] # mine\n", "/r/wt"),
+            None
+        );
+        assert_eq!(
+            codex_trusted(
+                "[projects]\n\"/r/wt\" = { trust_level = \"untrusted\" }\n",
+                "/r/wt"
+            ),
+            None
+        );
+        // Another folder whose path starts the same is a different folder.
+        assert!(codex_trusted("[projects.\"/r/wt-2\"]\n", "/r/wt").is_some());
     }
 
     #[test]

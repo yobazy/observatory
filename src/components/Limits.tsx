@@ -12,11 +12,14 @@ export function Limits() {
   const [now, setNow] = useState(() => Date.now());
   const rows = useMemo(() => {
     const hits = [
-      ...Object.entries(limits).map(([id, l]) => ({ id, text: l.message })),
-      ...rateLimitHits().map((h) => ({ id: h.agent, text: h.text })),
-    ].flatMap(({ id, text }) => {
+      // Held at a limit (limits.ts) since its status last changed.
+      ...Object.entries(limits).map(([id, l]) => ({ id, text: l.message, at: l.since, hook: false })),
+      ...rateLimitHits().map((h) => ({ id: h.agent, text: h.text, at: h.at, hook: true })),
+    ].flatMap(({ id, text, at, hook }) => {
       const a = agents[id];
-      return a ? [{ label: `${a.name} (${harnessLabel(a)})`, text }] : [];
+      // A failed turn's line stops counting once the thread has moved on.
+      if (!a || (hook && a.status_changed_at > at)) return [];
+      return [{ label: `${a.name} (${harnessLabel(a)})`, text, at }];
     });
     return resetRows(usage?.rateLimits, hits, now);
   }, [usage, limits, agents, now]);

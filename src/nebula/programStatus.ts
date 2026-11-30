@@ -302,7 +302,8 @@ export function isInterruptKey(data: string): boolean {
  *  Code prints "Interrupted", Codex "interrupted". A key that only closed a
  *  menu leaves no such line, so it doesn't count. */
 export function screenSaysInterrupted(lines: string[]): boolean {
-  return lines.slice(-12).some((l) => /\binterrupted\b/i.test(l));
+  // Only the bottom few rows: an "Interrupted" further up is an earlier turn's.
+  return lines.slice(-6).some((l) => /\binterrupted\b/i.test(l));
 }
 
 const REASON_TEXT: Record<Reason, string> = {

@@ -127,4 +127,6 @@ test('an interrupt is a lone Escape or Ctrl-C, confirmed by the screen', () => {
   assert.equal(screenSaysInterrupted(['> fix it', '  ⎿  Interrupted · What should Claude do instead?', '>']), true);
   assert.equal(screenSaysInterrupted(['■ Conversation interrupted - tell the model what to do differently']), true);
   assert.equal(screenSaysInterrupted(['● Reading files…', '  esc to interrupt']), false);
+  // An earlier turn's "Interrupted", well up the screen, doesn't count.
+  assert.equal(screenSaysInterrupted(['⎿  Interrupted', '> next', '● Bash(npm test)', '  ⎿  running', '', '', '✻ Working… (esc to interrupt)']), false);
 });

@@ -154,14 +154,18 @@ fn sync(worktrees: &[String], command: Option<&str>) -> Result<usize, String> {
 /// Put the status hooks in every worktree (`on`), or take them out of all of
 /// them. Resolves with how many settings files changed.
 #[tauri::command]
-pub fn status_hooks_sync(worktrees: Vec<String>, on: bool) -> Result<usize, String> {
-    if !on {
-        return sync(&worktrees, None);
-    }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let dir = crate::scope_guard::guard_dir();
-    let command = hook_command(&exe.to_string_lossy(), &dir.to_string_lossy());
-    sync(&worktrees, Some(&command))
+pub async fn status_hooks_sync(worktrees: Vec<String>, on: bool) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !on {
+            return sync(&worktrees, None);
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let dir = crate::scope_guard::guard_dir();
+        let command = hook_command(&exe.to_string_lossy(), &dir.to_string_lossy());
+        sync(&worktrees, Some(&command))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // ---- the event, written down ----
@@ -327,9 +331,16 @@ pub struct Events {
 
 /// The status hooks' events since `offset` (0 for all the log holds).
 #[tauri::command]
-pub fn status_hook_events(offset: u64) -> Events {
-    let (events, offset) = read_since(&crate::scope_guard::guard_dir(), offset);
-    Events { events, offset }
+pub async fn status_hook_events(offset: u64) -> Events {
+    tauri::async_runtime::spawn_blocking(move || {
+        let (events, offset) = read_since(&crate::scope_guard::guard_dir(), offset);
+        Events { events, offset }
+    })
+    .await
+    .unwrap_or(Events {
+        events: Vec::new(),
+        offset,
+    })
 }
 
 #[cfg(test)]

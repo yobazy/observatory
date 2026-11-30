@@ -32,7 +32,7 @@ function state(over = {}) {
 const one = (s, policy = { on: true }) => evaluate(s, policy, NOW);
 
 test('a merged worktree at the merged commit may go; the main checkout is never listed', () => {
-  assert.deepEqual(one(state()), [{ worktreeId: 'w1', branch: 'fix', reason: 'merged', keep: null }]);
+  assert.deepEqual(one(state()), [{ worktreeId: 'w1', branch: 'fix', reason: 'merged', keep: null, head: 'h1' }]);
   assert.equal(verdictText(one(state())[0]), 'Goes: its PR merged');
 });
 
@@ -44,7 +44,7 @@ test('merged at another commit, or the merged rule off, is no match', () => {
 
 test('idle for the set days with nothing to lose may go; fewer days, or none set, no match', () => {
   const s = state({ prs: {}, git: { w1: git({ baseAhead: 0 }) } });
-  assert.deepEqual(one(s, { on: true, idleDays: 30 }), [{ worktreeId: 'w1', branch: 'fix', reason: 'idle', keep: null }]);
+  assert.deepEqual(one(s, { on: true, idleDays: 30 }), [{ worktreeId: 'w1', branch: 'fix', reason: 'idle', keep: null, head: 'h1' }]);
   assert.deepEqual(one(s, { on: true, idleDays: 50 }), []);
   assert.deepEqual(one(s, { on: true }), []);
 });
@@ -55,7 +55,9 @@ test('every protection keeps it, with the reason', () => {
   assert.equal(keep({ agents: { a1: agent('a1', 'w1', { alive: true }) } }), 'a thread there is still open');
   assert.equal(keep({ agents: { a1: agent('a1', 'w1', { status_changed_at: NOW - GRACE_MS + 1 }) } }), 'it was worked on in the last hour');
   assert.equal(one({ ...state(), pinned: { w1: ['a1'] } }, { on: true })[0].keep, 'a thread there is pinned');
-  assert.equal(keep({ git: { w1: git({ untracked: 1 }) } }), 'it has uncommitted changes');
+  assert.equal(keep({ git: { w1: git({ unstaged: 1 }) } }), 'it has uncommitted changes');
+  // New files are git's to judge right before removal (cleanup.rs): the app's own are in every worktree.
+  assert.equal(keep({ git: { w1: git({ untracked: 1 }) } }), null);
   // Unreadable git can't prove a merge; on age alone it's still kept.
   assert.deepEqual(one(state({ git: { w1: { error: 'boom' } } })), []);
   const idle = (over) => one(state({ prs: {}, ...over }), { on: true, idleDays: 30 })[0]?.keep;

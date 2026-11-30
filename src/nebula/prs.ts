@@ -221,8 +221,12 @@ export async function readyPr(wt: Worktree, pr: PullRequest): Promise<void> {
  *  still has commits nothing else holds. */
 export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, done = `Cleaned up ${wt.branch}`) {
   const project = getState().projects[wt.project_id];
-  // The project's archive script first; a failure is shown, not a stop.
-  await runArchive(wt);
+  // The project's archive script first, when the removal will go ahead: git
+  // refuses a checkout with changes unless forced, and then nothing should
+  // have been torn down. A failure of the script is shown, not a stop.
+  const g = getState().git[wt.id];
+  const clean = !!g && !("error" in g) && g.staged + g.unstaged + g.untracked + g.conflicted === 0;
+  if (force || clean) await runArchive(wt);
   await request("DeleteWorktree", { id: wt.id, force });
   if (!project || isPreview()) {
     flash(done);

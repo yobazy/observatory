@@ -296,7 +296,7 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
                     <div className="card-row">
                       <Switch id="card-orca-yaml" on={card.useOrcaYaml === true} onChange={(on) => setCard({ ...card, useOrcaYaml: on || undefined })} />
                       <label htmlFor="card-orca-yaml" className="dialog-note card-flat">
-                        Else use the repo's orca.yaml scripts
+                        Else use orca.yaml's scripts from the main checkout
                       </label>
                     </div>
                     <span className="dialog-note">

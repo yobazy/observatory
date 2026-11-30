@@ -134,7 +134,8 @@ const SOURCE_NAME: Record<string, string> = { codex: "Codex", claude: "Claude", 
  *  isn't repeated. */
 export function resetRows(
   windows: RateWindow[] | undefined,
-  hits: { label: string; text: string }[],
+  /** Limit lines, each with when it was seen (ms): "in 2 hours" counts from then. */
+  hits: { label: string; text: string; at: number }[],
   now: number,
 ): ResetRow[] {
   const rows: ResetRow[] = [];
@@ -148,7 +149,7 @@ export function resetRows(
     });
   }
   for (const h of hits) {
-    const at = parseReset(h.text, now);
+    const at = parseReset(h.text, h.at);
     if (at !== null && at >= now - 60_000) rows.push({ label: h.label, at });
   }
   return rows.sort((a, b) => a.at - b.at);
@@ -164,5 +165,5 @@ export function nextTick(ats: number[], now: number): number {
     const unit = left > 86_400_000 ? 3_600_000 : 60_000;
     best = Math.min(best, (left % unit) + 1);
   }
-  return Number.isFinite(best) ? best : 60_000;
+  return Number.isFinite(best) ? Math.max(1_000, best) : 60_000;
 }

@@ -10,7 +10,8 @@
 // starts unseen never hears the answer and never reports. nebula answering
 // the probe itself would cover those (see NOTES: needs a nebula change).
 import { useEffect } from "react";
-import { isAttached, isPreview, onAnyInput, onAnyPty, sendInput, statusChanged, tailOutput } from "./client";
+import { isAttached, isPreview, sendInput, statusChanged, tailOutput } from "./client";
+import { onAnyInput, onAnyPty } from "./taps";
 import { readScreen } from "./screen";
 import { getState, setState, type StatusOverride } from "./store";
 import {
@@ -136,7 +137,24 @@ function release(id: string) {
  *  if the screen says the turn was interrupted, it stops showing as working
  *  (Claude Code fires no Stop hook for it). */
 function onInput(session: { Agent: string } | { Terminal: string }, data: string) {
-  if (!("Agent" in session) || !isInterruptKey(data)) return;
+  if (!("Agent" in session)) return;
+  // A prompt sent (or a choice made) starts something new: whatever was
+  // shown over the daemon's status no longer holds, even before nebula
+  // reports the new turn.
+  if (data.includes("\r")) {
+    const id = session.Agent;
+    release(id);
+    touch(id);
+    // What it reported before you answered is answered: the CLI reports again.
+    if (getState().live[id])
+      setState((s) => {
+        const live = { ...s.live };
+        delete live[id];
+        return { live };
+      });
+    return;
+  }
+  if (!isInterruptKey(data)) return;
   const a = getState().agents[session.Agent];
   if (!a || a.status !== "running") return;
   const since = a.status_changed_at;
@@ -168,11 +186,15 @@ async function pollTails() {
   }
 }
 
+let mountedAt = 0;
+
 /** Settle each thread's shown status against its reports and activity. */
 export function settle(now = Date.now()) {
   const s = getState();
   for (const a of Object.values(s.agents)) {
-    if (a.archived) continue;
+    // Held at a usage limit or a stall (limits.ts, stallWatch.ts): those
+    // know better, and two holds would fight.
+    if (a.archived || s.limits[a.id] || s.stalls[a.id]) continue;
     const o = s.overrides[a.id];
     // The status the daemon has, under any override.
     const daemon = o ? { ...a, status: o.from } : a;
@@ -186,7 +208,9 @@ export function settle(now = Date.now()) {
       release(a.id);
       continue;
     }
-    const activity = Math.max(daemon.status_changed_at, feeds.get(a.id)?.activity ?? 0, live?.at ?? 0);
+    // Since the app started counts as activity: it hasn't read the thread's
+    // output yet, so it can't call it quiet.
+    const activity = Math.max(daemon.status_changed_at, feeds.get(a.id)?.activity ?? 0, live?.at ?? 0, mountedAt);
     if (!o && isQuiet(daemon.status, activity, now)) override(daemon, "finished", "quiet", false);
   }
 }
@@ -195,6 +219,7 @@ export function settle(now = Date.now()) {
 export function useProgramStatusWatch() {
   useEffect(() => {
     if (isPreview()) return;
+    mountedAt = Date.now();
     const offPty = onAnyPty(onChunk);
     const offInput = onAnyInput(onInput);
     let polling = false;

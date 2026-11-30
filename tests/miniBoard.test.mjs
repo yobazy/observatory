@@ -87,9 +87,19 @@ test('reset rows: provider windows and limit lines, soonest first, past ones dro
     { source: 'codex', window: 'primary', windowMinutes: 300, usedPercent: 42.6, resetsAt: NOW / 1000 + 3600, seenAt: 0 },
     { source: 'codex', window: 'primary', windowMinutes: 300, resetsAt: NOW / 1000 - 3600, seenAt: 0 },
   ];
-  const rows = resetRows(windows, [{ label: 'Fix login (Codex)', text: 'try again in 30 minutes' }, { label: 'X', text: 'no time here' }], NOW);
+  // "in 30 minutes" counts from when the line was seen, 10 minutes ago, so
+  // the countdown moves as time passes; one seen 2 hours ago is over.
+  const rows = resetRows(
+    windows,
+    [
+      { label: 'Fix login (Codex)', text: 'try again in 30 minutes', at: NOW - 10 * M },
+      { label: 'Old', text: 'try again in 30 minutes', at: NOW - 2 * H },
+      { label: 'X', text: 'no time here', at: NOW },
+    ],
+    NOW,
+  );
   assert.deepEqual(rows, [
-    { label: 'Fix login (Codex)', at: NOW + 30 * M },
+    { label: 'Fix login (Codex)', at: NOW + 20 * M },
     { label: 'Codex, 5-hour window', usedPercent: 43, at: NOW + H },
     { label: 'Codex, weekly window', usedPercent: 10, at: NOW + 3 * 24 * H },
   ]);
@@ -98,6 +108,8 @@ test('reset rows: provider windows and limit lines, soonest first, past ones dro
 
 test('the countdown ticks when its shown minute, or hour past a day, changes', () => {
   assert.equal(nextTick([NOW + 90_000], NOW), 30_001);
+  // Never faster than once a second, even exactly on a minute.
+  assert.equal(nextTick([NOW + 2 * M], NOW), 1_000);
   assert.equal(nextTick([NOW + 2 * 24 * H + 30 * M], NOW), 30 * M + 1);
   assert.equal(nextTick([], NOW), 60_000);
 });

@@ -19,7 +19,7 @@ src/components/Sidebar.tsx	908
 src/components/TerminalPane.tsx	650
 src/nebula/automations.ts	617
 src/nebula/batch.ts	705
-src/nebula/client.ts	630
+src/nebula/client.ts	619
 src/nebula/leadActions.ts	655
 src/nebula/leadRunner.ts	729
 src/nebula/mock.ts	1091

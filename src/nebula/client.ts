@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import { sessionKey } from "./types";
 import { forgetKeys, noteKeys } from "./typed";
+import { exitTaps, inputTaps, ptyTaps } from "./taps";
 import type { CardSources } from "./cards";
 import { disconnectedAgents, withSessionStatus } from "./sessionStatus";
 
@@ -161,26 +162,6 @@ export function tailOutput(session: SessionRef, maxBytes: number, afterSeq: numb
     send("TailOutput", { req_id, session, max_bytes: maxBytes, after_seq: afterSeq }).catch(drop);
     setTimeout(drop, 5_000);
   });
-}
-
-/** Listeners on every PTY chunk and every input sent, whichever session
- *  (programStatusWatch.ts reads them for OSC 7501 and interrupts). */
-type PtyTap = (chunk: PtyChunk, bytes: Uint8Array) => void;
-const ptyTaps = new Set<PtyTap>();
-const inputTaps = new Set<(session: SessionRef, data: string) => void>();
-export function onAnyPty(tap: PtyTap): () => void {
-  ptyTaps.add(tap);
-  return () => ptyTaps.delete(tap);
-}
-const exitTaps = new Set<(session: SessionRef, code: number | null) => void>();
-/** Every session that exits, whichever (workerReportRunner.ts). */
-export function onAnySessionExit(tap: (session: SessionRef, code: number | null) => void): () => void {
-  exitTaps.add(tap);
-  return () => exitTaps.delete(tap);
-}
-export function onAnyInput(tap: (session: SessionRef, data: string) => void): () => void {
-  inputTaps.add(tap);
-  return () => inputTaps.delete(tap);
 }
 
 export function sendInput(session: SessionRef, data: string): Promise<void> {
@@ -410,21 +391,29 @@ export function promptAnswered(a: Agent) {
  *  its prompt, or working once you've answered its prompt: until
  *  the daemon has status news of its own. */
 function held(a: Agent): Agent {
+  // A status shown over these (programStatusWatch.ts) was set against the
+  // status they give, so it's compared with that.
+  return overridden(holds(a));
+}
+
+function overridden(a: Agent): Agent {
+  const o = getState().overrides[a.id];
+  if (!o) return a;
+  if (a.status === o.from && a.status_changed_at === o.since) return { ...a, status: o.status };
+  setState((s) => {
+    const overrides = { ...s.overrides };
+    delete overrides[a.id];
+    return { overrides };
+  });
+  return a;
+}
+
+function holds(a: Agent): Agent {
   a = withSessionStatus(a);
   const since = answered.get(a.id);
   if (since !== undefined) {
     if (a.status === "needs_feedback" && a.status_changed_at === since) a = { ...a, status: "running" };
     else answered.delete(a.id);
-  }
-  const o = getState().overrides[a.id];
-  if (o) {
-    if (a.status === o.from && a.status_changed_at === o.since) a = { ...a, status: o.status };
-    else
-      setState((s) => {
-        const overrides = { ...s.overrides };
-        delete overrides[a.id];
-        return { overrides };
-      });
   }
   const stall = getState().stalls[a.id];
   if (stall) {

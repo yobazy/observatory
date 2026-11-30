@@ -40,6 +40,8 @@ export interface Verdict {
   reason: Reason | null;
   /** Why it stays, when it would otherwise go; null when it may go. */
   keep: string | null;
+  /** The commit it was judged at: cleanup.rs refuses if HEAD moved since. */
+  head?: string | null;
 }
 
 export type PolicyState = Pick<State, "loaded" | "worktrees" | "agents" | "git" | "prs"> & {
@@ -78,7 +80,7 @@ export function evaluate(s: PolicyState, policy: CleanupPolicy, now: number): Ve
     const idle = !!policy.idleDays && policy.idleDays > 0 && now - last >= policy.idleDays * DAY_MS;
     const reason: Reason | null = merged ? "merged" : idle ? "idle" : null;
     if (!reason) continue;
-    const v = (keep: string | null) => out.push({ worktreeId: wt.id, branch: wt.branch, reason, keep });
+    const v = (keep: string | null) => out.push({ worktreeId: wt.id, branch: wt.branch, reason, keep, head: status?.head ?? null });
     const threads = Object.values(s.agents).filter((a) => a.worktree_id === wt.id && !a.archived);
     if (threads.some((a) => LIVE.has(a.status) || a.alive)) {
       v("a thread there is still open");
@@ -96,7 +98,9 @@ export function evaluate(s: PolicyState, policy: CleanupPolicy, now: number): Ve
       v(g && "error" in g ? `git couldn't read it: ${g.error}` : "its git state isn't known yet");
       continue;
     }
-    if (status.staged + status.unstaged + status.untracked + status.conflicted > 0) {
+    // New files aren't counted here: the app's own (.claude/settings.local.json,
+    // .observatory/) are in every worktree, and cleanup.rs asks git which are yours.
+    if (status.staged + status.unstaged + status.conflicted > 0) {
       v("it has uncommitted changes");
       continue;
     }

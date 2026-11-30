@@ -137,32 +137,81 @@ pub fn git_refusal(path: &Path, repo: &Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
-/// Files git ignores in the checkout that aren't regenerable output: what
-/// `keepWhen: any-local-files` keeps a worktree for. At most `cap`.
+/// Files the app and nebula put in every worktree themselves: losing them
+/// loses nothing of yours.
+pub fn app_owned(rel: &str) -> bool {
+    rel == ".claude/settings.local.json"
+        || rel == ".observatory/"
+        || rel.starts_with(".observatory/")
+}
+
+const IGNORED: &[&str] = &[
+    "ls-files",
+    "--others",
+    "--ignored",
+    "--exclude-standard",
+    "--directory",
+    "--no-empty-directory",
+];
+
+/// Files git ignores in the checkout that aren't regenerable output or the
+/// app's own: what `keepWhen: any-local-files` keeps a worktree for. At most `cap`.
 pub fn local_files(path: &Path, cap: usize) -> Result<Vec<String>, String> {
-    let out = git(
-        path,
-        &[
-            "ls-files",
-            "--others",
-            "--ignored",
-            "--exclude-standard",
-            "--directory",
-            "--no-empty-directory",
-        ],
-    )?;
-    Ok(out
-        .lines()
+    let out = git(path, IGNORED)?;
+    let mut files = Vec::new();
+    for l in out.lines().filter(|l| !l.is_empty()) {
+        // A whole ignored `.claude/` folder: look inside, since nebula's
+        // settings file lives there.
+        if l == ".claude/" {
+            let inner = git(path, &[IGNORED, &["--", ".claude"]].concat())?;
+            files.extend(inner.lines().filter(|f| !f.is_empty()).map(String::from));
+        } else {
+            files.push(l.to_string());
+        }
+    }
+    Ok(files
+        .into_iter()
         .filter(|l| {
-            !l.is_empty()
+            !app_owned(l)
                 && !l
                     .trim_end_matches('/')
                     .split('/')
                     .any(|part| REGENERABLE.contains(&part))
         })
         .take(cap)
-        .map(String::from)
         .collect())
+}
+
+/// Why the checkout as it is now must stay, read from git itself right
+/// before removal rather than from the app's last poll: HEAD moved from
+/// `head` (the commit the policy judged), changes git would lose (other
+/// than the app's own files), or, unless its PR merged that commit, commits
+/// no remote has.
+pub fn state_refusal(
+    path: &Path,
+    head: Option<&str>,
+    merged: bool,
+) -> Result<Option<String>, String> {
+    let now = git(path, &["rev-parse", "HEAD"])?.trim().to_string();
+    if let Some(h) = head.filter(|h| !h.is_empty()) {
+        if now != h {
+            return Ok(Some("it has new commits since it was checked".into()));
+        }
+    }
+    let status = git(path, &["status", "--porcelain=v1", "--untracked-files=all"])?;
+    if status
+        .lines()
+        .any(|l| l.len() > 3 && !app_owned(l[3..].trim_matches('"')))
+    {
+        return Ok(Some("it has uncommitted changes".into()));
+    }
+    if !merged {
+        let unpushed = git(path, &["rev-list", "--count", "HEAD", "--not", "--remotes"])?;
+        if unpushed.trim().parse::<u64>().unwrap_or(1) > 0 {
+            return Ok(Some("it has commits that aren't pushed".into()));
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Serialize, Debug)]
@@ -173,12 +222,20 @@ pub struct Check {
     pub local: Vec<String>,
 }
 
+pub struct Expect<'a> {
+    /// The commit the policy judged; removal is refused if HEAD moved.
+    pub head: Option<&'a str>,
+    /// Its PR merged that commit, so commits no remote has are fine.
+    pub merged: bool,
+}
+
 pub fn check(
     path: &Path,
     repo: &Path,
     home: &Path,
     roots: &[PathBuf],
     any_local_files: bool,
+    expect: &Expect,
 ) -> Check {
     let keep = |why: String| Check {
         keep: Some(why),
@@ -188,6 +245,11 @@ pub fn check(
         return keep(why);
     }
     match git_refusal(path, repo) {
+        Ok(Some(why)) => return keep(why),
+        Err(e) => return keep(format!("couldn't ask git: {e}")),
+        Ok(None) => {}
+    }
+    match state_refusal(path, expect.head, expect.merged) {
         Ok(Some(why)) => return keep(why),
         Err(e) => return keep(format!("couldn't ask git: {e}")),
         Ok(None) => {}
@@ -215,16 +277,23 @@ pub async fn cleanup_check(
     repo: String,
     roots: Vec<String>,
     any_local_files: bool,
+    head: Option<String>,
+    merged: bool,
 ) -> Check {
     let roots: Vec<PathBuf> = roots.into_iter().map(PathBuf::from).collect();
     let home = crate::scope_guard::home();
     tauri::async_runtime::spawn_blocking(move || {
+        let expect = Expect {
+            head: head.as_deref(),
+            merged,
+        };
         check(
             Path::new(&path),
             Path::new(&repo),
             &home,
             &roots,
             any_local_files,
+            &expect,
         )
     })
     .await
@@ -282,25 +351,72 @@ mod tests {
         (tmp, home, repo, wt)
     }
 
+    /// The policy judged it merged at whatever HEAD is.
+    const MERGED: Expect = Expect {
+        head: None,
+        merged: true,
+    };
+
     #[test]
     fn a_linked_worktree_inside_the_root_may_go() {
         let (tmp, home, repo, wt) = fixture("ok");
         let roots = vec![home.join("code/shop-worktrees")];
-        let c = check(&wt, &repo, &home, &roots, true);
+        let c = check(&wt, &repo, &home, &roots, true, &MERGED);
         assert_eq!(c.keep, None);
         // Build output doesn't keep it; a .env does.
         std::fs::create_dir_all(wt.join("node_modules/x")).unwrap();
         std::fs::write(wt.join("node_modules/x/i.js"), "").unwrap();
-        assert_eq!(check(&wt, &repo, &home, &roots, true).keep, None);
+        assert_eq!(check(&wt, &repo, &home, &roots, true, &MERGED).keep, None);
         std::fs::write(wt.join(".env"), "TOKEN=x").unwrap();
-        let c = check(&wt, &repo, &home, &roots, true);
+        let c = check(&wt, &repo, &home, &roots, true, &MERGED);
         assert_eq!(
             c.keep.as_deref(),
             Some("it has files git ignores, like .env")
         );
         assert_eq!(c.local, vec![".env".to_string()]);
         // keepWhen: uncommitted doesn't look at ignored files.
-        assert_eq!(check(&wt, &repo, &home, &roots, false).keep, None);
+        assert_eq!(check(&wt, &repo, &home, &roots, false, &MERGED).keep, None);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn the_checkout_is_judged_as_it_is_now_not_as_last_polled() {
+        let (tmp, home, repo, wt) = fixture("state");
+        let head = git(&wt, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        assert_eq!(state_refusal(&wt, Some(&head), true).unwrap(), None);
+        // The app's own files don't count as changes.
+        std::fs::create_dir_all(wt.join(".claude")).unwrap();
+        std::fs::write(wt.join(".claude/settings.local.json"), "{}").unwrap();
+        std::fs::create_dir_all(wt.join(".observatory")).unwrap();
+        std::fs::write(wt.join(".observatory/setup.log"), "ok").unwrap();
+        assert_eq!(state_refusal(&wt, Some(&head), true).unwrap(), None);
+        assert_eq!(local_files(&wt, 5).unwrap(), Vec::<String>::new());
+        // Never pushed and not merged: kept.
+        assert_eq!(
+            state_refusal(&wt, Some(&head), false).unwrap().as_deref(),
+            Some("it has commits that aren't pushed")
+        );
+        // Your own file: kept.
+        std::fs::write(wt.join("notes.txt"), "mine").unwrap();
+        assert_eq!(
+            state_refusal(&wt, Some(&head), true).unwrap().as_deref(),
+            Some("it has uncommitted changes")
+        );
+        // A commit made since the policy looked: kept, even when merged.
+        sh_git(&wt, &["add", "notes.txt"]);
+        sh_git(&wt, &["commit", "-qm", "more"]);
+        assert_eq!(
+            state_refusal(&wt, Some(&head), true).unwrap().as_deref(),
+            Some("it has new commits since it was checked")
+        );
+        let roots = vec![home.join("code/shop-worktrees")];
+        let expect = Expect {
+            head: Some(&head),
+            merged: true,
+        };
+        assert!(check(&wt, &repo, &home, &roots, true, &expect)
+            .keep
+            .is_some());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -374,7 +490,9 @@ mod tests {
         let stray = home.join("code/shop-worktrees/stray");
         std::fs::create_dir_all(&stray).unwrap();
         assert_eq!(
-            check(&stray, &repo, &home, &roots, false).keep.as_deref(),
+            check(&stray, &repo, &home, &roots, false, &MERGED)
+                .keep
+                .as_deref(),
             Some("git doesn't list it as one of the project's worktrees")
         );
         // A nested worktree inside it.
@@ -399,7 +517,7 @@ mod tests {
         let admin = repo.join(".git/worktrees/fix/gitdir");
         std::fs::write(&admin, "/somewhere/else/.git\n").unwrap();
         // The folder's link and the repo's record now disagree.
-        let c = check(&wt, &repo, &home, &roots, false);
+        let c = check(&wt, &repo, &home, &roots, false, &MERGED);
         assert!(c.keep.is_some(), "{c:?}");
         let _ = std::fs::remove_dir_all(&tmp);
     }

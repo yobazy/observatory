@@ -185,14 +185,19 @@ pub fn run_script(
         Ok(c) => c,
         Err(e) => return fail(format!("couldn't start the script: {e}")),
     };
+    // Each pipe is read on its own thread and handed back through a channel,
+    // so a process the script left running (`npm run dev &`), which keeps the
+    // pipe open, can't hold the result up after the script itself exits.
     let drain = |pipe: Box<dyn Read + Send>| {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
         std::thread::spawn(move || {
             let mut buf = Vec::new();
             let mut pipe = pipe;
             let _ = pipe.by_ref().take(MAX_OUTPUT).read_to_end(&mut buf);
+            let _ = tx.send(buf);
             let _ = std::io::copy(&mut pipe, &mut std::io::sink());
-            buf
-        })
+        });
+        rx
     };
     let out = drain(Box::new(child.stdout.take().expect("piped")));
     let err = drain(Box::new(child.stderr.take().expect("piped")));
@@ -217,8 +222,13 @@ pub fn run_script(
             Err(_) => break None,
         }
     };
-    let stdout = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
-    let stderr = String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned();
+    let collect = |rx: std::sync::mpsc::Receiver<Vec<u8>>| {
+        rx.recv_timeout(Duration::from_secs(2))
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_else(|_| "(more output from a process it left running isn't shown)".into())
+    };
+    let stdout = collect(out);
+    let stderr = collect(err);
     let code = status.and_then(|s| s.code());
     let ok = !timed_out && code == Some(0);
     let mut text = format!("$ {script}\n{stdout}");
@@ -240,15 +250,17 @@ pub fn run_script(
     }
 }
 
-/// The script to run: the card's, else orca.yaml's when the card says to.
-pub fn script_for(kind: &str, given: Option<&str>, orca: bool, worktree: &Path) -> Option<String> {
+/// The script to run: the card's, else orca.yaml's when the card says to,
+/// read from the project's main checkout (`root`), never the worktree an
+/// agent works in and could have edited.
+pub fn script_for(kind: &str, given: Option<&str>, orca: bool, root: &Path) -> Option<String> {
     if let Some(s) = given.map(str::trim).filter(|s| !s.is_empty()) {
         return Some(s.to_string());
     }
     if !orca {
         return None;
     }
-    let text = std::fs::read_to_string(worktree.join("orca.yaml")).ok()?;
+    let text = std::fs::read_to_string(root.join("orca.yaml")).ok()?;
     let (setup, archive) = orca_scripts(&text);
     if kind == "setup" {
         setup
@@ -293,7 +305,7 @@ pub async fn workspace_hook(
             .join(format!("{safe}-archive.log"))
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(script) = script_for(&kind, command.as_deref(), orca, &wt) else {
+        let Some(script) = script_for(&kind, command.as_deref(), orca, Path::new(&root)) else {
             return Ok(None);
         };
         if kind == "setup" {
@@ -377,6 +389,28 @@ mod tests {
         assert!(std::fs::read_to_string(&log)
             .unwrap()
             .contains("[stopped after 0s]"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_process_the_script_leaves_running_doesnt_hold_it_up() {
+        let dir = temp("bg");
+        let log = dir.join("x.log");
+        let started = Instant::now();
+        let run = run_script(
+            "echo started; sleep 30 &",
+            &dir,
+            &[],
+            "/usr/bin:/bin",
+            &log,
+            TIMEOUT,
+        );
+        assert!(run.ok, "{run:?}");
+        assert!(
+            started.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            started.elapsed()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
