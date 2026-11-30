@@ -123,6 +123,11 @@ test('a task can report again after DONE: a report from before an exit no longer
   assert.equal(escalation({ ...live, reported: true, reportedAt: T - 300_000 }, T + 1_000 + ESCALATE_GRACE_MS), 'exited');
   // A report read after the exit (the turn's end, read a moment later) covers it.
   assert.equal(escalation({ ...live, reported: true, reportedAt: T + 2_000 }, T + 1_000 + ESCALATE_GRACE_MS), null);
+  // Reported when its turn ended at T, and its session closed 10 s later: it had reported, so no "exited".
+  const closed = { agent: { archived: false, status: 'finished', status_changed_at: T }, exitedAt: T + 10_000 };
+  assert.equal(escalation({ ...closed, reported: true, reportedAt: T + 2_000 }, T + 10_000 + ESCALATE_GRACE_MS), null);
+  // The same close with only an earlier turn's report (the exit ended this one) still escalates.
+  assert.equal(escalation({ ...closed, reported: true, reportedAt: T - 300_000 }, T + 10_000 + ESCALATE_GRACE_MS), 'exited');
   // A gone thread with any report isn't lost.
   assert.equal(escalation({ agent: undefined, goneAt: T, reported: true, reportedAt: T - 300_000 }, T + ESCALATE_GRACE_MS), null);
 });

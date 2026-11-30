@@ -169,9 +169,11 @@ export function escalation(v: WorkerView, now: number): Stop | null {
   if (v.exitedAt === undefined || now - v.exitedAt < ESCALATE_GRACE_MS || !v.agent || v.agent.archived) return null;
   // A thread at rest whose session ended was put to sleep (nebula reaps idle
   // sessions), not lost mid-work: its turn's end already reached the lead.
-  // Finished by the exit itself (within moments of it) is mid-work.
+  // Finished by the exit itself (within moments of it) is mid-work, unless
+  // its report was read since that turn ended: then it had said its piece.
   const changed = v.agent.status_changed_at;
-  const rested = v.agent.status === "finished" && (changed === undefined || v.exitedAt - changed > EXIT_SLACK_MS);
+  const spoke = v.reported && v.reportedAt !== undefined && changed !== undefined && v.reportedAt >= changed;
+  const rested = v.agent.status === "finished" && (changed === undefined || spoke || v.exitedAt - changed > EXIT_SLACK_MS);
   return rested ? null : "exited";
 }
 
