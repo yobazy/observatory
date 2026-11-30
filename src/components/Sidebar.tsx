@@ -334,7 +334,7 @@ export function Sidebar({
             }}
             placeholder={`Filter ${projects.length} projects`}
             aria-label="Filter projects"
-            aria-keyshortcuts="Meta+P"
+            aria-keyshortcuts="Alt+Meta+P"
             title="Filter projects (⌥⌘P)"
             spellCheck={false}
           />

@@ -93,23 +93,33 @@ fn checkout(root: &str) -> Result<PathBuf, String> {
 }
 
 impl FilesState {
-    fn listing(&self, root: &Path) -> std::sync::Arc<Vec<String>> {
-        if let Some((at, files)) = self.listings.lock().unwrap().get(root) {
-            if at.elapsed() < FRESH {
-                return files.clone();
-            }
-        }
-        let files = std::sync::Arc::new(list(root));
-        self.listings
-            .lock()
-            .unwrap()
-            .insert(root.to_path_buf(), (Instant::now(), files.clone()));
-        files
-    }
-
     fn forget(&self, root: &Path) {
         self.listings.lock().unwrap().remove(root);
     }
+}
+
+/// The listing, walked off the async threads when it isn't fresh.
+async fn listing(
+    state: &State<'_, FilesState>,
+    root: PathBuf,
+) -> Result<std::sync::Arc<Vec<String>>, String> {
+    if let Some((at, files)) = state.listings.lock().unwrap().get(&root) {
+        if at.elapsed() < FRESH {
+            return Ok(files.clone());
+        }
+    }
+    let walked = tauri::async_runtime::spawn_blocking({
+        let root = root.clone();
+        move || std::sync::Arc::new(list(&root))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    state
+        .listings
+        .lock()
+        .unwrap()
+        .insert(root, (Instant::now(), walked.clone()));
+    Ok(walked)
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -205,7 +215,7 @@ pub async fn quick_open(
     state: State<'_, FilesState>,
 ) -> Result<Vec<Match>, String> {
     let root = checkout(&root)?;
-    let files = state.listing(&root);
+    let files = listing(&state, root).await?;
     Ok(rank(&files, &recent, &query, limit.unwrap_or(60)))
 }
 
@@ -214,7 +224,7 @@ pub async fn quick_open(
 #[tauri::command]
 pub async fn all_files(root: String, state: State<'_, FilesState>) -> Result<Vec<String>, String> {
     let root = checkout(&root)?;
-    Ok(state.listing(&root).as_ref().clone())
+    Ok(listing(&state, root).await?.as_ref().clone())
 }
 
 #[derive(Serialize, Debug)]
@@ -238,8 +248,14 @@ pub struct Found {
 const MAX_LINE: usize = 300;
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 
+/// `byte` in `s` as a UTF-16 offset. A byte regex can match mid-character;
+/// that counts from the character's start.
 fn utf16(s: &str, byte: usize) -> usize {
-    s[..byte.min(s.len())].encode_utf16().count()
+    let mut at = byte.min(s.len());
+    while !s.is_char_boundary(at) {
+        at -= 1;
+    }
+    s[..at].encode_utf16().count()
 }
 
 fn search(
@@ -424,7 +440,7 @@ fn statuses(porcelain: &str) -> HashMap<String, &'static str> {
         let what = match code {
             "??" => "untracked",
             c if c.contains('U') || c == "AA" || c == "DD" => "conflict",
-            c if c.starts_with('R') || c.ends_with('R') => {
+            c if c.starts_with(['R', 'C']) || c.ends_with(['R', 'C']) => {
                 // The old name comes next, as its own field.
                 fields.next();
                 "renamed"
@@ -472,6 +488,8 @@ pub fn watch_files<R: Runtime>(
     state: State<'_, FilesState>,
 ) -> Result<(), String> {
     use notify::{RecursiveMode, Watcher};
+    // Said back as it was asked for, so the app can tell which it is.
+    let asked = root.clone();
     let root = checkout(&root)?;
     let mut watchers = state.watchers.lock().unwrap();
     if watchers.contains_key(&root) {
@@ -500,7 +518,7 @@ pub fn watch_files<R: Runtime>(
         .watch(&root, RecursiveMode::Recursive)
         .map_err(|e| e.to_string())?;
     watchers.insert(root.clone(), watcher);
-    let name = root.to_string_lossy().into_owned();
+    let name = asked;
     let watched = root.clone();
     std::thread::spawn(move || {
         // Ends when the watcher is dropped and the sender with it.
@@ -650,6 +668,13 @@ mod tests {
         assert!(!got.contains_key("old-name.ts"));
         assert_eq!(got["gone.txt"], "deleted");
         assert_eq!(got["both.ts"], "conflict");
+        let copied = statuses("C  copy.ts\0orig.ts\0 M after.ts\0");
+        assert_eq!(copied["copy.ts"], "renamed");
+        assert!(
+            !copied.contains_key("orig.ts"),
+            "a copy's source is its own field"
+        );
+        assert_eq!(copied["after.ts"], "modified");
     }
 
     #[test]

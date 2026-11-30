@@ -22,7 +22,20 @@ export interface BrowserPage {
   loading: boolean;
   errors: number;
   warnings: number;
+  /** The page's zoom, 1 for 100%: kept here so it survives the tab going
+   *  behind another file, as the webview's own zoom does. */
+  zoom: number;
 }
+
+/** The last `nav` the webview was sent to, so the tab coming back to the
+ *  front doesn't send it there again. */
+let sentNav = 0;
+export const navSent = () => sentNav;
+export const markNavSent = (nav: number) => (sentNav = nav);
+
+// A reload of the app's own page leaves the browser webview behind, over
+// the fresh UI: close it at start.
+if (!isPreview()) void invoke("browser_close").catch(() => {});
 
 /** Open `url` in the system browser. */
 export async function openExternal(url: string): Promise<void> {
@@ -71,6 +84,7 @@ export function goTo(url: string, from?: string | null): void {
         loading: true,
         errors: was?.errors ?? 0,
         warnings: was?.warnings ?? 0,
+        zoom: was?.zoom ?? 1,
       },
     };
   });
@@ -86,6 +100,7 @@ function watchTab() {
     const s = getState();
     if (!s.browser || s.preview?.files.some((f) => f.path === BROWSER_PATH)) return;
     setState({ browser: null });
+    sentNav = 0;
     if (!isPreview()) void invoke("browser_close").catch(() => {});
   });
 }

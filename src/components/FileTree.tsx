@@ -81,12 +81,16 @@ export function FileTree({ onClose }: { onClose: () => void }) {
   const list = useRef<HTMLDivElement>(null);
   const loaded = useRef(children);
   loaded.current = children;
+  // What arrives for a checkout that's no longer shown is dropped.
+  const current = useRef(root);
+  current.current = root;
 
   const read = useCallback(
     async (dir: string) => {
       if (!root) return;
       try {
         const got = await listDir(root, dir);
+        if (current.current !== root) return;
         setChildren((c) => ({ ...c, [dir]: got }));
         setError(null);
       } catch (e) {
@@ -95,12 +99,20 @@ export function FileTree({ onClose }: { onClose: () => void }) {
     },
     [root],
   );
+  const marksFor = useCallback(
+    (of: string) =>
+      void fileStatuses(of).then(
+        (m) => current.current === of && setMarks(m),
+        () => current.current === of && setMarks({}),
+      ),
+    [],
+  );
   const refresh = useCallback(() => {
     if (!root) return;
     for (const dir of Object.keys(loaded.current)) void read(dir);
-    void fileStatuses(root).then(setMarks, () => setMarks({}));
+    marksFor(root);
     setEverything(null);
-  }, [root, read]);
+  }, [root, read, marksFor]);
 
   // A new checkout starts closed, read fresh, and watched.
   useEffect(() => {
@@ -109,8 +121,9 @@ export function FileTree({ onClose }: { onClose: () => void }) {
     setFilter("");
     setEverything(null);
     if (!root) return;
+    setMarks({});
     void read("");
-    void fileStatuses(root).then(setMarks, () => setMarks({}));
+    marksFor(root);
     let soon: ReturnType<typeof setTimeout> | null = null;
     const stop = watchFiles(root, () => {
       if (soon) clearTimeout(soon);

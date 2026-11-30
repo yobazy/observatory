@@ -7,7 +7,9 @@
 //! errors, uncaught exceptions and failed requests, which the app drains
 //! into a short list here (what "Send errors to the agent" sends), and
 //! passes on what comment mode (pick.js, added on demand) picks. The page
-//! has no app API: it's a remote origin, and no capability lets one in.
+//! has no app API: it's a remote origin, and no capability lets one in. It
+//! stays one: Tauri counts its own schemes (tauri://, preview://) and the dev
+//! build's own address as the app, so the page may never go to those.
 
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -49,9 +51,10 @@ pub struct LogEntry {
     pub source: Option<String>,
 }
 
-/// What the page said since the last page load, newest last.
+/// What the page said since the last page load, newest last; and a lock so
+/// two opens at once don't both make the webview.
 #[derive(Default)]
-pub struct BrowserState(Mutex<VecDeque<LogEntry>>);
+pub struct BrowserState(Mutex<VecDeque<LogEntry>>, tokio::sync::Mutex<()>);
 
 impl BrowserState {
     fn add(&self, entries: Vec<LogEntry>) {
@@ -93,6 +96,17 @@ fn web_url(url: &str) -> Result<Url, String> {
     }
 }
 
+/// Whether the page may go to `url`: web pages only, never the app's own
+/// schemes or (in a dev build) the app's own dev server, which Tauri treats
+/// as the app and would give its API.
+fn may_visit(url: &Url, app_dev: Option<&Url>) -> bool {
+    match url.scheme() {
+        "about" => url.as_str() == "about:blank",
+        "http" | "https" => app_dev.is_none_or(|dev| dev.origin() != url.origin()),
+        _ => false,
+    }
+}
+
 /// Whether a link stays in the in-app browser: one on this machine. The rest
 /// of the web goes to the system browser.
 fn is_local(url: &Url) -> bool {
@@ -121,10 +135,14 @@ pub async fn browser_open<R: Runtime>(
     state: State<'_, BrowserState>,
 ) -> Result<(), String> {
     let url = web_url(&url)?;
+    let dev = app.config().build.dev_url.clone();
+    if !may_visit(&url, dev.as_ref()) {
+        return Err(format!("{url} is the app itself"));
+    }
+    let _opening = state.1.lock().await;
     if let Some(view) = browser(&app) {
-        if view.url().ok().as_ref() != Some(&url) {
-            view.navigate(url).map_err(|e| e.to_string())?;
-        }
+        // The same address again reloads it, as a browser does.
+        view.navigate(url).map_err(|e| e.to_string())?;
         view.set_bounds(bounds.rect()).map_err(|e| e.to_string())?;
         return view.show().map_err(|e| e.to_string());
     }
@@ -133,6 +151,7 @@ pub async fn browser_open<R: Runtime>(
     let opener = app.clone();
     let builder = WebviewBuilder::new(LABEL, WebviewUrl::External(url))
         .initialization_script(INIT)
+        .on_navigation(move |to| may_visit(to, dev.as_ref()))
         .on_page_load(|view, load| {
             let loading = matches!(load.event(), PageLoadEvent::Started);
             // A new page starts a new list, as devtools does by default.
@@ -208,7 +227,11 @@ pub fn browser_go<R: Runtime>(app: AppHandle<R>, to: String) -> Result<(), Strin
 #[tauri::command]
 pub fn browser_navigate<R: Runtime>(app: AppHandle<R>, url: String) -> Result<(), String> {
     let view = browser(&app).ok_or("the browser isn't open")?;
-    view.navigate(web_url(&url)?).map_err(|e| e.to_string())
+    let url = web_url(&url)?;
+    if !may_visit(&url, app.config().build.dev_url.as_ref()) {
+        return Err(format!("{url} is the app itself"));
+    }
+    view.navigate(url).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -481,6 +504,27 @@ mod tests {
         assert!(web_url("file:///etc/passwd").is_err());
         assert!(web_url("javascript:alert(1)").is_err());
         assert!(web_url("not a url").is_err());
+    }
+
+    #[test]
+    fn the_page_never_goes_to_the_app_itself() {
+        let dev = Url::parse("http://localhost:1420").unwrap();
+        let ok = |u: &str| may_visit(&Url::parse(u).unwrap(), Some(&dev));
+        assert!(ok("http://localhost:5173/cart"));
+        assert!(ok("https://example.com"));
+        assert!(ok("about:blank"));
+        assert!(!ok("tauri://localhost/"));
+        assert!(!ok("preview://localhost/Users/me/x.html"));
+        assert!(!ok("ipc://localhost/cmd"));
+        assert!(
+            !ok("http://localhost:1420/"),
+            "the dev build's own frontend"
+        );
+        assert!(!ok("file:///etc/hosts"));
+        assert!(
+            may_visit(&Url::parse("http://localhost:1420/").unwrap(), None),
+            "a release has no dev server"
+        );
     }
 
     #[test]

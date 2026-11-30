@@ -107,7 +107,7 @@ async function run(req: Req): Promise<unknown> {
     }
     case "drop": {
       const paths = req.paths;
-      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && (p.startsWith("/") || /^https?:\/\//.test(p)))) {
+      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && p.startsWith("/"))) {
         throw new Error("drop needs \"paths\", absolute paths");
       }
       // Where Finder would let go of them: the middle of the open thread.

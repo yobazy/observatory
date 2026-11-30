@@ -11,6 +11,8 @@ import {
   browserLogs,
   clearBrowserLogs,
   goTo,
+  markNavSent,
+  navSent,
   openExternal,
   patchBrowser,
   sendErrors,
@@ -75,7 +77,13 @@ function usePlacement(stage: React.RefObject<HTMLDivElement | null>, page: Brows
   const last = useRef("");
   const covering = useRef(false);
   const freezing = useRef<Promise<void> | null>(null);
-  const opened = useRef(0);
+  // A new picture replaces the old one's blob, which goes.
+  const freeze = useCallback((url: string | null) => {
+    setFrozen((old) => {
+      if (old && old !== url) URL.revokeObjectURL(old);
+      return url;
+    });
+  }, []);
 
   const place = useCallback(async () => {
     const el = stage.current;
@@ -91,7 +99,7 @@ function usePlacement(stage: React.RefObject<HTMLDivElement | null>, page: Brows
         invoke<ArrayBuffer>("snapshot", { label: "browser", rect: null }).catch(() => null),
         new Promise<null>((done) => setTimeout(() => done(null), 160)),
       ]).then((png) => {
-        if (png && covering.current) setFrozen(URL.createObjectURL(new Blob([png], { type: "image/png" })));
+        if (png && covering.current) freeze(URL.createObjectURL(new Blob([png], { type: "image/png" })));
         freezing.current = null;
       });
     } else if (!covered && covering.current) {
@@ -103,14 +111,14 @@ function usePlacement(stage: React.RefObject<HTMLDivElement | null>, page: Brows
     last.current = key;
     await invoke("browser_place", { bounds, visible }).catch(() => {});
     // Live again: drop the picture once the page is back over it.
-    if (visible) setTimeout(() => setFrozen((f) => (f && !covering.current ? (URL.revokeObjectURL(f), null) : f)), 60);
-  }, [stage, shown]);
+    if (visible) setTimeout(() => !covering.current && freeze(null), 60);
+  }, [stage, shown, freeze]);
 
   // Going somewhere: the first time makes the webview.
   useEffect(() => {
     const el = stage.current;
-    if (!el || isPreview() || opened.current === page.nav) return;
-    opened.current = page.nav;
+    if (!el || isPreview() || navSent() === page.nav) return;
+    markNavSent(page.nav);
     const r = el.getBoundingClientRect();
     const bounds = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
     last.current = JSON.stringify({ bounds, visible: true });
@@ -151,6 +159,7 @@ function usePlacement(stage: React.RefObject<HTMLDivElement | null>, page: Brows
   useEffect(
     () => () => {
       last.current = "";
+      freeze(null);
       if (!isPreview()) void invoke("browser_place", { bounds: { x: 0, y: 0, w: 1, h: 1 }, visible: false }).catch(() => {});
     },
     [],
@@ -192,7 +201,13 @@ function usePoll(onEvent: (e: Record<string, unknown>) => void, quick: boolean) 
           const got = await invoke<{ events: Record<string, unknown>[]; errors: number; warnings: number }>("browser_poll");
           const b = getState().browser;
           if (b && (b.errors !== got.errors || b.warnings !== got.warnings)) patchBrowser({ errors: got.errors, warnings: got.warnings });
-          got.events.forEach((e) => handler.current(e));
+          for (const e of got.events) {
+            try {
+              handler.current(e);
+            } catch {
+              // One odd event doesn't drop the rest.
+            }
+          }
         } catch {
           // Not open yet, or mid-load.
         }
@@ -210,7 +225,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
   const state = useAppState();
   const page = state.browser;
   const [width, setWidth] = useState<Width>("full");
-  const [zoom, setZoom] = useState(1);
+  const zoom = page?.zoom ?? 1;
   const [finding, setFinding] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
@@ -224,10 +239,14 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
   }, [commenting, pins, page?.url, page?.loading]);
 
   usePoll((e) => {
+    // Only while commenting, and only the shape pick.js sends: the page
+    // could post these itself.
+    if (!commenting) return;
     if (e.type === "escape") onEscape();
     else if (e.type === "pick" && stage.current) {
+      const rect = e.rect as { x: number; y: number; width: number; height: number } | undefined;
+      if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return;
       const at = stage.current.getBoundingClientRect();
-      const rect = e.rect as { x: number; y: number; width: number; height: number };
       onPick(
         { selector: String(e.selector), tag: String(e.tag), text: String(e.text) },
         { x: at.left + rect.x * zoom, y: at.top + rect.y * zoom, w: rect.width * zoom, h: rect.height * zoom },
@@ -236,7 +255,7 @@ export function BrowserView({ file, commenting, onPick, onEscape }: Props) {
   }, commenting);
 
   const setZoomTo = (z: number) => {
-    setZoom(z);
+    patchBrowser({ zoom: z });
     if (!isPreview()) void invoke("browser_zoom", { scale: z }).catch(() => {});
   };
   const zoomStep = (by: number) => {

@@ -87,12 +87,14 @@ export function watchFiles(root: string, onChange: () => void): () => void {
   void invoke("watch_files", { root }).catch(() => {});
   void import("@tauri-apps/api/event").then(({ listen }) =>
     listen<{ root: string }>("files-changed", (e) => {
-      if (root.startsWith(e.payload.root) || e.payload.root.startsWith(root)) onChange();
+      // files.rs says the root as it was asked for.
+      if (e.payload.root === root) onChange();
     }).then((off) => (gone ? off() : (stop = off))),
   );
   return () => {
     gone = true;
     stop?.();
+    void invoke("unwatch_files", { root }).catch(() => {});
   };
 }
 
