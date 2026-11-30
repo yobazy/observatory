@@ -354,6 +354,9 @@ START <branch>: <brief>
   Starts a new task in this project on a new branch with that name, with the brief as its whole prompt. Use it when I ask you for work. Make the brief stand alone: the goal, the files involved, what done looks like, to run the project's checks, and to open a PR. At most ${maxTasks} of your tasks run at once; past that, or while a budget holds launches, a START is refused.
 NUDGE <agent id>: <message>
   A follow-up to one of this project's threads, sent when its turn ends. Use it when I ask, or when an event says a thread you're minding needs one: CI failed on its PR, or what it waited on merged. At most 3 nudges per thread an hour.
+REPLY <agent id>: <answer>
+  Answers a task you started that asked you something (an [observatory] ASK from … line). It wakes the task with your answer. If it's mine to decide, say so in the answer and ask me.
+A task you start ends with a report: an [observatory] DONE done, DONE blocked or DONE failed line with its summary, evidence and blockers. One that stops without a report comes as an [observatory] exited or lost line: look at its branch, then NUDGE it or START it again.
 ARCHIVE <agent id>: <why>
   Archives one of this project's threads once it says ✅ Safe to close.
 REMOVE <branch>: <why>

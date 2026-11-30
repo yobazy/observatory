@@ -1,0 +1,107 @@
+// Wires workerReport.ts to the app, from the lead runner's tick: reads each
+// lead-started task's last reply when its turn ends, keeps its DONE report on
+// the task and passes it (and any ASK LEAD question) to the lead, and
+// escalates a task that stops without a report: `exited` once its CLI is
+// seen to exit (a SessionEnd hook, or a session ending with an error code;
+// nebula putting an idle session to sleep doesn't count), `lost` once its
+// thread is gone or archived. Replies are read from the same transcript the
+// Read view uses, so only Claude Code and Codex tasks can report.
+import { invoke } from "@tauri-apps/api/core";
+import { isPreview, onAnySessionExit } from "./client";
+import { lastReply } from "./leadChat";
+import { ARRIVAL_MS, leadActs, updateLeadActs, type LeadTask } from "./leadActions";
+import { getState } from "./store";
+import { sessionExit } from "./statusHooksRunner";
+import type { Transcript } from "./transcript";
+import {
+  askLeadLine,
+  doneLine,
+  escalation,
+  escalationLine,
+  parseAskLead,
+  parseDone,
+} from "./workerReport.ts";
+
+/** Sessions that ended with an error code, by agent id: when. */
+const crashed = new Map<string, number>();
+let tapped = false;
+const reading = new Set<string>();
+
+function patch(taskId: string, p: Partial<LeadTask>) {
+  updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.taskId === taskId ? { ...t, ...p } : t)) }));
+}
+
+async function lastText(agentId: string): Promise<string | null> {
+  const a = getState().agents[agentId];
+  if (!a?.session_id || (a.kind !== "claude" && a.kind !== "codex")) return null;
+  if (isPreview()) return null;
+  const t = await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind }).catch(() => null);
+  return lastReply(t?.entries)?.text ?? null;
+}
+
+/** Read the task's turn that just ended: its report, or its question. */
+async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines: string[]) => unknown) {
+  const id = rec.agentId!;
+  reading.add(id);
+  try {
+    const text = await lastText(id);
+    const s = getState();
+    const a = s.agents[id];
+    const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
+    const name = a?.name ?? rec.branch;
+    const lines: string[] = [];
+    const p: Partial<LeadTask> = { readAt: at };
+    const report = text ? parseDone(text) : null;
+    if (report) {
+      p.report = { ...report, at: Date.now() };
+      p.asked = undefined;
+      lines.push(doneLine(name, branch, id, report));
+    } else {
+      const q = text ? parseAskLead(text).at(-1) : undefined;
+      if (q && q !== rec.asked?.question) {
+        p.asked = { question: q, at: Date.now() };
+        lines.push(askLeadLine(name, id, q));
+      }
+    }
+    patch(rec.taskId, p);
+    if (lines.length) await tell(rec.leadId, lines);
+  } finally {
+    reading.delete(id);
+  }
+}
+
+/** One look at every lead-started task: called on each lead runner tick. */
+export function followReports(tell: (leadId: string, lines: string[]) => unknown, now = Date.now()) {
+  if (!tapped) {
+    tapped = true;
+    onAnySessionExit((session, code) => {
+      if ("Agent" in session && code !== null && code !== 0) crashed.set(session.Agent, Date.now());
+    });
+  }
+  const s = getState();
+  if (!s.loaded || s.link.state !== "connected") return;
+  for (const rec of leadActs().tasks) {
+    const id = rec.agentId;
+    if (!id || rec.report || rec.escalated) continue;
+    const a = s.agents[id];
+    const p: Partial<LeadTask> = {};
+    const gone = !a || a.archived;
+    if (gone && rec.goneAt === undefined && now - rec.at > ARRIVAL_MS) p.goneAt = now;
+    if (!gone && rec.goneAt !== undefined) p.goneAt = undefined;
+    const exit = sessionExit(id)?.at ?? crashed.get(id);
+    if (exit !== undefined && rec.exitedAt === undefined) p.exitedAt = exit;
+    if (Object.keys(p).length) patch(rec.taskId, p);
+    const view = { ...rec, ...p };
+    // A turn that ended: read its last reply once.
+    if (a && !a.archived && (a.status === "finished" || a.status === "needs_feedback") && rec.readAt !== a.status_changed_at && !reading.has(id)) {
+      void readTurn(view, a.status_changed_at, tell);
+      continue;
+    }
+    if (reading.has(id)) continue;
+    const stop = escalation({ agent: a, exitedAt: view.exitedAt, goneAt: view.goneAt, reported: !!view.report, escalated: view.escalated }, now);
+    if (!stop) continue;
+    patch(rec.taskId, { escalated: stop });
+    const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
+    void tell(rec.leadId, [escalationLine(stop, a?.name ?? rec.branch, branch, id)]);
+  }
+}

@@ -172,6 +172,12 @@ export function onAnyPty(tap: PtyTap): () => void {
   ptyTaps.add(tap);
   return () => ptyTaps.delete(tap);
 }
+const exitTaps = new Set<(session: SessionRef, code: number | null) => void>();
+/** Every session that exits, whichever (workerReportRunner.ts). */
+export function onAnySessionExit(tap: (session: SessionRef, code: number | null) => void): () => void {
+  exitTaps.add(tap);
+  return () => exitTaps.delete(tap);
+}
 export function onAnyInput(tap: (session: SessionRef, data: string) => void): () => void {
   inputTaps.add(tap);
   return () => inputTaps.delete(tap);
@@ -533,6 +539,7 @@ function handle(event: ServerEvent) {
     const { session, exit_code } = event.SessionExited;
     if ("Agent" in session) forgetKeys(session.Agent);
     exitHandlers.get(sessionKey(session))?.(exit_code);
+    exitTaps.forEach((t) => t(session, exit_code));
   }
 }
 

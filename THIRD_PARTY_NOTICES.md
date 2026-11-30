@@ -12,6 +12,8 @@ https://github.com/stablyai/orca, used under the MIT License:
 - `src/nebula/programStatus.ts`: the OSC 7501 scanner, its reply, and the precedence, freshness
   and interrupt rules (`src/shared/program-status/`, `src/shared/agent-status/`,
   `src/main/agent-hooks/server/program-status/hook-precedence.ts`).
+- `src/nebula/workerReport.ts`: the shape of a worker's done report, stop-reason escalation and
+  ask/reply through turn-end delivery (`src/main/runtime/orchestration/`).
 - `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
   (`src/main/claude/hooks/claude-managed-hook-events.ts`).
 

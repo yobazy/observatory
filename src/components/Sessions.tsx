@@ -12,6 +12,8 @@ import {
   worktreeTerminals,
 } from "../nebula/store";
 import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
+import { useLeadActs } from "../nebula/leadActions";
+import { reportText } from "../nebula/workerReport";
 import { request } from "../nebula/client";
 import { changedFiles, neverPushed, shipKind, type GitState, type GitStatus } from "../nebula/git";
 import { pushNote } from "../nebula/autopush";
@@ -811,7 +813,9 @@ function AgentRow({
   const prompt = lastPrompt(agent);
   // While it works or waits, the line its CLI gave about what it's doing.
   const line = agent.status === "running" || agent.status === "needs_feedback" ? statusLine(agent) : null;
-  const detail = line || prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
+  // A lead-started task's DONE report, once it has one (workerReport.ts).
+  const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
+  const detail = line || (report && reportText(report)) || prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
   const pinned = !agent.archived && isPinned(state, agent);
   const flagged = isFollowUp(state, agent.id);
   const active = isActive(state, agent);

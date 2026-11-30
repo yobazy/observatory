@@ -10733,6 +10733,15 @@ button.board-main:hover .board-title {
 .chat-task.is-done .chat-task-state {
   color: var(--st-done);
 }
+.chat-task-report {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text);
+}
+.chat-task-blockers {
+  color: var(--muted);
+}
 .chat-task.is-bad .chat-task-state {
   color: var(--st-error);
 }

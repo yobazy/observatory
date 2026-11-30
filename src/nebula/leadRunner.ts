@@ -79,6 +79,8 @@ import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, verdictKnown } from "./verdicts";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
+import { followReports } from "./workerReportRunner";
+import { replyMessage } from "./workerReport";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
@@ -496,7 +498,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   const done = await runActions(actions, {
     context,
     start: (branch, brief) => {
-      const batch = queueNewTask({ text: brief, projectId, branch }, allCards());
+      const batch = queueNewTask({ text: brief, projectId, branch, report: true }, allCards());
       const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, ...(at !== undefined ? { replyAt: at } : {}) };
       updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
       void import("./batchRunner").then((m) => m.kickBatches());
@@ -510,6 +512,10 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     nudge: async (agentId, message) => {
       await enqueue(getState().agents[agentId], message, { stay: true });
       updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: Date.now() }] }));
+    },
+    reply: async (agentId, answer) => {
+      await enqueue(getState().agents[agentId], replyMessage(answer), { stay: true });
+      updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.agentId === agentId ? { ...t, asked: undefined } : t)) }));
     },
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
     archive: (agentId) => {
@@ -685,6 +691,7 @@ export function useLeadRunner() {
       // leads started are getting on.
       actOnTurns();
       followStarts();
+      followReports(tell);
       const stuck = loadStuck();
       const reviews = loadReviews();
       // A lead hears when a thread says ✅ Safe to close: read the verdicts

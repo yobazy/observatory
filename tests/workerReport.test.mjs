@@ -1,0 +1,144 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const {
+  parseDone,
+  parseAskLead,
+  doneLine,
+  askLeadLine,
+  replyMessage,
+  escalation,
+  escalationLine,
+  withWorkerRules,
+  reportText,
+  ESCALATE_GRACE_MS,
+} = await import('../src/nebula/workerReport.ts');
+const { parseActions, decide, runActions, reportLine, withoutActions } = await import('../src/nebula/leadActions.ts');
+const { buildStartingPrompt, newTaskBatch } = await import('../src/nebula/batch.ts');
+const { eventText } = await import('../src/nebula/projectChat.ts');
+
+test('a DONE line reads with its outcome, summary, evidence and blockers', () => {
+  const reply = [
+    'Fixed it.',
+    '```',
+    'DONE failed: this one is in a fence',
+    '```',
+    '- DONE done: Stopped the bottom edge clipping | evidence: #12, npm test 48 pass | blockers: none',
+  ].join('\n');
+  assert.deepEqual(parseDone(reply), {
+    outcome: 'done',
+    summary: 'Stopped the bottom edge clipping',
+    evidence: '#12, npm test 48 pass',
+  });
+  assert.deepEqual(parseDone('**DONE** blocked: need the API key | blockers: the staging key'), {
+    outcome: 'blocked', summary: 'need the API key', blockers: 'the staging key',
+  });
+});
+
+test('the last DONE line counts; a malformed one or none is no report', () => {
+  assert.equal(parseDone('DONE done: first\nDONE failed: second').outcome, 'failed');
+  assert.equal(parseDone('DONE finished: nope'), null);
+  assert.equal(parseDone('DONE done:'), null);
+  assert.equal(parseDone('all done here'), null);
+  assert.equal(parseDone('```\nDONE done: fenced\n```'), null);
+});
+
+test('ASK LEAD lines outside fences are the questions', () => {
+  assert.deepEqual(parseAskLead('Hmm.\nASK LEAD: Postgres or SQLite?\n```\nASK LEAD: no\n```'), ['Postgres or SQLite?']);
+  assert.deepEqual(parseAskLead('ask lead: lower case is prose'), []);
+});
+
+test('the lead hears the report, the question and the stop in one line each, at most 300 characters', () => {
+  assert.equal(
+    doneLine('Fix login', 'fix-login', 'a1', { outcome: 'done', summary: 'fixed it', evidence: '#12' }),
+    '[observatory] DONE done: Fix login on fix-login (agent a1): fixed it | evidence: #12',
+  );
+  assert.equal(
+    askLeadLine('Fix login', 'a1', 'Which DB?'),
+    '[observatory] ASK from Fix login (agent a1): Which DB? Answer with REPLY a1: <answer>',
+  );
+  const long = askLeadLine('T', 'a1', 'q'.repeat(500));
+  assert.equal(long.length, 300);
+  assert.ok(long.endsWith('Answer with REPLY a1: <answer>'));
+  assert.ok(doneLine('T', 'b', 'a1', { outcome: 'done', summary: 'x'.repeat(500) }).length <= 300);
+  assert.match(escalationLine('exited', 'Fix login', 'fix-login', 'a1'), /^\[observatory\] exited: Fix login on fix-login \(agent a1\): its session exited without a DONE report/);
+  assert.equal(replyMessage('  SQLite.  '), 'Your lead answers: SQLite.');
+});
+
+test('the chat says each new line in plain words', () => {
+  assert.equal(eventText(doneLine('Fix login', 'fix-login', 'a1', { outcome: 'blocked', summary: 'needs a key', blockers: 'key' })), 'Fix login is blocked: needs a key');
+  assert.equal(eventText(askLeadLine('Fix login', 'a1', 'Which DB?')), 'Fix login asks: Which DB?');
+  assert.equal(eventText(escalationLine('lost', 'Fix login', 'fix-login', 'a1')), 'Fix login is gone without a report');
+  assert.equal(eventText('[observatory] sent your answer to a1', () => 'Fix login'), 'Answered Fix login');
+  assert.equal(reportText({ outcome: 'failed', summary: 'no access' }), 'Failed: no access');
+});
+
+test('escalation waits out the grace, then says exited or lost, once', () => {
+  const T = 1_000_000;
+  const live = { agent: { archived: false, status: 'terminated' }, reported: false };
+  assert.equal(escalation({ ...live, exitedAt: T }, T + ESCALATE_GRACE_MS - 1), null);
+  assert.equal(escalation({ ...live, exitedAt: T }, T + ESCALATE_GRACE_MS), 'exited');
+  assert.equal(escalation({ ...live, goneAt: T }, T + ESCALATE_GRACE_MS), 'lost');
+  assert.equal(escalation({ agent: undefined, reported: false, goneAt: T, exitedAt: T }, T + ESCALATE_GRACE_MS), 'lost');
+  assert.equal(escalation({ ...live, exitedAt: T, reported: true }, T + 10 * ESCALATE_GRACE_MS), null);
+  assert.equal(escalation({ ...live, exitedAt: T, escalated: 'exited' }, T + 10 * ESCALATE_GRACE_MS), null);
+  assert.equal(escalation(live, T + 10 * ESCALATE_GRACE_MS), null);
+});
+
+test('a lead START asks its task for a report; a task you start yourself does not', () => {
+  const cards = {};
+  const lead = newTaskBatch({ text: 'Fix the clipping', projectId: 'p', branch: 'fix', report: true }, cards).tasks[0];
+  const mine = newTaskBatch({ text: 'Fix the clipping', projectId: 'p', branch: 'fix' }, cards).tasks[0];
+  assert.equal(lead.report, true);
+  assert.equal(buildStartingPrompt(lead, { kind: 'claude' }), withWorkerRules('Fix the clipping'));
+  assert.match(buildStartingPrompt(lead, { kind: 'claude' }), /\nDONE <done\|blocked\|failed>: /);
+  assert.doesNotMatch(buildStartingPrompt(mine, { kind: 'claude' }), /DONE/);
+});
+
+const ctx = (over = {}) => ({
+  level: 3,
+  top: false,
+  leadId: 'lead',
+  projectId: 'p',
+  running: 0,
+  maxTasks: 2,
+  hold: null,
+  branches: new Set(),
+  threads: { a1: { projectId: 'p' }, b1: { projectId: 'q' }, old: { projectId: 'p', archived: true } },
+  nudges: () => 0,
+  prs: new Set(),
+  green: new Set(),
+  worktrees: {},
+  ...over,
+});
+
+test('REPLY is read, kept out of the chat, and goes only to a live thread of the lead\'s own project at level 3', () => {
+  const [r] = parseActions('REPLY a1: Use SQLite.');
+  assert.deepEqual(r, { kind: 'reply', agentId: 'a1', answer: 'Use SQLite.' });
+  assert.equal(withoutActions('Sure.\nREPLY a1: Use SQLite.'), 'Sure.');
+  assert.deepEqual(decide(r, ctx()), { ok: true });
+  assert.equal(decide({ ...r, agentId: 'b1' }, ctx()).ok, false);
+  assert.equal(decide({ ...r, agentId: 'old' }, ctx()).ok, false);
+  assert.equal(decide({ ...r, agentId: 'lead' }, ctx()).ok, false);
+  assert.match(decide(r, ctx({ level: 2 })).reason, /answering your tasks' questions needs Act on safe things \(3\)/);
+});
+
+test('a REPLY is sent once through the reply step and reported back', async () => {
+  const sent = [];
+  const out = await runActions(parseActions('REPLY a1: Use SQLite.\nREPLY b1: nope'), {
+    context: () => ctx(),
+    start: () => ({ full: null }),
+    nudge: async () => {},
+    reply: async (id, answer) => sent.push([id, answer]),
+    name: (id) => (id === 'a1' ? 'Fix login' : id),
+    archive: () => {},
+    remove: async () => {},
+    merge: async () => {},
+  });
+  assert.deepEqual(sent, [['a1', 'Use SQLite.']]);
+  assert.deepEqual(out.lines, ['Answered Fix login']);
+  assert.deepEqual(out.reports.map(reportLine), [
+    '[observatory] sent your answer to a1',
+    '[observatory] refused REPLY b1: that thread is in another project',
+  ]);
+});
