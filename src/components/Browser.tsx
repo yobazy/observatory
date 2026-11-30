@@ -20,6 +20,7 @@ import { addressOf, overlaps, pageKey, prettyUrl, problems, type Box, type LogEn
 import { recipients, type Target } from "../nebula/comments";
 import { DEMO_HTML, type PreviewFile } from "../nebula/preview";
 import type { Spot } from "./Comments";
+import { CameraGlyph, markUp } from "./Markup";
 
 export const WIDTHS = [
   { id: "phone", label: "Phone", px: 390 },
@@ -400,6 +401,14 @@ function Toolbar({
           +
         </button>
       </div>
+      <button
+        className="icon-btn"
+        onClick={() => void markUp("browser", `the page at ${page.url}`, getState().preview?.files.find((f) => f.kind === "web")?.from)}
+        aria-label="Mark up a screenshot"
+        title="Take a screenshot, mark it up, send it to the agent"
+      >
+        <CameraGlyph />
+      </button>
       <button className="icon-btn" onClick={onFind} aria-label="Find in page" title="Find in page (⌘F)">
         <SearchGlyph />
       </button>

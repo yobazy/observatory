@@ -122,8 +122,9 @@ pub struct Match {
 }
 
 /// The files in `files` that `query` matches, best first: the recently
-/// opened ones among them first, in the order they were opened (as Orca
-/// ranks them), then the rest by how well they match.
+/// opened ones among them first, in the order they were opened (as Orca's
+/// quick-open-history-ranking.ts does; THIRD_PARTY_NOTICES.md
+/// has its licence), then the rest by how well they match.
 fn rank(files: &[String], recent: &[String], query: &str, limit: usize) -> Vec<Match> {
     let have: HashSet<&str> = files.iter().map(String::as_str).collect();
     let recent: Vec<&String> = recent

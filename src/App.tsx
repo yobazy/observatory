@@ -78,6 +78,7 @@ import { previousThread, trackRecent } from "./nebula/recentThreads";
 import { HoverCard, PreviewPane } from "./components/Preview";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
 import { FileTree, useTreeShown } from "./components/FileTree";
+import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
@@ -477,6 +478,7 @@ export default function App() {
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
       <HoverCard />
+      <MarkupHost />
       <Notice />
       <MomentCard />
       <DaemonGate />

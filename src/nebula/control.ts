@@ -141,6 +141,28 @@ async function run(req: Req): Promise<unknown> {
       await frames();
       return labelFor(el);
     }
+    case "drag": {
+      // A press at one point of the window, moved to another and let go:
+      // drawing on a picture, dragging a divider. Points are window px.
+      const pts = req.points;
+      if (!Array.isArray(pts) || pts.length < 2 || !pts.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))
+        throw new Error('drag needs "points": [[x, y], [x, y], ...]');
+      const [[x0, y0]] = pts as number[][];
+      const el = document.elementFromPoint(x0, y0);
+      if (!el) throw new Error(`nothing at ${x0}, ${y0}`);
+      const at = (type: string, [x, y]: number[], buttons: number) =>
+        el.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons, clientX: x, clientY: y }),
+        );
+      at("pointerdown", pts[0] as number[], 1);
+      for (const p of (pts as number[][]).slice(1)) {
+        await frames();
+        at("pointermove", p, 1);
+      }
+      at("pointerup", pts[pts.length - 1] as number[], 0);
+      await frames();
+      return labelFor(el) || el.tagName.toLowerCase();
+    }
     case "type": {
       const text = typeof req.text === "string" ? req.text : str(req, "text");
       let el = document.activeElement as HTMLElement | null;

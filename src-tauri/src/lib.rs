@@ -12,6 +12,7 @@ mod files;
 mod gh;
 mod git;
 mod icons;
+mod markup;
 mod moments;
 mod nebula_setup;
 mod notes;
@@ -180,6 +181,7 @@ pub fn run() {
             browser::browser_clear_logs,
             browser::browser_comment,
             browser::snapshot,
+            markup::save_markup,
             files::quick_open,
             files::all_files,
             files::search_files,

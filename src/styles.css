@@ -11579,3 +11579,115 @@ button.board-main:hover .board-title {
 .tree-name + .tree-touched:last-child {
   margin-right: 0;
 }
+
+/* ---------- mark up a screenshot (Markup.tsx) ---------- */
+
+/* The picture wants the room: centred, not hung from the top like a dialog. */
+.scrim.scrim-markup {
+  place-items: center;
+  padding: 24px;
+}
+.dialog.markup {
+  width: min(1180px, calc(100vw - 48px));
+  height: min(860px, calc(100vh - 48px));
+  gap: 0;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.markup-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.markup-colors {
+  display: flex;
+  gap: 6px;
+}
+.markup-swatch {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+}
+.markup-swatch.is-on {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--text);
+}
+.markup-what {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  color: var(--faint);
+  font: 12px var(--mono);
+}
+.markup-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  background:
+    repeating-conic-gradient(color-mix(in srgb, var(--line) 40%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+.markup-picture {
+  position: relative;
+  box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
+}
+.markup-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+}
+.markup-canvas {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  touch-action: none;
+}
+.markup-canvas.is-text {
+  cursor: text;
+}
+.markup-text {
+  position: absolute;
+  min-width: 160px;
+  padding: 2px 6px;
+  border: 1px dashed currentColor;
+  border-radius: var(--r-sm);
+  background: rgb(18 23 38 / 0.82);
+  font: 600 15px var(--ui);
+  outline: none;
+}
+.markup-foot {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 10px 12px 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.markup-foot textarea {
+  flex: 1;
+  resize: none;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--night);
+  color: var(--text);
+  font: 13px/1.4 var(--ui);
+}
+.markup-foot textarea:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+.markup-send {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

@@ -29,6 +29,7 @@ import { fitTables } from "../nebula/tablecols";
 import { PdfView } from "./PdfView";
 import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./Browser";
 import { pageKey } from "../nebula/browserText";
+import { CameraGlyph, markUp } from "./Markup";
 // The browser preview has no preview.rs to add comment mode's script, so
 // it puts it into the demo page itself.
 import PICK_JS from "../../src-tauri/src/pick.js?raw";
@@ -157,6 +158,17 @@ export function PreviewPane() {
           )}
           {!web && (
             <>
+              <button
+                className="icon-btn"
+                onClick={() => {
+                  const body = root.current?.querySelector<HTMLElement>(".fpv-body");
+                  if (body) void markUp(body, file.path, file.from);
+                }}
+                title="Take a screenshot, mark it up, send it to the agent"
+                aria-label="Mark up a screenshot"
+              >
+                <CameraGlyph />
+              </button>
               <button className="icon-btn" onClick={() => setRev((r) => r + 1)} title="Reload" aria-label="Reload">
                 ↻
               </button>
