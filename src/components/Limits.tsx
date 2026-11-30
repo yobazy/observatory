@@ -12,8 +12,9 @@ export function Limits() {
   const [now, setNow] = useState(() => Date.now());
   const rows = useMemo(() => {
     const hits = [
-      // Held at a limit (limits.ts) since its status last changed.
-      ...Object.entries(limits).map(([id, l]) => ({ id, text: l.message, at: l.since, hook: false })),
+      // Held at a limit (limits.ts): "in 2 hours" counts from when its line
+      // was read off the screen, not from when the turn began.
+      ...Object.entries(limits).map(([id, l]) => ({ id, text: l.message, at: l.seenAt ?? l.since, hook: false })),
       ...rateLimitHits().map((h) => ({ id: h.agent, text: h.text, at: h.at, hook: true })),
     ].flatMap(({ id, text, at, hook }) => {
       const a = agents[id];

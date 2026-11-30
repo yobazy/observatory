@@ -96,7 +96,7 @@ export interface State {
   /** Agents stopped at a usage limit the daemon still counts as running, by
    *  agent id: the line that said so, and the daemon's status_changed_at it
    *  was read against (limits.ts). Shown as waiting on you meanwhile. */
-  limits: Record<string, { message: string; since: number }>;
+  limits: Record<string, { message: string; since: number; seenAt?: number }>;
   /** Claude agents back at their prompt after a turn that never told the
    *  daemon it ended, by agent id: the daemon's status_changed_at it was read
    *  against (stallWatch.ts). Shown as finished meanwhile. */
