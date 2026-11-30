@@ -41,6 +41,8 @@ import { termFont, zoomed } from "./nebula/termfont";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
+import { useKeepAwake } from "./nebula/awake";
+import { StatusBar } from "./components/StatusBar";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
@@ -221,6 +223,7 @@ export default function App() {
   useRunWatch();
   useLimitWatch();
   useStallWatch();
+  useKeepAwake();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();
@@ -232,6 +235,7 @@ export default function App() {
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
+  const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
   const [sidebarW, setSidebarW] = useColumnWidth(SIDEBAR);
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
@@ -367,7 +371,7 @@ export default function App() {
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -457,6 +461,7 @@ export default function App() {
       {palette && <Palette ctx={paletteCtx} onClose={() => setPalette(false)} />}
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
+      {barOn && <StatusBar />}
       <HoverCard />
       <Notice />
       <MomentCard />

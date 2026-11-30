@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import "@fontsource-variable/bricolage-grotesque/opsz.css";
+// The interface face, as in Orca: Geist (OFL 1.1, © Vercel), every weight in one file.
+import "@fontsource-variable/geist/wght.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "@fontsource/jetbrains-mono/700.css";
 // The leads' chat rows (ProjectChat.tsx): a pixel face for their names. OFL.

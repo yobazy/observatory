@@ -27,11 +27,12 @@
   /* A button filled yellow. Light mode's --amber is dark enough for text, too dark to fill. */
   --amber-fill: #f2b84b;
 
-  /* The interface speaks in the system's face; names and headlines in a
-     grotesque with some character. */
-  --ui: -apple-system, "SF Pro Text", system-ui, sans-serif;
-  --display: "Bricolage Grotesque Variable", -apple-system, system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  /* One sans for everything, Geist; headlines are the same face at 600.
+     Code in the interface uses the system mono (the terminal has its own,
+     termfont.ts). */
+  --ui: "Geist Variable", -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --display: var(--ui);
+  --mono: "SF Mono", SFMono-Regular, ui-monospace, Menlo, monospace;
 
   /* Sand plates (Plate.tsx): the night-sky metal and the grains on it. */
   --plate-hi: #1e2640;
@@ -122,6 +123,9 @@ body {
   font-family: var(--ui);
   font-size: 13px;
   line-height: 1.4;
+  letter-spacing: 0.01em;
+  /* Every count, timer and cost lines up in its column. */
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;
@@ -920,7 +924,7 @@ body.is-resizing-rows * {
 }
 .sessions-title h1 {
   font-size: 22px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.15;
   white-space: nowrap;
@@ -3456,6 +3460,10 @@ td.task-last {
   background: none;
   color: var(--text);
   white-space: nowrap;
+}
+.menu-tick {
+  display: inline-block;
+  width: 16px;
 }
 .menu-item.is-hover {
   background: var(--accent);
@@ -9613,7 +9621,7 @@ button.board-main:hover .board-title {
   margin: 8px 0 8px;
   font-family: var(--display);
   font-size: 34px;
-  font-weight: 650;
+  font-weight: 600;
   letter-spacing: -0.035em;
   line-height: 1.05;
   overflow-wrap: anywhere;
@@ -10990,4 +10998,324 @@ button.board-main:hover .board-title {
 :root .row.has-color.is-active.is-selected {
   background: var(--fill-on);
   box-shadow: inset 4px 0 0 var(--active-mark), inset 0 0 0 2px var(--fill-ring);
+}
+
+/* ---------- status bar (StatusBar.tsx) ----------
+   After Orca's: 24px along the bottom, muted items that come up to the text
+   color on hover, each opening a popover above it. Color stays in the
+   popovers; the bar itself only tints what needs you. */
+.app.has-status-bar {
+  grid-template-rows: minmax(0, 1fr) 24px;
+}
+.status-bar {
+  grid-area: 2 / 1 / 3 / -1;
+  position: relative;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.app.is-overlay .status-bar {
+  visibility: visible;
+}
+.status-strip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.status-strip::-webkit-scrollbar {
+  display: none;
+}
+.status-slot {
+  flex: none;
+}
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--faint);
+  font-size: 11px;
+  transition: color 120ms, background 120ms;
+}
+.status-item:hover,
+.status-item.is-open {
+  color: var(--text);
+  background: var(--raised);
+}
+.status-item.is-on .status-icon {
+  color: var(--amber);
+}
+.status-icon {
+  display: inline-flex;
+}
+.status-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.status-count {
+  color: var(--muted);
+}
+.status-item:hover .status-count,
+.status-item.is-open .status-count {
+  color: var(--text);
+}
+.status-count.is-waiting {
+  color: var(--st-waiting);
+}
+.status-sep {
+  margin: 0 2px;
+  opacity: 0.6;
+}
+.status-sub {
+  color: var(--faint);
+}
+.status-link {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-idle);
+}
+.status-link.is-ok {
+  background: var(--st-done);
+}
+.status-link.is-busy {
+  background: var(--amber);
+  animation: status-blink 1.2s ease-in-out infinite;
+}
+.status-link.is-bad {
+  background: var(--st-error);
+  animation: status-blink 1.2s ease-in-out infinite;
+}
+@keyframes status-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-link {
+    animation: none !important;
+  }
+}
+.status-attention {
+  flex: none;
+  height: 18px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.status-attention.is-warn {
+  background: var(--amber-fill);
+  color: #1c1405;
+}
+
+.status-pop {
+  position: fixed;
+  bottom: 30px;
+  z-index: 40;
+  width: 300px;
+  max-height: min(420px, calc(100vh - 60px));
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+  white-space: normal;
+  animation: fade 90ms ease-out;
+}
+.status-pop-head {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.status-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 14px;
+  margin: 0;
+}
+.status-facts dt {
+  color: var(--faint);
+}
+.status-facts dd {
+  margin: 0;
+  text-align: right;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.status-facts dd.status-wrap {
+  white-space: normal;
+  text-align: left;
+  grid-column: 1 / -1;
+  color: var(--muted);
+}
+.status-diff .is-add {
+  color: var(--st-done);
+}
+.status-diff .is-del {
+  color: var(--st-error);
+}
+.status-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.status-meters li {
+  display: grid;
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.status-meter {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+.status-meter span {
+  display: block;
+  height: 100%;
+  background: var(--st-running);
+}
+.status-meters .is-near .status-meter span {
+  background: var(--amber);
+}
+.status-meters .is-over .status-meter span {
+  background: var(--st-waiting);
+}
+.status-num {
+  color: var(--text);
+}
+.status-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.status-pop-head + .status-note {
+  margin-top: 0;
+}
+.status-pop .segmented {
+  display: flex;
+}
+.status-pop .segmented button {
+  flex: 1;
+}
+.status-pop-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.status-pop-actions kbd {
+  margin-left: 6px;
+  font: inherit;
+  color: var(--faint);
+}
+.status-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -6px;
+  padding: 0;
+  list-style: none;
+}
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  text-align: left;
+}
+button.status-row:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.status-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.status-row-meta {
+  color: var(--faint);
+  font-size: 11px;
+}
+.status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-idle);
+}
+.status-dot.is-needs_feedback {
+  background: var(--st-waiting);
+}
+.status-dot.is-running {
+  background: var(--st-running);
+}
+
+/* Thin scrollbars, after Orca's: a 6px thumb (12px with a 3px clear border)
+   that comes up when its pane is hovered. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--muted) 28%, transparent);
+}
+*:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted) 48%, transparent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Dividers light up only after a short hover, so passing over one doesn't
+   flash it. */
+.resizer:hover::after {
+  transition-delay: 200ms;
+}
+/* The one-line notice rises above the bar. */
+.app.has-status-bar .notice {
+  bottom: 38px;
 }
