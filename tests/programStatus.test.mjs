@@ -13,6 +13,7 @@ const {
   latin1,
   QUIET_MS,
   TAKEOVER_MS,
+  reportTime,
 } = await import('../src/nebula/programStatus.ts');
 
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
@@ -98,6 +99,23 @@ test('a report takes over once nebula has been silent for 2 minutes', () => {
   assert.equal(shown(a, live('blocked', T - 60_000), T + 10 * TAKEOVER_MS).takeover, false);
   // Nor on a thread whose session is gone.
   assert.equal(shown({ ...a, alive: false }, r, T + TAKEOVER_MS).takeover, false);
+});
+
+test('a report read from replayed scrollback or the first tail at launch adds its reason but never takes over', () => {
+  const running = { status: 'running', status_changed_at: T, alive: true };
+  const now = T + 10 * TAKEOVER_MS;
+  // Read live, an old "blocked" would be dated now and take over the running thread.
+  assert.equal(shown(running, live('blocked', reportTime(false, now, T), { kind: 'permission' }), now + TAKEOVER_MS).takeover, true);
+  // From the past, it's dated at nebula's last change: no takeover, however long it waits.
+  const old = live('blocked', reportTime(true, now, T), { kind: 'permission' });
+  assert.equal(old.at, T);
+  assert.equal(shown(running, old, now + 10 * TAKEOVER_MS).takeover, false);
+  // Agreeing with nebula, it still says why.
+  const waiting = { status: 'needs_feedback', status_changed_at: T, alive: true };
+  assert.equal(shown(waiting, old, now).reason, 'permission');
+  // Never dated later than now, nor from an unknown thread as anything but old.
+  assert.equal(reportTime(true, now, now + 5), now);
+  assert.equal(reportTime(true, now, undefined), 0);
 });
 
 test('an error report reads as finished with the error reason', () => {

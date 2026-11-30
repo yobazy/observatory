@@ -290,6 +290,15 @@ export function shown(
   return base;
 }
 
+/** When to date a report read off the terminal. OSC 7501 carries no time
+ *  of its own, so a live one is dated now; one from the past (replayed
+ *  scrollback, or the first output tail read after launch) is dated no
+ *  later than nebula's last status change: it may add its reason to that
+ *  status, but never takes over from it as if it were news. */
+export function reportTime(past: boolean, now: number, changedAt: number | undefined): number {
+  return past ? Math.min(now, changedAt ?? 0) : now;
+}
+
 /** Whether a working thread has been quiet long enough to stop reading as
  *  working: nothing from nebula, its terminal or its hooks for 30 minutes. */
 export function isQuiet(status: AgentStatus, lastActivity: number, now: number): boolean {

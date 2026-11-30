@@ -23,6 +23,7 @@ import {
   latin1,
   pickLive,
   PROBE_REPLY,
+  reportTime,
   screenSaysInterrupted,
   shown,
   type Live,
@@ -89,11 +90,15 @@ function markQuiet(id: string, on: boolean, at = Date.now()) {
 }
 
 function handle(id: string, events: ScanEvent[], answer: boolean, past: boolean) {
+  // What was read live already knows better than the same story replayed.
+  if (past && getState().live[id]?.osc) return;
   for (const e of events) {
     if (e.type === "probe") {
       if (answer) void sendInput({ Agent: id }, PROBE_REPLY).catch(() => {});
-    } else if (e.type === "report") noteReport(id, "osc", e.report, Date.now(), !past);
-    else {
+    } else if (e.type === "report") {
+      const at = reportTime(past, Date.now(), getState().agents[id]?.status_changed_at);
+      noteReport(id, "osc", e.report, at, !past);
+    } else {
       // A new prompt or a reset: what the terminal said before is over,
       // except that it finished or failed.
       const was = getState().live[id]?.osc;
@@ -197,9 +202,12 @@ async function pollTails() {
   for (const a of open) {
     if (isAttached({ Agent: a.id })) continue;
     const f = feedOf(a.id);
-    const tail = await tailOutput({ Agent: a.id }, TAIL_BYTES, f.end >= 0 ? f.end : null);
+    // The first tail read (at launch, or a thread first seen) is what it
+    // printed before: the past, like replayed scrollback.
+    const first = f.end < 0;
+    const tail = await tailOutput({ Agent: a.id }, TAIL_BYTES, first ? null : f.end);
     if (!tail || !tail.data.length) continue;
-    feed(a.id, tail.end_seq - tail.data.length, tail.data, false);
+    feed(a.id, tail.end_seq - tail.data.length, tail.data, false, first);
   }
 }
 
