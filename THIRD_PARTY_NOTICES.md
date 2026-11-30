@@ -9,6 +9,8 @@ https://github.com/stablyai/orca, used under the MIT License:
 
 - `src/nebula/markup.ts`: the marked-up screenshot's pixel budget, one uniform scale so marks stay
   on what they point at (`src/renderer/src/components/browser-pane/annotate/capture/markup-screenshot-compose.ts`).
+- `src/nebula/mermaid.ts`: the sanitizer settings for Mermaid's SVG
+  (`src/renderer/src/components/editor/diagrams/mermaid-sanitize.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
 

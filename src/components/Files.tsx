@@ -18,7 +18,7 @@ import { hasLog, useTurn } from "./TurnStrip";
 import { PinGlyph } from "./Organize";
 import { toggleTree } from "./FileTree";
 
-const KIND_MARK: Record<string, string> = { html: "◧", htm: "◧", md: "¶", markdown: "¶", pdf: "⎘" };
+const KIND_MARK: Record<string, string> = { html: "◧", htm: "◧", md: "¶", markdown: "¶", pdf: "⎘", csv: "▦", tsv: "▦" };
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|ico|bmp)$/i;
 const VIDEO = /\.(mp4|m4v|mov|webm)$/i;
 

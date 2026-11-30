@@ -27,6 +27,8 @@ import { CommentBox, CommentPanel, type Spot } from "./Comments";
 import type { Target } from "../nebula/comments";
 import { fitTables } from "../nebula/tablecols";
 import { PdfView } from "./PdfView";
+import { CsvView } from "./CsvView";
+import { drawDiagrams } from "../nebula/mermaid";
 import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./Browser";
 import { pageKey } from "../nebula/browserText";
 import { CameraGlyph, markUp } from "./Markup";
@@ -311,6 +313,8 @@ function FileView({ file, rev, width, ...picking }: { file: PreviewFile; rev: nu
       );
     case "pdf":
       return <PdfView file={file} rev={rev} />;
+    case "csv":
+      return <SheetView path={file.path} rev={rev} />;
     default:
       return <TextView path={file.path} rev={rev} />;
   }
@@ -699,6 +703,12 @@ function MarkdownView({
   // A table scrolls sideways when it's wide, and its columns drag to resize.
   useEffect(() => (doc.current ? fitTables(doc.current) : undefined), [html]);
 
+  // ```mermaid blocks become diagrams.
+  const { mode } = useAppState();
+  useEffect(() => {
+    if (doc.current) void drawDiagrams(doc.current, mode !== "light").catch(() => {});
+  }, [html, mode]);
+
   // Leaving comment mode clears the outline.
   useEffect(() => {
     if (commenting) return;
@@ -755,6 +765,13 @@ function MarkdownView({
   );
 }
 
+function SheetView({ path, rev }: { path: string; rev: number }) {
+  const { text, error } = useText(path, rev);
+  if (error) return <p className="fpv-empty">{error}</p>;
+  if (text === null) return <p className="fpv-empty">Reading…</p>;
+  return <CsvView path={path} text={text} />;
+}
+
 function TextView({ path, rev }: { path: string; rev: number }) {
   const { text, error } = useText(path, rev);
   if (error) return <p className="fpv-empty">{error}</p>;
@@ -783,7 +800,7 @@ export function HoverCard() {
       .then(async (f) => {
         if (!live) return;
         setFile(f);
-        if (f.kind === "markdown" || f.kind === "text") {
+        if (f.kind === "markdown" || f.kind === "text" || f.kind === "csv") {
           const t = await readText(f.path);
           if (live) setText(t);
         }
