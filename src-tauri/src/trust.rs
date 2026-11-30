@@ -404,7 +404,7 @@ mod tests {
         // `..` can't climb out of the root.
         assert!(trustable(&root.join("shop-fix/../../.."), &home, &roots).is_err());
         std::fs::create_dir_all(home.join(".git")).unwrap();
-        assert!(trustable(&home, &home, &[home.clone()]).is_err());
+        assert!(trustable(&home, &home, std::slice::from_ref(&home)).is_err());
         assert!(trustable(Path::new("/"), &home, &[PathBuf::from("/")]).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
