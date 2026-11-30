@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heldAtPrompt, liveStep, merge, stepsLine } from '../src/nebula/transcript.ts';
+import { failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsLine, stepsSentence } from '../src/nebula/transcript.ts';
 
 const e = (n, kind = 'claude', text = `e${n}`) => ({ n, kind, text, at: 0, steps: [] });
 const s = (tool, target = '', ok = true) => ({ tool, target, ok });
@@ -100,4 +100,25 @@ test('a command you run comes before a backgrounded step left open in the log', 
   assert.equal(liveStep(steps({ ...old, ok: true }), false), null);
   assert.equal(liveStep([{ n: 0, kind: 'you', text: 'hi', at: 0, steps: [] }], false), null);
   assert.equal(liveStep(undefined, false), null);
+});
+
+test('a step group says what it did in one sentence, and what it is doing while live', () => {
+  const steps = [s('Read', '/r/a.ts'), s('Read', '/r/b.ts'), s('Bash', 'npm test', false), s('Bash', 'npm run lint')];
+  assert.equal(stepsSentence(steps), 'Read 2 files, ran 2 commands', 'failures are counted beside it');
+  assert.equal(failedSteps(steps), 1);
+  assert.equal(stepsSentence([s('Read'), s('Edit', '/r/x.ts'), s('Bash', 'npm test', null)], true), 'Reading 1 file, editing x.ts, running npm test');
+  assert.equal(stepsSentence([s('WebSearch'), s('mcp__a__b')], true), 'Searching the web, using 1 other tool');
+  assert.equal(stepsSentence([], true), 'Working');
+  assert.equal(stepsSentence([]), 'Worked');
+  assert.equal(failedSteps([s('Read', '', false), s('Edit', '', null)]), 1, 'any tool can fail, not only commands');
+});
+
+test('a command says how long it took', () => {
+  const at = (startMs, endMs) => ({ ...s('Bash', 'x'), startMs, endMs });
+  assert.equal(stepTook(at(1000, 1340)), '340ms');
+  assert.equal(stepTook(at(1000, 13_500)), '12s');
+  assert.equal(stepTook(at(0, 130_000)), '2m 10s');
+  assert.equal(stepTook(s('Bash', 'x')), null, 'no times logged');
+  assert.equal(stepTook({ ...s('Bash', 'x'), startMs: 5 }), null, 'still running');
+  assert.equal(stepTook(at(9, 5)), null, 'clocks out of order');
 });

@@ -9,7 +9,7 @@ import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
-import { actOf, clock, doingLine, heldAtPrompt, liveStep, merge, stepsLine, type Entry, type Transcript } from "../nebula/transcript";
+import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepTook, stepsSentence, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
@@ -830,23 +830,47 @@ function OpenDecisions({
   );
 }
 
-function Steps({ entry, root, fresh }: { entry: Entry; root: string; fresh: boolean }) {
+/** A run of tool calls, said in one sentence that opens to each call: a
+ *  live run's sentence pulses, a finished one gets a check, and what failed
+ *  is counted beside it. A command says its exit code and how long it took.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx */
+function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh: boolean; live: boolean }) {
   const rel = (t: string) => (root && t.startsWith(`${root}/`) ? t.slice(root.length + 1) : t);
-  const failed = entry.steps.some((s) => s.ok === false);
+  const failed = failedSteps(entry.steps);
+  const running = live && entry.steps.some((s) => s.ok === null);
+  const done = !running && entry.steps.every((s) => s.ok === true);
   return (
     <details className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
-      <summary>{stepsLine(entry.steps)}</summary>
+      <summary aria-live="polite">
+        <span className={`rd-steps-say${running ? " is-live" : ""}`}>{stepsSentence(entry.steps, running)}</span>
+        {failed > 0 && <span className="rd-steps-failed"> · {failed} failed</span>}
+        {done && (
+          <span className="rd-steps-done" aria-label="All done">
+            ✓
+          </span>
+        )}
+      </summary>
       <ul>
-        {entry.steps.map((s, i) => (
-          <li key={i}>
-            <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
-              {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
-            </span>
-            <span className="rd-tool">{s.tool.replace(/^mcp__.+?__/, "")}</span>
-            <code title={s.target}>{rel(s.target)}</code>
-            {s.detail && <StepDetail detail={s.detail} failed={s.ok === false} output={s.ok === false || s.tool === "Bash"} />}
-          </li>
-        ))}
+        {entry.steps.map((s, i) => {
+          const took = s.tool === "Bash" ? stepTook(s) : null;
+          return (
+            <li key={i}>
+              <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
+                {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
+              </span>
+              <span className="rd-tool">{s.tool.replace(/^mcp__.+?__/, "")}</span>
+              <code title={s.target}>{rel(s.target)}</code>
+              {(s.exit !== undefined || took) && (
+                <span className="rd-step-meta">
+                  {s.exit !== undefined && <span className={s.exit ? "is-bad" : ""}>exit {s.exit}</span>}
+                  {took && <span>{took}</span>}
+                </span>
+              )}
+              {s.detail && <StepDetail detail={s.detail} failed={s.ok === false} output={s.ok === false || s.tool === "Bash"} />}
+            </li>
+          );
+        })}
       </ul>
     </details>
   );
@@ -1511,7 +1535,7 @@ export function Reader({
                       </div>
                     </Revealed>
                   ) : e.kind === "steps" ? (
-                    <Steps key={e.n} entry={e} root={root.replace(/\/+$/, "")} fresh={fresh(e)} />
+                    <Steps key={e.n} entry={e} root={root.replace(/\/+$/, "")} fresh={fresh(e)} live={lastLive && e.n === t.entries[t.entries.length - 1].n} />
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you

@@ -149,6 +149,11 @@ export function longThread(root: string, nowSec: number): Entry[] {
   const p = (rel: string) => `${root}/${rel}`;
   const step = (tool: string, target: string, ok: boolean | null = true, detail?: string): TStep =>
     detail === undefined ? { tool, target, ok } : { tool, target, ok, detail };
+  // A command run `ago` minutes back that took `ms`, with its exit code.
+  const ran = (target: string, ago: number, ms: number, exit = 0, detail?: string): TStep => {
+    const startMs = Math.round((nowSec - ago * 60) * 1000);
+    return { ...step("Bash", target, exit === 0, detail), startMs, endMs: startMs + ms, exit };
+  };
 
   // Turn 1: a long run of work, a failed command and a multi-file change.
   add(184, "you", "accept unicode product names in URL slugs");
@@ -164,10 +169,10 @@ export function longThread(root: string, nowSec: number): Entry[] {
     step("Edit", p("src/catalog/slug.ts"), true, `${diff(SLUG_OLD, SLUG_NEW).split("\n").slice(0, 40).join("\n")}\n… 12 more lines`),
     step("Edit", p("src/catalog/slug.test.ts"), true, diff([], TEST_NEW)),
     step("Write", p("src/catalog/transliterate.ts"), true, diff([], TRANSLIT)),
-    step("Bash", "npm test -- src/catalog", false, FAILED_TEST),
+    ran("npm test -- src/catalog", 178, 4_180, 1, FAILED_TEST),
     step("Edit", p("src/catalog/transliterate.ts"), true, diff(['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh",'], ['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z",', '  и: "i", к: "k", л: "l", о: "o", т: "t", у: "u", ф: "f",'])),
-    step("Bash", "npm test -- src/catalog"),
-    step("Bash", "npm run lint"),
+    ran("npm test -- src/catalog", 174, 3_920),
+    ran("npm run lint", 173, 860),
   ]);
   add(
     171,
@@ -190,8 +195,8 @@ export function longThread(root: string, nowSec: number): Entry[] {
     step("Read", p("src/routes/product.ts")),
     step("Edit", p("src/routes/product.ts"), true, diff(['  const product = await products.bySlug(params.slug);', "  if (!product) return notFound();"], ['  const product = await products.bySlug(params.slug);', "  if (!product) {", "    const moved = await products.byOldSlug(params.slug);", "    return moved ? redirect(`/p/${moved.slug}`, 301) : notFound();", "  }"])),
     step("Write", p("src/catalog/old-slugs.ts"), true, diff([], ["export async function byOldSlug(slug: string) {", "  return db.oldSlugs.find({ slug });", "}"])),
-    step("Bash", "npm test -- src/routes"),
-    step("Bash", "npx playwright screenshot --device 'iPhone 13' http://localhost:5173/p/cafe-creme-tee docs/shots/phone.png"),
+    ran("npm test -- src/routes", 112, 2_410),
+    ran("npx playwright screenshot --device 'iPhone 13' http://localhost:5173/p/cafe-creme-tee docs/shots/phone.png", 110, 6_300),
   ]);
   add(
     96,

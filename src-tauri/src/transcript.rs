@@ -63,7 +63,8 @@ pub struct Entry {
     steps: Vec<Step>,
 }
 
-#[derive(Clone, Serialize, Debug, PartialEq)]
+#[derive(Clone, Serialize, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct Step {
     tool: String,
     target: String,
@@ -72,6 +73,14 @@ pub struct Step {
     /// what it printed when it failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<String>,
+    /// When it was called and when its result came back, in Unix ms.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_ms: Option<i64>,
+    /// A command's exit code, when the log says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exit: Option<i32>,
 }
 
 #[derive(Serialize)]
@@ -214,9 +223,9 @@ fn unescape(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// The last lines of what a tool printed, from its result's content.
-fn output_tail(content: &serde_json::Value) -> String {
-    let text = match content {
+/// What a tool's result says, as text.
+fn result_text(content: &serde_json::Value) -> String {
+    match content {
         serde_json::Value::String(t) => t.clone(),
         serde_json::Value::Array(blocks) => blocks
             .iter()
@@ -224,10 +233,33 @@ fn output_tail(content: &serde_json::Value) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         _ => String::new(),
-    };
+    }
+}
+
+/// The last lines of what a tool printed, from its result's content.
+fn output_tail(content: &serde_json::Value) -> String {
+    tail_of(&result_text(content))
+}
+
+fn tail_of(text: &str) -> String {
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let from = lines.len().saturating_sub(MAX_DETAIL_LINES / 2);
     clip_to(&lines[from..].join("\n"), 4_000)
+}
+
+/// A failed command's exit code, from the line Claude Code puts first in its
+/// result ("Exit code 2"), and what it printed after that line.
+fn exit_code(text: &str) -> Option<(i32, &str)> {
+    let text = text.trim_start();
+    let text = text.strip_prefix("Error: ").unwrap_or(text);
+    let rest = text.strip_prefix("Exit code ")?;
+    let digits: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '-')
+        .collect();
+    let code = digits.parse().ok()?;
+    let after = &rest[digits.len()..];
+    Some((code, after.strip_prefix('\n').unwrap_or(after)))
 }
 
 impl Reading {
@@ -278,7 +310,7 @@ impl Reading {
             Some("user") => self.user(&content, l.is_meta, at, ended),
             Some("assistant") => {
                 self.turn_ended_at = None;
-                self.assistant(&content, at);
+                self.assistant(&content, at, ended);
             }
             _ => {}
         }
@@ -312,10 +344,23 @@ impl Reading {
                     continue;
                 };
                 let failed = b.get("is_error").and_then(|e| e.as_bool()).unwrap_or(false);
+                let text = b.get("content").map(result_text).unwrap_or_default();
                 if let Some(step) = self.get_mut(n).and_then(|e| e.steps.get_mut(i)) {
                     step.ok = Some(!failed);
+                    step.end_ms = (ended > 0).then_some(ended);
+                    let command = step.tool == "Bash";
                     if failed {
-                        step.detail = b.get("content").map(output_tail).filter(|t| !t.is_empty());
+                        // The exit code shows beside the command, so its
+                        // output starts after the line that says it.
+                        let (exit, printed) = match exit_code(&text).filter(|_| command) {
+                            Some((code, rest)) => (Some(code), rest),
+                            None => (None, text.as_str()),
+                        };
+                        step.exit = exit;
+                        step.detail = Some(tail_of(printed)).filter(|t| !t.is_empty());
+                    } else if command && !text.contains("in background") {
+                        // Claude Code marks any other exit as an error.
+                        step.exit = Some(0);
                     }
                 }
             }
@@ -347,8 +392,7 @@ impl Reading {
             entry.steps.push(Step {
                 tool: "Bash".to_string(),
                 target: command.trim().to_string(),
-                ok: None,
-                detail: None,
+                ..Step::default()
             });
             return true;
         }
@@ -382,7 +426,8 @@ impl Reading {
         true
     }
 
-    fn assistant(&mut self, content: &serde_json::Value, at: i64) {
+    /// `ms` is the line's time in Unix ms, 0 when it has none.
+    fn assistant(&mut self, content: &serde_json::Value, at: i64, ms: i64) {
         let serde_json::Value::Array(blocks) = content else {
             return;
         };
@@ -411,6 +456,8 @@ impl Reading {
                         target: step_target(tool, &input),
                         ok: None,
                         detail: change_of(tool, &input),
+                        start_ms: (ms > 0).then_some(ms),
+                        ..Step::default()
                     });
                 }
                 _ => {}
@@ -627,6 +674,51 @@ mod tests {
         let steps = &r.entries[1].steps;
         assert_eq!(steps[0].detail.as_deref(), Some("- a\n- b\n+ c"));
         assert_eq!(steps[1].detail.as_deref(), Some("ok 1\nnot ok 2 - sync"));
+    }
+
+    #[test]
+    fn a_command_says_its_exit_code_and_when_it_ran() {
+        let calls = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:05.250Z","message":{"content":[{"type":"tool_use","id":"c1","name":"Bash","input":{"command":"npm test"}},{"type":"tool_use","id":"c2","name":"Bash","input":{"command":"npm run lint"}},{"type":"tool_use","id":"c3","name":"Read","input":{"file_path":"/r/a.ts"}},{"type":"tool_use","id":"c4","name":"Bash","input":{"command":"npm run dev","run_in_background":true}}]}}"#;
+        let results = r#"{"type":"user","timestamp":"2026-10-14T01:00:17.500Z","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"42 passed"},{"type":"tool_result","tool_use_id":"c2","is_error":true,"content":[{"type":"text","text":"Exit code 2\nsrc/a.ts: 1 problem\n"}]},{"type":"tool_result","tool_use_id":"c3","content":"text"},{"type":"tool_result","tool_use_id":"c4","content":"Command running in background with ID: b1"}]}}"#;
+        let r = read(&[PROMPT, calls, results]);
+        let steps = &r.entries[1].steps;
+        let start = parse_ms("2026-10-14T01:00:05.250Z");
+        let end = parse_ms("2026-10-14T01:00:17.500Z");
+        assert_eq!((steps[0].start_ms, steps[0].end_ms), (start, end));
+        assert_eq!(steps[0].exit, Some(0));
+        assert_eq!(
+            (steps[1].exit, steps[1].detail.as_deref()),
+            (Some(2), Some("src/a.ts: 1 problem")),
+            "the exit line isn't repeated in the output"
+        );
+        assert_eq!(steps[2].exit, None, "only commands have one");
+        assert_eq!(steps[3].exit, None, "still running in the background");
+        let json = serde_json::to_value(&steps[1]).unwrap();
+        assert_eq!(json["exit"], 2);
+        assert!(json["startMs"].is_i64() && json["endMs"].is_i64());
+    }
+
+    #[test]
+    fn a_failure_without_an_exit_line_keeps_all_it_printed() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x","name":"Bash","input":{"command":"sleep 900"}}]}}"#;
+        let result = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"x","is_error":true,"content":"Command timed out after 2m"}]}}"#;
+        let r = read(&[PROMPT, call, result]);
+        let step = &r.entries[1].steps[0];
+        assert_eq!(
+            (step.exit, step.detail.as_deref()),
+            (None, Some("Command timed out after 2m"))
+        );
+        assert_eq!(
+            (step.start_ms, step.end_ms),
+            (None, None),
+            "no timestamps logged"
+        );
+        assert_eq!(
+            exit_code("Error: Exit code 127\nnope: not found"),
+            Some((127, "nope: not found"))
+        );
+        assert_eq!(exit_code("Exit code 1"), Some((1, "")));
+        assert_eq!(exit_code("exit code 1"), None);
     }
 
     #[test]

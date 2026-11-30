@@ -4932,6 +4932,41 @@ td.task-last {
 .rd-steps.has-failed summary {
   color: color-mix(in srgb, var(--st-error) 70%, var(--faint));
 }
+/* The run under way says what it's doing, and pulses while it does. */
+.rd-steps-say.is-live {
+  color: var(--muted);
+  animation: rd-live-pulse 1.6s ease-in-out infinite;
+}
+@keyframes rd-live-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.rd-steps-failed {
+  font-variant-numeric: tabular-nums;
+}
+.rd-steps-done {
+  margin-left: 6px;
+  font-size: 11px;
+}
+/* A command's exit code and how long it took, at the end of its line. */
+.rd-step-meta {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rd-step-meta .is-bad {
+  color: var(--st-error);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-steps-say.is-live {
+    animation: none;
+  }
+}
 .rd-steps ul {
   list-style: none;
   margin: 8px 0 2px 6px;
