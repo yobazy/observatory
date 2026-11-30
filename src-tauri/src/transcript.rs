@@ -326,11 +326,24 @@ struct Line {
     message: Option<Message>,
     /// What the CLI made of a tool's result: an edit's patch, for one.
     tool_use_result: Option<serde_json::Value>,
+    /// A "queue-operation" line: what happened ("enqueue") to the note in
+    /// `content`.
+    operation: Option<String>,
+    content: Option<serde_json::Value>,
+    /// An "attachment" line: a queued note handed to Claude mid-turn.
+    attachment: Option<Attachment>,
 }
 
 #[derive(Deserialize)]
 struct Message {
     content: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct Attachment {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    prompt: Option<serde_json::Value>,
 }
 
 fn clip_to(s: &str, max: usize) -> String {
@@ -565,6 +578,26 @@ impl Reading {
             return;
         }
         let ended = l.timestamp.as_deref().and_then(parse_ms).unwrap_or(0);
+        // The CLI's note that something in the background stopped, logged as
+        // it's queued and again as it's handed to Claude mid-turn. Neither
+        // line is a message; one that lands between turns is (see `user`).
+        let queued = match l.kind.as_deref() {
+            Some("queue-operation") if l.operation.as_deref() == Some("enqueue") => {
+                l.content.as_ref()
+            }
+            Some("attachment") => l
+                .attachment
+                .as_ref()
+                .filter(|a| a.kind.as_deref() == Some("queued_command"))
+                .and_then(|a| a.prompt.as_ref()),
+            _ => None,
+        };
+        if let Some(text) = queued.and_then(|q| q.as_str()) {
+            for note in text.split("<task-notification>").skip(1) {
+                self.notified(note, ended);
+            }
+            return;
+        }
         let since = self.last_ms;
         if ended > 0 {
             self.last_ms = ended;
@@ -888,7 +921,10 @@ impl Reading {
                     for l in codex_log::as_claude(text) {
                         self.read_line(&l);
                     }
-                } else if text.contains("\"message\"") || text.contains("\"subtype\"") {
+                } else if text.contains("\"message\"")
+                    || text.contains("\"subtype\"")
+                    || text.contains("<task-notification>")
+                {
                     self.read_line(text);
                 }
             }
@@ -1511,6 +1547,57 @@ mod tests {
         let other = notice.replace("toolu_s2", "toolu_zz");
         let r = read(&[PROMPT, SEND, launched, &other]);
         assert_eq!(r.entries[1].steps[1].agent.as_ref().unwrap().ended, None);
+    }
+
+    /// While Claude is mid-turn the note is no message: the CLI logs it as
+    /// it's queued, then as an attachment once it's handed over.
+    #[test]
+    fn a_subagent_that_ends_mid_turn_is_read_from_the_queued_note() {
+        let launched = r#"{"type":"user","timestamp":"2026-10-14T01:00:06Z","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_s2","content":"Async agent launched successfully.\nagentId: ab77 (internal ID)"}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"ab77"}}"#;
+        let note = r"<task-notification>\n<task-id>ab77</task-id>\n<tool-use-id>toolu_s2</tool-use-id>\n<status>completed</status>\n<summary>Agent finished</summary>\n<result>ok</result>\n<usage><subagent_tokens>4200</subagent_tokens><tool_uses>3</tool_uses><duration_ms>9000</duration_ms></usage>\n</task-notification>";
+        let queued = format!(
+            r#"{{"type":"queue-operation","operation":"enqueue","timestamp":"2026-10-14T01:03:00Z","sessionId":"sess-1","content":"{note}"}}"#
+        );
+        let handed = format!(
+            r#"{{"type":"attachment","timestamp":"2026-10-14T01:03:00Z","isSidechain":false,"attachment":{{"type":"queued_command","prompt":"{note}","commandMode":"task-notification"}}}}"#
+        );
+        let removed = queued
+            .replace("enqueue", "remove")
+            .replace("01:03:00Z", "01:09:00Z");
+        for lines in [
+            vec![PROMPT, SEND, launched, &queued, &removed],
+            vec![PROMPT, SEND, launched, &handed],
+        ] {
+            // Through the log on disk, as the app reads it.
+            let log = std::env::temp_dir().join(format!(
+                "queued-note-{}-{}.jsonl",
+                std::process::id(),
+                lines.len()
+            ));
+            std::fs::write(&log, lines.join("\n") + "\n").unwrap();
+            let mut r = Reading {
+                log: log.clone(),
+                ..Reading::default()
+            };
+            r.catch_up();
+            std::fs::remove_file(&log).unwrap();
+            let step = &r.entries[1].steps[1];
+            let run = step.agent.clone().unwrap();
+            assert_eq!(
+                (run.ended.as_deref(), run.tokens, run.ms),
+                (Some("completed"), Some(4200), Some(9000))
+            );
+            assert_eq!(
+                step.end_ms,
+                parse_ms("2026-10-14T01:03:00Z"),
+                "when it was queued, not when the queue let go of it"
+            );
+            assert_eq!(
+                r.entries.iter().map(|e| e.kind).collect::<Vec<_>>(),
+                ["you", "steps"],
+                "the note isn't a prompt"
+            );
+        }
     }
 
     #[test]
