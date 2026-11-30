@@ -180,11 +180,11 @@ export function Sidebar({
     setFolderMenu({ items, x: e.clientX, y: e.clientY, label: `${folder.name} actions` });
   };
 
-  // ⌘P jumps to the project filter; ⌘1–9 picks a project.
+  // ⌥⌘P jumps to the project filter (⌘P opens a file); ⌘1–9 picks a project.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
-      if (e.key === "p") {
+      if (e.code === "KeyP" && e.altKey) {
         e.preventDefault();
         search.current?.focus();
         search.current?.select();
@@ -335,7 +335,7 @@ export function Sidebar({
             placeholder={`Filter ${projects.length} projects`}
             aria-label="Filter projects"
             aria-keyshortcuts="Meta+P"
-            title="Filter projects (⌘P)"
+            title="Filter projects (⌥⌘P)"
             spellCheck={false}
           />
           <button

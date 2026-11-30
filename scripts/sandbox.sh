@@ -9,6 +9,7 @@
 #   scripts/sandbox.sh down    # stop what `up` started
 #   scripts/sandbox.sh e2e     # protocol test: worktree, agent, attach, statuses
 #   scripts/sandbox.sh stop    # stop the sandbox daemon (never the real one)
+#   scripts/sandbox.sh shop    # add a small shop project with a dev server (port 5199)
 #   scripts/sandbox.sh automations        # install a throwaway launchd job
 #   scripts/sandbox.sh automations-clean  # remove it
 set -euo pipefail
@@ -135,6 +136,24 @@ killtree() {
   kill "$1" 2>/dev/null || true
 }
 
+# A third project with real code in it, for the in-app browser, search and the
+# file tree: a storefront whose dev server (dev.py) has an API that fails and a
+# page that throws, plus changes not yet committed so the tree has colours.
+shop() {
+  start
+  local dir="$ROOT/repos/plantwise"
+  if [ ! -d "$dir/.git" ]; then
+    mkdir -p "$dir" && cp -R scripts/sandbox-shop/. "$dir/"
+    git -C "$dir" init -q -b main
+    git -C "$dir" add -A && git -C "$dir" -c user.email=sandbox@local -c user.name=sandbox commit -qm "The shop"
+    printf '\nexport const FREE_OVER = 10000;\n' >> "$dir/src/lib/shipping.ts"
+    mkdir -p "$dir/notes" && printf '# To do\n\n- Free shipping over $100\n- Payment intent before checkout\n' > "$dir/notes/todo.md"
+    printf 'export const TAX = 0.13;\n' > "$dir/src/lib/tax.ts" && git -C "$dir" add src/lib/tax.ts
+    nebula add "$dir" >/dev/null
+  fi
+  echo "shop at $dir; serve it with: python3 $dir/dev.py"
+}
+
 down() {
   local pid
   pid=$(cat "$ROOT/app.pid" 2>/dev/null || true)
@@ -156,7 +175,8 @@ case "${1:-}" in
   up) up ;;
   down) down ;;
   e2e) start && (cd src-tauri && cargo run -q --example e2e) ;;
+  shop) shop ;;
   automations) automations ;;
   automations-clean) automations_clean ;;
-  *) echo "usage: $0 start|app|up|down|e2e|stop|automations|automations-clean" >&2; exit 2 ;;
+  *) echo "usage: $0 start|app|up|down|e2e|stop|shop|automations|automations-clean" >&2; exit 2 ;;
 esac

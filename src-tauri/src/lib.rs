@@ -8,6 +8,7 @@ mod control;
 mod daemon;
 mod dock;
 mod editor;
+mod files;
 mod gh;
 mod git;
 mod icons;
@@ -100,6 +101,7 @@ pub fn run() {
         .manage(transcript::TranscriptState::default())
         .manage(preview::PreviewScope::default())
         .manage(browser::BrowserState::default())
+        .manage(files::FilesState::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
@@ -178,6 +180,13 @@ pub fn run() {
             browser::browser_clear_logs,
             browser::browser_comment,
             browser::snapshot,
+            files::quick_open,
+            files::all_files,
+            files::search_files,
+            files::list_dir,
+            files::file_statuses,
+            files::watch_files,
+            files::unwatch_files,
             relocate::carry_project_state,
             icons::read_icon,
             icons::project_logo,

@@ -11277,3 +11277,134 @@ button.board-main:hover .board-title {
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* ---------- quick open (⌘P) and search in files (⇧⌘F), QuickOpen.tsx ---------- */
+
+.file-item {
+  align-items: baseline;
+}
+.file-item mark,
+.find-hit mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 650;
+}
+.file-name {
+  white-space: nowrap;
+}
+.file-dir {
+  color: var(--faint);
+  font-size: 12px;
+}
+.palette-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.palette-foot kbd {
+  margin-right: 4px;
+}
+.palette-foot-where,
+.find-count {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+.palette-foot-where {
+  order: -1;
+}
+.find-files {
+  width: min(780px, calc(100vw - 32px));
+  max-height: 72vh;
+}
+.find-files-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.find-files-bar .palette-input {
+  flex: 1;
+  border-bottom: 0;
+}
+.find-toggle {
+  min-width: 30px;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  font: 600 12px var(--mono);
+}
+.find-toggle:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.find-toggle.is-on {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.find-files-list {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 4px 6px 8px;
+}
+.find-file-head {
+  position: sticky;
+  top: -4px;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px 4px;
+  background: var(--panel);
+  font-weight: 600;
+}
+.find-file-head .file-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.find-file-n {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.find-hit {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 3px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.find-hit.is-hover {
+  background: var(--raised);
+}
+.find-hit-line {
+  flex: none;
+  width: 36px;
+  text-align: right;
+  color: var(--faint);
+  font: 11px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.find-hit-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+  tab-size: 2;
+  color: var(--muted);
+  font: 12px var(--mono);
+}

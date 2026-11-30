@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Plantwise · Cart</title>
+<style>
+body{margin:0;font:15px/1.5 -apple-system,system-ui,sans-serif;background:#f7f5ef;color:#1d2a22}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 32px;border-bottom:1px solid #e2ddd0}
+header b{font-size:18px;letter-spacing:-.01em}
+nav a{margin-left:20px;color:#4a5a4f;text-decoration:none}
+main{display:grid;grid-template-columns:1fr 320px;gap:28px;padding:32px;max-width:1040px;margin:0 auto}
+.item{display:flex;gap:16px;align-items:center;background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 1px 2px #0001}
+.thumb{width:64px;height:64px;border-radius:10px;background:linear-gradient(135deg,#9cc5a1,#4f7d5c)}
+.item div{flex:1}.price{font-weight:600}
+aside{background:#fff;border-radius:12px;padding:20px;height:fit-content;box-shadow:0 1px 2px #0001}
+.row{display:flex;justify-content:space-between;margin:6px 0}
+button{width:100%;margin-top:14px;padding:12px;border:0;border-radius:10px;background:#1d2a22;color:#fff;font:inherit;font-weight:600}
+@media (max-width:700px){main{grid-template-columns:1fr;padding:16px}}
+</style></head><body>
+<header><b>Plantwise</b><nav><a href="/">Shop</a><a href="/">Care guides</a><a href="/">Cart (3)</a></nav></header>
+<main><section><h2>Your cart</h2>
+<div class="item"><span class="thumb"></span><div>Monstera deliciosa<br><small>Medium · 6" pot</small></div><span class="price">$48</span></div>
+<div class="item"><span class="thumb"></span><div>Fiddle leaf fig<br><small>Large · 10" pot</small></div><span class="price">$86</span></div>
+<div class="item"><span class="thumb"></span><div>Snake plant<br><small>Small · 4" pot</small></div><span class="price">$22</span></div>
+</section><aside><b>Summary</b><div class="row"><span>Subtotal</span><span>$156</span></div><div class="row"><span>Shipping</span><span id="ship">—</span></div><div class="row"><b>Total</b><b id="total">—</b></div><button id="checkout">Check out</button></aside></main>
+<script>
+console.log("cart loaded", {items: 3});
+console.warn('Each child in a list should have a unique "key" prop.');
+fetch("/api/shipping").then(r => r.json()).then(d => { document.getElementById("ship").textContent = d.price; });
+setTimeout(() => { const cart = undefined; document.getElementById("total").textContent = cart.total; }, 300);
+document.getElementById("checkout").onclick = () => console.error("Checkout failed: payment intent missing");
+</script></body></html>
