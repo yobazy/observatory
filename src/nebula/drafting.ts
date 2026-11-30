@@ -57,7 +57,7 @@ export function capPatch(patch: string, budget = PATCH_BUDGET): string {
     }
     open = open.filter((f) => f.len > fair);
   }
-  return files
+  const out = files
     .map((f, i) => {
       const room = share.get(i) ?? 0;
       if (f.length <= room) return f;
@@ -65,6 +65,10 @@ export function capPatch(patch: string, budget = PATCH_BUDGET): string {
       return kept + truncMark(f.length - kept.length);
     })
     .join("");
+  // So many files that their notes alone pass the budget: cut the lot.
+  if (out.length <= budget) return out;
+  const kept = cutAtLine(out, Math.max(0, budget - 60));
+  return kept + truncMark(patch.length - kept.length);
 }
 
 /** A list (files, commits) within `budget`: its first lines, then how many

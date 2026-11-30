@@ -37,6 +37,13 @@ test('an oversize patch gives every file a fair share, a small one whole, cut at
   for (const line of out.split('\n')) assert.ok(line === '' || /^(diff|---|\+\+\+|\+line \d+ of \S+|\.\.\.\(diff)/.test(line), line);
 });
 
+test('a patch of so many files that their notes alone pass the budget is still cut to it', () => {
+  const many = Array.from({ length: 400 }, (_, i) => file(`f${i}.ts`, 20)).join('');
+  const out = capPatch(many, 4000);
+  assert.ok(out.length <= 4000, `${out.length}`);
+  assert.match(out, /\n\.\.\.\(diff truncated, \d+ characters omitted\)\n$/);
+});
+
 test('a long file list keeps its first lines and says how many more', () => {
   const list = Array.from({ length: 500 }, (_, i) => `M\tsrc/file${i}.ts`).join('\n');
   const out = capList(list, 200);
