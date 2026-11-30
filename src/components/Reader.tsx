@@ -21,7 +21,8 @@ import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
 import { SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
-import { highlightUnder } from "../nebula/highlight";
+import { highlightWhenSeen } from "../nebula/highlight";
+import { INERT_HEAD, isHtmlBlock, languageLabel } from "../nebula/codeBlocks";
 import { commandIn, commandOf, stepOf } from "../nebula/command";
 import { RUNNING_LABEL, endRun, isRunning, runningCommand } from "../nebula/shellruns";
 import { fitTables } from "../nebula/tablecols";
@@ -189,6 +190,79 @@ export function AskText({ n, text }: { n: number; text: string }) {
   );
 }
 
+/** Puts a fenced block that names its language in a box under a 30px
+ *  header: the language (or, for HTML, Code and Preview), a wrap toggle, and
+ *  the block's own Run and Copy, `acts`. Returns the box. An HTML preview
+ *  renders what DOMPurify leaves of the block into an iframe sandboxed with
+ *  nothing allowed: no scripts, no same origin, nothing fetched.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx,
+ *  src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx */
+function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElement): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "rd-codeblock";
+  const head = document.createElement("div");
+  head.className = "rd-code-head";
+  const button = (label: string, title: string, onClick: () => void) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.title = title;
+    b.onclick = (e) => {
+      e.stopPropagation();
+      onClick();
+    };
+    return b;
+  };
+  if (isHtmlBlock(lang)) {
+    let frame: HTMLIFrameElement | null = null;
+    const views = document.createElement("span");
+    views.className = "rd-code-views";
+    views.setAttribute("role", "group");
+    views.setAttribute("aria-label", "HTML view");
+    const show = (previewing: boolean) => {
+      if (previewing && !frame) {
+        frame = document.createElement("iframe");
+        frame.className = "rd-code-preview";
+        frame.title = "HTML preview";
+        // Never allow-scripts or allow-same-origin: the HTML is the agent's.
+        frame.setAttribute("sandbox", "");
+        frame.referrerPolicy = "no-referrer";
+        frame.srcdoc = `${INERT_HEAD}${DOMPurify.sanitize(body, { WHOLE_DOCUMENT: true, USE_PROFILES: { html: true, svg: true, svgFilters: true } })}`;
+        box.append(frame);
+      }
+      if (frame) frame.hidden = !previewing;
+      pre.hidden = previewing;
+      code.setAttribute("aria-pressed", String(!previewing));
+      preview.setAttribute("aria-pressed", String(previewing));
+      wrap.hidden = previewing;
+    };
+    const code = button("Code", "Show the HTML", () => show(false));
+    const preview = button("Preview", "Show what this HTML looks like. Nothing in it runs", () => show(true));
+    code.setAttribute("aria-pressed", "true");
+    preview.setAttribute("aria-pressed", "false");
+    views.append(code, preview);
+    head.append(views);
+  } else {
+    const name = document.createElement("span");
+    name.className = "rd-code-lang";
+    name.textContent = languageLabel(lang);
+    head.append(name);
+  }
+  const wrap = button("Wrap", "Wrap long lines", () => {
+    const on = pre.classList.toggle("is-wrapped");
+    wrap.setAttribute("aria-pressed", String(on));
+    wrap.title = on ? "Stop wrapping long lines" : "Wrap long lines";
+  });
+  wrap.className = "rd-copy rd-wrap";
+  wrap.setAttribute("aria-pressed", "false");
+  acts.classList.add("in-head");
+  acts.prepend(wrap);
+  head.append(acts);
+  pre.replaceWith(box);
+  box.append(head, pre);
+  return box;
+}
+
 export function Md({ text, className = "" }: { text: string; className?: string }) {
   const html = useMemo(() => toHtml(text), [text]);
   const el = useRef<HTMLDivElement>(null);
@@ -196,11 +270,14 @@ export function Md({ text, className = "" }: { text: string; className?: string 
   // Read when Run is pressed: it changes long after a block's buttons are made.
   const turnEndedAt = useRef(where.turnEndedAt);
   turnEndedAt.current = where.turnEndedAt;
-  // Each code block is colored by its language, and gets a Copy for what's
-  // in it; a command gets a Run too, when its thread is Claude's.
+  // Each code block is colored by its language once it comes on screen, and
+  // gets a Copy for what's in it; a command gets a Run too, when its thread
+  // is Claude's. A block that names its language gets a header with that
+  // name, a wrap toggle, and those buttons; an HTML block a Preview too.
   useEffect(() => {
-    if (el.current) highlightUnder(el.current);
+    const stopColoring = el.current ? highlightWhenSeen(el.current) : () => {};
     const added: HTMLElement[] = [];
+    const wrapped: { box: HTMLElement; pre: HTMLElement }[] = [];
     const watching: (() => void)[] = [];
     const runs = where.run !== false && getState().agents[where.from]?.kind === "claude";
     for (const pre of el.current?.querySelectorAll("pre") ?? []) {
@@ -208,7 +285,8 @@ export function Md({ text, className = "" }: { text: string; className?: string 
       const body = code.textContent?.replace(/\n$/, "") ?? "";
       const acts = document.createElement("span");
       acts.className = "rd-code-acts";
-      const command = runs ? commandIn(/language-([\w+-]+)/.exec(code.className)?.[1] ?? "", body) : null;
+      const lang = /language-([\w+-]+)/.exec(code.className)?.[1] ?? "";
+      const command = runs ? commandIn(lang, body) : null;
       if (command) {
         const r = document.createElement("button");
         r.className = "rd-copy rd-run";
@@ -239,13 +317,24 @@ export function Md({ text, className = "" }: { text: string; className?: string 
         copy(body, "the block");
       };
       acts.append(b);
-      pre.append(acts);
-      added.push(acts);
+      if (!lang) {
+        // No language, no header: the buttons float over the block.
+        pre.append(acts);
+        added.push(acts);
+        continue;
+      }
+      pre.classList.remove("is-command");
+      const box = codeHeader(pre, lang, body, acts);
+      wrapped.push({ box, pre });
     }
     return () => {
+      stopColoring();
       watching.forEach((stop) => stop());
       added.forEach((b) => b.remove());
-      el.current?.querySelectorAll("pre.is-command").forEach((p) => p.classList.remove("is-command"));
+      // Back as marked made it, for the next run to dress again.
+      for (const { box, pre } of wrapped) if (box.isConnected) box.replaceWith(pre);
+      el.current?.querySelectorAll("pre.is-command, pre.is-wrapped").forEach((p) => p.classList.remove("is-command", "is-wrapped"));
+      el.current?.querySelectorAll("pre[hidden]").forEach((p) => p.removeAttribute("hidden"));
     };
   }, [html, where.from, where.run]);
   // A table scrolls sideways when it's wide, and its columns drag to resize.
