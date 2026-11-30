@@ -6,6 +6,15 @@ import type { Entry, TStep } from "./transcript";
 
 /** Diff lines as transcript.rs writes them: "- old", "+ new". */
 const diff = (old: string[], next: string[]) => [...old.map((l) => `- ${l}`), ...next.map((l) => `+ ${l}`)].join("\n");
+/** The same with where it landed, as transcript.rs writes a logged patch:
+ *  `before` and `after` are unchanged lines around it. */
+const patch = (at: number, old: string[], next: string[], before: string[] = [], after: string[] = []) =>
+  [
+    `@@ -${at},${before.length + old.length + after.length} +${at},${before.length + next.length + after.length} @@`,
+    ...before.map((l) => `  ${l}`),
+    diff(old, next),
+    ...after.map((l) => `  ${l}`),
+  ].join("\n");
 
 const SLUG_OLD = [
   "export function slugify(name: string): string {",
@@ -166,11 +175,19 @@ export function longThread(root: string, nowSec: number): Entry[] {
     step("Read", p("src/catalog/product.ts")),
     step("Read", p("package.json")),
     step("TodoWrite", "", true),
-    step("Edit", p("src/catalog/slug.ts"), true, `${diff(SLUG_OLD, SLUG_NEW).split("\n").slice(0, 40).join("\n")}\n… 12 more lines`),
-    step("Edit", p("src/catalog/slug.test.ts"), true, diff([], TEST_NEW)),
-    step("Write", p("src/catalog/transliterate.ts"), true, diff([], TRANSLIT)),
+    step("Edit", p("src/catalog/slug.ts"), true, `${patch(1, SLUG_OLD, SLUG_NEW).split("\n").slice(0, 41).join("\n")}\n… 12 more lines`),
+    step("Edit", p("src/catalog/slug.test.ts"), true, patch(18, [], TEST_NEW, ["});", ""], ['test("caps the length", () => {'])),
+    step("Write", p("src/catalog/transliterate.ts"), true, patch(0, [], TRANSLIT).replace("@@ -0,0 +0,", "@@ -0,0 +1,")),
     ran("npm test -- src/catalog", 178, 4_180, 1, FAILED_TEST),
-    step("Edit", p("src/catalog/transliterate.ts"), true, diff(['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh",'], ['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z",', '  и: "i", к: "k", л: "l", о: "o", т: "t", у: "u", ф: "f",'])),
+    step(
+      "Edit",
+      p("src/catalog/transliterate.ts"),
+      true,
+      patch(3, ['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh",'], ['  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z",', '  и: "i", к: "k", л: "l", о: "o", т: "t", у: "u", ф: "f",'], ['  ß: "ss", æ: "ae", ø: "o", ł: "l", đ: "d",'], ["};"]),
+    ),
+    step("Edit", p("src/catalog/index.ts"), true, patch(4, [], ['export { slugify, uniqueSlug } from "./slug";'], ['export { products } from "./products";'])),
+    step("Edit", p("src/routes/sitemap.ts"), true, patch(27, ["    loc: `/p/${encodeURIComponent(p.name)}`,"], ["    loc: `/p/${p.slug}`,"], ["  return all.map((p) => ({"], ["    lastmod: p.updatedAt,"])),
+    step("Edit", p("README.md"), true, patch(52, ["Slugs are ASCII only."], ["Slugs keep their letters: `Café Crème` becomes `cafe-creme`."])),
     ran("npm test -- src/catalog", 174, 3_920),
     ran("npm run lint", 173, 860),
   ]);

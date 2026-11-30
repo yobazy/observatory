@@ -5011,6 +5011,183 @@ td.task-last {
 .rd-diff.is-output {
   color: var(--muted);
 }
+/* A change: added and removed lines tinted with the theme's green and red,
+   their line numbers a step stronger so they stay legible.
+   Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+   src/renderer/src/assets/main.css */
+.rd-dcard {
+  --diff-added-background: color-mix(in srgb, var(--st-done) 13%, transparent);
+  --diff-added-gutter: color-mix(in srgb, var(--st-done) 26%, transparent);
+  --diff-removed-background: color-mix(in srgb, var(--st-error) 11%, transparent);
+  --diff-removed-gutter: color-mix(in srgb, var(--st-error) 22%, transparent);
+  position: relative;
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 2px 0 6px 20px;
+}
+.rd-file .rd-dcard {
+  margin: 4px 0 8px;
+}
+.rd-dbody {
+  max-height: 18rem;
+  overflow: auto;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text);
+  user-select: text;
+}
+.rd-dbody:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -2px;
+}
+.rd-drow {
+  display: flex;
+  align-items: flex-start;
+}
+.rd-drow.is-add {
+  background: var(--diff-added-background);
+}
+.rd-drow.is-del {
+  background: var(--diff-removed-background);
+}
+.rd-drow.is-gap {
+  justify-content: center;
+  margin: 2px 0;
+  border-block: 1px solid var(--line);
+  color: var(--faint);
+  user-select: none;
+}
+.rd-dnum {
+  flex-shrink: 0;
+  padding-right: 6px;
+  text-align: right;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.rd-drow.is-add .rd-dnum {
+  background: var(--diff-added-gutter);
+}
+.rd-drow.is-del .rd-dnum {
+  background: var(--diff-removed-gutter);
+}
+.rd-dsign {
+  flex-shrink: 0;
+  width: 2ch;
+  text-align: center;
+  user-select: none;
+}
+.rd-drow.is-add .rd-dsign {
+  color: var(--st-done);
+}
+.rd-drow.is-del .rd-dsign {
+  color: var(--st-error);
+}
+.rd-dtext {
+  min-width: 0;
+  padding-right: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd-dcopy {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 1;
+}
+.rd-dcard:hover .rd-dcopy,
+.rd-dcard:focus-within .rd-dcopy {
+  opacity: 1;
+}
+.rd-counts {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rd-counts .is-add {
+  color: var(--st-done);
+}
+.rd-counts .is-del {
+  color: var(--st-error);
+}
+/* What a finished turn changed, file by file. */
+.rd-files {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.rd-files-head {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 4px 2px;
+}
+.rd-file-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+.rd-file-row::before {
+  content: "›";
+  display: inline-block;
+  width: 10px;
+  flex-shrink: 0;
+  text-align: center;
+  transition: transform 160ms ease;
+}
+.rd-file-row.is-open::before {
+  transform: rotate(90deg);
+}
+.rd-file-row:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  color: var(--muted);
+}
+.rd-file-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.rd-file-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.rd-files-more {
+  justify-self: start;
+  margin: 2px 0 0 4px;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-file-row::before {
+    transition: none;
+  }
+}
 .rd-tool {
   color: var(--muted);
   white-space: nowrap;

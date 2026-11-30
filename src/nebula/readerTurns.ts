@@ -21,6 +21,8 @@ export interface TurnWork {
   /** The entries between the prompt and the turn's last reply: its steps,
    *  and what it said along the way. */
   work: number[];
+  /** The turn's last reply. */
+  reply: number;
   /** How long it worked, prompt to last reply, in seconds. */
   seconds: number;
   /** Over: a later prompt came, or the thread isn't working on it now. */
@@ -53,6 +55,7 @@ export function turnWork(entries: Entry[], lastLive: boolean): Map<number, TurnW
     out.set(entries[from].n, {
       prompt: entries[from].n,
       work: work.map((e) => e.n),
+      reply: turn[last].n,
       seconds: Math.max(0, turn[last].at - entries[from].at),
       ended: !live,
       stopped,
