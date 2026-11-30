@@ -1,7 +1,7 @@
 // Draft a commit message or a PR's title and body from the diff, with your
 // own agent CLI headless and read-only (drafting.ts, drafting.rs). The draft
 // is yours to edit; it's only used when you press the button that uses it.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
 import { flash } from "../nebula/store";
@@ -45,11 +45,16 @@ export function DraftDialog({
   const [busy, setBusy] = useState<"drafting" | "using" | null>("drafting");
   const [error, setError] = useState<string | null>(null);
 
+  // Only the latest draft lands: a second (Draft again, or React's dev
+  // double effect) makes an earlier one moot.
+  const latest = useRef(0);
   const run = () => {
+    const n = ++latest.current;
     setBusy("drafting");
     setError(null);
     draft(worktree, kind)
       .then((text) => {
+        if (n !== latest.current) return;
         if (kind === "commit") {
           const msg = parseCommit(text);
           if (!msg) throw new Error("The draft came back empty. Try again.");
@@ -62,8 +67,8 @@ export function DraftDialog({
           setBody(pr.body);
         }
       })
-      .catch((e) => setError(errText(e)))
-      .finally(() => setBusy(null));
+      .catch((e) => n === latest.current && setError(errText(e)))
+      .finally(() => n === latest.current && setBusy(null));
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(run, []);
