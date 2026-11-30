@@ -114,13 +114,81 @@ pub struct Step {
     #[serde(skip_serializing_if = "Option::is_none")]
     exit: Option<i32>,
     /// What the call was given, for the tools the reader draws from it: a
-    /// TodoWrite's list.
+    /// TodoWrite's list, a TaskCreate's task, a TaskUpdate's change.
     #[serde(skip_serializing_if = "Option::is_none")]
     input: Option<serde_json::Value>,
+    /// What its result gave back, for the tools the reader draws from it: the
+    /// id a TaskCreate's task got, the tasks a TaskList or TaskGet saw.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output: Option<serde_json::Value>,
 }
 
-/// Tools whose input the reader draws.
-const KEEPS_INPUT: [&str; 1] = ["TodoWrite"];
+/// Tools whose input the reader draws, and the fields of it kept (all of
+/// them when none are named).
+const KEEPS_INPUT: [(&str, &[&str]); 3] = [
+    ("TodoWrite", &[]),
+    ("TaskCreate", &["subject", "activeForm"]),
+    ("TaskUpdate", &["taskId", "status", "subject", "activeForm"]),
+];
+
+/// What the reader keeps of a call's input, if anything.
+fn kept_input(tool: &str, input: &serde_json::Value) -> Option<serde_json::Value> {
+    let (_, fields) = KEEPS_INPUT.iter().find(|(t, _)| *t == tool)?;
+    if fields.is_empty() {
+        return Some(input.clone());
+    }
+    let kept: serde_json::Map<_, _> = fields
+        .iter()
+        .filter_map(|f| Some((f.to_string(), input.get(*f)?.clone())))
+        .collect();
+    Some(kept.into())
+}
+
+/// A task as a TaskList or TaskGet saw it, with only what the reader draws.
+fn task_seen(task: &serde_json::Value) -> Option<serde_json::Value> {
+    let text = |k: &str| task.get(k).and_then(|v| v.as_str());
+    Some(serde_json::json!({
+        "id": text("id")?,
+        "subject": text("subject")?,
+        "status": text("status").unwrap_or("pending"),
+    }))
+}
+
+/// What a Task tool's result says that the reader needs to replay the list:
+/// the id a TaskCreate's task got, the list a TaskList saw, the task a
+/// TaskGet saw. `logged` is what the CLI logged about the result, when the
+/// line carries only this one; `text` is the result itself.
+fn task_output(
+    tool: &str,
+    logged: Option<&serde_json::Value>,
+    text: &str,
+) -> Option<serde_json::Value> {
+    match tool {
+        "TaskCreate" => {
+            let id = logged
+                .and_then(|r| r.pointer("/task/id"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+                // "Task #3 created successfully: Run the tests"
+                .or_else(|| {
+                    let rest = text.trim_start().strip_prefix("Task #")?;
+                    let id = rest.split_whitespace().next()?;
+                    rest[id.len()..]
+                        .trim_start()
+                        .starts_with("created")
+                        .then(|| id.to_string())
+                })?;
+            Some(serde_json::json!({ "id": id }))
+        }
+        "TaskList" => {
+            let tasks = logged?.get("tasks")?.as_array()?;
+            let tasks: Vec<_> = tasks.iter().filter_map(task_seen).collect();
+            Some(serde_json::json!({ "tasks": tasks }))
+        }
+        "TaskGet" => Some(serde_json::json!({ "task": task_seen(logged?.get("task")?)? })),
+        _ => None,
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -182,10 +250,25 @@ fn clip_to(s: &str, max: usize) -> String {
     }
 }
 
+/// `input[key]` as one trimmed line of text, or nothing.
+fn text_at(input: &serde_json::Value, key: &str) -> String {
+    input
+        .get(key)
+        .and_then(|v| v.as_str())
+        .map(|s| clip_to(s.lines().next().unwrap_or(""), 200))
+        .unwrap_or_default()
+}
+
 /// What a step acted on. An Artifact call says what it did first ("delete
 /// https://claude.ai/artifact/…"), since publishing and deleting the same
 /// page otherwise read alike.
 fn step_target(tool: &str, input: &serde_json::Value) -> String {
+    // The plan's tools: the reader names the task from the list it replays.
+    match tool {
+        "TaskCreate" => return text_at(input, "subject"),
+        "TaskUpdate" | "TaskGet" | "TaskList" => return String::new(),
+        _ => {}
+    }
     let target = target_of(input);
     if tool != "Artifact" {
         return target;
@@ -440,7 +523,8 @@ impl Reading {
                 .iter()
                 .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("tool_result"))
                 .count();
-            let patch = result.filter(|_| results == 1).and_then(patch_of);
+            let logged = result.filter(|_| results == 1);
+            let patch = logged.and_then(patch_of);
             for b in blocks {
                 let kind = b.get("type").and_then(|t| t.as_str());
                 if kind == Some("text")
@@ -464,6 +548,9 @@ impl Reading {
                 if let Some(step) = self.get_mut(n).and_then(|e| e.steps.get_mut(i)) {
                     step.ok = Some(!failed);
                     step.end_ms = (ended > 0).then_some(ended);
+                    if !failed {
+                        step.output = task_output(&step.tool, logged, &text);
+                    }
                     let command = step.tool == "Bash";
                     if failed {
                         // The exit code shows beside the command, so its
@@ -606,7 +693,7 @@ impl Reading {
                         ok: None,
                         detail: change_of(tool, &input),
                         start_ms: (ms > 0).then_some(ms),
-                        input: KEEPS_INPUT.contains(&tool).then(|| input.clone()),
+                        input: kept_input(tool, &input),
                         ..Step::default()
                     });
                 }
@@ -906,6 +993,60 @@ mod tests {
             .unwrap()
             .get("input")
             .is_none());
+    }
+
+    #[test]
+    fn a_task_call_keeps_what_the_list_needs_and_the_id_it_got() {
+        let calls = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"TaskCreate","input":{"subject":"Spell out letters","description":"A long paragraph the reader never shows","activeForm":"Spelling out letters"}},{"type":"tool_use","id":"c2","name":"TaskCreate","input":{"subject":"Run the tests","description":"x"}}]}}"#;
+        // Each result on its own line, the second back first; the first one
+        // only says its id in words.
+        let second = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c2","content":"Task #2 created successfully: Run the tests"}]},"toolUseResult":{"task":{"id":"2","subject":"Run the tests"}}}"#;
+        let first = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"Task #1 created successfully: Spell out letters"}]}}"#;
+        let update = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"u1","name":"TaskUpdate","input":{"taskId":"1","status":"in_progress","owner":"me","addBlocks":["2"]}},{"type":"tool_use","id":"l1","name":"TaskList","input":{}}]}}"#;
+        let listed = r##"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"l1","content":"#1 [in_progress] Spell out letters"}]},"toolUseResult":{"tasks":[{"id":"1","subject":"Spell out letters","status":"in_progress","blockedBy":[]},{"id":"2","subject":"Run the tests","status":"pending","blockedBy":["1"]}]}}"##;
+        let r = read(&[PROMPT, calls, second, first, update, listed]);
+        let steps = &r.entries[1].steps;
+        assert_eq!(
+            steps[0].target, "Spell out letters",
+            "the subject, not the description"
+        );
+        assert_eq!(
+            steps[0].input,
+            Some(
+                serde_json::json!({"subject":"Spell out letters","activeForm":"Spelling out letters"})
+            )
+        );
+        assert_eq!(steps[0].output, Some(serde_json::json!({"id":"1"})));
+        assert_eq!(steps[1].output, Some(serde_json::json!({"id":"2"})));
+        assert_eq!(
+            steps[2].input,
+            Some(serde_json::json!({"taskId":"1","status":"in_progress"})),
+            "only what the list shows"
+        );
+        assert_eq!(steps[2].target, "");
+        assert_eq!(
+            steps[3].output,
+            Some(serde_json::json!({"tasks":[
+                {"id":"1","subject":"Spell out letters","status":"in_progress"},
+                {"id":"2","subject":"Run the tests","status":"pending"}
+            ]}))
+        );
+        let json = serde_json::to_value(&steps[0]).unwrap();
+        assert_eq!(json["output"]["id"], "1");
+    }
+
+    #[test]
+    fn a_failed_task_call_gives_back_nothing() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"TaskCreate","input":{"subject":"A"}}]}}"#;
+        let failed = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","is_error":true,"content":"Task #1 created successfully: A"}]},"toolUseResult":{"task":{"id":"1"}}}"#;
+        let r = read(&[PROMPT, call, failed]);
+        assert_eq!(r.entries[1].steps[0].output, None);
+        assert_eq!(task_output("TaskCreate", None, "Task #7 failed"), None);
+        assert_eq!(
+            task_output("TaskCreate", None, "  Task #a-7 created"),
+            Some(serde_json::json!({"id":"a-7"}))
+        );
+        assert_eq!(task_output("Read", None, "Task #1 created"), None);
     }
 
     #[test]

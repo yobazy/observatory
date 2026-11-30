@@ -1,7 +1,8 @@
 // A long thread for the browser preview's Read view: several turns over a
 // couple of hours, one with a long run of steps, a failed command, a
-// multi-file change, code and HTML in a reply, a todo list, pictures and a
-// GitHub link. All of it made up. Never loaded in the app.
+// multi-file change, code and HTML in a reply, todo lists (TodoWrite, then the
+// Task tools), pictures and a GitHub link. All of it made up. Never loaded in
+// the app.
 import type { Entry, TStep } from "./transcript";
 import type { LinkPreview } from "./linkPreview";
 
@@ -102,16 +103,16 @@ const TODOS_LATER = {
   ],
 };
 
-const TODOS_LAST = {
-  todos: [
-    { content: "Find where slugs are made", status: "completed", activeForm: "Finding where slugs are made" },
-    { content: "Spell out letters outside ASCII", status: "completed", activeForm: "Spelling out letters outside ASCII" },
-    { content: "Keep slugs unique per shop", status: "completed", activeForm: "Keeping slugs unique per shop" },
-    { content: "Redirect old slugs to new ones", status: "completed", activeForm: "Redirecting old slugs to new ones" },
-    { content: "Check the product page on a phone", status: "in_progress", activeForm: "Checking the product page on a phone" },
-    { content: "Commit and push", status: "pending", activeForm: "Committing and pushing" },
-  ],
-};
+/** A task made with TaskCreate, as transcript.rs keeps it: what it was
+ *  given, and the id its result gave back. */
+const taskCreate = (id: string, subject: string, activeForm: string): TStep => ({
+  tool: "TaskCreate",
+  target: subject,
+  ok: true,
+  input: { subject, activeForm },
+  output: { id },
+});
+const taskUpdate = (taskId: string, status: string): TStep => ({ tool: "TaskUpdate", target: "", ok: true, input: { taskId, status } });
 
 const FAILED_TEST = [
   "> storefront@0.4.0 test",
@@ -224,14 +225,20 @@ export function longThread(root: string, nowSec: number): Entry[] {
     { secs: 4, text: "`uniqueSlug` already handles this: it appends a number. Worth saying it's per shop, not global." },
   );
 
-  // Turn 3: redirects, more pictures, and the end of the thread.
+  // Turn 3: redirects, more pictures, and the end of the thread. By now the
+  // CLI plans with the Task tools instead of TodoWrite.
   add(120, "you", "Good. Add the redirects and show me the product page on a phone.");
   add(119.6, "steps", "", [
-    { ...step("TodoWrite", ""), input: TODOS_LAST },
+    taskCreate("1", "Redirect old slugs to new ones", "Redirecting old slugs to new ones"),
+    taskCreate("2", "Check the product page on a phone", "Checking the product page on a phone"),
+    taskCreate("3", "Commit and push", "Committing and pushing"),
+    taskUpdate("1", "in_progress"),
     step("Read", p("src/routes/product.ts")),
     step("Edit", p("src/routes/product.ts"), true, diff(['  const product = await products.bySlug(params.slug);', "  if (!product) return notFound();"], ['  const product = await products.bySlug(params.slug);', "  if (!product) {", "    const moved = await products.byOldSlug(params.slug);", "    return moved ? redirect(`/p/${moved.slug}`, 301) : notFound();", "  }"])),
     step("Write", p("src/catalog/old-slugs.ts"), true, diff([], ["export async function byOldSlug(slug: string) {", "  return db.oldSlugs.find({ slug });", "}"])),
     ran("npm test -- src/routes", 112, 2_410),
+    taskUpdate("1", "completed"),
+    taskUpdate("2", "in_progress"),
     ran("npx playwright screenshot --device 'iPhone 13' http://localhost:5173/p/cafe-creme-tee docs/shots/phone.png", 110, 6_300),
   ]);
   add(

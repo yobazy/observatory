@@ -5271,6 +5271,15 @@ td.task-last {
   color: var(--muted);
   white-space: nowrap;
 }
+/* The task a Task step was about, in the reading face: it's words, not a path. */
+.rd-task-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
 .rd-steps code {
   min-width: 0;
   overflow: hidden;

@@ -14,7 +14,19 @@ import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } 
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
 import { githubLine, previewFor, previewable, type LinkPreview } from "../nebula/linkPreview";
 import { SLASH_COMMANDS, choose, filterFiles, filterPicks, tokenAt, type Pick, type Token } from "../nebula/pickers";
-import { currentTodo, openTodos, todosDone, todosOf, type Todo, type TodoStatus } from "../nebula/readerTodos";
+import {
+  currentTodo,
+  isPlanStep,
+  openTodos,
+  planStepSaid,
+  replayPlans,
+  runPlan,
+  stepKey,
+  todosDone,
+  type Plans,
+  type Todo,
+  type TodoStatus,
+} from "../nebula/readerTodos";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
@@ -1434,11 +1446,13 @@ const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
  *  when it failed.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx */
-function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh: boolean; live: boolean }) {
+function Steps({ entry, root, fresh, live, plans }: { entry: Entry; root: string; fresh: boolean; live: boolean; plans: Plans }) {
   const rel = (t: string) => (root && t.startsWith(`${root}/`) ? t.slice(root.length + 1) : t);
   const failed = failedSteps(entry.steps);
   const running = live && entry.steps.some((s) => s.ok === null);
   const done = !running && entry.steps.every((s) => s.ok === true);
+  // The plan as this run left it, under its last step that set or read it.
+  const plan = runPlan(entry, plans);
   return (
     <details className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
       <summary aria-live="polite">
@@ -1455,15 +1469,19 @@ function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh
           const took = s.tool === "Bash" ? stepTook(s) : null;
           const exit = stepExit(s);
           const change = s.detail && EDIT_TOOLS.has(s.tool) && s.ok !== false ? parseStepDiff(s.detail) : null;
-          const todos = todosOf(s);
+          const planned = isPlanStep(s);
+          // A Task step names its task; a TodoWrite's list says it all.
+          const named = s.tool === "TaskCreate" ? s.target : plans.named.get(stepKey(entry.n, i));
           return (
             <li key={i}>
               <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
                 {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
               </span>
-              <span className="rd-tool">{todos ? "Updated the plan" : s.tool.replace(/^mcp__.+?__/, "")}</span>
-              {s.target && <code title={s.target}>{rel(s.target)}</code>}
-              {todos && todos.length > 0 && <TodoList todos={todos} />}
+              <span className="rd-tool">{planned ? planStepSaid(s) : s.tool.replace(/^mcp__.+?__/, "")}</span>
+              {planned
+                ? named && <span className="rd-task-name">{named}</span>
+                : s.target && <code title={s.target}>{rel(s.target)}</code>}
+              {plan?.at === i && plan.list.length > 0 && <TodoList todos={plan.list} />}
               {(exit || took || change) && (
                 <span className="rd-step-meta">
                   {change && <Counts added={change.added} removed={change.removed} />}
@@ -1742,7 +1760,8 @@ export function Reader({
   );
   const turns = useMemo(() => turnsOf(t?.entries ?? []), [t?.entries]);
   // The latest todo list, over the reply box while some of it is left.
-  const docked = useMemo(() => openTodos(t?.entries ?? []), [t?.entries]);
+  const plans = useMemo(() => replayPlans(t?.entries ?? []), [t?.entries]);
+  const docked = useMemo(() => openTodos(t?.entries ?? [], plans), [t?.entries, plans]);
   // The turn you're reading, lit on the rail, and what its hover card says.
   const [activeTurn, setActiveTurn] = useState<number | null>(null);
   const turnPreview = (n: number) => {
@@ -2212,7 +2231,7 @@ export function Reader({
                       </div>
                     </Revealed>
                   ) : e.kind === "steps" ? (
-                    <Steps key={e.n} entry={e} root={root.replace(/\/+$/, "")} fresh={fresh(e)} live={lastLive && e.n === t.entries[t.entries.length - 1].n} />
+                    <Steps key={e.n} entry={e} root={root.replace(/\/+$/, "")} fresh={fresh(e)} live={lastLive && e.n === t.entries[t.entries.length - 1].n} plans={plans} />
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you

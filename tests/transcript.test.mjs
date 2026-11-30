@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsLine, stepsSentence, thoughtLine } from '../src/nebula/transcript.ts';
+import { doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsLine, stepsSentence, thoughtLine } from '../src/nebula/transcript.ts';
 
 const e = (n, kind = 'claude', text = `e${n}`) => ({ n, kind, text, at: 0, steps: [] });
 const s = (tool, target = '', ok = true) => ({ tool, target, ok });
@@ -37,7 +37,8 @@ test('a run of tool calls reads as one line', () => {
   );
   assert.equal(stepsLine([s('Edit', '/a'), s('Write', '/b'), s('Edit', '/c'), s('Bash', 'x'), s('Bash', 'y')]), 'Edited 3 files, ran 2 commands');
   assert.equal(stepsLine([s('mcp__x__y')]), 'Used 1 tool');
-  assert.equal(stepsLine([s('Read'), s('TaskUpdate')]), 'Read 1 file, used 1 other tool');
+  assert.equal(stepsLine([s('Read'), s('NotebookRead')]), 'Read 1 file, used 1 other tool');
+  assert.equal(stepsLine([s('Read'), s('TaskUpdate')]), 'Read 1 file, updated the plan');
 });
 
 test('deleting or publishing an artifact is said, not counted as a tool', () => {
@@ -113,6 +114,9 @@ test('a step group says what it did in one sentence, and what it is doing while 
   assert.equal(failedSteps([s('Read', '', false), s('Edit', '', null)]), 1, 'any tool can fail, not only commands');
   assert.equal(stepsSentence([s('Read'), s('TodoWrite'), s('TodoWrite')]), 'Read 1 file, updated the plan');
   assert.equal(stepsSentence([s('TodoWrite')], true), 'Updating the plan');
+  assert.equal(stepsSentence([s('TaskCreate'), s('TaskCreate'), s('TaskUpdate'), s('TaskList'), s('TaskGet')]), 'Updated the plan', 'the Task tools too');
+  assert.equal(stepsSentence([s('Read'), s('TaskUpdate')], true), 'Reading 1 file, updating the plan');
+  assert.equal(doingLine(s('TaskCreate', 'Run the tests', null)), 'Updating the plan');
 });
 
 test('thinking says how long it took', () => {
