@@ -9,6 +9,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createAgent, defaultKind } from "./actions";
+import { byLead, fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
 import { allBatches, globalCap, queueNewTask, workingNow } from "./batch";
 import { holdOn, holds, holdText } from "./budgetHold";
@@ -80,7 +81,7 @@ import { checkVerdict, closeThread, onVerdicts, verdictKnown } from "./verdicts"
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
 import { savePrefs, type TopLead } from "./theme";
-import { flash, getState, subscribe, type State } from "./store";
+import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
 import { loadTriage } from "./triage";
 import { failedCount, loadReviews, type ReviewRecords } from "./review";
@@ -90,8 +91,10 @@ import type { Agent } from "./types";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Each thread as the leads watch it. */
-export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projects">, stuck: StuckEntries, reviews: ReviewRecords = {}): Snapshot {
+export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projects" | "prefs">, stuck: StuckEntries, reviews: ReviewRecords = {}): Snapshot {
   const out: Snapshot = {};
+  const rec = lineageRecord();
+  const known = { ids: leadThreads(s), before: (id: string) => fromBefore(rec, id) };
   for (const a of Object.values(s.agents)) {
     const pr = s.prs[a.worktree_id];
     const raised = stuck[a.id]?.raised;
@@ -106,7 +109,7 @@ export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projec
       pr: prOf(pr),
       ...ciOf(pr),
       safe: safeMark(a),
-      lead: isLeadThread(a, wt, wt ? s.projects[wt.project_id] : undefined),
+      lead: isLeadThread(a, wt, wt ? s.projects[wt.project_id] : undefined, known),
     };
   }
   return out;
@@ -496,7 +499,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   const done = await runActions(actions, {
     context,
     start: (branch, brief) => {
-      const batch = queueNewTask({ text: brief, projectId, branch }, allCards());
+      const batch = queueNewTask({ text: brief, projectId, branch, origin: byLead(leadId) }, allCards());
       const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, ...(at !== undefined ? { replyAt: at } : {}) };
       updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
       void import("./batchRunner").then((m) => m.kickBatches());

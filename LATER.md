@@ -21,5 +21,6 @@
 - S28: a lead's START in a Shared-policy project runs in the main checkout, as every Dispatch task there does (whereTo()), not in a new worktree on its branch; give lead starts their own worktree if that matters.
 - S29: a "Chat with <project>" command in the ⌘K palette (the lead's thread is out of its thread list now, and ⌘L is gone), and a call badge that stays until an ASK is answered rather than going quiet when the chat is opened.
 - Put the Observatory icon back as the app's Dock icon. The Dock shows the plate of whichever thread needs you most (dockIcon.ts, dock.rs), which changes all the time; the plain app icon is enough, and the red count badge already says when a thread waits (2026-11-15).
+- S33: the top lead's Settings entry (prefs.topLead) isn't re-read when another window starts a top lead, so isLeadThread() in this window only knows it by id after a reload; cards now reload on a storage event, prefs don't.
 - S32 spawn log: `nebula spawn --worktree <branch>` logs the spawning thread's worktree id, not the new worktree's (the guard can't know its id yet), so S33 can't pair that child.
 - S32: check whether Claude Code picks up a hook added to a worktree's settings.local.json after its session started; a brand-new worktree may get the guard a moment after its first agent starts.
