@@ -39,7 +39,7 @@ fn gh_path() -> Option<&'static Path> {
 }
 
 /// Run `gh` in `dir`: stdout, or stderr on a bad exit.
-fn gh(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn gh(dir: &Path, args: &[&str]) -> Result<String, String> {
     let bin = gh_path().ok_or("The GitHub CLI (gh) isn't installed")?;
     let mut child = Command::new(bin)
         .args(args)

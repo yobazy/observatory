@@ -21,8 +21,11 @@ const MAX_ENTRIES: usize = 600;
 /// Characters kept of one prompt or one reply.
 const MAX_PROMPT: usize = 8_000;
 const MAX_REPLY: usize = 40_000;
-/// Lines kept of what a step changed, or of what a failed one printed.
+/// Lines kept of what a failed step printed (half of this), and of a change
+/// read from the call alone.
 const MAX_DETAIL_LINES: usize = 40;
+/// Lines kept of a change the CLI logged as a patch: the reader scrolls it.
+const MAX_PATCH_LINES: usize = 400;
 /// What the CLI prints for a "! cmd" that outlasted its time limit.
 const BACKGROUNDED: &str = "was moved to the background";
 /// How the CLI's own note starts, added to stderr when a command `cd`s out of
@@ -48,6 +51,11 @@ struct Reading {
     /// When the turn ended, in ms, while that's the log's last word: the CLI
     /// is at its prompt. None once another turn starts.
     turn_ended_at: Option<i64>,
+    /// What Claude thought since its last reply or step, until the next one
+    /// takes it.
+    thought: Option<Thought>,
+    /// The last line's time, in ms: thinking took from then to its own line.
+    last_ms: i64,
 }
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
@@ -61,9 +69,34 @@ pub struct Entry {
     /// Unix seconds.
     at: i64,
     steps: Vec<Step>,
+    /// What Claude thought before saying this or taking these steps.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thought: Option<Thought>,
 }
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
+pub struct Thought {
+    text: String,
+    /// How long it thought, when the log's times say.
+    secs: Option<i64>,
+}
+
+impl Thought {
+    /// Two thoughts in a row, as one.
+    fn and(self, next: Thought) -> Thought {
+        Thought {
+            // Capped as a whole too: the run's entry is sent again on every read.
+            text: clip_to(&format!("{}\n\n{}", self.text, next.text), MAX_REPLY),
+            secs: match (self.secs, next.secs) {
+                (Some(a), Some(b)) => Some(a + b),
+                (a, b) => a.or(b),
+            },
+        }
+    }
+}
+
+#[derive(Clone, Serialize, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct Step {
     tool: String,
     target: String,
@@ -72,7 +105,22 @@ pub struct Step {
     /// what it printed when it failed.
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<String>,
+    /// When it was called and when its result came back, in Unix ms.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_ms: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end_ms: Option<i64>,
+    /// A command's exit code, when the log says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exit: Option<i32>,
+    /// What the call was given, for the tools the reader draws from it: a
+    /// TodoWrite's list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    input: Option<serde_json::Value>,
 }
+
+/// Tools whose input the reader draws.
+const KEEPS_INPUT: [&str; 1] = ["TodoWrite"];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,6 +165,8 @@ struct Line {
     #[serde(default)]
     is_sidechain: bool,
     message: Option<Message>,
+    /// What the CLI made of a tool's result: an edit's patch, for one.
+    tool_use_result: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -186,12 +236,60 @@ fn change_of(tool: &str, input: &serde_json::Value) -> Option<String> {
     if lines.is_empty() {
         return None;
     }
-    let more = lines.len().saturating_sub(MAX_DETAIL_LINES);
-    lines.truncate(MAX_DETAIL_LINES);
+    Some(clip_lines(lines))
+}
+
+/// Diff lines past `MAX_PATCH_LINES` dropped, saying how many.
+fn clip_lines(mut lines: Vec<String>) -> String {
+    let more = lines.len().saturating_sub(MAX_PATCH_LINES);
+    lines.truncate(MAX_PATCH_LINES);
     if more > 0 {
         lines.push(format!("… {more} more lines"));
     }
-    Some(lines.join("\n"))
+    lines.join("\n")
+}
+
+/// Tools that change a file.
+const EDITS: [&str; 4] = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
+
+/// An edit's change as the CLI logged it, with the lines it landed on: each
+/// hunk starts "@@ -old,n +new,m @@", then "- old", "+ new" and "  same"
+/// lines. A new file is all added, from line 1.
+fn patch_of(result: &serde_json::Value) -> Option<String> {
+    let hunks = result.get("structuredPatch").and_then(|p| p.as_array());
+    let mut lines = vec![];
+    for h in hunks.into_iter().flatten() {
+        let num = |k: &str| h.get(k).and_then(|v| v.as_i64()).unwrap_or(0);
+        lines.push(format!(
+            "@@ -{},{} +{},{} @@",
+            num("oldStart"),
+            num("oldLines"),
+            num("newStart"),
+            num("newLines")
+        ));
+        for l in h
+            .get("lines")
+            .and_then(|l| l.as_array())
+            .into_iter()
+            .flatten()
+        {
+            let l = l.as_str().unwrap_or("");
+            let (sign, text) = l.split_at(l.chars().next().map_or(0, char::len_utf8));
+            lines.push(match sign {
+                "+" | "-" => format!("{sign} {text}"),
+                // "\ No newline at end of file" says nothing about the code.
+                "\\" => continue,
+                _ => format!("  {text}"),
+            });
+        }
+    }
+    if lines.is_empty() && result.get("type").and_then(|t| t.as_str()) == Some("create") {
+        let content = result.get("content").and_then(|c| c.as_str())?;
+        let added: Vec<_> = content.lines().map(|l| format!("+ {l}")).collect();
+        lines.push(format!("@@ -0,0 +1,{} @@", added.len()));
+        lines.extend(added);
+    }
+    (!lines.is_empty()).then(|| clip_lines(lines))
 }
 
 /// What's between `<tag>` and `</tag>` in `text`.
@@ -214,9 +312,9 @@ fn unescape(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// The last lines of what a tool printed, from its result's content.
-fn output_tail(content: &serde_json::Value) -> String {
-    let text = match content {
+/// What a tool's result says, as text.
+fn result_text(content: &serde_json::Value) -> String {
+    match content {
         serde_json::Value::String(t) => t.clone(),
         serde_json::Value::Array(blocks) => blocks
             .iter()
@@ -224,10 +322,33 @@ fn output_tail(content: &serde_json::Value) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         _ => String::new(),
-    };
+    }
+}
+
+/// The last lines of what a tool printed, from its result's content.
+fn output_tail(content: &serde_json::Value) -> String {
+    tail_of(&result_text(content))
+}
+
+fn tail_of(text: &str) -> String {
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let from = lines.len().saturating_sub(MAX_DETAIL_LINES / 2);
     clip_to(&lines[from..].join("\n"), 4_000)
+}
+
+/// A failed command's exit code, from the line Claude Code puts first in its
+/// result ("Exit code 2"), and what it printed after that line.
+fn exit_code(text: &str) -> Option<(i32, &str)> {
+    let text = text.trim_start();
+    let text = text.strip_prefix("Error: ").unwrap_or(text);
+    let rest = text.strip_prefix("Exit code ")?;
+    let digits: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '-')
+        .collect();
+    let code = digits.parse().ok()?;
+    let after = &rest[digits.len()..];
+    Some((code, after.strip_prefix('\n').unwrap_or(after)))
 }
 
 impl Reading {
@@ -237,12 +358,19 @@ impl Reading {
 
     fn push(&mut self, kind: &'static str, text: String, at: i64) {
         let n = self.next_n();
+        // A reply or a run of steps takes the thinking before it; anything
+        // else starts afresh.
+        let thought = self
+            .thought
+            .take()
+            .filter(|_| kind == "claude" || kind == "steps");
         self.entries.push_back(Entry {
             n,
             kind,
             text,
             at,
             steps: vec![],
+            thought,
         });
         if self.entries.len() > MAX_ENTRIES {
             self.entries.pop_front();
@@ -263,6 +391,10 @@ impl Reading {
             return;
         }
         let ended = l.timestamp.as_deref().and_then(parse_ms).unwrap_or(0);
+        let since = self.last_ms;
+        if ended > 0 {
+            self.last_ms = ended;
+        }
         if matches!(
             l.subtype.as_deref(),
             Some("stop_hook_summary" | "turn_duration")
@@ -275,16 +407,25 @@ impl Reading {
         };
         let at = l.timestamp.as_deref().and_then(parse_time).unwrap_or(0);
         match l.kind.as_deref() {
-            Some("user") => self.user(&content, l.is_meta, at, ended),
+            Some("user") => self.user(&content, l.tool_use_result.as_ref(), l.is_meta, at, ended),
             Some("assistant") => {
                 self.turn_ended_at = None;
-                self.assistant(&content, at);
+                self.assistant(&content, at, ended, since);
             }
             _ => {}
         }
     }
 
-    fn user(&mut self, content: &serde_json::Value, meta: bool, at: i64, ended: i64) {
+    /// `result` is what the CLI logged about a tool's result beside it: an
+    /// edit's patch, with the lines it landed on.
+    fn user(
+        &mut self,
+        content: &serde_json::Value,
+        result: Option<&serde_json::Value>,
+        meta: bool,
+        at: i64,
+        ended: i64,
+    ) {
         // A turn starting, or carrying on: a peer's message or a task's
         // notification starts one of its own, even as a meta row. A command you
         // ran, "! cmd", happens at the prompt and starts nothing.
@@ -293,6 +434,13 @@ impl Reading {
             self.turn_ended_at = None;
         }
         if let serde_json::Value::Array(blocks) = content {
+            // Which result the line's patch belongs to is only clear when it
+            // carries one.
+            let results = blocks
+                .iter()
+                .filter(|b| b.get("type").and_then(|t| t.as_str()) == Some("tool_result"))
+                .count();
+            let patch = result.filter(|_| results == 1).and_then(patch_of);
             for b in blocks {
                 let kind = b.get("type").and_then(|t| t.as_str());
                 if kind == Some("text")
@@ -312,10 +460,28 @@ impl Reading {
                     continue;
                 };
                 let failed = b.get("is_error").and_then(|e| e.as_bool()).unwrap_or(false);
+                let text = b.get("content").map(result_text).unwrap_or_default();
                 if let Some(step) = self.get_mut(n).and_then(|e| e.steps.get_mut(i)) {
                     step.ok = Some(!failed);
+                    step.end_ms = (ended > 0).then_some(ended);
+                    let command = step.tool == "Bash";
                     if failed {
-                        step.detail = b.get("content").map(output_tail).filter(|t| !t.is_empty());
+                        // The exit code shows beside the command, so its
+                        // output starts after the line that says it.
+                        let (exit, printed) = match exit_code(&text).filter(|_| command) {
+                            Some((code, rest)) => (Some(code), rest),
+                            None => (None, text.as_str()),
+                        };
+                        step.exit = exit;
+                        step.detail = Some(tail_of(printed)).filter(|t| !t.is_empty());
+                    } else if command && !text.contains("in background") {
+                        // Claude Code marks any other exit as an error.
+                        step.exit = Some(0);
+                    } else if let Some(patch) = patch
+                        .as_ref()
+                        .filter(|_| EDITS.contains(&step.tool.as_str()))
+                    {
+                        step.detail = Some(patch.clone());
                     }
                 }
             }
@@ -347,8 +513,7 @@ impl Reading {
             entry.steps.push(Step {
                 tool: "Bash".to_string(),
                 target: command.trim().to_string(),
-                ok: None,
-                detail: None,
+                ..Step::default()
             });
             return true;
         }
@@ -382,12 +547,33 @@ impl Reading {
         true
     }
 
-    fn assistant(&mut self, content: &serde_json::Value, at: i64) {
+    /// `ms` is the line's time in Unix ms, 0 when it has none.
+    /// `since` is the line before's time in ms: thinking took from then.
+    fn assistant(&mut self, content: &serde_json::Value, at: i64, ms: i64, since: i64) {
         let serde_json::Value::Array(blocks) = content else {
             return;
         };
         for b in blocks {
             match b.get("type").and_then(|t| t.as_str()) {
+                Some("thinking") => {
+                    let text = b
+                        .get("thinking")
+                        .and_then(|t| t.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    if text.is_empty() {
+                        continue;
+                    }
+                    let thought = Thought {
+                        text: clip_to(text, MAX_REPLY),
+                        secs: (since > 0 && ms >= since)
+                            .then(|| ((ms - since + 500) / 1000).max(1)),
+                    };
+                    self.thought = Some(match self.thought.take() {
+                        Some(before) => before.and(thought),
+                        None => thought,
+                    });
+                }
                 Some("text") => {
                     let text = b.get("text").and_then(|t| t.as_str()).unwrap_or("").trim();
                     if !text.is_empty() {
@@ -402,7 +588,15 @@ impl Reading {
                         self.push("steps", String::new(), at);
                     }
                     let n = self.next_n() - 1;
+                    let thought = self.thought.take();
                     let entry = self.entries.back_mut().expect("just pushed");
+                    // Thinking between calls in a row goes with the run.
+                    if let Some(t) = thought {
+                        entry.thought = Some(match entry.thought.take() {
+                            Some(before) => before.and(t),
+                            None => t,
+                        });
+                    }
                     if let Some(id) = b.get("id").and_then(|i| i.as_str()) {
                         self.pending.insert(id.to_string(), (n, entry.steps.len()));
                     }
@@ -411,6 +605,9 @@ impl Reading {
                         target: step_target(tool, &input),
                         ok: None,
                         detail: change_of(tool, &input),
+                        start_ms: (ms > 0).then_some(ms),
+                        input: KEEPS_INPUT.contains(&tool).then(|| input.clone()),
+                        ..Step::default()
                     });
                 }
                 _ => {}
@@ -627,6 +824,176 @@ mod tests {
         let steps = &r.entries[1].steps;
         assert_eq!(steps[0].detail.as_deref(), Some("- a\n- b\n+ c"));
         assert_eq!(steps[1].detail.as_deref(), Some("ok 1\nnot ok 2 - sync"));
+    }
+
+    #[test]
+    fn a_command_says_its_exit_code_and_when_it_ran() {
+        let calls = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:05.250Z","message":{"content":[{"type":"tool_use","id":"c1","name":"Bash","input":{"command":"npm test"}},{"type":"tool_use","id":"c2","name":"Bash","input":{"command":"npm run lint"}},{"type":"tool_use","id":"c3","name":"Read","input":{"file_path":"/r/a.ts"}},{"type":"tool_use","id":"c4","name":"Bash","input":{"command":"npm run dev","run_in_background":true}}]}}"#;
+        let results = r#"{"type":"user","timestamp":"2026-10-14T01:00:17.500Z","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"42 passed"},{"type":"tool_result","tool_use_id":"c2","is_error":true,"content":[{"type":"text","text":"Exit code 2\nsrc/a.ts: 1 problem\n"}]},{"type":"tool_result","tool_use_id":"c3","content":"text"},{"type":"tool_result","tool_use_id":"c4","content":"Command running in background with ID: b1"}]}}"#;
+        let r = read(&[PROMPT, calls, results]);
+        let steps = &r.entries[1].steps;
+        let start = parse_ms("2026-10-14T01:00:05.250Z");
+        let end = parse_ms("2026-10-14T01:00:17.500Z");
+        assert_eq!((steps[0].start_ms, steps[0].end_ms), (start, end));
+        assert_eq!(steps[0].exit, Some(0));
+        assert_eq!(
+            (steps[1].exit, steps[1].detail.as_deref()),
+            (Some(2), Some("src/a.ts: 1 problem")),
+            "the exit line isn't repeated in the output"
+        );
+        assert_eq!(steps[2].exit, None, "only commands have one");
+        assert_eq!(steps[3].exit, None, "still running in the background");
+        let json = serde_json::to_value(&steps[1]).unwrap();
+        assert_eq!(json["exit"], 2);
+        assert!(json["startMs"].is_i64() && json["endMs"].is_i64());
+    }
+
+    #[test]
+    fn thinking_goes_with_what_follows_it_and_says_how_long_it_took() {
+        let prompt = r#"{"type":"user","timestamp":"2026-10-14T01:00:00Z","message":{"content":"fix the build"}}"#;
+        let think = |at: &str, text: &str| {
+            format!(
+                r#"{{"type":"assistant","timestamp":"{at}","message":{{"content":[{{"type":"thinking","thinking":"{text}","signature":"x"}}]}}}}"#
+            )
+        };
+        let call = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:13Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/r/a.ts"}}]}}"#;
+        let result = r#"{"type":"user","timestamp":"2026-10-14T01:00:14Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}"#;
+        let call2 = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:20Z","message":{"content":[{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/r/b.ts"}}]}}"#;
+        let reply = r#"{"type":"assistant","timestamp":"2026-10-14T01:00:40Z","message":{"content":[{"type":"text","text":"Fixed."}]}}"#;
+        let r = read(&[
+            prompt,
+            &think("2026-10-14T01:00:12Z", "Where is it built?"),
+            call,
+            result,
+            &think("2026-10-14T01:00:18Z", "Now b."),
+            call2,
+            &think("2026-10-14T01:00:39Z", ""),
+            reply,
+        ]);
+        let kinds: Vec<_> = r.entries.iter().map(|e| e.kind).collect();
+        assert_eq!(
+            kinds,
+            ["you", "steps", "claude"],
+            "thinking between calls doesn't split the run"
+        );
+        let steps = r.entries[1].thought.as_ref().unwrap();
+        assert_eq!(steps.text, "Where is it built?\n\nNow b.");
+        assert_eq!(steps.secs, Some(12 + 4));
+        assert_eq!(r.entries[2].thought, None, "empty thinking says nothing");
+        assert_eq!(r.entries[0].thought, None);
+        let json = serde_json::to_value(&r.entries[1]).unwrap();
+        assert_eq!(json["thought"]["secs"], 16);
+        assert!(serde_json::to_value(&r.entries[2])
+            .unwrap()
+            .get("thought")
+            .is_none());
+    }
+
+    #[test]
+    fn a_todo_list_keeps_what_it_was_given() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t","name":"TodoWrite","input":{"todos":[{"content":"Find it","status":"completed","activeForm":"Finding it"},{"content":"Fix it","status":"in_progress","activeForm":"Fixing it"}]}},{"type":"tool_use","id":"r","name":"Read","input":{"file_path":"/r/a.ts"}}]}}"#;
+        let r = read(&[PROMPT, call]);
+        let steps = &r.entries[1].steps;
+        let input = steps[0].input.as_ref().expect("the list");
+        assert_eq!(input["todos"][1]["status"], "in_progress");
+        assert_eq!(
+            steps[1].input, None,
+            "only the tools the reader draws keep theirs"
+        );
+        let json = serde_json::to_value(&steps[0]).unwrap();
+        assert_eq!(json["input"]["todos"][0]["content"], "Find it");
+        assert!(serde_json::to_value(&steps[1])
+            .unwrap()
+            .get("input")
+            .is_none());
+    }
+
+    #[test]
+    fn thinking_with_no_times_still_shows() {
+        let think = r#"{"type":"assistant","message":{"content":[{"type":"thinking","thinking":"hmm"},{"type":"text","text":"Done."}]}}"#;
+        let r = read(&[PROMPT, think]);
+        assert_eq!(
+            r.entries[1].thought,
+            Some(Thought {
+                text: "hmm".into(),
+                secs: None
+            })
+        );
+    }
+
+    #[test]
+    fn an_edit_reads_its_patch_with_line_numbers() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/r/a.ts","old_string":"b","new_string":"B"}}]}}"#;
+        let result = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"}]},"toolUseResult":{"filePath":"/r/a.ts","structuredPatch":[{"oldStart":11,"oldLines":3,"newStart":11,"newLines":3,"lines":[" a","-b","+B","\\ No newline at end of file"]}]}}"#;
+        let r = read(&[PROMPT, call]);
+        assert_eq!(
+            r.entries[1].steps[0].detail.as_deref(),
+            Some("- b\n+ B"),
+            "from the call while it runs"
+        );
+        let r = read(&[PROMPT, call, result]);
+        assert_eq!(
+            r.entries[1].steps[0].detail.as_deref(),
+            Some("@@ -11,3 +11,3 @@\n  a\n- b\n+ B")
+        );
+    }
+
+    #[test]
+    fn a_new_file_reads_as_added_from_its_first_line() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"w1","name":"Write","input":{"file_path":"/r/n.ts","content":"x\ny"}}]}}"#;
+        let result = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"w1","content":"ok"}]},"toolUseResult":{"type":"create","filePath":"/r/n.ts","content":"x\ny","structuredPatch":[]}}"#;
+        let r = read(&[PROMPT, call, result]);
+        assert_eq!(
+            r.entries[1].steps[0].detail.as_deref(),
+            Some("@@ -0,0 +1,2 @@\n+ x\n+ y")
+        );
+    }
+
+    #[test]
+    fn a_patch_is_left_alone_when_the_line_has_two_results() {
+        let calls = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/r/a.ts","old_string":"b","new_string":"B"}},{"type":"tool_use","id":"e2","name":"Edit","input":{"file_path":"/r/c.ts","old_string":"d","new_string":"D"}}]}}"#;
+        let results = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"e1","content":"ok"},{"type":"tool_result","tool_use_id":"e2","content":"ok"}]},"toolUseResult":{"structuredPatch":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"lines":["-d","+D"]}]}}"#;
+        let r = read(&[PROMPT, calls, results]);
+        assert_eq!(r.entries[1].steps[0].detail.as_deref(), Some("- b\n+ B"));
+        assert_eq!(r.entries[1].steps[1].detail.as_deref(), Some("- d\n+ D"));
+    }
+
+    #[test]
+    fn a_long_change_is_clipped_and_says_how_much() {
+        let body = (0..MAX_PATCH_LINES + 5)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\\n");
+        let call = format!(
+            r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","id":"w","name":"Write","input":{{"file_path":"/r/big.ts","content":"{body}"}}}}]}}}}"#
+        );
+        let r = read(&[PROMPT, &call]);
+        let detail = r.entries[1].steps[0].detail.clone().unwrap();
+        assert_eq!(detail.lines().count(), MAX_PATCH_LINES + 1);
+        assert!(detail.ends_with("… 5 more lines"));
+    }
+
+    #[test]
+    fn a_failure_without_an_exit_line_keeps_all_it_printed() {
+        let call = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"x","name":"Bash","input":{"command":"sleep 900"}}]}}"#;
+        let result = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"x","is_error":true,"content":"Command timed out after 2m"}]}}"#;
+        let r = read(&[PROMPT, call, result]);
+        let step = &r.entries[1].steps[0];
+        assert_eq!(
+            (step.exit, step.detail.as_deref()),
+            (None, Some("Command timed out after 2m"))
+        );
+        assert_eq!(
+            (step.start_ms, step.end_ms),
+            (None, None),
+            "no timestamps logged"
+        );
+        assert_eq!(
+            exit_code("Error: Exit code 127\nnope: not found"),
+            Some((127, "nope: not found"))
+        );
+        assert_eq!(exit_code("Exit code 1"), Some((1, "")));
+        assert_eq!(exit_code("exit code 1"), None);
     }
 
     #[test]

@@ -9,6 +9,14 @@ export interface TStep {
   /** What it changed as diff lines ("- old", "+ new"), or the end of what
    *  it printed when it failed. */
   detail?: string;
+  /** When it was called and when its result came back, Unix ms. */
+  startMs?: number;
+  endMs?: number;
+  /** A command's exit code, when the log says it. */
+  exit?: number;
+  /** What the call was given, for the tools the reader draws from it: a
+   *  TodoWrite's list. */
+  input?: unknown;
 }
 
 export interface Entry {
@@ -19,6 +27,16 @@ export interface Entry {
   /** Unix seconds. */
   at: number;
   steps: TStep[];
+  /** What Claude thought before saying this or taking these steps, and for
+   *  how long when the log's times say. */
+  thought?: { text: string; secs: number | null };
+}
+
+/** "Thought for 12s", or "Thought" when how long isn't known.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/shared/native-chat/transcript/row-content/native-chat-reasoning-row.ts */
+export function thoughtLine(secs: number | null | undefined): string {
+  return secs == null ? "Thought" : `Thought for ${clock(Math.max(1, secs))}`;
 }
 
 export interface Transcript {
@@ -64,8 +82,51 @@ const base = (p: string) => p.split("/").pop() || p;
 const artifactAction = (s: TStep) => (s.tool === "Artifact" ? s.target.split(" ")[0] || "publish" : "");
 const ARTIFACT_DID: Record<string, string> = { publish: "published", delete: "deleted" };
 
-/** "Read 3 files, edited sync.ts, ran 2 commands (1 failed)". */
+/** "Read 3 files, edited sync.ts, ran 2 commands, 1 failed". */
 export function stepsLine(steps: TStep[]): string {
+  return sentence(steps, false, true);
+}
+
+/** A step group's header: "Read 3 files, edited sync.ts, ran 2 commands",
+ *  or while it's under way "Reading 3 files, running npm test". What failed
+ *  is counted beside it (`failedSteps`), not in it.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/runs/native-chat-tool-run-label.ts */
+export function stepsSentence(steps: TStep[], live = false): string {
+  return sentence(steps, live, false);
+}
+
+/** How many of `steps` failed. */
+export const failedSteps = (steps: TStep[]) => steps.filter((s) => s.ok === false).length;
+
+/** "exit 1" when a command failed with a code. Nothing when it passed, so a
+ *  run of good commands shows only how long each took. */
+export const stepExit = (s: TStep): string | null => (s.exit ? `exit ${s.exit}` : null);
+
+/** "2s": how long a command took, when known.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/lines/NativeChatToolAnnotations.tsx */
+export function stepTook(s: TStep): string | null {
+  if (s.startMs === undefined || s.endMs === undefined || s.endMs < s.startMs) return null;
+  const ms = s.endMs - s.startMs;
+  return ms < 1000 ? `${Math.round(ms)}ms` : clock(ms / 1000);
+}
+
+// "Read" when it's done, "Reading" while it's under way.
+const TENSE: Record<string, string> = {
+  read: "reading",
+  edited: "editing",
+  ran: "running",
+  "searched the web": "searching the web",
+  sent: "sending",
+  used: "using",
+  published: "publishing",
+  deleted: "deleting",
+  "updated the plan": "updating the plan",
+};
+
+function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
+  const say = (done: string) => (live ? (TENSE[done] ?? done) : done);
   const edited = [...new Set(steps.filter((s) => EDITS.has(s.tool)).map((s) => base(s.target)))];
   const looked = steps.filter((s) => LOOKS.has(s.tool)).length;
   const commands = steps.filter((s) => s.tool === "Bash");
@@ -80,20 +141,22 @@ export function stepsLine(steps: TStep[]): string {
     if (did) artifacts.set(did, (artifacts.get(did) ?? 0) + 1);
   }
   const said = [...artifacts.values()].reduce((a, b) => a + b, 0);
-  const other = steps.length - counted - looked - commands.length - web - subagents - said;
+  const plans = steps.filter((s) => s.tool === "TodoWrite").length;
+  const other = steps.length - counted - looked - commands.length - web - subagents - said - plans;
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   const parts: string[] = [];
-  if (looked) parts.push(`read ${n(looked, "file")}`);
-  if (edited.length) parts.push(`edited ${edited.length <= 2 ? edited.join(" and ") : n(edited.length, "file")}`);
+  if (looked) parts.push(`${say("read")} ${n(looked, "file")}`);
+  if (edited.length) parts.push(`${say("edited")} ${edited.length <= 2 ? edited.join(" and ") : n(edited.length, "file")}`);
   if (commands.length)
-    parts.push(commands.length === 1 ? `ran ${commands[0].target.split("\n")[0]}` : `ran ${n(commands.length, "command")}`);
-  if (failed) parts.push(`${failed} failed`);
-  if (web) parts.push("searched the web");
-  if (subagents) parts.push(`sent ${n(subagents, "subagent")}`);
-  for (const [did, k] of artifacts) parts.push(`${did} ${k === 1 ? "an artifact" : `${k} artifacts`}`);
-  if (other) parts.push(`used ${n(other, parts.length ? "other tool" : "tool")}`);
+    parts.push(commands.length === 1 ? `${say("ran")} ${commands[0].target.split("\n")[0]}` : `${say("ran")} ${n(commands.length, "command")}`);
+  if (failed && withFailed) parts.push(`${failed} failed`);
+  if (web) parts.push(say("searched the web"));
+  if (subagents) parts.push(`${say("sent")} ${n(subagents, "subagent")}`);
+  for (const [did, k] of artifacts) parts.push(`${say(did)} ${k === 1 ? "an artifact" : `${k} artifacts`}`);
+  if (plans) parts.push(say("updated the plan"));
+  if (other) parts.push(`${say("used")} ${n(other, parts.length ? "other tool" : "tool")}`);
   const line = parts.join(", ");
-  return line ? line[0].toUpperCase() + line.slice(1) : "Worked";
+  return line ? line[0].toUpperCase() + line.slice(1) : live ? "Working" : "Worked";
 }
 
 /** The step under way at the end of `entries`, if any. While you have a

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -9,7 +9,13 @@ import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
-import { actOf, clock, doingLine, heldAtPrompt, liveStep, merge, stepsLine, type Entry, type Transcript } from "../nebula/transcript";
+import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
+import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
+import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
+import { githubLine, previewFor, previewable, type LinkPreview } from "../nebula/linkPreview";
+import { SLASH_COMMANDS, choose, filterFiles, filterPicks, tokenAt, type Pick, type Token } from "../nebula/pickers";
+import { currentTodo, openTodos, todosDone, todosOf, type Todo, type TodoStatus } from "../nebula/readerTodos";
+import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
 import { untilText } from "../nebula/checkin";
@@ -19,7 +25,8 @@ import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
 import { SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
-import { highlightUnder } from "../nebula/highlight";
+import { highlightWhenSeen } from "../nebula/highlight";
+import { INERT_HEAD, isHtmlBlock, languageLabel } from "../nebula/codeBlocks";
 import { commandIn, commandOf, stepOf } from "../nebula/command";
 import { RUNNING_LABEL, endRun, isRunning, runningCommand } from "../nebula/shellruns";
 import { fitTables } from "../nebula/tablecols";
@@ -132,6 +139,9 @@ export const Where = createContext<{
   /** Whether command blocks get a Run, as "! cmd"; the project chat's lead
    *  runs nothing typed at its prompt. */
   run?: boolean;
+  /** Every picture the thread shows, in order, for a click on one to open
+   *  them all: ← and → in the preview then step across every reply's. */
+  gallery?: string[];
 }>({
   from: "",
   root: "",
@@ -187,6 +197,79 @@ export function AskText({ n, text }: { n: number; text: string }) {
   );
 }
 
+/** Puts a fenced block that names its language in a box under a 30px
+ *  header: the language (or, for HTML, Code and Preview), a wrap toggle, and
+ *  the block's own Run and Copy, `acts`. Returns the box. An HTML preview
+ *  renders what DOMPurify leaves of the block into an iframe sandboxed with
+ *  nothing allowed: no scripts, no same origin, nothing fetched.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx,
+ *  src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx */
+function codeHeader(pre: HTMLElement, lang: string, body: string, acts: HTMLElement): HTMLElement {
+  const box = document.createElement("div");
+  box.className = "rd-codeblock";
+  const head = document.createElement("div");
+  head.className = "rd-code-head";
+  const button = (label: string, title: string, onClick: () => void) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.title = title;
+    b.onclick = (e) => {
+      e.stopPropagation();
+      onClick();
+    };
+    return b;
+  };
+  if (isHtmlBlock(lang)) {
+    let frame: HTMLIFrameElement | null = null;
+    const views = document.createElement("span");
+    views.className = "rd-code-views";
+    views.setAttribute("role", "group");
+    views.setAttribute("aria-label", "HTML view");
+    const show = (previewing: boolean) => {
+      if (previewing && !frame) {
+        frame = document.createElement("iframe");
+        frame.className = "rd-code-preview";
+        frame.title = "HTML preview";
+        // Never allow-scripts or allow-same-origin: the HTML is the agent's.
+        frame.setAttribute("sandbox", "");
+        frame.referrerPolicy = "no-referrer";
+        frame.srcdoc = `${INERT_HEAD}${DOMPurify.sanitize(body, { WHOLE_DOCUMENT: true, USE_PROFILES: { html: true, svg: true, svgFilters: true } })}`;
+        box.append(frame);
+      }
+      if (frame) frame.hidden = !previewing;
+      pre.hidden = previewing;
+      code.setAttribute("aria-pressed", String(!previewing));
+      preview.setAttribute("aria-pressed", String(previewing));
+      wrap.hidden = previewing;
+    };
+    const code = button("Code", "Show the HTML", () => show(false));
+    const preview = button("Preview", "Show what this HTML looks like. Nothing in it runs", () => show(true));
+    code.setAttribute("aria-pressed", "true");
+    preview.setAttribute("aria-pressed", "false");
+    views.append(code, preview);
+    head.append(views);
+  } else {
+    const name = document.createElement("span");
+    name.className = "rd-code-lang";
+    name.textContent = languageLabel(lang);
+    head.append(name);
+  }
+  const wrap = button("Wrap", "Wrap long lines", () => {
+    const on = pre.classList.toggle("is-wrapped");
+    wrap.setAttribute("aria-pressed", String(on));
+    wrap.title = on ? "Stop wrapping long lines" : "Wrap long lines";
+  });
+  wrap.className = "rd-copy rd-wrap";
+  wrap.setAttribute("aria-pressed", "false");
+  acts.classList.add("in-head");
+  acts.prepend(wrap);
+  head.append(acts);
+  pre.replaceWith(box);
+  box.append(head, pre);
+  return box;
+}
+
 export function Md({ text, className = "" }: { text: string; className?: string }) {
   const html = useMemo(() => toHtml(text), [text]);
   const el = useRef<HTMLDivElement>(null);
@@ -194,11 +277,14 @@ export function Md({ text, className = "" }: { text: string; className?: string 
   // Read when Run is pressed: it changes long after a block's buttons are made.
   const turnEndedAt = useRef(where.turnEndedAt);
   turnEndedAt.current = where.turnEndedAt;
-  // Each code block is colored by its language, and gets a Copy for what's
-  // in it; a command gets a Run too, when its thread is Claude's.
+  // Each code block is colored by its language once it comes on screen, and
+  // gets a Copy for what's in it; a command gets a Run too, when its thread
+  // is Claude's. A block that names its language gets a header with that
+  // name, a wrap toggle, and those buttons; an HTML block a Preview too.
   useEffect(() => {
-    if (el.current) highlightUnder(el.current);
+    const stopColoring = el.current ? highlightWhenSeen(el.current) : () => {};
     const added: HTMLElement[] = [];
+    const wrapped: { box: HTMLElement; pre: HTMLElement }[] = [];
     const watching: (() => void)[] = [];
     const runs = where.run !== false && getState().agents[where.from]?.kind === "claude";
     for (const pre of el.current?.querySelectorAll("pre") ?? []) {
@@ -206,7 +292,8 @@ export function Md({ text, className = "" }: { text: string; className?: string 
       const body = code.textContent?.replace(/\n$/, "") ?? "";
       const acts = document.createElement("span");
       acts.className = "rd-code-acts";
-      const command = runs ? commandIn(/language-([\w+-]+)/.exec(code.className)?.[1] ?? "", body) : null;
+      const lang = /language-([\w+-]+)/.exec(code.className)?.[1] ?? "";
+      const command = runs ? commandIn(lang, body) : null;
       if (command) {
         const r = document.createElement("button");
         r.className = "rd-copy rd-run";
@@ -237,13 +324,24 @@ export function Md({ text, className = "" }: { text: string; className?: string 
         copy(body, "the block");
       };
       acts.append(b);
-      pre.append(acts);
-      added.push(acts);
+      if (!lang) {
+        // No language, no header: the buttons float over the block.
+        pre.append(acts);
+        added.push(acts);
+        continue;
+      }
+      pre.classList.remove("is-command");
+      const box = codeHeader(pre, lang, body, acts);
+      wrapped.push({ box, pre });
     }
     return () => {
+      stopColoring();
       watching.forEach((stop) => stop());
       added.forEach((b) => b.remove());
-      el.current?.querySelectorAll("pre.is-command").forEach((p) => p.classList.remove("is-command"));
+      // Back as marked made it, for the next run to dress again.
+      for (const { box, pre } of wrapped) if (box.isConnected) box.replaceWith(pre);
+      el.current?.querySelectorAll("pre.is-command, pre.is-wrapped").forEach((p) => p.classList.remove("is-command", "is-wrapped"));
+      el.current?.querySelectorAll("pre[hidden]").forEach((p) => p.removeAttribute("hidden"));
     };
   }, [html, where.from, where.run]);
   // A table scrolls sideways when it's wide, and its columns drag to resize.
@@ -327,10 +425,24 @@ function useShowable(paths: string[]): string[] {
   return ready;
 }
 
-/** The images a reply names, shown in it; a click opens them all in the
- *  preview, that one in front, for ← and → to step through. */
+/** Open `front` in the preview with the rest of `all` beside it, in order;
+ *  ones that can't be shown any more are left out, quietly. With the whole
+ *  thread's pictures (Where.gallery), ← and → step across every reply's.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/media/images/gallery/NativeChatImageGallery.tsx */
+async function openGallery(all: string[], from: string, front: string) {
+  const there = await Promise.all(all.map((p) => describe(p).then(() => p, () => null)));
+  const shown = there.filter((p): p is string => !!p);
+  void openPreview(shown.includes(front) ? shown : [front], from, front);
+}
+
+/** The images a reply names, shown in it; a click opens every picture in
+ *  the thread in the preview, that one in front, for ← and → to step
+ *  through. */
 function Pictures({ paths, from, pair = null }: { paths: string[]; from: string; pair?: [string, string] | null }) {
   const ready = useShowable(paths);
+  const gallery = useContext(Where).gallery ?? [];
+  const open = (p: string) => void openGallery(gallery.includes(p) ? gallery : ready, from, p);
   if (!ready.length) return null;
   // Before and after side by side, at the same size, to compare.
   if (pair && pair.every((p) => ready.includes(p)))
@@ -338,7 +450,7 @@ function Pictures({ paths, from, pair = null }: { paths: string[]; from: string;
       <div className="rd-pics is-pair">
         {pair.map((p, i) => (
           <figure key={p}>
-            <button className="rd-pic" onClick={() => void openPreview(pair, from)} title={`Open ${p}`}>
+            <button className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
               <img src={previewUrl(p)} alt={i ? "After" : "Before"} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
             </button>
             <figcaption>{i ? "After" : "Before"}</figcaption>
@@ -349,7 +461,7 @@ function Pictures({ paths, from, pair = null }: { paths: string[]; from: string;
   return (
     <div className="rd-pics">
       {ready.map((p) => (
-        <button key={p} className="rd-pic" onClick={() => void openPreview(ready, from, p)} title={`Open ${p}`}>
+        <button key={p} className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
           <img src={previewUrl(p)} alt="" onError={(e) => (e.currentTarget.closest(".rd-pic") as HTMLElement).remove()} />
         </button>
       ))}
@@ -380,6 +492,86 @@ function Attached({ draft, from, onRemove }: { draft: string; from: string; onRe
   );
 }
 
+/** A video in a reply: it picks up where you left it at the speed you had,
+ *  shares one volume and mute with every other, says how long a screen
+ *  recording really is, and lets go of its decoder when it leaves. One
+ *  that won't play offers your default app instead.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/editor/document-media/MediaViewer.tsx */
+function ThreadVideo({ path }: { path: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    const shared = volumeOf(localStorage);
+    v.volume = shared.volume;
+    v.muted = shared.muted;
+    const onVolume = () => {
+      const now = volumeOf(localStorage);
+      if (now.volume === v.volume && now.muted === v.muted) return;
+      keepVolume({ volume: v.volume, muted: v.muted }, localStorage);
+      window.dispatchEvent(new Event(VOLUME_EVENT));
+    };
+    // Another video's volume changed: this one follows.
+    const onShared = () => {
+      const now = volumeOf(localStorage);
+      if (v.volume !== now.volume) v.volume = now.volume;
+      if (v.muted !== now.muted) v.muted = now.muted;
+    };
+    let stopFixing = () => {};
+    let settled = false;
+    // Loading resets the speed to normal, so it comes back with the place.
+    const onMeta = () => {
+      stopFixing = fixInfiniteDuration(v, () => {
+        settled = true;
+        const saved = placeOf(path, localStorage);
+        if (!saved) return;
+        v.playbackRate = saved.rate;
+        const at = resumeAt(saved.time, v.duration);
+        if (at) v.currentTime = at;
+      });
+    };
+    const save = () => {
+      if (settled && !Number.isNaN(v.duration)) keepPlace(path, { time: v.ended ? 0 : v.currentTime, rate: v.playbackRate }, localStorage);
+    };
+    v.addEventListener("volumechange", onVolume);
+    window.addEventListener(VOLUME_EVENT, onShared);
+    v.addEventListener("loadedmetadata", onMeta, { once: true });
+    v.addEventListener("pause", save);
+    v.addEventListener("ratechange", save);
+    v.src = previewUrl(path);
+    return () => {
+      stopFixing();
+      save();
+      v.removeEventListener("volumechange", onVolume);
+      window.removeEventListener(VOLUME_EVENT, onShared);
+      v.removeEventListener("loadedmetadata", onMeta);
+      v.removeEventListener("pause", save);
+      v.removeEventListener("ratechange", save);
+      // Frees the decoder: a paused video still holds one.
+      v.pause();
+      v.removeAttribute("src");
+      v.load();
+    };
+  }, [path]);
+  if (failed)
+    return (
+      <p className="rd-video-failed" role="alert">
+        This video won't play here.{" "}
+        <button
+          className="link-btn"
+          onClick={() =>
+            void import("@tauri-apps/plugin-opener").then(({ openPath }) => openPath(path)).catch(() => flash("Couldn't open it", 4000))
+          }
+        >
+          Open in default app
+        </button>
+      </p>
+    );
+  return <video ref={ref} controls playsInline preload="metadata" aria-label={baseName(path)} onError={() => setFailed(true)} />;
+}
+
 /** The videos a reply names, ready to play in it; Open puts one in the
  *  preview, bigger. */
 function Videos({ paths, from }: { paths: string[]; from: string }) {
@@ -398,7 +590,7 @@ function Videos({ paths, from }: { paths: string[]; from: string }) {
     <div className="rd-pics">
       {ready.map((p) => (
         <figure key={p} className="rd-video">
-          <video src={previewUrl(p)} controls playsInline preload="metadata" />
+          <ThreadVideo path={p} />
           <figcaption>
             <span title={p}>{baseName(p)}</span>
             <button className="btn btn-sm" onClick={() => void openPreview([p], from)} title="Open in the preview">
@@ -722,23 +914,452 @@ export function Reply(props: {
  *  change when you ask. */
 function StepDetail({ detail, failed, output }: { detail: string; failed: boolean; output: boolean }) {
   const [open, setOpen] = useState(failed);
-  const lines = detail.split("\n");
+  const diff = useMemo(() => (output ? null : parseStepDiff(detail)), [detail, output]);
   return (
     <>
       <button className="link-btn rd-step-more" onClick={() => setOpen(!open)} aria-expanded={open}>
         {open ? "Hide" : output ? "Output" : "Diff"}
       </button>
-      {open && (
-        <pre className={`rd-diff${output ? " is-output" : ""}`}>
-          {lines.map((l, i) => (
-            <span key={i} className={output ? "" : l.startsWith("+ ") ? "is-add" : l.startsWith("- ") ? "is-del" : "is-gap"}>
-              {l}
-              {"\n"}
-            </span>
-          ))}
-        </pre>
+      {open && (diff ? <DiffCard diff={diff} /> : <pre className="rd-diff is-output">{detail}</pre>)}
+    </>
+  );
+}
+
+/** "+12 −3", as a change's size. */
+function Counts({ added, removed }: { added: number; removed: number }) {
+  return (
+    <span className="rd-counts" aria-label={`${added} added, ${removed} removed`}>
+      <span className="is-add">+{added}</span> <span className="is-del">−{removed}</span>
+    </span>
+  );
+}
+
+/** A change's lines, numbered where the log says where they landed, in a
+ *  box that scrolls past 18rem; Copy diff on hover.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/diffs/NativeChatDiffCard.tsx */
+function DiffCard({ diff }: { diff: StepDiff }) {
+  const gutter = gutterChars(diff);
+  return (
+    <div className="rd-dcard">
+      <button className="rd-copy rd-dcopy" onClick={() => copy(patchText(diff), "the diff")} title="Copy this change as a patch">
+        Copy diff
+      </button>
+      {/* Focusable, so it scrolls from the keyboard too. */}
+      <div className="rd-dbody" tabIndex={0}>
+        {diff.rows.map((r, i) =>
+          r.kind === "gap" ? (
+            <div key={i} className="rd-drow is-gap" role="separator" aria-label="Lines not shown">
+              ⋯
+            </div>
+          ) : (
+            <div key={i} className={`rd-drow is-${r.kind}`}>
+              {gutter > 0 && (
+                <span className="rd-dnum" style={{ width: `${gutter}ch` }} aria-hidden>
+                  {r.line ?? ""}
+                </span>
+              )}
+              <span className="rd-dsign" aria-hidden>
+                {r.kind === "add" ? "+" : r.kind === "del" ? "-" : " "}
+              </span>
+              <span className="rd-dtext">{r.text}</span>
+            </div>
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** What a finished turn changed, file by file: "3 changed files", each
+ *  opening to its changes, the first few listed and "Show N more" for
+ *  the rest.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/diffs/NativeChatTurnDiffRollup.tsx */
+function TurnFiles({ files, root }: { files: ChangedFile[]; root: string }) {
+  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const shown = all ? files : files.slice(0, FILE_LIMIT);
+  const added = files.reduce((k, f) => k + f.added, 0);
+  const removed = files.reduce((k, f) => k + f.removed, 0);
+  return (
+    <section className="rd-files" aria-label="Changed files">
+      <p className="rd-files-head">
+        <span>{files.length === 1 ? "1 changed file" : `${files.length} changed files`}</span>
+        <Counts added={added} removed={removed} />
+        {files.some((f) => f.truncated) && <span>Partial diff</span>}
+      </p>
+      {shown.map((f) => {
+        const rel = root && f.path.startsWith(`${root}/`) ? f.path.slice(root.length + 1) : f.path;
+        const name = rel.slice(rel.lastIndexOf("/") + 1);
+        const isOpen = open.has(f.path);
+        return (
+          <div key={f.path} className="rd-file">
+            <button
+              className={`rd-file-row${isOpen ? " is-open" : ""}`}
+              aria-expanded={isOpen}
+              title={f.path}
+              onClick={() =>
+                setOpen((was) => {
+                  const next = new Set(was);
+                  if (!next.delete(f.path)) next.add(f.path);
+                  return next;
+                })
+              }
+            >
+              <span className="rd-file-name">{name}</span>
+              <span className="rd-file-dir">{rel.slice(0, -name.length)}</span>
+              <Counts added={f.added} removed={f.removed} />
+              {f.truncated && <span className="rd-file-cut">Diff truncated</span>}
+            </button>
+            {isOpen && f.steps.map((s, i) => (s.detail ? <DiffCard key={i} diff={parseStepDiff(s.detail)} /> : null))}
+          </div>
+        );
+      })}
+      {files.length > shown.length && (
+        <button className="link-btn rd-files-more" onClick={() => setAll(true)}>
+          Show {files.length - shown.length} more
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** When a message was sent, the whole date on hover.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/messages/rows/NativeChatMessageTimestamp.tsx */
+function Stamp({ at, className = "rd-time" }: { at: number; className?: string }) {
+  if (!at) return null;
+  return (
+    <time className={className} dateTime={new Date(at * 1000).toISOString()} title={fullTime(at)}>
+      {messageTime(at)}
+    </time>
+  );
+}
+
+/** A finished turn's line under its prompt, "Worked for 2m 10s": it opens
+ *  and folds the turn's work.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/conversation/turns/NativeChatWorkingStatus.tsx */
+function WorkedFor({ line, open, onToggle }: { line: string; open: boolean; onToggle: (open: boolean) => void }) {
+  return (
+    <button className={`rd-worked${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => onToggle(!open)}>
+      {line}
+    </button>
+  );
+}
+
+/** The thread's turns as ticks down the side: the one you're reading is
+ *  lit, each is colored by how its last reply ended, and hovering or
+ *  focusing one shows its prompt (two lines) and reply (three) in a card
+ *  beside it. A click goes to it.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx */
+function TurnRail({
+  turns,
+  active,
+  preview,
+  onPick,
+}: {
+  turns: ReturnType<typeof turnsOf>;
+  active: number | null;
+  preview: (n: number) => { prompt: string; reply: string };
+  onPick: (n: number) => void;
+}) {
+  const [card, setCard] = useState<{ n: number; top: number } | null>(null);
+  const rail = useRef<HTMLElement>(null);
+  const leaving = useRef(0);
+  const show = (n: number, tick: HTMLElement) => {
+    window.clearTimeout(leaving.current);
+    const box = rail.current?.parentElement?.getBoundingClientRect();
+    const at = tick.getBoundingClientRect();
+    if (box) setCard({ n, top: at.top + at.height / 2 - box.top });
+  };
+  const hide = () => {
+    window.clearTimeout(leaving.current);
+    leaving.current = window.setTimeout(() => setCard(null), 100);
+  };
+  useEffect(() => () => window.clearTimeout(leaving.current), []);
+  const said = card ? preview(card.n) : null;
+  return (
+    <>
+      <nav ref={rail} className={`rd-rail${card ? " is-open" : ""}`} aria-label="Your messages" onPointerLeave={hide}>
+        {turns.map((x, i) => (
+          <button
+            key={x.n}
+            className={`rd-rail-tick${x.tone ? ` is-${x.tone}` : ""}${x.n === (card?.n ?? active) ? " is-lit" : ""}`}
+            aria-label={`Message ${i + 1} of ${turns.length}: ${x.prompt}`}
+            aria-current={x.n === active ? "true" : undefined}
+            onPointerEnter={(e) => e.pointerType !== "touch" && show(x.n, e.currentTarget)}
+            onFocus={(e) => e.currentTarget.matches(":focus-visible") && show(x.n, e.currentTarget)}
+            onBlur={hide}
+            onClick={() => {
+              setCard(null);
+              onPick(x.n);
+            }}
+          >
+            <span aria-hidden />
+          </button>
+        ))}
+      </nav>
+      {card && said && (
+        <div className="rd-rail-card" style={{ top: card.top }} aria-hidden onPointerEnter={() => window.clearTimeout(leaving.current)} onPointerLeave={hide}>
+          <p className="rd-rail-prompt">{said.prompt}</p>
+          {said.reply && <p className="rd-rail-reply">{said.reply}</p>}
+        </div>
       )}
     </>
+  );
+}
+
+/** What Claude thought before a reply or a run of steps: "Thought for 12s",
+ *  opening to the thinking in a box that scrolls past 20rem.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/messages/reasoning/NativeChatReasoningRow.tsx */
+function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rd-thought">
+      <button className={`rd-thought-line${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        {thoughtLine(thought.secs)}
+      </button>
+      {open && (
+        <div className="rd-thought-body" tabIndex={0}>
+          <Md text={thought.text} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** How a link's card is fetched: by link_preview.rs, or made up in the
+ *  browser preview. */
+const fetchCard = (url: string): Promise<LinkPreview | null> =>
+  isPreview() ? import("../nebula/mockThread").then((m) => m.mockLinkPreview(url)) : invoke<LinkPreview | null>("link_preview", { url });
+
+/** A card for the GitHub or web link under the pointer, after a short
+ *  pause: what it is, from the link's own page. Public links only, and
+ *  nothing at all when it can't be fetched.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/links/previews/NativeChatLinkPeek.tsx */
+function LinkPeek({ scroller }: { scroller: React.RefObject<HTMLDivElement | null> }) {
+  const [card, setCard] = useState<{ got: LinkPreview; left: number; top: number; above: boolean } | null>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    let over: HTMLAnchorElement | null = null;
+    let wait = 0;
+    const onOver = (e: PointerEvent) => {
+      const a = (e.target as HTMLElement).closest?.<HTMLAnchorElement>("a[href]");
+      if (!a || a === over || e.pointerType === "touch") return;
+      const href = a.getAttribute("href") ?? "";
+      if (!previewable(href)) return;
+      over = a;
+      window.clearTimeout(wait);
+      wait = window.setTimeout(() => {
+        void previewFor(href, fetchCard).then((got) => {
+          if (over !== a || !got) return;
+          const at = a.getBoundingClientRect();
+          const box = host.getBoundingClientRect();
+          const above = at.bottom + 170 > box.bottom;
+          setCard({
+            got,
+            left: Math.max(12, Math.min(at.left - box.left, box.width - 340)),
+            top: above ? at.top - box.top - 8 : at.bottom - box.top + 8,
+            above,
+          });
+        });
+      }, 450);
+    };
+    const onOut = (e: PointerEvent) => {
+      if (!over || over.contains(e.relatedTarget as Node | null)) return;
+      over = null;
+      window.clearTimeout(wait);
+      setCard(null);
+    };
+    const onScroll = () => setCard(null);
+    el.addEventListener("pointerover", onOver);
+    el.addEventListener("pointerout", onOut);
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.clearTimeout(wait);
+      el.removeEventListener("pointerover", onOver);
+      el.removeEventListener("pointerout", onOut);
+      el.removeEventListener("scroll", onScroll);
+    };
+  }, [scroller]);
+  if (!card) return null;
+  const { got } = card;
+  const line = got.kind === "github" ? githubLine(got) : "";
+  return (
+    <div className={`rd-peek${card.above ? " is-above" : ""}`} style={{ left: card.left, top: card.top }} role="tooltip">
+      <p className="rd-peek-site">{got.site}</p>
+      <p className="rd-peek-title">{got.title}</p>
+      {line && <p className={`rd-peek-state is-${got.state ?? "none"}`}>{line}</p>}
+      {got.description && <p className="rd-peek-about">{got.description}</p>}
+    </div>
+  );
+}
+
+/** A checkout's files and skills, read once per checkout while the app
+ *  runs; files again after a minute, as agents add them. */
+const pickables = new Map<string, { at: number; files: Promise<string[]>; skills: Promise<Pick[]> }>();
+
+function loadPickables(root: string) {
+  const had = pickables.get(root);
+  if (had && Date.now() - had.at < 60_000) return had;
+  const got = isPreview()
+    ? import("../nebula/mockThread").then((m) => m.mockPickables())
+    : null;
+  const next = {
+    at: Date.now(),
+    files: got
+      ? got.then((g) => g.files)
+      : invoke<string[]>("reader_files", { root }).catch(() => had?.files ?? Promise.resolve([] as string[])),
+    skills:
+      had?.skills ??
+      (got
+        ? got.then((g) => g.skills)
+        : invoke<{ name: string; description: string }[]>("reader_skills", { root }).then(
+            (s) => s.map((x) => ({ name: x.name, description: x.description, skill: true })),
+            () => [],
+          )),
+  };
+  pickables.set(root, next);
+  return next;
+}
+
+/** What the reply box's picker offers for the token at the caret. */
+function usePicks(root: string, token: Token | null): Pick[] {
+  const [files, setFiles] = useState<string[]>([]);
+  const [skills, setSkills] = useState<Pick[]>([]);
+  const kind = token?.kind ?? null;
+  useEffect(() => {
+    if (!kind || !root) return;
+    let live = true;
+    const p = loadPickables(root);
+    if (kind === "file") void p.files.then((f) => live && setFiles(f));
+    else void p.skills.then((s) => live && setSkills(s));
+    return () => {
+      live = false;
+    };
+  }, [root, kind]);
+  return useMemo(() => {
+    if (!token) return [];
+    if (token.kind === "slash") {
+      // A skill named like a command (or like another skill) is listed once.
+      const named = new Set<string>();
+      const all = [...SLASH_COMMANDS, ...skills].filter((p) => !named.has(p.name) && !!named.add(p.name));
+      return filterPicks(all, token.query).slice(0, 30);
+    }
+    return filterFiles(files, token.query).map((f) => ({ name: f }));
+  }, [token?.kind, token?.query, files, skills]);
+}
+
+/** The picker over the reply box: commands and skills after `/`, files
+ *  after `@`. ↑ and ↓ move, Enter or Tab choose, Esc closes. */
+function PickerMenu({ kind, picks, at, onChoose, onHover }: { kind: Token["kind"]; picks: Pick[]; at: number; onChoose: (p: Pick) => void; onHover: (i: number) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    list.current?.querySelector<HTMLElement>(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [at]);
+  return (
+    <div ref={list} className="rd-picker" role="listbox" id="rd-picker" aria-label={kind === "slash" ? "Commands" : "Files"}>
+      {picks.map((p, i) => {
+        const cut = p.name.lastIndexOf("/") + 1;
+        return (
+          <button
+            key={p.name}
+            id={`rd-pick-${i}`}
+            data-i={i}
+            role="option"
+            aria-selected={i === at}
+            className={`rd-pick${i === at ? " is-at" : ""}`}
+            // Before the box loses focus: it keeps the caret.
+            onPointerDown={(e) => {
+              e.preventDefault();
+              if (e.button === 0) onChoose(p);
+            }}
+            onMouseMove={(e) => (e.movementX || e.movementY) && i !== at && onHover(i)}
+          >
+            {kind === "slash" ? (
+              <>
+                <span className="rd-pick-name">/{p.name}</span>
+                {p.description && <span className="rd-pick-about">{p.description}</span>}
+                {p.skill && <span className="rd-pick-tag">Project skill</span>}
+              </>
+            ) : (
+              <>
+                <span className="rd-pick-name">{p.name.slice(cut)}</span>
+                <span className="rd-pick-about">{p.name.slice(0, cut)}</span>
+              </>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A todo's mark: a circle to do, a dotted one under way, a checked one
+ *  done. */
+function TodoMark({ status }: { status: TodoStatus }) {
+  return (
+    <svg className="rd-todo-mark" width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+      <circle
+        cx="8"
+        cy="8"
+        r="6.25"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeDasharray={status === "in_progress" ? "2 2.2" : undefined}
+      />
+      {status === "completed" && (
+        <path d="M5.2 8.3l1.9 1.9 3.7-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+    </svg>
+  );
+}
+
+const TODO_SAID: Record<TodoStatus, string> = { pending: "To do", in_progress: "Under way", completed: "Done" };
+
+/** A todo list: the one under way in medium weight, done ones struck
+ *  through.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/tasks/NativeChatTaskList.tsx */
+function TodoList({ todos }: { todos: Todo[] }) {
+  return (
+    <ul className="rd-todos" aria-label="Tasks">
+      {todos.map((t, i) => (
+        <li key={i} className={`rd-todo is-${t.status}`}>
+          <TodoMark status={t.status} />
+          <span className="sr-only">{TODO_SAID[t.status]}: </span>
+          <span className="rd-todo-text">{t.content}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The thread's todo list over the reply box while some of it is left: how
+ *  many are done and what's under way, opening to the whole list.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/tasks/NativeChatDockedTaskList.tsx */
+function DockedTodos({ todos }: { todos: Todo[] }) {
+  const now = currentTodo(todos);
+  return (
+    <details className="rd-open rd-docked-todos">
+      <summary>
+        <span className="rd-docked-now">{now ?? "Tasks"}</span>
+        <span className="rd-docked-count" aria-label={`${todosDone(todos).replace("/", " of ")} done`}>
+          {todosDone(todos)}
+        </span>
+        <span className="rd-open-fold" aria-hidden />
+      </summary>
+      <TodoList todos={todos} />
+    </details>
   );
 }
 
@@ -805,23 +1426,56 @@ function OpenDecisions({
   );
 }
 
-function Steps({ entry, root, fresh }: { entry: Entry; root: string; fresh: boolean }) {
+const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+
+/** A run of tool calls, said in one sentence that opens to each call: a
+ *  live run's sentence pulses, a finished one gets a check, and what failed
+ *  is counted beside it. A command says how long it took, and its exit code
+ *  when it failed.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx */
+function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh: boolean; live: boolean }) {
   const rel = (t: string) => (root && t.startsWith(`${root}/`) ? t.slice(root.length + 1) : t);
-  const failed = entry.steps.some((s) => s.ok === false);
+  const failed = failedSteps(entry.steps);
+  const running = live && entry.steps.some((s) => s.ok === null);
+  const done = !running && entry.steps.every((s) => s.ok === true);
   return (
     <details className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
-      <summary>{stepsLine(entry.steps)}</summary>
+      <summary aria-live="polite">
+        <span className={`rd-steps-say${running ? " is-live" : ""}`}>{stepsSentence(entry.steps, running)}</span>
+        {failed > 0 && <span className="rd-steps-failed"> · {failed} failed</span>}
+        {done && (
+          <span className="rd-steps-done" aria-label="All done">
+            ✓
+          </span>
+        )}
+      </summary>
       <ul>
-        {entry.steps.map((s, i) => (
-          <li key={i}>
-            <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
-              {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
-            </span>
-            <span className="rd-tool">{s.tool.replace(/^mcp__.+?__/, "")}</span>
-            <code title={s.target}>{rel(s.target)}</code>
-            {s.detail && <StepDetail detail={s.detail} failed={s.ok === false} output={s.ok === false || s.tool === "Bash"} />}
-          </li>
-        ))}
+        {entry.steps.map((s, i) => {
+          const took = s.tool === "Bash" ? stepTook(s) : null;
+          const exit = stepExit(s);
+          const change = s.detail && EDIT_TOOLS.has(s.tool) && s.ok !== false ? parseStepDiff(s.detail) : null;
+          const todos = todosOf(s);
+          return (
+            <li key={i}>
+              <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
+                {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
+              </span>
+              <span className="rd-tool">{todos ? "Updated the plan" : s.tool.replace(/^mcp__.+?__/, "")}</span>
+              {s.target && <code title={s.target}>{rel(s.target)}</code>}
+              {todos && todos.length > 0 && <TodoList todos={todos} />}
+              {(exit || took || change) && (
+                <span className="rd-step-meta">
+                  {change && <Counts added={change.added} removed={change.removed} />}
+                  {change?.truncated && <span>Diff truncated</span>}
+                  {exit && <span className="is-bad">{exit}</span>}
+                  {took && <span>{took}</span>}
+                </span>
+              )}
+              {s.detail && <StepDetail detail={s.detail} failed={s.ok === false} output={s.ok === false || s.tool === "Bash"} />}
+            </li>
+          );
+        })}
       </ul>
     </details>
   );
@@ -851,14 +1505,25 @@ export function Reader({
   // as its terminal would, though the daemon still says running.
   const turnEndedAt = t?.turnEndedAt ?? null;
   const atPrompt = heldAtPrompt(agent, turnEndedAt);
+  // Every picture the thread shows, in order, for the preview to step through.
+  const gallery = useMemo(
+    () => [
+      ...new Set(
+        (t?.entries ?? []).flatMap((e) =>
+          e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [],
+        ),
+      ),
+    ],
+    [t?.entries],
+  );
   const where = useMemo(() => {
     const project = state.worktrees[agent.worktree_id]?.project_id;
     const pr = Object.values(state.worktrees)
       .filter((w) => w.project_id === project)
       .map((w) => state.prs[w.id])
       .find((p) => p?.kind === "found");
-    return { from: agent.id, root, prUrl: pr?.kind === "found" ? pr.pr.url : null, turnEndedAt };
-  }, [agent.id, agent.worktree_id, root, state.worktrees, state.prs, turnEndedAt]);
+    return { from: agent.id, root, prUrl: pr?.kind === "found" ? pr.pr.url : null, turnEndedAt, gallery };
+  }, [agent.id, agent.worktree_id, root, state.worktrees, state.prs, turnEndedAt, gallery]);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const lastTop = useRef(0);
@@ -880,6 +1545,9 @@ export function Reader({
   const setDraft = (text: string) => {
     keepDraft(agent.id, text);
     setDraftState(text);
+    // Text set from elsewhere leaves the caret at its end, so a picker
+    // doesn't open on where it used to be. Typing sets it right after.
+    setCaret(text.length);
   };
   // What you typed in the terminal and didn't send comes over into the box,
   // and off the terminal's line: left there, it would go out unseen in
@@ -1073,6 +1741,64 @@ export function Reader({
     [t?.entries, latest, dismissed],
   );
   const turns = useMemo(() => turnsOf(t?.entries ?? []), [t?.entries]);
+  // The latest todo list, over the reply box while some of it is left.
+  const docked = useMemo(() => openTodos(t?.entries ?? []), [t?.entries]);
+  // The turn you're reading, lit on the rail, and what its hover card says.
+  const [activeTurn, setActiveTurn] = useState<number | null>(null);
+  const turnPreview = (n: number) => {
+    const all = t?.entries ?? [];
+    const at = all.findIndex((e) => e.n === n);
+    const next = all.findIndex((e, i) => i > at && e.kind === "you");
+    const reply = all
+      .slice(at + 1, next < 0 ? undefined : next)
+      .filter((e) => e.kind === "claude")
+      .pop();
+    const card = reply ? readCard(reply.text) : null;
+    return {
+      prompt: plainPreview(all[at]?.text ?? ""),
+      reply: reply ? plainPreview(card?.headline ? `${card.headline} ${card.body}` : reply.text) : "",
+    };
+  };
+  const readingAt = useRef(0);
+  const findActiveTurn = () => {
+    cancelAnimationFrame(readingAt.current);
+    readingAt.current = requestAnimationFrame(() => {
+      const el = scroller.current;
+      if (!el) return;
+      const line = el.getBoundingClientRect().top + el.clientHeight / 3;
+      let at: number | null = null;
+      for (const you of el.querySelectorAll<HTMLElement>(".rd-you[data-n]")) {
+        if (you.getBoundingClientRect().top > line) break;
+        at = Number(you.dataset.n);
+      }
+      setActiveTurn(at);
+    });
+  };
+  useEffect(() => () => cancelAnimationFrame(readingAt.current), []);
+  // A finished turn's work folds behind "Worked for 2m 10s", unless it
+  // changed files or opened a PR; a click opens or folds it either way.
+  const lastLive = (agent.status === "running" && !atPrompt) || !!state.shellRuns[agent.id]?.length;
+  const work = useMemo(() => turnWork(t?.entries ?? [], lastLive), [t?.entries, lastLive]);
+  const [turnOpen, setTurnOpen] = useState<Record<number, boolean>>({});
+  // What each finished turn changed, shown after its last reply.
+  const turnFiles = useMemo(() => {
+    const out = new Map<number, ChangedFile[]>();
+    const byN = new Map((t?.entries ?? []).map((e) => [e.n, e]));
+    for (const w of work.values()) {
+      if (!w.ended) continue;
+      const files = changedFiles(w.work.map((n) => byN.get(n)!).filter(Boolean));
+      if (files.length) out.set(w.reply, files);
+    }
+    return out;
+  }, [work, t?.entries]);
+  const unread = plan.current?.unread ?? null;
+  const folded = useMemo(() => {
+    const out = new Set<number>();
+    if (finding) return out;
+    for (const w of work.values()) if (!(turnOpen[w.prompt] ?? workShows(w, unread))) w.work.forEach((n) => out.add(n));
+    return out;
+  }, [work, turnOpen, unread, finding]);
+  useEffect(findActiveTurn, [t?.entries, folded]);
   // What you might send next, asked of a cheap model once the latest reply
   // is in and the agent has stopped, offered as chips under it. Only for a
   // reply that's new to you, not an old thread opened to read.
@@ -1171,6 +1897,25 @@ export function Reader({
   }, []);
   const [pointing, setPointing] = useState<number | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // The reply box's pickers: `/` at the start for commands and skills, `@`
+  // for files. Esc shuts one until the text changes.
+  const [caret, setCaret] = useState(0);
+  const [pickAt, setPickAt] = useState(0);
+  const [pickShut, setPickShut] = useState<string | null>(null);
+  const token = useMemo(() => (pickShut === draft ? null : tokenAt(draft, caret)), [draft, caret, pickShut]);
+  const offered = usePicks(root, token);
+  const picking = !!token && offered.length > 0;
+  useEffect(() => setPickAt(0), [token?.kind, token?.query]);
+  const pickIt = (p: Pick) => {
+    if (!token) return;
+    const next = choose(draft, token, p.name);
+    setDraft(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      box.current?.focus();
+      box.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
   // A file sent here from the Files list lands in the box, ready to say why.
   useEffect(
     () =>
@@ -1346,18 +2091,9 @@ export function Reader({
             }}
           />
         )}
+        <LinkPeek scroller={scroller} />
         {turns.length >= 3 && (
-          <nav className="rd-rail" aria-label="Turns in this thread">
-            {turns.map((x) => (
-              <button
-                key={x.n}
-                className={`rd-rail-dot${x.tone ? ` is-${x.tone}` : ""}`}
-                title={x.prompt}
-                aria-label={`Go to “${x.prompt}”`}
-                onClick={() => showReply(x.n, ".rd-you")}
-              />
-            ))}
-          </nav>
+          <TurnRail turns={turns} active={activeTurn} preview={turnPreview} onPick={(n) => showReply(n, ".rd-you")} />
         )}
         <div
           className="rd-scroll"
@@ -1367,6 +2103,7 @@ export function Reader({
           onKeyUp={(e) => e.shiftKey && readSelection()}
           onScroll={(e) => {
             if (selected) setSelected(null);
+            findActiveTurn();
             // Only scrolling up lets go of the bottom, so a smooth glide down
             // to a new entry doesn't count as leaving it.
             const el = e.currentTarget;
@@ -1398,7 +2135,7 @@ export function Reader({
                     {plan.current!.turns === 1 ? "1 earlier turn" : `${plan.current!.turns} earlier turns`}
                   </button>
                 )}
-                {t.entries.filter((e) => foldTo === null || e.n >= foldTo).flatMap((e) => [
+                {t.entries.filter((e) => (foldTo === null || e.n >= foldTo) && !folded.has(e.n)).flatMap((e) => [
                   ...(e.n === plan.current?.unread
                     ? [
                         <p key="since" className="rd-since" role="separator">
@@ -1406,11 +2143,22 @@ export function Reader({
                         </p>,
                       ]
                     : []),
+                  ...(e.thought && e.kind !== "you" ? [<Thought key={`thought-${e.n}`} thought={e.thought} />] : []),
                   e.kind === "you" ? (
-                    <div key={e.n} data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`}>
-                      {e.text}
-                      <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agent.id} />
-                    </div>
+                    <Fragment key={e.n}>
+                      <div data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`}>
+                        {e.text}
+                        <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agent.id} />
+                      </div>
+                      <Stamp at={e.at} className="rd-time rd-you-time" />
+                      {work.get(e.n)?.ended && (
+                        <WorkedFor
+                          line={workedLine(work.get(e.n)!)}
+                          open={!work.get(e.n)!.work.some((n) => folded.has(n))}
+                          onToggle={(open) => setTurnOpen((was) => ({ ...was, [e.n]: open }))}
+                        />
+                      )}
+                    </Fragment>
                   ) : e.kind === "claude" ? (
                     <Revealed
                       key={e.n}
@@ -1436,6 +2184,7 @@ export function Reader({
                         thread={e.n === latest ? latestThread : undefined}
                       />
                       <div className="rd-tools">
+                        <Stamp at={e.at} />
                         <button className="rd-point" onClick={() => copy(e.text, "the reply")} title="Copy this reply as Markdown. To copy part of it, select that part and press ⌘C">
                           Copy
                         </button>
@@ -1463,12 +2212,13 @@ export function Reader({
                       </div>
                     </Revealed>
                   ) : e.kind === "steps" ? (
-                    <Steps key={e.n} entry={e} root={root.replace(/\/+$/, "")} fresh={fresh(e)} />
+                    <Steps key={e.n} entry={e} root={root.replace(/\/+$/, "")} fresh={fresh(e)} live={lastLive && e.n === t.entries[t.entries.length - 1].n} />
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you
                     </p>
                   ),
+                  ...(turnFiles.has(e.n) ? [<TurnFiles key={`files-${e.n}`} files={turnFiles.get(e.n)!} root={root.replace(/\/+$/, "")} />] : []),
                 ])}
                 {outbox && !landed && (
                   <div className="rd-you is-sending">
@@ -1606,6 +2356,7 @@ export function Reader({
             {catching !== null ? "Catching you up…" : "Catch me up"}
           </button>
         )}
+        {!waiting && docked && <DockedTodos todos={docked} />}
         {!waiting && undecided.length > 0 && (
           <OpenDecisions
             open={undecided}
@@ -1665,6 +2416,7 @@ export function Reader({
                   box.current?.focus();
                 }}
               />
+              {picking && token && <PickerMenu kind={token.kind} picks={offered} at={pickAt} onChoose={pickIt} onHover={setPickAt} />}
               <textarea
                 ref={box}
                 rows={2}
@@ -1685,8 +2437,35 @@ export function Reader({
                         : `Queue a reply for when ${agent.name} is done`
                 }
                 aria-label="Reply"
-                onChange={(e) => setDraft(e.target.value)}
+                aria-autocomplete="list"
+                aria-expanded={picking}
+                aria-controls={picking ? "rd-picker" : undefined}
+                aria-activedescendant={picking ? `rd-pick-${pickAt}` : undefined}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setCaret(e.target.selectionStart);
+                }}
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
                 onKeyDown={(e) => {
+                  if (picking && !e.nativeEvent.isComposing) {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const step = e.key === "ArrowDown" ? 1 : -1;
+                      setPickAt((i) => (i + step + offered.length) % offered.length);
+                      return;
+                    }
+                    if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && !e.metaKey) {
+                      e.preventDefault();
+                      pickIt(offered[pickAt] ?? offered[0]);
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setPickShut(draft);
+                      return;
+                    }
+                  }
                   if (e.key === "Tab" && !e.shiftKey && ghost) {
                     e.preventDefault();
                     setTapped({ entry: latest, picks: recommended });
