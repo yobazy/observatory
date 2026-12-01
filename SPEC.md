@@ -480,7 +480,7 @@ Acceptance criteria:
 - Given a lead whose agent id is on its card, then `isLeadThread()` says yes whatever its name; given a thread named "Lead storefront" that no card or Settings names, then no (unit test).
 - Given the sandbox, when a task runs `nebula spawn "write the tests"`, then the new thread's record names the task as its parent (manual check against the sandbox).
 
-Status: todo
+Status: built (`src/nebula/lineage.ts`, `lineageRunner.ts`, the `spawn_log_tail` command in `src-tauri/src/spawns.rs`; `lineageOf()` and `allLineage()` read it). Unit and Rust tests pass. Still owed: the manual sandbox check, which needs S32's guard writing the spawn log. The top lead has no start path until S32 lets it start tasks; `byTop()` is there for it.
 
 ### S34: The task list as a tree
 As a user, I want a project's task list to show child threads under the thread that started them, with who started each one, and a thread's place in the tree and its limits when I click its name, so that I can see at a glance what belongs to what.
@@ -528,8 +528,6 @@ Acceptance criteria:
 - Given an agent with `parent_id` set, then `lineageOf()` returns it over the local record; given an older daemon, then it returns the local record (unit test).
 - Given `lead_of`, then `isLeadThread()` uses it and ignores names (unit test).
 - Given the sandbox on the new nebula, when a thread started in a terminal runs `nebula spawn`, then the child sits under it in the task list (manual check against the sandbox).
-
-Status: todo
 
 Status: todo
 
