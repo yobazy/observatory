@@ -47,6 +47,14 @@ Adapted in the Read view:
   `src/components/Reader.tsx`: from `src/renderer/src/components/native-chat/links/previews/`.
 - `src/nebula/mediaPlace.ts` and `ThreadVideo` in `src/components/Reader.tsx`: from
   `src/renderer/src/components/editor/document-media/MediaViewer.tsx`.
+- `src/nebula/subagents.ts`, `SubagentRow`, `SubagentSheet` and `trapTab` in
+  `src/components/Reader.tsx`, and their styles: subagent rows and the sheet, from
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentRun.tsx`,
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentHead.tsx`,
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentSheet.tsx`,
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentSheetHeader.tsx`,
+  `src/renderer/src/components/native-chat/subagents/native-chat-subagent-sheet-tab.ts` and
+  `src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header.ts`.
 
 ```
 MIT License

@@ -15,8 +15,30 @@ export interface TStep {
   /** A command's exit code, when the log says it. */
   exit?: number;
   /** What the call was given, for the tools the reader draws from it: a
-   *  TodoWrite's list. */
+   *  TodoWrite's list, a TaskCreate's task, a TaskUpdate's change. */
   input?: unknown;
+  /** What its result gave back, for the tools the reader draws from it: the
+   *  id a TaskCreate's task got, the tasks a TaskList or TaskGet saw. */
+  output?: unknown;
+  /** A subagent's call: its tool-use id, which its own log is found by. */
+  id?: string;
+  /** A subagent's call: what its result and the CLI's notes say of it. */
+  agent?: AgentRun;
+}
+
+/** What the log says of a subagent sent off by a call (transcript.rs). */
+export interface AgentRun {
+  /** The CLI's id for it, which names its log. */
+  id?: string;
+  /** Its kind: "Explore", "general-purpose". */
+  kind?: string;
+  tokens?: number;
+  /** How long it ran, as the CLI counted it. */
+  ms?: number;
+  /** Sent to the background: its call came back at once. */
+  background?: boolean;
+  /** How a background one ended: "completed", "failed", "killed". */
+  ended?: string;
 }
 
 export interface Entry {
@@ -74,6 +96,9 @@ export function merge(prev: Entry[], next: Entry[], dropped: number): Entry[] {
 
 const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const LOOKS = new Set(["Read", "Grep", "Glob", "LS"]);
+/** The tools that set or read the plan: TodoWrite, and the Task tools newer
+ *  Claude Code uses instead. */
+export const PLANS = new Set(["TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet"]);
 
 const base = (p: string) => p.split("/").pop() || p;
 
@@ -141,7 +166,7 @@ function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
     if (did) artifacts.set(did, (artifacts.get(did) ?? 0) + 1);
   }
   const said = [...artifacts.values()].reduce((a, b) => a + b, 0);
-  const plans = steps.filter((s) => s.tool === "TodoWrite").length;
+  const plans = steps.filter((s) => PLANS.has(s.tool)).length;
   const other = steps.length - counted - looked - commands.length - web - subagents - said - plans;
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   const parts: string[] = [];
@@ -180,6 +205,7 @@ export function doingLine(s: TStep): string {
   if (s.tool === "Bash") return command ? `Running ${command}` : "Running a command";
   if (s.tool === "WebFetch" || s.tool === "WebSearch") return "Searching the web";
   if (s.tool === "Agent" || s.tool === "Task") return "Waiting on a subagent";
+  if (PLANS.has(s.tool)) return "Updating the plan";
   if (artifactAction(s) === "delete") return "Deleting an artifact";
   if (artifactAction(s) === "publish") return "Publishing an artifact";
   return `Using ${s.tool.replace(/^mcp__.+?__/, "").replace(/_/g, " ")}`;

@@ -14,7 +14,31 @@ import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } 
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
 import { githubLine, previewFor, previewable, type LinkPreview } from "../nebula/linkPreview";
 import { SLASH_COMMANDS, choose, filterFiles, filterPicks, tokenAt, type Pick, type Token } from "../nebula/pickers";
-import { currentTodo, openTodos, todosDone, todosOf, type Todo, type TodoStatus } from "../nebula/readerTodos";
+import {
+  currentTodo,
+  isPlanStep,
+  openTodos,
+  planStepSaid,
+  replayPlans,
+  runPlan,
+  stepKey,
+  todosDone,
+  type Plans,
+  type Todo,
+  type TodoStatus,
+} from "../nebula/readerTodos";
+import {
+  isSubagentStep,
+  stateLine,
+  subagentClock,
+  subagentOf,
+  subagentsRunning,
+  tokensLine,
+  turnStart,
+  waitingFrom,
+  type Subagent,
+  type SubagentState,
+} from "../nebula/subagents";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
@@ -103,7 +127,11 @@ export function useTranscript(agent: Agent): Transcript | null {
           const same = prev && from !== null && t.dropped === prev.dropped && t.turnEndedAt === prev.turnEndedAt;
           if (same && JSON.stringify(t.entries) === JSON.stringify(prev.entries.filter((e) => e.n >= from))) return prev;
           const entries = from === null || !prev ? t.entries : merge(prev.entries, t.entries, t.dropped);
-          last.current = entries.length ? entries[entries.length - 1].n : null;
+          // From the last entry, which can still gain results, or from a
+          // subagent still out in the background, whose end lands further up.
+          const end = entries.length ? entries[entries.length - 1].n : null;
+          const waiting = waitingFrom(entries);
+          last.current = end === null || waiting === null ? end : Math.min(end, waiting);
           return { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt };
         });
       } catch {
@@ -1434,50 +1462,375 @@ const EDIT_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
  *  when it failed.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx */
-function Steps({ entry, root, fresh, live }: { entry: Entry; root: string; fresh: boolean; live: boolean }) {
+function Steps({
+  entry,
+  root,
+  fresh,
+  live,
+  plans,
+  agents,
+  onOpenAgent,
+}: {
+  entry: Entry;
+  root: string;
+  fresh: boolean;
+  live: boolean;
+  plans: Plans;
+  /** Where the thread is, for how its subagents are going. */
+  agents: SubagentLive;
+  onOpenAgent?: (sub: Subagent) => void;
+}) {
   const rel = (t: string) => (root && t.startsWith(`${root}/`) ? t.slice(root.length + 1) : t);
-  const failed = failedSteps(entry.steps);
-  const running = live && entry.steps.some((s) => s.ok === null);
-  const done = !running && entry.steps.every((s) => s.ok === true);
+  // Subagents get rows of their own under the run, in view without opening it.
+  const others = entry.steps.filter((s) => !isSubagentStep(s));
+  const subs = entry.steps.flatMap((s) => {
+    const sub = subagentOf(s, { running: agents.running, thisTurn: entry.n > agents.turnFrom });
+    return sub ? [sub] : [];
+  });
+  const failed = failedSteps(others);
+  const running = live && others.some((s) => s.ok === null);
+  const done = !running && others.every((s) => s.ok === true);
+  // The plan as this run left it, under its last step that set or read it.
+  const plan = runPlan(entry, plans);
+  const rows = subs.length > 0 && (
+    <div className={`rd-subs${fresh ? " is-new" : ""}`}>
+      {subs.map((sub, i) => (
+        <SubagentRow key={sub.call ?? i} sub={sub} onOpen={sub.call ? onOpenAgent : undefined} />
+      ))}
+    </div>
+  );
+  if (!others.length) return rows || null;
   return (
-    <details className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
-      <summary aria-live="polite">
-        <span className={`rd-steps-say${running ? " is-live" : ""}`}>{stepsSentence(entry.steps, running)}</span>
-        {failed > 0 && <span className="rd-steps-failed"> · {failed} failed</span>}
-        {done && (
-          <span className="rd-steps-done" aria-label="All done">
-            ✓
-          </span>
-        )}
-      </summary>
-      <ul>
-        {entry.steps.map((s, i) => {
-          const took = s.tool === "Bash" ? stepTook(s) : null;
-          const exit = stepExit(s);
-          const change = s.detail && EDIT_TOOLS.has(s.tool) && s.ok !== false ? parseStepDiff(s.detail) : null;
-          const todos = todosOf(s);
-          return (
-            <li key={i}>
-              <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
-                {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
-              </span>
-              <span className="rd-tool">{todos ? "Updated the plan" : s.tool.replace(/^mcp__.+?__/, "")}</span>
-              {s.target && <code title={s.target}>{rel(s.target)}</code>}
-              {todos && todos.length > 0 && <TodoList todos={todos} />}
-              {(exit || took || change) && (
-                <span className="rd-step-meta">
-                  {change && <Counts added={change.added} removed={change.removed} />}
-                  {change?.truncated && <span>Diff truncated</span>}
-                  {exit && <span className="is-bad">{exit}</span>}
-                  {took && <span>{took}</span>}
+    <>
+      <details className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
+        <summary aria-live="polite">
+          <span className={`rd-steps-say${running ? " is-live" : ""}`}>{stepsSentence(others, running)}</span>
+          {failed > 0 && <span className="rd-steps-failed"> · {failed} failed</span>}
+          {done && (
+            <span className="rd-steps-done" aria-label="All done">
+              ✓
+            </span>
+          )}
+        </summary>
+        <ul>
+          {entry.steps.map((s, i) => {
+            if (isSubagentStep(s)) return null;
+            const took = s.tool === "Bash" ? stepTook(s) : null;
+            const exit = stepExit(s);
+            const change = s.detail && EDIT_TOOLS.has(s.tool) && s.ok !== false ? parseStepDiff(s.detail) : null;
+            const planned = isPlanStep(s);
+            // A Task step names its task; a TodoWrite's list says it all.
+            const named = s.tool === "TaskCreate" ? s.target : plans.named.get(stepKey(entry.n, i));
+            return (
+              <li key={i}>
+                <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
+                  {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
                 </span>
-              )}
-              {s.detail && <StepDetail detail={s.detail} failed={s.ok === false} output={s.ok === false || s.tool === "Bash"} />}
-            </li>
-          );
-        })}
-      </ul>
-    </details>
+                <span className="rd-tool">{planned ? planStepSaid(s) : s.tool.replace(/^mcp__.+?__/, "")}</span>
+                {planned
+                  ? named && <span className="rd-task-name">{named}</span>
+                  : s.target && <code title={s.target}>{rel(s.target)}</code>}
+                {plan?.at === i && plan.list.length > 0 && <TodoList todos={plan.list} />}
+                {(exit || took || change) && (
+                  <span className="rd-step-meta">
+                    {change && <Counts added={change.added} removed={change.removed} />}
+                    {change?.truncated && <span>Diff truncated</span>}
+                    {exit && <span className="is-bad">{exit}</span>}
+                    {took && <span>{took}</span>}
+                  </span>
+                )}
+                {s.detail && <StepDetail detail={s.detail} failed={s.ok === false} output={s.ok === false || s.tool === "Bash"} />}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+      {rows}
+    </>
+  );
+}
+
+/** Where a thread is, for its subagent rows: whether it runs, and the
+ *  entry its turn under way started at. */
+interface SubagentLive {
+  running: boolean;
+  turnFrom: number;
+}
+
+/** The time now, a second at a time while `on`. */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!on) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [on]);
+  return now;
+}
+
+/** A subagent's mark: a turning ring while it runs (a dotted one when
+ *  motion is reduced), a check when done, a cross when it failed, a bar when
+ *  it stopped without word back. Drawn like the todo marks. */
+function SubagentMark({ state }: { state: SubagentState }) {
+  return (
+    <svg className={`rd-sub-mark is-${state}`} width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+      {state === "running" ? (
+        <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="13 26.3" strokeLinecap="round" />
+      ) : (
+        <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      )}
+      {state === "done" && (
+        <path d="M5.2 8.3l1.9 1.9 3.7-4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+      )}
+      {state === "failed" && <path d="M6 6l4 4M10 6l-4 4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />}
+      {state === "stopped" && <path d="M5.5 8h5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />}
+    </svg>
+  );
+}
+
+/** How long a subagent has run, ticking while it does, and what it spent.
+ *  The ticking digits stay out of what a screen reader announces. */
+function SubagentFacts({ sub, kind = true }: { sub: Subagent; kind?: boolean }) {
+  const running = sub.state === "running";
+  const time = subagentClock(sub, useNow(running));
+  return (
+    <span className="rd-sub-facts">
+      {kind && sub.kind && <span className="rd-sub-kind">{sub.kind}</span>}
+      {time && <span aria-hidden={running || undefined}>{time}</span>}
+      {sub.tokens !== undefined && <span>{tokensLine(sub.tokens)}</span>}
+    </span>
+  );
+}
+
+/** A subagent as a row: how it's going, what it was sent to do, its kind,
+ *  how long it's run and what it spent. A click opens what it did.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/subagents/NativeChatSubagentRun.tsx,
+ *  src/renderer/src/components/native-chat/subagents/NativeChatSubagentHead.tsx */
+function SubagentRow({ sub, onOpen }: { sub: Subagent; onOpen?: (sub: Subagent) => void }) {
+  const inner = (
+    <>
+      <SubagentMark state={sub.state} />
+      <span className="sr-only">{stateLine(sub)}: </span>
+      <span className="rd-sub-about">{sub.about}</span>
+      <SubagentFacts sub={sub} />
+      {onOpen && (
+        <svg className="rd-sub-open" width="12" height="12" viewBox="0 0 16 16" aria-hidden>
+          <path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </>
+  );
+  return onOpen ? (
+    <button type="button" className={`rd-sub is-${sub.state}`} onClick={() => onOpen(sub)} title="Open what this subagent did">
+      {inner}
+    </button>
+  ) : (
+    <div className={`rd-sub is-${sub.state}`}>{inner}</div>
+  );
+}
+
+/** `sub` as its row in `entries` says it is now, or as it was when it was
+ *  opened if they don't have it. `live` says where the thread is at an entry. */
+function follow(sub: Subagent, entries: Entry[], live: (e: Entry) => { running: boolean; thisTurn: boolean }): Subagent {
+  for (const e of entries) for (const s of e.steps) if (s.id === sub.call) return subagentOf(s, live(e)) ?? sub;
+  return sub;
+}
+
+/** What a subagent did, read as it grows: from transcript.rs, or made up in
+ *  the browser preview. Read again while it runs; nothing for no subagent. */
+function useSubagentTranscript(session: string, sub: Subagent | null): Transcript | null | undefined {
+  // What was read, and for which call: another call shows nothing until read.
+  const [got, setGot] = useState<{ call: string; t: Transcript | null } | null>(null);
+  const call = sub?.call ?? "";
+  const running = sub?.state === "running";
+  useEffect(() => {
+    if (!call) return;
+    let live = true;
+    const read = async () => {
+      let t: Transcript | null = null;
+      try {
+        t = isPreview()
+          ? await (await import("../nebula/mockThread")).mockSubagent(call)
+          : await invoke<Transcript | null>("subagent_transcript", { session, call, agent: sub?.agentId ?? null, from: null });
+      } catch {
+        // No log to read: the sheet says so.
+      }
+      if (!live) return;
+      // Nothing new: keep what's shown as it is.
+      setGot((prev) =>
+        prev?.call === call && prev.t && t && JSON.stringify(prev.t.entries) === JSON.stringify(t.entries) ? prev : { call, t },
+      );
+    };
+    void read();
+    const timer = running ? window.setInterval(read, 2500) : undefined;
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [session, call, sub?.agentId, running]);
+  return call && got?.call === call ? got.t : undefined;
+}
+
+/** What a subagent was asked, folded to a line like thinking is: the
+ *  prompts are long, and written for it, not for you. */
+function SubagentPrompt({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rd-thought rd-sub-prompt">
+      <button className={`rd-thought-line${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        What it was asked
+      </button>
+      {open && (
+        <div className="rd-thought-body" tabIndex={0}>
+          <Md text={text} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const TABBABLE = 'a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Tab and Shift+Tab wrap inside the sheet.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/subagents/native-chat-subagent-sheet-tab.ts */
+function trapTab(e: React.KeyboardEvent, sheet: HTMLElement) {
+  if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+  const items = [...sheet.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => el.offsetParent !== null);
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  const to = !first ? sheet : e.shiftKey ? (active === first || active === sheet ? last : null) : active === last ? first : null;
+  if (to) {
+    e.preventDefault();
+    to.focus();
+  }
+}
+
+/** A subagent's own thread in a sheet over most of the Read pane: what it
+ *  was asked, then its steps and replies, set as the thread's are. Esc or a
+ *  click outside closes it; Back goes to the subagent that sent this one.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/subagents/NativeChatSubagentSheet.tsx,
+ *  src/renderer/src/components/native-chat/subagents/NativeChatSubagentSheetHeader.tsx */
+function SubagentSheet({
+  sub,
+  session,
+  root,
+  running,
+  back,
+  onOpen,
+  onBack,
+  onClose,
+}: {
+  sub: Subagent;
+  session: string;
+  root: string;
+  /** Whether the thread it's from still runs. */
+  running: boolean;
+  /** The subagent that sent this one, to go back to. */
+  back: Subagent | null;
+  onOpen: (sub: Subagent) => void;
+  onBack: () => void;
+  onClose: () => void;
+}) {
+  const t = useSubagentTranscript(session, sub);
+  // Focus starts on what scrolls, so the arrow keys and Space read on.
+  const body = useRef<HTMLDivElement>(null);
+  const entries = useMemo(() => t?.entries ?? [], [t]);
+  const plans = useMemo(() => replayPlans(entries), [entries]);
+  const last = entries[entries.length - 1];
+  // Its own subagents are going while it is.
+  const agents = useMemo(() => ({ running: running && sub.state === "running", turnFrom: -1 }), [running, sub.state]);
+  useLayoutEffect(() => {
+    body.current?.focus({ preventScroll: true });
+  }, [sub.call]);
+  return (
+    <>
+      <div className="rd-sheet-scrim" aria-hidden onClick={onClose} />
+      <div
+        className="rd-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rd-sheet-title"
+        tabIndex={-1}
+        onKeyDown={(e) => {
+          trapTab(e, e.currentTarget);
+          if (e.key === "Escape" && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (back) onBack();
+            else onClose();
+          }
+        }}
+      >
+        <div className="rd-sheet-head">
+          {back && (
+            <button type="button" className="link-btn rd-sheet-back" onClick={onBack} title={`Back to ${back.about}`}>
+              ‹ Back
+            </button>
+          )}
+          <SubagentMark state={sub.state} />
+          <h3 id="rd-sheet-title" className="rd-sheet-title" title={sub.about}>
+            {sub.about}
+          </h3>
+          {sub.kind && <span className="rd-sheet-kind">{sub.kind}</span>}
+          <span className="rd-sheet-state" aria-live="polite">
+            {stateLine(sub)}
+            <SubagentFacts sub={sub} kind={false} />
+          </span>
+          <button type="button" className="rd-sheet-close" onClick={onClose} aria-label="Close" title="Close (Esc)">
+            ×
+          </button>
+        </div>
+        <div className="rd-sheet-body" ref={body} tabIndex={-1}>
+          <div className="rd-col">
+            {t === undefined ? (
+              <p className="rd-note">Reading what it did…</p>
+            ) : !entries.length ? (
+              <p className="rd-note">{sub.state === "running" ? "Nothing from it yet." : "Its log isn't on this Mac."}</p>
+            ) : (
+              entries.map((e, i) => (
+                <Fragment key={e.n}>
+                  {e.thought && e.kind !== "you" && <Thought thought={e.thought} />}
+                  {e.kind === "you" ? (
+                    i === 0 ? (
+                      <SubagentPrompt text={e.text} />
+                    ) : (
+                      <div className="rd-you">{e.text}</div>
+                    )
+                  ) : e.kind === "claude" ? (
+                    <div className="rd-reply">
+                      <Md text={e.text} />
+                    </div>
+                  ) : e.kind === "steps" ? (
+                    <Steps
+                      entry={e}
+                      root={root}
+                      fresh={false}
+                      live={sub.state === "running" && e === last}
+                      plans={plans}
+                      agents={agents}
+                      onOpenAgent={onOpen}
+                    />
+                  ) : (
+                    <p className="rd-note">Stopped</p>
+                  )}
+                </Fragment>
+              ))
+            )}
+            {sub.state === "running" && entries.length > 0 && (
+              <p className="rd-note rd-working">
+                <span className="rd-pulse" aria-hidden />
+                <span className="rd-doing">{last && liveStep(entries, false) ? doingLine(liveStep(entries, false)!) : "Working…"}</span>
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -1687,7 +2040,8 @@ export function Reader({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const inside = readerEl.current?.contains(document.activeElement);
-      if (!e.metaKey || e.altKey || e.ctrlKey || !inside) return;
+      // Under a subagent's sheet the thread is out of reach, keys and all.
+      if (!e.metaKey || e.altKey || e.ctrlKey || !inside || sheetAgent) return;
       if (e.key === "f") {
         e.preventDefault();
         setUnfolded(true);
@@ -1742,7 +2096,46 @@ export function Reader({
   );
   const turns = useMemo(() => turnsOf(t?.entries ?? []), [t?.entries]);
   // The latest todo list, over the reply box while some of it is left.
-  const docked = useMemo(() => openTodos(t?.entries ?? []), [t?.entries]);
+  const plans = useMemo(() => replayPlans(t?.entries ?? []), [t?.entries]);
+  const docked = useMemo(() => openTodos(t?.entries ?? [], plans), [t?.entries, plans]);
+  // Subagents: how they're going reads off the thread's own status, and one
+  // opens in a sheet over the pane (one it sent opens over that, with Back).
+  const agents = useMemo(
+    () => ({ running: subagentsRunning(agent.status), turnFrom: turnStart(t?.entries ?? []) }),
+    [agent.status, t?.entries],
+  );
+  // The sheets open, kept with the thread they were opened in: another
+  // thread starts with none.
+  const [sheetsOpen, setSheetsOpen] = useState<{ thread: string; subs: Subagent[] }>({ thread, subs: [] });
+  const sheets = sheetsOpen.thread === thread ? sheetsOpen.subs : [];
+  const setSheets = (change: (was: Subagent[]) => Subagent[]) =>
+    setSheetsOpen((o) => ({ thread, subs: change(o.thread === thread ? o.subs : []) }));
+  const opener = useRef<HTMLElement | null>(null);
+  const openAgent = (sub: Subagent) => {
+    if (!sheets.length) opener.current = document.activeElement as HTMLElement | null;
+    setSheets((was) => [...was, sub]);
+  };
+  const closeSheets = () => {
+    setSheets(() => []);
+    // Back to the row it was opened from.
+    requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
+  };
+  // A sheet follows its row as things move on: one opened from the thread,
+  // the thread's row; one opened from a subagent's sheet, the row in that
+  // subagent's thread, read again here while it shows.
+  const first = useMemo(
+    () => (sheets[0] ? follow(sheets[0], t?.entries ?? [], (e) => ({ running: agents.running, thisTurn: e.n > agents.turnFrom })) : null),
+    [sheets, t?.entries, agents],
+  );
+  const parent = sheets.length === 2 ? first : sheets.length > 2 ? sheets[sheets.length - 2] : null;
+  const parentThread = useSubagentTranscript(agent.session_id ?? "", parent);
+  const sheetAgent =
+    sheets.length <= 1
+      ? first
+      : follow(sheets[sheets.length - 1], parentThread?.entries ?? [], () => ({
+          running: agents.running && parent?.state === "running",
+          thisTurn: true,
+        }));
   // The turn you're reading, lit on the rail, and what its hover card says.
   const [activeTurn, setActiveTurn] = useState<number | null>(null);
   const turnPreview = (n: number) => {
@@ -2081,6 +2474,8 @@ export function Reader({
         ref={readerEl}
         className={`reader${state.prefs.readerText ? ` is-text-${state.prefs.readerText}` : ""}${state.prefs.readerWidth === "wide" ? " is-wide" : ""}`}
       >
+        {/* Out of reach under a subagent's sheet, still in view. */}
+        <div className="rd-under" inert={sheetAgent !== null}>
         {finding && (
           <ReaderFind
             scroller={scroller}
@@ -2212,7 +2607,16 @@ export function Reader({
                       </div>
                     </Revealed>
                   ) : e.kind === "steps" ? (
-                    <Steps key={e.n} entry={e} root={root.replace(/\/+$/, "")} fresh={fresh(e)} live={lastLive && e.n === t.entries[t.entries.length - 1].n} />
+                    <Steps
+                      key={e.n}
+                      entry={e}
+                      root={root.replace(/\/+$/, "")}
+                      fresh={fresh(e)}
+                      live={lastLive && e.n === t.entries[t.entries.length - 1].n}
+                      plans={plans}
+                      agents={agents}
+                      onOpenAgent={agent.kind === "codex" ? undefined : openAgent}
+                    />
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you
@@ -2493,6 +2897,20 @@ export function Reader({
             </>
           )}
         </div>
+        </div>
+        {sheetAgent && (
+          <SubagentSheet
+            key={sheets.length}
+            sub={sheetAgent}
+            session={agent.session_id ?? ""}
+            root={root.replace(/\/+$/, "")}
+            running={agents.running}
+            back={parent}
+            onOpen={openAgent}
+            onBack={() => setSheets((was) => was.slice(0, -1))}
+            onClose={closeSheets}
+          />
+        )}
       </div>
     </Where.Provider>
   );
