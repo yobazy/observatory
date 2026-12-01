@@ -3,7 +3,7 @@
 import { isAttached, readSettings, request, send, sendInput } from "./client";
 import { sizeFor } from "./screen";
 import { defaultAgentName, settingsStem } from "./status";
-import { flash, getState, selectInPlace, setState, type State } from "./store";
+import { flash, getState, setState, type State } from "./store";
 import { remoteOf, type GitStatus, type ShipKind } from "./git";
 import { BOOTING_MS } from "./queuegate";
 import { recordStart, type Origin } from "./lineage";
@@ -86,18 +86,12 @@ export async function deliverPrompt(agent: Agent, prompt: string) {
 export const stopTurn = (agent: Agent) => sendInput({ Agent: agent.id }, "\x1b");
 
 /** Send a follow-up to an agent. One that's asleep (reaped when idle) is
- *  woken by opening it, and gets the prompt once its CLI has had a moment
- *  to come up. `select: false` sends it without switching the terminal to
- *  it, for a queued prompt — unless it has to be woken, which takes an
- *  attach. `stay` does that attach behind the current view rather than
- *  leaving it for the thread, and `background` doesn't select it at all. */
-export async function followUp(agent: Agent, text: string, opts: { select?: boolean; stay?: boolean; background?: boolean } = {}) {
-  // `background` wakes one asleep by attaching below without showing it: a
-  // check-in (checkinRunner.ts) shouldn't change what you're looking at.
-  if (!opts.background && (opts.select !== false || !agent.alive)) {
-    if (opts.stay) selectInPlace({ Agent: agent.id });
-    else setState({ selectedSession: { Agent: agent.id } });
-  }
+ *  woken by attaching it, and gets the prompt once its CLI has had a moment
+ *  to come up. `select: false` sends it without switching to it, asleep or
+ *  not: a queued prompt or a lead's report shouldn't pull you off what you're
+ *  looking at. `background` also skips the "Starting…" notice. */
+export async function followUp(agent: Agent, text: string, opts: { select?: boolean; background?: boolean } = {}) {
+  if (!opts.background && opts.select !== false) setState({ selectedSession: { Agent: agent.id } });
   if (!agent.alive) {
     if (!opts.background) flash(`Starting ${agent.name}…`);
     // Attaching is what wakes it. The terminal attaches the thread it
