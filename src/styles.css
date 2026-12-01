@@ -4512,6 +4512,85 @@ td.task-last {
   background: var(--panel);
   border: 1px solid var(--line);
 }
+/* A block that names its language sits under a 30px header: the language
+   (Code and Preview for HTML), then Wrap, Run and Copy. */
+.rd-md .rd-codeblock {
+  margin: 0 0 1em;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  overflow: hidden;
+}
+.rd-md .rd-codeblock > pre {
+  margin: 0;
+  padding: 2px 14px 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.rd-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px 0 14px;
+  color: var(--faint);
+  font: 12px/1 var(--ui);
+  user-select: none;
+}
+.rd-code-lang {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-code-acts.in-head {
+  position: static;
+}
+.rd-codeblock:hover .rd-copy,
+.rd-codeblock:focus-within .rd-copy {
+  opacity: 1;
+}
+.rd-wrap[aria-pressed="true"] {
+  color: var(--text);
+}
+.rd-md pre.is-wrapped,
+.rd-md pre.is-wrapped code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd-code-views {
+  display: flex;
+  gap: 2px;
+  margin-left: -8px;
+}
+.rd-code-views button {
+  padding: 3px 9px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  cursor: pointer;
+}
+.rd-code-views button:hover {
+  color: var(--muted);
+}
+.rd-code-views button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+/* Pages are written for a white page; a dark scheme would paint it dark. */
+.rd-code-preview {
+  display: block;
+  width: 100%;
+  height: 12.5rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: #fff;
+  color-scheme: light;
+}
 /* A block with no language is usually a message to paste somewhere, so it
    wraps like prose; code keeps its lines and scrolls inside its box. */
 .rd-md pre code:not([class*="language-"]) {
@@ -4932,6 +5011,41 @@ td.task-last {
 .rd-steps.has-failed summary {
   color: color-mix(in srgb, var(--st-error) 70%, var(--faint));
 }
+/* The run under way says what it's doing, and pulses while it does. */
+.rd-steps-say.is-live {
+  color: var(--muted);
+  animation: rd-live-pulse 1.6s ease-in-out infinite;
+}
+@keyframes rd-live-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.rd-steps-failed {
+  font-variant-numeric: tabular-nums;
+}
+.rd-steps-done {
+  margin-left: 6px;
+  font-size: 11px;
+}
+/* How long a command took, and its exit code when it failed, at the end of its line. */
+.rd-step-meta {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rd-step-meta .is-bad {
+  color: var(--st-error);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-steps-say.is-live {
+    animation: none;
+  }
+}
 .rd-steps ul {
   list-style: none;
   margin: 8px 0 2px 6px;
@@ -4976,9 +5090,195 @@ td.task-last {
 .rd-diff.is-output {
   color: var(--muted);
 }
+/* A change: added and removed lines tinted with the theme's green and red,
+   their line numbers a step stronger so they stay legible.
+   Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+   src/renderer/src/assets/main.css */
+.rd-dcard {
+  --diff-added-background: color-mix(in srgb, var(--st-done) 13%, transparent);
+  --diff-added-gutter: color-mix(in srgb, var(--st-done) 26%, transparent);
+  --diff-removed-background: color-mix(in srgb, var(--st-error) 11%, transparent);
+  --diff-removed-gutter: color-mix(in srgb, var(--st-error) 22%, transparent);
+  position: relative;
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 2px 0 6px 20px;
+}
+.rd-file .rd-dcard {
+  margin: 4px 0 8px;
+}
+.rd-dbody {
+  max-height: 18rem;
+  overflow: auto;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text);
+  user-select: text;
+}
+.rd-dbody:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -2px;
+}
+.rd-drow {
+  display: flex;
+  align-items: flex-start;
+}
+.rd-drow.is-add {
+  background: var(--diff-added-background);
+}
+.rd-drow.is-del {
+  background: var(--diff-removed-background);
+}
+.rd-drow.is-gap {
+  justify-content: center;
+  margin: 2px 0;
+  border-block: 1px solid var(--line);
+  color: var(--faint);
+  user-select: none;
+}
+.rd-dnum {
+  flex-shrink: 0;
+  padding-right: 6px;
+  text-align: right;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.rd-drow.is-add .rd-dnum {
+  background: var(--diff-added-gutter);
+}
+.rd-drow.is-del .rd-dnum {
+  background: var(--diff-removed-gutter);
+}
+.rd-dsign {
+  flex-shrink: 0;
+  width: 2ch;
+  text-align: center;
+  user-select: none;
+}
+.rd-drow.is-add .rd-dsign {
+  color: var(--st-done);
+}
+.rd-drow.is-del .rd-dsign {
+  color: var(--st-error);
+}
+.rd-dtext {
+  min-width: 0;
+  padding-right: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd-dcopy {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  z-index: 1;
+}
+.rd-dcard:hover .rd-dcopy,
+.rd-dcard:focus-within .rd-dcopy {
+  opacity: 1;
+}
+.rd-counts {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rd-counts .is-add {
+  color: var(--st-done);
+}
+.rd-counts .is-del {
+  color: var(--st-error);
+}
+/* What a finished turn changed, file by file. */
+.rd-files {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.rd-files-head {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 4px 2px;
+}
+.rd-file-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  text-align: left;
+  cursor: default;
+}
+.rd-file-row::before {
+  content: "›";
+  display: inline-block;
+  width: 10px;
+  flex-shrink: 0;
+  text-align: center;
+  transition: transform 160ms ease;
+}
+.rd-file-row.is-open::before {
+  transform: rotate(90deg);
+}
+.rd-file-row:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  color: var(--muted);
+}
+.rd-file-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.rd-file-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.rd-files-more {
+  justify-self: start;
+  margin: 2px 0 0 4px;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-file-row::before {
+    transition: none;
+  }
+}
 .rd-tool {
   color: var(--muted);
   white-space: nowrap;
+}
+/* The task a Task step was about, in the reading face: it's words, not a path. */
+.rd-task-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
 }
 .rd-steps code {
   min-width: 0;
@@ -4987,6 +5287,370 @@ td.task-last {
   text-overflow: ellipsis;
   font-family: var(--mono);
   font-size: 11.5px;
+}
+/* When a message was sent, shown on hover like the reply's buttons. */
+.rd-time {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 140ms ease-out;
+}
+.rd-tools .rd-time {
+  align-self: center;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  background: var(--term);
+}
+.rd-reply:hover .rd-time,
+.rd-tools:focus-within .rd-time,
+.rd-you:hover + .rd-you-time,
+.rd-you-time:hover {
+  opacity: 1;
+}
+.rd-you-time {
+  align-self: flex-end;
+  margin: -12px 4px -4px 0;
+}
+/* A todo list: a circle to do, a dotted one under way, a checked one done. */
+.rd-todos {
+  flex-basis: 100%;
+  display: grid;
+  gap: 3px;
+  margin: 2px 0 4px 20px;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.rd-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+.rd-todo-mark {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.rd-todo-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rd-todo.is-in_progress {
+  color: var(--text);
+  font-weight: 500;
+}
+.rd-todo.is-in_progress .rd-todo-mark {
+  color: var(--st-running);
+}
+.rd-todo.is-completed .rd-todo-text {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--faint) 70%, transparent);
+}
+/* Over the reply box while some of the list is left; quieter than open
+   decisions, which wait on you. */
+.rd-open.rd-docked-todos,
+.rd-open.rd-docked-todos[open] > summary {
+  background: color-mix(in srgb, var(--raised) 55%, var(--term));
+}
+.rd-open.rd-docked-todos > summary {
+  color: var(--muted);
+  font-weight: 500;
+}
+.rd-docked-now {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-docked-count {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.rd-docked-todos .rd-todos {
+  max-height: 10rem;
+  overflow-y: auto;
+  margin: 8px 0 2px;
+}
+/* Subagents, a row each under the run that sent them: how it's going, what
+   it was sent to do, its kind, time and tokens. A click opens its sheet. */
+.rd-subs {
+  display: grid;
+  gap: 2px;
+  margin-top: -8px;
+}
+.rd-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  margin: 0 -8px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  box-sizing: content-box;
+}
+button.rd-sub:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+}
+button.rd-sub:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.rd-sub-mark {
+  flex-shrink: 0;
+}
+.rd-sub-mark.is-running {
+  color: var(--st-running);
+  animation: rd-sub-turn 900ms linear infinite;
+}
+.rd-sub-mark.is-failed {
+  color: var(--st-error);
+}
+@keyframes rd-sub-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.rd-sub-about {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.rd-sub-facts {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rd-sub-facts > span + span::before {
+  content: "·";
+  margin-right: 6px;
+}
+.rd-sub-open {
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+button.rd-sub:hover .rd-sub-open,
+button.rd-sub:focus-visible .rd-sub-open {
+  opacity: 1;
+}
+/* A subagent's own thread, slid up over 80% of the Read pane; the thread
+   stays in view under a scrim, out of reach until the sheet closes. */
+.rd-under {
+  display: contents;
+}
+.rd-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgb(0 0 0 / 0.35);
+  animation: fade 220ms ease-out both;
+}
+.rd-sheet {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 41;
+  display: flex;
+  flex-direction: column;
+  height: 80%;
+  min-height: min(320px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  background: var(--panel);
+  box-shadow: 0 -10px 30px rgb(0 0 0 / 0.25);
+  outline: none;
+  animation: rd-sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes rd-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+.rd-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.rd-sheet-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.rd-sheet-kind {
+  flex-shrink: 0;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  line-height: 18px;
+}
+.rd-sheet-state {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.rd-sheet-state .rd-sub-facts::before {
+  content: "·";
+}
+.rd-sheet-close {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+.rd-sheet-close:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  color: var(--text);
+}
+.rd-sheet-back {
+  flex-shrink: 0;
+}
+.rd-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+}
+.rd-sheet-body:focus {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-sub-mark.is-running {
+    animation: none;
+  }
+  .rd-sub-mark.is-running circle {
+    stroke-dasharray: 2 2.2;
+  }
+  .rd-sheet,
+  .rd-sheet-scrim {
+    animation: none;
+  }
+  .rd-sub-open {
+    transition: none;
+  }
+}
+/* What Claude thought, folded to how long it took; open, it scrolls past
+   20rem rather than pushing the thread down. */
+.rd-thought {
+  font-size: 13px;
+  color: var(--faint);
+}
+.rd-thought + .rd-steps,
+.rd-thought + .rd-reply {
+  margin-top: -10px;
+}
+.rd-thought-line {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.rd-thought-line::before {
+  content: "›";
+  display: inline-block;
+  width: 14px;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+  margin-right: 4px;
+  transition: transform 160ms ease;
+}
+.rd-thought-line.is-open::before {
+  transform: rotate(90deg);
+}
+.rd-thought-line:hover {
+  color: var(--muted);
+}
+.rd-thought-body {
+  max-height: 20rem;
+  overflow-y: auto;
+  margin: 8px 0 2px 6px;
+  padding: 2px 0 2px 14px;
+  border-left: 1px solid var(--line);
+}
+.rd-thought-body .md-doc.rd-md {
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-thought-line::before {
+    transition: none;
+  }
+}
+/* A finished turn's work, folded behind how long it took. */
+.rd-worked {
+  align-self: flex-start;
+  margin: -4px 0 -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.rd-worked::before {
+  content: "›";
+  display: inline-block;
+  width: 14px;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+  margin-right: 4px;
+  transition: transform 160ms ease;
+}
+.rd-worked.is-open::before {
+  transform: rotate(90deg);
+}
+.rd-worked:hover {
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-worked::before,
+  .rd-time {
+    transition: none;
+  }
 }
 .rd-note {
   margin: 0;
@@ -5038,6 +5702,69 @@ td.task-last {
   width: 100%;
   margin: 0 auto;
   padding: 10px 28px 18px;
+}
+/* The reply box's picker, just above it: commands after "/", files after "@". */
+.rd-picker {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: calc(100% - 6px);
+  z-index: 5;
+  display: grid;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  animation: fade 100ms ease-out;
+}
+.rd-pick {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rd-pick.is-at {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.rd-pick-name {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.rd-pick-about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+}
+.rd-pick-tag {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-picker {
+    animation: none;
+  }
 }
 .rd-compose textarea {
   /* Keeps room to type; a chip that leaves less goes on its own line above. */
@@ -8763,53 +9490,190 @@ button.board-main:hover .board-title {
   color: var(--night);
 }
 
-/* The thread's turns down its edge: one dot each, colored by how the turn
-   ended. */
+/* The thread's turns down its edge: one tick each, colored by how the turn
+   ended, the one you're reading lit. They widen while you're over them.
+   Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+   src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx */
 .rd-rail {
   position: absolute;
   top: 50%;
-  right: 14px;
+  right: 10px;
   z-index: 3;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  width: 24px;
   max-height: 70%;
   overflow: hidden;
   transform: translateY(-50%);
 }
-.rd-rail-dot {
-  --tone: var(--line);
-  width: 16px;
-  height: 14px;
-  padding: 0;
+.rd-rail-tick {
+  --tone: var(--faint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 100%;
+  /* Padding, not a gap, so the pointer never falls between two ticks. */
+  padding: 4.5px 0;
   border: none;
+  border-radius: var(--r-sm);
   background: none;
   cursor: pointer;
 }
-.rd-rail-dot::before {
-  content: "";
+.rd-rail-tick > span {
   display: block;
-  width: 7px;
-  height: 7px;
-  margin: auto;
-  border-radius: 50%;
+  width: 8px;
+  height: 2px;
+  border-radius: var(--r-pill);
   background: var(--tone);
-  transition: transform 120ms;
+  opacity: 0.45;
+  transition:
+    width 150ms ease-out,
+    opacity 150ms ease-out;
 }
-.rd-rail-dot:hover::before {
-  transform: scale(1.5);
+.rd-rail-tick.is-lit > span {
+  width: 10px;
+  opacity: 0.8;
 }
-.rd-rail-dot.is-done {
+.rd-rail:hover .rd-rail-tick > span,
+.rd-rail:focus-within .rd-rail-tick > span,
+.rd-rail.is-open .rd-rail-tick > span {
+  width: 12px;
+  opacity: 0.75;
+}
+.rd-rail:hover .rd-rail-tick.is-lit > span,
+.rd-rail:focus-within .rd-rail-tick.is-lit > span,
+.rd-rail.is-open .rd-rail-tick.is-lit > span {
+  width: 20px;
+  opacity: 1;
+}
+.rd-rail-tick:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -2px;
+}
+.rd-rail-tick.is-done {
   --tone: var(--st-done);
 }
-.rd-rail-dot.is-wait {
+.rd-rail-tick.is-wait {
   --tone: var(--st-waiting);
 }
-.rd-rail-dot.is-bad {
+.rd-rail-tick.is-bad {
   --tone: var(--st-error);
 }
-.rd-rail-dot.is-idle {
+.rd-rail-tick.is-idle {
   --tone: var(--st-idle);
+}
+/* A video that won't play here says so, with your default app instead. */
+.rd-video-failed {
+  margin: 0;
+  padding: 18px 16px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: 13px;
+}
+/* A link's card under it, after a short pause on it. */
+.rd-peek {
+  position: absolute;
+  z-index: 6;
+  width: 20rem;
+  padding: 10px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: none;
+  animation: fade 120ms ease-out;
+}
+.rd-peek.is-above {
+  transform: translateY(-100%);
+}
+.rd-peek p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rd-peek-site {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.rd-peek-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 2px !important;
+  color: var(--text);
+  font-weight: 500;
+}
+.rd-peek-state {
+  margin-top: 4px !important;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rd-peek-state.is-open {
+  color: var(--st-done);
+}
+.rd-peek-state.is-merged {
+  color: var(--st-merged);
+}
+.rd-peek-state.is-closed {
+  color: var(--st-error);
+}
+.rd-peek-about {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  margin-top: 6px !important;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-peek {
+    animation: none;
+  }
+}
+/* A tick's turn, beside it: the prompt in two lines, the reply in three. */
+.rd-rail-card {
+  position: absolute;
+  right: 42px;
+  z-index: 4;
+  width: 18rem;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+  line-height: 1.4;
+  transform: translateY(-24px);
+  animation: fade 120ms ease-out;
+  pointer-events: auto;
+}
+.rd-rail-card p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.rd-rail-prompt {
+  -webkit-line-clamp: 2;
+  color: var(--text);
+}
+.rd-rail-reply {
+  -webkit-line-clamp: 3;
+  margin-top: 4px !important;
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-rail-tick > span,
+  .rd-rail-card {
+    transition: none;
+    animation: none;
+  }
 }
 
 /* Before and after, side by side at the same size. */
