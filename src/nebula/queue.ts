@@ -74,7 +74,7 @@ export function noteTyped(agentId: string, data = "") {
   lastTyped.set(agentId, Date.now());
 }
 
-async function type(agent: Agent, text: string, select: boolean, stay = false) {
+async function type(agent: Agent, text: string, select: boolean) {
   sending.set(agent.id, Date.now());
   // Stamped before typing: a turn that starts and ends before followUp
   // returns still counts as after it.
@@ -83,7 +83,7 @@ async function type(agent: Agent, text: string, select: boolean, stay = false) {
   const command = trackedCommand(agent.kind, text);
   const run = command === null ? null : startRun(agent.id, command);
   try {
-    await followUp(agent, text, { select, stay });
+    await followUp(agent, text, { select });
   } catch (e) {
     if (run) endRun(agent.id, run);
     if (before === undefined) lastSent.delete(agent.id);
@@ -110,7 +110,7 @@ export async function enqueue(
   const ahead = s.queue[agent.id] ?? [];
   const reading = gate.reads(now, opts.turnEndedAt, sends(now.id));
   if (!ahead.length && s.link.state === "connected" && (reading || gate.readyForNext(now, sends(now.id)))) {
-    await type(now, text, !opts.stay, opts.stay);
+    await type(now, text, !opts.stay);
     return "sent";
   }
   write(agent.id, [...ahead, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() }]);
