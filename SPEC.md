@@ -531,8 +531,6 @@ Acceptance criteria:
 
 Status: todo
 
-Status: todo
-
 ## The map (S38 to S39)
 
 Problem: the task list shows one project at a time, so there's no way to see every agent at once, who started whom, or which agents are talking to each other right now. Tools like AgentCraft show agents as units on a game map, but none of them draws the messages between agents, and none of them knows Observatory's leads.

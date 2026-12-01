@@ -14,6 +14,7 @@ import { homeSignature, reloadBatches, type Batch, type BatchTask } from "./batc
 import { leadActs, updateLeadActs } from "./leadActions";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
+import { longThread } from "./mockThread";
 
 const now = Date.now();
 const min = 60_000;
@@ -1071,6 +1072,8 @@ function leadTranscript(s: State, agentId: string): Transcript {
 export function mockTranscript(s: State, agentId: string): Transcript | null {
   if (FRESH_LEADS[agentId]) return null;
   if (LEADS[agentId]) return leadTranscript(s, agentId);
+  // A long thread, for the Read view's timestamps, steps, diffs and media.
+  if (agentId === "a5") return { entries: longThread(s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? HOME, Math.floor(now / 1000)), dropped: 0 };
   const turn = mockTurn(s, agentId);
   if (!turn) return null;
   const entries: TranscriptEntry[] = [];

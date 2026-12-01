@@ -10,11 +10,13 @@ mod editor;
 mod gh;
 mod git;
 mod icons;
+mod link_preview;
 mod moments;
 mod nebula_setup;
 mod notes;
 mod permissions;
 mod preview;
+mod reader_extras;
 mod relocate;
 mod review;
 mod router;
@@ -99,6 +101,7 @@ pub fn run() {
         .manage(thread_edits::EditsState::default())
         .manage(turns::TurnsState::default())
         .manage(transcript::TranscriptState::default())
+        .manage(transcript::SubagentState::default())
         .manage(preview::PreviewScope::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
@@ -155,6 +158,10 @@ pub fn run() {
             thread_edits::thread_edits,
             turns::thread_turn,
             transcript::thread_transcript,
+            transcript::subagent_transcript,
+            reader_extras::reader_files,
+            reader_extras::reader_skills,
+            link_preview::link_preview,
             settings::write_setting,
             settings::write_project_setting,
             settings::read_desktop_prefs,
