@@ -81,6 +81,10 @@ export async function deliverPrompt(agent: Agent, prompt: string) {
   await sendInput(session, "\r");
 }
 
+/** Stop the turn under way: Esc, as a key press, which Claude Code and
+ *  Codex both read as stop. The thread and its worktree stay. */
+export const stopTurn = (agent: Agent) => sendInput({ Agent: agent.id }, "\x1b");
+
 /** Send a follow-up to an agent. One that's asleep (reaped when idle) is
  *  woken by opening it, and gets the prompt once its CLI has had a moment
  *  to come up. `select: false` sends it without switching the terminal to

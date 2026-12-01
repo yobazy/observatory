@@ -80,6 +80,7 @@ import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, verdictKnown } from "./verdicts";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
+import { deliverLogged, logHandoff } from "./traffic";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
@@ -191,11 +192,13 @@ function leadQueue(leadId: string, lead: Agent): LeadQueue {
 }
 
 async function send(leadId: string, events: LeadEvent[]) {
-  const lines = (await Promise.all(events.map((e) => lineFor(e).catch(() => null)))).filter((l): l is string => !!l);
+  const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
+  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i] }] : []));
   const lead = getState().agents[leadId];
   // Stopped meanwhile: nothing goes.
   if (!lead || lead.archived) return;
-  await deliver(lines, leadQueue(leadId, lead));
+  // Each line goes in the traffic log too (S39), from its thread.
+  await deliverLogged(leadId, items, leadQueue(leadId, lead));
 }
 
 /** A running lead's old thread, archived before Restart starts a new one,
@@ -600,7 +603,10 @@ async function passOn(topId: string, text: string) {
     if (!card.lead || !p) return [];
     return [{ project: p.name, agentId: card.lead.agentId, running: leadState(card.lead, s.agents) === "running", level: levelOf(card.lead) }];
   });
-  const reports = await runPasses(parseActions(text), targets, (agentId, line) => tell(agentId, [line]));
+  const reports = await runPasses(parseActions(text), targets, async (agentId, line) => {
+    await tell(agentId, [line]);
+    void logHandoff({ from: topId, to: agentId, text: line });
+  });
   await tell(topId, reports.map(reportLine));
 }
 

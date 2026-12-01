@@ -27,6 +27,7 @@ mod spawns;
 mod stale;
 mod thread_edits;
 mod title;
+mod traffic;
 mod transcript;
 mod tray;
 mod turns;
@@ -106,6 +107,8 @@ pub fn run() {
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
             scope_guard::scopes_sync,
+            traffic::traffic_read,
+            traffic::traffic_write,
             permissions::permissions_sync,
             daemon::connect,
             daemon::send,

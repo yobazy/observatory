@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { selectAgent } from "./Sidebar";
-import { followUp } from "../nebula/actions";
-import { request, sendInput } from "../nebula/client";
+import { followUp, stopTurn } from "../nebula/actions";
+import { request } from "../nebula/client";
 import { relativeTime } from "../nebula/status";
 import { flash, getState, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { LABEL_TEXT, ackState, acknowledge, useTriage, type QueueRow } from "../nebula/triage";
@@ -201,8 +201,7 @@ function TriageRow({ row }: { row: QueueRow }) {
   );
 }
 
-/** Esc, as a key press: Claude Code and Codex both stop the turn under way. */
-const interrupt = (agent: Agent) => sendInput({ Agent: agent.id }, "\x1b");
+const interrupt = stopTurn;
 
 /** A stuck row's way in: open it, or stop the turn while it's still going.
  *  Nothing is stopped on its own. */
