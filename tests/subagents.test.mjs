@@ -1,6 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stateLine, subagentClock, subagentOf, subagentState, tokensLine, turnStart, waitingFrom } from '../src/nebula/subagents.ts';
+import {
+  stateLine,
+  subagentClock,
+  subagentOf,
+  subagentState,
+  subagentsRunning,
+  tokensLine,
+  turnStart,
+  waitingFrom,
+} from '../src/nebula/subagents.ts';
 
 const T0 = Date.UTC(2026, 9, 14, 1, 0, 5);
 const RUNNING = { running: true, thisTurn: true };
@@ -38,6 +47,32 @@ test('a row says how it is going', () => {
   assert.equal(stateLine(subagentOf(away(), RUNNING)), 'Running in the background');
   assert.equal(stateLine(subagentOf(call(), RUNNING)), 'Running');
   assert.equal(stateLine(subagentOf(away('completed'), RUNNING)), 'Done');
+});
+
+test('a subagent keeps running while its thread runs or waits on you, and stops otherwise', () => {
+  const said = {
+    running: true,
+    needs_feedback: true,
+    fresh: false,
+    finished: false,
+    terminated: false,
+    disconnected: false,
+  };
+  const waitedOn = call();
+  const away = call({ ok: true, endMs: T0 + 300 }, { background: true });
+  for (const [status, runs] of Object.entries(said)) {
+    assert.equal(subagentsRunning(status), runs, status);
+    const live = { running: subagentsRunning(status), thisTurn: true };
+    const want = runs ? 'running' : 'stopped';
+    assert.equal(subagentState(waitedOn, live), want, `one it waits on, thread ${status}`);
+    assert.equal(subagentState(away, live), want, `one in the background, thread ${status}`);
+    const clockAt = subagentClock(subagentOf(away, live), T0 + 30_000);
+    assert.equal(clockAt, runs ? '30s' : null, `its clock, thread ${status}`);
+  }
+  // Word back still wins, whatever the thread is doing.
+  const live = { running: subagentsRunning('needs_feedback'), thisTurn: true };
+  assert.equal(subagentState(call({ ok: true }), live), 'done');
+  assert.equal(subagentState(call({ ok: true }, { background: true, ended: 'completed' }), live), 'done');
 });
 
 test('a row carries what the log says of it', () => {

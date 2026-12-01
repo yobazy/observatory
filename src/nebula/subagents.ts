@@ -7,6 +7,7 @@
 // src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header.ts
 
 import { clock, type Entry, type TStep } from "./transcript.ts";
+import type { AgentStatus } from "./types.ts";
 
 export type SubagentState = "running" | "done" | "failed" | "stopped";
 
@@ -39,6 +40,11 @@ export interface Live {
   running: boolean;
   thisTurn: boolean;
 }
+
+/** Whether a thread with this status still has its subagents going. One
+ *  waiting on you (a permission prompt) hasn't stopped them: they carry on
+ *  once you answer. */
+export const subagentsRunning = (status: AgentStatus) => status === "running" || status === "needs_feedback";
 
 /** How a subagent is going. One with no word back is running while its
  *  thread is (a call in the background, while the thread runs at all; one

@@ -32,6 +32,7 @@ import {
   stateLine,
   subagentClock,
   subagentOf,
+  subagentsRunning,
   tokensLine,
   turnStart,
   waitingFrom,
@@ -2100,7 +2101,7 @@ export function Reader({
   // Subagents: how they're going reads off the thread's own status, and one
   // opens in a sheet over the pane (one it sent opens over that, with Back).
   const agents = useMemo(
-    () => ({ running: agent.status === "running", turnFrom: turnStart(t?.entries ?? []) }),
+    () => ({ running: subagentsRunning(agent.status), turnFrom: turnStart(t?.entries ?? []) }),
     [agent.status, t?.entries],
   );
   // The sheets open, kept with the thread they were opened in: another
