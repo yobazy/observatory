@@ -412,7 +412,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         let log = config_path
             .as_deref()
             .and_then(Path::parent)
-            .map(crate::permission_judge::log_path);
+            .map(crate::permission_log::log_path);
         return crate::permission_judge::run(&config, &call, &agent, home(), log.as_deref());
     }
     if let Some(out) = hook_output(&decide(&config, &call, &agent, home())) {

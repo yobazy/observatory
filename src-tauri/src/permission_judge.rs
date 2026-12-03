@@ -16,24 +16,16 @@
 //! Every decision is added to `permission-log.jsonl` beside the app's
 //! `permissions.json`, which the project's card shows.
 
+use crate::permission_claude::{ask_claude, TIMED_OUT, TIMEOUT};
+use crate::permission_log::append;
 use crate::permissions::{real, temp_dirs, Call, Check, Config, LEVEL_REVIEW};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::AppHandle;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-pub const MODEL: &str = "claude-opus-5-5";
-/// Under the hook's own 90 s (permission_hooks.rs), so a slow judge still
-/// ends in "ask you" rather than Claude Code dropping the hook.
-pub const TIMEOUT: Duration = Duration::from_secs(60);
-const LOG_FILE: &str = "permission-log.jsonl";
-/// Past this the log starts over, keeping the previous one as `.1`.
-const LOG_MAX: u64 = 2 * 1024 * 1024;
-
-const POLICY: &str = "You approve tool calls for a coding agent working in one project, \
+pub const POLICY: &str = "You approve tool calls for a coding agent working in one project, \
 in place of its user. Decide this one call.\n\
 ALLOW: reading or searching files and the web; edits and new files inside the project; \
 builds, tests, linters, formatters, package installs into the project; local git that \
@@ -109,7 +101,7 @@ pub fn parse(text: &str) -> Option<(Verdict, String)> {
     })
 }
 
-fn cut(s: &str, max: usize) -> String {
+pub fn cut(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
     }
@@ -286,116 +278,6 @@ pub fn hook_output(e: &Entry) -> Option<Value> {
     }}))
 }
 
-const TIMED_OUT: &str = "timed out";
-
-/// The judge's reply from `claude -p --output-format json`'s output.
-fn read_reply(out: &str) -> Result<Reply, String> {
-    let v: Value = serde_json::from_str(out.trim())
-        .map_err(|_| format!("unreadable reply: {}", cut(out.trim(), 120)))?;
-    if v.get("is_error") == Some(&Value::Bool(true)) {
-        let why = v
-            .get("result")
-            .and_then(Value::as_str)
-            .unwrap_or("an error");
-        return Err(format!("claude said: {}", cut(why, 160)));
-    }
-    Ok(Reply {
-        text: v
-            .get("result")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string(),
-        cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
-    })
-}
-
-/// Ask Opus with `claude -p`: no tools, no saved session, no MCP. The policy
-/// is the whole system prompt, so it's cached across calls, and with no
-/// settings or CLAUDE.md loaded the judge reads about 600 tokens, not 5,000,
-/// and none of your own hooks run for it. It runs outside the thread's
-/// environment too, so nebula doesn't take it for the thread.
-fn ask_claude(prompt: &str) -> Result<Reply, String> {
-    let mut cmd = Command::new("claude");
-    cmd.args([
-        "-p",
-        "--model",
-        MODEL,
-        "--system-prompt",
-        POLICY,
-        "--setting-sources",
-        "",
-        "--tools",
-        "",
-        "--no-session-persistence",
-        "--strict-mcp-config",
-        "--output-format",
-        "json",
-    ]);
-    for (k, _) in std::env::vars_os() {
-        let k = k.to_string_lossy();
-        if k.starts_with("NEBULA_") || k == "CLAUDECODE" {
-            cmd.env_remove(k.as_ref());
-        }
-    }
-    cmd.env("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1");
-    let mut child = cmd
-        .current_dir(std::env::temp_dir())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("couldn't run claude: {e}"))?;
-    let mut stdin = child.stdin.take().expect("piped");
-    let prompt = prompt.to_string();
-    std::thread::spawn(move || {
-        let _ = stdin.write_all(prompt.as_bytes());
-    });
-    let drain = |mut pipe: Box<dyn Read + Send>| {
-        std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            let _ = pipe.read_to_end(&mut buf);
-            buf
-        })
-    };
-    let out = drain(Box::new(child.stdout.take().expect("piped")));
-    let err = drain(Box::new(child.stderr.take().expect("piped")));
-    let deadline = Instant::now() + TIMEOUT;
-    let status = loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(status) => break status,
-            None if Instant::now() > deadline => {
-                let _ = child.kill();
-                return Err(TIMED_OUT.into());
-            }
-            None => std::thread::sleep(Duration::from_millis(50)),
-        }
-    };
-    let out = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
-    if !status.success() && out.trim().is_empty() {
-        let err = String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned();
-        return Err(format!("claude failed: {}", cut(err.trim(), 160)));
-    }
-    read_reply(&out)
-}
-
-pub fn log_path(config_dir: &Path) -> PathBuf {
-    config_dir.join(LOG_FILE)
-}
-
-/// Add one line to the log, starting it over past [`LOG_MAX`].
-pub fn append(path: &Path, e: &Entry) -> Result<(), String> {
-    if std::fs::metadata(path).is_ok_and(|m| m.len() > LOG_MAX) {
-        let _ = std::fs::rename(path, path.with_extension("jsonl.1"));
-    }
-    let line = serde_json::to_string(e).map_err(|e| e.to_string())?;
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    writeln!(f, "{line}").map_err(|e| e.to_string())
-}
-
 /// The hook: decide, log, print. Always exits 0, so a failure here asks you.
 pub fn run(config: &Config, call: &Value, agent: &str, home: PathBuf, log: Option<&Path>) -> i32 {
     let Some(entry) = review(config, call, agent, home, &ask_claude) else {
@@ -408,29 +290,6 @@ pub fn run(config: &Config, call: &Value, agent: &str, home: PathBuf, log: Optio
         println!("{out}");
     }
     0
-}
-
-/// The newest `limit` decisions for the project whose main checkout is
-/// `root`, newest first. Unreadable lines are skipped.
-pub fn read_log(path: &Path, root: &str, limit: usize) -> Vec<Entry> {
-    let root = real(Path::new(root)).display().to_string();
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    text.lines()
-        .rev()
-        .filter_map(|l| serde_json::from_str::<Entry>(l).ok())
-        .filter(|e| e.project == root)
-        .take(limit)
-        .collect()
-}
-
-#[tauri::command]
-pub fn permission_log(
-    app: AppHandle,
-    root: String,
-    limit: Option<usize>,
-) -> Result<Vec<Entry>, String> {
-    let path = log_path(&crate::app_dirs::config_dir(&app)?);
-    Ok(read_log(&path, &root, limit.unwrap_or(50)))
 }
 
 #[cfg(test)]
@@ -540,14 +399,14 @@ mod tests {
             "Observatory's reviewer refused this: unrelated to the task"
         );
 
-        let log = log_path(&d);
+        let log = crate::permission_log::log_path(&d);
         append(&log, &e).unwrap();
         append(&log, &no).unwrap();
-        let read = read_log(&log, &shop.to_string_lossy(), 10);
+        let read = crate::permission_log::read_log(&log, &shop.to_string_lossy(), 10);
         assert_eq!(read.len(), 2);
         assert_eq!(read[0].verdict, Verdict::Deny);
         assert_eq!(read[1], e);
-        assert!(read_log(&log, "/elsewhere", 10).is_empty());
+        assert!(crate::permission_log::read_log(&log, "/elsewhere", 10).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -650,23 +509,6 @@ mod tests {
         assert_eq!(parse("deny"), Some((Verdict::Deny, String::new())));
         assert_eq!(parse("Allowed, I suppose"), None);
         assert_eq!(parse(""), None);
-    }
-
-    #[test]
-    fn claudes_json_reply_gives_the_text_and_cost() {
-        let ok = read_reply(r#"{"type":"result","subtype":"success","is_error":false,"result":"ALLOW: ok","total_cost_usd":0.0213,"duration_ms":4100}"#).unwrap();
-        assert_eq!(
-            ok,
-            Reply {
-                text: "ALLOW: ok".into(),
-                cost_usd: Some(0.0213)
-            }
-        );
-        assert_eq!(
-            read_reply(r#"{"is_error":true,"result":"Not logged in"}"#).unwrap_err(),
-            "claude said: Not logged in"
-        );
-        assert!(read_reply("Error: oops").is_err());
     }
 
     #[test]

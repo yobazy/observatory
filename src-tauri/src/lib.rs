@@ -21,8 +21,10 @@ mod markup;
 mod moments;
 mod nebula_setup;
 mod notes;
+mod permission_claude;
 mod permission_hooks;
 mod permission_judge;
+mod permission_log;
 mod permissions;
 mod pick_shot;
 mod preview;
@@ -134,7 +136,7 @@ pub fn run() {
             traffic::traffic_read,
             traffic::traffic_write,
             permission_hooks::permissions_sync,
-            permission_judge::permission_log,
+            permission_log::permission_log,
             trust::trust_folder,
             status_hooks::status_hooks_sync,
             status_hooks::status_hook_events,
