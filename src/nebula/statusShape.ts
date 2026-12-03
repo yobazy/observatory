@@ -1,0 +1,98 @@
+// Each status has its own shape as well as its own color, so it still reads
+// with motion reduced, in greyscale, or to someone who doesn't see the
+// colors apart: working spins, waiting on you is a "?", gone wrong is a
+// smaller solid dot, a finished turn you haven't read is a full dot, and
+// everything at rest is a grey ring (StatusDot.tsx draws them).
+//
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+// src/renderer/src/components/sidebar/workspace-card/surface/StatusIndicator.tsx.
+import type { AgentStatus } from "./types.ts";
+import type { Phase } from "./board.ts";
+
+export type Shape = "spinner" | "question" | "error" | "done" | "idle" | "offline";
+/** The color a shape is drawn in: a status color (styles.css `--st-*`). */
+export type Tone = "running" | "waiting" | "error" | "done" | "idle" | "merged" | "faint";
+
+export interface Look {
+  shape: Shape;
+  tone: Tone;
+}
+
+const TONE: Record<Shape, Tone> = {
+  spinner: "running",
+  question: "waiting",
+  error: "error",
+  done: "done",
+  idle: "idle",
+  offline: "faint",
+};
+
+/** A shape in its usual color. */
+export const look = (shape: Shape, tone: Tone = TONE[shape]): Look => ({ shape, tone });
+
+/** A thread's look. `reason` is statusReason(): a turn that ended with an
+ *  error reads as gone wrong even though its status is finished. */
+export function statusLook(a: { status: AgentStatus; unseen: boolean }, reason?: string | null): Look {
+  if (reason === "error") return look("error");
+  switch (a.status) {
+    case "running":
+      return look("spinner");
+    case "needs_feedback":
+      return look("question");
+    case "terminated":
+      return look("error");
+    case "disconnected":
+      return look("offline");
+    case "finished":
+      return look(a.unseen ? "done" : "idle");
+    default:
+      return look("idle");
+  }
+}
+
+/** A dispatched task's look on the board, by its phase, for a row with no
+ *  live thread to ask. */
+export function phaseLook(phase: Phase): Look {
+  switch (phase) {
+    case "working":
+      return look("spinner");
+    case "plan":
+    case "waiting":
+      return look("question");
+    case "blocked":
+    case "failed":
+    case "stopped":
+      return look("error");
+    case "finished":
+      return look("done");
+    case "archived":
+    case "gone":
+    case "cancelled":
+    case "done":
+      return look("idle", "faint");
+    default:
+      return look("idle");
+  }
+}
+
+/** A dispatched task's dot on the board. Each section says what the phase
+ *  alone doesn't: Needs you's held row waits on you, To review's finished
+ *  turn is ready, and everything in Done is one settled ring. Otherwise a
+ *  live thread shows its own status, and a task without one its phase. */
+export function boardLook(
+  phase: Phase,
+  group: string,
+  held: boolean,
+  agent: { status: AgentStatus; unseen: boolean } | null,
+  reason?: string | null,
+): Look {
+  if (group === "done") return look("idle", "faint");
+  if (group === "review") return look("done");
+  if (held || phase === "plan") return look("question");
+  return agent ? statusLook(agent, reason) : phaseLook(phase);
+}
+
+/** The plate a thread is drawn on carries its color in its sand; a small
+ *  mark on its edge carries the shape, for the shapes a plate can't show
+ *  (a finished unread turn rings the plate instead, and rest is bare). */
+export const markedOnPlate = (shape: Shape): boolean => shape === "spinner" || shape === "question" || shape === "error" || shape === "offline";

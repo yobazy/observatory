@@ -9,6 +9,8 @@ import { useReviews } from "../nebula/review";
 import { queueOf, triageNow, useTriageStatus } from "../nebula/triageRunner";
 import { putDownStuck, useStuck } from "../nebula/stuck";
 import type { Agent } from "../nebula/types";
+import { look, type Look } from "../nebula/statusShape";
+import { StatusDot } from "./StatusDot";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -108,12 +110,13 @@ export function TriageQueue({ title, rows, stale }: { title: string; rows: Queue
 }
 
 /** Each label's dot and chip tone, in the board rows' colours. */
-export const LABEL_DOT: Record<QueueRow["label"], string> = {
-  decision: "dot-needs_feedback",
-  stuck: "dot-failed",
-  review: "dot-review",
-  checked: "dot-finished",
-  stale: "dot-pending",
+/** A triage label's dot: a thread to review is still, unlike a running dot. */
+export const LABEL_DOT: Record<QueueRow["label"], Look> = {
+  decision: look("question"),
+  stuck: look("error"),
+  review: look("done", "merged"),
+  checked: look("idle"),
+  stale: look("idle"),
 };
 export const LABEL_TONE: Record<QueueRow["label"], string> = {
   decision: "wait",
@@ -185,7 +188,7 @@ function TriageRow({ row }: { row: QueueRow }) {
   return (
     <li className={`board-row triage-row is-${row.label}`}>
       <div className="board-line">
-        <span className={`sdot ${LABEL_DOT[row.label]}`} aria-hidden />
+        <StatusDot look={LABEL_DOT[row.label]} />
         <button className="board-main" onClick={() => openQueued(row)} title={`Open ${agent.name}`}>
           <span className="board-title">{agent.name}</span>
         </button>

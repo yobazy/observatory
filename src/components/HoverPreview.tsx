@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { agentSpec, relativeTime, statusLabel } from "../nebula/status";
+import { AgentDot } from "./StatusDot";
 import { findQuestion, lastRows, readScreen } from "../nebula/screen";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
@@ -101,7 +102,7 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   return createPortal(
     <div className="preview" style={{ left, top, width: WIDTH }} role="tooltip">
       <header className="preview-head">
-        <span className={`sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`} aria-hidden />
+        <AgentDot agent={agent} />
         <span className="preview-name">{agent.name}</span>
         <span className={`pill pill-${agent.status}`}>{statusLabel(agent)}</span>
       </header>

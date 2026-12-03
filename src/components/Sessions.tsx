@@ -43,6 +43,7 @@ import type { DesktopPrefs } from "../nebula/theme";
 import { reorderKey, useReorder } from "./useReorder";
 import { useVerdict } from "../nebula/verdicts";
 import { Plate, ThreadPlate } from "./Plate";
+import { AgentDot } from "./StatusDot";
 import { LooseRows } from "./LooseSand";
 import { warmth } from "../nebula/warmth";
 import { useLeads } from "../nebula/leadCalls";
@@ -880,13 +881,7 @@ function AgentRow({
       aria-current={selected ? "true" : undefined}
       aria-keyshortcuts={agent.archived ? "F" : "F A P Alt+ArrowUp Alt+ArrowDown"}
     >
-      <span
-        className={`sdot has-plate dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`}
-        title={statusLabel(agent)}
-        aria-label={statusLabel(agent)}
-      >
-        <ThreadPlate agent={agent} size={18} />
-      </span>
+      <AgentDot agent={agent} label={statusLabel(agent)} plate={<ThreadPlate agent={agent} size={18} />} />
       <span className="row-main">
         <span className="row-name">
           <PriorityMark priority={priority} />

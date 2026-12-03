@@ -321,44 +321,87 @@ body.is-resizing-rows * {
 
 /* ---------- status dots and segments ---------- */
 
+/* A status is a shape in its color (StatusDot.tsx, statusShape.ts), each
+   one 8px across so rows line up whatever they show: working spins, waiting
+   on you is a "?" on a tinted disc, gone wrong is a smaller solid dot, a
+   finished turn you haven't read is a full dot, and rest is a grey ring
+   (dashed when the agent has gone). Done and seen is settled: only a
+   finished turn you haven't seen keeps its green, since that one is ready
+   for you. */
 .sdot {
+  --dot: var(--st-idle);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex: none;
-  background: var(--st-idle);
+  vertical-align: middle;
 }
-
-.dot-running {
-  background: var(--st-running);
-  animation: breathe 2.4s ease-in-out infinite;
+.tone-running {
+  --dot: var(--st-running);
 }
-/* Done and seen is settled: only a finished turn you haven't seen keeps
-   its green, since that one is ready for you. */
-.dot-finished {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--st-idle);
+.tone-waiting {
+  --dot: var(--st-waiting);
 }
-.dot-finished.is-unseen {
-  background: var(--st-done);
-  box-shadow: none;
+.tone-error {
+  --dot: var(--st-error);
 }
-.dot-needs_feedback {
-  background: var(--st-waiting);
-  box-shadow: 0 0 0 3px rgb(255 122 107 / 0.22);
+.tone-done {
+  --dot: var(--st-done);
+}
+.tone-idle {
+  --dot: var(--st-idle);
+}
+.tone-merged {
+  --dot: var(--st-merged);
+}
+.tone-faint {
+  --dot: var(--faint);
+}
+.shape-done {
+  background: var(--dot);
+}
+.shape-idle {
+  box-shadow: inset 0 0 0 1.5px var(--dot);
+}
+.shape-offline {
+  border: 1.5px dashed var(--dot);
+}
+.shape-error::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+/* Three quarters of a ring, turning slowly: still an arc when it can't move. */
+.shape-spinner {
+  border: 1.5px solid color-mix(in srgb, var(--dot) 25%, transparent);
+  border-top-color: var(--dot);
+  border-right-color: var(--dot);
+  animation: status-spin 1.1s linear infinite;
+}
+/* Overhangs its 8px by 2px each side, so rows keep their line. */
+.shape-question {
+  width: 12px;
+  height: 12px;
+  margin: -2px;
+  background: color-mix(in srgb, var(--dot) 22%, transparent);
   animation: beckon 1.8s ease-in-out infinite;
 }
-.dot-terminated {
-  background: var(--st-error);
+.shape-question::before {
+  content: "?";
+  color: var(--dot);
+  font: 800 9.5px/1 var(--ui);
 }
-.dot-fresh {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--st-idle);
-}
-.dot-disconnected {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--faint);
-  border: 1.5px dashed transparent;
+
+@keyframes status-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 @keyframes breathe {
@@ -369,15 +412,42 @@ body.is-resizing-rows * {
 
 @keyframes beckon {
   50% {
-    box-shadow: 0 0 0 5px rgb(255 122 107 / 0.08);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot) 14%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dot-needs_feedback,
-  .dot-running {
+  .shape-question,
+  .shape-spinner {
     animation: none;
   }
+}
+
+/* On a thread's plate (Plate.tsx carries the color in its sand), the shape
+   is a mark on the plate's edge, cut out of the surface it sits on. */
+.sdot-mark {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--panel);
+}
+.sdot-mark > .sdot {
+  width: 7px;
+  height: 7px;
+}
+.sdot-mark > .shape-question {
+  width: 11px;
+  height: 11px;
+  margin: 0;
+}
+.sdot-mark > .shape-error::before {
+  width: 4px;
+  height: 4px;
 }
 
 /* Status loops out of sight, or in a hidden window, stop (animationClock.ts);
@@ -3171,6 +3241,11 @@ td.task-last {
   gap: 8px;
   color: var(--muted);
   font-size: 11px;
+}
+.mb-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .mb-thread {
   font-weight: 600;
@@ -8437,14 +8512,8 @@ button.board-main:hover .board-title {
   color: var(--st-merged);
   border-color: color-mix(in srgb, var(--st-merged) 45%, var(--line));
 }
-/* A thread to review, as triage labels it: still, unlike a running dot. */
-.dot-review {
-  background: var(--st-merged);
-}
-/* Everything in Done: one settled ring. */
-.dot-settled {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--faint);
+/* Everything in Done: one settled ring, quieter still. */
+.board-row .sdot.tone-faint {
   opacity: 0.7;
 }
 /* What a permission prompt asks about, on one line (full text in its
@@ -8469,7 +8538,7 @@ button.board-main:hover .board-title {
 :root[data-mode="light"] .board-chip.is-error {
   color: color-mix(in srgb, var(--st-error) 70%, var(--text));
 }
-:root[data-mode="light"] .dot-settled {
+:root[data-mode="light"] .board-row .sdot.tone-faint {
   opacity: 1;
 }
 /* Check off on an archived or removed row: offered on hover or focus. */
@@ -8653,16 +8722,6 @@ button.board-main:hover .board-title {
 }
 .board-plan-actions .qa-reply {
   flex: 1;
-}
-.dot-pending,
-.dot-listed,
-.dot-launching {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--st-idle);
-}
-.dot-failed,
-.dot-blocked {
-  background: var(--st-error);
 }
 .board-changes.is-compact {
   margin: 0;
@@ -10587,10 +10646,16 @@ button.board-main:hover .board-title {
 .sdot.has-plate {
   width: 18px;
   height: 18px;
+  margin: 0;
+  border: 0;
   background: none;
   box-shadow: none;
   animation: none;
   border-radius: 50%;
+}
+/* The shape itself goes on the mark (.sdot-mark), not on the plate. */
+.sdot.has-plate::before {
+  content: none;
 }
 .sdot.has-plate .plate {
   display: block;
@@ -10602,7 +10667,7 @@ button.board-main:hover .board-title {
   margin-top: 0;
 }
 /* A finished turn you haven't read yet: a ring of its green around the plate. */
-.sdot.has-plate.dot-finished.is-unseen {
+.sdot.has-plate.shape-done {
   box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 3px var(--st-done);
 }
 
@@ -12960,15 +13025,13 @@ button.status-row:focus-visible {
   color: var(--faint);
   font-size: 11px;
 }
+/* A dev server answering: a plain live dot (threads' rows draw StatusDot). */
 .status-dot {
   flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--st-idle);
-}
-.status-dot.is-needs_feedback {
-  background: var(--st-waiting);
 }
 .status-dot.is-running {
   background: var(--st-running);

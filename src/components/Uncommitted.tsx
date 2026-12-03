@@ -5,6 +5,7 @@ import { followUp } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
 import { getState, setState, useAppState } from "../nebula/store";
 import { relativeTime, statusLabel } from "../nebula/status";
+import { AgentDot } from "./StatusDot";
 import { commitPrompt, dirtyWorktrees, loadUncommitted, type BranchWork } from "../nebula/uncommitted";
 
 /** Every uncommitted file across the checkouts, under the thread that left
@@ -90,7 +91,7 @@ export function UncommittedView() {
                 return (
                   <article key={g.agentId ?? "none"} className="uc-thread">
                     <div className="uc-thread-head">
-                      <span className={agent ? `sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}` : "uc-none"} aria-hidden />
+                      {agent ? <AgentDot agent={agent} /> : <span className="uc-none" aria-hidden />}
                       <h3>{agent ? agent.name : "Not from a thread"}</h3>
                       <span className="uc-muted">
                         {agent
