@@ -56,6 +56,33 @@ Adapted in the Read view:
   `src/renderer/src/components/native-chat/subagents/native-chat-subagent-sheet-tab.ts` and
   `src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header.ts`.
 
+
+Adapted elsewhere:
+
+- `src/nebula/launch.ts` and `src-tauri/src/trust.rs`: the per-agent launch table and the
+  folder-trust preflight (`src/shared/agent-launch/`, `src/main/agent-launch/trust/`).
+- `src/nebula/programStatus.ts`: the OSC 7501 scanner, its reply, and the precedence, freshness
+  and interrupt rules (`src/shared/program-status/`, `src/shared/agent-status/`,
+  `src/main/agent-hooks/server/program-status/hook-precedence.ts`).
+- `src/nebula/workerReport.ts`: the shape of a worker's done report, stop-reason escalation and
+  ask/reply through turn-end delivery (`src/main/runtime/orchestration/`).
+- `src/nebula/cleanupPolicy.ts` and `src-tauri/src/cleanup.rs`: the worktree cleanup policy and
+  its removal guards (`src/shared/workspace-cleanup/workspace-cleanup-policy.ts`,
+  `src/main/workspaces/removal/`).
+- `src/nebula/drafting.ts` and `src-tauri/src/drafting.rs`: commit and PR message drafting, its
+  diff budget and reply parsing (`src/main/text-generation/`).
+- `src-tauri/src/pick.js` and `src/nebula/pickPayload.ts`: the element pick's selector, styles,
+  accessibility, React chain, redaction and caps (`src/main/browser/element-grab/`,
+  `src/shared/browser/element-grab/browser-grab-types.ts`).
+- `src/nebula/miniBoard.ts` and `src/nebula/resets.ts`: the board's lanes and the reset
+  countdown's format and limit-line parsing (`src/renderer/src/components/dashboard/board/`,
+  `src/main/rate-limits/`, `src/shared/agent-usage/rate-limits/`).
+- `src-tauri/src/workspace_hooks.rs`: per-project worktree setup and archive scripts
+  (`src/main/workspace-hooks/`), and `scripts/max-lines.mjs`, the idea of a max-lines ratchet
+  (`config/scripts/static-analysis/ratchets/`).
+- `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
+  (`src/main/claude/hooks/claude-managed-hook-events.ts`).
+
 ```
 MIT License
 

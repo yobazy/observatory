@@ -12,6 +12,8 @@ npm run build && npm test
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 ```
 
+What to test and how, and the file-size ratchet: [docs/testing.md](docs/testing.md).
+
 ## Rules
 
 - Test against the sandbox (`scripts/sandbox.sh app`), never the user's real daemon, unless asked.

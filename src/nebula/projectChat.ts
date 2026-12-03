@@ -109,15 +109,30 @@ export function eventText(line: string, name: (agentId: string) => string | unde
         return `${title} is safe to close`;
     }
   }
+  // A started task's report, question or stop (workerReport.ts).
+  if ((m = body.match(/^DONE (done|blocked|failed): ([\s\S]*)$/))) {
+    const about = m[2].match(ABOUT);
+    const title = oneLine(about?.[1] ?? m[2]);
+    const what = oneLine(about?.[5] ?? "").split(" | ")[0];
+    const word = m[1] === "done" ? "is done" : m[1] === "blocked" ? "is blocked" : "failed";
+    return `${title} ${word}${what ? `: ${what}` : ""}`;
+  }
+  if ((m = body.match(/^ASK from (.+) \(agent [\w-]+\): ([\s\S]*?)(?: Answer with REPLY .*)?$/))) return `${oneLine(m[1])} asks: ${oneLine(m[2])}`;
+  if ((m = body.match(/^(exited|lost): ([\s\S]*)$/))) {
+    const title = oneLine(m[2].match(ABOUT)?.[1] ?? m[2]);
+    return m[1] === "exited" ? `${title} stopped without a report` : `${title} is gone without a report`;
+  }
+  if ((m = body.match(/^sent your answer to ([\w-]+)$/))) return `Answered ${thread(m[1])}`;
   // What the app did with the lead's action lines (S28).
   if ((m = body.match(/^started (\S+) \(agent [\w-]+\)$/))) return `Started ${m[1]}`;
   if ((m = body.match(/^queued (\S+): (.*)$/))) return `Queued ${m[1]}: ${m[2]}`;
   if ((m = body.match(/^nudged ([\w-]+)$/))) return `Nudged ${thread(m[1])}`;
-  if ((m = body.match(/^refused (START|NUDGE|PASS|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
+  if ((m = body.match(/^refused (START|NUDGE|REPLY|PASS|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
     const [, what, target, why] = m;
     const verb = {
       START: "start",
       NUDGE: "nudge",
+      REPLY: "answer",
       PASS: "pass work to",
       "ASK merge": "ask to merge",
       "ASK archive": "ask to archive",
@@ -126,7 +141,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
       MERGE: "merge",
       RELEASE: "start the release",
     }[what];
-    const on = what === "NUDGE" || what === "ASK archive" || what === "ARCHIVE" ? thread(target) : target;
+    const on = what === "NUDGE" || what === "REPLY" || what === "ASK archive" || what === "ARCHIVE" ? thread(target) : target;
     return `Didn't ${verb} ${on}: ${why}`;
   }
   if ((m = body.match(/^passed to (Lead .+)$/))) return `Passed to ${m[1]}`;

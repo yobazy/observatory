@@ -25,6 +25,7 @@ import { currentEditor } from "./Editor";
 import { ContextMenu } from "./Menu";
 import { CommentBox, CommentPanel, type Spot } from "./Comments";
 import type { Target } from "../nebula/comments";
+import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { fitTables } from "../nebula/tablecols";
 import { PdfView } from "./PdfView";
 // The browser preview has no preview.rs to add comment mode's script, so
@@ -552,11 +553,22 @@ function HtmlView({
       else if (e.data.type === "escape") onEscape();
       else if (e.data.type === "pick") {
         const at = frame.current!.getBoundingClientRect();
-        const { selector, tag, text, rect } = e.data;
-        onPick(
-          { selector: String(selector), tag: String(tag), text: String(text) },
-          { x: at.left + rect.x, y: at.top + rect.y, w: rect.width, h: rect.height },
-        );
+        // Everything the page sent, checked again here (pickPayload.ts).
+        const pick = sanitizePick(e.data);
+        const box = pick.rect ?? { x: 0, y: 0, width: 0, height: 0 };
+        const spot = { x: at.left + box.x, y: at.top + box.y, w: box.width, h: box.height };
+        const done = (shot?: string) => onPick({ ...pickTarget(e.data), pick: shot ? { ...pick, shot } : pick }, spot);
+        // A screenshot of the element for the agent (only what's inside the
+        // frame), before the comment box opens over it; it waits at most 2 s.
+        const crop = clipRect(spot, at);
+        if (isPreview() || !crop) done();
+        else
+          void Promise.race([
+            new Promise((r) => setTimeout(r, 60)).then(() => invoke<string>("pick_shot", crop)),
+            new Promise<undefined>((r) => setTimeout(() => r(undefined), 2_000)),
+          ])
+            .catch(() => undefined)
+            .then((shot) => done(shot ?? undefined));
       }
     };
     window.addEventListener("message", onMessage);

@@ -30,17 +30,23 @@ import { startUseLog } from "./nebula/uselog";
 import { startMoments } from "./nebula/moments";
 import { startLinks } from "./nebula/links";
 
-startUseLog();
-startMoments();
-startLinks();
-// The control socket an agent drives the dev build with (control.ts); a
-// release build leaves it out.
-if (import.meta.env.DEV && "__TAURI_INTERNALS__" in globalThis) void import("./nebula/control").then((m) => m.startControl());
+import { MiniBoard } from "./components/MiniBoard";
+
+// The pop-out mini board (miniBoard.ts) is this page in its own window: just
+// the board, fed by the main window, with nothing else started.
+const board = new URLSearchParams(location.search).get("view") === "board";
+
+if (!board) {
+  startUseLog();
+  startMoments();
+  startLinks();
+  // The control socket an agent drives the dev build with (control.ts); a
+  // release build leaves it out.
+  if (import.meta.env.DEV && "__TAURI_INTERNALS__" in globalThis) void import("./nebula/control").then((m) => m.startControl());
+}
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
+    <ErrorBoundary>{board ? <MiniBoard /> : <App />}</ErrorBoundary>
   </React.StrictMode>,
 );

@@ -33,19 +33,35 @@ import {
   type StuckSession,
 } from "./stuck";
 import type { Tokens } from "./usageData";
-import type { Turn } from "./turnsummary";
+import type { Step, Turn } from "./turnsummary";
+import { repeatedError } from "./stuck";
+import { hookFailTurn } from "./statusHooksRunner";
 import { allCards } from "./cards";
 import { leadIds } from "./lead";
 import type { Agent } from "./types";
 
 const readable = (a: Agent | undefined): a is Agent => !!a && !!a.session_id && (a.kind === "claude" || a.kind === "codex");
 
-async function latestTurn(id: string): Promise<Turn | null> {
+async function transcriptTurn(id: string): Promise<Turn | null> {
   const st = getState();
   const a = st.agents[id];
   if (!readable(a)) return null;
   if (isPreview()) return (await import("./mock")).mockTurn(st, a.id);
   return invoke<Turn | null>("thread_turn", { session: a.session_id, kind: a.kind });
+}
+
+/** The latest turn's steps: from its transcript, or from the failed tool
+ *  calls the status hooks saw this turn (statusHooksRunner.ts) when there's
+ *  no transcript to read or they saw the same error more often. */
+async function latestTurn(id: string): Promise<(Pick<Turn, "number" | "steps"> & { started?: number }) | null> {
+  const t = await transcriptTurn(id);
+  const since = t ? t.started * 1000 : (getState().agents[id]?.status_changed_at ?? 0);
+  const h = hookFailTurn(id, since);
+  if (!h) return t;
+  const steps: Step[] = h.steps.map((f) => ({ tool: f.tool, target: f.target, note: null, ok: false, error: f.error, at: Math.floor(f.at / 1000) }));
+  const count = (s: Step[]) => repeatedError(s)?.count ?? 0;
+  if (t && count(t.steps) >= count(steps)) return t;
+  return { number: t?.number ?? h.number, steps, started: t?.started };
 }
 
 /** Every session the checks read; a project's lead isn't checked. */
