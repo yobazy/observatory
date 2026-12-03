@@ -515,7 +515,7 @@ export function suggested(card: Card): Record<number, string> {
 /** What "Catch me up" sends: a fresh card restating every decision still
  *  open in the thread, so the earlier ones it replaces can be put away. */
 export const CATCH_UP =
-  "Catch me up: where does this thread stand now? Reply as a card: what's done, what's still running or waiting, and under Needs you every decision from this thread that's still open, numbered from 1 with lettered options. Leave out the ones I've answered or that no longer matter.";
+  "Catch me up: where does this thread stand now? Reply as a card: what's done, what's still running or waiting, and under Needs you every decision from this thread that's still open, numbered from 1 with lettered options. Leave out the ones I've answered or that no longer matter. Give each decision's why after a dash, as I've asked for every Needs you item.";
 
 export function openDecisions(
   entries: { n: number; kind: string; text: string }[],

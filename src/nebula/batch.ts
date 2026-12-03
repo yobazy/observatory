@@ -11,9 +11,10 @@ import { canSchedule, homeCard, isFolderKey, type Cards } from "./cards.ts";
 import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchItem } from "./dispatch.ts";
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
-import { canReport, WORKER_RULES } from "./workerReport.ts";
 import type { Origin } from "./lineage";
 import type { Agent, AgentKind, AgentStatus } from "./types";
+import { buildStartingPrompt } from "./startingPrompt.ts";
+export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPrompt.ts";
 
 /** Where a task is in launching:
  *  - pending: waiting for a slot.
@@ -100,50 +101,6 @@ const OUTSIDE_WORKING: AgentStatus[] = ["running"];
 const ARRIVAL_MS = 30_000;
 /** A launch still unconfirmed after this, across a restart, is given up on. */
 export const LAUNCH_TIMEOUT_MS = 90_000;
-
-export const PLAN_POSTFIX =
-  "Before you change anything: investigate, then reply with a short numbered plan and stop there. Wait for my approval before going further, and don't edit any files yet.";
-
-// ---- the prompt ----
-
-export interface PromptTask {
-  text: string;
-  target: PlanTask["target"];
-  context: string[];
-  skill?: string;
-  planCheckpoint: boolean;
-  /** A lead started it: it ends with a DONE report (workerReport.ts). */
-  report?: boolean;
-}
-
-/** What a task's session is sent: the task (through its skill when it has
- *  one), the items' detail lines, Home's scheduling instruction for Home and
- *  `you` tasks, the line on asking a lead first when one is running
- *  (leadAsk.ts), and the plan-and-stop postfix last when the task stops for
- *  approval. Claude runs a skill as `/<skill>`; other harnesses are told it
- *  by name. */
-export function buildStartingPrompt(
-  task: PromptTask,
-  opts: { kind: AgentKind | string; schedulingInstruction?: string; askLine?: string | null },
-): string {
-  const text = task.text.trim();
-  let body =
-    task.target === "you"
-      ? `This is something I'll do myself. Find a time for it and put it on my schedule: ${text}`
-      : text;
-  if (task.skill) {
-    body = opts.kind === "claude" ? `/${task.skill} ${body}` : `Use the ${task.skill} skill for this.\n\n${body}`;
-  }
-  const parts = [body];
-  const details = task.context.map((c) => c.trim()).filter(Boolean);
-  if (details.length) parts.push(["Details:", ...details.map((c) => `- ${c}`)].join("\n"));
-  const instruction = opts.schedulingInstruction?.trim();
-  if (instruction && task.target !== "project") parts.push(`How I schedule things: ${instruction}`);
-  if (opts.askLine) parts.push(opts.askLine);
-  if (task.report && canReport(opts.kind)) parts.push(WORKER_RULES);
-  if (task.planCheckpoint) parts.push(PLAN_POSTFIX);
-  return parts.join("\n\n");
-}
 
 // ---- making a batch ----
 
@@ -418,15 +375,22 @@ export type Outcome =
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** A task you typed in the New task box (or on the map), rather than one
+ *  the router made from list items or a lead STARTed. */
+const typedByYou = (t: BatchTask) => !t.sourceItemIds.length && (t.origin?.startedBy ?? "you") === "you";
+
 /** Launch one task: a new session where it belongs, or a follow-up in its
  *  chat (sent now when the chat is idle, queued when it's busy). */
 export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcome> {
   const w = deps.world();
   const where = whereTo(t, w);
   const instruction = t.target !== "project" ? homeCard(w.cards)?.card.schedulingInstruction : undefined;
-  const promptFor = (kind: string, worktreeId: string | null, projectId?: string) => {
+  const promptFor = (kind: string, worktreeId: string | null, projectId?: string, fresh = false) => {
     const project = projectId ?? (worktreeId ? w.worktrees[worktreeId]?.project_id : undefined) ?? null;
-    return buildStartingPrompt(t, { kind, schedulingInstruction: instruction, askLine: deps.askLine?.(project) ?? null });
+    // A chat it follows up in already replies its own way, and what you typed
+    // in the New task box goes as typed, the same as when it starts at once.
+    const rules = fresh && !typedByYou(t);
+    return buildStartingPrompt(t, { kind, schedulingInstruction: instruction, askLine: deps.askLine?.(project) ?? null, rules });
   };
 
   switch (where.how) {
@@ -481,7 +445,7 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
         worktreeId = await deps.createWorktree(where.projectId, branch);
         deps.progress({ createdWorktreeId: worktreeId });
       }
-      const prompt = promptFor(t.kind ?? deps.kind, worktreeId, where.how === "new_worktree" ? where.projectId : undefined);
+      const prompt = promptFor(t.kind ?? deps.kind, worktreeId, where.how === "new_worktree" ? where.projectId : undefined, true);
       deps.progress({ prompt });
       const id = await deps.createAgent(worktreeId, prompt, t.kind, t.origin);
       if (!id) return { state: "failed", note: "The daemon didn't return the new session." };
