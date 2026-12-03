@@ -44,7 +44,8 @@ import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
 import { untilText } from "../nebula/checkin";
 import { useLanded } from "../nebula/prwatch";
-import { CATCH_UP, DECLINE, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, revisions, seenOf, stalePicks, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, withBefore, withRevisions, type Card, type Chip, type Seen } from "../nebula/replycard";
+import { CATCH_UP, DECLINE, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, type Card, type Chip } from "../nebula/replycard";
+import { revisions, seenOf, stalePicks, withBefore, withRevisions, type Seen } from "../nebula/askVersions";
 import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
@@ -67,6 +68,7 @@ import { AskChoices } from "./AskStrip";
 import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
 import { WorkCat } from "./Pet";
+import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -211,26 +213,6 @@ async function runIn(agentId: string, command: string, turnEndedAt: number | nul
   } catch {
     flash(`Couldn't send that to ${agent.name}. Copy it instead.`, 6000);
   }
-}
-
-/** A question, with any command fenced under it as its own block, and a
- *  marker after it ("revised"). */
-export function AskText({ n, text, tag }: { n: number; text: string; tag?: React.ReactNode }) {
-  const at = text.search(/^(```|~~~)/m);
-  const lead = at < 0 ? text : text.slice(0, at);
-  const line = <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${lead}`, true) }} />;
-  return (
-    <>
-      {tag ? (
-        <span className="rd-q-line">
-          {line} {tag}
-        </span>
-      ) : (
-        line
-      )}
-      {at >= 0 && <Md className="rd-q-more" text={text.slice(at)} />}
-    </>
-  );
 }
 
 /** Puts a fenced block that names its language in a box under a 30px
@@ -711,47 +693,6 @@ function CheckInButton({ view }: { view: CheckInView }) {
   );
 }
 
-/** "Other…" after a decision's options: an answer of your own, written in. */
-function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolean; sent: boolean; onSet: (v: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(value);
-  if (editing)
-    return (
-      <input
-        className="rd-other"
-        autoFocus
-        value={text}
-        placeholder="Your answer"
-        aria-label="Your own answer"
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => {
-          setEditing(false);
-          if (text.trim() !== value) onSet(text.trim() || value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          else if (e.key === "Escape") {
-            setText(value);
-            setEditing(false);
-          }
-        }}
-      />
-    );
-  return (
-    <button
-      className={`rd-opt${value ? (sent ? " is-on is-sent" : " is-on") : ""}`}
-      disabled={!live}
-      aria-pressed={!!value}
-      onClick={() => {
-        setText(value);
-        setEditing(true);
-      }}
-    >
-      {value || "Other…"}
-    </button>
-  );
-}
-
 /** A reply written as a card: headline, status, pictures, decisions to tap,
  *  and details folded away. Decisions only take taps on the latest reply. */
 export function CardReply({
@@ -820,31 +761,7 @@ export function CardReply({
           <h4>Needs you</h4>
           {card.asks.map((a) =>
             a.superseded ? (
-              // Asked again in a later reply: that one is live; this is history.
-              <details key={a.n} className="rd-q is-superseded">
-                <summary title="A later reply asks this again. Answer it there.">
-                  <AskText
-                    n={a.n}
-                    text={a.text}
-                    tag={
-                      <>
-                        <span className="rd-q-tag">superseded</span>
-                        {sent && picks[a.n] && <span className="rd-q-said"> · you answered {picks[a.n]}</span>}
-                      </>
-                    }
-                  />
-                </summary>
-                {a.options.length > 0 && (
-                  <p className="rd-q-old">
-                    {a.options.map((o, i) => (
-                      <Fragment key={o.letter}>
-                        {i > 0 && " · "}
-                        <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
-                      </Fragment>
-                    ))}
-                  </p>
-                )}
-              </details>
+              <SupersededAsk key={a.n} ask={a} said={sent ? (picks[a.n] ?? "") : ""} />
             ) : (
               <AskRow key={changed?.includes(a.n) ? `${a.n}:${flashKey ?? 0}` : a.n} ask={a} def={defaults[a.n]} changed={!!changed?.includes(a.n)} live={live} sent={sent} pick={picks[a.n] ?? ""} onPick={onPick} />
             ),
@@ -864,93 +781,6 @@ export function CardReply({
 }
 
 type Ship = { label: string; title: string; run: () => void };
-
-/** One decision on a card: its question, its options as buttons with the
- *  reply's own pick (`def`) first among equals, Other… and a quiet Decline.
- *  Focused, Enter takes the default. */
-function AskRow({
-  ask: a,
-  def,
-  changed,
-  live,
-  sent,
-  pick,
-  onPick,
-}: {
-  ask: Card["asks"][number];
-  def: string | undefined;
-  changed: boolean;
-  live: boolean;
-  sent: boolean;
-  pick: string;
-  onPick: (n: number, letter: string) => void;
-}) {
-  const declined = pick === DECLINE;
-  const written = pick.length > 1 && !declined ? pick : "";
-  const takesEnter = live && !!def && a.options.length > 0;
-  return (
-    <div
-      className={`rd-q${changed ? " is-changed" : ""}`}
-      data-ask={a.n}
-      tabIndex={takesEnter ? 0 : undefined}
-      aria-label={takesEnter ? `Decision ${a.n}. Enter takes ${def}, the reply's pick` : undefined}
-      onKeyDown={(e) => {
-        if (!takesEnter || e.key !== "Enter" || e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (pick !== def) onPick(a.n, def!);
-        // On to the next decision that has a default.
-        let next = e.currentTarget.nextElementSibling;
-        while (next && !(next instanceof HTMLElement && next.tabIndex === 0 && next.dataset.ask)) next = next.nextElementSibling;
-        if (next instanceof HTMLElement) next.focus();
-      }}
-    >
-      <AskText
-        n={a.n}
-        text={a.text}
-        tag={a.revised ? <span className="rd-q-tag is-revised" title="An earlier reply asked this too. This is its newest version.">revised</span> : undefined}
-      />
-      {a.before && (
-        <p className="rd-q-before">
-          <span>When first asked:</span> <span dangerouslySetInnerHTML={{ __html: toHtml(a.before, true) }} />
-        </p>
-      )}
-      {changed && (
-        <p className="rd-q-changed" role="status">
-          Changed after you picked, so your answer didn't go. Pick again.
-        </p>
-      )}
-      {a.options.length > 0 && (
-        <span className="rd-opts">
-          {a.options.map((o) => (
-            <button
-              key={o.letter}
-              className={`rd-opt${pick === o.letter ? (sent ? " is-on is-sent" : " is-on") : ""}${live && def === o.letter ? " is-default" : ""}`}
-              disabled={!live}
-              aria-pressed={pick === o.letter}
-              title={sent && pick === o.letter ? "You answered this" : live && def === o.letter ? "The reply's pick" : undefined}
-              onClick={() => onPick(a.n, o.letter)}
-            >
-              <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
-            </button>
-          ))}
-          {(live || written) && <OtherAnswer value={written} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
-          {(live || declined) && (
-            <button
-              className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
-              disabled={!live}
-              aria-pressed={declined}
-              title={sent && declined ? "You declined this" : `Answer "${a.n}: ${DECLINE}": none of these`}
-              onClick={() => onPick(a.n, DECLINE)}
-            >
-              Decline
-            </button>
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
 
 /** The rest of a compact card, folded: what was done and why, its
  *  pictures and Details, for when the headline isn't enough to decide on.

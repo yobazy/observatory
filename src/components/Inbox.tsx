@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefO
 import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { askingNow, keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
-import { CATCH_UP, DECLINE, answerText, asksYou, isCard, readCard, stalePicks, suggested, typedAnswers, type Card } from "../nebula/replycard";
-import { relativeTime } from "../nebula/status";
+import { CATCH_UP, answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
+import { stalePicks } from "../nebula/askVersions";
+import { relativeTime, statusReason } from "../nebula/status";
+import { reasonText } from "../nebula/programStatus";
 import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
-import { AskText, CardReply, Md, Where, toHtml } from "./Reader";
+import { CardReply, Md, Where, toHtml } from "./Reader";
+import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
 
@@ -474,7 +477,6 @@ function InboxItem({
   const setBack = (f: (b: Answer["back"]) => Answer["back"]) => onAnswer((a) => ({ ...a, back: f(a.back) }));
   const [away, setAway] = useState<Set<number>>(new Set());
   const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
-  const earlierCount = earlier.reduce((k, d) => k + d.asks.length, 0);
   const typed = typedAnswers(card, draft);
   const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
   const recommended = useMemo(() => suggested(card), [card]);
@@ -586,84 +588,23 @@ function InboxItem({
         <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} changed={changed} flashKey={flashKey} />
       </Where.Provider>
       {earlier.length > 0 && (
-        // Folded while the latest reply asks its own; open when it's all there is.
-        <details className="inbox-earlier" open={!asksYou(card)}>
-          <summary>
-            {earlierCount === 1 ? "1 decision left open earlier" : `${earlierCount} decisions left open earlier`}
-            {backSaid.length > 0 && (
-              <span className="inbox-earlier-picked"> · {backSaid.length === 1 ? "answering 1 reply" : `answering ${backSaid.length} replies`}</span>
-            )}
-          </summary>
-          {earlier.map((d) => (
-            <div key={d.entry} className="inbox-earlier-reply">
-              <div className="inbox-earlier-head">
-                <span className="rd-quote">“{d.quote}”</span>
-                <button
-                  className="link-btn"
-                  onClick={() => {
-                    keepPutAway(agent.id, d.entry);
-                    setAway((x) => new Set(x).add(d.entry));
-                    // That was all it waited on: nothing left to answer here.
-                    if (earlier.length === 1 && !asksYou(card)) leave();
-                    setBack(({ [d.entry]: _, ...rest }) => rest);
-                  }}
-                  title="These don't matter any more: don't list them again"
-                >
-                  Put away
-                </button>
-              </div>
-              {d.asks.map((a) => (
-                <div key={a.n} className="rd-q">
-                  <AskText n={a.n} text={a.text} />
-                  <span className="rd-opts">
-                    {a.options.map((o) => {
-                      const on = back[d.entry]?.[a.n] === o.letter;
-                      return (
-                        <button
-                          key={o.letter}
-                          className={`rd-opt${on ? " is-on" : ""}`}
-                          aria-pressed={on}
-                          onClick={() => setBack((b) => ({ ...b, [d.entry]: { ...b[d.entry], [a.n]: on ? "" : o.letter } }))}
-                        >
-                          <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
-                        </button>
-                      );
-                    })}
-                    <button
-                      className={`rd-opt rd-decline${back[d.entry]?.[a.n] === DECLINE ? " is-on" : ""}`}
-                      aria-pressed={back[d.entry]?.[a.n] === DECLINE}
-                      title={`Answer "${a.n}: ${DECLINE}": none of these`}
-                      onClick={() =>
-                        setBack((b) => ({ ...b, [d.entry]: { ...b[d.entry], [a.n]: b[d.entry]?.[a.n] === DECLINE ? "" : DECLINE } }))
-                      }
-                    >
-                      Decline
-                    </button>
-                  </span>
-                </div>
-              ))}
-            </div>
-          ))}
-          <p className="inbox-earlier-foot">
-            Not sure these still matter?{" "}
-            <button
-              className="link-btn"
-              disabled={leaving}
-              onClick={() => {
-                void enqueue(agent, CATCH_UP, { stay: true }).then(
-                  () => {
-                    flash(`Asked ${agent.name} to catch you up`);
-                    leave();
-                  },
-                  () => flash(`Couldn't ask ${agent.name} to catch you up`, 6000),
-                );
-              }}
-              title="Ask for a fresh card: where it stands, and every decision still open"
-            >
-              Catch me up
-            </button>
-          </p>
-        </details>
+        <EarlierDecisions
+          agent={agent}
+          earlier={earlier}
+          open={!asksYou(card)}
+          answering={backSaid.length}
+          back={back}
+          setBack={setBack}
+          leaving={leaving}
+          leave={leave}
+          onPutAway={(entry) => {
+            keepPutAway(agent.id, entry);
+            setAway((x) => new Set(x).add(entry));
+            // That was all it waited on: nothing left to answer here.
+            if (earlier.length === 1 && !asksYou(card)) leave();
+            setBack(({ [entry]: _, ...rest }) => rest);
+          }}
+        />
       )}
       {latestLeft && (
         <p className="inbox-hint" role="status">
@@ -703,6 +644,8 @@ function InboxItem({
 
 /** A thread's name, where it is, how long it has waited, and a way in. */
 function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Agent; project: string; branch: string; keys: Keys; prompt?: boolean }) {
+  // Why it waits, when its CLI said (programStatus.ts): needs permission, has a question, needs sign-in.
+  const reason = statusReason(agent);
   return (
     <div className="inbox-head">
       <span className="inbox-name">{agent.name}</span>
@@ -713,6 +656,7 @@ function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Age
         </span>
       )}
       {prompt && <span className="inbox-kind">in its terminal</span>}
+      {reason && <span className="inbox-kind">{reasonText(reason)}</span>}
       {agent.status_changed_at > 0 && (
         <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
           waiting {relativeTime(agent.status_changed_at)}
@@ -847,31 +791,6 @@ function Moving({ waiting }: { waiting: Waiting[] | null }) {
         Clear
       </button>
     </div>
-  );
-}
-
-/** What you said that set this turn off: one line, all of it on a click. */
-function Asked({ text }: { text: string }) {
-  const [full, setFull] = useState(false);
-  const [clamped, setClamped] = useState(false);
-  const line = useRef<HTMLSpanElement>(null);
-  const said = text.trim() === CATCH_UP ? "Catch me up" : text.trim();
-  useLayoutEffect(() => {
-    const el = line.current;
-    if (el && !full) setClamped(el.scrollWidth > el.clientWidth || said.includes("\n"));
-  }, [said, full]);
-  return (
-    <p className={`inbox-asked${full ? " is-full" : ""}`}>
-      <span className="inbox-asked-label">You asked</span>
-      <span className="inbox-asked-text" ref={line}>
-        {said}
-      </span>
-      {(clamped || full) && (
-        <button className="link-btn" onClick={() => setFull(!full)} aria-expanded={full}>
-          {full ? "Less" : "All of it"}
-        </button>
-      )}
-    </p>
   );
 }
 

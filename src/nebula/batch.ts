@@ -11,6 +11,7 @@ import { canSchedule, homeCard, isFolderKey, type Cards } from "./cards.ts";
 import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchItem } from "./dispatch.ts";
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
+import { canReport, WORKER_RULES } from "./workerReport.ts";
 import type { Origin } from "./lineage";
 import type { Agent, AgentKind, AgentStatus } from "./types";
 
@@ -33,6 +34,8 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   lane: string | null;
   /** The session that took the task (new, or the chat it followed up in). */
   agentId?: string;
+  /** A lead's START: its prompt asks for a DONE report (workerReport.ts). */
+  report?: boolean;
   /** The worktree made for a `new_worktree` task. */
   createdWorktreeId?: string;
   /** What the session was sent, once it's been worked out. */
@@ -109,6 +112,8 @@ export interface PromptTask {
   context: string[];
   skill?: string;
   planCheckpoint: boolean;
+  /** A lead started it: it ends with a DONE report (workerReport.ts). */
+  report?: boolean;
 }
 
 /** What a task's session is sent: the task (through its skill when it has
@@ -135,6 +140,7 @@ export function buildStartingPrompt(
   const instruction = opts.schedulingInstruction?.trim();
   if (instruction && task.target !== "project") parts.push(`How I schedule things: ${instruction}`);
   if (opts.askLine) parts.push(opts.askLine);
+  if (task.report && canReport(opts.kind)) parts.push(WORKER_RULES);
   if (task.planCheckpoint) parts.push(PLAN_POSTFIX);
   return parts.join("\n\n");
 }
@@ -659,6 +665,8 @@ export interface NewTask {
   worktreeId?: string | null;
   branch?: string;
   kind?: AgentKind;
+  /** A lead's START: the task ends with a DONE report. */
+  report?: boolean;
   /** Who it's started for (lineage.ts); unset is you. */
   origin?: Origin;
 }
@@ -681,6 +689,7 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     ...(task.worktreeId ? { worktreeId: task.worktreeId } : {}),
     ...(task.branch?.trim() ? { branch: task.branch.trim() } : {}),
     ...(task.kind ? { kind: task.kind } : {}),
+    ...(task.report ? { report: true } : {}),
     ...(task.origin ? { origin: task.origin } : {}),
     confidence: 1,
     planCheckpoint: false,

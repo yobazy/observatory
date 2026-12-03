@@ -89,16 +89,16 @@ export function CommentBox({
 }
 
 /** The comments on a file so far, and Send: who gets them, and when. */
-export function CommentPanel({ file }: { file: PreviewFile }) {
+export function CommentPanel({ file, path = file.path }: { file: PreviewFile; path?: string }) {
   const state = useAppState();
-  const list = state.comments[file.path] ?? [];
+  const list = state.comments[path] ?? [];
   const who = useMemo(() => recipients(file.from), [file.from, state.agents, state.selectedSession]);
   const [to, setTo] = useState<string | null>(null);
   const agent = who.find((a) => a.id === to) ?? who[0];
   const unsent = list.filter((c) => !c.sent).length;
   const [busy, setBusy] = useState(false);
   if (!list.length) return null;
-  const kind = file.kind === "markdown" ? "doc" : file.kind === "image" ? "picture" : "page";
+  const kind = file.kind === "markdown" ? "doc" : file.kind === "image" ? "picture" : file.kind === "web" ? "live" : "page";
 
   return (
     <section className="comment-panel" aria-label="Comments">
@@ -111,7 +111,7 @@ export function CommentPanel({ file }: { file: PreviewFile }) {
             </span>
             <span className="comment-note">{c.note}</span>
             {c.sent && <span className="comment-sent">sent</span>}
-            <button className="icon-btn" aria-label="Remove comment" title="Remove" onClick={() => removeComment(file.path, c.id)}>
+            <button className="icon-btn" aria-label="Remove comment" title="Remove" onClick={() => removeComment(path, c.id)}>
               ×
             </button>
           </li>
@@ -133,7 +133,7 @@ export function CommentPanel({ file }: { file: PreviewFile }) {
         ) : (
           <span className="hint">No task in this project to send to.</span>
         )}
-        <button className="btn btn-sm" onClick={() => clearComments(file.path)} disabled={busy}>
+        <button className="btn btn-sm" onClick={() => clearComments(path)} disabled={busy}>
           Clear
         </button>
         <button
@@ -143,7 +143,7 @@ export function CommentPanel({ file }: { file: PreviewFile }) {
             if (!agent) return;
             setBusy(true);
             try {
-              await sendComments(file.path, kind, agent);
+              await sendComments(path, kind, agent);
             } finally {
               setBusy(false);
             }

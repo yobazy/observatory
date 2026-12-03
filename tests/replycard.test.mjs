@@ -628,7 +628,8 @@ test('a terminal prompt is shown with what you asked and what the thread said th
 });
 
 test('a decision asked again shows the why only its first asking gave', async () => {
-  const { withBefore, pendingCard } = await import('../src/nebula/replycard.ts');
+  const { pendingCard } = await import('../src/nebula/replycard.ts');
+  const { withBefore } = await import('../src/nebula/askVersions.ts');
   const first = `**Resumed**
 
 **Needs you**

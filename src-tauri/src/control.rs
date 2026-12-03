@@ -100,6 +100,13 @@ async fn answer(app: &AppHandle, req: Value) -> Value {
     if req["cmd"] == "shot" {
         return shot(app, &req).await;
     }
+    if req["cmd"] == "pageclick" {
+        let selector = req["selector"].as_str().unwrap_or_default().to_string();
+        return match crate::browser::page_click(app, &selector).await {
+            Ok(text) => json!({ "ok": true, "value": text }),
+            Err(e) => json!({ "ok": false, "error": e }),
+        };
+    }
     let state = app.state::<ControlState>().inner().clone();
     let pending = &state.0.waiting;
     let id = state.0.next.fetch_add(1, Ordering::Relaxed);
@@ -126,7 +133,7 @@ async fn shot(app: &AppHandle, req: &Value) -> Value {
     if !out.is_absolute() || out.extension().is_none_or(|e| e != "png") {
         return json!({ "ok": false, "error": "\"out\" must be an absolute .png path" });
     }
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_window("main") else {
         return json!({ "ok": false, "error": "no main window" });
     };
     let taken = tauri::async_runtime::spawn_blocking(move || {

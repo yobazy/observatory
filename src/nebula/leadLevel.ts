@@ -44,6 +44,7 @@ export type LeadPower =
   | "ask" // ASK merge / ASK archive, answered by you
   | "start"
   | "nudge"
+  | "reply" // REPLY to a task's ASK LEAD question (workerReport.ts)
   | "archive"
   | "remove"
   | "merge"
@@ -55,6 +56,7 @@ export const NEEDS: Record<LeadPower, LeadLevel> = {
   ask: 2,
   start: 3,
   nudge: 3,
+  reply: 3,
   archive: 3,
   remove: 3,
   merge: 4,
@@ -66,6 +68,7 @@ const DOING: Record<LeadPower, string> = {
   ask: "asking you to merge or archive",
   start: "starting tasks",
   nudge: "sending follow-ups",
+  reply: "answering your tasks' questions",
   archive: "archiving threads",
   remove: "removing worktrees",
   merge: "merging PRs",

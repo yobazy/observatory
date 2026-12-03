@@ -1,20 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DECLINE,
-  answerText,
-  answersSaid,
-  askHash,
-  askedBefore,
-  openDecisions,
-  pendingCard,
-  readCard,
-  revisions,
-  seenOf,
-  stalePicks,
-  suggested,
-  withRevisions,
-} from '../src/nebula/replycard.ts';
+import { DECLINE, answerText, answersSaid, askedBefore, openDecisions, pendingCard, readCard, suggested } from '../src/nebula/replycard.ts';
+import { askHash, revisions, seenOf, stalePicks, withRevisions } from '../src/nebula/askVersions.ts';
 import { NO_ANSWER, dropStale, outgoing, staleIn, withPicks } from '../src/nebula/inboxAnswers.ts';
 
 const card = (needs) => readCard(`**Done.**\n\n**Needs you**\n${needs}\n\n🟠 Keep open: waiting on you`);

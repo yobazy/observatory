@@ -784,7 +784,12 @@ export function mockUsage(): UsageReport {
     { source: "pi", roots: ["~/.pi/agent/sessions"], files: 0, status: "empty" },
     { source: "open_code", roots: ["~/.local/share/opencode/opencode.db"], files: 0, status: "empty" },
     ...(["cursor", "muse", "grok", "custom"] as const).map((source) => ({ source, roots: [], files: 0, status: "unsupported" as const })),
-  ], files: 42, buckets: buckets.sort((a, b) => a.hour - b.hour) };
+  ], files: 42, buckets: buckets.sort((a, b) => a.hour - b.hour),
+  // Codex's own windows, as its session logs report them (resets.ts).
+  rateLimits: [
+    { source: "codex", window: "primary", windowMinutes: 300, usedPercent: 64, resetsAt: Math.floor(now / 1000) + 2 * 3600 + 14 * 60, seenAt: Math.floor(now / 1000) - 120 },
+    { source: "codex", window: "secondary", windowMinutes: 10080, usedPercent: 23, resetsAt: Math.floor(now / 1000) + 4 * 86400 + 6 * 3600, seenAt: Math.floor(now / 1000) - 120 },
+  ] };
 }
 
 /** A handful of launchd agents in each state the Automations view shows. */

@@ -8,6 +8,7 @@ import { createAgent, defaultKind, followUp } from "./actions";
 import { readSettings, request } from "./client";
 import { allCards, homeCard, saveCard } from "./cards";
 import { takenBranches } from "./fanout";
+import { newWorktree } from "./worktrees";
 import { enqueue, isIdle } from "./queue";
 import { askLineNow } from "./leadRunner";
 import { loadPrefs, type DesktopPrefs } from "./theme";
@@ -62,13 +63,7 @@ async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
       createAgent({ worktree, kind: kind ?? defaultKind(settings), settings, prompt, select: false, origin }),
     createWorktree: async (project, branch) => {
       reserved.add(`${project}/${branch}`);
-      const created = await request("CreateWorktree", {
-        project,
-        branch,
-        base: typeof base === "string" && base ? base : null,
-      });
-      if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
-      return created.Worktree;
+      return newWorktree(project, branch, typeof base === "string" && base ? base : null);
     },
     takenBranches: async (project) => {
       const taken = await takenBranches(project);

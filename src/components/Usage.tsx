@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
+import { Limits } from "./Limits";
 import { budgetLevel, budgets } from "../nebula/budget";
 import { budgetHold, topLine } from "../nebula/budgetHold";
 import { savePrefs } from "../nebula/theme";
@@ -120,6 +121,7 @@ export function UsageView() {
             }} />
           )}
           <Budgets />
+          <Limits />
 
           <div className="usage-grid">
             <section className="usage-card" aria-labelledby="by-project">

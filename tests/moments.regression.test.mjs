@@ -12,6 +12,7 @@ import { landedNote } from '../src/nebula/prwatch.ts';
 import { canSendQueued, holdNext, readyForNext, reads } from '../src/nebula/queuegate.ts';
 import { heldAtPrompt } from '../src/nebula/transcript.ts';
 import { isReport } from '../src/nebula/typed.ts';
+import { checkWait } from '../src/nebula/waitCheck.ts';
 
 const dir = new URL('./fixtures/moments/', import.meta.url);
 const fixtures = readdirSync(dir)
@@ -44,6 +45,8 @@ const checks = {
     if (expect.promptEnds) assert.ok(q.prompt.endsWith(expect.promptEnds), `the prompt: ${q.prompt}`);
     assert.deepEqual(q.choices.map((c) => c.label), expect.choices);
     if (expect.selected) assert.equal(q.choices.find((c) => c.selected)?.label, expect.selected);
+    // A question up on screen is a real wait on you, whatever else the screen shows.
+    assert.equal(checkWait({ since: 0, screen }), 'waiting', 'it reads as waiting on you');
   },
 
   landed({ text, states }, expect) {

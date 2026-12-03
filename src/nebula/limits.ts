@@ -64,7 +64,7 @@ async function check(a: Agent) {
   if (message && !held && now.status === "running") {
     const next: Agent = { ...now, status: "needs_feedback" };
     setState((s) => ({
-      limits: { ...s.limits, [a.id]: { message, since: now.status_changed_at } },
+      limits: { ...s.limits, [a.id]: { message, since: now.status_changed_at, seenAt: Date.now() } },
       agents: { ...s.agents, [a.id]: next },
     }));
     statusChanged(next, "running");

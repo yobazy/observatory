@@ -1,6 +1,7 @@
 // Pure usage accounting shared by the UI and regression tests.
 import type { State } from "./store";
 import type { Agent, AgentKind, Project, Worktree } from "./types";
+import type { RateWindow } from "./resets";
 
 export interface Tokens {
   input: number;
@@ -25,6 +26,9 @@ export interface UsageReport {
   sources: UsageSource[];
   files: number;
   buckets: UsageBucket[];
+  /** Providers' rate-limit windows as their logs last reported them
+   *  (usage_sources.rs; Codex today). */
+  rateLimits?: RateWindow[];
 }
 
 export interface UsageSource {

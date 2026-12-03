@@ -6,6 +6,7 @@ import { lastReply, QUIET, type FaceFrame, type LeadEntry } from "../nebula/lead
 import { outcomesOf, useLeadActs, type AskAction } from "../nebula/leadActions";
 import { answerLeadAsk, levelFlash, setLeadLevel, startedTasks } from "../nebula/leadRunner";
 import { levelOf } from "../nebula/leadLevel";
+import { reportText } from "../nebula/workerReport";
 import { chatItems, chatPreview, leadActivity, liveReply, runStarts, sinceToday, splitAsks, taskStep, type ChatItem, type ChatTask } from "../nebula/projectChat";
 import { enqueue } from "../nebula/queue";
 import { answer, findQuestion, readScreen, type Choice, type Question } from "../nebula/screen";
@@ -544,6 +545,9 @@ function EventLine({ text, thread }: { text: string; thread?: string }) {
 /** A task the lead started, on the four steps: Queued, Running, PR, Merged. */
 function TaskCard({ task }: { task: ChatTask }) {
   const { step, text, tone } = taskStep(task);
+  // Its DONE report, or its open question, once it has one (workerReport.ts).
+  const rec = useLeadActs().tasks.find((t) => t.taskId === task.taskId);
+  const said = rec?.report ? reportText(rec.report) : rec?.escalated ? `Stopped without a report (${rec.escalated})` : rec?.asked ? `Asks: ${rec.asked.question}` : null;
   return (
     <div className={`chat-task is-${tone}`}>
       <div className="chat-task-line">
@@ -565,6 +569,12 @@ function TaskCard({ task }: { task: ChatTask }) {
           <span key={s}>{s}</span>
         ))}
       </div>
+      {said && (
+        <div className="chat-task-report" title={rec?.report?.evidence ? `Evidence: ${rec.report.evidence}` : undefined}>
+          {said}
+          {rec?.report?.blockers && <span className="chat-task-blockers"> · Blocked by: {rec.report.blockers}</span>}
+        </div>
+      )}
     </div>
   );
 }

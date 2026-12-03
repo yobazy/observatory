@@ -2,7 +2,8 @@
 // apart from the cards so it survives moving between them, and what each
 // would send. The queue beside the card reads it too.
 
-import { answerText, seenOf, stalePicks, suggested, type Ask, type Card, type Seen } from "./replycard.ts";
+import { answerText, suggested, type Ask, type Card } from "./replycard.ts";
+import { seenOf, stalePicks, type Seen } from "./askVersions.ts";
 
 /** Your answer to one card so far. */
 export interface Answer {

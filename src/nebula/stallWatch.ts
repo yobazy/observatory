@@ -23,13 +23,16 @@ const busy = new Set<string>();
 
 function release(a: Agent) {
   if (!getState().stalls[a.id]) return;
+  // Only from the finished it was held at: a prompt that came up since
+  // (waitWatch.ts) stays up.
   const now = getState().agents[a.id];
+  const back = now?.status === "finished" ? now : null;
   setState((s) => {
     const stalls = { ...s.stalls };
     delete stalls[a.id];
-    return now ? { stalls, agents: { ...s.agents, [a.id]: { ...now, status: "running" } } } : { stalls };
+    return back ? { stalls, agents: { ...s.agents, [a.id]: { ...back, status: "running" } } } : { stalls };
   });
-  if (now) statusChanged({ ...now, status: "running" }, "finished");
+  if (back) statusChanged({ ...back, status: "running" }, "finished");
 }
 
 async function check(a: Agent) {
