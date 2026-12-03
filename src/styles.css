@@ -6391,8 +6391,14 @@ button.rd-sub:focus-visible .rd-sub-open {
 .perm-log-why {
   color: var(--muted);
 }
+.perm-log-when {
+  grid-column: 3;
+  grid-row: 1;
+  white-space: nowrap;
+}
 .perm-log-why {
   grid-column: 2 / 4;
+  grid-row: 2;
 }
 /* The card's three parts: what lives here, how tasks run, Home. */
 .card-sec {
