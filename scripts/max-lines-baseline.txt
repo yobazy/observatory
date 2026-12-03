@@ -17,9 +17,9 @@ src/components/MapView.tsx	890
 src/components/Preview.tsx	878
 src/components/ProjectChat.tsx	705
 src/components/Reader.tsx	2917
-src/components/Sessions.tsx	1015
-src/components/Settings.tsx	1729
-src/components/Sidebar.tsx	909
+src/components/Sessions.tsx	953
+src/components/Settings.tsx	1728
+src/components/Sidebar.tsx	679
 src/components/TerminalPane.tsx	650
 src/nebula/automations.ts	617
 src/nebula/batch.ts	713

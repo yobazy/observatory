@@ -9,6 +9,7 @@ import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "..
 import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
 import { Group, Switch, TextSetting } from "./Settings";
+import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 
 export const DRAFT_DEFAULT = "claude -p --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob";
 
@@ -293,5 +294,25 @@ export function StartingAgents() {
         </table>
       </div>
     </Group>
+  );
+}
+
+/** One column, projects folding open to their tasks; or the projects
+ *  sidebar and the tasks column side by side. */
+export function SidebarLayoutSetting() {
+  const { layout } = useSidebarPrefs();
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <label className="setting-label" htmlFor="set-river">
+          One-column sidebar
+        </label>
+        <span className="setting-hint">
+          Projects fold open in place to show their tasks, By status groups them by what needs you (⇧⌘S), and ⌘B shrinks it to icons. Off, projects and
+          tasks are two columns side by side.
+        </span>
+      </div>
+      <Switch id="set-river" on={layout === "river"} onChange={(on) => setSidebarPrefs({ layout: on ? "river" : "columns", rail: false })} />
+    </div>
   );
 }
