@@ -690,6 +690,12 @@ test('Given a Needs you item written as "action — reason", then the reason spl
   // The first dash splits; one inside code or bold doesn't.
   assert.deepEqual(splitReason('Run `git log - x` — it reads your keychain'), { action: 'Run `git log - x`', reason: 'it reads your keychain' });
   assert.deepEqual(splitReason('**Sign in — now** — the token expired'), { action: '**Sign in — now**', reason: 'the token expired' });
+  // Nor one inside a link or italics.
+  assert.deepEqual(splitReason('Read [setup — part 2](https://x.dev/a-b) — it asks for your login'), {
+    action: 'Read [setup — part 2](https://x.dev/a-b)',
+    reason: 'it asks for your login',
+  });
+  assert.deepEqual(splitReason('*Restart — now* - it holds the old binary'), { action: '*Restart — now*', reason: 'it holds the old binary' });
   for (const plain of ['Ship today?', 'Re-run the check-in', '— nothing', 'Look at it —', 'one\ntwo — x'])
     assert.equal(splitReason(plain), null, plain);
 });
@@ -726,7 +732,38 @@ test("Every prompt the app writes for an agent asks for the why after each Needs
   const job = { name: 'sync', label: 'com.x.sync', health: 'failing', reason: '', schedule: 'daily', command: 'x', plistPath: '/p', logs: [], tail: [], alwaysOn: false };
   assert.ok(fixPrompt(job).includes(NEEDS_YOU_REASONS));
   const task = { text: 'Fix it', target: 'project', context: [], planCheckpoint: false };
-  assert.ok(buildStartingPrompt(task, { kind: 'claude', fresh: true }).includes(NEEDS_YOU_REASONS));
+  assert.ok(buildStartingPrompt(task, { kind: 'claude', rules: true }).includes(NEEDS_YOU_REASONS));
   // A follow-up in a chat that already has its ways doesn't get it.
   assert.ok(!buildStartingPrompt(task, { kind: 'claude' }).includes(NEEDS_YOU_REASONS));
+  // Nor twice, when the brief carries it already (a moved thread's).
+  const moved = { ...task, text: `Pick up from there.\n\n${NEEDS_YOU_REASONS}` };
+  assert.equal(buildStartingPrompt(moved, { kind: 'claude', rules: true }).split(NEEDS_YOU_REASONS).length, 2);
+});
+
+test("Given a lead's START or a dispatched item, its new session is asked for the why; a task you typed goes as typed", async () => {
+  const { NEEDS_YOU_REASONS } = await import('../src/nebula/replycard.ts');
+  const { launchTask, newTaskBatch } = await import('../src/nebula/batch.ts');
+  const { byLead } = await import('../src/nebula/lineage.ts');
+  const sent = async (t) => {
+    let prompt = null;
+    await launchTask(t, {
+      world: () => ({ projects: { shop: { id: 'shop', repo_path: '/code/shop' } }, worktrees: {}, agents: {}, cards: {} }),
+      kind: 'claude',
+      isIdle: () => true,
+      queuedFor: () => 0,
+      followUp: async () => {},
+      enqueue: async () => {},
+      createAgent: async (_wt, p) => ((prompt = p), 'new-1'),
+      createWorktree: async (_p, branch) => `wt-${branch}`,
+      takenBranches: async () => new Set(),
+      addProject: async () => 'x',
+      adoptHome: () => {},
+      progress: () => {},
+    });
+    return prompt;
+  };
+  const task = (extra) => newTaskBatch({ text: 'fix the login redirect', projectId: 'shop', branch: 'login-fix', ...extra }, {}).tasks[0];
+  assert.equal(await sent(task({})), 'fix the login redirect');
+  assert.equal(await sent(task({ origin: byLead('lead-1') })), `fix the login redirect\n\n${NEEDS_YOU_REASONS}`);
+  assert.ok((await sent({ ...task({}), sourceItemIds: ['i1'] })).endsWith(NEEDS_YOU_REASONS));
 });

@@ -525,11 +525,18 @@ export const CATCH_UP =
 export const NEEDS_YOU_REASONS =
   'When a reply has a Needs you section, write each item there as the action, then a dash and why only I can do it, in a few words: "Sign in on pc — needs a real terminal", "Pick a name — your call".';
 
-/** Whether `at` is outside code spans and bold, so a dash in `a - b` or in
- *  **Sign in — now** doesn't split it. */
+/** Whether `at` is outside code spans, emphasis, links and brackets, so a
+ *  dash in `a - b`, **Sign in — now** or [docs — setup](url) doesn't split it. */
 const outside = (text: string, at: number) => {
   const before = text.slice(0, at);
-  return (before.match(/`/g) ?? []).length % 2 === 0 && (before.match(/\*\*|__/g) ?? []).length % 2 === 0;
+  const count = (re: RegExp) => (before.match(re) ?? []).length;
+  return (
+    count(/`/g) % 2 === 0 &&
+    count(/\*\*|__/g) % 2 === 0 &&
+    (before.replace(/\*\*/g, "").match(/\*/g) ?? []).length % 2 === 0 &&
+    count(/\[/g) === count(/\]/g) &&
+    count(/\(/g) === count(/\)/g)
+  );
 };
 
 /** A Needs you item as its action and why only you can do it, when it's

@@ -114,14 +114,14 @@ export interface PromptTask {
 
 /** What a task's session is sent: the task (through its skill when it has
  *  one), the items' detail lines, Home's scheduling instruction for Home and
- *  `you` tasks, for a new session the rule on saying why each Needs you
- *  item needs me, the line on asking a lead first when one is running
+ *  `you` tasks, the rule on saying why each Needs you item needs me when
+ *  `rules` (a new session on words the app or a lead wrote), the line on asking a lead first when one is running
  *  (leadAsk.ts), and the plan-and-stop postfix last when the task stops for
  *  approval. Claude runs a skill as `/<skill>`; other harnesses are told it
  *  by name. */
 export function buildStartingPrompt(
   task: PromptTask,
-  opts: { kind: AgentKind | string; schedulingInstruction?: string; askLine?: string | null; fresh?: boolean },
+  opts: { kind: AgentKind | string; schedulingInstruction?: string; askLine?: string | null; rules?: boolean },
 ): string {
   const text = task.text.trim();
   let body =
@@ -136,8 +136,7 @@ export function buildStartingPrompt(
   if (details.length) parts.push(["Details:", ...details.map((c) => `- ${c}`)].join("\n"));
   const instruction = opts.schedulingInstruction?.trim();
   if (instruction && task.target !== "project") parts.push(`How I schedule things: ${instruction}`);
-  // A chat it follows up in already replies its own way.
-  if (opts.fresh) parts.push(NEEDS_YOU_REASONS);
+  if (opts.rules && !text.includes(NEEDS_YOU_REASONS)) parts.push(NEEDS_YOU_REASONS);
   if (opts.askLine) parts.push(opts.askLine);
   if (task.planCheckpoint) parts.push(PLAN_POSTFIX);
   return parts.join("\n\n");
@@ -416,6 +415,10 @@ export type Outcome =
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** A task you typed in the New task box (or on the map), rather than one
+ *  the router made from list items or a lead STARTed. */
+const typedByYou = (t: BatchTask) => !t.sourceItemIds.length && (t.origin?.startedBy ?? "you") === "you";
+
 /** Launch one task: a new session where it belongs, or a follow-up in its
  *  chat (sent now when the chat is idle, queued when it's busy). */
 export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcome> {
@@ -424,7 +427,10 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
   const instruction = t.target !== "project" ? homeCard(w.cards)?.card.schedulingInstruction : undefined;
   const promptFor = (kind: string, worktreeId: string | null, projectId?: string, fresh = false) => {
     const project = projectId ?? (worktreeId ? w.worktrees[worktreeId]?.project_id : undefined) ?? null;
-    return buildStartingPrompt(t, { kind, schedulingInstruction: instruction, askLine: deps.askLine?.(project) ?? null, fresh });
+    // A chat it follows up in already replies its own way, and what you typed
+    // in the New task box goes as typed, the same as when it starts at once.
+    const rules = fresh && !typedByYou(t);
+    return buildStartingPrompt(t, { kind, schedulingInstruction: instruction, askLine: deps.askLine?.(project) ?? null, rules });
   };
 
   switch (where.how) {
