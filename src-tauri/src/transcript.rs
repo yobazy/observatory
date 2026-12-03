@@ -13,6 +13,7 @@ use tauri::State;
 
 use crate::codex_log;
 use crate::thread_edits::{find_log, plain_id};
+use crate::transcript_tasks::task_output;
 use crate::turns::{target_of, typed_prompt};
 use crate::usage::{logs_root, parse_time};
 
@@ -69,7 +70,7 @@ struct Reading {
 pub struct Entry {
     /// Its place in the thread, from 0; stable as the thread grows.
     n: u64,
-    /// "you", "claude", "steps" or "stopped".
+    /// "you", "claude", "steps", "stopped" or "summary".
     kind: &'static str,
     text: String,
     /// Unix seconds.
@@ -235,52 +236,6 @@ fn kept_input(tool: &str, input: &serde_json::Value) -> Option<serde_json::Value
     Some(kept.into())
 }
 
-/// A task as a TaskList or TaskGet saw it, with only what the reader draws.
-fn task_seen(task: &serde_json::Value) -> Option<serde_json::Value> {
-    let text = |k: &str| task.get(k).and_then(|v| v.as_str());
-    Some(serde_json::json!({
-        "id": text("id")?,
-        "subject": text("subject")?,
-        "status": text("status").unwrap_or("pending"),
-    }))
-}
-
-/// What a Task tool's result says that the reader needs to replay the list:
-/// the id a TaskCreate's task got, the list a TaskList saw, the task a
-/// TaskGet saw. `logged` is what the CLI logged about the result, when the
-/// line carries only this one; `text` is the result itself.
-fn task_output(
-    tool: &str,
-    logged: Option<&serde_json::Value>,
-    text: &str,
-) -> Option<serde_json::Value> {
-    match tool {
-        "TaskCreate" => {
-            let id = logged
-                .and_then(|r| r.pointer("/task/id"))
-                .and_then(|v| v.as_str())
-                .map(str::to_string)
-                // "Task #3 created successfully: Run the tests"
-                .or_else(|| {
-                    let rest = text.trim_start().strip_prefix("Task #")?;
-                    let id = rest.split_whitespace().next()?;
-                    rest[id.len()..]
-                        .trim_start()
-                        .starts_with("created")
-                        .then(|| id.to_string())
-                })?;
-            Some(serde_json::json!({ "id": id }))
-        }
-        "TaskList" => {
-            let tasks = logged?.get("tasks")?.as_array()?;
-            let tasks: Vec<_> = tasks.iter().filter_map(task_seen).collect();
-            Some(serde_json::json!({ "tasks": tasks }))
-        }
-        "TaskGet" => Some(serde_json::json!({ "task": task_seen(logged?.get("task")?)? })),
-        _ => None,
-    }
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transcript {
@@ -312,17 +267,17 @@ fn parse_ms(ts: &str) -> Option<i64> {
     Some(secs * 1000 + ms.get(..3)?.parse::<i64>().ok()?)
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct Line {
     #[serde(rename = "type")]
     kind: Option<String>,
     subtype: Option<String>,
     timestamp: Option<String>,
-    #[serde(default)]
     is_meta: bool,
-    #[serde(default)]
     is_sidechain: bool,
+    /// The CLI's recap of what came before, from compacting the conversation.
+    is_compact_summary: bool,
     message: Option<Message>,
     /// What the CLI made of a tool's result: an edit's patch, for one.
     tool_use_result: Option<serde_json::Value>,
@@ -613,6 +568,11 @@ impl Reading {
             return;
         };
         let at = l.timestamp.as_deref().and_then(parse_time).unwrap_or(0);
+        if l.is_compact_summary {
+            // Kept, for the reader to fold away; the turn it lands in carries on.
+            self.push("summary", clip_to(&result_text(&content), MAX_REPLY), at);
+            return;
+        }
         match l.kind.as_deref() {
             Some("user") => self.user(&content, l.tool_use_result.as_ref(), l.is_meta, at, ended),
             Some("assistant") => {
@@ -1311,6 +1271,22 @@ mod tests {
         const ENDED: &str = r#"{"type":"system","subtype":"turn_duration"}"#;
         const PEER: &str = r#"{"type":"user","isMeta":true,"message":{"content":"Another Claude session sent a message"}}"#;
         assert!(read(&[DONE, ENDED, PEER]).turn_ended_at.is_none());
+    }
+
+    #[test]
+    fn a_compaction_summary_is_its_own_entry_not_your_prompt() {
+        const ENDED: &str = r#"{"type":"system","subtype":"turn_duration"}"#;
+        const COMPACTED: &str = r#"{"type":"user","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context."}}"#;
+        let r = read(&[PROMPT, DONE, ENDED, COMPACTED]);
+        let kinds: Vec<_> = r.entries.iter().map(|e| e.kind).collect();
+        assert_eq!(kinds, ["you", "claude", "summary"]);
+        assert!(r.entries[2]
+            .text
+            .starts_with("This session is being continued"));
+        assert!(
+            r.turn_ended_at.is_some(),
+            "a /compact leaves the CLI at its prompt"
+        );
     }
 
     #[test]

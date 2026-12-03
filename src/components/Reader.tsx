@@ -9,6 +9,7 @@ import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
+import { Fold } from "./ReaderFold";
 import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
@@ -1079,25 +1080,19 @@ function TurnRail({
   );
 }
 
-/** What Claude thought before a reply or a run of steps: "Thought for 12s",
- *  opening to the thinking in a box that scrolls past 20rem.
- *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
- *  src/renderer/src/components/native-chat/messages/reasoning/NativeChatReasoningRow.tsx */
-function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rd-thought">
-      <button className={`rd-thought-line${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {thoughtLine(thought.secs)}
-      </button>
-      {open && (
-        <div className="rd-thought-body" tabIndex={0}>
-          <Md text={thought.text} />
-        </div>
-      )}
-    </div>
-  );
-}
+/** What Claude thought before a reply or a run of steps: "Thought for 12s". */
+const Thought = ({ thought }: { thought: NonNullable<Entry["thought"]> }) => (
+  <Fold line={thoughtLine(thought.secs)}>
+    <Md text={thought.text} />
+  </Fold>
+);
+
+/** The CLI's recap from compacting the conversation, folded until you open it. */
+const Compacted = ({ entry }: { entry: Entry }) => (
+  <Fold line="Earlier conversation summarized">
+    <Md text={entry.text} />
+  </Fold>
+);
 
 /** How a link's card is fetched: by link_preview.rs, or made up in the
  *  browser preview. */
@@ -1759,6 +1754,8 @@ function SubagentSheet({
                       agents={agents}
                       onOpenAgent={onOpen}
                     />
+                  ) : e.kind === "summary" ? (
+                    <Compacted entry={e} />
                   ) : (
                     <p className="rd-note">Stopped</p>
                   )}
@@ -2609,6 +2606,8 @@ export function Reader({
                       agents={agents}
                       onOpenAgent={agent.kind === "codex" ? undefined : openAgent}
                     />
+                  ) : e.kind === "summary" ? (
+                    <Compacted key={e.n} entry={e} />
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you

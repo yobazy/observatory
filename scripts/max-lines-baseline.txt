@@ -7,7 +7,7 @@ src-tauri/src/git.rs	828
 src-tauri/src/link_preview.rs	731
 src-tauri/src/permissions.rs	765
 src-tauri/src/scope_guard.rs	2076
-src-tauri/src/transcript.rs	2202
+src-tauri/src/transcript.rs	2178
 src-tauri/src/turns.rs	670
 src-tauri/src/usage_sources.rs	694
 src/components/Browser.tsx	636
@@ -16,7 +16,7 @@ src/components/Inbox.tsx	826
 src/components/MapView.tsx	802
 src/components/Preview.tsx	878
 src/components/ProjectChat.tsx	705
-src/components/Reader.tsx	2909
+src/components/Reader.tsx	2908
 src/components/Sessions.tsx	953
 src/components/Settings.tsx	1728
 src/components/Sidebar.tsx	678
