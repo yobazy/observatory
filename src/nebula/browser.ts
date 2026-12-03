@@ -3,6 +3,7 @@
 // time; opening another address sends the same tab there.
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
+import { IS_WEB } from "../web/platform";
 import { enqueue } from "./queue";
 import { flash, getState, setState, subscribe } from "./store";
 import type { Agent } from "./types";
@@ -60,6 +61,8 @@ export function openDevServer(url: string, from?: string | null): void {
 
 /** Send the browser tab to `url`, opening it first if it isn't. */
 export function goTo(url: string, from?: string | null): void {
+  // The in-app browser is a webview of the Mac app's window.
+  if (IS_WEB) return flash("The in-app browser needs the Mac app.");
   watchTab();
   setState((s) => {
     const files = [...(s.preview?.files ?? [])];

@@ -9,7 +9,6 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::State;
 
 use crate::codex_log;
 use crate::thread_edits::{find_log, plain_id};
@@ -935,12 +934,11 @@ impl Reading {
 /// `session`'s conversation, the entries numbered `from` on (all kept ones
 /// when `from` is none). An entry of steps can still gain results, so the
 /// webview asks again from its last entry.
-#[tauri::command]
 pub async fn thread_transcript(
     session: String,
     from: Option<u64>,
     kind: Option<String>,
-    state: State<'_, TranscriptState>,
+    state: &TranscriptState,
 ) -> Result<Option<Transcript>, String> {
     let readings = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -1178,13 +1176,12 @@ fn own_log(
 /// thread from its own log or its lines in the session's; the entries
 /// numbered `from` on. `agent` is its agent id, when the call's result said.
 /// None when no log has it (yet).
-#[tauri::command]
 pub async fn subagent_transcript(
     session: String,
     call: String,
     agent: Option<String>,
     from: Option<u64>,
-    state: State<'_, SubagentState>,
+    state: &SubagentState,
 ) -> Result<Option<Transcript>, String> {
     let subagents = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {

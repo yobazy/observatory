@@ -8,8 +8,10 @@ use base64::Engine;
 use nebula_core::codec::{read_frame, write_frame};
 use nebula_core::{paths, ClientRequest, ServerEvent, SessionRef, PROTOCOL_VERSION};
 use serde::Serialize;
+use serde_json::Value;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, Manager, State};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Runtime, State};
 use tokio::net::UnixStream;
 use tokio::sync::{mpsc, Mutex};
 
@@ -17,11 +19,39 @@ pub const EVENT: &str = "nebula://event";
 pub const PTY: &str = "nebula://pty";
 pub const LINK: &str = "nebula://link";
 
+/// Where a connection's events go: the app's webview, or one web client of
+/// `observatory serve` (serve/).
+pub trait Sink: Send + Sync + 'static {
+    fn emit(&self, event: &str, payload: Value);
+}
+
+impl<R: Runtime> Sink for AppHandle<R> {
+    fn emit(&self, event: &str, payload: Value) {
+        let _ = Emitter::emit(self, event, payload);
+    }
+}
+
+fn emit(sink: &dyn Sink, event: &str, payload: impl Serialize) {
+    if let Ok(payload) = serde_json::to_value(payload) {
+        sink.emit(event, payload);
+    }
+}
+
 #[derive(Default)]
 pub struct DaemonState {
-    tx: Mutex<Option<mpsc::Sender<ClientRequest>>>,
+    tx: Arc<Mutex<Option<mpsc::Sender<ClientRequest>>>>,
     /// The connection's reader, to stop when a new connection replaces it.
     reader: std::sync::Mutex<Option<tokio::task::AbortHandle>>,
+}
+
+impl DaemonState {
+    /// Stop reading and drop the connection, as when its client goes.
+    pub async fn close(&self) {
+        if let Some(reader) = self.reader.lock().ok().and_then(|mut r| r.take()) {
+            reader.abort();
+        }
+        *self.tx.lock().await = None;
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -51,9 +81,14 @@ pub async fn connect(
     state: State<'_, DaemonState>,
     replace: Option<bool>,
 ) -> Result<u32, String> {
+    open(Arc::new(app), &state, replace.unwrap_or(false)).await
+}
+
+/// What `connect` does, with the events going to `sink`.
+pub async fn open(sink: Arc<dyn Sink>, state: &DaemonState, replace: bool) -> Result<u32, String> {
     let mut slot = state.tx.lock().await;
     if slot.as_ref().is_some_and(|tx| !tx.is_closed()) {
-        if !replace.unwrap_or(false) {
+        if !replace {
             return Err("already connected".into());
         }
         // Stopping the reader first keeps it from reporting this as a lost
@@ -101,20 +136,19 @@ pub async fn connect(
         }
     });
 
-    let reader_app = app.clone();
+    let reader_sink = sink.clone();
+    let reader_slot = state.tx.clone();
     let reader = tokio::spawn(async move {
         let reason = loop {
             match read_frame::<ServerEvent, _>(&mut read_half).await {
-                Ok(Some(event)) => forward(&reader_app, event),
+                Ok(Some(event)) => forward(&*reader_sink, event),
                 Ok(None) => break "The daemon closed the connection.".to_string(),
                 Err(e) => break format!("Lost the daemon connection: {e}"),
             }
         };
         // Dropping the sender ends the writer task and lets `connect` retry.
-        if let Some(state) = reader_app.try_state::<DaemonState>() {
-            *state.tx.lock().await = None;
-        }
-        let _ = reader_app.emit(LINK, LinkState::Disconnected { reason });
+        *reader_slot.lock().await = None;
+        emit(&*reader_sink, LINK, LinkState::Disconnected { reason });
     });
 
     *state.reader.lock().map_err(|e| e.to_string())? = Some(reader.abort_handle());
@@ -123,11 +157,11 @@ pub async fn connect(
         .await
         .map_err(|e| e.to_string())?;
     *slot = Some(tx);
-    let _ = app.emit(LINK, LinkState::Connected { daemon_pid });
+    emit(&*sink, LINK, LinkState::Connected { daemon_pid });
     Ok(daemon_pid)
 }
 
-fn forward(app: &AppHandle, event: ServerEvent) {
+fn forward(sink: &dyn Sink, event: ServerEvent) {
     let chunk = match event {
         ServerEvent::Scrollback {
             session,
@@ -155,21 +189,21 @@ fn forward(app: &AppHandle, event: ServerEvent) {
         } => {
             let tail = tail
                 .map(|t| serde_json::json!({ "end_seq": t.end_seq, "data": B64.encode(t.data) }));
-            let _ = app.emit(
+            sink.emit(
                 EVENT,
                 serde_json::json!({ "OutputTail": { "req_id": req_id, "session": session, "tail": tail } }),
             );
             return;
         }
         other => {
-            let _ = app.emit(EVENT, other);
+            emit(sink, EVENT, other);
             return;
         }
     };
-    let _ = app.emit(PTY, chunk);
+    emit(sink, PTY, chunk);
 }
 
-async fn sender(state: &State<'_, DaemonState>) -> Result<mpsc::Sender<ClientRequest>, String> {
+async fn sender(state: &DaemonState) -> Result<mpsc::Sender<ClientRequest>, String> {
     state
         .tx
         .lock()
@@ -182,10 +216,14 @@ async fn sender(state: &State<'_, DaemonState>) -> Result<mpsc::Sender<ClientReq
 /// Any `ClientRequest`, in serde's externally tagged JSON shape
 /// (`{"CreateAgent": {...}}`, `"Subscribe"`).
 #[tauri::command]
-pub async fn send(request: serde_json::Value, state: State<'_, DaemonState>) -> Result<(), String> {
+pub async fn send(request: Value, state: State<'_, DaemonState>) -> Result<(), String> {
+    send_to(&state, request).await
+}
+
+pub async fn send_to(state: &DaemonState, request: Value) -> Result<(), String> {
     let req: ClientRequest =
         serde_json::from_value(request).map_err(|e| format!("Malformed request: {e}"))?;
-    sender(&state)
+    sender(state)
         .await?
         .send(req)
         .await
@@ -199,11 +237,19 @@ pub async fn send_input(
     data: String,
     state: State<'_, DaemonState>,
 ) -> Result<(), String> {
+    input_to(&state, session, data).await
+}
+
+pub async fn input_to(
+    state: &DaemonState,
+    session: SessionRef,
+    data: String,
+) -> Result<(), String> {
     let req = ClientRequest::Input {
         session,
         data: data.into_bytes(),
     };
-    sender(&state)
+    sender(state)
         .await?
         .send(req)
         .await
@@ -254,14 +300,12 @@ fn start_failure(stderr: &str) -> Option<String> {
 /// gets the PATH a terminal would (a Finder-launched app has almost none),
 /// in a session of its own so it outlives this app. Waits START_GRACE to
 /// see it stay up, and says why when it doesn't.
-pub fn spawn_daemon(app: &AppHandle) -> Result<(), StartError> {
+pub fn spawn_daemon() -> Result<(), StartError> {
     let failed = |message: String| StartError::Failed { message };
     // stderr goes to a file, not a pipe: a daemon that stays up keeps it, and
     // a pipe this app stops reading would fail its writes.
-    let log = app
-        .path()
-        .app_cache_dir()
-        .map_err(|e| failed(e.to_string()))?
+    let log = crate::app_dirs::cache_dir()
+        .map_err(failed)?
         .join("daemon-start.log");
     spawn_logged(&log)
 }
@@ -320,8 +364,8 @@ pub fn spawn_logged(log: &std::path::Path) -> Result<(), StartError> {
 }
 
 #[tauri::command]
-pub async fn start_daemon(app: AppHandle) -> Result<(), StartError> {
-    tauri::async_runtime::spawn_blocking(move || spawn_daemon(&app))
+pub async fn start_daemon() -> Result<(), StartError> {
+    tauri::async_runtime::spawn_blocking(spawn_daemon)
         .await
         .map_err(|e| StartError::Failed {
             message: e.to_string(),

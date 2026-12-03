@@ -13,7 +13,6 @@ use crate::router::{configured, login_path, run, split_command};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tauri::AppHandle;
 
 /// Claude, headless, saving no session, with only tools that read.
 pub const DEFAULT_COMMAND: &str =
@@ -181,8 +180,8 @@ fn draft_words(command: Option<&str>) -> Result<Vec<String>, String> {
 /// Run the draft prompt (drafting.ts) through the `draftCommand` CLI in the
 /// checkout, so a read-only agent can look at files the diff names.
 #[tauri::command]
-pub async fn draft_text(app: AppHandle, path: PathBuf, prompt: String) -> Result<String, String> {
-    let words = draft_words(configured(&app, "draftCommand").as_deref())?;
+pub async fn draft_text(path: PathBuf, prompt: String) -> Result<String, String> {
+    let words = draft_words(configured("draftCommand").as_deref())?;
     tauri::async_runtime::spawn_blocking(move || run(&words, prompt, &path, login_path(), TIMEOUT))
         .await
         .map_err(|e| e.to_string())?

@@ -12,7 +12,6 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::State;
 
 use crate::codex_log;
 use crate::thread_edits::{find_log, plain_id};
@@ -412,11 +411,10 @@ impl Reading {
 /// The latest turn of `session` (a Claude Code session id, or a Codex one
 /// when `kind` is "codex"), or none when it has no log on this machine or no
 /// prompt yet.
-#[tauri::command]
 pub async fn thread_turn(
     session: String,
     kind: Option<String>,
-    state: State<'_, TurnsState>,
+    state: &TurnsState,
 ) -> Result<Option<Turn>, String> {
     let readings = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {

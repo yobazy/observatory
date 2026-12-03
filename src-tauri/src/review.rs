@@ -15,7 +15,6 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
 
 use crate::git::git;
 use crate::router::{configured, login_path, run, split_command, tail};
@@ -33,8 +32,8 @@ const CHECK_OUTPUT: usize = 8000;
 const MAX_CHECK_READ: u64 = 4 * 1024 * 1024;
 const OFF: &str = "The check before done is off";
 
-fn review_on(app: &AppHandle, agent: Option<&str>) -> bool {
-    allowed(&crate::settings::read_desktop_prefs(app.clone()), agent)
+fn review_on(agent: Option<&str>) -> bool {
+    allowed(&crate::settings::read_desktop_prefs(), agent)
 }
 
 /// Whether the prefs let a review run for `agent`: `reviewOn`, or that
@@ -192,12 +191,11 @@ fn run_check(command: &str, dir: &Path, path: &str, timeout: Duration) -> CheckR
 /// Run the card's checks in the checkout at `path`, one after another.
 #[tauri::command]
 pub async fn run_checks(
-    app: AppHandle,
     path: PathBuf,
     checks: Vec<String>,
     agent: Option<String>,
 ) -> Result<Vec<CheckResult>, String> {
-    if !review_on(&app, agent.as_deref()) {
+    if !review_on(agent.as_deref()) {
         return Err(OFF.into());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -214,14 +212,13 @@ pub async fn run_checks(
 /// CLI, run in the checkout so it can read the files; its reply as text.
 #[tauri::command]
 pub async fn review_task(
-    app: AppHandle,
     path: PathBuf,
     prompt: String,
     agent: Option<String>,
 ) -> Result<String, String> {
     let words = review_words(
-        review_on(&app, agent.as_deref()),
-        configured(&app, "reviewCommand").as_deref(),
+        review_on(agent.as_deref()),
+        configured("reviewCommand").as_deref(),
     )?;
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &path, login_path(), REVIEW_TIMEOUT)

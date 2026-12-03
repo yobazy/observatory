@@ -1,0 +1,283 @@
+//! The app's commands, by name, for a web client: each calls the same
+//! function its `#[tauri::command]` does, with the arguments the webview's
+//! `invoke` sends (camelCase, as Tauri reads them).
+//!
+//! Commands that need the Mac app's window answer that they aren't on the
+//! web. The ones that run the app's brain on their own (syncing hooks into
+//! checkouts, the router, reviews) wait for S43, which moves the brain here.
+
+use super::Session;
+use crate::{
+    cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, notes,
+    preview, reader_extras, relocate, router, serving, settings, spawns, stale, status_hooks,
+    title, traffic, trust, uselog, workspace_hooks,
+};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde_json::Value;
+
+pub type Reply = Result<Value, Value>;
+
+/// Need the Mac app's window, tray, Dock, editor or the in-app browser.
+const WINDOW_ONLY: &[&str] = &[
+    "show_main_window",
+    "update_tray",
+    "set_dock_icon",
+    "open_board",
+    "browser_open",
+    "browser_place",
+    "browser_go",
+    "browser_navigate",
+    "browser_zoom",
+    "browser_close",
+    "browser_find",
+    "browser_poll",
+    "browser_logs",
+    "browser_clear_logs",
+    "browser_comment",
+    "snapshot",
+    "pick_shot",
+    "save_moment",
+    "annotate_moment",
+    "moments_dir",
+    "save_markup",
+    "open_in_editor",
+    "list_editors",
+    "open_worktree",
+    "keep_awake",
+    "control_reply",
+    "automations_report",
+    "automations_kickstart",
+    "automations_status",
+    "automations_log_preview",
+    "watch_files",
+    "unwatch_files",
+    "read_preview_bytes",
+];
+
+pub fn not_here(cmd: &str) -> Value {
+    if WINDOW_ONLY.contains(&cmd) {
+        Value::String(format!("{cmd} is not available on the web."))
+    } else {
+        Value::String(format!("{cmd} is not available on the web yet."))
+    }
+}
+
+fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T, Value> {
+    serde_json::from_value(args.get(name).cloned().unwrap_or(Value::Null))
+        .map_err(|e| Value::String(format!("Bad argument {name}: {e}")))
+}
+
+fn ok<T: Serialize>(value: T) -> Reply {
+    serde_json::to_value(value).map_err(|e| Value::String(e.to_string()))
+}
+
+fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
+    match result {
+        Ok(v) => ok(v),
+        Err(e) => Err(serde_json::to_value(e).unwrap_or(Value::Null)),
+    }
+}
+
+pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
+    let shared = super::shared();
+    match cmd {
+        // Kept alive by the page, so a dead connection shows quickly.
+        "ping" => ok("pong"),
+        "app_version" => ok(env!("CARGO_PKG_VERSION")),
+        "home_dir" => res(dirs::home_dir().ok_or("no home folder")),
+
+        // The daemon connection: one per web client, as each app window has one.
+        "connect" => {
+            let replace = arg::<Option<bool>>(a, "replace")?.unwrap_or(false);
+            res(daemon::open(s.sink.clone(), &s.daemon, replace).await)
+        }
+        "send" => res(daemon::send_to(&s.daemon, arg(a, "request")?).await),
+        "send_input" => res(daemon::input_to(&s.daemon, arg(a, "session")?, arg(a, "data")?).await),
+        "start_daemon" => res(daemon::start_daemon().await),
+        "stale_daemon" => ok(stale::stale_daemon()),
+        "restart_daemon" => res(stale::restart_daemon(arg(a, "pid")?).await),
+        "nebula_status" => ok(nebula_setup::nebula_status().await),
+        "read_settings" => ok(daemon::read_settings()),
+        "read_presets" => ok(daemon::read_presets()),
+        "debug_log" => {
+            daemon::debug_log(arg(a, "msg")?);
+            ok(())
+        }
+        "inspect_folder" => ok(daemon::inspect_folder(arg(a, "path")?)),
+
+        // The Read view.
+        "thread_transcript" => res(crate::transcript::thread_transcript(
+            arg(a, "session")?,
+            arg(a, "from")?,
+            arg(a, "kind")?,
+            &shared.transcript,
+        )
+        .await),
+        "subagent_transcript" => res(crate::transcript::subagent_transcript(
+            arg(a, "session")?,
+            arg(a, "call")?,
+            arg(a, "agent")?,
+            arg(a, "from")?,
+            &shared.subagents,
+        )
+        .await),
+        "thread_turn" => {
+            res(crate::turns::thread_turn(arg(a, "session")?, arg(a, "kind")?, &shared.turns).await)
+        }
+        "thread_edits" => {
+            res(crate::thread_edits::thread_edits(arg(a, "sessions")?, &shared.edits).await)
+        }
+        "reader_files" => res(reader_extras::reader_files(arg(a, "root")?).await),
+        "reader_skills" => res(reader_extras::reader_skills(arg(a, "root")?).await),
+        "link_preview" => ok(link_preview::link_preview(arg(a, "url")?).await),
+        "resolve_paths" => ok(preview::resolve_paths(
+            arg(a, "candidates")?,
+            arg(a, "cwd")?,
+        )),
+        "open_preview" => res(preview::open_preview(arg(a, "path")?, &shared.preview)),
+        "read_preview_text" => res(preview::read_preview_text(arg(a, "path")?, &shared.preview)),
+        "preview_modified" => ok(preview::preview_modified(arg(a, "paths")?)),
+        "missing_dirs" => ok(relocate::missing_dirs(arg(a, "paths")?)),
+        "carry_project_state" => res(relocate::carry_project_state(
+            arg(a, "repo")?,
+            arg(a, "moves")?,
+        )),
+        "save_note" => res(notes::save_note(arg(a, "name")?, arg(a, "text")?)),
+        "suggest_next" => res(router::suggest_next(arg(a, "prompt")?).await),
+
+        // Git and pull requests on a thread's checkout.
+        "git_status" => res(git::git_status(arg(a, "path")?, arg(a, "base")?).await),
+        "git_diff" => res(git::git_diff(arg(a, "path")?, arg(a, "base")?).await),
+        "local_branches" => res(git::local_branches(arg(a, "repo")?).await),
+        "delete_branch" => {
+            res(git::delete_branch(arg(a, "repo")?, arg(a, "branch")?, arg(a, "force")?).await)
+        }
+        "git_push_ff" => res(git::git_push_ff(arg(a, "path")?, arg(a, "main")?).await),
+        "gh_pr" => ok(gh::gh_pr(arg(a, "path")?).await),
+        "gh_pr_states" => res(gh::gh_pr_states(arg(a, "path")?, arg(a, "numbers")?).await),
+        "gh_pr_create" => res(gh::gh_pr_create(
+            arg(a, "path")?,
+            arg(a, "draft")?,
+            arg(a, "title")?,
+            arg(a, "body")?,
+        )
+        .await),
+        "gh_pr_ready" => res(gh::gh_pr_ready(arg(a, "path")?, arg(a, "number")?).await),
+        "gh_pr_merge" => {
+            res(gh::gh_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?).await)
+        }
+
+        // Settings: nebula's, and this server's own desktop.json.
+        "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
+        "write_desktop_prefs" => res(settings::write_desktop_prefs(
+            arg(a, "prefs")?,
+            arg(a, "removed")?,
+        )),
+        "write_setting" => res(settings::write_setting(arg(a, "key")?, arg(a, "value")?)),
+        "write_project_setting" => res(settings::write_project_setting(
+            arg(a, "repo")?,
+            arg(a, "field")?,
+            arg(a, "value")?,
+        )),
+
+        // Starting a task in a new checkout.
+        "trust_folder" => {
+            res(trust::trust_folder(arg(a, "step")?, arg(a, "folder")?, arg(a, "roots")?).await)
+        }
+        "workspace_hook" => res(workspace_hooks::workspace_hook(
+            arg(a, "kind")?,
+            arg(a, "root")?,
+            arg(a, "worktree")?,
+            arg(a, "name")?,
+            arg(a, "command")?,
+            arg(a, "orca")?,
+        )
+        .await),
+        "cleanup_check" => ok(cleanup::cleanup_check(
+            arg(a, "path")?,
+            arg(a, "repo")?,
+            arg(a, "roots")?,
+            arg(a, "anyLocalFiles")?,
+            arg(a, "head")?,
+            arg(a, "merged")?,
+        )
+        .await),
+
+        // Files, usage and the rest the views read.
+        "quick_open" => res(files::quick_open(
+            arg(a, "root")?,
+            arg(a, "query")?,
+            arg(a, "recent")?,
+            arg(a, "limit")?,
+            &shared.files,
+        )
+        .await),
+        "all_files" => res(files::all_files(arg(a, "root")?, &shared.files).await),
+        "search_files" => res(files::search_files(
+            arg(a, "root")?,
+            arg(a, "query")?,
+            arg(a, "regex")?,
+            arg(a, "case")?,
+            arg(a, "limit")?,
+        )
+        .await),
+        "list_dir" => res(files::list_dir(arg(a, "root")?, arg(a, "dir")?).await),
+        "file_statuses" => res(files::file_statuses(arg(a, "root")?).await),
+        "usage_report" => res(crate::usage::usage_report(arg(a, "days")?, &shared.usage).await),
+        "usage_since" => res(crate::usage::usage_since(arg(a, "from")?, &shared.usage).await),
+        "activity_report" => {
+            res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
+        }
+        "stop_process" => {
+            res(
+                crate::activity::stop_process(arg(a, "pid")?, arg(a, "force")?, &shared.activity)
+                    .await,
+            )
+        }
+        "status_hook_events" => ok(status_hooks::status_hook_events(arg(a, "offset")?).await),
+        "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
+        "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
+        "local_ports_open" => ok(serving::local_ports_open(arg(a, "ports")?).await),
+        "project_logo" => ok(icons::project_logo(arg(a, "repo")?)),
+        "project_images" => ok(icons::project_images(arg(a, "repo")?).await),
+        "read_icon" => res(icons::read_icon(arg(a, "path")?)),
+        "read_card_sources" => res(cards::read_card_sources(arg(a, "path")?).await),
+        "draft_text" => res(drafting::draft_text(arg(a, "path")?, arg(a, "prompt")?).await),
+        "draft_context" => {
+            res(drafting::draft_context(arg(a, "path")?, arg(a, "kind")?, arg(a, "base")?).await)
+        }
+        "suggest_title" => res(title::suggest_title(arg(a, "prompts")?, arg(a, "output")?).await),
+        "append_use_log" => res(uselog::append_use_log(arg(a, "events")?)),
+        "use_log_path" => res(uselog::use_log_path()),
+        "clear_use_log" => res(uselog::clear_use_log()),
+
+        _ => Err(not_here(cmd)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_command_says_it_isnt_on_the_web() {
+        assert_eq!(
+            not_here("update_tray"),
+            "update_tray is not available on the web."
+        );
+        assert_eq!(
+            not_here("route_list"),
+            "route_list is not available on the web yet."
+        );
+    }
+
+    #[test]
+    fn arguments_are_read_by_their_webview_names() {
+        let args = serde_json::json!({ "anyLocalFiles": true, "base": null });
+        assert_eq!(arg::<bool>(&args, "anyLocalFiles"), Ok(true));
+        assert_eq!(arg::<Option<String>>(&args, "base"), Ok(None));
+        assert_eq!(arg::<Option<String>>(&args, "missing"), Ok(None));
+        assert!(arg::<bool>(&args, "missing").is_err());
+    }
+}

@@ -109,8 +109,7 @@ fn modified_ms(path: &Path) -> u64 {
 
 /// Open `path` for preview: let `preview://` serve it (and, for a page or a
 /// doc, its folder), and say what kind of file it is.
-#[tauri::command]
-pub fn open_preview(path: String, scope: State<'_, PreviewScope>) -> Result<PreviewFile, String> {
+pub fn open_preview(path: String, scope: &PreviewScope) -> Result<PreviewFile, String> {
     let path = std::fs::canonicalize(&path).map_err(|e| format!("{path}: {e}"))?;
     let meta = std::fs::metadata(&path).map_err(|e| e.to_string())?;
     if !meta.is_file() {
@@ -134,8 +133,7 @@ pub fn open_preview(path: String, scope: State<'_, PreviewScope>) -> Result<Prev
 }
 
 /// A previewed file's text (Markdown, code), up to 2 MB.
-#[tauri::command]
-pub fn read_preview_text(path: String, scope: State<'_, PreviewScope>) -> Result<String, String> {
+pub fn read_preview_text(path: String, scope: &PreviewScope) -> Result<String, String> {
     let path = PathBuf::from(path);
     if !scope.allows(&path) {
         return Err("not opened for preview".into());

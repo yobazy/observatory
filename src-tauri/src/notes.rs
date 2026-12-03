@@ -6,7 +6,6 @@
 use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
 
 /// A file name from a reply's headline: no path separators or characters
 /// that trouble Finder or Obsidian, not hidden, and kept short.
@@ -53,8 +52,8 @@ fn write_new(dir: &Path, stem: &str, text: &str) -> Result<PathBuf, String> {
 }
 
 #[tauri::command]
-pub fn save_note(app: AppHandle, name: String, text: String) -> Result<PathBuf, String> {
-    let prefs = crate::settings::read_desktop_prefs(app);
+pub fn save_note(name: String, text: String) -> Result<PathBuf, String> {
+    let prefs = crate::settings::read_desktop_prefs();
     let dir = prefs
         .get("notesFolder")
         .and_then(|d| d.as_str())

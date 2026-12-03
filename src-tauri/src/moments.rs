@@ -13,7 +13,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use tauri::{AppHandle, Window};
+use tauri::Window;
 
 /// The oldest moments past this many are deleted as new ones are saved.
 const KEEP: usize = 100;
@@ -26,8 +26,8 @@ pub struct Saved {
     no_screenshot: Option<String>,
 }
 
-fn root(app: &AppHandle) -> Result<PathBuf, String> {
-    crate::app_dirs::data_dir(app).map(|d| d.join("moments"))
+fn root() -> Result<PathBuf, String> {
+    crate::app_dirs::data_dir().map(|d| d.join("moments"))
 }
 
 /// A folder name from the webview's timestamp: only characters safe in a
@@ -164,13 +164,12 @@ fn prune(root: &Path, keep: usize) {
 /// Save `moment` (moments.ts) with a screenshot, and copy its folder's path.
 #[tauri::command]
 pub async fn save_moment(
-    app: AppHandle,
     window: Window,
     stamp: String,
     moment: Value,
     thread: Option<Value>,
 ) -> Result<Saved, String> {
-    let root = root(&app)?;
+    let root = root()?;
     let name = folder_name(&stamp).ok_or("bad timestamp")?;
     tauri::async_runtime::spawn_blocking(move || {
         let dir = root.join(name);
@@ -196,8 +195,8 @@ pub async fn save_moment(
 
 /// Add what you noticed to a saved moment's `moment.json`.
 #[tauri::command]
-pub fn annotate_moment(app: AppHandle, dir: PathBuf, note: String) -> Result<(), String> {
-    let root = fs::canonicalize(root(&app)?).map_err(|e| e.to_string())?;
+pub fn annotate_moment(dir: PathBuf, note: String) -> Result<(), String> {
+    let root = fs::canonicalize(root()?).map_err(|e| e.to_string())?;
     let dir = fs::canonicalize(&dir).map_err(|e| e.to_string())?;
     if dir.parent() != Some(root.as_path()) {
         return Err("not a saved moment".into());
@@ -215,8 +214,8 @@ pub fn annotate_moment(app: AppHandle, dir: PathBuf, note: String) -> Result<(),
 
 /// Where moments are saved, for Show in Finder; made if it isn't there yet.
 #[tauri::command]
-pub fn moments_dir(app: AppHandle) -> Result<PathBuf, String> {
-    let root = root(&app)?;
+pub fn moments_dir() -> Result<PathBuf, String> {
+    let root = root()?;
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     Ok(root)
 }

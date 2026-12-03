@@ -566,3 +566,60 @@ Acceptance criteria:
 - Given the sandbox, when a task runs `nebula ask` to its lead, then the line shows in the map's Traffic strip within 5 seconds (manual check against the sandbox).
 
 Status: built, in review. `traffic.rs` keeps `traffic.log` beside `scopes.json` (`~/.config/observatory/dev/` in a debug build) and gives the app `traffic_read(limit)` and `traffic_write`; the scope guard logs the asks, sends and spawns it lets through (a spawn's `to` is the project it starts in, since the new agent has no id yet); the app logs its lead lines (`deliverLogged()`) and the top lead's hand-downs, and `logHandoff()` in `traffic.ts` is there for S38. Not built: S36's `ask-lead` writer (S36 isn't built). S38 reads the log every 5 seconds while the map is open. The manual sandbox check waits for S38's Traffic strip.
+
+## The PC hub (S40 to S45)
+
+Problem: Observatory runs only on the Mac, and the Mac isn't always on. When it sleeps the app's brain stops (check-ins, auto close, leads), and there's no way to read or answer a thread from the phone.
+
+The user decided on 2026-12-02: `pc` becomes the always-on hub. It runs Observatory without a window, and the Mac app, a browser and the phone are all clients of it, as Orca does with its remote servers. Each thread picks **Run on: pc / This Mac**, defaulting to whatever its project last used (1C). The phone gets the same React UI as a web app added to the home screen (2A). The server and the phone come first (3A). Orca's notes on it: pc:/data/ref/orca/docs/site/content/docs/ways-to-run.mdx, remote-servers.mdx, mobile.mdx. Vault: `Coding/Personal Projects/Observatory/Observatory Projects on the PC.md`.
+
+Build order: S40 and S41 in one PR, then S42 and S43 (the shared state and the brain move to the hub), then S44 (the Mac app's Run on picker), then S45 (notifications). None of them changes nebula's protocol, so `types.ts` stays the same.
+
+### S40: Observatory runs without a window, on pc
+As a user, I want Observatory to run headless on the always-on PC and offer the app to browsers and phones there, so that I can reach my agents when the Mac is asleep.
+Notes: `observatory serve` (the same binary, a subcommand checked before Tauri starts; `src-tauri/src/serve/`). It connects to the machine's nebula daemon exactly as the app does, one connection per web client as each app window has one, and serves the app's commands and events over one WebSocket at `/ws` (JSON text: `{id, cmd, args}` → `{id, ok}` or `{id, err}`; events `{event, payload}`), plus the web build (S41) as files. The commands share code with the Tauri ones: what a command does is a plain function over a small `Sink` (where events go) and its state, and each `#[tauri::command]` is a thin wrapper (`daemon.rs`, `state_commands.rs`, `app_dirs.rs` without an `AppHandle`). First covered: the daemon connection and its event and terminal streams, sending input and replies, starting a task and a follow-up, the Read view's transcript and turns, git and gh status on a thread, settings and files. Commands that need the Mac app's window (tray, Dock, editor, in-app browser, moments, automations, keep awake) answer "<cmd> is not available on the web."; the rest not yet wired answer "… on the web yet." **Security:** it listens on 127.0.0.1 only, is reached only through `tailscale serve` (tailnet-only HTTPS, never Funnel), and refuses any request whose `Tailscale-User-Login` header is missing or isn't the machine owner's login (`--owner`/`OBSERVATORY_OWNER`, else `tailscale status --json` Self → User). A WebSocket must also come from a page it served (Origin matches Host or X-Forwarded-Host), so another site open on the phone can't open one. Static files never leave the web build's folder. How to run it: `docs/SERVE.md`.
+Acceptance criteria:
+- Given a request without a `Tailscale-User-Login` header, or with another user's login, then it's refused with 403 (Rust test).
+- Given a WebSocket whose Origin isn't this server's host, then it's refused (Rust test).
+- Given `{id: 7, cmd: "ping"}`, then the reply is `{id: 7, ok: "pong"}`; given a window-only command, then `{id, err: "<cmd> is not available on the web."}` (Rust test).
+- Given a path with `..`, a backslash or an absolute part, then no file outside the web build is served; an unknown path without an extension gets index.html (Rust test).
+- Given the sandbox daemon on pc, when `observatory serve` runs against it and a browser opens the page through a header-adding proxy, then the thread list loads, a thread's Read view shows its transcript, and a reply sent from it reaches the thread (manual check, Playwright).
+- The Mac app builds and behaves as before (CI).
+
+Status: built, in review (draft PR). Not installed as a service on pc and not behind `tailscale serve` yet: that's the user's call after trying it.
+
+### S41: The phone opens Observatory in Safari and adds it to the home screen
+As a user, I want to open Observatory from my phone's browser and keep it on the home screen, so that I can read and answer threads from anywhere on my tailnet.
+Notes: `npm run build:web` (a Vite mode, `dist-web/`) builds the same React app with `@tauri-apps/api/*` and the `@tauri-apps/plugin-*` modules aliased to small shims over S40's WebSocket (`src/web/`). The socket pings every 20 s, fails what was in flight when it drops, says `nebula://link` disconnected, and comes back on its own (at once when the page is looked at again or the network returns); the app's own retry then reconnects to the daemon and gets a fresh Snapshot. `IS_WEB` (`src/web/platform.ts`) keeps the web build out of the browser-preview mocks and off the app's brain (`src/brain.ts`: check-ins, auto close, leads, triage and tagging passes, reviews, push after a turn, dispatch's queue), which stays on the Mac until S43 moves it to the hub, so a sleeping phone or two open tabs never double-send. Below 700 px wide (`src/web/phone.tsx`): one column at a time, the thread list (the one-column sidebar) first; tapping a thread's row opens it in the Read view with its reply box, the terminal a tap away, and ‹ Threads (or the browser's back) returns. The reader is the default pane on the web. A web app manifest, icons and theme color, so iOS "Add to Home Screen" opens it full screen, clear of the notch. Mac-only buttons are hidden on the web (Open worktree, the in-app browser; editor buttons hide because no editors are found). localStorage-only state (queues, tags, active marks, decisions, lead cards) stays per device until S42.
+Acceptance criteria:
+- Given the web build, then it has no Tauri imports left unaliased and its page links the manifest, the touch icon and the theme color (build check).
+- Given an iPhone-size viewport (390×844), then the thread list shows full width; tapping a thread shows its Read view and reply box; ‹ Threads goes back (Playwright, sandbox).
+- Given a desktop-size viewport, then the usual three-column layout shows (Playwright, sandbox).
+- Given the socket dropping, then the app shows the daemon as disconnected and reconnects without a reload (manual check: restart the server).
+- Given the Mac app, then nothing changes: it still runs the brain, and a narrow window keeps its columns (CI, code review).
+
+Status: built, in review (draft PR). Not tried on a real iPhone yet.
+
+### S42: Shared state lives on the hub
+As a user, I want my queues, tags, active marks, decisions and lead cards to be the same on every device, so that answering on the phone shows on the Mac.
+Notes: today these live in each webview's localStorage. They move to files the hub owns (beside `desktop.json`), read and written through commands, with an event so every client updates.
+
+Status: planned.
+
+### S43: The brain runs on the hub
+As a user, I want check-ins, auto close, leads, dispatch and automations to keep running when the Mac sleeps, so that work moves on without a window open.
+Notes: run the same TS (`checkinRunner.ts`, `autocloseRunner.ts`, the lead and dispatch runners) on pc, e.g. in Node over the S41 shim, and a client connected to a hub stops running its own copy (`src/brain.ts` already gates it for the web build).
+
+Status: planned.
+
+### S44: Run on pc / This Mac, per thread
+As a user, I want each new thread to pick whether it runs on pc or on this Mac, defaulting to what its project used last, so that heavy or long work goes to the always-on machine.
+Notes: the Mac app connects to the hub and to its own daemon at once; new tasks pick where they run; a Mac thread greys out for other clients while the Mac sleeps. Projects can be cloned on both machines.
+
+Status: planned.
+
+### S45: Phone notifications when a thread needs you
+As a user, I want my phone to buzz when a thread needs me, so that I don't have to keep the page open.
+Notes: Web Push from the hub; iOS allows it for web apps added to the home screen. Uses the same "needs you" signal the Mac app notifies on.
+
+Status: planned.
