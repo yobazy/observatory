@@ -10,6 +10,7 @@ import { isPreview } from "./client";
 import { cleanUp } from "./prs";
 import { flash, getState } from "./store";
 import { evaluate, runsAlone, worktreeRoot, type Verdict } from "./cleanupPolicy.ts";
+import type { Worktree } from "./types";
 
 const EVERY_MS = 10 * 60_000;
 let lastRun = 0;
@@ -17,24 +18,47 @@ let running = false;
 
 const policyNow = () => ({ ...(getState().prefs.cleanup ?? {}), on: true });
 
-/** cleanup.rs's verdict on one worktree the policy would remove. */
-async function confirm(v: Verdict): Promise<Verdict> {
-  if (v.keep || isPreview()) return v;
+/** cleanup.rs's last word on removing one worktree: why it must stay, or
+ *  null. Read from git right then: the folder is a linked worktree of its
+ *  repo inside the project's worktree folder, HEAD is still `head`, nothing
+ *  uncommitted but the app's own files, and nothing unpushed unless `merged`.
+ *  Also used by autoclean (prs.ts) for worktrees whose PR merged. */
+export async function gitKeeps(
+  wt: Worktree,
+  o: { head: string | null | undefined; merged: boolean; anyLocalFiles: boolean },
+): Promise<string | null> {
   const s = getState();
-  const wt = s.worktrees[v.worktreeId];
-  const project = wt ? s.projects[wt.project_id] : undefined;
-  if (!wt || !project) return { ...v, keep: "it's gone" };
+  if (isPreview()) {
+    // No git to ask in the browser mock: new files keep it, as they would there.
+    const g = s.git[wt.id];
+    return g && !("error" in g) && g.untracked > 0 ? "it has new files" : null;
+  }
+  const project = s.projects[wt.project_id];
+  if (!s.worktrees[wt.id] || !project) return "it's gone";
   const linked = Object.values(s.worktrees).filter((w) => w.project_id === wt.project_id && !w.is_main);
   const root = worktreeRoot(linked.map((w) => w.path));
   const check = await invoke<{ keep: string | null }>("cleanup_check", {
     path: wt.path,
     repo: project.repo_path,
     roots: root ? [root] : [],
-    anyLocalFiles: (policyNow().keepWhen ?? "any-local-files") === "any-local-files",
-    head: v.head ?? null,
-    merged: v.reason === "merged",
+    anyLocalFiles: o.anyLocalFiles,
+    head: o.head ?? null,
+    merged: o.merged,
   }).catch((e) => ({ keep: `couldn't check it: ${e}` }));
-  return { ...v, keep: check.keep };
+  return check.keep;
+}
+
+/** cleanup.rs's verdict on one worktree the policy would remove. */
+async function confirm(v: Verdict): Promise<Verdict> {
+  if (v.keep || isPreview()) return v;
+  const wt = getState().worktrees[v.worktreeId];
+  if (!wt) return { ...v, keep: "it's gone" };
+  const keep = await gitKeeps(wt, {
+    head: v.head,
+    merged: v.reason === "merged",
+    anyLocalFiles: (policyNow().keepWhen ?? "any-local-files") === "any-local-files",
+  });
+  return { ...v, keep };
 }
 
 /** The policy's verdicts with cleanup.rs's checks added. */
