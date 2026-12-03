@@ -9,8 +9,8 @@
 use super::Session;
 use crate::{
     cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, notes,
-    preview, reader_extras, relocate, router, serving, settings, spawns, stale, status_hooks, title,
-    traffic, trust, uselog, workspace_hooks,
+    preview, reader_extras, relocate, router, serving, settings, spawns, stale, status_hooks,
+    title, traffic, trust, uselog, workspace_hooks,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -229,12 +229,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "activity_report" => {
             res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
         }
-        "stop_process" => res(crate::activity::stop_process(
-            arg(a, "pid")?,
-            arg(a, "force")?,
-            &shared.activity,
-        )
-        .await),
+        "stop_process" => {
+            res(
+                crate::activity::stop_process(arg(a, "pid")?, arg(a, "force")?, &shared.activity)
+                    .await,
+            )
+        }
         "status_hook_events" => ok(status_hooks::status_hook_events(arg(a, "offset")?).await),
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
         "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
