@@ -1,7 +1,7 @@
 # Observatory
 
-A macOS Tauri client for the nebula daemon. README.md (sandbox, version pinning, releasing) and
-CONTRIBUTING.md (PR rules) apply to agents too.
+A macOS Tauri client for the nebula daemon. docs/DEVELOPING.md (sandbox, version pinning, layout,
+releasing) and CONTRIBUTING.md (PR rules) apply to agents too.
 
 ## Checks
 
