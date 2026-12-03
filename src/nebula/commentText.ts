@@ -1,4 +1,5 @@
 // What comments on a previewed file are, and the prompt they make.
+import { pickLines, type PickExtra } from "./pickPayload.ts";
 
 export interface Target {
   /** Finds the element again in a page (HTML); empty for a doc. */
@@ -9,6 +10,8 @@ export interface Target {
   text: string;
   /** On a picture: the spot, as fractions of its width and height. */
   at?: { x: number; y: number };
+  /** On a page: what else the click found (pickPayload.ts). */
+  pick?: PickExtra;
 }
 
 /** What a comment is on, in the files that take them. */
@@ -54,7 +57,11 @@ function describeTarget(t: Target, kind: CommentKind): string {
 
 /** The prompt for the unsent comments on `path`. */
 export function commentPrompt(path: string, kind: CommentKind, comments: MockComment[]): string {
-  const lines = comments.map((c, i) => `${i + 1}. ${describeTarget(c.target, kind)}: ${c.note}`);
+  // One compact block per comment: what and the change, then what helps
+  // find it (pickLines()), indented under it.
+  const lines = comments.map((c, i) =>
+    [`${i + 1}. ${describeTarget(c.target, kind)}: ${c.note}`, ...pickLines(c.target.pick, c.note).map((l) => `   ${l}`)].join("\n"),
+  );
   if (kind === "picture")
     return `Notes on the picture at ${path}. Please take these into account:\n\n${lines.join("\n")}`;
   if (kind === "live")

@@ -12,6 +12,9 @@ import type { Entry as TranscriptEntry, Transcript } from "./transcript";
 import { allCards, cardFor, draftCard, saveCard, saveLead } from "./cards";
 import { homeSignature, reloadBatches, type Batch, type BatchTask } from "./batch";
 import { leadActs, updateLeadActs } from "./leadActions";
+import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
+import type { TrafficEntry } from "./traffic";
+import { longThread } from "./mockThread";
 
 const now = Date.now();
 const min = 60_000;
@@ -231,6 +234,38 @@ function seedLeads() {
   };
   apply();
   setTimeout(apply, 500);
+}
+
+/** Who started whom, for the map (S38): storefront's lead started two of
+ *  its threads and one of those started another; the top lead started the
+ *  marketing-site hero straight away. The rest are yours. */
+const LINEAGE: Record<string, Origin> = {
+  a2: byLead("lead0"),
+  a12: byLead("lead0"),
+  a3: byThread("a2"),
+  a6: byTop("leadtop"),
+  a10: byLead("lead4"),
+};
+
+function seedLineage() {
+  reloadLineage();
+  let rec = lineageRecord();
+  const at = now - 60 * min;
+  if (rec.since === undefined) rec = { ...rec, since: now - 24 * 60 * min };
+  for (const a of agents) if (!rec.entries[a.id] || LINEAGE[a.id]) rec = withStart(rec, a.id, LINEAGE[a.id] ?? byYou(), at);
+  saveLineage(rec);
+}
+
+/** The traffic log as the preview has it (S39): four talks, the newest
+ *  still live, timed from when it's read so the map always has some. */
+export function mockTraffic(at = Date.now()): TrafficEntry[] {
+  const ago = (m: number) => at - m * min;
+  return [
+    { at: ago(14), from: "leadtop", to: "a6", kind: "handoff", text: "Started: rework the hero so the pricing grid leads" },
+    { at: ago(6), from: "lead0", to: "lead4", kind: "ask", text: "Do the invoice webhooks need the cart id yet?" },
+    { at: ago(1.5), from: "a2", to: "lead0", kind: "ask", text: "Did we settle on a queue, not a lock, for cart sync?" },
+    { at: ago(0.6), from: "a3", to: "lead0", kind: "update", text: "Done: backoff caps at 30s, tests pass" },
+  ];
 }
 
 /** What storefront's lead started (S28), for its chat's task cards and
@@ -500,6 +535,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
     snapshots: 1,
   });
   seedLeads();
+  seedLineage();
   // Answer every attach with the canned screen.
   let runSeq = 0;
   return (variant: string, body: Record<string, unknown> | undefined): EntityId | { error: string } | null | void => {
@@ -748,7 +784,12 @@ export function mockUsage(): UsageReport {
     { source: "pi", roots: ["~/.pi/agent/sessions"], files: 0, status: "empty" },
     { source: "open_code", roots: ["~/.local/share/opencode/opencode.db"], files: 0, status: "empty" },
     ...(["cursor", "muse", "grok", "custom"] as const).map((source) => ({ source, roots: [], files: 0, status: "unsupported" as const })),
-  ], files: 42, buckets: buckets.sort((a, b) => a.hour - b.hour) };
+  ], files: 42, buckets: buckets.sort((a, b) => a.hour - b.hour),
+  // Codex's own windows, as its session logs report them (resets.ts).
+  rateLimits: [
+    { source: "codex", window: "primary", windowMinutes: 300, usedPercent: 64, resetsAt: Math.floor(now / 1000) + 2 * 3600 + 14 * 60, seenAt: Math.floor(now / 1000) - 120 },
+    { source: "codex", window: "secondary", windowMinutes: 10080, usedPercent: 23, resetsAt: Math.floor(now / 1000) + 4 * 86400 + 6 * 3600, seenAt: Math.floor(now / 1000) - 120 },
+  ] };
 }
 
 /** A handful of launchd agents in each state the Automations view shows. */
@@ -1036,6 +1077,8 @@ function leadTranscript(s: State, agentId: string): Transcript {
 export function mockTranscript(s: State, agentId: string): Transcript | null {
   if (FRESH_LEADS[agentId]) return null;
   if (LEADS[agentId]) return leadTranscript(s, agentId);
+  // A long thread, for the Read view's timestamps, steps, diffs and media.
+  if (agentId === "a5") return { entries: longThread(s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? HOME, Math.floor(now / 1000)), dropped: 0 };
   const turn = mockTurn(s, agentId);
   if (!turn) return null;
   const entries: TranscriptEntry[] = [];

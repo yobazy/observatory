@@ -11,6 +11,7 @@ import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
 import { useMoveRequests } from "./nebula/moveThread";
+import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
 import { AddProjectDialog, Notice, addProject, type AddStep } from "./components/AddProject";
@@ -41,11 +42,16 @@ import { termFont, zoomed } from "./nebula/termfont";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
+import { useKeepAwake } from "./nebula/awake";
+import { StatusBar } from "./components/StatusBar";
+import { useProgramStatusWatch } from "./nebula/programStatusWatch";
+import { useStatusHooks } from "./nebula/statusHooksRunner";
+import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, isSelectingInPlace, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
+import { flash, getState, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { useBatchRunner } from "./nebula/batchRunner";
@@ -56,6 +62,7 @@ import { useLeadRunner } from "./nebula/leadRunner";
 import { useChatLead, useLeadCallRunner } from "./nebula/leadCalls";
 import { ProjectChat } from "./components/ProjectChat";
 import { useThreadIndexRunner } from "./nebula/threadIndexRunner";
+import { useLineageRunner } from "./nebula/lineageRunner";
 import { useParkRunner } from "./nebula/parkRunner";
 import { useReviewRunner } from "./nebula/reviewRunner";
 import { ParkConfirm } from "./components/Park";
@@ -65,6 +72,7 @@ import { ReviewView } from "./components/Review";
 import { UncommittedView } from "./components/Uncommitted";
 import { CompareView } from "./components/Compare";
 import { GridView } from "./components/Grid";
+import { MapView } from "./components/MapView";
 import { useDesktopShell } from "./nebula/desktop";
 import { useDelight } from "./nebula/delight";
 import { useBudgetWatch } from "./nebula/budget";
@@ -94,7 +102,7 @@ export default function App() {
     /** An idea being started (Ideas view): its words, and the project it's in. */
     idea?: Idea;
     /** A thread moving here from another project (moveThread.ts). */
-    moving?: { agentId: string; name: string };
+    moving?: { agentId: string; name: string; origin?: Origin };
   } | null>(null);
   // Each opening is a new dialog (see the key below), never an update to one
   // that is already mounted.
@@ -113,10 +121,10 @@ export default function App() {
   // A thread moving to another project: the box opens on its brief, the
   // project for you to pick.
   useMoveRequests(
-    useCallback(({ agent, prompt, from }) => {
+    useCallback(({ agent, prompt, from, projectId, origin }) => {
       setState({ view: "sessions" });
       setLaunchKey((k) => k + 1);
-      setLaunch({ worktree: null, handoff: { projectId: null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name } });
+      setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
     }, []),
   );
   // Dispatch, the day's to-do list; `text` is a list to paste in to begin with.
@@ -177,7 +185,12 @@ export default function App() {
     if (a) selectAgent(a);
   }, []);
   useDesktopShell(openCapture, openAgent);
-  const [grid, setGrid] = useGridMode();
+  const [columnMode, setColumnMode] = useColumnMode();
+  const setGrid = useCallback(
+    (v: boolean | ((on: boolean) => boolean)) => setColumnMode((m) => ((typeof v === "function" ? v(m === "grid") : v) ? "grid" : "single")),
+    [setColumnMode],
+  );
+  const toggleMap = useCallback(() => setColumnMode((m) => (m === "map" ? "single" : "map")), [setColumnMode]);
   // A lead's thread shows as its project's chat (S29).
   const chatLead = useChatLead();
 
@@ -213,6 +226,7 @@ export default function App() {
   useLeadRunner();
   useLeadCallRunner();
   useThreadIndexRunner();
+  useLineageRunner();
   useParkRunner();
   useReviewRunner();
   useUsagePolling();
@@ -224,6 +238,10 @@ export default function App() {
   useRunWatch();
   useLimitWatch();
   useStallWatch();
+  useKeepAwake();
+  useProgramStatusWatch();
+  useStatusHooks();
+  useMiniBoardBridge();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();
@@ -235,6 +253,7 @@ export default function App() {
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
+  const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
   const [sidebarW, setSidebarW] = useColumnWidth(SIDEBAR);
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
@@ -282,9 +301,10 @@ export default function App() {
       showProjects: () => setHideProjects(false),
       toggleTasks: () => setHideTasks((h) => !h),
       toggleGrid: () => setGrid((g) => !g),
+      toggleMap,
       prompt: setTextDialog,
     }),
-    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid],
+    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap],
   );
 
   const reveal = [
@@ -309,6 +329,9 @@ export default function App() {
       } else if (e.code === "KeyF" && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setQuickOpen((q) => (q === "search" ? null : "search"));
+      } else if (e.code === "KeyG" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        toggleMap();
       } else if (e.key === "g") {
         e.preventDefault();
         setGrid((g) => !g);
@@ -376,12 +399,12 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid]);
+  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap]);
 
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -411,7 +434,7 @@ export default function App() {
         )}
       </div>
       <div
-        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && !grid ? " has-tree" : ""}`}
+        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && columnMode === "single" ? " has-tree" : ""}`}
         inert={view !== "sessions"}
       >
         {reveal.length > 0 && (
@@ -423,8 +446,12 @@ export default function App() {
             ))}
           </div>
         )}
-        {grid ? <GridView onExit={() => setGrid(false)} /> : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
-        {treeShown && !grid && <FileTree onClose={() => setTreeShown(false)} />}
+        {columnMode === "map" ? (
+          <MapView onExit={() => setColumnMode("single")} onGrid={() => setColumnMode("grid")} />
+        ) : columnMode === "grid" ? (
+          <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
+        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
+        {treeShown && columnMode === "single" && <FileTree onClose={() => setTreeShown(false)} />}
         <PreviewPane />
       </div>
       {view === "usage" && <UsageView />}
@@ -477,6 +504,7 @@ export default function App() {
       {quickOpen === "search" && <FindInFiles onClose={() => setQuickOpen(null)} />}
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
+      {barOn && <StatusBar />}
       <HoverCard />
       <MarkupHost />
       <Notice />
@@ -487,23 +515,29 @@ export default function App() {
   );
 }
 
-/** Whether the terminal column shows the grid (⌘G), remembered across launches. */
-function useGridMode(): [boolean, (v: boolean | ((v: boolean) => boolean)) => void] {
-  const [grid, setGrid] = useState(() => {
+type ColumnMode = "single" | "grid" | "map";
+
+/** What the terminal column shows: one terminal, the grid (⌘G) or the map
+ *  (⇧⌘G), remembered across launches. The grid and the map are each other's
+ *  off switch. */
+function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) => ColumnMode)) => void] {
+  const [mode, setMode] = useState<ColumnMode>(() => {
     try {
-      return localStorage.getItem("observatory.grid") === "1";
+      if (localStorage.getItem("observatory.mapMode") === "1") return "map";
+      return localStorage.getItem("observatory.grid") === "1" ? "grid" : "single";
     } catch {
-      return false;
+      return "single";
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem("observatory.grid", grid ? "1" : "0");
+      localStorage.setItem("observatory.grid", mode === "grid" ? "1" : "0");
+      localStorage.setItem("observatory.mapMode", mode === "map" ? "1" : "0");
     } catch {
       // A convenience: it resets to one terminal next launch.
     }
-  }, [grid]);
-  return [grid, setGrid];
+  }, [mode]);
+  return [mode, setMode];
 }
 
 /** In the default dark mode the night blue follows the time of day (sky.ts). */
@@ -533,7 +567,7 @@ function useLeaveUsageOnSelect() {
       if (s.selectedProject !== selectedProject || s.selectedSession !== selectedSession) {
         selectedProject = s.selectedProject;
         selectedSession = s.selectedSession;
-        if (s.view !== "sessions" && !isSelectingInPlace()) setState({ view: "sessions" });
+        if (s.view !== "sessions") setState({ view: "sessions" });
       }
     });
   }, []);

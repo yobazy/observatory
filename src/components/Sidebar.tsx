@@ -430,7 +430,8 @@ export function Sidebar({
       <Pet on={state.prefs.pet !== false} />
       <UpdateReady />
       <footer className="sidebar-foot">
-        <UsageChip />
+        {/* The status bar's usage item stands in for it while shown. */}
+        {(state.prefs.statusBar === false || state.prefs.statusBarHidden?.includes("usage")) && <UsageChip />}
         <AutomationsButton />
         <button
           className={`icon-btn foot-gear${state.view === "activity" ? " is-on" : ""}`}

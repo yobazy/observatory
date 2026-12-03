@@ -48,6 +48,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
+import { Drafting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 
 const TABS = ["Appearance", "General", "Sessions", "Agents", "Leads", "Project", "Shortcuts", "Experimental"] as const;
 type Tab = (typeof TABS)[number];
@@ -132,6 +133,8 @@ export function SettingsView() {
         <Previews />
         <ReadView />
         <ClosingThreads />
+        <WorktreeCleanup />
+        <Drafting />
         <DispatchSettings />
         <AutomationsSettings />
         <Updates />
@@ -142,6 +145,8 @@ export function SettingsView() {
     ) : t === "Agents" ? (
       <>
         <Rows rows={AGENTS_HEAD} settings={settings} save={save} />
+        <StartingAgents />
+        <StatusHooks />
         <Handoffs />
         {harnessRows().map((h) => (
           <Group key={h.title} title={h.title}>
@@ -1184,7 +1189,7 @@ function UsageLog() {
   );
 }
 
-function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+export function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <section className="settings-group">
       <h2>
@@ -1333,6 +1338,17 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             <span className="setting-hint">A pixel cat that plays at the bottom of the sidebar, and one that keeps a working thread company in the Read view. Click either to say hi.</span>
           </div>
           <Switch id="set-pet" on={prefs.pet !== false} onChange={(on) => void savePrefs({ ...prefs, pet: on })} />
+        </div>
+        <div className="setting">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-status-bar">
+              Status bar
+            </label>
+            <span className="setting-hint">
+              A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.
+            </span>
+          </div>
+          <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
         </div>
         <div className="setting">
           <div className="setting-text">
@@ -1565,7 +1581,7 @@ export function Switch({ id, on, onChange }: { id: string; on: boolean; onChange
 }
 
 /** A typed value, saved when you press Enter or leave the field. */
-function TextSetting({
+export function TextSetting({
   id,
   value: initial,
   placeholder,
@@ -1690,6 +1706,7 @@ const SHORTCUTS: [string, string][] = [
   ["⌘B", "Hide or show the projects sidebar"],
   ["⌥⌘B", "Hide or show the tasks column"],
   ["⌘G", "Watch up to four tasks in a grid"],
+  ["⇧⌘G", "The map: every agent as a star, and who's talking to whom"],
   ["⇧↵", "Newline in a Claude Code prompt"],
   ["⇧⌘M", "Mark this moment: save what the app was doing, and copy where"],
 ];

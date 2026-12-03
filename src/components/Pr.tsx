@@ -7,6 +7,7 @@ import { handToBranch } from "../nebula/queue";
 import { cleanUp, createPr, fixCiPrompt, mergePr, readyPr, refreshPrs, type PullRequest } from "../nebula/prs";
 import { openLink } from "./Run";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
+import { DraftDialog } from "./DraftDialog";
 import type { Worktree } from "../nebula/types";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -29,6 +30,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
   const state = useAppState();
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
+  const [drafting, setDrafting] = useState(false);
   if (worktree.is_main) return null;
   const pr = state.prs[worktree.id];
   const branch = git.branch ?? worktree.branch;
@@ -129,6 +131,14 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
             title="Open a pull request from this branch's commits (gh pr create --fill)"
           >
             {busy ? "Opening…" : "Open PR"}
+          </button>
+          <button
+            className="btn btn-sm"
+            disabled={busy}
+            onClick={() => setDrafting(true)}
+            title="Draft the title and description from the branch's diff with your agent CLI, read-only, to edit before opening"
+          >
+            Draft
           </button>
         </>
       );
@@ -233,6 +243,18 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
         )}
       </p>
       {dialog && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}
+      {drafting && (
+        <DraftDialog
+          worktree={worktree}
+          kind="pr"
+          onClose={() => setDrafting(false)}
+          onUse={async (text) => {
+            const url = await createPr(worktree, false, text);
+            flash(`Opened a pull request for ${branch}`);
+            void openLink(url);
+          }}
+        />
+      )}
     </>
   );
 }

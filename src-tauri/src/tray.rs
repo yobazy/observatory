@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, Manager, Wry};
 
 pub const OPEN_AGENT: &str = "nebula://open-agent";
 pub const QUICK_CAPTURE: &str = "nebula://quick-capture";
+pub const OPEN_BOARD: &str = "nebula://open-board";
 const TRAY_ID: &str = "main";
 
 #[derive(Deserialize)]
@@ -91,6 +92,13 @@ fn menu(app: &AppHandle, state: Option<&TrayState>) -> tauri::Result<Menu<Wry>> 
         true,
         None::<&str>,
     )?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "board",
+        "Mini board",
+        true,
+        None::<&str>,
+    )?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(
         app,
@@ -120,6 +128,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<TrayIcon> {
                 let _ = app.emit(QUICK_CAPTURE, ());
             } else if id == "show" {
                 show_main(app);
+            } else if id == "board" {
+                // The main window opens it, where it was last.
+                let _ = app.emit(OPEN_BOARD, ());
             } else if id == "quit" {
                 app.exit(0);
             }

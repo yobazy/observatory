@@ -1,4 +1,5 @@
-import { getState } from "./store";
+import { getState } from "./store.ts";
+import { oneLine, pickLive, reasonText, shown, type Reason } from "./programStatus.ts";
 import type { Agent, AgentKind, AgentStatus } from "./types";
 
 export const STATUS_LABEL: Record<AgentStatus, string> = {
@@ -16,8 +17,33 @@ export function atUsageLimit(a: Agent): boolean {
   return a.status === "needs_feedback" && !!getState().limits[a.id];
 }
 
+/** Why the agent shows as it does beyond its status (programStatus.ts): an
+ *  override's reason, or what its CLI last reported when that agrees. */
+export function statusReason(a: Agent, now = Date.now()): Reason | null {
+  const s = getState();
+  const o = s.overrides[a.id];
+  if (o && o.status === a.status && o.reason) return o.reason;
+  // Still running, only labelled: nothing new from it for 30 minutes.
+  if (a.status === "running" && s.quiet[a.id] !== undefined) return "quiet";
+  const l = s.live[a.id];
+  return shown(a, pickLive(l?.hook, l?.osc), now).reason;
+}
+
+/** The one line the agent's CLI last gave about what it's doing, when it
+ *  speaks for the status shown. */
+export function statusLine(a: Agent, now = Date.now()): string | null {
+  const l = getState().live[a.id];
+  const msg = shown(a, pickLive(l?.hook, l?.osc), now).msg;
+  return msg ? oneLine(msg) : null;
+}
+
 export function statusLabel(a: Agent): string {
-  return atUsageLimit(a) ? "Hit usage limit" : STATUS_LABEL[a.status];
+  if (atUsageLimit(a)) return "Hit usage limit";
+  const r = statusReason(a);
+  if (r === "quiet") return "Quiet 30m+";
+  if (r === "interrupted") return "Interrupted";
+  if (r === "error") return "Ended with an error";
+  return r ? `${STATUS_LABEL[a.status]}: ${reasonText(r)}` : STATUS_LABEL[a.status];
 }
 
 export const KIND_LABEL: Record<AgentKind, string> = {

@@ -64,7 +64,7 @@ test('The four levels, Suggest by default; a lead saved with S28 actions on read
   assert.equal(levelOf({ acts: true }), 3);
   assert.equal(levelOf({ acts: true, level: 1 }), 1);
   assert.equal(levelOf({ level: 7 }), 2);
-  assert.deepEqual(NEEDS, { link: 2, ask: 2, start: 3, nudge: 3, archive: 3, remove: 3, merge: 4, release: 4 });
+  assert.deepEqual(NEEDS, { link: 2, ask: 2, start: 3, nudge: 3, reply: 3, archive: 3, remove: 3, merge: 4, release: 4 });
 });
 
 test('Given every action line, then parseActions() reads ARCHIVE, REMOVE, MERGE and RELEASE, and the chat leaves them out', () => {
