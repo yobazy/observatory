@@ -6636,10 +6636,8 @@ button.rd-sub:focus-visible .rd-sub-open {
 }
 .palette-group {
   color: var(--faint);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
   padding: 8px 10px 4px;
 }
 .palette-item {
@@ -6650,8 +6648,34 @@ button.rd-sub:focus-visible .rd-sub-open {
   border-radius: var(--r-md);
   cursor: pointer;
 }
+/* The one row Enter opens, moved by the keys or the mouse: the keyboard's cursor. */
 .palette-item.is-hover {
-  background: var(--raised);
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
+}
+/* A thread's status shape, or an empty slot of the same width so every
+   label starts on one line. */
+.palette-item > .sdot,
+.palette-dot {
+  flex: none;
+  align-self: center;
+}
+.palette-dot {
+  width: 8px;
+}
+.palette-item mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 650;
+}
+.palette-age {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 12px;
+}
+.palette-item .palette-age + kbd {
+  margin-left: 0;
 }
 .palette-label {
   font-weight: 550;
