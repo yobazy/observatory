@@ -450,6 +450,60 @@ body.is-resizing-rows * {
   height: 4px;
 }
 
+/* The dot's action (SessionRow.tsx): a small button over the row's plate,
+   in its status's color, that the plate fades into while the row is
+   hovered or has the keyboard. */
+li:has(> .dot-action) {
+  position: relative;
+}
+.dot-action {
+  --act: var(--st-done);
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--act) 20%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--act) 50%, transparent);
+  color: var(--act);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-exit) var(--ease-exit);
+}
+.dot-action.is-answer {
+  --act: var(--st-waiting);
+}
+.dot-action:hover {
+  background: color-mix(in srgb, var(--act) 34%, var(--panel));
+}
+li:hover > .dot-action,
+li:has(> .row:focus-visible) > .dot-action,
+.dot-action:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--dur-quick) var(--ease-enter);
+}
+.row > .sdot {
+  transition: opacity var(--dur-quick);
+}
+li:has(> .dot-action):hover > .row > .sdot,
+li:has(> .dot-action):has(> .row:focus-visible) > .row > .sdot,
+li:has(> .dot-action:focus-visible) > .row > .sdot {
+  opacity: 0;
+}
+/* Dragging rows about is no time to offer an action. */
+.is-reordering .dot-action {
+  display: none;
+}
+.is-reordering > li:has(> .dot-action) > .row > .sdot {
+  opacity: 1;
+}
+
 /* Status loops out of sight, or in a hidden window, stop (animationClock.ts);
    back in view they start again in step with the rest. */
 [data-anim-loop][data-anim-offscreen],

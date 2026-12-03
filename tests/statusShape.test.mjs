@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boardLook, markedOnPlate, phaseLook, statusLook } from '../src/nebula/statusShape.ts';
+import { boardLook, dotAction, markedOnPlate, phaseLook, statusLook } from '../src/nebula/statusShape.ts';
 
 const t = (status, unseen = false) => ({ status, unseen });
 
@@ -53,4 +53,18 @@ test('a plate shows a mark only for the shapes its sand cannot', () => {
     ['spinner', 'question', 'error', 'offline', 'done', 'idle'].filter(markedOnPlate),
     ['spinner', 'question', 'error', 'offline'],
   );
+});
+
+test('the dot offers what the status asks: answer a waiting thread, mark an unread turn seen', () => {
+  const a = (status, unseen = false, archived = false) => ({ status, unseen, archived });
+  assert.equal(dotAction(a('needs_feedback')), 'answer');
+  assert.equal(dotAction(a('needs_feedback', true)), 'answer');
+  assert.equal(dotAction(a('finished', true)), 'seen');
+  // Nothing to do: read already, working, idle, failed, or archived.
+  assert.equal(dotAction(a('finished')), null);
+  assert.equal(dotAction(a('running', true)), null);
+  assert.equal(dotAction(a('fresh')), null);
+  assert.equal(dotAction(a('terminated', true)), null);
+  assert.equal(dotAction(a('finished', true, true)), null);
+  assert.equal(dotAction(a('needs_feedback', false, true)), null);
 });

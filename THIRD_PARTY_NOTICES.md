@@ -92,6 +92,10 @@ Adapted elsewhere:
   (`src/renderer/src/assets/main.css`).
 - `src/nebula/animationClock.ts`: one clock for looping status animations, and stopping them out
   of sight (`src/renderer/src/components/ui/shared-animation-clock.ts`, `src/renderer/src/assets/main.css`).
+- `src/nebula/statusShape.ts` and `src/components/StatusDot.tsx`: a shape for each status as well
+  as a color (`src/renderer/src/components/sidebar/workspace-card/surface/StatusIndicator.tsx`).
+- `src/components/SessionRow.tsx`: the status dot that turns into its action on hover or focus
+  (`src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx`).
 
 ```
 MIT License

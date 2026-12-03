@@ -17,7 +17,7 @@ src/components/MapView.tsx	890
 src/components/Preview.tsx	878
 src/components/ProjectChat.tsx	705
 src/components/Reader.tsx	2917
-src/components/Sessions.tsx	1010
+src/components/Sessions.tsx	904
 src/components/Settings.tsx	1729
 src/components/Sidebar.tsx	909
 src/components/TerminalPane.tsx	647

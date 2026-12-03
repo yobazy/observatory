@@ -92,6 +92,16 @@ export function boardLook(
   return agent ? statusLook(agent, reason) : phaseLook(phase);
 }
 
+/** The one thing a thread's status asks of you, offered on its dot when you
+ *  hover its row (DotAction): read the turn you haven't seen, or answer
+ *  what it's waiting on. Null when the status asks nothing. */
+export function dotAction(a: { status: AgentStatus; unseen: boolean; archived: boolean }): "seen" | "answer" | null {
+  if (a.archived) return null;
+  if (a.status === "needs_feedback") return "answer";
+  if (a.status === "finished" && a.unseen) return "seen";
+  return null;
+}
+
 /** The plate a thread is drawn on carries its color in its sand; a small
  *  mark on its edge carries the shape, for the shapes a plate can't show
  *  (a finished unread turn rings the plate instead, and rest is bare). */
