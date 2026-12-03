@@ -54,3 +54,21 @@
 .app.is-phone input {
   font-size: 16px;
 }
+
+/* A thread's header: its name on one line, its buttons on the next,
+   scrolling sideways when they don't fit. */
+.app.is-phone .column-terminal .pane-head {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.app.is-phone .column-terminal .pane-title {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.app.is-phone .column-terminal .pane-actions {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
