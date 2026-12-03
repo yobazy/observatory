@@ -13,6 +13,7 @@ import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
 import type { Origin } from "./lineage";
 import type { Agent, AgentKind, AgentStatus } from "./types";
+import { NEEDS_YOU_REASONS } from "./replycard.ts";
 
 /** Where a task is in launching:
  *  - pending: waiting for a slot.
@@ -113,13 +114,14 @@ export interface PromptTask {
 
 /** What a task's session is sent: the task (through its skill when it has
  *  one), the items' detail lines, Home's scheduling instruction for Home and
- *  `you` tasks, the line on asking a lead first when one is running
+ *  `you` tasks, for a new session the rule on saying why each Needs you
+ *  item needs me, the line on asking a lead first when one is running
  *  (leadAsk.ts), and the plan-and-stop postfix last when the task stops for
  *  approval. Claude runs a skill as `/<skill>`; other harnesses are told it
  *  by name. */
 export function buildStartingPrompt(
   task: PromptTask,
-  opts: { kind: AgentKind | string; schedulingInstruction?: string; askLine?: string | null },
+  opts: { kind: AgentKind | string; schedulingInstruction?: string; askLine?: string | null; fresh?: boolean },
 ): string {
   const text = task.text.trim();
   let body =
@@ -134,6 +136,8 @@ export function buildStartingPrompt(
   if (details.length) parts.push(["Details:", ...details.map((c) => `- ${c}`)].join("\n"));
   const instruction = opts.schedulingInstruction?.trim();
   if (instruction && task.target !== "project") parts.push(`How I schedule things: ${instruction}`);
+  // A chat it follows up in already replies its own way.
+  if (opts.fresh) parts.push(NEEDS_YOU_REASONS);
   if (opts.askLine) parts.push(opts.askLine);
   if (task.planCheckpoint) parts.push(PLAN_POSTFIX);
   return parts.join("\n\n");
@@ -418,9 +422,9 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
   const w = deps.world();
   const where = whereTo(t, w);
   const instruction = t.target !== "project" ? homeCard(w.cards)?.card.schedulingInstruction : undefined;
-  const promptFor = (kind: string, worktreeId: string | null, projectId?: string) => {
+  const promptFor = (kind: string, worktreeId: string | null, projectId?: string, fresh = false) => {
     const project = projectId ?? (worktreeId ? w.worktrees[worktreeId]?.project_id : undefined) ?? null;
-    return buildStartingPrompt(t, { kind, schedulingInstruction: instruction, askLine: deps.askLine?.(project) ?? null });
+    return buildStartingPrompt(t, { kind, schedulingInstruction: instruction, askLine: deps.askLine?.(project) ?? null, fresh });
   };
 
   switch (where.how) {
@@ -475,7 +479,7 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
         worktreeId = await deps.createWorktree(where.projectId, branch);
         deps.progress({ createdWorktreeId: worktreeId });
       }
-      const prompt = promptFor(t.kind ?? deps.kind, worktreeId, where.how === "new_worktree" ? where.projectId : undefined);
+      const prompt = promptFor(t.kind ?? deps.kind, worktreeId, where.how === "new_worktree" ? where.projectId : undefined, true);
       deps.progress({ prompt });
       const id = await deps.createAgent(worktreeId, prompt, t.kind, t.origin);
       if (!id) return { state: "failed", note: "The daemon didn't return the new session." };

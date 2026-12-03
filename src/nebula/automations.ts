@@ -4,6 +4,8 @@
 // The app knows kinds of job, never particular ones: which labels show is a
 // prefix list in Settings, and names come from ~/.config/observatory/automations.json.
 
+import { NEEDS_YOU_REASONS } from "./replycard.ts";
+
 /** A launchd plist as `plutil -convert json` gives it (EnvironmentVariables
  *  stripped on the Rust side). Only the keys read here are typed. */
 export interface Plist {
@@ -613,5 +615,6 @@ export function fixPrompt(job: Job): string {
     facts.join("\n"),
     tail.length ? `The end of its log:\n\n\`\`\`\n${tail.join("\n")}\n\`\`\`` : "Its log is empty.",
     `When you've fixed it, ${run} and check the log to confirm. If the fix needs me (a macOS permission, a password, a login), say exactly what to do instead of working around it.`,
+    NEEDS_YOU_REASONS,
   ].join("\n\n");
 }
