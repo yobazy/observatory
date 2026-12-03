@@ -1,0 +1,70 @@
+// The task list's glyphs, and its header's lead pet and plate.
+import { projectAgents, useAppState } from "../nebula/store";
+import { Plate } from "./Plate";
+import { useLeads } from "../nebula/leadCalls";
+import { LeadPetButton } from "./ProjectChat";
+
+export function BranchGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
+      <path
+        d="M5 3.25a1.75 1.75 0 1 1-2.5 1.58v6.34a1.75 1.75 0 1 1 1.5 0V9.5c0-1.38 1.12-2.5 2.5-2.5h2A1.5 1.5 0 0 0 10 5.5v-.67a1.75 1.75 0 1 1 1.5 0v.67a3 3 0 0 1-3 3h-2A1 1 0 0 0 5.5 9.5v1.67A1.75 1.75 0 0 1 5 3.25Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+export function UpGlyph() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden>
+      <path
+        d="M8 13V3.5M3.5 8 8 3.5 12.5 8"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function ShellGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden>
+      <path
+        d="m3 4.5 3.5 3.5L3 11.5M8.5 12H13"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** The project's lead (S29), as its pet in the header: a click opens the
+ *  project's chat. A project without a running lead has none; its menu's
+ *  Lead… starts one. */
+export function ProjectLeadPet({ projectId }: { projectId: string }) {
+  const lead = useLeads().find((l) => l.projectId === projectId);
+  return lead ? <LeadPetButton lead={lead} /> : null;
+}
+
+/** The project's plate: moved by every prompt across its threads, and
+ *  drifting while any of them runs. */
+export function ProjectPlate({ projectId, seed }: { projectId: string; seed: string }) {
+  const agents = projectAgents(useAppState(), projectId);
+  return (
+    <Plate
+      className="sessions-plate"
+      seed={seed}
+      work={agents.reduce((n, a) => n + a.recent_prompts.length, 0)}
+      tone="sand"
+      size={64}
+      drift={agents.some((a) => a.status === "running")}
+    />
+  );
+}
