@@ -119,10 +119,10 @@ pub fn stop(pid: u32) -> Result<(), StartError> {
 
 /// Stop the out-of-reach daemon `pid` and start a fresh one.
 #[tauri::command]
-pub async fn restart_daemon(app: tauri::AppHandle, pid: u32) -> Result<(), StartError> {
+pub async fn restart_daemon(pid: u32) -> Result<(), StartError> {
     tauri::async_runtime::spawn_blocking(move || {
         stop(pid)?;
-        crate::daemon::spawn_daemon(&app)
+        crate::daemon::spawn_daemon()
     })
     .await
     .map_err(|e| StartError::Failed {

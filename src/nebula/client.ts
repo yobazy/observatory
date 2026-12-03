@@ -17,6 +17,7 @@ import { exitTaps, inputTaps, ptyTaps } from "./taps";
 import type { CardSources } from "./cards";
 import { disconnectedAgents } from "./sessionStatus";
 import { held } from "./holds";
+import { IS_WEB } from "../web/platform";
 // Where TerminalPane and the Inbox (screen.ts) have always found it.
 export { promptAnswered } from "./holds";
 
@@ -35,7 +36,8 @@ let mockSend:
   | ((variant: string, body?: Record<string, unknown>) => EntityId | { error: string } | null | void)
   | null = null;
 
-const PREVIEW = !("__TAURI_INTERNALS__" in window);
+/** The web build has no Tauri either, but a real hub behind it (src/web/). */
+const PREVIEW = !("__TAURI_INTERNALS__" in window) && !IS_WEB;
 
 /** The browser preview (`npm run dev` outside Tauri), with demo data. */
 export function isPreview(): boolean {

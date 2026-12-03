@@ -19,7 +19,6 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
 
 pub const TIMEOUT: Duration = Duration::from_secs(120);
 /// The most output kept from each of stdout and stderr.
@@ -272,7 +271,6 @@ pub fn script_for(kind: &str, given: Option<&str>, orca: bool, root: &Path) -> O
 /// Run a worktree's setup or archive script. None when it has none.
 #[tauri::command]
 pub async fn workspace_hook(
-    app: AppHandle,
     kind: String,
     root: String,
     worktree: String,
@@ -300,7 +298,7 @@ pub async fn workspace_hook(
                 }
             })
             .collect();
-        crate::app_dirs::data_dir(&app)?
+        crate::app_dirs::data_dir()?
             .join("worktree-scripts")
             .join(format!("{safe}-archive.log"))
     };

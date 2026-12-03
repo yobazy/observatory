@@ -335,12 +335,8 @@ fn kickstart(dir: &Path, label: &str, restart: bool, prefixes: &[String]) -> Res
 /// `-k` (restart) for an always-on job. Which jobs it lists is read from
 /// the saved prefs here, not taken from the webview.
 #[tauri::command]
-pub async fn automations_kickstart(
-    app: tauri::AppHandle,
-    label: String,
-    restart: bool,
-) -> Result<(), String> {
-    let prefixes: Vec<String> = crate::settings::read_desktop_prefs(app)
+pub async fn automations_kickstart(label: String, restart: bool) -> Result<(), String> {
+    let prefixes: Vec<String> = crate::settings::read_desktop_prefs()
         .get("automationLabels")
         .and_then(Value::as_array)
         .map(|a| {

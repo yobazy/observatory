@@ -24,7 +24,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
 
 /// The flag that runs the check instead of the app.
 pub const FLAG: &str = "--permissions";
@@ -513,12 +512,8 @@ fn rewrite(path: &Path, build: &str, command: Option<&str>) -> Result<(), String
 /// the hook to read, and the hook put in your Claude settings while there's
 /// at least one, taken out when there are none.
 #[tauri::command]
-pub fn permissions_sync(
-    app: AppHandle,
-    projects: Vec<ProjectRule>,
-    skip: Vec<String>,
-) -> Result<(), String> {
-    let config_path = crate::app_dirs::config_dir(&app)?.join("permissions.json");
+pub fn permissions_sync(projects: Vec<ProjectRule>, skip: Vec<String>) -> Result<(), String> {
+    let config_path = crate::app_dirs::config_dir()?.join("permissions.json");
     let config = Config { projects, skip };
     let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
     if std::fs::read_to_string(&config_path).ok().as_deref() != Some(text.as_str()) {

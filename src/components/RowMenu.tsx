@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request, tailOutput } from "../nebula/client";
+import { IS_WEB } from "../web/platform";
 import { enqueue, isIdle } from "../nebula/queue";
 import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
@@ -241,7 +242,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
                   e instanceof NoRunCommand ? setDialog({ kind: "run-setup", worktree: wt }) : flash(errText(e)),
                 )),
         },
-        { label: "Open", run: () => void attempt(openWorktree(wt)) },
+        ...(IS_WEB ? [] : [{ label: "Open", run: () => void attempt(openWorktree(wt)) }]),
         ...issue,
       );
       if (!wt.is_main) {
@@ -320,7 +321,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
    *  opened or deleted. */
   const worktreeItems = (wt: Worktree): MenuItem[] => {
     const items: MenuItem[] = [
-      { label: "Open worktree", run: () => void attempt(openWorktree(wt)) },
+      ...(IS_WEB ? [] : [{ label: "Open worktree", run: () => void attempt(openWorktree(wt)) }]),
       { label: "Review changes", run: () => openReview(wt.id) },
     ];
     if (!wt.is_main)

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 #[cfg(target_os = "linux")]
 use std::process::Stdio;
-use tauri::{AppHandle, WebviewWindow};
+use tauri::WebviewWindow;
 
 /// The most picks kept; older ones are deleted as new ones are saved.
 const KEEP: usize = 200;
@@ -144,7 +144,6 @@ fn capture(
 /// window shows it) and resolve with its path.
 #[tauri::command]
 pub async fn pick_shot(
-    app: AppHandle,
     window: WebviewWindow,
     x: f64,
     y: f64,
@@ -152,7 +151,7 @@ pub async fn pick_shot(
     h: f64,
 ) -> Result<PathBuf, String> {
     let rect = clamp_rect(x, y, w, h).ok_or("the element has no size")?;
-    let dir = crate::app_dirs::data_dir(&app)?.join("picks");
+    let dir = crate::app_dirs::data_dir()?.join("picks");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
