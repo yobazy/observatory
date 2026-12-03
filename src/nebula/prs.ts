@@ -8,6 +8,7 @@ import { cleanable } from "./autoclean";
 import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
 import type { Worktree } from "./types";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 
 export type Checks = "none" | "passing" | "pending" | "failing";
 
@@ -269,5 +270,5 @@ function autoClean() {
 /** The prompt that hands a red CI run to an agent. */
 export function fixCiPrompt(pr: PullRequest, branch: string): string {
   const which = pr.failing.length ? ` (${pr.failing.slice(0, 8).join(", ")})` : "";
-  return `CI is failing on pull request #${pr.number} for ${branch}${which}. Use \`gh pr checks ${pr.number}\` and \`gh run view --log-failed\` to find out why, fix the cause (not the test, unless the test is wrong), run the relevant checks locally, then commit and push. Finish with what was wrong and what you changed.`;
+  return `CI is failing on pull request #${pr.number} for ${branch}${which}. Use \`gh pr checks ${pr.number}\` and \`gh run view --log-failed\` to find out why, fix the cause (not the test, unless the test is wrong), run the relevant checks locally, then commit and push. Finish with what was wrong and what you changed.\n\n${NEEDS_YOU_REASONS}`;
 }

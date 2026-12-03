@@ -45,6 +45,7 @@ import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
 import { untilText } from "../nebula/checkin";
 import { useLanded } from "../nebula/prwatch";
 import { CATCH_UP, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, withBefore, type Card, type Chip } from "../nebula/replycard";
+import { markReasons, withReason } from "../nebula/needsYouWhy";
 import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
@@ -213,13 +214,13 @@ async function runIn(agentId: string, command: string, turnEndedAt: number | nul
   }
 }
 
-/** A question, with any command fenced under it as its own block. */
+/** A question, its why muted, and any command fenced under it as a block. */
 export function AskText({ n, text }: { n: number; text: string }) {
   const at = text.search(/^(```|~~~)/m);
   const lead = at < 0 ? text : text.slice(0, at);
   return (
     <>
-      <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${lead}`, true) }} />
+      <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${withReason(lead)}`, true) }} />
       {at >= 0 && <Md className="rd-q-more" text={text.slice(at)} />}
     </>
   );
@@ -797,8 +798,7 @@ export function CardReply({
       {!compact && <Videos paths={card.videos} from={from} />}
       {!compact && card.body && <Md text={card.body} />}
       {compact && <More card={card} from={from} pair={pair} />}
-      {/* Needs you without numbered decisions still says what you're to do:
-          a command to run, a file to look at. */}
+      {/* Needs you without numbered decisions still says what to do: a command to run, a file to look at. */}
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
           <h4>Needs you</h4>
@@ -831,7 +831,7 @@ export function CardReply({
               )}
             </div>
           ))}
-          {card.asksNote && <Md text={card.asksNote} />}
+          {card.asksNote && <Md text={markReasons(card.asksNote)} />}
         </section>
       )}
       {!compact && card.details && (

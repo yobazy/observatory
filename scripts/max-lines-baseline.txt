@@ -21,8 +21,7 @@ src/components/Sessions.tsx	953
 src/components/Settings.tsx	1728
 src/components/Sidebar.tsx	679
 src/components/TerminalPane.tsx	650
-src/nebula/automations.ts	617
-src/nebula/batch.ts	713
+src/nebula/batch.ts	677
 src/nebula/leadActions.ts	610
 src/nebula/leadRunner.ts	735
 src/nebula/mock.ts	1129

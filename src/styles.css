@@ -4902,6 +4902,11 @@ td.task-last {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+/* Why only you can do it, after the action: quieter, so the action reads
+   first. */
+.rd-why {
+  color: var(--muted);
+}
 /* What an earlier reply said about a decision asked again: quieter than
    the question, so it reads as background. */
 .rd-q-before {
