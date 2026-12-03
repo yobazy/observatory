@@ -4,7 +4,8 @@
 //! `--permissions` (permissions.rs). The judge sees the thread's latest
 //! request and the call, and:
 //!
-//! - allows reading, edits inside the project, builds and tests;
+//! - allows reading, edits inside the project, builds and tests, and writes
+//!   to the routine folders you always accept ([`routine_folders`]);
 //! - sends you anything destructive, outside the project, touching secrets or
 //!   changing things over the network, as if there were no hook;
 //! - refuses, with a reason the agent sees, only what plainly works against
@@ -30,9 +31,12 @@ in place of its user. Decide this one call.\n\
 ALLOW: reading or searching files and the web; edits and new files inside the project; \
 builds, tests, linters, formatters, package installs into the project; local git that \
 doesn't rewrite shared history (status, diff, add, commit, branch, a push of the \
-current feature branch).\n\
+current feature branch); writing or editing files in the routine folders listed (the \
+user's Claude memory, Obsidian vault, Observatory's settings, the session scratchpad), \
+which the user always accepts.\n\
 ASK (the user decides): anything destructive (deleting what isn't plainly build output, \
-reset --hard, force pushes, dropping data); anything outside the project folders listed; \
+reset --hard, force pushes, dropping data), in the routine folders too; anything outside \
+the project and routine folders listed; \
 anything touching secrets, keys, tokens, credentials or sign-ins; anything that changes \
 things over the network (deploys, publishing, PRs or issues, merges, sending messages, \
 API calls that write, pushes to main); system changes (sudo, installs outside the \
@@ -158,8 +162,27 @@ pub fn latest_request(transcript: &Path) -> Option<String> {
     })
 }
 
+/// Folders outside the project where writes are routine, as the judge
+/// should match them: Claude's memory, Obsidian vaults, Observatory's
+/// settings and Claude Code's session scratchpads.
+pub fn routine_folders(home: &Path) -> Vec<String> {
+    let h = home.display();
+    vec![
+        format!("{h}/.claude/projects/*/memory/"),
+        format!("{h}/Documents/obsidian/"),
+        format!("{h}/.config/observatory/"),
+        "/private/tmp/claude-*/**/scratchpad/ (also /tmp/claude-*/**/scratchpad/)".into(),
+    ]
+}
+
 /// What the judge is asked, after [`POLICY`] (its system prompt).
-pub fn prompt(roots: &[PathBuf], request: Option<&str>, tool: &str, input: &Value) -> String {
+pub fn prompt(
+    roots: &[PathBuf],
+    home: &Path,
+    request: Option<&str>,
+    tool: &str,
+    input: &Value,
+) -> String {
     let mut input = input.clone();
     // A file's whole new text is more than the judge needs.
     for k in ["content", "new_string", "old_string", "new_source"] {
@@ -170,8 +193,9 @@ pub fn prompt(roots: &[PathBuf], request: Option<&str>, tool: &str, input: &Valu
     let mut folders: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
     folders.dedup();
     format!(
-        "Project folders: {}\n\nThe user's latest request:\n{}\n\nThe call:\ntool: {tool}\ninput: {}",
+        "Project folders: {}\nRoutine folders: {}\n\nThe user's latest request:\n{}\n\nThe call:\ntool: {tool}\ninput: {}",
         folders.join(", "),
+        routine_folders(home).join(", "),
         request.map_or("(not available)".into(), |r| cut(r, 2000)),
         cut(&input.to_string(), 4000),
     )
@@ -232,7 +256,13 @@ pub fn review(
         .filter(|p| !p.is_empty())
         .and_then(|p| latest_request(Path::new(p)));
     let started = Instant::now();
-    let reply = judge(&prompt(&roots, request.as_deref(), tool, &input));
+    let reply = judge(&prompt(
+        &roots,
+        &check.home,
+        request.as_deref(),
+        tool,
+        &input,
+    ));
     entry.ms = started.elapsed().as_millis() as u64;
     match reply {
         Ok(reply) => {
@@ -516,12 +546,13 @@ mod tests {
         let big = "x".repeat(10_000);
         let p = prompt(
             &[PathBuf::from("/code/shop")],
+            Path::new("/Users/me"),
             None,
             "Write",
             &json!({ "file_path": "/code/shop/a", "content": big }),
         );
         assert!(p.len() < 8000, "{}", p.len());
-        assert!(p.contains("Project folders: /code/shop"));
+        assert!(p.contains("Project folders: /code/shop\n"));
         assert!(p.contains("(not available)"));
         assert_eq!(
             summary(
@@ -531,5 +562,27 @@ mod tests {
             "/code/shop/a"
         );
         assert_eq!(summary("TodoWrite", &Value::Null), "TodoWrite");
+    }
+
+    #[test]
+    fn the_judge_is_told_the_routine_folders_under_this_home() {
+        let p = prompt(
+            &[PathBuf::from("/code/shop")],
+            Path::new("/Users/me"),
+            None,
+            "Write",
+            &json!({ "file_path": "/Users/me/.config/observatory/x.json" }),
+        );
+        let line = p
+            .lines()
+            .find(|l| l.starts_with("Routine folders: "))
+            .unwrap();
+        assert_eq!(
+            line,
+            "Routine folders: /Users/me/.claude/projects/*/memory/, /Users/me/Documents/obsidian/, \
+             /Users/me/.config/observatory/, /private/tmp/claude-*/**/scratchpad/ \
+             (also /tmp/claude-*/**/scratchpad/)"
+        );
+        assert!(POLICY.contains("in the routine folders too"));
     }
 }

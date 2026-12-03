@@ -337,7 +337,7 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
                     {card.permissions === "free"
                       ? "Claude threads here run commands and edit the checkout without asking. Still off limits: ~/Library, your keys and sign-ins, deleting outside the checkout, force-pushing main. Anything else outside the project asks as usual."
                       : card.permissions === "review"
-                        ? "When a Claude thread here would ask you, Claude Opus 5.5 decides first: it allows reading, edits in the project, builds and tests, and passes you anything destructive, outside the project, touching secrets or changing things online. When it's unsure, slow or fails, you're asked as usual. Each call costs about a cent and takes a few seconds."
+                        ? "When a Claude thread here would ask you, Claude Opus 5.5 decides first: it allows reading, edits in the project, builds and tests, and notes written to Claude's memory, your Obsidian vault, Observatory's settings or the scratchpad. It passes you anything destructive, elsewhere outside the project, touching secrets or changing things online. When it's unsure, slow or fails, you're asked as usual. Each call costs about a cent and takes a few seconds."
                         : "Claude asks before commands and edits, as set in your Claude settings."}
                   </span>
                   {card.permissions === "review" && saved?.permissions === "review" && <PermissionLog root={folder} />}
