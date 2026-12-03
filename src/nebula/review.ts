@@ -8,7 +8,8 @@
 // checks, between, and after the reviewer, and any difference throws the
 // verdict away. This module holds the trigger, the prompt, the verdict
 // parser, the label rule and a pass given its effects; reviewRunner.ts wires
-// that to the app. Off unless `reviewOn`, since each review is a model call.
+// that to the app. Off unless `reviewOn`, since each review is a model call;
+// a thread's care level (care.ts) can turn it on or off for that thread.
 // Value imports name their .ts files so the tests run under plain Node.
 //
 // Later stories read the results: `loadReviews()` / `useReviews()` give a
@@ -158,14 +159,19 @@ export interface ReviewTrigger {
   fresh?: boolean;
   /** The thread is a lead (lead.ts), a project's or the top one (leadAsk.ts): it's told of tasks, not one. */
   lead?: boolean;
+  /** The thread is marked Careful (care.ts): checked even with the card's
+   *  check off or no checks, when the reviewer reads the diff alone. */
+  careful?: boolean;
 }
 
 /** Whether a turn that just ended gets a review: it left changes, it isn't
  *  waiting on a decision, the card has checks and the check isn't off, and
- *  this state wasn't already reviewed, and it isn't a project's lead. A thread that failed twice gets no
+ *  this state wasn't already reviewed, and it isn't a project's lead. A
+ *  Careful thread skips the card's say. A thread that failed twice gets no
  *  more until you send it a prompt of your own. */
 export function needsReview(t: ReviewTrigger): boolean {
-  if (t.lead || t.off || !t.checks.length || !t.changed || t.label === "decision") return false;
+  if (t.lead || !t.changed || t.label === "decision") return false;
+  if (!t.careful && (t.off || !t.checks.length)) return false;
   const rec = t.rec;
   if (!rec) return true;
   if (failsSoFar(rec, !!t.fresh) >= 2) return false;
@@ -366,7 +372,7 @@ export function withReviews(
 // ---- a pass ----
 
 export interface ReviewDeps {
-  /** The `reviewOn` pref: off runs nothing. */
+  /** The `reviewOn` pref, or the thread's care level (care.ts): off runs nothing. */
   on: boolean;
   /** The record so far, and this round's fails (failsSoFar). */
   prev?: ReviewRecord;

@@ -12,6 +12,7 @@ import { pruned } from "./prune";
 import { addTag, deleteTag, renameTag, setTagColor, setThreadTags, tagThreads } from "./threadtags";
 import { savePrefs, type DesktopPrefs } from "./theme";
 import { nextPriority, priorityLabel, type Priority } from "./priority";
+import { careLabel, withCare, type CareLevel } from "./care";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -256,6 +257,13 @@ export function setProjectPriority(repo: string, priority: Priority | null) {
     else delete projectPriorities[repo];
     return { ...prefs, projectPriorities };
   });
+}
+
+/** Set how much care a thread gets before it counts as done (care.ts), or
+ *  put it back to Default, and say which. */
+export async function setThreadCare(agent: Agent, care: CareLevel | null, quiet = false) {
+  if (!(await save((prefs) => withCare(prefs, agent.id, care)))) return;
+  if (!quiet) flash(`${agent.name}: ${careLabel(care)}`);
 }
 
 /** Whether a thread is marked as one you're still working on. Archiving it

@@ -30,6 +30,9 @@ import { ThreadPlate } from "./Plate";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { LiveStrip } from "./LiveStrip";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
+import { careOf } from "../nebula/care";
+import { setThreadCare } from "../nebula/organize";
+import { CareDialog, CareMark } from "./Organize";
 
 const THEME = {
   // The eyepiece well's color (styles.css .pane-body::before): --term, darkened.
@@ -115,6 +118,7 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
   // The numbered menu at the bottom of the screen, if there is one.
   const [menu, setMenu] = useState<Question | null>(null);
   const [dialog, setDialog] = useState<TextDialogSpec | null>(null);
+  const [careOpen, setCareOpen] = useState(false);
   // The session's checkout: what a relative path in its output is under.
   const cwd = useRef<string | null>(null);
   const refit = useRef<() => void>(() => {});
@@ -408,6 +412,7 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
               {!agent && <span>Shell</span>}
               {agent && <AgentServerLink agentId={agent.id} />}
               {agent && harnessLabel(agent) !== usualHarness(Object.values(state.agents)) && <span>{harnessLabel(agent)}</span>}
+              {agent && !agent.archived && <CareMark care={careOf(state.prefs, agent.id)} onClick={() => setCareOpen(true)} />}
               {project && (
                 <span>
                   {project.name}
@@ -554,6 +559,14 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
         )}
       </div>
       {dialog && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
+      {careOpen && agent && (
+        <CareDialog
+          name={agent.name}
+          value={careOf(state.prefs, agent.id)}
+          onPick={(c) => setThreadCare(agent, c)}
+          onClose={() => setCareOpen(false)}
+        />
+      )}
     </section>
   );
 }

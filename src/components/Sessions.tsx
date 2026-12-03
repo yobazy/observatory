@@ -32,7 +32,8 @@ import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { locateProject } from "../nebula/relocate";
 import { sameSession, type Agent, type SessionRef, type TerminalTab, type Worktree } from "../nebula/types";
 import { cyclePriority, isActive, isFollowUp, isPinned, moveTask, toggleActive, toggleFlag } from "../nebula/organize";
-import { FlagGlyph, PinGlyph, PriorityMark, TagChip, TagListDialog, TagMarks, ThreadTagsDialog, useTaskColorStyle } from "./Organize";
+import { careOf } from "../nebula/care";
+import { CareMark, FlagGlyph, PinGlyph, PriorityMark, TagChip, TagListDialog, TagMarks, ThreadTagsDialog, useTaskColorStyle } from "./Organize";
 import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggleChip } from "../nebula/threadtags";
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
@@ -814,6 +815,7 @@ function AgentRow({
   const flagged = isFollowUp(state, agent.id);
   const active = isActive(state, agent);
   const priority = agent.archived ? undefined : state.prefs.taskPriorities?.[agent.id];
+  const care = agent.archived ? undefined : careOf(state.prefs, agent.id);
   const colorStyle = useTaskColorStyle(agent);
   const picks = useContext(PicksContext);
   const isPicked = picks?.ids.has(agent.id) ?? false;
@@ -872,6 +874,7 @@ function AgentRow({
       <span className="row-age">
         <AgentServerMark agentId={agent.id} />
         <TagMarks agent={agent} />
+        <CareMark care={care} />
         {safe && (
           <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
             ✓
