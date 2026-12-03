@@ -21,6 +21,7 @@ import { flash, getState, projectOfWorktree, projectWorktrees, threadAgents, use
 import type { Agent } from "../nebula/types";
 import { useEscape } from "./Dialogs";
 import { ProjectDot, selectAgent } from "./Sidebar";
+import { CareMark } from "./Care";
 
 /** The eight colors and "none", as a radio row. */
 export function ColorRow({
@@ -240,19 +241,24 @@ export function TagChip({
   );
 }
 
-/** The tags a thread carries, on its row: a dot in each one's color. */
-export function TagMarks({ agent }: { agent: Agent }) {
+/** The tags a thread carries, on its row: a dot in each one's color; then
+ *  its care level (Care.tsx) when that isn't Default. */
+export function ThreadMarks({ agent }: { agent: Agent }) {
   const state = useAppState();
   const tags = threadTagsOf(state.prefs, agent.id);
   const repo = tags.length ? projectOfWorktree(state, agent.worktree_id)?.repo_path : undefined;
-  if (!repo) return null;
   const label = tags.map((t) => `#${t}`).join(" ");
   return (
-    <span className="row-mark row-tags" role="img" title={label} aria-label={`Tagged ${label}`}>
-      {tags.map((t) => (
-        <span key={t} className="row-tag" style={tagColorStyle(state.prefs, repo, t)} />
-      ))}
-    </span>
+    <>
+      {repo && (
+        <span className="row-mark row-tags" role="img" title={label} aria-label={`Tagged ${label}`}>
+          {tags.map((t) => (
+            <span key={t} className="row-tag" style={tagColorStyle(state.prefs, repo, t)} />
+          ))}
+        </span>
+      )}
+      <CareMark agent={agent} />
+    </>
   );
 }
 

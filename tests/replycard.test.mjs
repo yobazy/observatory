@@ -306,19 +306,29 @@ test('answers typed into the box light up the card they answer', async () => {
   assert.deepEqual(typedAnswers(c, '3D printing').picks, {});
 });
 
+const otherReply = `**Next.**
+
+**Needs you**
+1. Which colour?  A red · B blue
+2. Which font?  A serif · B sans
+
+🟠 Keep open: waiting on you`;
+
 test('decisions an earlier reply asked and you never answered stay open', async () => {
   const { openDecisions } = await import('../src/nebula/replycard.ts');
   const entries = [
     { n: 0, kind: 'you', text: 'go' },
     { n: 1, kind: 'claude', text: reply },
     { n: 2, kind: 'you', text: '2 B' },
-    { n: 3, kind: 'claude', text: reply },
+    { n: 3, kind: 'claude', text: otherReply },
     { n: 4, kind: 'you', text: 'thanks, carry on' },
-    { n: 5, kind: 'claude', text: reply },
+    { n: 5, kind: 'claude', text: '**Done.**\n\n**Needs you**\n1. Merge?  A yes · B no' },
   ];
   const open = openDecisions(entries, 5);
   assert.deepEqual(open.map((o) => [o.entry, o.asks.map((a) => a.n)]), [[1, [1]], [3, [1, 2]]]);
   assert.equal(open[0].quote, 'Yes. The Read view already exists, so cards are a small step.');
+  // Asked again on the latest card, they live there instead.
+  assert.deepEqual(openDecisions([...entries.slice(0, 5), { n: 5, kind: 'claude', text: reply }], 5).map((o) => o.entry), [3]);
 });
 
 test('answering an earlier decision from the tray closes it', async () => {
@@ -339,7 +349,7 @@ test('catching up puts away the decisions before it', async () => {
   const entries = [
     { n: 1, kind: 'claude', text: reply },
     { n: 2, kind: 'you', text: 'carry on' },
-    { n: 3, kind: 'claude', text: reply },
+    { n: 3, kind: 'claude', text: otherReply },
     { n: 4, kind: 'you', text: CATCH_UP },
     { n: 5, kind: 'claude', text: reply },
     { n: 6, kind: 'you', text: 'thanks' },
@@ -618,7 +628,8 @@ test('a terminal prompt is shown with what you asked and what the thread said th
 });
 
 test('a decision asked again shows the why only its first asking gave', async () => {
-  const { withBefore, pendingCard } = await import('../src/nebula/replycard.ts');
+  const { pendingCard } = await import('../src/nebula/replycard.ts');
+  const { withBefore } = await import('../src/nebula/askVersions.ts');
   const first = `**Resumed**
 
 **Needs you**

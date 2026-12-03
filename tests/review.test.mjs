@@ -106,6 +106,18 @@ test('S10: a turn ending with a diff, a non-decision label and checks on the car
   assert.equal(hasChanges(git({ head: 'def' }), undefined), false);
 });
 
+test('a Careful thread is reviewed with the card\'s check off or no checks, but still not without a diff, on a decision or as a lead', () => {
+  const key = reviewKey(dirty);
+  const base = { changed: hasChanges(dirty), label: 'review', checks: [], off: true, key, careful: true };
+  assert.equal(needsReview(base), true);
+  assert.equal(needsReview({ ...base, careful: false }), false, 'Default follows the card');
+  assert.equal(needsReview({ ...base, changed: hasChanges(git()) }), false, 'no diff');
+  assert.equal(needsReview({ ...base, label: 'decision' }), false);
+  assert.equal(needsReview({ ...base, lead: true }), false);
+  const passed = { state: 'passed', key, failures: [], fails: 0, at: NOW };
+  assert.equal(needsReview({ ...base, rec: passed }), false, 'this state already passed');
+});
+
 test('S10: a review is only for a turn that was prompted, not a status flicker on an old thread opened to read', () => {
   const prompts = [{ text: 'fix the login', submitted_at: NOW - 60_000 }];
   assert.equal(promptedTurn(prompts, NOW - 30_000), true);

@@ -48,7 +48,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { Drafting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { Drafting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 
 const TABS = ["Appearance", "General", "Sessions", "Agents", "Leads", "Project", "Shortcuts", "Experimental"] as const;
 type Tab = (typeof TABS)[number];
@@ -1344,12 +1344,11 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             <label className="setting-label" htmlFor="set-status-bar">
               Status bar
             </label>
-            <span className="setting-hint">
-              A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.
-            </span>
+            <span className="setting-hint">A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.</span>
           </div>
           <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
         </div>
+        <SidebarLayoutSetting />
         <div className="setting">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-menubar">

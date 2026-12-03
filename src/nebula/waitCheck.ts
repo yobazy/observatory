@@ -1,0 +1,38 @@
+// Whether a Claude thread nebula reports as waiting on you really is. nebula
+// sets needs_feedback from Claude's hooks, and some of them are late or come
+// from elsewhere: a permission_prompt notification Claude defers by 6s, or a
+// background subagent's, lands while the turn works on (thinking, reading
+// files) or while the thread sits at its prompt with subagents out, and
+// nothing clears it until the foreground's next tool call. Each one used to
+// flag the thread, notify you and tell its lead "needs you". So the app holds
+// such a status as working (holds.ts) until this check, run on its screen
+// (waitWatch.ts), finds the wait: a menu or question (a permission prompt, an
+// AskUserQuestion, a trust or MCP prompt) or a hook's report of an MCP
+// question or sign-in. Kept free of the app so its tests run under Node.
+import { findQuestion, looksLikePicker } from "./question.ts";
+import { screenBusy } from "./stall.ts";
+
+/** A report a hook or the terminal sent this long before nebula's status
+ *  change still speaks for it: the two race (programStatus.ts). */
+const SLACK_MS = 5_000;
+
+export type WaitCheck = "waiting" | "working";
+
+/** What the evidence says about a needs_feedback nebula set at `since`:
+ *  `screen`, the terminal's rows (null when it has none to read), and the
+ *  latest `report` from its hooks or terminal. */
+export function checkWait(e: {
+  since: number;
+  screen: string[] | null;
+  report?: { state: string; at: number } | null;
+}): WaitCheck {
+  // An MCP server's question or a sign-in: a hook said so, whatever the screen shows.
+  if (e.report?.state === "blocked" && e.report.at >= e.since - SLACK_MS) return "waiting";
+  // Nothing to check against: go by nebula.
+  if (!e.screen) return "waiting";
+  // The spinner: the turn is under way, and a prompt would have replaced it.
+  if (screenBusy(e.screen)) return "working";
+  if (findQuestion(e.screen) || looksLikePicker(e.screen)) return "waiting";
+  // At its input box with no menu up: whatever it's waiting for, it isn't a prompt.
+  return "working";
+}

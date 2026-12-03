@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flash, getState, sortedProjects, useAppState } from "../nebula/store";
 import { allCards } from "../nebula/cards";
 import { runningLeads } from "../nebula/lead";
-import { allLineage, byYou, type Lineage } from "../nebula/lineage";
+import { allLineage, byYou } from "../nebula/lineage";
 import { logHandoff, readTraffic, type TrafficEntry } from "../nebula/traffic";
 import {
   ageLabel,
@@ -24,7 +24,6 @@ import {
   type Positions,
   type Rect,
   type Star,
-  type StarState,
 } from "../nebula/map";
 import { moveThread } from "../nebula/moveThread";
 import { stopTurn } from "../nebula/actions";
@@ -33,9 +32,10 @@ import { kickBatches } from "../nebula/batchRunner";
 import { selectAgent } from "./Sidebar";
 import { hasLog } from "./TurnStrip";
 import { Reader } from "./Reader";
+import { cardAt, edgeBox, HoverCard, useAsleep, useOrbit, useReducedMotion } from "./MapOrbit";
+import { LABEL, SidePanel, startedByLine, whereLine } from "./MapSide";
 import type { Agent } from "../nebula/types";
 
-const LABEL: Record<StarState, string> = { waiting: "Waiting on you", running: "Working", done: "Done", idle: "Idle" };
 const POSITIONS_KEY = "observatory.mapPositions";
 /** The traffic log is read this often while the map is open, and not otherwise. */
 const TRAFFIC_MS = 5_000;
@@ -69,23 +69,6 @@ function savePositions(p: Positions) {
 
 const entryKey = (e: TrafficEntry) => `${e.at}|${e.from}|${e.to}|${e.kind}`;
 
-/** The window is behind another or hidden: the map holds still (as the plates do, #204). */
-function useAsleep(): boolean {
-  const [asleep, setAsleep] = useState(() => document.hidden || !document.hasFocus());
-  useEffect(() => {
-    const check = () => setAsleep(document.hidden || !document.hasFocus());
-    window.addEventListener("focus", check);
-    window.addEventListener("blur", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      window.removeEventListener("focus", check);
-      window.removeEventListener("blur", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, []);
-  return asleep;
-}
-
 /** S39's log, read every few seconds while the map is open. */
 function useTraffic(): { entries: TrafficEntry[]; now: number } {
   const [got, setGot] = useState<{ entries: TrafficEntry[]; now: number }>({ entries: [], now: Date.now() });
@@ -117,6 +100,7 @@ function useTraffic(): { entries: TrafficEntry[]; now: number } {
 export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => void }) {
   const state = useAppState();
   const asleep = useAsleep();
+  const reduced = useReducedMotion();
   const traffic = useTraffic();
   const projects = useMemo(() => sortedProjects(state), [state]);
   const leads = useMemo(
@@ -336,7 +320,17 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
   // Far out, stars grow a little so they stay findable; labels keep their size.
   const dotScale = Math.min(labelScale(view.k), 1.7);
   const clusterR = useMemo(() => new Map(layout.clusters.map((c) => [c.lead, Math.max(c.r, 60)])), [layout.clusters]);
-  const pos = (id: string) => (drag && drag.id === id ? drag : starById.get(id));
+
+  // ---- the orbit: each lead's threads circle it, slower near the pointer,
+  // and the whole map eases to a stop while a star is hovered or held ----
+  const [hovered, setHovered] = useState<string | null>(null);
+  const hoverStar = hovered ? starById.get(hovered) : undefined;
+  const held = !!hoverStar || !!drag;
+  const still = asleep || reduced;
+  const orbit = useOrbit({ stars, starById, clusters: layout.clusters, saved, drag, held, still, view: viewRef });
+  const pos = orbit.pos;
+  // Placed as the pointer arrives, so it doesn't twitch as the map eases to a stop under it.
+  const cardStyle = useMemo(() => hoverStar && cardAt(pos(hoverStar.id) ?? hoverStar, hoverStar.kind, view, box, dotScale), [hovered, view, box, dotScale]);
   // While dragging: what letting go here would do.
   const hover = drag ? mapDrop(drag.id, drag, stars, stopRect()) : null;
   const target = hover?.kind === "handoff" ? hover.to : hover?.kind === "new" ? hover.lead : null;
@@ -428,6 +422,16 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
 
   const selAgent = selected && !selected.placeholder ? agents[selected.id] : undefined;
   const selWt = selAgent ? state.worktrees[selAgent.worktree_id] : undefined;
+  const reportsTo = (id: string) => layout.edges.find((e) => e.kind === "tree" && e.to === id)?.from ?? null;
+  const reportsToName = (id: string) => {
+    const r = reportsTo(id);
+    return r && !r.startsWith("project:") ? nameOf(r) : "you";
+  };
+  const whereOf = (s: Star) => {
+    const a = s.placeholder ? undefined : agents[s.id];
+    const wt = a ? state.worktrees[a.worktree_id] : undefined;
+    return whereLine(s, s.project ? (state.projects[s.project]?.name ?? "") : "", wt && !wt.is_main ? wt.branch : null);
+  };
 
   return (
     <section className={`map-view${asleep ? " is-asleep" : ""}${drag ? " is-dragging" : ""}`} aria-label="Map">
@@ -471,7 +475,13 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
 
       <div className="map-body">
         <div className="map-main">
-          <div className={`map-viewport${panning ? " is-panning" : ""}`} ref={viewport} onPointerDown={downSky}>
+          <div
+            className={`map-viewport${panning ? " is-panning" : ""}`}
+            ref={viewport}
+            onPointerDown={downSky}
+            onPointerMove={(e) => orbit.pointerAt(local(e.clientX, e.clientY))}
+            onPointerLeave={() => orbit.pointerAt(null)}
+          >
             <div
               ref={layer}
               className={`map-layer${view.k < QUIET_BELOW ? " is-far" : ""}`}
@@ -504,23 +514,23 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
                 const a = pos(e.from);
                 const b = pos(e.to);
                 if (!a || !b) return null;
-                const len = Math.hypot(b.x - a.x, b.y - a.y);
-                const deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+                const key = `${e.kind}:${e.from}>${e.to}`;
                 const lit = e.kind === "talk" && !!hiLine && e.from === hiLine.from && e.to === hiLine.to;
                 const touch = selected && (e.from === selected.id || e.to === selected.id);
                 return (
                   <div
-                    key={`${e.kind}:${e.from}>${e.to}`}
+                    key={key}
+                    ref={orbit.edgeRef(key, e.from, e.to)}
                     className={`map-edge is-${e.kind}${touch ? " is-touch" : ""}${lit ? " is-lit" : ""}`}
                     aria-hidden
-                    style={{ left: a.x, top: a.y, width: len, transform: `rotate(${deg}deg)`, opacity: e.kind === "talk" ? Math.max(0.25, e.strength) : undefined }}
+                    style={{ ...edgeBox(a, b), opacity: e.kind === "talk" ? Math.max(0.25, e.strength) : undefined }}
                   >
                     {e.live && <span className="map-pulse" />}
                   </div>
                 );
               })}
               {stars.map((s) => {
-                const p = pos(s.id)!;
+                const p = drag?.id === s.id ? drag : s;
                 const big = s.kind === "top" ? 26 : s.kind === "lead" ? 20 : 12;
                 const size = (big + 28) * dotScale;
                 // A lead's name is never wider than its cluster, so neighbours' names don't run together.
@@ -538,9 +548,16 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
                     className={`map-star is-${s.kind} st-${s.state}${s.placeholder ? " is-placeholder" : ""}${isSel ? " is-selected" : ""}${isTarget ? " is-target" : ""}${drag?.id === s.id ? " is-held" : ""}`}
                     aria-label={`${s.name}, ${s.placeholder ? "no lead" : LABEL[s.state]}`}
                     aria-pressed={isSel}
+                    aria-describedby={hovered === s.id ? "map-card" : undefined}
+                    ref={orbit.starRef(s.id)}
                     onPointerDown={down(s.id)}
+                    onPointerEnter={() => setHovered(s.id)}
+                    onPointerLeave={() => setHovered((h) => (h === s.id ? null : h))}
+                    onFocus={(e) => e.currentTarget.matches(":focus-visible") && setHovered(s.id)}
+                    onBlur={() => setHovered((h) => (h === s.id ? null : h))}
                     onClick={() => choose(s.id)}
                     style={{
+                      translate: orbit.translate(s.id),
                       left: p.x - size / 2,
                       top: p.y - size / 2,
                       width: size,
@@ -557,6 +574,17 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
               })}
               {drag?.id === NEW_TASK && <div className="map-ghost" aria-hidden style={{ left: drag.x - 8, top: drag.y - 8 }} />}
             </div>
+            {hoverStar && cardStyle && !drag && !panning && (
+              <HoverCard
+                key={hoverStar.id}
+                star={hoverStar}
+                agent={hoverStar.placeholder ? undefined : agents[hoverStar.id]}
+                label={LABEL[hoverStar.state]}
+                where={whereOf(hoverStar)}
+                who={hoverStar.kind === "thread" ? `Started by ${startedByLine(lineage[hoverStar.id], nameOf)} · reports to ${reportsToName(hoverStar.id)}` : null}
+                style={cardStyle}
+              />
+            )}
             <button
               type="button"
               className="map-new"
@@ -661,10 +689,9 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
               star={selected}
               agent={selAgent}
               lineage={lineage}
-              reportsTo={layout.edges.find((e) => e.kind === "tree" && e.to === selected.id)?.from ?? null}
+              reportsTo={reportsToName(selected.id)}
               name={nameOf}
-              projectName={selected.project ? (state.projects[selected.project]?.name ?? "") : ""}
-              branch={selWt && !selWt.is_main ? selWt.branch : null}
+              where={whereOf(selected)}
               onPick={choose}
               onOpen={() => selAgent && openInProject(selAgent)}
               onHandOff={() => {
@@ -771,120 +798,5 @@ function PendingBox({
         </button>
       </div>
     </form>
-  );
-}
-
-function startedByLine(l: Lineage | undefined, name: (id: string) => string): string {
-  if (!l) return "you";
-  if (l.startedBy === "you") return "you";
-  if (l.startedBy === "automation") return `automation ${l.by ?? ""}`.trim();
-  if (l.startedBy === "top") return l.by ? `${name(l.by)} (top lead)` : "the top lead";
-  if (l.startedBy === "thread") return l.by ? `thread ${name(l.by)}` : "a thread";
-  return l.by ? name(l.by) : "a lead";
-}
-
-function SidePanel({
-  star,
-  agent,
-  lineage,
-  reportsTo,
-  name,
-  projectName,
-  branch,
-  onPick,
-  onOpen,
-  onHandOff,
-  onStop,
-  onStartHere,
-}: {
-  star: Star;
-  agent: Agent | undefined;
-  lineage: Readonly<Record<string, Lineage>>;
-  reportsTo: string | null;
-  name: (id: string) => string;
-  projectName: string;
-  branch: string | null;
-  onPick: (id: string) => void;
-  onOpen: () => void;
-  onHandOff: () => void;
-  onStop: () => void;
-  onStartHere: () => void;
-}) {
-  const where =
-    star.kind === "top"
-      ? "All projects · top lead"
-      : star.placeholder
-        ? "No lead running in this project"
-        : `${projectName}${star.kind === "lead" ? " · project lead" : branch ? ` on ${branch}` : " · task thread"}`;
-  const started = Object.values(lineage)
-    .filter((l) => l.parent === star.id)
-    .map((l) => l.id)
-    .filter((id) => {
-      const a = getState().agents[id];
-      return a && !a.archived;
-    });
-  return (
-    <>
-      <div className={`map-side-head st-${star.state}${star.placeholder ? " is-placeholder" : ""}`}>
-        <span className="map-side-dot" aria-hidden />
-        <div className="map-side-name">
-          <h3>{star.name}</h3>
-          <div>{where}</div>
-        </div>
-        {!star.placeholder && <span className="map-chip">{LABEL[star.state]}</span>}
-      </div>
-      {!star.placeholder && (
-        <dl className="map-facts">
-          <dt>Started by</dt>
-          <dd>{star.kind === "thread" ? startedByLine(lineage[star.id], name) : "you"}</dd>
-          <dt>Reports to</dt>
-          <dd>{reportsTo && !reportsTo.startsWith("project:") ? name(reportsTo) : "you"}</dd>
-          <dt>Started</dt>
-          <dd>
-            {started.length
-              ? started.map((id, i) => (
-                  <span key={id}>
-                    {i > 0 && ", "}
-                    <button type="button" className="map-link" onClick={() => onPick(id)}>
-                      {name(id)}
-                    </button>
-                  </span>
-                ))
-              : "nothing yet"}
-          </dd>
-        </dl>
-      )}
-      <div className="map-side-actions">
-        {agent && (
-          <button className="btn" onClick={onOpen} title="Leave the map and open it">
-            Open in project view
-          </button>
-        )}
-        {star.kind === "thread" && (
-          <>
-            <button className="btn map-btn-talk" onClick={onHandOff} title="Then click the lead in another project to hand it to">
-              Hand off…
-            </button>
-            <button
-              className="btn"
-              onClick={onStop}
-              disabled={agent?.status !== "running"}
-              title={agent?.status === "running" ? "Stop the turn under way" : "It isn't working on anything to stop"}
-            >
-              Stop
-            </button>
-            <span className="map-hint">or drag it on the map</span>
-          </>
-        )}
-        {star.kind === "lead" && (
-          <>
-            <button className="btn" onClick={onStartHere}>
-              Start a task here
-            </button>
-            <span className="map-hint">or drag New task onto it</span>
-          </>
-        )}
-      </div>
-    </>
   );
 }

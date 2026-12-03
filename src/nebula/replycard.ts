@@ -7,6 +7,7 @@
 // plain Node.
 
 import { saysRunning } from "./checkin.ts";
+import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 
 export type Tone = "done" | "wait" | "bad" | "idle";
 
@@ -39,6 +40,10 @@ export interface Ask {
   /** What an earlier reply said about the same question that this one
    *  leaves out: a decision asked again tends to lose its why. */
   before?: string;
+  /** A later reply asks it again, so this one is only history. */
+  superseded?: boolean;
+  /** An earlier reply asked it too; this is its newest version. */
+  revised?: boolean;
 }
 
 export interface Card {
@@ -483,24 +488,39 @@ export function typedAnswers(card: Card | null, text: string): { picks: Record<n
   return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
 }
 
+// An option the reply marks as its pick: "(recommended)", "*(my pick)*",
+// "(recommended; ships now)", in brackets anywhere in its label…
+const MARKED = /\((?:recommended|my pick)(?:[;,:][^)]*)?\)/i;
+// …or said at its end: "today, my pick", "today — recommended".
+const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
+
+/** What Decline answers a decision with, as a written-in answer: "2: decline". */
+export const DECLINE = "decline";
+
 /** The answers a card recommends, for the reply box to offer: what follows
  *  "I'd pick" (or "I'd go with", "I recommend"), else each question's
  *  "(recommended)" or all-bold option. Empty when it recommends nothing. */
 export function suggested(card: Card): Record<number, string> {
-  const said = /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`);
+  const said =
+    /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`) ??
+    // "My picks: 1A, 2B", "My pick is 1A."
+    /\bmy picks?(?:\s+(?:is|are|would be))?\s*[:-]?\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`);
   const picked = said ? answersIn(said[1].replace(/\*\*|__/g, "")) : {};
   const known = Object.entries(picked).filter(([n, l]) => card.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
   if (known.length) return Object.fromEntries(known.map(([n, l]) => [Number(n), l]));
   const out: Record<number, string> = {};
   for (const a of card.asks) {
-    // "I'd go with **C**." said under the question itself.
-    const own = /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(?:\*\*|__)?([A-Z])\b/.exec(a.text);
+    // "I'd go with **C**." said under the question itself, or "(my pick: C)".
+    const own =
+      /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(?:\*\*|__)?([A-Z])\b/.exec(a.text) ??
+      /\b(?:[Mm]y pick|[Rr]ecommended)(?:\s+is\s*|\s*:\s*)(?:\*\*|__)?([A-Z])(?![\w-])/.exec(a.text);
     if (own && a.options.some((o) => o.letter === own[1])) {
       out[a.n] = own[1];
       continue;
     }
-    // "(recommended)", also with a reason after it: "(recommended; ships now)".
-    const rec = a.options.find((o) => /^\(recommended[;,:)]/i.test(o.label) || /\(recommended(?:[;,:][^)]*)?\)\s*$/i.test(o.label));
+    // "(recommended)", also with a reason after it: "(recommended; ships now)",
+    // or "*(my pick)*" anywhere in the option.
+    const rec = a.options.find((o) => MARKED.test(o.label) || ENDS_MARKED.test(o.label));
     if (rec) out[a.n] = rec.letter;
     // "**B Monday**": the one option written all in bold.
     const bold = a.options.filter((o) => o.bold);
@@ -515,7 +535,7 @@ export function suggested(card: Card): Record<number, string> {
 /** What "Catch me up" sends: a fresh card restating every decision still
  *  open in the thread, so the earlier ones it replaces can be put away. */
 export const CATCH_UP =
-  "Catch me up: where does this thread stand now? Reply as a card: what's done, what's still running or waiting, and under Needs you every decision from this thread that's still open, numbered from 1 with lettered options. Leave out the ones I've answered or that no longer matter.";
+  "Catch me up: where does this thread stand now? Reply as a card: what's done, what's still running or waiting, and under Needs you every decision from this thread that's still open, numbered from 1 with lettered options. Leave out the ones I've answered or that no longer matter. Give each decision's why after a dash, as I've asked for every Needs you item.";
 
 export function openDecisions(
   entries: { n: number; kind: string; text: string }[],
@@ -548,7 +568,9 @@ export function openDecisions(
       pending = null;
     }
   }
-  return out.filter((o) => o.asks.length);
+  // One a later reply asks again lives on there, as the newest version.
+  const marks: ReturnType<typeof revisions> = out.length ? revisions(entries) : new Map();
+  return out.map((o) => ({ ...o, asks: o.asks.filter((a) => marks.get(o.entry)?.[a.n] !== "superseded") })).filter((o) => o.asks.length);
 }
 
 /** What "Reply about this" sends: the passage you selected in a reply,
@@ -619,54 +641,6 @@ export interface Pending {
   earlier: ReturnType<typeof openDecisions>;
 }
 
-/** The question an ask is about, to know it again when a later reply asks
- *  it in fewer words: its bold lead, else its first sentence. */
-const BOLD_LEAD = /^\s*(?:\*\*|__)(.+?)(?:\*\*|__)/;
-const afterLead = (text: string) => text.replace(BOLD_LEAD, "");
-
-function askKey(text: string): string {
-  const bold = BOLD_LEAD.exec(text);
-  const lead = bold ? bold[1] : (/^.*?[?.!:](?=\s|$)/.exec(text.trim())?.[0] ?? text);
-  return lead.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-const sentences = (text: string) =>
-  text
-    .replace(/\s+/g, " ")
-    .split(/(?<=[.?!])\s+(?=[A-Z*_`"“(])/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-const bare = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-
-/** The latest reply's decisions, each with what earlier replies said about
- *  the same question that it no longer does: the reason it's being asked,
- *  dropped as the question is asked again and again. The first time it was
- *  asked is where the why usually is; later askings add only where things
- *  stand. */
-export function withBefore(card: Card, entries: { n: number; kind: string; text: string }[], n: number): Card {
-  if (!card.asks.length) return card;
-  const earlier = entries.filter((e) => e.kind === "claude" && e.n < n).map((e) => readCard(e.text).asks);
-  const asks = card.asks.map((a) => {
-    const key = askKey(a.text);
-    if (!key) return a;
-    const now = bare(a.text);
-    for (const list of earlier)
-      for (const b of list) {
-        if (askKey(b.text) !== key) continue;
-        // Past the question itself, which this one says already, and any
-        // options it wrote out on a line of their own.
-        const extra = sentences(afterLead(b.text))
-          .slice(BOLD_LEAD.test(b.text) ? 0 : 1)
-          .filter((s) => !/^(?:\*\*|__)?A\b.*·\s*(?:\*\*|__)?B\b/.test(s))
-          .filter((s) => bare(s).length >= 12 && !now.includes(bare(s)));
-        if (extra.length) return { ...a, before: extra.join(" ") };
-      }
-    return a;
-  });
-  return { ...card, asks };
-}
-
 /** What a thread is waiting on you to decide: its latest reply, when that
  *  has a Needs you and nothing you said came after it, with any decisions
  *  left open before it. Earlier ones alone count only while the latest
@@ -680,7 +654,8 @@ export function pendingCard(entries: { n: number; kind: string; text: string }[]
   // A reply that says it's safe to close has moved past what was asked before.
   const earlier = card.verdict?.tone === "done" ? [] : openDecisions(entries, last.n);
   if (!asksYou(card) && !(earlier.length && open)) return null;
-  return { n: last.n, card: withBefore(card, entries, last.n), asked: askedBefore(entries, last.n), earlier };
+  const marked = withRevisions(withBefore(card, entries, last.n), revisions(entries).get(last.n));
+  return { n: last.n, card: marked, asked: askedBefore(entries, last.n), earlier };
 }
 
 /** What set a turn off: the last thing you said before entry `n` that
@@ -721,6 +696,7 @@ export const emptyNote = (note: string) => !note.trim() || /^[-*•\s]*(nothing|
 function onlyAnswers(text: string): boolean {
   const rest = text
     .replace(/^About your reply that starts ".+": [^\n]+$/gm, "")
+    .replace(new RegExp(`^\\d{1,2}: ${DECLINE}$`, "gm"), "")
     .replace(/\b\d{1,2}\s*[A-Za-z]\b/g, "")
     .replace(/\band\b|[,.;&\s]/gi, "");
   return !rest && text.trim() !== "";
