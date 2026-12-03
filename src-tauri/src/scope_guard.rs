@@ -44,6 +44,8 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::traffic;
 
+mod shell_paths;
+
 /// The flag S31's per-lead hook runs the guard with.
 pub const FLAG: &str = "--lead-guard";
 /// The flag every worktree's hook runs the guard with.
@@ -764,39 +766,25 @@ impl TaskGuard<'_> {
                 return v;
             }
         }
-        for seg in segments(command) {
-            for w in &seg {
-                // `--file=/x` names a path too.
-                let w = w.rsplit_once('=').map_or(w.as_str(), |(_, v)| v);
-                let pathy = w.starts_with('/')
-                    || w.starts_with('~')
-                    || w.starts_with("$HOME")
-                    || w.starts_with("${HOME}")
-                    || w == ".."
-                    || w.starts_with("../")
-                    || w.contains("/../");
-                if !pathy || w.contains("://") {
-                    continue;
-                }
-                let p = resolve_in(&self.home, &self.cwd, w);
-                if self.place(&p) == Place::Project {
-                    continue;
-                }
-                // A word like `/api/users` in a grep or curl isn't a folder:
-                // outside your home and other projects, only a path that's
-                // there on disk counts.
-                let real = p.starts_with(&self.home)
-                    || self.theirs(&p).is_some()
-                    || p.exists()
-                    || p.parent()
-                        .is_some_and(|d| d != Path::new("/") && d.exists());
-                if !real {
-                    continue;
-                }
-                let v = self.elsewhere(&p, false);
-                if v != Verdict::Allow {
-                    return v;
-                }
+        for w in shell_paths::paths(command) {
+            let p = resolve_in(&self.home, &self.cwd, &w.word);
+            if self.place(&p) == Place::Project {
+                continue;
+            }
+            // A read of `/api/users` (a curl's) isn't a folder: outside your
+            // home and other projects, only a path on disk counts.
+            let real = w.write
+                || p.starts_with(&self.home)
+                || self.theirs(&p).is_some()
+                || p.exists()
+                || p.parent()
+                    .is_some_and(|d| d != Path::new("/") && d.exists());
+            if !real {
+                continue;
+            }
+            let v = self.elsewhere(&p, w.write);
+            if v != Verdict::Allow {
+                return v;
             }
         }
         Verdict::Allow
