@@ -54,8 +54,44 @@
   --r-pill: 999px;
   /* Popovers over the app: the preview, menus. */
   --shadow-pop: 0 18px 50px rgb(0 0 0 / 0.5);
+  /* Something small floating over a surface: a badge, a card lifted off its row. */
+  --shadow-float: 0 10px 24px rgb(0 0 0 / 0.18);
+
+  /* Motion. Things arrive on a long ease-out and leave quicker than they
+     came; a fold opens and shuts on its own snappier curve. Hover and
+     press feedback is quick and plain. (Timings after Orca, MIT,
+     Copyright (c) 2026 Lovecast Inc.: src/renderer/src/assets/main.css.) */
+  --dur-quick: 120ms;
+  --dur-enter: 240ms;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --dur-exit: 180ms;
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-fold: 180ms;
+  --ease-fold: cubic-bezier(0.16, 1, 0.3, 1);
+  /* A panel, dialog or notice coming up: a short fade as it rises 8px. */
+  --dur-panel: 180ms;
+  --ease-panel: ease-out;
+  --rise-panel: 8px;
+
+  /* Shading: how much of the text color lies over a row. Hover is a
+     breath, selected is clearly on, and the keyboard's cursor is the
+     strongest, with a hairline ring so it reads without the mouse. */
+  --shade-hover: color-mix(in srgb, var(--text) 5.5%, transparent);
+  --shade-selected: color-mix(in srgb, var(--text) 9%, transparent);
+  --shade-cursor: color-mix(in srgb, var(--text) 13%, transparent);
+  --ring-cursor: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
 
   color-scheme: dark;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing travels: panels appear in place, folds snap. Color changes stay. */
+  :root {
+    --dur-enter: 1ms;
+    --dur-exit: 1ms;
+    --dur-fold: 1ms;
+    --dur-panel: 1ms;
+    --rise-panel: 0px;
+  }
 }
 
 /* Surfaces per mode (theme.ts sets data-mode; --accent comes from the
@@ -87,6 +123,10 @@
   --st-merged: #7c4dd6;
   --amber: #96600a;
   --shadow-pop: 0 14px 40px rgb(18 23 38 / 0.18);
+  /* Ink on ivory shows more for less. */
+  --shade-hover: color-mix(in srgb, var(--text) 4.5%, transparent);
+  --shade-selected: color-mix(in srgb, var(--text) 7.5%, transparent);
+  --ring-cursor: inset 0 0 0 1px color-mix(in srgb, var(--text) 19%, transparent);
 }
 /* The main action is ivory on night (ink on ivory by day), unless a theme
    picked a color for it. */
@@ -196,7 +236,7 @@ p {
    animate, and the moving one keeps its full width inside, clipped, so it
    slides rather than squeezes. */
 .app.is-sliding {
-  transition: grid-template-columns 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: grid-template-columns var(--dur-enter) var(--ease-enter);
 }
 .app.is-sliding .column-sidebar,
 .app.is-sliding .column-sessions {
@@ -242,7 +282,7 @@ p {
   left: 3px;
   width: 2px;
   background: transparent;
-  transition: background 120ms;
+  transition: background var(--dur-quick);
 }
 .resizer:hover::after,
 .resizer:focus-visible::after,
@@ -769,11 +809,18 @@ body.is-resizing-rows * {
   color: var(--muted);
 }
 .project-row:hover {
-  background: var(--panel);
+  background: var(--shade-hover);
   color: var(--text);
 }
 .project-row.is-selected {
-  background: var(--raised);
+  background: var(--shade-selected);
+  color: var(--text);
+}
+.project-row:focus-visible,
+.recent-row:focus-visible {
+  outline: none;
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
   color: var(--text);
 }
 
@@ -847,7 +894,7 @@ body.is-resizing-rows * {
   opacity: 0;
 }
 .spectrum {
-  transition: opacity 120ms;
+  transition: opacity var(--dur-quick);
 }
 @media (prefers-reduced-motion: reduce) {
   .spectrum {
@@ -1088,12 +1135,23 @@ body.is-resizing-rows * {
 .row-glyph {
   margin-top: 5px;
 }
+/* Three states, each a step stronger: the mouse passing over, the row
+   that's open (with its accent bar), and the keyboard's cursor. The other
+   lists (projects, recent, the file tree, status pops) shade the same way. */
 .row:hover {
-  background: var(--raised);
+  background: var(--shade-hover);
 }
 .row.is-selected {
-  background: var(--raised);
+  background: var(--shade-selected);
   box-shadow: inset 2px 0 0 var(--accent);
+}
+.row:focus-visible {
+  outline: none;
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
+}
+.row.is-selected:focus-visible {
+  box-shadow: inset 2px 0 0 var(--accent), var(--ring-cursor);
 }
 .row.is-picked {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -1302,7 +1360,7 @@ body.is-resizing-rows * {
   color: var(--faint);
   border-color: transparent;
   background: transparent;
-  transition: color 100ms, border-color 100ms;
+  transition: color var(--dur-quick), border-color var(--dur-quick);
 }
 .pane-head:hover .pane-actions .btn-rare,
 .pane-actions .btn-rare:focus-visible {
@@ -1463,7 +1521,7 @@ body.is-resizing-rows * {
   place-items: start center;
   padding-top: 12vh;
   z-index: 20;
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-panel) var(--ease-panel);
 }
 .dialog {
   width: min(560px, calc(100vw - 32px));
@@ -1475,7 +1533,7 @@ body.is-resizing-rows * {
   flex-direction: column;
   gap: 14px;
   box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
-  animation: rise 160ms ease-out;
+  animation: rise var(--dur-panel) var(--ease-panel);
 }
 .dialog h2 {
   font-size: 16px;
@@ -1567,7 +1625,7 @@ body.is-resizing-rows * {
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(var(--rise-panel));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2036,7 +2094,17 @@ body.is-resizing-rows * {
   border-radius: var(--r-lg);
   color: var(--text);
   box-shadow: 0 12px 30px rgb(0 0 0 / 0.45);
-  animation: rise 160ms ease-out;
+  /* Its own rise: the shared one would drop the centring translate while it runs. */
+  animation: notice-rise var(--dur-panel) var(--ease-panel);
+}
+:root[data-mode="light"] .notice {
+  box-shadow: var(--shadow-float);
+}
+@keyframes notice-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, var(--rise-panel));
+  }
 }
 
 /* ---------- git state ---------- */
@@ -2221,11 +2289,11 @@ body.is-resizing-rows * {
   color: var(--muted);
 }
 .recent-row:hover {
-  background: var(--panel);
+  background: var(--shade-hover);
   color: var(--text);
 }
 .recent-row.is-selected {
-  background: var(--raised);
+  background: var(--shade-selected);
   color: var(--text);
 }
 .recent-age {
@@ -2381,7 +2449,7 @@ body.is-resizing-rows * {
   color: var(--faint);
   font-size: 12px;
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity var(--dur-quick) ease;
 }
 .act-paused.is-on {
   opacity: 1;
@@ -3223,7 +3291,7 @@ td.task-last {
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--night);
-  transition: background 120ms;
+  transition: background var(--dur-quick);
 }
 .switch-knob {
   position: absolute;
@@ -3233,7 +3301,7 @@ td.task-last {
   height: 14px;
   border-radius: 50%;
   background: var(--faint);
-  transition: transform 120ms, background 120ms;
+  transition: transform var(--dur-quick), background var(--dur-quick);
 }
 .switch.is-on {
   background: var(--accent);
@@ -3399,7 +3467,7 @@ td.task-last {
    keeps the room; the ship button, which carries state, always shows. */
 .band-actions .icon-btn {
   opacity: 0;
-  transition: opacity 100ms;
+  transition: opacity var(--dur-quick);
 }
 .band:hover .band-actions .icon-btn,
 .band:focus-within .band-actions .icon-btn {
@@ -3605,7 +3673,7 @@ td.task-last {
   border-radius: var(--r-md);
   box-shadow: 0 14px 34px rgb(0 0 0 / 0.45);
   outline: none;
-  animation: fade 90ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 .menu-item {
   display: block;
@@ -4613,7 +4681,7 @@ td.task-last {
   cursor: pointer;
   user-select: none;
   opacity: 0;
-  transition: opacity 120ms;
+  transition: opacity var(--dur-quick);
 }
 .rd-md pre:hover .rd-copy,
 .rd-copy:focus-visible {
@@ -4937,9 +5005,9 @@ td.task-last {
   font-size: 13px;
   cursor: pointer;
   transition:
-    background-color 120ms,
-    border-color 120ms,
-    color 120ms,
+    background-color var(--dur-quick),
+    border-color var(--dur-quick),
+    color var(--dur-quick),
     transform 90ms;
 }
 .rd-opt b {
@@ -5086,9 +5154,9 @@ td.task-last {
   cursor: pointer;
   opacity: 0;
   transition:
-    opacity 140ms ease-out,
-    color 120ms,
-    border-color 120ms;
+    opacity var(--dur-quick) ease-out,
+    color var(--dur-quick),
+    border-color var(--dur-quick);
 }
 .rd-reply:hover .rd-point,
 .rd-tools:focus-within .rd-point,
@@ -5114,7 +5182,7 @@ td.task-last {
   text-overflow: ellipsis;
 }
 .rd-picked {
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -5161,7 +5229,7 @@ td.task-last {
   line-height: 1;
   text-align: center;
   margin-right: 4px;
-  transition: transform 160ms ease;
+  transition: transform var(--dur-fold) var(--ease-fold);
 }
 .rd-steps[open] summary::before,
 .rd-fold[open] > summary::before,
@@ -5394,7 +5462,7 @@ td.task-last {
   width: 10px;
   flex-shrink: 0;
   text-align: center;
-  transition: transform 160ms ease;
+  transition: transform var(--dur-fold) var(--ease-fold);
 }
 .rd-file-row.is-open::before {
   transform: rotate(90deg);
@@ -5460,7 +5528,7 @@ td.task-last {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 140ms ease-out;
+  transition: opacity var(--dur-quick) ease-out;
 }
 .rd-tools .rd-time {
   align-self: center;
@@ -5609,7 +5677,7 @@ button.rd-sub:focus-visible {
   flex-shrink: 0;
   margin-left: auto;
   opacity: 0;
-  transition: opacity 120ms;
+  transition: opacity var(--dur-quick);
 }
 button.rd-sub:hover .rd-sub-open,
 button.rd-sub:focus-visible .rd-sub-open {
@@ -5625,7 +5693,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   inset: 0;
   z-index: 40;
   background: rgb(0 0 0 / 0.35);
-  animation: fade 220ms ease-out both;
+  animation: fade var(--dur-enter) var(--ease-enter) both;
 }
 .rd-sheet {
   position: absolute;
@@ -5642,7 +5710,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   background: var(--panel);
   box-shadow: 0 -10px 30px rgb(0 0 0 / 0.25);
   outline: none;
-  animation: rd-sheet-up 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: rd-sheet-up var(--dur-enter) var(--ease-enter) both;
 }
 @keyframes rd-sheet-up {
   from {
@@ -5757,7 +5825,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   line-height: 1;
   text-align: center;
   margin-right: 4px;
-  transition: transform 160ms ease;
+  transition: transform var(--dur-fold) var(--ease-fold);
 }
 .rd-thought-line.is-open::before {
   transform: rotate(90deg);
@@ -5803,7 +5871,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   line-height: 1;
   text-align: center;
   margin-right: 4px;
-  transition: transform 160ms ease;
+  transition: transform var(--dur-fold) var(--ease-fold);
 }
 .rd-worked.is-open::before {
   transform: rotate(90deg);
@@ -5883,7 +5951,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   border-radius: var(--r-md);
   background: var(--raised);
   box-shadow: var(--shadow-pop);
-  animation: fade 100ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 .rd-pick {
   display: flex;
@@ -5947,7 +6015,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   line-height: 1.45;
   outline: none;
   user-select: text;
-  transition: border-color 120ms, box-shadow 120ms;
+  transition: border-color var(--dur-quick), box-shadow var(--dur-quick);
 }
 .rd-compose textarea:focus {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
@@ -5967,7 +6035,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 .rd-attached-pic {
   position: relative;
@@ -6033,14 +6101,14 @@ button.rd-sub:focus-visible .rd-sub-open {
    after another), answers press and fill, folds fade open. What was there
    when the thread opened sits still. */
 .rd-col > .is-new {
-  animation: rise 160ms ease-out both;
+  animation: rise var(--dur-panel) var(--ease-panel) both;
 }
 /* A new card rises part by part instead of as a whole. */
 .rd-col > .rd-reply.is-new:has(> .rd-card) {
   animation: none;
 }
 .rd-reply.is-new .rd-card > * {
-  animation: rise 160ms ease-out both;
+  animation: rise var(--dur-panel) var(--ease-panel) both;
 }
 .rd-reply.is-new .rd-card > :nth-child(2) {
   animation-delay: 40ms;
@@ -6053,16 +6121,16 @@ button.rd-sub:focus-visible .rd-sub-open {
 }
 /* The frame fades in under its parts, so it never stands empty. */
 .rd-reply.is-new .rd-card {
-  animation: fade 120ms ease-out both;
+  animation: fade var(--dur-quick) ease-out both;
 }
 .rd-fold[open] > .rd-md,
 .rd-steps[open] > ul,
 .rd-open[open] > .rd-open-reply {
-  animation: rise 160ms ease-out;
+  animation: rise var(--dur-fold) var(--ease-fold);
 }
 /* A thread fades in as it opens, rather than replacing the last at once. */
 .rd-col {
-  animation: fade 140ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 /* What comes and goes as the agent works settles in too: the working line,
    a queued reply, its question to you, and the bar above the box. */
@@ -6070,11 +6138,11 @@ button.rd-sub:focus-visible .rd-sub-open {
 .rd-you.is-queued,
 .rd-ask,
 .rd-compose > .rd-wait {
-  animation: rise 180ms ease-out both;
+  animation: rise var(--dur-panel) var(--ease-panel) both;
 }
 .rd-catchup,
 .rd-open {
-  animation: fade 180ms ease-out both;
+  animation: fade var(--dur-panel) var(--ease-panel) both;
 }
 .rd-working {
   display: flex;
@@ -6117,7 +6185,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   font-size: 12.5px;
   box-shadow: var(--shadow-pop);
   cursor: pointer;
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 .rd-latest:hover {
   border-color: var(--accent);
@@ -6410,7 +6478,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   border-radius: var(--r-lg);
   box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
   overflow: hidden;
-  animation: rise 140ms ease-out;
+  animation: rise var(--dur-panel) var(--ease-panel);
 }
 .palette-input {
   border: 0;
@@ -6478,7 +6546,7 @@ body.is-reordering * {
   user-select: none;
 }
 .is-reordering > [data-reorder-id] {
-  transition: transform 140ms ease;
+  transition: transform var(--dur-fold) var(--ease-fold);
 }
 .is-reordering > [data-reorder-id].is-dragging {
   position: relative;
@@ -6493,7 +6561,7 @@ body.is-reordering * {
   box-shadow: 0 10px 28px rgb(0 0 0 / 0.45), inset 0 0 0 1px var(--line);
 }
 :root[data-mode="light"] .is-reordering > .is-dragging > .folder {
-  box-shadow: 0 10px 24px rgb(27 34 51 / 0.16), inset 0 0 0 1px var(--line);
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--line);
 }
 .is-reordering > .is-dragging > .project-row,
 .is-reordering > .is-dragging > .row {
@@ -6506,7 +6574,7 @@ body.is-reordering * {
 }
 :root[data-mode="light"] .is-reordering > .is-dragging > .project-row,
 :root[data-mode="light"] .is-reordering > .is-dragging > .row {
-  box-shadow: 0 10px 24px rgb(27 34 51 / 0.16), inset 0 0 0 1px var(--line);
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--line);
 }
 .is-reordering > :not(.is-dragging) > .project-row:hover:not(.is-selected),
 .is-reordering > :not(.is-dragging) > .row:hover:not(.is-selected) {
@@ -6821,7 +6889,7 @@ button.attempt-status:hover span:nth-child(2) {
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-pop);
   pointer-events: none;
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-panel) var(--ease-panel);
   font-size: 12px;
 }
 .preview-head {
@@ -7504,7 +7572,7 @@ th:last-child > .col-grip {
   border-radius: 1px;
   background: var(--accent);
   opacity: 0;
-  transition: opacity 120ms;
+  transition: opacity var(--dur-quick);
 }
 .col-grip:hover::after,
 .is-resizing .col-grip::after {
@@ -7715,7 +7783,7 @@ th:last-child > .col-grip {
   border-radius: var(--r-md);
   box-shadow: var(--shadow-pop);
   font-size: 12.5px;
-  animation: fade 90ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 .fl-filter {
   margin: 8px 8px 0;
@@ -9383,7 +9451,7 @@ button.board-main:hover .board-title {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 4px;
-  animation: fade 180ms ease-out both;
+  animation: fade var(--dur-panel) var(--ease-panel) both;
 }
 .rd-next-chip {
   max-width: 100%;
@@ -9397,8 +9465,8 @@ button.board-main:hover .board-title {
   text-align: left;
   cursor: pointer;
   transition:
-    color 120ms,
-    border-color 120ms;
+    color var(--dur-quick),
+    border-color var(--dur-quick);
 }
 .rd-next-chip:hover,
 .rd-next-chip:focus-visible {
@@ -9535,7 +9603,7 @@ button.board-main:hover .board-title {
   white-space: nowrap;
   box-shadow: var(--shadow-pop);
   cursor: pointer;
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 .rd-about:hover {
   color: var(--accent);
@@ -9568,7 +9636,7 @@ button.board-main:hover .board-title {
 }
 /* A reply on its way, until the agent's own copy of it shows up. */
 .rd-you.is-sending {
-  animation: rd-sending-in 0.18s ease-out;
+  animation: rd-sending-in var(--dur-panel) var(--ease-panel);
 }
 .rd-you.is-sending .rd-queued-bar {
   font-size: 12px;
@@ -9693,8 +9761,8 @@ button.board-main:hover .board-title {
   background: var(--tone);
   opacity: 0.45;
   transition:
-    width 150ms ease-out,
-    opacity 150ms ease-out;
+    width var(--dur-quick) ease-out,
+    opacity var(--dur-quick) ease-out;
 }
 .rd-rail-tick.is-lit > span {
   width: 10px;
@@ -9750,7 +9818,7 @@ button.board-main:hover .board-title {
   font-size: 12.5px;
   line-height: 1.45;
   pointer-events: none;
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
 }
 .rd-peek.is-above {
   transform: translateY(-100%);
@@ -9814,7 +9882,7 @@ button.board-main:hover .board-title {
   font-size: 12px;
   line-height: 1.4;
   transform: translateY(-24px);
-  animation: fade 120ms ease-out;
+  animation: fade var(--dur-quick) ease-out;
   pointer-events: auto;
 }
 .rd-rail-card p {
@@ -10303,7 +10371,7 @@ button.board-main:hover .board-title {
 }
 @media (prefers-reduced-motion: no-preference) {
   .inbox-item.is-focus::before {
-    animation: fade 140ms ease-out;
+    animation: fade var(--dur-quick) ease-out;
   }
 }
 /* Put off with Later: at the bottom, quieter. */
@@ -10529,16 +10597,6 @@ button.board-main:hover .board-title {
   box-shadow: 0 0 0 1.5px var(--panel), 0 0 0 3px var(--st-done);
 }
 
-/* A selected thread is a lit surface, not a stripe. */
-.row.is-selected {
-  background: var(--raised);
-  box-shadow: none;
-}
-:root[data-mode="light"] .row.is-selected {
-  background: var(--term);
-  box-shadow: 0 0 0 1px var(--line), 0 2px 8px -2px rgb(18 23 38 / 0.12);
-}
-
 /* Names and headlines are set in the display face. */
 .sessions-head {
   align-items: center;
@@ -10662,7 +10720,7 @@ button.board-main:hover .board-title {
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
-  transition: color 240ms ease;
+  transition: color var(--dur-enter) var(--ease-enter);
 }
 .rd-hero-status.is-needs_feedback {
   color: var(--st-waiting);
@@ -10718,7 +10776,7 @@ button.board-main:hover .board-title {
 .lens .plate {
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line);
-  transition: transform 160ms ease;
+  transition: transform var(--dur-fold) var(--ease-fold);
 }
 .lens:hover .plate {
   transform: scale(1.06);
@@ -12665,7 +12723,7 @@ button.board-main:hover .board-title {
   background: none;
   color: var(--faint);
   font-size: 11px;
-  transition: color 120ms, background 120ms;
+  transition: color var(--dur-quick), background var(--dur-quick);
 }
 .status-item:hover,
 .status-item.is-open {
@@ -12757,7 +12815,7 @@ button.board-main:hover .board-title {
   box-shadow: var(--shadow-pop);
   font-size: 12px;
   white-space: normal;
-  animation: fade 90ms ease-out;
+  animation: rise var(--dur-panel) var(--ease-panel);
 }
 .status-pop-head {
   margin: 0 0 10px;
@@ -12874,7 +12932,12 @@ button.board-main:hover .board-title {
   text-align: left;
 }
 button.status-row:hover {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  background: var(--shade-hover);
+}
+button.status-row:focus-visible {
+  outline: none;
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
 }
 .status-row-name {
   flex: 1;
@@ -13435,13 +13498,17 @@ button.status-row:hover {
   white-space: nowrap;
 }
 .tree-row:hover {
-  background: color-mix(in srgb, var(--raised) 55%, transparent);
+  background: var(--shade-hover);
   color: var(--text);
 }
-.file-tree-list:focus .tree-row.is-focus,
 .tree-row.is-focus {
-  background: var(--raised);
+  background: var(--shade-selected);
   color: var(--text);
+}
+/* The keyboard is in the tree: its row is the cursor. */
+.file-tree-list:focus .tree-row.is-focus {
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
 }
 .tree-chev {
   flex: none;
