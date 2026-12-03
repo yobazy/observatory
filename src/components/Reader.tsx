@@ -46,6 +46,7 @@ import { untilText } from "../nebula/checkin";
 import { useLanded } from "../nebula/prwatch";
 import { CATCH_UP, DECLINE, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, type Card, type Chip } from "../nebula/replycard";
 import { revisions, seenOf, stalePicks, withBefore, withRevisions, type Seen } from "../nebula/askVersions";
+import { markReasons } from "../nebula/needsYouWhy";
 import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
@@ -754,8 +755,7 @@ export function CardReply({
       {!compact && <Videos paths={card.videos} from={from} />}
       {!compact && card.body && <Md text={card.body} />}
       {compact && <More card={card} from={from} pair={pair} />}
-      {/* Needs you without numbered decisions still says what you're to do:
-          a command to run, a file to look at. */}
+      {/* Needs you without numbered decisions still says what to do: a command to run, a file to look at. */}
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
           <h4>Needs you</h4>
@@ -766,7 +766,7 @@ export function CardReply({
               <AskRow key={changed?.includes(a.n) ? `${a.n}:${flashKey ?? 0}` : a.n} ask={a} def={defaults[a.n]} changed={!!changed?.includes(a.n)} live={live} sent={sent} pick={picks[a.n] ?? ""} onPick={onPick} />
             ),
           )}
-          {card.asksNote && <Md text={card.asksNote} />}
+          {card.asksNote && <Md text={markReasons(card.asksNote)} />}
         </section>
       )}
       {!compact && card.details && (

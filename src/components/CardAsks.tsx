@@ -4,14 +4,15 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import { DECLINE, type Card } from "../nebula/replycard";
+import { withReason } from "../nebula/needsYouWhy";
 import { Md, toHtml } from "./Reader";
 
-/** A question, with any command fenced under it as its own block, and a
- *  marker after it ("revised"). */
+/** A question, its why muted, any command fenced under it as its own
+ *  block, and a marker after it ("revised"). */
 export function AskText({ n, text, tag }: { n: number; text: string; tag?: ReactNode }) {
   const at = text.search(/^(```|~~~)/m);
   const lead = at < 0 ? text : text.slice(0, at);
-  const line = <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${lead}`, true) }} />;
+  const line = <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${withReason(lead)}`, true) }} />;
   return (
     <>
       {tag ? (

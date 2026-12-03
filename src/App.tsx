@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
+import { Rail } from "./components/SidebarRiver";
+import { getSidebarPrefs, setSidebarPrefs } from "./nebula/sidebarLayout";
 import { TerminalPane } from "./components/TerminalPane";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { DispatchDialog } from "./components/DispatchDialog";
@@ -22,7 +24,7 @@ import { useGitPolling } from "./nebula/git";
 import { usePushAfterTurn } from "./nebula/pushRunner";
 import { usePermissionsSync } from "./nebula/permissionsRunner";
 import { useScopesSync } from "./nebula/scopesRunner";
-import { fitColumns, Resizer, SESSIONS, SIDEBAR, startSlide, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
+import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { ActivityView } from "./components/Activity";
@@ -257,7 +259,7 @@ export default function App() {
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
-  const [sidebarW, setSidebarW] = useColumnWidth(SIDEBAR);
+  const { river, rail, sidebarW, setSidebarW } = useSidebarWidth();
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
@@ -277,13 +279,15 @@ export default function App() {
     },
     [setHideTasksNow],
   );
+  const toggleRail = useCallback(() => {
+    startSlide(app.current);
+    setSidebarPrefs((p) => ({ rail: !p.rail }));
+  }, []);
   const sidebarShown = useMountedFor(hideProjects);
-  const tasksShown = useMountedFor(hideTasks);
-  const [sidebarCol, sessionsW] = fitColumns(
-    hideProjects ? null : sidebarW,
-    hideTasks ? null : sessionsPref,
-    useWindowWidth(),
-  );
+  // The river shows each project's tasks under it, so no tasks column.
+  const tasksShown = useMountedFor(hideTasks || river) && !river;
+  const fitted = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth());
+  const [sidebarCol, sessionsW] = rail && !hideProjects ? [RAIL_WIDTH, 0] : fitted;
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
   const [palette, setPalette] = useState(false);
@@ -311,9 +315,9 @@ export default function App() {
 
   const reveal = [
     hideProjects && { label: "Show projects (⌘B)", run: () => setHideProjects(false) },
-    hideTasks && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
+    hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
   ].filter(Boolean) as { label: string; run: () => void }[];
-  const revealLeft = hideProjects && hideTasks ? 80 : 10;
+  const revealLeft = hideProjects && (hideTasks || river) ? 80 : 10;
 
   // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
@@ -346,8 +350,17 @@ export default function App() {
         else flash("Add a project first (⌘O).");
       } else if (e.code === "KeyB") {
         e.preventDefault();
-        if (e.altKey) setHideTasks((h) => !h);
+        const p = getSidebarPrefs();
+        // In the river ⌘B shrinks the sidebar to icons and back.
+        if (p.layout === "river" && !e.altKey) {
+          startSlide(app.current);
+          setSidebarPrefs({ rail: !p.rail });
+          setHideProjectsNow(false);
+        } else if (e.altKey) setHideTasks((h) => !h);
         else setHideProjects((h) => !h);
+      } else if (e.code === "KeyS" && e.shiftKey && !e.altKey && getSidebarPrefs().layout === "river") {
+        e.preventDefault();
+        setSidebarPrefs((p) => ({ groupBy: p.groupBy === "status" ? "project" : "status", rail: false }));
       } else if (e.key === ",") {
         e.preventDefault();
         setState((s) => ({ view: s.view === "settings" ? "sessions" : "settings" }));
@@ -401,12 +414,12 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap]);
+  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideProjectsNow, setHideTasks, setGrid, toggleMap]);
 
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -420,8 +433,19 @@ export default function App() {
       <div className="column column-sidebar" hidden={!sidebarShown}>
         {sidebarShown && (
           <>
-            <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onDispatch={() => openDispatch()} />
-            <Resizer spec={SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+            {rail ? (
+              <Rail onExpand={toggleRail} onNewTask={openLaunch} />
+            ) : (
+              <>
+                <Sidebar
+                  onAddProject={openAddProject}
+                  onHide={river ? toggleRail : () => setHideProjects(true)}
+                  onDispatch={() => openDispatch()}
+                  onNewTask={openLaunch}
+                />
+                <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+              </>
+            )}
           </>
         )}
       </div>

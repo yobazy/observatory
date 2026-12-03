@@ -12,6 +12,7 @@ import { pruned } from "./prune";
 import { addTag, deleteTag, renameTag, setTagColor, setThreadTags, tagThreads } from "./threadtags";
 import { savePrefs, type DesktopPrefs } from "./theme";
 import { nextPriority, priorityLabel, type Priority } from "./priority";
+import { careLabel, withCare, type CareLevel } from "./care";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -256,6 +257,21 @@ export function setProjectPriority(repo: string, priority: Priority | null) {
     else delete projectPriorities[repo];
     return { ...prefs, projectPriorities };
   });
+}
+
+/** Set how much care a thread gets before it counts as done (care.ts), or
+ *  put it back to Default, and say which when given its name. */
+export async function setThreadCare(id: string, care: CareLevel | null, name?: string) {
+  const s = getState();
+  try {
+    // Set after the prune: a thread started a moment ago may not be in the
+    // store yet, and pruning would drop its level.
+    await savePrefs(withCare(pruned(s, s.prefs), id, care));
+  } catch (e) {
+    flash(`Couldn't save: ${e instanceof Error ? e.message : e}`);
+    return;
+  }
+  if (name) flash(`${name}: ${careLabel(care)}`);
 }
 
 /** Whether a thread is marked as one you're still working on. Archiving it

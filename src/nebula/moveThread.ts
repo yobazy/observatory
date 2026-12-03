@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { moveBrief } from "./movebrief";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 import { flash, getState } from "./store";
 import type { Transcript } from "./transcript";
 import type { Origin } from "./lineage";
@@ -56,7 +57,8 @@ export async function moveThread(agent: Agent, to?: { projectId: string; origin?
   if (!wt || !project) return flash("Couldn't find the thread's checkout.");
   const t = await transcript(agent);
   const prompts = [...agent.recent_prompts].sort((a, b) => a.submitted_at - b.submitted_at).map((p) => p.text);
-  const prompt = moveBrief({ thread: agent.name, project: project.name, branch: wt.branch, path: wt.path, prompts, entries: t?.entries });
+  const brief = moveBrief({ thread: agent.name, project: project.name, branch: wt.branch, path: wt.path, prompts, entries: t?.entries });
+  const prompt = `${brief}\n\n${NEEDS_YOU_REASONS}`;
   const req: MoveRequest = { agent, prompt, from: `Moving ${agent.name} from ${project.name}`, ...(to ?? {}) };
   listeners.forEach((l) => l(req));
 }

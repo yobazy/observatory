@@ -5,10 +5,9 @@ import { getState, setState } from "./store";
 import { notify } from "./notify";
 import { inQuietHours } from "./quiet";
 import { loadPrefs } from "./theme";
+import { fixPrompt, jobProject } from "./automationsFix";
 import {
-  fixPrompt,
   jobList,
-  jobProject,
   redBanner,
   redToBanner,
   runNow,
