@@ -9,6 +9,8 @@ export interface MenuItem {
   separated?: boolean;
   /** Its shortcut where the menu was opened, shown at the right. */
   keys?: string;
+  /** A checkbox item: shown with a tick when on. */
+  checked?: boolean;
 }
 
 /** A context menu at the pointer, the way macOS menus behave: arrow keys
@@ -96,12 +98,14 @@ export function ContextMenu({
         <div key={item.label} role="none">
           {item.separated && <div className="menu-rule" role="separator" />}
           <button
-            role="menuitem"
+            role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+            aria-checked={item.checked}
             tabIndex={-1}
             className={`menu-item${i === hover ? " is-hover" : ""}${item.destructive ? " is-destructive" : ""}`}
             onMouseEnter={() => setHover(i)}
             onClick={() => pick(i)}
           >
+            {item.checked !== undefined && <span className="menu-tick" aria-hidden>{item.checked ? "✓" : ""}</span>}
             {item.label}
             {item.keys && <kbd className="menu-keys">{item.keys}</kbd>}
           </button>

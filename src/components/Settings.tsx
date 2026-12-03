@@ -1325,6 +1325,17 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
         </div>
         <div className="setting">
           <div className="setting-text">
+            <label className="setting-label" htmlFor="set-status-bar">
+              Status bar
+            </label>
+            <span className="setting-hint">
+              A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.
+            </span>
+          </div>
+          <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
+        </div>
+        <div className="setting">
+          <div className="setting-text">
             <label className="setting-label" htmlFor="set-menubar">
               Keep running in the menu bar
             </label>

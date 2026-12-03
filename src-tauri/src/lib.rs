@@ -1,6 +1,7 @@
 mod activity;
 mod app_dirs;
 mod automations;
+mod awake;
 mod board;
 mod cards;
 mod cleanup;
@@ -174,6 +175,7 @@ pub fn run() {
             control::control_reply,
             notes::save_note,
             serving::local_ports_open,
+            awake::keep_awake,
             activity::activity_report,
             activity::stop_process,
             automations::automations_report,
