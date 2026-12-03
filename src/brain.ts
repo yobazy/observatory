@@ -1,6 +1,7 @@
 // The app's brain: the runners that act on their own while the app is open
 // (check-ins, auto close, leads, the triage and tagging passes, reviews,
-// pushing after a turn, starting queued dispatch tasks). The Mac app runs
+// pushing after a turn, starting queued dispatch tasks), and what it writes
+// into the machine's config for the agents' hooks (permissions, scopes). The Mac app runs
 // them. The web build (a browser or a phone on the hub, S41) doesn't: a
 // phone that sleeps would run them in fits, and two open pages would each
 // send the same check-in. S43 moves them onto the hub itself.
@@ -17,6 +18,8 @@ import { useParkRunner } from "./nebula/parkRunner";
 import { useReviewRunner } from "./nebula/reviewRunner";
 import { useAutoClose } from "./nebula/autocloseRunner";
 import { useCheckInRunner } from "./nebula/checkinRunner";
+import { usePermissionsSync } from "./nebula/permissionsRunner";
+import { useScopesSync } from "./nebula/scopesRunner";
 import { IS_WEB } from "./web/platform";
 
 /** Mount once, in App. IS_WEB is fixed at build time, so the hooks are
@@ -36,4 +39,6 @@ export function useBrain() {
   useReviewRunner();
   useAutoClose();
   useCheckInRunner();
+  usePermissionsSync();
+  useScopesSync();
 }

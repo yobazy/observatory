@@ -21,8 +21,6 @@ import { pickFolder, start } from "./nebula/client";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
-import { usePermissionsSync } from "./nebula/permissionsRunner";
-import { useScopesSync } from "./nebula/scopesRunner";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
@@ -200,8 +198,6 @@ export default function App() {
     watchAway();
   }, []);
   useGitPolling();
-  usePermissionsSync();
-  useScopesSync();
   usePrPolling();
   useDelight();
   useBudgetWatch();

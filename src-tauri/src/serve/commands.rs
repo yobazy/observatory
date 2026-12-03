@@ -8,9 +8,9 @@
 
 use super::Session;
 use crate::{
-    cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, preview,
-    reader_extras, relocate, serving, settings, spawns, stale, status_hooks, title, traffic, trust,
-    uselog, workspace_hooks,
+    cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, notes,
+    preview, reader_extras, relocate, router, serving, settings, spawns, stale, status_hooks, title,
+    traffic, trust, uselog, workspace_hooks,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -96,6 +96,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "send_input" => res(daemon::input_to(&s.daemon, arg(a, "session")?, arg(a, "data")?).await),
         "start_daemon" => res(daemon::start_daemon().await),
         "stale_daemon" => ok(stale::stale_daemon()),
+        "restart_daemon" => res(stale::restart_daemon(arg(a, "pid")?).await),
         "nebula_status" => ok(nebula_setup::nebula_status().await),
         "read_settings" => ok(daemon::read_settings()),
         "read_presets" => ok(daemon::read_presets()),
@@ -138,6 +139,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "read_preview_text" => res(preview::read_preview_text(arg(a, "path")?, &shared.preview)),
         "preview_modified" => ok(preview::preview_modified(arg(a, "paths")?)),
         "missing_dirs" => ok(relocate::missing_dirs(arg(a, "paths")?)),
+        "carry_project_state" => res(relocate::carry_project_state(
+            arg(a, "repo")?,
+            arg(a, "moves")?,
+        )),
+        "save_note" => res(notes::save_note(arg(a, "name")?, arg(a, "text")?)),
+        "suggest_next" => res(router::suggest_next(arg(a, "prompt")?).await),
 
         // Git and pull requests on a thread's checkout.
         "git_status" => res(git::git_status(arg(a, "path")?, arg(a, "base")?).await),
@@ -222,6 +229,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "activity_report" => {
             res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
         }
+        "stop_process" => res(crate::activity::stop_process(
+            arg(a, "pid")?,
+            arg(a, "force")?,
+            &shared.activity,
+        )
+        .await),
         "status_hook_events" => ok(status_hooks::status_hook_events(arg(a, "offset")?).await),
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
         "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
@@ -230,6 +243,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "project_images" => ok(icons::project_images(arg(a, "repo")?).await),
         "read_icon" => res(icons::read_icon(arg(a, "path")?)),
         "read_card_sources" => res(cards::read_card_sources(arg(a, "path")?).await),
+        "draft_text" => res(drafting::draft_text(arg(a, "path")?, arg(a, "prompt")?).await),
         "draft_context" => {
             res(drafting::draft_context(arg(a, "path")?, arg(a, "kind")?, arg(a, "base")?).await)
         }
