@@ -483,24 +483,39 @@ export function typedAnswers(card: Card | null, text: string): { picks: Record<n
   return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
 }
 
+// An option the reply marks as its pick: "(recommended)", "*(my pick)*",
+// "(default; ships now)", in brackets anywhere in its label…
+const MARKED = /\((?:recommended|my pick|default)(?:[;,:][^)]*)?\)/i;
+// …or said at its end: "today, my pick", "today — recommended".
+const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
+
+/** What Decline answers a decision with: "2: decline". */
+export const DECLINE = "decline";
+
 /** The answers a card recommends, for the reply box to offer: what follows
  *  "I'd pick" (or "I'd go with", "I recommend"), else each question's
  *  "(recommended)" or all-bold option. Empty when it recommends nothing. */
 export function suggested(card: Card): Record<number, string> {
-  const said = /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`);
+  const said =
+    /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`) ??
+    // "My picks: 1A, 2B", "My pick is 1A."
+    /\bmy picks?(?:\s+(?:is|are|would be))?\s*[:-]?\s+(.+)/i.exec(`${card.asksNote}\n${card.body}`);
   const picked = said ? answersIn(said[1].replace(/\*\*|__/g, "")) : {};
   const known = Object.entries(picked).filter(([n, l]) => card.asks.some((a) => a.n === Number(n) && a.options.some((o) => o.letter === l)));
   if (known.length) return Object.fromEntries(known.map(([n, l]) => [Number(n), l]));
   const out: Record<number, string> = {};
   for (const a of card.asks) {
-    // "I'd go with **C**." said under the question itself.
-    const own = /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(?:\*\*|__)?([A-Z])\b/.exec(a.text);
+    // "I'd go with **C**." said under the question itself, or "(my pick: C)".
+    const own =
+      /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(?:\*\*|__)?([A-Z])\b/.exec(a.text) ??
+      /\b(?:[Mm]y pick|[Rr]ecommended|[Dd]efault)(?:\s+is)?\s*[:-]?\s*(?:\*\*|__)?([A-Z])\b/.exec(a.text);
     if (own && a.options.some((o) => o.letter === own[1])) {
       out[a.n] = own[1];
       continue;
     }
-    // "(recommended)", also with a reason after it: "(recommended; ships now)".
-    const rec = a.options.find((o) => /^\(recommended[;,:)]/i.test(o.label) || /\(recommended(?:[;,:][^)]*)?\)\s*$/i.test(o.label));
+    // "(recommended)", also with a reason after it: "(recommended; ships now)",
+    // or "*(my pick)*" anywhere in the option.
+    const rec = a.options.find((o) => MARKED.test(o.label) || ENDS_MARKED.test(o.label));
     if (rec) out[a.n] = rec.letter;
     // "**B Monday**": the one option written all in bold.
     const bold = a.options.filter((o) => o.bold);
