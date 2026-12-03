@@ -155,8 +155,8 @@ export function useHidden(key: string): [boolean, (v: boolean | ((v: boolean) =>
 // ---- sliding a column shut or open ----
 
 /** How long a column takes to slide, ms; `.app.is-sliding` in the CSS
- *  matches it. */
-export const SLIDE_MS = 220;
+ *  matches it (`--dur-enter`). */
+export const SLIDE_MS = 240;
 let slidingUntil = 0;
 let slideTimer: number | undefined;
 
