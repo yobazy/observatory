@@ -13,7 +13,7 @@ src-tauri/src/usage_sources.rs	694
 src/components/Browser.tsx	636
 src/components/DispatchBoard.tsx	711
 src/components/Inbox.tsx	837
-src/components/MapView.tsx	890
+src/components/MapView.tsx	802
 src/components/Preview.tsx	878
 src/components/ProjectChat.tsx	705
 src/components/Reader.tsx	2917
