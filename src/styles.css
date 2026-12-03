@@ -4998,6 +4998,97 @@ td.task-last {
   content: "✓";
   color: var(--accent);
 }
+/* The reply's own pick: the primary button among its options, until you
+   pick something (then yours is the one filled). */
+.rd-opt.is-default:not(.is-on) {
+  border-color: var(--accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.rd-opt.is-default:not(.is-on) b {
+  color: var(--accent);
+}
+/* Decline: the app's own answer to any decision, kept quiet. */
+.rd-opt.rd-decline:not(.is-on) {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--faint);
+}
+.rd-opt.rd-decline:not(.is-on):hover:not(:disabled) {
+  color: var(--text);
+}
+/* A decision that takes Enter for its default shows where the keys are. */
+.rd-q[tabindex]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 6px;
+  border-radius: var(--r-sm);
+}
+.rd-q-line > .rd-q-text {
+  display: inline;
+}
+/* "revised", "superseded": small and quiet after the question. */
+.rd-q-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--faint);
+  vertical-align: 1px;
+}
+.rd-q-tag.is-revised {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+/* Asked again in a later reply: folded and greyed, with no buttons. */
+.rd-q.is-superseded {
+  display: block;
+  opacity: 0.55;
+}
+.rd-q.is-superseded > summary {
+  list-style: none;
+  cursor: default;
+}
+.rd-q.is-superseded > summary::-webkit-details-marker {
+  display: none;
+}
+.rd-q-said {
+  font-size: 12px;
+  color: var(--faint);
+}
+.rd-q-old {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* The card changed under your pick: it flashes, and says to pick again. */
+.rd-q.is-changed {
+  border-radius: var(--r-sm);
+  animation: rd-changed 1.6s ease-out;
+}
+@keyframes rd-changed {
+  0%,
+  30% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--st-waiting) 30%, transparent);
+    background: color-mix(in srgb, var(--st-waiting) 12%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 6px transparent;
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-q.is-changed {
+    animation: none;
+  }
+}
+.rd-q-changed {
+  margin: -2px 0 0;
+  font-size: 13px;
+  color: var(--st-waiting);
+}
 .rd-fold > summary {
   width: fit-content;
   font-size: 13px;
