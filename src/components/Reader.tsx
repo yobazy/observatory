@@ -181,6 +181,26 @@ export const Where = createContext<{
   turnEndedAt: null,
 });
 
+/** Splits a long path's code span into its folders, which may wrap after
+ *  any slash, and its names, which don't: not even at a hyphen. */
+function breakPath(c: HTMLElement) {
+  const text = c.textContent ?? "";
+  const cut = text.lastIndexOf("/");
+  if (text.length <= 32 || cut <= 0 || cut >= text.length - 1 || c.querySelector(".rd-path-base")) return;
+  const dir = document.createElement("span");
+  dir.className = "rd-path-dir";
+  for (const part of text.slice(0, cut + 1).split(/(?<=\/)/)) {
+    const name = document.createElement("span");
+    name.textContent = part;
+    dir.append(name, document.createElement("wbr"));
+  }
+  const base = document.createElement("span");
+  base.className = "rd-path-base";
+  base.textContent = text.slice(cut + 1);
+  c.replaceChildren(dir, base);
+  c.classList.add("is-long");
+}
+
 /** Links in a reply open in the browser, not in the app's webview; a path
  *  opens in the preview. */
 function openLink(e: MouseEvent) {
@@ -372,6 +392,9 @@ export function Md({ text, className = "" }: { text: string; className?: string 
     if (!root) return;
     let live = true;
     const spans = [...root.querySelectorAll<HTMLElement>("code")].filter((c) => !c.closest("pre") && pathInCode(c.textContent ?? ""));
+    // A long path wraps between its folders, not inside a name, and keeps
+    // its file name whole; copying it still copies all of it.
+    spans.forEach(breakPath);
     void resolve(
       spans.map((c) => pathInCode(c.textContent ?? "")!),
       where.root || null,
@@ -383,20 +406,6 @@ export function Md({ text, className = "" }: { text: string; className?: string 
         c.dataset.path = abs[i]!;
         c.dataset.from = where.from;
         c.title = `Open ${abs[i]}`;
-        // A long path leads with its file name; its folders give way first.
-        const text = c.textContent ?? "";
-        const cut = text.lastIndexOf("/");
-        if (text.length > 32 && cut > 0 && cut < text.length - 1 && !c.querySelector(".rd-path-base")) {
-          const dir = document.createElement("span");
-          dir.className = "rd-path-dir";
-          dir.append(document.createElement("bdi"));
-          dir.firstChild!.textContent = text.slice(0, cut + 1);
-          const base = document.createElement("span");
-          base.className = "rd-path-base";
-          base.textContent = text.slice(cut + 1);
-          c.replaceChildren(dir, base);
-          c.classList.add("is-long");
-        }
       });
     });
     if (where.prUrl) {
