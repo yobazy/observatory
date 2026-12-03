@@ -11,7 +11,11 @@ import {
   worktreeAgents,
   worktreeTerminals,
 } from "../nebula/store";
-import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, usualHarness } from "../nebula/status";
+import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
+import { useLeadActs } from "../nebula/leadActions";
+import { commitWith } from "../nebula/drafting";
+import { DraftDialog } from "./DraftDialog";
+import { reportText } from "../nebula/workerReport";
 import { request } from "../nebula/client";
 import { changedFiles, neverPushed, shipKind, type GitState, type GitStatus } from "../nebula/git";
 import { pushNote } from "../nebula/autopush";
@@ -32,8 +36,7 @@ import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { locateProject } from "../nebula/relocate";
 import { sameSession, type Agent, type SessionRef, type TerminalTab, type Worktree } from "../nebula/types";
 import { cyclePriority, isActive, isFollowUp, isPinned, moveTask, toggleActive, toggleFlag } from "../nebula/organize";
-import { careOf } from "../nebula/care";
-import { CareMark, FlagGlyph, PinGlyph, PriorityMark, TagChip, TagListDialog, TagMarks, ThreadTagsDialog, useTaskColorStyle } from "./Organize";
+import { FlagGlyph, PinGlyph, PriorityMark, TagChip, TagListDialog, ThreadMarks, ThreadTagsDialog, useTaskColorStyle } from "./Organize";
 import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggleChip } from "../nebula/threadtags";
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
@@ -751,6 +754,7 @@ function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
 export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStatus }) {
   const state = useAppState();
   const [sending, setSending] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const kind = shipKind(git, worktree);
   if (!kind || !git.branch) return null;
   const branch = git.branch;
@@ -791,6 +795,31 @@ export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStat
         <UpGlyph />
         {sending ? "Sending…" : SHIP_LABEL[kind]}
       </button>
+      {kind === "commit" && (
+        <button
+          className="btn btn-sm"
+          aria-disabled={blocked}
+          title="Draft the commit message from the diff with your agent CLI, read-only, to edit before committing"
+          onClick={() => (blocked ? flash(why) : setDrafting(true))}
+        >
+          Draft
+        </button>
+      )}
+      {drafting && (
+        <DraftDialog
+          worktree={worktree}
+          kind="commit"
+          onClose={() => setDrafting(false)}
+          onUse={async ({ body }) => {
+            setSending(true);
+            try {
+              await runOnWorktree(worktree.id, commitWith(shipPrompt("commit", git), body), shipWhat("commit", branch));
+            } finally {
+              setTimeout(() => setSending(false), 2500);
+            }
+          }}
+        />
+      )}
       <span className="sr-only" aria-live="polite">
         {sending ? `Sending to ${taker.kind === "agent" ? taker.agent.name : "a new agent"}` : ""}
       </span>
@@ -810,12 +839,15 @@ function AgentRow({
   const state = useAppState();
   const selected = sameSession(state.selectedSession, { Agent: agent.id });
   const prompt = lastPrompt(agent);
-  const detail = prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
+  // While it works or waits, the line its CLI gave about what it's doing.
+  const line = agent.status === "running" || agent.status === "needs_feedback" ? statusLine(agent) : null;
+  // A lead-started task's DONE report, once it has one (workerReport.ts).
+  const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
+  const detail = line || (report && reportText(report)) || prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
   const pinned = !agent.archived && isPinned(state, agent);
   const flagged = isFollowUp(state, agent.id);
   const active = isActive(state, agent);
   const priority = agent.archived ? undefined : state.prefs.taskPriorities?.[agent.id];
-  const care = agent.archived ? undefined : careOf(state.prefs, agent.id);
   const colorStyle = useTaskColorStyle(agent);
   const picks = useContext(PicksContext);
   const isPicked = picks?.ids.has(agent.id) ?? false;
@@ -873,8 +905,7 @@ function AgentRow({
       </span>
       <span className="row-age">
         <AgentServerMark agentId={agent.id} />
-        <TagMarks agent={agent} />
-        <CareMark care={care} />
+        <ThreadMarks agent={agent} />
         {safe && (
           <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
             ✓

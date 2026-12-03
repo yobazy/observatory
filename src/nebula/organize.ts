@@ -260,10 +260,18 @@ export function setProjectPriority(repo: string, priority: Priority | null) {
 }
 
 /** Set how much care a thread gets before it counts as done (care.ts), or
- *  put it back to Default, and say which. */
-export async function setThreadCare(agent: Agent, care: CareLevel | null, quiet = false) {
-  if (!(await save((prefs) => withCare(prefs, agent.id, care)))) return;
-  if (!quiet) flash(`${agent.name}: ${careLabel(care)}`);
+ *  put it back to Default, and say which when given its name. */
+export async function setThreadCare(id: string, care: CareLevel | null, name?: string) {
+  const s = getState();
+  try {
+    // Set after the prune: a thread started a moment ago may not be in the
+    // store yet, and pruning would drop its level.
+    await savePrefs(withCare(pruned(s, s.prefs), id, care));
+  } catch (e) {
+    flash(`Couldn't save: ${e instanceof Error ? e.message : e}`);
+    return;
+  }
+  if (name) flash(`${name}: ${careLabel(care)}`);
 }
 
 /** Whether a thread is marked as one you're still working on. Archiving it

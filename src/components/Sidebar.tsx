@@ -180,11 +180,11 @@ export function Sidebar({
     setFolderMenu({ items, x: e.clientX, y: e.clientY, label: `${folder.name} actions` });
   };
 
-  // ⌘P jumps to the project filter; ⌘1–9 picks a project.
+  // ⌥⌘P jumps to the project filter (⌘P opens a file); ⌘1–9 picks a project.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
-      if (e.key === "p") {
+      if (e.code === "KeyP" && e.altKey) {
         e.preventDefault();
         search.current?.focus();
         search.current?.select();
@@ -334,8 +334,8 @@ export function Sidebar({
             }}
             placeholder={`Filter ${projects.length} projects`}
             aria-label="Filter projects"
-            aria-keyshortcuts="Meta+P"
-            title="Filter projects (⌘P)"
+            aria-keyshortcuts="Alt+Meta+P"
+            title="Filter projects (⌥⌘P)"
             spellCheck={false}
           />
           <button
@@ -430,7 +430,8 @@ export function Sidebar({
       <Pet on={state.prefs.pet !== false} />
       <UpdateReady />
       <footer className="sidebar-foot">
-        <UsageChip />
+        {/* The status bar's usage item stands in for it while shown. */}
+        {(state.prefs.statusBar === false || state.prefs.statusBarHidden?.includes("usage")) && <UsageChip />}
         <AutomationsButton />
         <button
           className={`icon-btn foot-gear${state.view === "activity" ? " is-on" : ""}`}

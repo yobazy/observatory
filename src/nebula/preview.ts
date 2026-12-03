@@ -10,7 +10,7 @@ import { isPreview, onFilesOpened } from "./client";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 
-export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "text";
+export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "csv" | "text" | "web";
 
 export interface PreviewFile {
   path: string;
@@ -60,6 +60,7 @@ function kindOf(path: string): PreviewKind {
   if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "ico", "bmp"].includes(ext)) return "image";
   if (["mp4", "m4v", "mov", "webm"].includes(ext)) return "video";
   if (ext === "pdf") return "pdf";
+  if (ext === "csv" || ext === "tsv") return "csv";
   return "text";
 }
 

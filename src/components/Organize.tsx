@@ -14,7 +14,6 @@ import {
   toggleFlag,
 } from "../nebula/organize";
 import { PRIORITIES, priorityLabel, type Priority } from "../nebula/priority";
-import { CARE_LEVELS, careLabel, type CareLevel } from "../nebula/care";
 import { tagColor, tagCounts, tagList, tagShare, threadTagsOf } from "../nebula/threadtags";
 import type { DesktopPrefs } from "../nebula/theme";
 import { relativeTime } from "../nebula/status";
@@ -22,6 +21,7 @@ import { flash, getState, projectOfWorktree, projectWorktrees, threadAgents, use
 import type { Agent } from "../nebula/types";
 import { useEscape } from "./Dialogs";
 import { ProjectDot, selectAgent } from "./Sidebar";
+import { CareMark } from "./Care";
 
 /** The eight colors and "none", as a radio row. */
 export function ColorRow({
@@ -241,19 +241,24 @@ export function TagChip({
   );
 }
 
-/** The tags a thread carries, on its row: a dot in each one's color. */
-export function TagMarks({ agent }: { agent: Agent }) {
+/** The tags a thread carries, on its row: a dot in each one's color; then
+ *  its care level (Care.tsx) when that isn't Default. */
+export function ThreadMarks({ agent }: { agent: Agent }) {
   const state = useAppState();
   const tags = threadTagsOf(state.prefs, agent.id);
   const repo = tags.length ? projectOfWorktree(state, agent.worktree_id)?.repo_path : undefined;
-  if (!repo) return null;
   const label = tags.map((t) => `#${t}`).join(" ");
   return (
-    <span className="row-mark row-tags" role="img" title={label} aria-label={`Tagged ${label}`}>
-      {tags.map((t) => (
-        <span key={t} className="row-tag" style={tagColorStyle(state.prefs, repo, t)} />
-      ))}
-    </span>
+    <>
+      {repo && (
+        <span className="row-mark row-tags" role="img" title={label} aria-label={`Tagged ${label}`}>
+          {tags.map((t) => (
+            <span key={t} className="row-tag" style={tagColorStyle(state.prefs, repo, t)} />
+          ))}
+        </span>
+      )}
+      <CareMark agent={agent} />
+    </>
   );
 }
 
@@ -304,77 +309,6 @@ export function PriorityDialog({
         <p className="priority-note">Urgent and high sort to the top of their list, low to the bottom. On a selected task, P steps through them.</p>
       </div>
     </div>
-  );
-}
-
-/** How much care a thread gets before it counts as done (care.ts): Quick,
- *  Default or Careful, each saying what it does. */
-export function CareDialog({
-  name,
-  value,
-  onPick,
-  onClose,
-}: {
-  name: string;
-  value: CareLevel | undefined;
-  onPick: (care: CareLevel | null) => Promise<unknown>;
-  onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState<CareLevel | null>(value ?? null);
-
-  useEffect(() => {
-    dialog.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const pick = (c: CareLevel | null) => {
-    void onPick(c).catch((e) => flash(`Couldn't save the care level: ${e}`));
-    onClose();
-  };
-  return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={dialog} className="dialog dialog-narrow task-color" role="dialog" aria-modal="true" aria-labelledby="care-title">
-        <h2 id="care-title">Care for {name}</h2>
-        <div className="priority-row care-row" role="radiogroup" aria-labelledby="care-title">
-          {CARE_LEVELS.map((c) => (
-            <button
-              key={c.label}
-              role="radio"
-              aria-checked={(value ?? null) === c.id}
-              className={`priority-choice${(value ?? null) === c.id ? " is-on" : ""}`}
-              onClick={() => pick(c.id)}
-              onMouseEnter={() => setShown(c.id)}
-              onFocus={() => setShown(c.id)}
-              title={c.note}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <p className="priority-note" aria-live="polite">
-          {CARE_LEVELS.find((c) => c.id === shown)?.note}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/** The quiet word on a thread's row or header when its care isn't Default. */
-export function CareMark({ care, onClick }: { care: CareLevel | undefined; onClick?: () => void }) {
-  if (!care) return null;
-  const note = CARE_LEVELS.find((c) => c.id === care)?.note ?? "";
-  const label = careLabel(care);
-  return onClick ? (
-    <button type="button" className={`care-mark care-${care}`} title={`${label}: ${note} Click to change.`} onClick={onClick}>
-      {label}
-    </button>
-  ) : (
-    <span className={`row-mark care-mark care-${care}`} title={`${label}: ${note}`}>
-      {label}
-    </span>
   );
 }
 

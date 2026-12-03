@@ -6,6 +6,7 @@ import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
 import { capNote, globalCap, queueNewTask, useBatches, workingNow } from "../nebula/batch";
 import { withAskLine } from "../nebula/leadAsk";
+import { newWorktree } from "../nebula/worktrees";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
@@ -180,19 +181,13 @@ export function LaunchDialog({
         const name = effectiveBranch.trim();
         if (!name) throw new Error("Name the new branch, or pick an existing one.");
         const base = settings.worktree_base_branch;
-        const created = await request("CreateWorktree", {
-          project: projectId,
-          branch: name,
-          base: typeof base === "string" && base ? base : null,
-        });
-        if (!created || !("Worktree" in created)) throw new Error("The daemon did not return the new worktree.");
-        worktree = created.Worktree;
+        worktree = await newWorktree(projectId, name, typeof base === "string" && base ? base : null);
       }
 
       // A task with a lead to ask is told to ask it before asking you.
       const prompt = task.trim() ? withAskLine(withCareLine(task, care), askLineNow(projectId)) : task;
       const agent = await createAgent({ worktree, kind, settings, prompt, preset: chosenPreset, origin: moving?.origin });
-      if (care) await setThreadCare(agent, care, true);
+      if (care && agent) await setThreadCare(agent, care);
       onStarted?.(agent);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);

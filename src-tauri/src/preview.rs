@@ -77,7 +77,7 @@ pub fn resolve_paths(candidates: Vec<String>, cwd: Option<String>) -> Vec<Option
 #[derive(Serialize)]
 pub struct PreviewFile {
     path: String,
-    /// "html", "markdown", "image", "video", "pdf" or "text".
+    /// "html", "markdown", "image", "video", "pdf", "csv" or "text".
     kind: &'static str,
     size: u64,
     modified: u64,
@@ -94,6 +94,7 @@ fn kind_of(path: &Path) -> &'static str {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "avif" | "ico" | "bmp" => "image",
         "mp4" | "m4v" | "mov" | "webm" => "video",
         "pdf" => "pdf",
+        "csv" | "tsv" => "csv",
         _ => "text",
     }
 }
@@ -417,6 +418,7 @@ mod tests {
         assert_eq!(kind_of(Path::new("/a/cut.MP4")), "video");
         assert_eq!(kind_of(Path::new("/a/take.mov")), "video");
         assert_eq!(kind_of(Path::new("/a/main.rs")), "text");
+        assert_eq!(kind_of(Path::new("/a/orders.CSV")), "csv");
     }
 
     #[test]
