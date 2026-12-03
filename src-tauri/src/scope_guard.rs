@@ -42,6 +42,8 @@ use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
+use crate::traffic;
+
 /// The flag S31's per-lead hook runs the guard with.
 pub const FLAG: &str = "--lead-guard";
 /// The flag every worktree's hook runs the guard with.
@@ -498,6 +500,39 @@ impl Scopes {
             .filter(|a| a.id.starts_with(target) || a.name.to_lowercase().contains(&t))
             .collect()
     }
+
+    /// The agent id a session name means, for the traffic log: `Lead` is the
+    /// top lead, `Lead <project>` that project's lead, else the one agent the
+    /// name matches. A name it can't place is kept as given.
+    fn agent_id(&self, target: &str) -> String {
+        let t = target.trim();
+        let lower = t.to_lowercase();
+        let lead = if lower == "lead" {
+            self.agents.iter().find(|a| a.kind == Kind::Top)
+        } else if let Some(p) = lower.strip_prefix("lead ") {
+            let p = p.trim();
+            self.agents.iter().find(|a| {
+                a.kind == Kind::Lead && (a.project_name.to_lowercase() == p || a.project == p)
+            })
+        } else {
+            None
+        };
+        if let Some(a) = lead {
+            return a.id.clone();
+        }
+        match self.named(t).as_slice() {
+            [one] => one.id.clone(),
+            _ => t.to_string(),
+        }
+    }
+
+    /// A project's id from its id or name, kept as given when no agent's in it.
+    fn project_id(&self, name: &str) -> String {
+        self.agents
+            .iter()
+            .find(|a| a.project == name || a.project_name.eq_ignore_ascii_case(name))
+            .map_or_else(|| name.to_string(), |a| a.project.clone())
+    }
 }
 
 /// What a task thread is told whenever it's stopped or asked about.
@@ -510,6 +545,30 @@ const TOOL_DIRS: &[&str] = &[
     ".claude", ".local", ".cargo", ".rustup", ".npm", ".nvm", ".bun", ".pyenv", ".cache",
 ];
 
+/// Folders outside your home a thread reads from without asking: the
+/// system's own and its toolchains'. Anything else outside its project asks.
+const SYSTEM_READS: &[&str] = &[
+    "/usr",
+    "/bin",
+    "/sbin",
+    "/opt",
+    "/etc",
+    "/private/etc",
+    "/dev",
+    "/System",
+    "/Library",
+    "/Applications",
+    "/nix",
+];
+/// Folders a thread writes scratch files to without asking.
+const TEMP_DIRS: &[&str] = &[
+    "/tmp",
+    "/private/tmp",
+    "/var/folders",
+    "/private/var/folders",
+    "/dev",
+];
+
 /// A task thread's limits.
 struct TaskGuard<'a> {
     me: &'a Scope,
@@ -518,6 +577,8 @@ struct TaskGuard<'a> {
     worktree: PathBuf,
     home: PathBuf,
     cwd: PathBuf,
+    /// `$TMPDIR`, beside TEMP_DIRS.
+    temp: Option<PathBuf>,
 }
 
 impl TaskGuard<'_> {
@@ -558,6 +619,54 @@ impl TaskGuard<'_> {
         TOOL_DIRS.iter().any(|d| p.starts_with(self.home.join(d)))
     }
 
+    fn temp_dir(&self, p: &Path) -> bool {
+        TEMP_DIRS.iter().any(|d| p.starts_with(d))
+            || self.temp.as_ref().is_some_and(|t| p.starts_with(t))
+    }
+
+    /// The other project whose folders `p` is in, wherever they are.
+    fn theirs(&self, p: &Path) -> Option<&Scope> {
+        self.all.agents.iter().find(|a| {
+            a.project != self.me.project
+                && a.roots
+                    .iter()
+                    .any(|r| p.starts_with(lexical(&expand(&self.home, r))))
+        })
+    }
+
+    /// A path outside its project: `~/Library` is refused; another
+    /// project's folders ask; system and toolchain folders read freely and
+    /// scratch folders take writes; anything else asks.
+    fn elsewhere(&self, p: &Path, write: bool) -> Verdict {
+        if p.starts_with(self.home.join("Library")) {
+            return self.library(p);
+        }
+        if let Some(other) = self.theirs(p) {
+            let name = if other.project_name.is_empty() {
+                &other.project
+            } else {
+                &other.project_name
+            };
+            return Verdict::Ask(self.leaving(format!(
+                "{} is in {name}, outside {}.",
+                p.display(),
+                self.project()
+            )));
+        }
+        let free = if write {
+            self.temp_dir(p)
+        } else {
+            self.temp_dir(p)
+                || self.tool_dir(p)
+                || (!p.starts_with(&self.home) && SYSTEM_READS.iter().any(|d| p.starts_with(d)))
+        };
+        if free {
+            Verdict::Allow
+        } else {
+            self.outside(p)
+        }
+    }
+
     fn outside(&self, p: &Path) -> Verdict {
         Verdict::Ask(self.leaving(format!("{} is outside {}.", p.display(), self.project())))
     }
@@ -575,9 +684,8 @@ impl TaskGuard<'_> {
         };
         let p = resolve_in(&self.home, &self.cwd, raw);
         match self.place(&p) {
-            Place::Library => self.library(&p),
-            Place::Home if !self.tool_dir(&p) => self.outside(&p),
-            _ => Verdict::Allow,
+            Place::Project => Verdict::Allow,
+            _ => self.elsewhere(&p, false),
         }
     }
 
@@ -594,9 +702,7 @@ impl TaskGuard<'_> {
                 self.project(),
                 self.worktree.display()
             )),
-            Place::Library => self.library(&p),
-            Place::Home => self.outside(&p),
-            Place::Notes | Place::System => Verdict::Allow,
+            _ => self.elsewhere(&p, true),
         }
     }
 
@@ -673,10 +779,23 @@ impl TaskGuard<'_> {
                     continue;
                 }
                 let p = resolve_in(&self.home, &self.cwd, w);
-                match self.place(&p) {
-                    Place::Library => return self.library(&p),
-                    Place::Home if !self.tool_dir(&p) => return self.outside(&p),
-                    _ => {}
+                if self.place(&p) == Place::Project {
+                    continue;
+                }
+                // A word like `/api/users` in a grep or curl isn't a folder:
+                // outside your home and other projects, only a path that's
+                // there on disk counts.
+                let real = p.starts_with(&self.home)
+                    || self.theirs(&p).is_some()
+                    || p.exists()
+                    || p.parent()
+                        .is_some_and(|d| d != Path::new("/") && d.exists());
+                if !real {
+                    continue;
+                }
+                let v = self.elsewhere(&p, false);
+                if v != Verdict::Allow {
+                    return v;
                 }
             }
         }
@@ -734,6 +853,7 @@ pub fn decide(scopes: &Scopes, me: &Scope, call: &Value, home: &Path) -> Verdict
             worktree: lexical(&expand(home, &me.worktree_path)),
             home: home.to_path_buf(),
             cwd,
+            temp: std::env::var_os("TMPDIR").map(|t| lexical(Path::new(&t))),
         }
         .judge(tool, &input),
     }
@@ -785,27 +905,65 @@ fn one_line(text: &str, most: usize) -> String {
 }
 
 /// What an allowed tool call leaves in the logs: a spawn-log line for each
-/// `nebula spawn`, `<time> <agent id> <project id> <worktree id> <task>`.
-pub fn records(me: &Scope, tool: &str, input: &Value, now: u64) -> Vec<Record> {
+/// `nebula spawn`, `<time> <agent id> <project id> <worktree id> <task>`,
+/// and a traffic-log line (traffic.rs, S39) for each `nebula ask`, `send`
+/// and `spawn`, from this agent to the one it names (or, for a spawn, the
+/// project it starts in).
+pub fn records(scopes: &Scopes, me: &Scope, tool: &str, input: &Value, now: u64) -> Vec<Record> {
     if tool != "Bash" {
         return vec![];
     }
     let command = input.get("command").and_then(Value::as_str).unwrap_or("");
-    nebula_calls(command)
-        .into_iter()
-        .filter(|c| c.sub == "spawn")
-        .map(|c| Record {
-            log: SPAWNS,
-            line: format!(
-                "{} {} {} {} {}",
-                rfc3339(now),
-                me.id,
-                me.project,
-                me.worktree,
-                one_line(&c.args.join(" "), 200)
-            ),
-        })
-        .collect()
+    let mut out = Vec::new();
+    for c in nebula_calls(command) {
+        let (kind, to, text) = match c.sub.as_str() {
+            "spawn" => {
+                out.push(Record {
+                    log: SPAWNS,
+                    line: format!(
+                        "{} {} {} {} {}",
+                        rfc3339(now),
+                        me.id,
+                        me.project,
+                        me.worktree,
+                        one_line(&c.args.join(" "), 200)
+                    ),
+                });
+                let to = c
+                    .project
+                    .as_deref()
+                    .map_or_else(|| me.project.clone(), |p| scopes.project_id(p));
+                (traffic::Kind::Spawn, to, c.args.join(" "))
+            }
+            "ask" | "send" => {
+                let Some((target, words)) = c.args.split_first() else {
+                    continue;
+                };
+                let kind = if c.sub == "ask" {
+                    traffic::Kind::Ask
+                } else {
+                    traffic::Kind::Send
+                };
+                (kind, scopes.agent_id(target), words.join(" "))
+            }
+            _ => continue,
+        };
+        out.push(Record {
+            log: traffic::LOG,
+            line: traffic::line(rfc3339(now), &me.id, &to, kind, &text),
+        });
+    }
+    out
+}
+
+/// Write one record into its log in `dir`; the traffic log trims itself.
+fn write_record(dir: &Path, r: &Record) -> std::io::Result<()> {
+    let path = dir.join(r.log);
+    if r.log == traffic::LOG {
+        traffic::append(&path, &r.line)
+    } else {
+        append_line(&path, &r.line)
+    }
 }
 
 /// Add one line to the log at `path`, making its folder if need be. One
@@ -937,9 +1095,9 @@ pub fn run_scope_cli(args: &[String]) -> i32 {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let dir = path.parent().unwrap_or(Path::new("."));
-        for r in records(me, tool, &input, now) {
+        for r in records(&scopes, me, tool, &input, now) {
             // A log that can't be written never stops the thread.
-            let _ = append_line(&dir.join(r.log), &r.line);
+            let _ = write_record(dir, &r);
         }
     }
     if let Some(out) = hook_output(&verdict) {
@@ -1454,6 +1612,86 @@ mod tests {
         )));
     }
 
+    /// Two projects outside your home, as the PC sandbox keeps them.
+    fn scratch() -> Scopes {
+        let at = |id: &str, project: &str| Scope {
+            id: id.into(),
+            name: format!("Thread {id}"),
+            kind: Kind::Task,
+            project: format!("p-{project}"),
+            project_name: project.into(),
+            roots: vec![format!("/data/scratch/{project}")],
+            worktree: format!("w-{project}"),
+            worktree_path: format!("/data/scratch/{project}"),
+            level: None,
+            notes: None,
+            guarded: true,
+        };
+        Scopes {
+            agents: vec![at("d1", "demo-api"), at("d2", "demo-web")],
+        }
+    }
+
+    fn d1(tool: &str, input: Value) -> Verdict {
+        let all = scratch();
+        let me = all.get("d1").unwrap();
+        let c = json!({ "tool_name": tool, "tool_input": input, "cwd": "/data/scratch/demo-api" });
+        decide(&all, me, &c, Path::new(HOME))
+    }
+
+    #[test]
+    fn a_sibling_project_outside_home_asks_too() {
+        for v in [
+            d1("Bash", json!({ "command": "cat ../demo-web/README.md" })),
+            d1(
+                "Read",
+                json!({ "file_path": "/data/scratch/demo-web/README.md" }),
+            ),
+            d1("Write", json!({ "file_path": "../demo-web/src/a.ts" })),
+            d1("Grep", json!({ "path": "/data/scratch/demo-web" })),
+        ] {
+            let Verdict::Ask(r) = &v else {
+                panic!("{v:?} not asked")
+            };
+            assert!(r.starts_with("Leaving demo-api: "), "{r}");
+            assert!(r.contains("is in demo-web"), "{r}");
+        }
+        // Anywhere else outside the project asks too, but system folders
+        // read freely and scratch folders take writes.
+        assert!(is_ask(&d1(
+            "Read",
+            json!({ "file_path": "/data/other/secret.txt" })
+        )));
+        assert!(is_ask(&d1("Write", json!({ "file_path": "/etc/hosts" }))));
+        assert!(is_ask(&d1(
+            "Write",
+            json!({ "file_path": "/data/scratch/new.txt" })
+        )));
+        assert_eq!(
+            d1("Read", json!({ "file_path": "/usr/include/stdio.h" })),
+            Verdict::Allow
+        );
+        assert_eq!(
+            d1("Write", json!({ "file_path": "/tmp/notes.txt" })),
+            Verdict::Allow
+        );
+        assert_eq!(
+            d1("Read", json!({ "file_path": "src/main.rs" })),
+            Verdict::Allow
+        );
+        for cmd in [
+            "grep -r \"/api/users\" src",
+            "cargo test > /dev/null",
+            "ls ../demo-api/src",
+        ] {
+            assert_eq!(
+                d1("Bash", json!({ "command": cmd })),
+                Verdict::Allow,
+                "{cmd}"
+            );
+        }
+    }
+
     #[test]
     fn a_task_thread_is_refused_library_and_other_projects_threads() {
         assert!(is_deny(&call(
@@ -1506,7 +1744,16 @@ mod tests {
             panic!()
         };
         assert!(
-            r.starts_with("Leaving shop: /Users/me/code/billing/README.md is outside shop."),
+            r.starts_with(
+                "Leaving shop: /Users/me/code/billing/README.md is in billing, outside shop."
+            ),
+            "{r}"
+        );
+        let Verdict::Ask(r) = t1_bash("cat ~/Documents/plan.md") else {
+            panic!()
+        };
+        assert!(
+            r.starts_with("Leaving shop: /Users/me/Documents/plan.md is outside shop."),
             "{r}"
         );
     }
@@ -1532,7 +1779,10 @@ mod tests {
         }
         // Still logged, for S33.
         assert_eq!(
-            records(me, "Bash", &json!({ "command": "nebula spawn x" }), 0).len(),
+            records(&all, me, "Bash", &json!({ "command": "nebula spawn x" }), 0)
+                .iter()
+                .filter(|r| r.log == SPAWNS)
+                .count(),
             1
         );
     }
@@ -1608,9 +1858,11 @@ mod tests {
         let cmd = format!(
             "cd src && nebula spawn --kind claude \"write the\n tests {long}\" && echo started"
         );
-        let got = records(me, "Bash", &json!({ "command": cmd }), 1_795_000_000);
+        let got: Vec<Record> = records(&all, me, "Bash", &json!({ "command": cmd }), 1_795_000_000)
+            .into_iter()
+            .filter(|r| r.log == SPAWNS)
+            .collect();
         assert_eq!(got.len(), 1);
-        assert_eq!(got[0].log, SPAWNS);
         let line = &got[0].line;
         assert!(
             line.starts_with("2026-11-18T11:06:40Z t1 p-shop w-fix write the tests xxx"),
@@ -1619,8 +1871,14 @@ mod tests {
         let task = line.splitn(5, ' ').nth(4).unwrap();
         assert_eq!(task.chars().count(), 200);
         assert!(!line.contains('\n'));
-        assert!(records(me, "Bash", &json!({ "command": "nebula ask t2 hi" }), 0).is_empty());
-        assert!(records(me, "Read", &json!({ "file_path": "x" }), 0).is_empty());
+        let spawns = |cmd: &str| {
+            records(&all, me, "Bash", &json!({ "command": cmd }), 0)
+                .into_iter()
+                .filter(|r| r.log == SPAWNS)
+                .count()
+        };
+        assert_eq!(spawns("nebula ask t2 hi"), 0);
+        assert!(records(&all, me, "Read", &json!({ "file_path": "x" }), 0).is_empty());
 
         let dir = std::env::temp_dir().join(format!("obs-spawns-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1647,19 +1905,116 @@ mod tests {
             notes: None,
             guarded: true,
         };
+        let all = Scopes {
+            agents: vec![me.clone()],
+        };
         let got = records(
+            &all,
             &me,
             "Bash",
             &json!({ "command": "nebula spawn \"write  the tests\"" }),
             1_795_000_000,
         );
         assert_eq!(
-            got,
-            vec![Record {
+            got[..1],
+            [Record {
                 log: SPAWNS,
                 line: "2026-11-18T11:06:40Z agent-7 proj-3 wt-12 write the tests".into(),
             }]
         );
+    }
+
+    // ---- S39: the traffic log ----
+
+    /// The traffic lines a Bash call by `id` leaves, as parsed entries.
+    fn traffic_of(all: &Scopes, id: &str, cmd: &str) -> Vec<traffic::Entry> {
+        let me = all.get(id).unwrap();
+        records(all, me, "Bash", &json!({ "command": cmd }), 1_795_000_000)
+            .into_iter()
+            .filter(|r| r.log == traffic::LOG)
+            .map(|r| serde_json::from_str(&r.line).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn an_allowed_nebula_ask_to_a_lead_writes_one_ask_line_to_its_id() {
+        let mut lead = scope("lead-neb", Kind::Lead, "nebula", "main");
+        lead.name = "Lead nebula".into();
+        let all = Scopes {
+            agents: vec![scope("t9", Kind::Task, "nebula", "fix"), lead],
+        };
+        let me = all.get("t9").unwrap();
+        let cmd = r#"nebula ask "Lead nebula" "Can nebula store parent_id?""#;
+        let c = json!({ "tool_name": "Bash", "tool_input": { "command": cmd }, "cwd": me.worktree_path });
+        assert_eq!(decide(&all, me, &c, Path::new(HOME)), Verdict::Allow);
+
+        let dir = std::env::temp_dir().join(format!("obs-traffic-ask-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for r in records(&all, me, "Bash", &c["tool_input"], 1_795_000_000) {
+            write_record(&dir, &r).unwrap();
+        }
+        let text = std::fs::read_to_string(dir.join(traffic::LOG)).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 1);
+        let e: traffic::Entry = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(
+            e,
+            traffic::Entry {
+                at: "2026-11-18T11:06:40Z".into(),
+                from: "t9".into(),
+                to: "lead-neb".into(),
+                kind: traffic::Kind::Ask,
+                text: "Can nebula store parent_id?".into(),
+            }
+        );
+        assert!(!dir.join(SPAWNS).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sends_and_spawns_are_logged_and_names_resolve_to_ids_when_they_can() {
+        let all = fleet();
+        // The top lead, a thread by its title, and one no one is called.
+        let got = traffic_of(
+            &all,
+            "t1",
+            "nebula ask Lead --timeout 60 where does billing live && nebula send 'Thread t2' go on; nebula ask nobody hi",
+        );
+        let pairs: Vec<(traffic::Kind, &str, &str)> = got
+            .iter()
+            .map(|e| (e.kind, e.to.as_str(), e.text.as_str()))
+            .collect();
+        assert_eq!(
+            pairs,
+            vec![
+                (traffic::Kind::Ask, "top", "where does billing live"),
+                (traffic::Kind::Send, "t2", "go on"),
+                (traffic::Kind::Ask, "nobody", "hi"),
+            ]
+        );
+        // A spawn goes to its project; the top lead's names one by name.
+        let spawn = traffic_of(&all, "t1", "nebula spawn --kind claude write the tests");
+        assert_eq!(spawn.len(), 1);
+        assert_eq!(
+            (spawn[0].kind, spawn[0].to.as_str()),
+            (traffic::Kind::Spawn, "p-shop")
+        );
+        assert_eq!(spawn[0].text, "write the tests");
+        let top = traffic_of(
+            &all,
+            "top",
+            "nebula orchestrator spawn --project billing fix the invoice",
+        );
+        assert_eq!(
+            (top[0].from.as_str(), top[0].to.as_str()),
+            ("top", "p-billing")
+        );
+        // `Lead shop` is the lead, and other nebula commands leave nothing.
+        assert_eq!(
+            traffic_of(&all, "t1", "nebula ask 'Lead shop' ok?")[0].to,
+            "lead-shop"
+        );
+        assert!(traffic_of(&all, "t1", "nebula read t2 && nebula sessions").is_empty());
     }
 
     #[test]

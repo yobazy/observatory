@@ -41,6 +41,7 @@ export interface PaletteContext {
   showProjects: () => void;
   toggleTasks: () => void;
   toggleGrid: () => void;
+  toggleMap: () => void;
   prompt: (d: TextDialogSpec) => void;
 }
 
@@ -142,6 +143,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
     if (left.length >= 2) act(`compare:${f.id}`, `Compare ${left.length} attempts`, () => openCompare(f.id), undefined, f.prompt);
   }
   act("grid", "Watch tasks in a grid", ctx.toggleGrid, "⌘G");
+  act("map", "Map: every agent, who started whom, and who's talking", ctx.toggleMap, "⇧⌘G");
   act("usage", "Agent usage", () => setState({ view: "usage" }), "⌘U");
   act("activity", "Activity: what's running in your projects", () => setState({ view: "activity" }), "⌥⌘U");
   act("automations", "Automations: your background jobs and their health", () => setState({ view: "automations" }));

@@ -8,6 +8,7 @@ import { isPreview } from "./client";
 import { moveBrief } from "./movebrief";
 import { flash, getState } from "./store";
 import type { Transcript } from "./transcript";
+import type { Origin } from "./lineage";
 import type { Agent } from "./types";
 
 export interface MoveRequest {
@@ -15,6 +16,12 @@ export interface MoveRequest {
   prompt: string;
   /** What the box says the task is from. */
   from: string;
+  /** The project it's going to, when that's decided already (a handoff
+   *  on the map); else you pick it in the box. */
+  projectId?: string;
+  /** Who the new thread is started for (lineage.ts): under the lead it
+   *  was handed to. */
+  origin?: Origin;
 }
 
 const listeners = new Set<(m: MoveRequest) => void>();
@@ -40,8 +47,9 @@ async function transcript(agent: Agent): Promise<Transcript | null> {
   }
 }
 
-/** Start moving `agent`: the box opens once its brief is written. */
-export async function moveThread(agent: Agent) {
+/** Start moving `agent`: the box opens once its brief is written, on the
+ *  project in `to` when one is given. */
+export async function moveThread(agent: Agent, to?: { projectId: string; origin?: Origin }) {
   const s = getState();
   const wt = s.worktrees[agent.worktree_id];
   const project = wt ? s.projects[wt.project_id] : undefined;
@@ -49,6 +57,6 @@ export async function moveThread(agent: Agent) {
   const t = await transcript(agent);
   const prompts = [...agent.recent_prompts].sort((a, b) => a.submitted_at - b.submitted_at).map((p) => p.text);
   const prompt = moveBrief({ thread: agent.name, project: project.name, branch: wt.branch, path: wt.path, prompts, entries: t?.entries });
-  const req = { agent, prompt, from: `Moving ${agent.name} from ${project.name}` };
+  const req: MoveRequest = { agent, prompt, from: `Moving ${agent.name} from ${project.name}`, ...(to ?? {}) };
   listeners.forEach((l) => l(req));
 }

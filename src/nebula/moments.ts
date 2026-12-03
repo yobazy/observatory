@@ -191,9 +191,10 @@ export async function taskMoment(projectId: string, note: string) {
     const { readSettings } = await import("./client.ts");
     const { askLineNow } = await import("./leadRunner.ts");
     const { withAskLine } = await import("./leadAsk.ts");
+    const { byYou } = await import("./lineage.ts");
     const settings = await readSettings();
     const prompt = withAskLine(momentPrompt(m.dir, note), askLineNow(projectId));
-    const id = await createAgent({ worktree: main.id, kind: defaultKind(settings), settings, prompt, select: false });
+    const id = await createAgent({ worktree: main.id, kind: defaultKind(settings), settings, prompt, select: false, origin: byYou() });
     if (!id) throw new Error("the daemon didn't start it");
     flash(`Started a task in ${project.name}`, 3000);
   } catch (e) {

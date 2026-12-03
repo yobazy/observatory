@@ -10,20 +10,24 @@ mod editor;
 mod gh;
 mod git;
 mod icons;
+mod link_preview;
 mod moments;
 mod nebula_setup;
 mod notes;
 mod permissions;
 mod preview;
+mod reader_extras;
 mod relocate;
 mod review;
 mod router;
 mod scope_guard;
 mod serving;
 mod settings;
+mod spawns;
 mod stale;
 mod thread_edits;
 mod title;
+mod traffic;
 mod transcript;
 mod tray;
 mod turns;
@@ -97,11 +101,14 @@ pub fn run() {
         .manage(thread_edits::EditsState::default())
         .manage(turns::TurnsState::default())
         .manage(transcript::TranscriptState::default())
+        .manage(transcript::SubagentState::default())
         .manage(preview::PreviewScope::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
             scope_guard::scopes_sync,
+            traffic::traffic_read,
+            traffic::traffic_write,
             permissions::permissions_sync,
             daemon::connect,
             daemon::send,
@@ -151,11 +158,16 @@ pub fn run() {
             thread_edits::thread_edits,
             turns::thread_turn,
             transcript::thread_transcript,
+            transcript::subagent_transcript,
+            reader_extras::reader_files,
+            reader_extras::reader_skills,
+            link_preview::link_preview,
             settings::write_setting,
             settings::write_project_setting,
             settings::read_desktop_prefs,
             settings::write_desktop_prefs,
             settings::open_worktree,
+            spawns::spawn_log_tail,
             nebula_setup::nebula_status,
             nebula_setup::install_nebula,
             relocate::missing_dirs,
