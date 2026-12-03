@@ -7,7 +7,7 @@ import { byFile, hitSegments, rangeSegments, splitPath, type QuickMatch, type Se
 import { openFileIn } from "./Preview";
 import { useAppState } from "../nebula/store";
 
-function Marked({ parts }: { parts: Segment[] }) {
+export function Marked({ parts }: { parts: Segment[] }) {
   return (
     <>
       {parts.map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}

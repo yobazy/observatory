@@ -6,6 +6,7 @@ import "@xterm/xterm/css/xterm.css";
 import { onExit, onPty, send, sendInput } from "../nebula/client";
 import { getState, projectOfWorktree, setState, threadAgents, urgency, useAppState, type State } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
+import { AgentDot } from "./StatusDot";
 import { terminalTheme } from "./TerminalPane";
 import { gridFont, whenLoaded } from "../nebula/termfont";
 import type { Agent } from "../nebula/types";
@@ -221,7 +222,7 @@ function Tile({ agent, focused }: { agent: Agent; focused: boolean }) {
   return (
     <article className={`gtile-term${focused ? " is-focused" : ""} row-${agent.status}`}>
       <header className="gtile-head" onMouseDown={() => setState({ selectedSession: { Agent: agent.id } })}>
-        <span className={`sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`} aria-hidden />
+        <AgentDot agent={agent} />
         <span className="gtile-name">{agent.name}</span>
         <span className="gtile-where">
           {project?.name}

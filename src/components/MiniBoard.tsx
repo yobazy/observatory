@@ -4,9 +4,14 @@
 import { useEffect, useState } from "react";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { BOUNDS_KEY, LANES, projectBoard, type Board, type BoardCard } from "../nebula/miniBoard";
+import { BOUNDS_KEY, LANES, projectBoard, type Board, type BoardCard, type Lane } from "../nebula/miniBoard";
 import { relativeTime } from "../nebula/status";
+import { look, type Look } from "../nebula/statusShape";
 import { useTheme } from "../nebula/theme";
+import { StatusDot } from "./StatusDot";
+
+/** Each lane's cards carry the shape their threads show in the main window. */
+const LANE_LOOK: Record<Lane, Look> = { needs: look("question"), working: look("spinner"), done: look("done") };
 
 const TAURI = "__TAURI_INTERNALS__" in globalThis;
 
@@ -25,7 +30,7 @@ function mockBoard(now: number): Board {
   );
 }
 
-function Card({ card, lane }: { card: BoardCard; lane: string }) {
+function Card({ card, lane }: { card: BoardCard; lane: Lane }) {
   return (
     <button
       className={`mb-card is-${lane}`}
@@ -33,7 +38,10 @@ function Card({ card, lane }: { card: BoardCard; lane: string }) {
       title={`Open ${card.thread} in the main window`}
     >
       <span className="mb-card-top">
-        <span className="mb-project">{card.project}</span>
+        <span className="mb-project">
+          <StatusDot look={LANE_LOOK[lane]} />
+          {card.project}
+        </span>
         <span className="mb-age">{relativeTime(card.at)}</span>
       </span>
       <span className="mb-thread">{card.thread}</span>
