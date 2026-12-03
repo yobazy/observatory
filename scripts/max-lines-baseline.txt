@@ -19,7 +19,7 @@ src/components/ProjectChat.tsx	705
 src/components/Reader.tsx	2908
 src/components/Sessions.tsx	953
 src/components/Settings.tsx	1728
-src/components/Sidebar.tsx	678
+src/components/Sidebar.tsx	664
 src/components/TerminalPane.tsx	616
 src/nebula/batch.ts	677
 src/nebula/leadActions.ts	610
