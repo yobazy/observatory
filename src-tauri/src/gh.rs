@@ -39,7 +39,7 @@ fn gh_path() -> Option<&'static Path> {
 }
 
 /// Run `gh` in `dir`: stdout, or stderr on a bad exit.
-fn gh(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn gh(dir: &Path, args: &[&str]) -> Result<String, String> {
     let bin = gh_path().ok_or("The GitHub CLI (gh) isn't installed")?;
     let mut child = Command::new(bin)
         .args(args)
@@ -141,11 +141,24 @@ pub async fn gh_pr(path: PathBuf) -> PrLookup {
 }
 
 /// Open a pull request for the checkout's (pushed) branch, titled and
-/// described from its commits. Resolves with its URL.
+/// described from its commits, or with the title and body given (a draft
+/// you edited, drafting.ts). Resolves with its URL.
 #[tauri::command]
-pub async fn gh_pr_create(path: PathBuf, draft: bool) -> Result<String, String> {
+pub async fn gh_pr_create(
+    path: PathBuf,
+    draft: bool,
+    title: Option<String>,
+    body: Option<String>,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let mut args = vec!["pr", "create", "--fill"];
+        let title = title.filter(|t| !t.trim().is_empty());
+        let mut args = vec!["pr", "create"];
+        match &title {
+            Some(t) => {
+                args.extend(["--title", t.trim(), "--body", body.as_deref().unwrap_or("")]);
+            }
+            None => args.push("--fill"),
+        }
         if draft {
             args.push("--draft");
         }

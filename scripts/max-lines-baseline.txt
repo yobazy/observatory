@@ -1,0 +1,28 @@
+# Files over the line limit (600; tests 1000) when the ratchet started, with their size.
+# They may not grow. When one shrinks, lower it here (node scripts/max-lines.mjs --update).
+# Never add a file: split it instead.
+src-tauri/src/automations.rs	974
+src-tauri/src/git.rs	828
+src-tauri/src/link_preview.rs	731
+src-tauri/src/permissions.rs	765
+src-tauri/src/scope_guard.rs	2076
+src-tauri/src/transcript.rs	2202
+src-tauri/src/turns.rs	670
+src-tauri/src/usage_sources.rs	694
+src/components/DispatchBoard.tsx	711
+src/components/Inbox.tsx	837
+src/components/MapView.tsx	890
+src/components/Preview.tsx	836
+src/components/ProjectChat.tsx	705
+src/components/Reader.tsx	2917
+src/components/Sessions.tsx	1015
+src/components/Settings.tsx	1710
+src/components/Sidebar.tsx	909
+src/components/TerminalPane.tsx	650
+src/nebula/automations.ts	617
+src/nebula/batch.ts	713
+src/nebula/leadActions.ts	610
+src/nebula/leadRunner.ts	735
+src/nebula/mock.ts	1129
+src/nebula/replycard.ts	727
+src/nebula/router.ts	622

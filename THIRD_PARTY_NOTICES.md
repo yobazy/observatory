@@ -1,0 +1,108 @@
+# Third-party notices
+
+Observatory is Apache-2.0 (see `LICENSE`). Some of its code is copied or closely adapted from the
+projects below, under their own licenses. Each adapted file or function says where it came from in a
+comment.
+
+## Orca
+
+Copyright (c) 2026 Lovecast Inc. Licensed under the MIT License (text below).
+
+Adapted in the Read view:
+
+- `src/nebula/readerTurns.ts`, `Stamp` and `WorkedFor` in `src/components/Reader.tsx`: message times
+  and "Worked for" turn folding, from `src/shared/native-chat/transcript/turns/native-chat-quiet-turns.ts`,
+  `src/shared/native-chat/transcript/messages/native-chat-message-time.ts`,
+  `src/renderer/src/components/native-chat/messages/rows/NativeChatMessageTimestamp.tsx` and
+  `src/renderer/src/components/native-chat/conversation/turns/NativeChatWorkingStatus.tsx`.
+- `stepsSentence` and `stepTook` in `src/nebula/transcript.ts`, `Steps` in `src/components/Reader.tsx`:
+  step sentences and command exit codes and times, from
+  `src/renderer/src/components/native-chat/tools/runs/native-chat-tool-run-label.ts`,
+  `src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx` and
+  `src/renderer/src/components/native-chat/tools/lines/NativeChatToolAnnotations.tsx`.
+- `src/nebula/readerDiff.ts`, `DiffCard` and `TurnFiles` in `src/components/Reader.tsx`, and the diff
+  colours in `src/styles.css`: from `src/shared/native-chat/tools/native-chat-edit-model.ts`,
+  `src/renderer/src/components/native-chat/tools/diffs/NativeChatDiffCard.tsx`,
+  `src/renderer/src/components/native-chat/tools/diffs/NativeChatTurnDiffRollup.tsx` and
+  `src/renderer/src/assets/main.css`.
+- `src/nebula/codeBlocks.ts`, `codeHeader` in `src/components/Reader.tsx` and `highlightWhenSeen` in
+  `src/nebula/highlight.ts`: code block headers and the HTML preview, from
+  `src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx`,
+  `src/renderer/src/components/native-chat/markdown/code/NativeChatHtmlPreview.tsx` and
+  `src/renderer/src/lib/inert-html-frame-head.ts`.
+- `TurnRail` in `src/components/Reader.tsx` and its styles: from
+  `src/renderer/src/components/native-chat/viewport/rail/NativeChatMessageRail.tsx`.
+- `thoughtLine` in `src/nebula/transcript.ts` and `Thought` in `src/components/Reader.tsx`: from
+  `src/shared/native-chat/transcript/row-content/native-chat-reasoning-row.ts` and
+  `src/renderer/src/components/native-chat/messages/reasoning/NativeChatReasoningRow.tsx`.
+- `src/nebula/readerTodos.ts`, `TodoList` and `DockedTodos` in `src/components/Reader.tsx`: from
+  `src/renderer/src/components/native-chat/tools/tasks/NativeChatTaskList.tsx` and
+  `src/renderer/src/components/native-chat/tools/tasks/NativeChatDockedTaskList.tsx`.
+- `src/nebula/pickers.ts`: slash command descriptions (data) and file matching, from
+  `src/renderer/src/components/native-chat/composer/pickers/native-chat-slash-command-descriptions.ts`
+  and `src/renderer/src/components/native-chat/composer/pickers/use-native-chat-mention-files.ts`.
+- `openGallery` in `src/components/Reader.tsx`: from
+  `src/renderer/src/components/native-chat/media/images/gallery/NativeChatImageGallery.tsx`.
+- `src/nebula/linkPreview.ts`, `src-tauri/src/link_preview.rs` and `LinkPeek` in
+  `src/components/Reader.tsx`: from `src/renderer/src/components/native-chat/links/previews/`.
+- `src/nebula/mediaPlace.ts` and `ThreadVideo` in `src/components/Reader.tsx`: from
+  `src/renderer/src/components/editor/document-media/MediaViewer.tsx`.
+- `src/nebula/subagents.ts`, `SubagentRow`, `SubagentSheet` and `trapTab` in
+  `src/components/Reader.tsx`, and their styles: subagent rows and the sheet, from
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentRun.tsx`,
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentHead.tsx`,
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentSheet.tsx`,
+  `src/renderer/src/components/native-chat/subagents/NativeChatSubagentSheetHeader.tsx`,
+  `src/renderer/src/components/native-chat/subagents/native-chat-subagent-sheet-tab.ts` and
+  `src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header.ts`.
+
+
+Adapted elsewhere:
+
+- `src/nebula/launch.ts` and `src-tauri/src/trust.rs`: the per-agent launch table and the
+  folder-trust preflight (`src/shared/agent-launch/`, `src/main/agent-launch/trust/`).
+- `src/nebula/programStatus.ts`: the OSC 7501 scanner, its reply, and the precedence, freshness
+  and interrupt rules (`src/shared/program-status/`, `src/shared/agent-status/`,
+  `src/main/agent-hooks/server/program-status/hook-precedence.ts`).
+- `src/nebula/workerReport.ts`: the shape of a worker's done report, stop-reason escalation and
+  ask/reply through turn-end delivery (`src/main/runtime/orchestration/`).
+- `src/nebula/cleanupPolicy.ts` and `src-tauri/src/cleanup.rs`: the worktree cleanup policy and
+  its removal guards (`src/shared/workspace-cleanup/workspace-cleanup-policy.ts`,
+  `src/main/workspaces/removal/`).
+- `src/nebula/drafting.ts` and `src-tauri/src/drafting.rs`: commit and PR message drafting, its
+  diff budget and reply parsing (`src/main/text-generation/`).
+- `src-tauri/src/pick.js` and `src/nebula/pickPayload.ts`: the element pick's selector, styles,
+  accessibility, React chain, redaction and caps (`src/main/browser/element-grab/`,
+  `src/shared/browser/element-grab/browser-grab-types.ts`).
+- `src/nebula/miniBoard.ts` and `src/nebula/resets.ts`: the board's lanes and the reset
+  countdown's format and limit-line parsing (`src/renderer/src/components/dashboard/board/`,
+  `src/main/rate-limits/`, `src/shared/agent-usage/rate-limits/`).
+- `src-tauri/src/workspace_hooks.rs`: per-project worktree setup and archive scripts
+  (`src/main/workspace-hooks/`), and `scripts/max-lines.mjs`, the idea of a max-lines ratchet
+  (`config/scripts/static-analysis/ratchets/`).
+- `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
+  (`src/main/claude/hooks/claude-managed-hook-events.ts`).
+
+```
+MIT License
+
+Copyright (c) 2026 Lovecast Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

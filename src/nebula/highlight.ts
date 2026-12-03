@@ -27,11 +27,43 @@ hljs.registerAliases(["py"], { languageName: "python" });
 hljs.registerAliases(["yml"], { languageName: "yaml" });
 hljs.registerAliases(["md"], { languageName: "markdown" });
 
+/** The fenced blocks under `root` that name a language we know and aren't
+ *  colored yet. */
+function uncolored(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>("pre > code[class*='language-']")].filter((code) => {
+    const lang = /language-([\w+-]+)/.exec(code.className)?.[1];
+    return !!lang && !!hljs.getLanguage(lang) && !code.dataset.highlighted;
+  });
+}
+
 /** Color the fenced blocks under `root` that name a language we know. */
 export function highlightUnder(root: HTMLElement) {
-  for (const code of root.querySelectorAll<HTMLElement>("pre > code[class*='language-']")) {
-    const lang = /language-([\w+-]+)/.exec(code.className)?.[1];
-    if (!lang || !hljs.getLanguage(lang) || code.dataset.highlighted) continue;
-    hljs.highlightElement(code);
+  for (const code of uncolored(root)) hljs.highlightElement(code);
+}
+
+/** Color each block under `root` the first time it comes on screen, so a
+ *  long thread doesn't color what nobody scrolls to. Returns a stop.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): useSeenOnScreen in
+ *  src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx */
+export function highlightWhenSeen(root: HTMLElement): () => void {
+  const blocks = uncolored(root);
+  if (!blocks.length) return () => {};
+  if (typeof IntersectionObserver === "undefined") {
+    blocks.forEach((code) => hljs.highlightElement(code));
+    return () => {};
   }
+  const watch = new IntersectionObserver(
+    (seen) => {
+      for (const s of seen) {
+        if (!s.isIntersecting) continue;
+        const code = s.target as HTMLElement;
+        watch.unobserve(code);
+        if (!code.dataset.highlighted) hljs.highlightElement(code);
+      }
+    },
+    // A little ahead of the screen, so a block is colored as it scrolls in.
+    { rootMargin: "200px 0px" },
+  );
+  blocks.forEach((code) => watch.observe(code));
+  return () => watch.disconnect();
 }

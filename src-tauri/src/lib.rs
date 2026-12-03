@@ -2,34 +2,45 @@ mod activity;
 mod app_dirs;
 mod automations;
 mod awake;
+mod board;
 mod cards;
+mod cleanup;
 mod codex_log;
 mod control;
 mod daemon;
 mod dock;
+mod drafting;
 mod editor;
 mod gh;
 mod git;
 mod icons;
+mod link_preview;
 mod moments;
 mod nebula_setup;
 mod notes;
 mod permissions;
+mod pick_shot;
 mod preview;
+mod reader_extras;
 mod relocate;
 mod review;
 mod router;
 mod scope_guard;
 mod serving;
 mod settings;
+mod spawns;
 mod stale;
+mod status_hooks;
 mod thread_edits;
 mod title;
+mod traffic;
 mod transcript;
 mod tray;
+mod trust;
 mod turns;
 mod usage;
 mod uselog;
+mod workspace_hooks;
 
 /// Show and focus the main window, e.g. for the quick-capture hotkey.
 #[tauri::command]
@@ -73,6 +84,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(scope_guard::FLAG) {
         std::process::exit(scope_guard::run_cli(&args[1..]));
     }
+    // So do the status hooks (status_hooks.rs), in the background.
+    if args.first().map(String::as_str) == Some(status_hooks::FLAG) {
+        std::process::exit(status_hooks::run_cli(&args[1..]));
+    }
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));
@@ -86,6 +101,11 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // observatory:// links: an agent handing a task to another project.
         .plugin(tauri_plugin_deep_link::init())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                board::window_gone(tauri::Manager::app_handle(window), window.label());
+            }
+        })
         .setup(|app| {
             main_window(app.handle())?;
             tray::install(app.handle())?;
@@ -98,12 +118,24 @@ pub fn run() {
         .manage(thread_edits::EditsState::default())
         .manage(turns::TurnsState::default())
         .manage(transcript::TranscriptState::default())
+        .manage(transcript::SubagentState::default())
         .manage(preview::PreviewScope::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
             scope_guard::scopes_sync,
+            traffic::traffic_read,
+            traffic::traffic_write,
             permissions::permissions_sync,
+            trust::trust_folder,
+            status_hooks::status_hooks_sync,
+            status_hooks::status_hook_events,
+            cleanup::cleanup_check,
+            drafting::draft_context,
+            drafting::draft_text,
+            pick_shot::pick_shot,
+            board::open_board,
+            workspace_hooks::workspace_hook,
             daemon::connect,
             daemon::send,
             daemon::send_input,
@@ -153,11 +185,16 @@ pub fn run() {
             thread_edits::thread_edits,
             turns::thread_turn,
             transcript::thread_transcript,
+            transcript::subagent_transcript,
+            reader_extras::reader_files,
+            reader_extras::reader_skills,
+            link_preview::link_preview,
             settings::write_setting,
             settings::write_project_setting,
             settings::read_desktop_prefs,
             settings::write_desktop_prefs,
             settings::open_worktree,
+            spawns::spawn_log_tail,
             nebula_setup::nebula_status,
             nebula_setup::install_nebula,
             relocate::missing_dirs,

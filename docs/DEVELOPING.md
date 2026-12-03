@@ -1,0 +1,110 @@
+# Developing Observatory
+
+How to build the app, work on it without touching your own sessions, and cut a release.
+Read [CONTRIBUTING.md](../CONTRIBUTING.md) before you open a PR.
+
+## Building from source
+
+```sh
+npm install
+npm run tauri dev      # against your real nebula daemon
+npm run tauri build    # .app in src-tauri/target/release/bundle/macos
+```
+
+The app connects to the daemon the TUI uses (`nebula` starts it; the app offers to as well). To
+work on it without touching your sessions, use the sandbox below instead.
+
+## Version pinning
+
+The daemon only accepts clients built with its exact `PROTOCOL_VERSION`. `nebula-core` is pinned
+by tag in `src-tauri/Cargo.toml`:
+
+```toml
+nebula-core = { git = "https://github.com/AgentSystemLabs/nebula", tag = "v0.45.0" }
+```
+
+After `nebula upgrade`, bump the tag and rebuild (`./scripts/setup.sh` picks up the new tag and
+checks your nebula matches it). If the protocol changed, `src/nebula/types.ts`
+may need the same change; the e2e check below catches drift. On a mismatch the app shows a
+"doesn't match" screen rather than misbehaving.
+
+## Developing without touching your sessions
+
+`scripts/sandbox.sh` runs a throwaway daemon with its own socket, database and settings, two demo
+repos, and a fake agent CLI (`scripts/fake-agent.sh`) that fires nebula's status hooks instead of
+calling a model. In a fake agent, type `ask …` to make it wait on you.
+
+```sh
+scripts/sandbox.sh app    # the app against the sandbox
+scripts/sandbox.sh up     # the same in the background, for scripts/drive
+scripts/sandbox.sh down   # stop what `up` started
+scripts/sandbox.sh e2e    # protocol check: worktree, agent, attach, input, statuses
+scripts/sandbox.sh stop
+scripts/sandbox.sh automations        # a throwaway launchd job for the Automations view
+scripts/sandbox.sh automations-clean  # remove it
+```
+
+`scripts/drive` works the sandbox app from a shell, so an agent can check a change without you
+clicking for it: `state`, `view`, `select`, `click`, `type`, `key`, `shot` and more (run it with
+`-h`). `scripts/drive replay <moment dir>` puts a marked moment's view and thread back on screen.
+`scripts/drive run <steps>` does a whole list of those in one go, one per line, and stops at the
+first that fails; its `shot before` and `shot after` land numbered in one folder.
+
+`npm run dev` on its own serves a browser preview with demo data and a canned terminal. It's
+handy for styling, and needs no daemon. The README's screenshots are from it:
+`node scripts/screenshots.mjs` retakes them, the demo GIF and the release cover (`stills` skips
+the GIF).
+
+## Layout
+
+- `src-tauri/src/daemon.rs`: the socket connection. It forwards daemon events to the webview,
+  with terminal output sent separately as base64.
+- `src-tauri/src/git.rs`: a checkout's git state (the daemon doesn't report it).
+- `src-tauri/src/usage.rs` and `usage_sources.rs`: collect local agent usage into hourly buckets.
+- `src/nebula/usageData.ts`: pricing and attribution; `npm run test:usage` runs its tests (Node 22+).
+- `src-tauri/src/scope_guard.rs` and `traffic.rs`: each thread's project guard, and the log of agents
+  talking to each other (`src/nebula/traffic.ts` reads it).
+- `src-tauri/src/settings.rs`: writes nebula's settings the way the TUI does.
+- `src-tauri/src/control.rs` and `src/nebula/control.ts`: the socket `scripts/drive` talks to, in
+  dev builds.
+- `src/nebula/`: typed protocol mirror, store, client (request/Ack routing), notifications, and
+  the git, usage, runs, settings and theme logic.
+- `src/components/`: sidebar, sessions column, terminal pane, reader, dialogs, usage and settings
+  views, and the cat (`petBrain.ts` is its behavior, separate from the drawing).
+- `tests/`: Node tests for the logic in `src/nebula/`; `npm test` runs them.
+- `src/vendor/pixel-pets/`: the cat, shared with the owner's other apps through pixel-pets (a
+  private repo). It's a copy written by that repo's `sync.sh`, so don't edit it here. The telescope,
+  laptop and book are this app's own, in `src/components/petFrames.ts`.
+- `src-tauri/icons/app-icon.svg`: the icon's source. Regenerate the set with
+  `npx tauri icon src-tauri/icons/app-icon.svg`.
+- `scripts/dmg-background.py`: draws the DMG window's background; the layout is under
+  `bundle.macOS.dmg` in `src-tauri/tauri.conf.json`.
+
+## Releasing
+
+Releases are signed with a Developer ID Application certificate and notarized by Apple, so they
+open without the "Open Anyway" step. You need the certificate in your keychain (Xcode → Settings →
+Accounts → Manage Certificates → + → Developer ID Application) and an app-specific password from
+appleid.apple.com.
+
+```sh
+./scripts/release.sh --setup     # once: saves your Apple ID and app-specific password to the keychain
+./scripts/release.sh             # universal build, signed, notarized, stapled and verified
+./scripts/release.sh --publish   # the same, then gh release create v<version>
+```
+
+It writes `Observatory.dmg` at the repo root, the asset name the README's download link points at.
+Bump the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` first.
+
+Each release page leads with a download button, `docs/release/cover.jpg`, and
+`docs/release/whats-new.md`, which is rewritten for every release (the script won't build while
+it's unchanged since the last tag). Before each release, run `node scripts/screenshots.mjs` so
+the cover, the README's screenshots and its demo show the app as it ships. The commit
+subjects since the previous tag (version bumps left out) go underneath, and into `latest.json`,
+where **What's new** reads them.
+
+Each release also carries `Observatory.app.tar.gz`, signed with the updater key, and `latest.json`,
+which installed copies check (`plugins.updater` in `tauri.conf.json`). The key is
+`~/.tauri/observatory.key`, with its password in the login keychain under
+`dev.bazil.observatory.updater`. Back up both: without them, installed copies can't be updated, and
+a new key means everyone downloads the DMG again.

@@ -57,6 +57,14 @@ export interface ProjectCard {
   /** "Keep threads to this project" is off (scopes.ts): its task threads
    *  aren't stopped from acting outside it. Unset: they're kept to it. */
   scopeOff?: boolean;
+  /** Run in a new worktree right after Observatory creates it (workspaceHooks.ts),
+   *  e.g. `npm install`. Unset or empty: nothing runs. */
+  setupCommand?: string;
+  /** Run in a worktree just before Observatory removes it. */
+  archiveCommand?: string;
+  /** Also run the repo's own `orca.yaml` `scripts.setup` / `scripts.archive`
+   *  when no command is set here. Off unless on, since it's code from the repo. */
+  useOrcaYaml?: boolean;
   /** The project's lead (lead.ts): a long-lived thread told of each task's
    *  turn ends, failures, waits and PRs. Unset: no lead, and nothing sent. */
   lead?: CardLead;
@@ -357,6 +365,10 @@ export function reloadCards() {
   cards = loadCards();
   listeners.forEach((l) => l());
 }
+
+// Another window saved the cards (a lead it started, say): isLeadThread()
+// goes by the leads' ids on them, so read them afresh.
+if (typeof window !== "undefined") window.addEventListener?.("storage", (e) => e.key === KEY && reloadCards());
 
 function write(next: Cards) {
   cards = next;

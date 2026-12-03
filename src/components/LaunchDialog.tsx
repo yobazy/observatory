@@ -6,11 +6,13 @@ import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
 import { capNote, globalCap, queueNewTask, useBatches, workingNow } from "../nebula/batch";
 import { withAskLine } from "../nebula/leadAsk";
+import { newWorktree } from "../nebula/worktrees";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
 import { KIND_LABEL, settingsStem } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
+import type { Origin } from "../nebula/lineage";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -49,7 +51,7 @@ export function LaunchDialog({
   /** Once the agent exists: its id. */
   onStarted?: (agentId: string | null) => void;
   /** The thread being moved here (moveThread.ts): archived once this starts, unless kept. */
-  moving?: { agentId: string; name: string } | null;
+  moving?: { agentId: string; name: string; origin?: Origin } | null;
 }) {
   const state = useAppState();
   const projects = useMemo(() => sortedProjects(state), [state]);
@@ -173,18 +175,12 @@ export function LaunchDialog({
         const name = effectiveBranch.trim();
         if (!name) throw new Error("Name the new branch, or pick an existing one.");
         const base = settings.worktree_base_branch;
-        const created = await request("CreateWorktree", {
-          project: projectId,
-          branch: name,
-          base: typeof base === "string" && base ? base : null,
-        });
-        if (!created || !("Worktree" in created)) throw new Error("The daemon did not return the new worktree.");
-        worktree = created.Worktree;
+        worktree = await newWorktree(projectId, name, typeof base === "string" && base ? base : null);
       }
 
       // A task with a lead to ask is told to ask it before asking you.
       const prompt = task.trim() ? withAskLine(task, askLineNow(projectId)) : task;
-      const agent = await createAgent({ worktree, kind, settings, prompt, preset: chosenPreset });
+      const agent = await createAgent({ worktree, kind, settings, prompt, preset: chosenPreset, origin: moving?.origin });
       onStarted?.(agent);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);

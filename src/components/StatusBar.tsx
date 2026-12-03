@@ -24,6 +24,7 @@ import { savePrefs } from "../nebula/theme";
 import { restartToUpdate, useUpdateState } from "../nebula/updates";
 import { compact, money, summarize } from "../nebula/usageData";
 import { useAwakeHeld } from "../nebula/awake";
+import { resetRows } from "../nebula/resets";
 import { ContextMenu } from "./Menu";
 import { selectAgent } from "./Sidebar";
 import type { Agent } from "../nebula/types";
@@ -162,10 +163,12 @@ function spend(t: { cost: number; unpricedTokens: number }): string {
   return t.unpricedTokens ? (t.cost ? `${money(t.cost)}+` : "Unpriced") : money(t.cost);
 }
 
-/** The plan's 5-hour and weekly windows. Empty until the orca-ideas branch
- *  (rate-limit reset countdowns) lands and fills it. */
-function limitWindows(_state: State): LimitWindow[] {
-  return [];
+/** The providers' own rate-limit windows that say how full they are
+ *  (resets.ts), soonest reset first. */
+function limitWindows(state: State): LimitWindow[] {
+  return resetRows(state.usage?.rateLimits, [], Date.now()).flatMap((r) =>
+    r.usedPercent === undefined ? [] : [{ label: r.label, used: r.usedPercent / 100, resetsAt: r.at }],
+  );
 }
 
 function UsageItem({ state }: { state: State }) {
