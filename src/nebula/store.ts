@@ -12,6 +12,7 @@ import type { PrState } from "./prs";
 import type { Queued } from "./queue";
 import type { FanOut } from "./fanout";
 import type { PreviewState } from "./preview";
+import type { BrowserPage } from "./browser";
 import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
 import type { AgentUrl } from "./serving";
@@ -122,6 +123,8 @@ export interface State {
   missingProjects: Record<string, true>;
   /** The files open in the preview, over or beside the terminal (preview.ts). */
   preview: PreviewState | null;
+  /** The page in the in-app browser, a tab of the preview (browser.ts). */
+  browser: BrowserPage | null;
   /** Files each task has shown, pinned first, by agent id (shelf.ts). */
   shelf: Record<string, ShelfItem[]>;
   /** When each file was last opened in the preview, ms by path (shelf.ts). */
@@ -187,6 +190,7 @@ let state: State = {
   logos: {},
   missingProjects: {},
   preview: null,
+  browser: null,
   shelf: {},
   fileOpened: {},
   comments: {},

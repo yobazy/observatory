@@ -84,6 +84,9 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs,
   previewOnHover?: boolean;
   /** Files an agent shows with `nebula open` open in the preview; on unless off. */
   previewShownFiles?: boolean;
+  /** Dev servers open in the app's own browser, in the preview; on unless
+   *  off, when they open in the system browser. */
+  devServersInApp?: boolean;
   /** Tasks pinned to the top of their branch, in order, by worktree id. */
   pinnedTasks?: Record<string, string[]>;
   /** Colors picked for tasks, by agent id: a PROJECT_COLORS name. */

@@ -3,6 +3,7 @@ mod app_dirs;
 mod automations;
 mod awake;
 mod board;
+mod browser;
 mod cards;
 mod cleanup;
 mod codex_log;
@@ -11,10 +12,12 @@ mod daemon;
 mod dock;
 mod drafting;
 mod editor;
+mod files;
 mod gh;
 mod git;
 mod icons;
 mod link_preview;
+mod markup;
 mod moments;
 mod nebula_setup;
 mod notes;
@@ -120,6 +123,8 @@ pub fn run() {
         .manage(transcript::TranscriptState::default())
         .manage(transcript::SubagentState::default())
         .manage(preview::PreviewScope::default())
+        .manage(browser::BrowserState::default())
+        .manage(files::FilesState::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
@@ -203,6 +208,26 @@ pub fn run() {
             preview::read_preview_text,
             preview::read_preview_bytes,
             preview::preview_modified,
+            browser::browser_open,
+            browser::browser_place,
+            browser::browser_go,
+            browser::browser_navigate,
+            browser::browser_zoom,
+            browser::browser_close,
+            browser::browser_find,
+            browser::browser_poll,
+            browser::browser_logs,
+            browser::browser_clear_logs,
+            browser::browser_comment,
+            browser::snapshot,
+            markup::save_markup,
+            files::quick_open,
+            files::all_files,
+            files::search_files,
+            files::list_dir,
+            files::file_statuses,
+            files::watch_files,
+            files::unwatch_files,
             relocate::carry_project_state,
             icons::read_icon,
             icons::project_logo,

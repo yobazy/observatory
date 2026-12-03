@@ -15,7 +15,7 @@ export interface Target {
 }
 
 /** What a comment is on, in the files that take them. */
-export type CommentKind = "page" | "doc" | "picture";
+export type CommentKind = "page" | "doc" | "picture" | "live";
 
 export interface MockComment {
   id: string;
@@ -64,6 +64,8 @@ export function commentPrompt(path: string, kind: CommentKind, comments: MockCom
   );
   if (kind === "picture")
     return `Notes on the picture at ${path}. Please take these into account:\n\n${lines.join("\n")}`;
+  if (kind === "live")
+    return `Feedback on the running page at ${path}. Please change the code that renders it:\n\n${lines.join("\n")}`;
   const what = kind === "doc" ? "the doc" : "the mockup";
   return `Feedback on ${what} at ${path}. Please make these changes in that file:\n\n${lines.join("\n")}`;
 }

@@ -1,0 +1,69 @@
+// Mermaid diagrams in a previewed Markdown doc: each ```mermaid block drawn
+// as SVG. Mermaid loads only when a doc has one (it's big), runs in strict
+// mode, and its SVG is sanitized the way Orca's mermaid-sanitize.ts does it
+// (MIT, Lovecast Inc.; THIRD_PARTY_NOTICES.md): HTML labels kept, form
+// controls and scripts out.
+import DOMPurify, { type Config } from "dompurify";
+
+const SVG_SANITIZE: Config = {
+  USE_PROFILES: { html: true, svg: true, mathMl: true },
+  FORBID_TAGS: ["form", "input", "button", "select", "textarea", "datalist", "option", "optgroup", "fieldset", "legend", "label", "output"],
+  ADD_TAGS: ["foreignobject"],
+  ADD_ATTR: ["dominant-baseline"],
+  HTML_INTEGRATION_POINTS: { foreignobject: true },
+};
+
+let loaded: Promise<typeof import("mermaid").default> | null = null;
+let seq = 0;
+
+function mermaid(dark: boolean) {
+  loaded ??= import("mermaid").then((m) => m.default);
+  return loaded.then((m) => {
+    // The app's own colours, so a diagram sits in the doc like the rest of it.
+    const css = getComputedStyle(document.documentElement);
+    const v = (name: string, or: string) => css.getPropertyValue(name).trim() || or;
+    m.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: "base",
+      fontFamily: "inherit",
+      themeVariables: {
+        darkMode: dark,
+        background: v("--panel", dark ? "#121726" : "#f6f5f1"),
+        primaryColor: v("--raised", dark ? "#1e2538" : "#e2e0d8"),
+        primaryTextColor: v("--text", dark ? "#efeadf" : "#121726"),
+        primaryBorderColor: v("--muted", "#b7b3a8"),
+        secondaryColor: v("--night", dark ? "#0f1320" : "#eceae4"),
+        tertiaryColor: v("--panel", dark ? "#121726" : "#f6f5f1"),
+        lineColor: v("--muted", "#b7b3a8"),
+        edgeLabelBackground: v("--panel", dark ? "#121726" : "#f6f5f1"),
+        fontSize: "13px",
+      },
+    });
+    return m;
+  });
+}
+
+/** Draw every ```mermaid block under `root`. A block that doesn't parse
+ *  stays as its code, with the error under it. */
+export async function drawDiagrams(root: HTMLElement, dark: boolean): Promise<void> {
+  const blocks = [...root.querySelectorAll<HTMLElement>("pre > code.language-mermaid")];
+  if (!blocks.length) return;
+  const m = await mermaid(dark);
+  for (const code of blocks) {
+    const pre = code.parentElement!;
+    if (!pre.isConnected) continue;
+    try {
+      const { svg } = await m.render(`obs-mermaid-${++seq}`, code.textContent ?? "");
+      const fig = document.createElement("figure");
+      fig.className = "md-diagram";
+      fig.innerHTML = DOMPurify.sanitize(svg, SVG_SANITIZE) as string;
+      pre.replaceWith(fig);
+    } catch (e) {
+      const why = document.createElement("p");
+      why.className = "md-diagram-error";
+      why.textContent = `This diagram didn't draw: ${e instanceof Error ? e.message.split("\n")[0] : String(e)}`;
+      pre.after(why);
+    }
+  }
+}

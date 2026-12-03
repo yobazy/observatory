@@ -28,22 +28,20 @@ import type { Target } from "../nebula/comments";
 import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { fitTables } from "../nebula/tablecols";
 import { PdfView } from "./PdfView";
+import { CsvView } from "./CsvView";
+import { drawDiagrams } from "../nebula/mermaid";
+import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./Browser";
+import { pageKey } from "../nebula/browserText";
+import { CameraGlyph, markUp } from "./Markup";
 // The browser preview has no preview.rs to add comment mode's script, so
 // it puts it into the demo page itself.
 import PICK_JS from "../../src-tauri/src/pick.js?raw";
-
-const WIDTHS = [
-  { id: "phone", label: "Phone", px: 390 },
-  { id: "tablet", label: "Tablet", px: 820 },
-  { id: "full", label: "Full", px: 0 },
-] as const;
-type Width = (typeof WIDTHS)[number]["id"];
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The files open in the preview, over the terminal or beside it. */
 export function PreviewPane() {
-  const { preview, prefs } = useAppState();
+  const { preview, prefs, browser } = useAppState();
   const beside = prefs.previewPlacement === "beside";
   const root = useRef<HTMLElement>(null);
   const [width, setWidth] = useState<Width>("full");
@@ -51,7 +49,10 @@ export function PreviewPane() {
   const file = preview ? preview.files[preview.active] : undefined;
   const [commenting, setCommenting] = useState(false);
   const [picked, setPicked] = useState<{ target: Target; spot: Spot } | null>(null);
-  const canComment = file?.kind === "html" || file?.kind === "markdown" || file?.kind === "image";
+  const web = file?.kind === "web";
+  const canComment = file?.kind === "html" || file?.kind === "markdown" || file?.kind === "image" || web;
+  // A live page's comments are filed under the page, not the tab.
+  const commentPath = web ? pageKey(browser?.url ?? "") : file?.path ?? "";
   const onPick = useCallback((target: Target, spot: Spot) => setPicked({ target, spot }), []);
   const stopCommenting = useCallback(() => {
     setPicked(null);
@@ -69,7 +70,7 @@ export function PreviewPane() {
   // Live reload: the agent rewriting the file shows at once.
   const path = file?.path;
   useEffect(() => {
-    if (!path || isPreview()) return;
+    if (!path || isPreview() || web) return;
     let last = -1;
     const timer = setInterval(async () => {
       const [modified] = await invoke<number[]>("preview_modified", { paths: [path] }).catch(() => [-1]);
@@ -77,7 +78,7 @@ export function PreviewPane() {
       last = modified;
     }, 1000);
     return () => clearInterval(timer);
-  }, [path]);
+  }, [path, web]);
 
   if (!preview || !file) return null;
 
@@ -128,9 +129,14 @@ export function PreviewPane() {
               ref={i === preview.active ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
             >
               <button role="tab" aria-selected={i === preview.active} onClick={() => showPreviewFile(i)}>
-                {baseName(f.path)}
+                {f.kind === "web" && <GlobeGlyph />}
+                {f.kind === "web" ? browserTabName(browser) : baseName(f.path)}
               </button>
-              <button className="fpv-tab-x" aria-label={`Close ${baseName(f.path)}`} onClick={() => closePreviewFile(i)}>
+              <button
+                className="fpv-tab-x"
+                aria-label={`Close ${f.kind === "web" ? browserTabName(browser) : baseName(f.path)}`}
+                onClick={() => closePreviewFile(i)}
+              >
                 ×
               </button>
             </div>
@@ -153,16 +159,31 @@ export function PreviewPane() {
               {commenting ? "Done" : "Comment"}
             </button>
           )}
-          <button className="icon-btn" onClick={() => setRev((r) => r + 1)} title="Reload" aria-label="Reload">
-            ↻
-          </button>
-          <OpenMenu file={file} />
+          {!web && (
+            <>
+              <button
+                className="icon-btn"
+                onClick={() => {
+                  const body = root.current?.querySelector<HTMLElement>(".fpv-body");
+                  if (body) void markUp(body, file.path, file.from);
+                }}
+                title="Take a screenshot, mark it up, send it to the agent"
+                aria-label="Mark up a screenshot"
+              >
+                <CameraGlyph />
+              </button>
+              <button className="icon-btn" onClick={() => setRev((r) => r + 1)} title="Reload" aria-label="Reload">
+                ↻
+              </button>
+              <OpenMenu file={file} />
+            </>
+          )}
           <button className="icon-btn" onClick={close} aria-label="Close preview" title="Close (Esc)">
             ×
           </button>
         </div>
       </header>
-      <div className="fpv-bar">
+      {!web && <div className="fpv-bar">
         <span className="fpv-where" title={file.path}>
           {dirName(file.path)}
         </span>
@@ -181,15 +202,20 @@ export function PreviewPane() {
             ))}
           </div>
         )}
-      </div>
+      </div>}
       {commenting && (
         <p className="fpv-commenting">
           {file.kind === "image"
             ? "Click a spot to note it; drag to move around. Esc when you're done."
-            : "Click what should change. Esc when you're done."}
+            : web
+              ? "Click what should change on the page. Esc when you're done."
+              : "Click what should change. Esc when you're done."}
         </p>
       )}
       <div className="fpv-body">
+        {web ? (
+          <BrowserView file={file} commenting={commenting} onPick={onPick} onEscape={stopCommenting} />
+        ) : (
         <FileView
           key={file.path}
           file={file}
@@ -199,12 +225,13 @@ export function PreviewPane() {
           onPick={onPick}
           onEscape={stopCommenting}
         />
+        )}
       </div>
-      <CommentPanel file={file} />
+      <CommentPanel file={file} path={commentPath} />
       {picked && (
         <CommentBox
           key={`${picked.spot.x},${picked.spot.y}`}
-          path={file.path}
+          path={commentPath}
           target={picked.target}
           spot={picked.spot}
           onDone={() => {
@@ -287,6 +314,8 @@ function FileView({ file, rev, width, ...picking }: { file: PreviewFile; rev: nu
       );
     case "pdf":
       return <PdfView file={file} rev={rev} />;
+    case "csv":
+      return <SheetView path={file.path} rev={rev} />;
     default:
       return <TextView path={file.path} rev={rev} />;
   }
@@ -686,6 +715,12 @@ function MarkdownView({
   // A table scrolls sideways when it's wide, and its columns drag to resize.
   useEffect(() => (doc.current ? fitTables(doc.current) : undefined), [html]);
 
+  // ```mermaid blocks become diagrams.
+  const { mode } = useAppState();
+  useEffect(() => {
+    if (doc.current) void drawDiagrams(doc.current, mode !== "light").catch(() => {});
+  }, [html, mode]);
+
   // Leaving comment mode clears the outline.
   useEffect(() => {
     if (commenting) return;
@@ -742,6 +777,13 @@ function MarkdownView({
   );
 }
 
+function SheetView({ path, rev }: { path: string; rev: number }) {
+  const { text, error } = useText(path, rev);
+  if (error) return <p className="fpv-empty">{error}</p>;
+  if (text === null) return <p className="fpv-empty">Reading…</p>;
+  return <CsvView path={path} text={text} />;
+}
+
 function TextView({ path, rev }: { path: string; rev: number }) {
   const { text, error } = useText(path, rev);
   if (error) return <p className="fpv-empty">{error}</p>;
@@ -770,7 +812,7 @@ export function HoverCard() {
       .then(async (f) => {
         if (!live) return;
         setFile(f);
-        if (f.kind === "markdown" || f.kind === "text") {
+        if (f.kind === "markdown" || f.kind === "text" || f.kind === "csv") {
           const t = await readText(f.path);
           if (live) setText(t);
         }

@@ -457,6 +457,22 @@ function Previews() {
           onChange={(on) => void savePrefs({ ...prefs, previewShownFiles: on })}
         />
       </div>
+      <div className="setting">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-dev-in-app">
+            Open dev servers here
+          </label>
+          <span className="setting-hint">
+            A dev server's address opens in the preview, with its errors a click from the agent. Off, it opens in
+            your browser.
+          </span>
+        </div>
+        <Switch
+          id="set-dev-in-app"
+          on={prefs.devServersInApp !== false}
+          onChange={(on) => void savePrefs({ ...prefs, devServersInApp: on })}
+        />
+      </div>
     </Group>
   );
 }
@@ -1676,7 +1692,10 @@ const SHORTCUTS: [string, string][] = [
   ["⌘K", "Command palette: jump to anything, run any action"],
   ["⌘N", "New task in the selected project"],
   ["⌘O", "Add a project"],
-  ["⌘P", "Filter projects"],
+  ["⌘P", "Open a file in the selected project, by name"],
+  ["⇧⌘F", "Search the selected project's files for text"],
+  ["⇧⌘E", "Show or hide the file tree"],
+  ["⌥⌘P", "Filter projects"],
   ["⌘1 – ⌘9", "Jump to a project"],
   ["⌘J", "Next in the triage queue, or the next session waiting on you"],
   ["⌘I", "Write an idea down for later"],

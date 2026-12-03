@@ -82,6 +82,12 @@ Adapted elsewhere:
   (`config/scripts/static-analysis/ratchets/`).
 - `src-tauri/src/status_hooks.rs`: the set of extra Claude Code hook events
   (`src/main/claude/hooks/claude-managed-hook-events.ts`).
+- `src/nebula/markup.ts`: the marked-up screenshot's pixel budget, one uniform scale so marks stay
+  on what they point at (`src/renderer/src/components/browser-pane/annotate/capture/markup-screenshot-compose.ts`).
+- `src/nebula/mermaid.ts`: the sanitizer settings for Mermaid's SVG
+  (`src/renderer/src/components/editor/diagrams/mermaid-sanitize.ts`).
+- `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
+  were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
 
 ```
 MIT License
