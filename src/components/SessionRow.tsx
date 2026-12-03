@@ -2,7 +2,10 @@
 // and marks. Hovering it, or reaching it from the keyboard, turns the status
 // dot into the one thing the status asks of you (DotAction).
 import { createContext, useContext, useMemo } from "react";
-import { setState, useAppState } from "../nebula/store";
+import { flash, setState, useAppState } from "../nebula/store";
+import { send } from "../nebula/client";
+import { setPaneMode } from "../nebula/pane";
+import { dotAction } from "../nebula/statusShape";
 import { agentSpec, harnessLabel, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
@@ -15,10 +18,6 @@ import { FlagGlyph, PinGlyph, PriorityMark, TagMarks, useTaskColorStyle } from "
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import type { useRowMenu } from "./RowMenu";
-import { send } from "../nebula/client";
-import { flash } from "../nebula/store";
-import { setPaneMode } from "../nebula/pane";
-import { dotAction } from "../nebula/statusShape";
 import { selectAgent } from "./Sidebar";
 
 /** Tasks picked with ⇧-click (a range) or ⌘-click (one at a time), to act
