@@ -1,0 +1,71 @@
+// A block that folds open and shut smoothly: its height eases between none
+// and its content's (a grid row from 0fr to 1fr, so no measuring), and what's
+// inside stays until it has folded away, then goes.
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
+
+/** How long a fold takes; matches .fold in styles.css. */
+const FOLD_MS = 240;
+
+export function Fold({
+  open,
+  className,
+  children,
+  ...rest
+}: { open: boolean; className?: string; children: ReactNode } & Omit<
+  HTMLAttributes<HTMLDivElement>,
+  "children"
+>) {
+  // Whether the content is there at all, and whether it's folded out.
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(open);
+  // Fully open and still: nothing's clipped then, focus rings included.
+  const [settled, setSettled] = useState(open);
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    setShown(false);
+    setSettled(false);
+    const t = window.setTimeout(() => setMounted(false), FOLD_MS + 40);
+    return () => window.clearTimeout(t);
+  }, [open]);
+  // Once it's in, folded, read its layout so the browser has the folded
+  // height to ease from, then fold it out.
+  useLayoutEffect(() => {
+    if (!open || !mounted || shown) return;
+    void box.current?.offsetHeight;
+    setShown(true);
+    // Without motion there's no transition to end.
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      setSettled(true);
+  }, [open, mounted, shown]);
+  if (!mounted) return null;
+  return (
+    <div
+      ref={box}
+      className={`fold${shown ? " is-shown" : ""}${settled && shown ? " is-settled" : ""}`}
+      aria-hidden={!open || undefined}
+      inert={!open || undefined}
+      onTransitionEnd={(e) =>
+        e.target === box.current &&
+        e.propertyName === "grid-template-rows" &&
+        setSettled(open)
+      }
+    >
+      <div
+        className={className ? `fold-inner ${className}` : "fold-inner"}
+        {...rest}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
