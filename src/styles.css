@@ -1264,7 +1264,8 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   border-radius: var(--r-md);
   padding: 8px 10px;
 }
-.row .sdot,
+/* The row's own dot, not the mark on its plate's edge. */
+.row > .sdot,
 .row-glyph {
   margin-top: 5px;
 }
