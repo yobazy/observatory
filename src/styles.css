@@ -380,6 +380,15 @@ body.is-resizing-rows * {
   }
 }
 
+/* Status loops out of sight, or in a hidden window, stop (animationClock.ts);
+   back in view they start again in step with the rest. */
+[data-anim-loop][data-anim-offscreen],
+[data-anim-loop][data-anim-offscreen]::after,
+:root[data-window-hidden] [data-anim-loop],
+:root[data-window-hidden] [data-anim-loop]::after {
+  animation: none !important;
+}
+
 /* ---------- sidebar ---------- */
 
 .sidebar {

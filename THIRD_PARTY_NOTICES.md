@@ -88,6 +88,10 @@ Adapted elsewhere:
   (`src/renderer/src/components/editor/diagrams/mermaid-sanitize.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
+- `src/styles.css`: the motion timings and the hover, selected and keyboard-cursor shading
+  (`src/renderer/src/assets/main.css`).
+- `src/nebula/animationClock.ts`: one clock for looping status animations, and stopping them out
+  of sight (`src/renderer/src/components/ui/shared-animation-clock.ts`, `src/renderer/src/assets/main.css`).
 
 ```
 MIT License
