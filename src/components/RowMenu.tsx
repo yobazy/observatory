@@ -13,7 +13,9 @@ import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
 import { priorityLabel } from "../nebula/priority";
+import { careLabel, careOf } from "../nebula/care";
 import { PriorityDialog, TaskColorDialog, ThreadTagsDialog } from "./Organize";
+import { CareDialog } from "./Care";
 import { moveThread } from "../nebula/moveThread";
 
 export type Seed = { task: string; kind: AgentKind };
@@ -24,7 +26,8 @@ type Dialog =
   | { kind: "run-setup"; worktree: Worktree }
   | { kind: "task-color"; agent: Agent }
   | { kind: "thread-tags"; agents: Agent[] }
-  | { kind: "priority"; agent: Agent };
+  | { kind: "priority"; agent: Agent }
+  | { kind: "care"; agent: Agent };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -159,6 +162,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       { label: "Color…", run: () => setDialog({ kind: "task-color", agent: a }) },
       { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
       priority,
+      { label: `Care: ${careLabel(careOf(s.prefs, a.id))}…`, run: () => setDialog({ kind: "care", agent: a }) },
     ];
     const issue: MenuItem[] = a.issue_url ? [{ label: "Open issue", run: () => void openLink(a.issue_url!) }] : [];
 
@@ -368,6 +372,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog?.kind === "care" && <CareDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
       {dialog?.kind === "run-setup" && (
         <RunSetupDialog
           worktree={dialog.worktree}

@@ -10507,6 +10507,36 @@ button.board-main:hover .board-title {
 .priority-choice .prio-urgent {
   color: var(--amber);
 }
+.care-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+.care-row .priority-choice {
+  padding: 9px 4px;
+}
+
+/* A thread's care level, said quietly on its row and header when it isn't
+   Default (care.ts). */
+.care-mark {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--faint);
+}
+.care-mark.care-careful {
+  color: var(--muted);
+}
+button.care-mark {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.care-mark:hover {
+  color: var(--text);
+  background: var(--raised);
+}
 
 /* ---------- Night watch ---------- */
 

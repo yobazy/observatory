@@ -149,6 +149,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Priority** (urgent, high, low) on threads and projects moves them up or down their list. On a
   selected thread, `P` steps through them. Within a priority, a branch's threads go newest prompt
   first; a thread finishing, waiting on you or being read doesn't move it.
+- **Care** (Quick, Default, Careful) per thread, set in New task or from the thread's menu.
+  Careful always gets the reviewer's check before it counts as done, even with the check off, and
+  is asked to keep its PRs draft until the check passes. Quick skips the check. Default follows
+  Settings and the project. Quick or Careful shows on the thread's row and header.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
