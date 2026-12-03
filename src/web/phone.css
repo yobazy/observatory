@@ -72,3 +72,11 @@
   overflow-x: auto;
   scrollbar-width: none;
 }
+
+/* A reply's verdict over its buttons, not squeezed beside them. */
+.app.is-phone .rd-verdict-row {
+  flex-wrap: wrap;
+}
+.app.is-phone .rd-verdict-row .rd-verdict {
+  flex: 1 1 100%;
+}

@@ -18,6 +18,7 @@ import type { CardSources } from "./cards";
 import { disconnectedAgents } from "./sessionStatus";
 import { held } from "./holds";
 import { IS_WEB } from "../web/platform";
+export { IS_WEB };
 // Where TerminalPane and the Inbox (screen.ts) have always found it.
 export { promptAnswered } from "./holds";
 
