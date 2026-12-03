@@ -6359,6 +6359,41 @@ button.rd-sub:focus-visible .rd-sub-open {
 .dialog-note.card-indent {
   margin-left: 102px;
 }
+/* Reviewer approves' recent decisions (PermissionLog.tsx). */
+.perm-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.perm-log-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.perm-log-verdict {
+  font-weight: 600;
+}
+.perm-log-row.is-allow .perm-log-verdict {
+  color: var(--st-done);
+}
+.perm-log-row.is-deny .perm-log-verdict {
+  color: var(--st-error);
+}
+.perm-log-call {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.perm-log-when,
+.perm-log-why {
+  color: var(--muted);
+}
+.perm-log-why {
+  grid-column: 2 / 4;
+}
 /* The card's three parts: what lives here, how tasks run, Home. */
 .card-sec {
   display: flex;

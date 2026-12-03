@@ -15,23 +15,23 @@
 //!     pushes to other branches, and tools it doesn't know, MCP tools among
 //!     them.
 //!
-//! The hook is in your settings only while some project is on Run free, and
-//! it's inert outside nebula threads (it checks `NEBULA_AGENT_ID`) and for
-//! leads, which keep their own guard (scope_guard.rs).
+//! Reviewer approves (permission_judge.rs) uses the same binary from a
+//! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
+//!
+//! The hooks are in your settings only while some project uses their level
+//! (permission_hooks.rs), and they're inert outside nebula threads (they check
+//! `NEBULA_AGENT_ID`) and for leads, which keep their own guard (scope_guard.rs).
 
-use crate::scope_guard::{home, lexical, quote, subcommand, words};
+use crate::scope_guard::{home, lexical, subcommand, words};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
 
 /// The flag that runs the check instead of the app.
 pub const FLAG: &str = "--permissions";
-/// Marks the hook group as this app's; its value is the build, so the
-/// installed app and a dev build each keep their own.
-const MARK: &str = "_observatoryPermissions";
-const LEVEL_FREE: &str = "free";
+pub const LEVEL_FREE: &str = "free";
+pub const LEVEL_REVIEW: &str = "review";
 
 /// A project's rule, as the app hands it over: its main checkout and level.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -85,19 +85,19 @@ fn checkout_of(dir: &Path) -> Option<(PathBuf, PathBuf)> {
 }
 
 /// `p` as the disk has it (`/var` is `/private/var` on macOS), or as written.
-fn real(p: &Path) -> PathBuf {
+pub fn real(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| lexical(p))
 }
 
 impl Config {
-    /// The folders a thread in `cwd` may use freely, when it's in a Run free
-    /// project: its own checkout and the project's main one.
-    pub fn free_roots(&self, cwd: &Path) -> Option<Vec<PathBuf>> {
+    /// The folders a thread in `cwd` counts as its project's, when it's in a
+    /// project on `level`: its own checkout and the project's main one.
+    pub fn roots(&self, cwd: &Path, level: &str) -> Option<Vec<PathBuf>> {
         let cwd = real(cwd);
         let checkout = checkout_of(&cwd).map(|(top, main)| (real(&top), real(&main)));
         self.projects
             .iter()
-            .filter(|r| r.level == LEVEL_FREE)
+            .filter(|r| r.level == level)
             .find_map(|r| {
                 let root = real(Path::new(&r.root));
                 match &checkout {
@@ -353,7 +353,7 @@ pub fn hook_output(c: &Call) -> Option<Value> {
     }}))
 }
 
-fn temp_dirs() -> Vec<PathBuf> {
+pub fn temp_dirs() -> Vec<PathBuf> {
     let mut out = vec![
         PathBuf::from("/tmp"),
         PathBuf::from("/private/tmp"),
@@ -375,7 +375,7 @@ pub fn decide(config: &Config, call: &Value, agent: &str, home: PathBuf) -> Call
     let Some(cwd) = call.get("cwd").and_then(Value::as_str).map(PathBuf::from) else {
         return Call::Pass;
     };
-    let Some(roots) = config.free_roots(&cwd) else {
+    let Some(roots) = config.roots(&cwd, LEVEL_FREE) else {
         return Call::Pass;
     };
     let check = Check {
@@ -400,6 +400,7 @@ pub fn run_cli(args: &[String]) -> i32 {
         }
     }
     let config: Config = config_path
+        .as_ref()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
@@ -407,133 +408,17 @@ pub fn run_cli(args: &[String]) -> i32 {
     let _ = std::io::stdin().read_to_string(&mut stdin);
     let call: Value = serde_json::from_str(&stdin).unwrap_or(Value::Null);
     let agent = std::env::var("NEBULA_AGENT_ID").unwrap_or_default();
+    if call.get("hook_event_name").and_then(Value::as_str) == Some("PermissionRequest") {
+        let log = config_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(crate::permission_judge::log_path);
+        return crate::permission_judge::run(&config, &call, &agent, home(), log.as_deref());
+    }
     if let Some(out) = hook_output(&decide(&config, &call, &agent, home())) {
         println!("{out}");
     }
     0
-}
-
-// ---- installing it ----
-
-fn build() -> &'static str {
-    if cfg!(debug_assertions) {
-        "dev"
-    } else {
-        "app"
-    }
-}
-
-/// The hook's command: inert outside nebula threads, and silent when the app
-/// can't run (moved, deleted), so the usual prompt shows.
-pub fn hook_command(exe: &str, config: &str) -> String {
-    format!(
-        "[ -n \"$NEBULA_AGENT_ID\" ] || exit 0; {} {FLAG} --config {} || exit 0",
-        quote(exe),
-        quote(config)
-    )
-}
-
-/// `settings` with this build's hook group taken out, and `command` put in
-/// when given. Every other setting and hook is left as it was.
-pub fn with_hook(
-    mut settings: Map<String, Value>,
-    build: &str,
-    command: Option<&str>,
-) -> Result<Map<String, Value>, String> {
-    let hooks = settings.entry("hooks").or_insert_with(|| json!({}));
-    let Some(hooks) = hooks.as_object_mut() else {
-        return Err("its hooks aren't an object".into());
-    };
-    let pre = hooks.entry("PreToolUse").or_insert_with(|| json!([]));
-    let Some(pre) = pre.as_array_mut() else {
-        return Err("its PreToolUse hooks aren't a list".into());
-    };
-    pre.retain(|g| g.get(MARK).and_then(Value::as_str) != Some(build));
-    if let Some(command) = command {
-        pre.push(json!({ MARK: build, "matcher": "*", "hooks": [{ "type": "command", "command": command, "timeout": 10 }] }));
-    }
-    if pre.is_empty() {
-        hooks.remove("PreToolUse");
-    }
-    if hooks.is_empty() {
-        settings.remove("hooks");
-    }
-    Ok(settings)
-}
-
-/// Your Claude settings file: `$CLAUDE_CONFIG_DIR/settings.json` when set.
-fn claude_settings() -> PathBuf {
-    std::env::var_os("CLAUDE_CONFIG_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".claude"))
-        .join("settings.json")
-}
-
-/// Write `path` through a temporary file, so a crash never leaves half of it.
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let tmp = path.with_extension("json.observatory-tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
-}
-
-/// Put the hook in `path` or take it out, leaving the file alone when that
-/// changes nothing (or it can't be read: your own settings are in it).
-fn rewrite(path: &Path, build: &str, command: Option<&str>) -> Result<(), String> {
-    let now = match std::fs::read_to_string(path) {
-        Ok(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(m)) => m,
-            _ => {
-                return Err(format!(
-                    "{} isn't a JSON object, so it was left alone",
-                    path.display()
-                ))
-            }
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            if command.is_none() {
-                return Ok(());
-            }
-            Map::new()
-        }
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    };
-    let next =
-        with_hook(now.clone(), build, command).map_err(|e| format!("{}: {e}", path.display()))?;
-    if next == now {
-        return Ok(());
-    }
-    let text = serde_json::to_string_pretty(&Value::Object(next)).map_err(|e| e.to_string())?;
-    write_atomic(path, &(text + "\n"))
-}
-
-/// Hand over the Run free projects (and the leads to leave alone): saved for
-/// the hook to read, and the hook put in your Claude settings while there's
-/// at least one, taken out when there are none.
-#[tauri::command]
-pub fn permissions_sync(
-    app: AppHandle,
-    projects: Vec<ProjectRule>,
-    skip: Vec<String>,
-) -> Result<(), String> {
-    let config_path = crate::app_dirs::config_dir(&app)?.join("permissions.json");
-    let config = Config { projects, skip };
-    let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    if std::fs::read_to_string(&config_path).ok().as_deref() != Some(text.as_str()) {
-        write_atomic(&config_path, &text)?;
-    }
-    let command = if config.projects.iter().any(|p| p.level == LEVEL_FREE) {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        Some(hook_command(
-            &exe.to_string_lossy(),
-            &config_path.to_string_lossy(),
-        ))
-    } else {
-        None
-    };
-    rewrite(&claude_settings(), build(), command.as_deref())
 }
 
 #[cfg(test)]
@@ -682,14 +567,14 @@ mod tests {
             skip: vec!["lead-1".into()],
         };
         assert_eq!(
-            config.free_roots(&wt.join("src")),
+            config.roots(&wt.join("src"), "free"),
             Some(vec![wt.clone(), main.clone()])
         );
         assert_eq!(
-            config.free_roots(&main),
+            config.roots(&main, "free"),
             Some(vec![main.clone(), main.clone()])
         );
-        assert_eq!(config.free_roots(&other), None);
+        assert_eq!(config.roots(&other, "free"), None);
 
         let call = |cwd: &Path| json!({ "cwd": cwd, "tool_name": "Bash", "tool_input": { "command": "npm test" } });
         let home = d.clone();
@@ -725,33 +610,8 @@ mod tests {
             skip: vec![],
         };
         // The scratch folder is under the system temp dir, which has no .git above it.
-        assert_eq!(config.free_roots(&d.join("sub")), Some(vec![d.clone()]));
+        assert_eq!(config.roots(&d.join("sub"), "free"), Some(vec![d.clone()]));
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn the_hook_goes_in_and_out_leaving_the_rest() {
-        let settings: Map<String, Value> = serde_json::from_value(json!({
-            "model": "opus",
-            "permissions": { "defaultMode": "auto" },
-            "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "mine" }] }] }
-        }))
-        .unwrap();
-        let cmd = hook_command(
-            "/Applications/Observatory.app/Contents/MacOS/observatory",
-            "/Users/me/x y/permissions.json",
-        );
-        assert!(cmd.contains("'/Users/me/x y/permissions.json'"));
-        let with = with_hook(settings.clone(), "app", Some(&cmd)).unwrap();
-        assert_eq!(with["hooks"]["PreToolUse"].as_array().unwrap().len(), 2);
-        // Installing again replaces it; a dev build's sits beside it.
-        let again = with_hook(with.clone(), "app", Some(&cmd)).unwrap();
-        assert_eq!(again, with);
-        let dev = with_hook(with.clone(), "dev", Some("dev")).unwrap();
-        assert_eq!(dev["hooks"]["PreToolUse"].as_array().unwrap().len(), 3);
-        assert_eq!(with_hook(with, "app", None).unwrap(), settings);
-        let bare = with_hook(Map::new(), "app", Some(&cmd)).unwrap();
-        assert_eq!(with_hook(bare, "app", None).unwrap(), Map::new());
     }
 
     #[test]
