@@ -170,7 +170,19 @@ pub fn local_files(path: &Path, cap: usize) -> Result<Vec<String>, String> {
         // A whole ignored `.claude/` folder: look inside, since nebula's
         // settings file lives there.
         if l == ".claude/" {
-            let inner = git(path, &[IGNORED, &["--", ".claude"]].concat())?;
+            // Without `--directory`, or git names the folder again instead
+            // of the files in it.
+            let inner = git(
+                path,
+                &[
+                    "ls-files",
+                    "--others",
+                    "--ignored",
+                    "--exclude-standard",
+                    "--",
+                    ".claude",
+                ],
+            )?;
             files.extend(inner.lines().filter(|f| !f.is_empty()).map(String::from));
         } else {
             files.push(l.to_string());
