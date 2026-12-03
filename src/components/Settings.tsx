@@ -1676,6 +1676,7 @@ const SHORTCUTS: [string, string][] = [
   ["⌘B", "Hide or show the projects sidebar"],
   ["⌥⌘B", "Hide or show the tasks column"],
   ["⌘G", "Watch up to four tasks in a grid"],
+  ["⇧⌘G", "The map: every agent as a star, and who's talking to whom"],
   ["⇧↵", "Newline in a Claude Code prompt"],
   ["⇧⌘M", "Mark this moment: save what the app was doing, and copy where"],
 ];

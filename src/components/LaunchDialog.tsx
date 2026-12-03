@@ -12,6 +12,7 @@ import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
 import { KIND_LABEL, settingsStem } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
+import type { Origin } from "../nebula/lineage";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -50,7 +51,7 @@ export function LaunchDialog({
   /** Once the agent exists: its id. */
   onStarted?: (agentId: string | null) => void;
   /** The thread being moved here (moveThread.ts): archived once this starts, unless kept. */
-  moving?: { agentId: string; name: string } | null;
+  moving?: { agentId: string; name: string; origin?: Origin } | null;
 }) {
   const state = useAppState();
   const projects = useMemo(() => sortedProjects(state), [state]);
@@ -179,7 +180,7 @@ export function LaunchDialog({
 
       // A task with a lead to ask is told to ask it before asking you.
       const prompt = task.trim() ? withAskLine(task, askLineNow(projectId)) : task;
-      const agent = await createAgent({ worktree, kind, settings, prompt, preset: chosenPreset });
+      const agent = await createAgent({ worktree, kind, settings, prompt, preset: chosenPreset, origin: moving?.origin });
       onStarted?.(agent);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);

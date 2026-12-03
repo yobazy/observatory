@@ -259,10 +259,15 @@ export const TOP_LEAD_OPENING = "You are the top lead (";
  *  never confused with `Lead <project>`. */
 export const TOP_LEAD_NAME = "Lead";
 
-/** Whether a thread is a lead, project or top, from what the daemon tells
- *  every app, so a lead another window started counts too (two windows on
+/** Whether a thread is a lead, project or top. The leads' agent ids on the
+ *  cards and in Settings (`known.ids`, leadIds()) come first: those files
+ *  are shared, so a lead another window started counts too (two windows on
  *  one daemon each forwarded the other's lead turns to their own lead, and
- *  the two leads answered each other in a loop). Any one of these is enough:
+ *  the two leads answered each other in a loop). A thread they don't name
+ *  is a lead only if it was there before the record of who started each
+ *  thread began (`known.before`, lineage.ts fromBefore()), a lead saved
+ *  before agent ids were the sign; for those, and when `known` isn't
+ *  given, any one of these is enough:
  *  - it's named `Lead` or `Lead <its project>` in the project's main
  *    checkout. The steadiest sign: a lead renames itself to that before
  *    anything else (answerRules()), so it holds from the end of its first
@@ -275,10 +280,16 @@ export const TOP_LEAD_NAME = "Lead";
  *    a backstop, not the main sign.
  *  Openings, not contents: a task about leads quotes their prompts. */
 export function isLeadThread(
-  a: { name: string; recent_prompts?: { text: string }[] | null },
+  a: { id?: string; name: string; recent_prompts?: { text: string }[] | null },
   worktree: { is_main: boolean } | undefined,
   project: { name: string } | undefined,
+  known?: { ids: ReadonlySet<string>; before: (id: string) => boolean },
 ): boolean {
+  if (known) {
+    const id = a.id;
+    if (id && known.ids.has(id)) return true;
+    if (!id || !known.before(id)) return false;
+  }
   const name = oneLine(a.name).toLowerCase();
   if (worktree?.is_main && (name === TOP_LEAD_NAME.toLowerCase() || (!!project && name === leadName(project.name).toLowerCase()))) return true;
   const openings = [LINE_PREFIX, LEAD_OPENING, TOP_LEAD_OPENING];

@@ -12,6 +12,7 @@ import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchIt
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
 import { canReport, WORKER_RULES } from "./workerReport.ts";
+import type { Origin } from "./lineage";
 import type { Agent, AgentKind, AgentStatus } from "./types";
 
 /** Where a task is in launching:
@@ -66,6 +67,9 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   /** Its own budget in dollars, over the default task budget: past 85% of
    *  it, the queue flags its session stuck (stuck.ts). */
   budget?: number;
+  /** Who it's started for (lineage.ts): a lead's START or RELEASE says the
+   *  lead. Unset is you. */
+  origin?: Origin;
 }
 
 export interface Batch {
@@ -389,8 +393,9 @@ export interface LaunchDeps {
   /** Reopen an archived thread (nebula's UnarchiveAgent). */
   unarchive(agentId: string): Promise<void>;
   /** Start a session without selecting it; resolves with its id. `kind`
-   *  is the task's own harness, when it was picked (New task). */
-  createAgent(worktreeId: string, prompt: string, kind?: AgentKind): Promise<string | null>;
+   *  is the task's own harness, when it was picked (New task); `origin`
+   *  is the task's, for the lineage record. */
+  createAgent(worktreeId: string, prompt: string, kind?: AgentKind, origin?: Origin): Promise<string | null>;
   createWorktree(projectId: string, branch: string): Promise<string>;
   takenBranches(projectId: string): Promise<Set<string>>;
   /** Add a folder as a nebula project; resolves with its id. */
@@ -478,7 +483,7 @@ export async function launchTask(t: BatchTask, deps: LaunchDeps): Promise<Outcom
       }
       const prompt = promptFor(t.kind ?? deps.kind, worktreeId, where.how === "new_worktree" ? where.projectId : undefined);
       deps.progress({ prompt });
-      const id = await deps.createAgent(worktreeId, prompt, t.kind);
+      const id = await deps.createAgent(worktreeId, prompt, t.kind, t.origin);
       if (!id) return { state: "failed", note: "The daemon didn't return the new session." };
       return where.note ? { state: "launched", agentId: id, note: where.note } : { state: "launched", agentId: id };
     }
@@ -662,6 +667,8 @@ export interface NewTask {
   kind?: AgentKind;
   /** A lead's START: the task ends with a DONE report. */
   report?: boolean;
+  /** Who it's started for (lineage.ts); unset is you. */
+  origin?: Origin;
 }
 
 /** A task from the New task box as a batch of one, waiting for a slot. The
@@ -683,6 +690,7 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     ...(task.branch?.trim() ? { branch: task.branch.trim() } : {}),
     ...(task.kind ? { kind: task.kind } : {}),
     ...(task.report ? { report: true } : {}),
+    ...(task.origin ? { origin: task.origin } : {}),
     confidence: 1,
     planCheckpoint: false,
     context: [],

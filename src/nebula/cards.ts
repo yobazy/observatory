@@ -366,6 +366,10 @@ export function reloadCards() {
   listeners.forEach((l) => l());
 }
 
+// Another window saved the cards (a lead it started, say): isLeadThread()
+// goes by the leads' ids on them, so read them afresh.
+if (typeof window !== "undefined") window.addEventListener?.("storage", (e) => e.key === KEY && reloadCards());
+
 function write(next: Cards) {
   cards = next;
   try {

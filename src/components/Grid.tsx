@@ -32,7 +32,7 @@ export function gridAgents(s: State): Agent[] {
 
 /** Up to four agents' terminals at once. Each tile is its own attachment;
  *  typing goes to the tile you clicked (the selected session). */
-export function GridView({ onExit: leave }: { onExit: () => void }) {
+export function GridView({ onExit: leave, onMap }: { onExit: () => void; onMap: () => void }) {
   const state = useAppState();
   const ids = gridAgents(state).map((a) => a.id);
   // Keep the tiles in place while they exist, so a status change doesn't
@@ -62,6 +62,9 @@ export function GridView({ onExit: leave }: { onExit: () => void }) {
           </span>
         </div>
         <div className="pane-actions">
+          <button className="btn" onClick={onMap} title="Every agent as a star (⇧⌘G)">
+            Map
+          </button>
           <button className="btn" onClick={leave} title="Back to one terminal (⌘G)">
             Single view
           </button>
