@@ -12240,6 +12240,14 @@ button.board-main:hover .board-title {
   background: var(--fill-on);
   box-shadow: inset 4px 0 0 var(--active-mark), inset 0 0 0 2px var(--fill-ring);
 }
+/* A row that paints its own fill or bar (marked active, or given a color)
+   covers the keyboard cursor's shading and ring, so it keeps the outline. */
+.row.is-active:focus-visible,
+.row.has-color:focus-visible,
+.project-row.has-color:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 
 /* ---- The map (S38): every agent as a star ----
    One absolutely positioned layer, scaled to fit the column. Colours are the
