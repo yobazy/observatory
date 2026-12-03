@@ -221,6 +221,8 @@ export function longThread(root: string, nowSec: number): Entry[] {
     `**Product names keep their letters in URL slugs now.**\n\n✅ Tests pass · 🟠 Not committed\n\nBefore and after, on the product page:\n\n\`${p("docs/shots/slug-before.png")}\`\n\`${p("docs/shots/slug-after.png")}\`\n\n${REPLY_CODE}\n\n**Needs you**\n1. Redirect the old slugs too?  A yes, with a 301 · B no\n\n**🟠 Keep open:** the change isn't committed.`,
   );
 
+  // The CLI compacted the conversation here; its recap is logged as yours.
+  add(151, "summary", "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   Accept unicode product names in URL slugs.\n\n2. Key Technical Concepts:\n   - `slugify` in src/catalog/slug.ts\n   - Old ASCII slugs keep redirecting");
   // Turn 2: a short one, all reading.
   add(150, "you", "1A. Also, what happens to two products with the same name?");
   add(149.7, "steps", "", [{ ...step("TodoWrite", ""), input: TODOS_LATER }, step("Read", p("src/catalog/slug.ts")), step("Grep", "uniqueSlug")]);

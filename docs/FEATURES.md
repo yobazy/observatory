@@ -128,7 +128,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts one. It waits while an agent there is still mid-turn, so nothing gets committed half-done.
 - **Pull requests** (through `gh`): each branch shows its PR's state, checks and review. **Open PR**,
   **Fix CI** (hands the failing checks to an agent), **Merge** once it's green, then **Clean up**
-  removes the checkout.
+  removes the checkout. Once a PR has merged the commit checked out, nothing is uncommitted, and
+  every thread there has stopped for a minute, the worktree, its threads and its branch go on
+  their own (a pinned thread keeps them).
 - **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines
   and send the comments back to the thread that made them. **Uncommitted** in the sidebar lists
   uncommitted work across every project.

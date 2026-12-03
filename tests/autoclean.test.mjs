@@ -21,7 +21,7 @@ const state = (over = {}) => ({
   ...over,
 });
 
-test('a moment task whose PR merged at this commit, with every thread stopped, is cleaned up', () => {
+test('a worktree whose PR merged at this commit, with every thread stopped, is cleaned up', () => {
   assert.deepEqual(cleanable(state(), now, true), ['w1']);
 });
 
@@ -43,14 +43,20 @@ test('not while a thread there is still going, or only just stopped', () => {
 test('not unless the PR merged exactly what is checked out, with nothing uncommitted', () => {
   assert.deepEqual(cleanable(state({ prs: { w1: merged({ state: 'open' }) } }), now, false), []);
   assert.deepEqual(cleanable(state({ prs: { w1: merged({ headOid: 'def' }) } }), now, false), []);
-  assert.deepEqual(cleanable(state({ git: { w1: git({ untracked: 1 }) } }), now, false), []);
+  assert.deepEqual(cleanable(state({ git: { w1: git({ unstaged: 1 }) } }), now, false), []);
+  assert.deepEqual(cleanable(state({ git: { w1: git({ staged: 1 }) } }), now, false), []);
+  // New files are left to cleanup.rs, which knows the app's own from yours.
+  assert.deepEqual(cleanable(state({ git: { w1: git({ untracked: 1 }) } }), now, false), ['w1']);
   assert.deepEqual(cleanable(state({ git: { w1: { error: 'gone' } } }), now, false), []);
   assert.deepEqual(cleanable(state({ prs: {} }), now, false), []);
 });
 
-test('only moment branches, and not the thread you are looking at', () => {
+test('any branch, but not the main checkout, a pinned thread, or the thread you are looking at', () => {
   const s = state();
-  assert.deepEqual(cleanable({ ...s, worktrees: { w1: { ...s.worktrees.w1, branch: 'fix-login' } } }, now, false), []);
+  assert.deepEqual(cleanable({ ...s, worktrees: { w1: { ...s.worktrees.w1, branch: 'fix-login' } } }, now, false), ['w1']);
+  assert.deepEqual(cleanable({ ...s, worktrees: { w1: { ...s.worktrees.w1, is_main: true } } }, now, false), []);
+  assert.deepEqual(cleanable({ ...s, pinned: { w1: ['a'] } }, now, false), []);
+  assert.deepEqual(cleanable({ ...s, pinned: { w2: ['a'] } }, now, false), ['w1']);
   assert.deepEqual(cleanable(state({ selectedSession: { Agent: 'r' } }), now, true), []);
   // Once the window is in the back, it goes.
   assert.deepEqual(cleanable(state({ selectedSession: { Agent: 'r' } }), now, false), ['w1']);

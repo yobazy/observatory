@@ -137,6 +137,7 @@ export function tailText(
     if (e.kind === "you") return `You: ${e.text.trim()}`;
     if (e.kind === "claude") return `Agent: ${e.text.trim()}`;
     if (e.kind === "steps") return `[${stepsLine(e.steps ?? [])}]`;
+    if (e.kind === "summary") return "[Earlier conversation summarized]";
     return "[Stopped by you]";
   });
   return clipEnd(lines.join("\n"), max);
