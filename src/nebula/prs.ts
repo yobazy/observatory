@@ -8,7 +8,7 @@ import { cleanable } from "./autoclean";
 import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
 import type { Worktree } from "./types";
-import { NEEDS_YOU_REASONS } from "./replycard";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 
 export type Checks = "none" | "passing" | "pending" | "failing";
 

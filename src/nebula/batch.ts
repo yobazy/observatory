@@ -11,10 +11,10 @@ import { canSchedule, homeCard, isFolderKey, type Cards } from "./cards.ts";
 import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchItem } from "./dispatch.ts";
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
-import { canReport, WORKER_RULES } from "./workerReport.ts";
 import type { Origin } from "./lineage";
 import type { Agent, AgentKind, AgentStatus } from "./types";
-import { NEEDS_YOU_REASONS } from "./replycard.ts";
+import { buildStartingPrompt } from "./startingPrompt.ts";
+export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPrompt.ts";
 
 /** Where a task is in launching:
  *  - pending: waiting for a slot.
@@ -101,52 +101,6 @@ const OUTSIDE_WORKING: AgentStatus[] = ["running"];
 const ARRIVAL_MS = 30_000;
 /** A launch still unconfirmed after this, across a restart, is given up on. */
 export const LAUNCH_TIMEOUT_MS = 90_000;
-
-export const PLAN_POSTFIX =
-  "Before you change anything: investigate, then reply with a short numbered plan and stop there. Wait for my approval before going further, and don't edit any files yet.";
-
-// ---- the prompt ----
-
-export interface PromptTask {
-  text: string;
-  target: PlanTask["target"];
-  context: string[];
-  skill?: string;
-  planCheckpoint: boolean;
-  /** A lead started it: it ends with a DONE report (workerReport.ts). */
-  report?: boolean;
-}
-
-/** What a task's session is sent: the task (through its skill when it has
- *  one), the items' detail lines, Home's scheduling instruction for Home and
- *  `you` tasks, the rule on saying why each Needs you item needs me when
- *  `rules` (a new session on words the app or a lead wrote), the line on asking a lead first when one is running
- *  (leadAsk.ts), and the plan-and-stop postfix last when the task stops for
- *  approval. Claude runs a skill as `/<skill>`; other harnesses are told it
- *  by name. */
-export function buildStartingPrompt(
-  task: PromptTask,
-  opts: { kind: AgentKind | string; schedulingInstruction?: string; askLine?: string | null; rules?: boolean },
-): string {
-  const text = task.text.trim();
-  let body =
-    task.target === "you"
-      ? `This is something I'll do myself. Find a time for it and put it on my schedule: ${text}`
-      : text;
-  if (task.skill) {
-    body = opts.kind === "claude" ? `/${task.skill} ${body}` : `Use the ${task.skill} skill for this.\n\n${body}`;
-  }
-  const parts = [body];
-  const details = task.context.map((c) => c.trim()).filter(Boolean);
-  if (details.length) parts.push(["Details:", ...details.map((c) => `- ${c}`)].join("\n"));
-  const instruction = opts.schedulingInstruction?.trim();
-  if (instruction && task.target !== "project") parts.push(`How I schedule things: ${instruction}`);
-  if (opts.rules && !text.includes(NEEDS_YOU_REASONS)) parts.push(NEEDS_YOU_REASONS);
-  if (opts.askLine) parts.push(opts.askLine);
-  if (task.report && canReport(opts.kind)) parts.push(WORKER_RULES);
-  if (task.planCheckpoint) parts.push(PLAN_POSTFIX);
-  return parts.join("\n\n");
-}
 
 // ---- making a batch ----
 

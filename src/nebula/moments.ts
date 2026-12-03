@@ -8,7 +8,7 @@ import { flash, getState, type State } from "./store.ts";
 import { recentEvents, type UseEvent } from "./uselog.ts";
 import { paneMode } from "./pane.ts";
 import type { Transcript } from "./transcript.ts";
-import { NEEDS_YOU_REASONS } from "./replycard.ts";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 
 export interface Moment {
   t: string;

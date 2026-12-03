@@ -9,7 +9,7 @@
 // the app so its tests run under plain Node.
 import { deliver, LEADS_DIR, leadName, leadState, LINE_PREFIX, TOP_LEAD_NAME, TOP_LEAD_OPENING, type LeadQueue, type Leads } from "./lead.ts";
 import type { CardLead, Cards } from "./cards";
-import { NEEDS_YOU_REASONS } from "./replycard.ts";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 
 export { TOP_LEAD_NAME } from "./lead.ts";
 export const ASK_USER = "ASK_USER:";

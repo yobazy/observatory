@@ -6,7 +6,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { moveBrief } from "./movebrief";
-import { NEEDS_YOU_REASONS } from "./replycard";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 import { flash, getState } from "./store";
 import type { Transcript } from "./transcript";
 import type { Origin } from "./lineage";

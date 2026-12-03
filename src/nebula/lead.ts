@@ -8,7 +8,7 @@
 import type { CardLead, Cards } from "./cards";
 import type { AgentStatus } from "./types";
 import { levelName, LEVELS, type LeadLevel } from "./leadLevel.ts";
-import { NEEDS_YOU_REASONS } from "./replycard.ts";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 
 export type LeadEventKind = "finished" | "failed" | "needs you" | "PR opened" | "CI failed" | "CI passed" | "PR merged" | "safe to close";
 

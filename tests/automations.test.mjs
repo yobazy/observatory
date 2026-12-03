@@ -5,10 +5,8 @@ import { readFileSync } from 'node:fs';
 import {
   ago,
   expectedEvery,
-  fixPrompt,
   health,
   jobList,
-  jobProject,
   nextRun,
   parseLaunchctl,
   redBanner,
@@ -23,6 +21,7 @@ import {
   until,
   worstHealth,
 } from '../src/nebula/automations.ts';
+import { fixPrompt, jobProject } from '../src/nebula/automationsFix.ts';
 import { inQuietHours } from '../src/nebula/quiet.ts';
 
 const dir = new URL('./fixtures/automations/', import.meta.url);
