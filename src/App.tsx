@@ -42,6 +42,7 @@ import { termFont, zoomed } from "./nebula/termfont";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
+import { useWaitWatch } from "./nebula/waitWatch";
 import { useKeepAwake } from "./nebula/awake";
 import { StatusBar } from "./components/StatusBar";
 import { useProgramStatusWatch } from "./nebula/programStatusWatch";
@@ -238,6 +239,7 @@ export default function App() {
   useRunWatch();
   useLimitWatch();
   useStallWatch();
+  useWaitWatch();
   useKeepAwake();
   useProgramStatusWatch();
   useStatusHooks();

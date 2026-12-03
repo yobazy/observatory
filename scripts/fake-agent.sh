@@ -86,6 +86,21 @@ reply() { # $1 = a prompt, typed or given at start
       hook SubagentStart
       echo "two agents are working in the background."
       hook Stop ;;
+    # A permission hook with no prompt up, as a late or a subagent's
+    # notification gives nebula: mid-turn under the spinner (think), or at
+    # the prompt with subagents out (bgflag). Neither waits on you.
+    think*)
+      hook UserPromptSubmit "$line"
+      echo "⏺ Reading 3 files…"
+      printf '\n✻ Thinking… (12s · ↓ 300 tokens · esc to interrupt)\n'
+      hook PermissionRequest
+      sleep 25; echo "done."; hook Stop ;;
+    bgflag*)
+      hook UserPromptSubmit "$line"
+      hook SubagentStart
+      echo "two agents are working in the background."
+      hook Stop
+      sleep 2; hook PermissionRequest ;;
     # A turn the CLI gives up on without a Stop hook, as Claude Code does on
     # an API error: the prompt is logged, no reply follows, and nebula keeps
     # the thread at running while it sits at its input box.
