@@ -3,7 +3,8 @@ import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { CATCH_UP, answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
-import { relativeTime } from "../nebula/status";
+import { relativeTime, statusReason } from "../nebula/status";
+import { reasonText } from "../nebula/programStatus";
 import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
 import { AskText, CardReply, Md, Where, toHtml } from "./Reader";
@@ -629,6 +630,8 @@ function InboxItem({
 
 /** A thread's name, where it is, how long it has waited, and a way in. */
 function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Agent; project: string; branch: string; keys: Keys; prompt?: boolean }) {
+  // Why it waits, when its CLI said (programStatus.ts): needs permission, has a question, needs sign-in.
+  const reason = statusReason(agent);
   return (
     <div className="inbox-head">
       <span className="inbox-name">{agent.name}</span>
@@ -639,6 +642,7 @@ function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Age
         </span>
       )}
       {prompt && <span className="inbox-kind">in its terminal</span>}
+      {reason && <span className="inbox-kind">{reasonText(reason)}</span>}
       {agent.status_changed_at > 0 && (
         <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
           waiting {relativeTime(agent.status_changed_at)}

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { openDevServer } from "../nebula/browser";
 import { useOverlayKeys } from "./Overlay";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
-import { openLink } from "./Run";
 import { ProjectDot, selectAgent } from "./Sidebar";
 import { setState, useAppState, type State } from "../nebula/store";
 import {
@@ -217,7 +217,7 @@ export function ActivityView() {
     });
 
   const portLink = (port: number) => (
-    <button key={port} className="link-btn act-port" onClick={() => void openLink(`http://localhost:${port}`)} title={`Open localhost:${port} in the browser`}>
+    <button key={port} className="link-btn act-port" onClick={() => openDevServer(`http://localhost:${port}`)} title={`Open localhost:${port}`}>
       :{port}
     </button>
   );

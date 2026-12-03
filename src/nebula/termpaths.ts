@@ -6,6 +6,8 @@
 // Links an agent's CLI marks itself (OSC 8 `file://`) go the same way. Web
 // URLs, marked or printed as plain text, open in the browser.
 import type { IBufferRange, ILink, ILinkHandler, Terminal } from "@xterm/xterm";
+import { openDevServer } from "./browser";
+import { isLocalUrl } from "./browserText";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { hideCard, hoverPath, leavePath, openPreview } from "./preview";
@@ -48,8 +50,10 @@ function rowOf(t: Terminal, i: number): Row | undefined {
   return { cells, wrapped: line.isWrapped };
 }
 
-/** Open a web link in the browser (a new tab in the preview). */
-function openWeb(url: string) {
+/** Open a web link in the browser (a new tab in the preview). One on this
+ *  machine, a dev server, opens in the app's own browser. */
+function openWeb(url: string, from?: string | null) {
+  if (isLocalUrl(url)) return openDevServer(url, from);
   if (isPreview()) {
     window.open(url, "_blank", "noopener");
     return;
@@ -78,7 +82,7 @@ export function linkPaths(t: Terminal, cwd: () => string | null, owner: () => st
           range,
           text: u.text,
           decorations: { underline: true, pointerCursor: true },
-          activate: () => openWeb(u.text),
+          activate: () => openWeb(u.text, owner()),
         });
       }
       const found = findPaths(text);

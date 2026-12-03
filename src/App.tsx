@@ -42,6 +42,12 @@ import { termFont, zoomed } from "./nebula/termfont";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
+import { useWaitWatch } from "./nebula/waitWatch";
+import { useKeepAwake } from "./nebula/awake";
+import { StatusBar } from "./components/StatusBar";
+import { useProgramStatusWatch } from "./nebula/programStatusWatch";
+import { useStatusHooks } from "./nebula/statusHooksRunner";
+import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
@@ -79,6 +85,9 @@ import { usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread, trackRecent } from "./nebula/recentThreads";
 import { HoverCard, PreviewPane } from "./components/Preview";
+import { FindInFiles, QuickOpen } from "./components/QuickOpen";
+import { FileTree, useTreeShown } from "./components/FileTree";
+import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
@@ -230,6 +239,11 @@ export default function App() {
   useRunWatch();
   useLimitWatch();
   useStallWatch();
+  useWaitWatch();
+  useKeepAwake();
+  useProgramStatusWatch();
+  useStatusHooks();
+  useMiniBoardBridge();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();
@@ -241,6 +255,7 @@ export default function App() {
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
+  const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
   const [sidebarW, setSidebarW] = useColumnWidth(SIDEBAR);
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
@@ -272,6 +287,8 @@ export default function App() {
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
   const [palette, setPalette] = useState(false);
+  const [quickOpen, setQuickOpen] = useState<"files" | "search" | null>(null);
+  const [treeShown, setTreeShown] = useTreeShown();
   const [textDialog, setTextDialog] = useState<TextDialogSpec | null>(null);
   const [newIdea, setNewIdea] = useState(false);
   const paletteCtx = useMemo<PaletteContext>(
@@ -298,13 +315,22 @@ export default function App() {
   ].filter(Boolean) as { label: string; run: () => void }[];
   const revealLeft = hideProjects && hideTasks ? 80 : 10;
 
-  // ⌘K opens the palette; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
       if (e.key === "k") {
         e.preventDefault();
         setPalette((p) => !p);
+      } else if (e.code === "KeyP" && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        setQuickOpen((q) => (q === "files" ? null : "files"));
+      } else if (e.code === "KeyE" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setTreeShown((t) => !t);
+      } else if (e.code === "KeyF" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setQuickOpen((q) => (q === "search" ? null : "search"));
       } else if (e.code === "KeyG" && e.shiftKey && !e.altKey) {
         e.preventDefault();
         toggleMap();
@@ -380,7 +406,7 @@ export default function App() {
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -409,7 +435,10 @@ export default function App() {
           </>
         )}
       </div>
-      <div className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}`} inert={view !== "sessions"}>
+      <div
+        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && columnMode === "single" ? " has-tree" : ""}`}
+        inert={view !== "sessions"}
+      >
         {reveal.length > 0 && (
           <div className="reveal" style={{ left: revealLeft }}>
             {reveal.map((r) => (
@@ -424,6 +453,7 @@ export default function App() {
         ) : columnMode === "grid" ? (
           <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
+        {treeShown && columnMode === "single" && <FileTree onClose={() => setTreeShown(false)} />}
         <PreviewPane />
       </div>
       {view === "usage" && <UsageView />}
@@ -472,9 +502,13 @@ export default function App() {
       {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
       {addStep && <AddProjectDialog step={addStep} onDone={setAddStep} />}
       {palette && <Palette ctx={paletteCtx} onClose={() => setPalette(false)} />}
+      {quickOpen === "files" && <QuickOpen onClose={() => setQuickOpen(null)} />}
+      {quickOpen === "search" && <FindInFiles onClose={() => setQuickOpen(null)} />}
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
+      {barOn && <StatusBar />}
       <HoverCard />
+      <MarkupHost />
       <Notice />
       <MomentCard />
       <DaemonGate />

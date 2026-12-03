@@ -48,6 +48,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
+import { Drafting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 
 const TABS = ["Appearance", "General", "Sessions", "Agents", "Leads", "Project", "Shortcuts", "Experimental"] as const;
 type Tab = (typeof TABS)[number];
@@ -132,6 +133,8 @@ export function SettingsView() {
         <Previews />
         <ReadView />
         <ClosingThreads />
+        <WorktreeCleanup />
+        <Drafting />
         <DispatchSettings />
         <AutomationsSettings />
         <Updates />
@@ -142,6 +145,8 @@ export function SettingsView() {
     ) : t === "Agents" ? (
       <>
         <Rows rows={AGENTS_HEAD} settings={settings} save={save} />
+        <StartingAgents />
+        <StatusHooks />
         <Handoffs />
         {harnessRows().map((h) => (
           <Group key={h.title} title={h.title}>
@@ -450,6 +455,22 @@ function Previews() {
           id="set-preview-shown"
           on={prefs.previewShownFiles !== false}
           onChange={(on) => void savePrefs({ ...prefs, previewShownFiles: on })}
+        />
+      </div>
+      <div className="setting">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-dev-in-app">
+            Open dev servers here
+          </label>
+          <span className="setting-hint">
+            A dev server's address opens in the preview, with its errors a click from the agent. Off, it opens in
+            your browser.
+          </span>
+        </div>
+        <Switch
+          id="set-dev-in-app"
+          on={prefs.devServersInApp !== false}
+          onChange={(on) => void savePrefs({ ...prefs, devServersInApp: on })}
         />
       </div>
     </Group>
@@ -1168,7 +1189,7 @@ function UsageLog() {
   );
 }
 
-function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+export function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
     <section className="settings-group">
       <h2>
@@ -1317,6 +1338,17 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             <span className="setting-hint">A pixel cat that plays at the bottom of the sidebar, and one that keeps a working thread company in the Read view. Click either to say hi.</span>
           </div>
           <Switch id="set-pet" on={prefs.pet !== false} onChange={(on) => void savePrefs({ ...prefs, pet: on })} />
+        </div>
+        <div className="setting">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-status-bar">
+              Status bar
+            </label>
+            <span className="setting-hint">
+              A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.
+            </span>
+          </div>
+          <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
         </div>
         <div className="setting">
           <div className="setting-text">
@@ -1549,7 +1581,7 @@ export function Switch({ id, on, onChange }: { id: string; on: boolean; onChange
 }
 
 /** A typed value, saved when you press Enter or leave the field. */
-function TextSetting({
+export function TextSetting({
   id,
   value: initial,
   placeholder,
@@ -1660,7 +1692,10 @@ const SHORTCUTS: [string, string][] = [
   ["⌘K", "Command palette: jump to anything, run any action"],
   ["⌘N", "New task in the selected project"],
   ["⌘O", "Add a project"],
-  ["⌘P", "Filter projects"],
+  ["⌘P", "Open a file in the selected project, by name"],
+  ["⇧⌘F", "Search the selected project's files for text"],
+  ["⇧⌘E", "Show or hide the file tree"],
+  ["⌥⌘P", "Filter projects"],
   ["⌘1 – ⌘9", "Jump to a project"],
   ["⌘J", "Next in the triage queue, or the next session waiting on you"],
   ["⌘I", "Write an idea down for later"],

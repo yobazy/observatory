@@ -80,6 +80,7 @@ import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, verdictKnown } from "./verdicts";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
+import { followReports, openAsk, sendReply } from "./workerReportRunner";
 import { deliverLogged, logHandoff } from "./traffic";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
@@ -492,6 +493,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       branches,
       threads,
       nudges: (id) => nudgesWithin(leadActs().nudges, id),
+      asked: (id) => openAsk(leadId, id),
       prs,
       green,
       worktrees,
@@ -502,8 +504,8 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   const done = await runActions(actions, {
     context,
     start: (branch, brief) => {
-      const batch = queueNewTask({ text: brief, projectId, branch, origin: byLead(leadId) }, allCards());
-      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, ...(at !== undefined ? { replyAt: at } : {}) };
+      const batch = queueNewTask({ text: brief, projectId, branch, report: true, origin: byLead(leadId) }, allCards());
+      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, ...(at !== undefined ? { replyAt: at } : {}) };
       updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
       void import("./batchRunner").then((m) => m.kickBatches());
       const s = getState();
@@ -517,6 +519,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       await enqueue(getState().agents[agentId], message, { stay: true });
       updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: Date.now() }] }));
     },
+    reply: (agentId, answer) => sendReply(leadId, agentId, answer),
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
     archive: (agentId) => {
       const a = getState().agents[agentId];
@@ -694,6 +697,7 @@ export function useLeadRunner() {
       // leads started are getting on.
       actOnTurns();
       followStarts();
+      followReports(tell);
       const stuck = loadStuck();
       const reviews = loadReviews();
       // A lead hears when a thread says ✅ Safe to close: read the verdicts
