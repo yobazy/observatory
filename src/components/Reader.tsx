@@ -44,7 +44,7 @@ import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
 import { untilText } from "../nebula/checkin";
 import { useLanded } from "../nebula/prwatch";
-import { CATCH_UP, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, withBefore, type Card, type Chip } from "../nebula/replycard";
+import { CATCH_UP, DECLINE, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, revisions, seenOf, stalePicks, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, withBefore, withRevisions, type Card, type Chip, type Seen } from "../nebula/replycard";
 import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
@@ -213,13 +213,21 @@ async function runIn(agentId: string, command: string, turnEndedAt: number | nul
   }
 }
 
-/** A question, with any command fenced under it as its own block. */
-export function AskText({ n, text }: { n: number; text: string }) {
+/** A question, with any command fenced under it as its own block, and a
+ *  marker after it ("revised"). */
+export function AskText({ n, text, tag }: { n: number; text: string; tag?: React.ReactNode }) {
   const at = text.search(/^(```|~~~)/m);
   const lead = at < 0 ? text : text.slice(0, at);
+  const line = <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${lead}`, true) }} />;
   return (
     <>
-      <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${lead}`, true) }} />
+      {tag ? (
+        <span className="rd-q-line">
+          {line} {tag}
+        </span>
+      ) : (
+        line
+      )}
       {at >= 0 && <Md className="rd-q-more" text={text.slice(at)} />}
     </>
   );
@@ -759,6 +767,8 @@ export function CardReply({
   onClose,
   landed,
   checkIn,
+  changed,
+  flashKey,
 }: {
   card: Card;
   /** Its two pictures as before and after, when it says which is which. */
@@ -779,8 +789,14 @@ export function CardReply({
   landed?: string | null;
   /** The latest reply's check-ins, while its verdict keeps the thread open. */
   checkIn?: CheckInView | null;
+  /** Decisions that changed after you picked: your pick didn't go. */
+  changed?: number[];
+  /** Bumped to play the changed mark again. */
+  flashKey?: number;
 }) {
   const headline = useMemo(() => (card.headline ? toHtml(card.headline, true) : ""), [card.headline]);
+  // The option each decision's reply marks as its pick, offered first.
+  const defaults = useMemo(() => suggested(card), [card]);
   return (
     <article className="rd-card">
       {headline && <h3 className="rd-head" dangerouslySetInnerHTML={{ __html: headline }} onClick={openLink} />}
@@ -802,35 +818,37 @@ export function CardReply({
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
           <h4>Needs you</h4>
-          {card.asks.map((a) => (
-            <div key={a.n} className="rd-q">
-              <AskText n={a.n} text={a.text} />
-              {a.before && (
-                <p className="rd-q-before">
-                  <span>When first asked:</span> <span dangerouslySetInnerHTML={{ __html: toHtml(a.before, true) }} />
-                </p>
-              )}
-              {a.options.length > 0 && (
-                <span className="rd-opts">
-                  {a.options.map((o) => (
-                    <button
-                      key={o.letter}
-                      className={`rd-opt${picks[a.n] === o.letter ? (sent ? " is-on is-sent" : " is-on") : ""}`}
-                      disabled={!live}
-                      aria-pressed={picks[a.n] === o.letter}
-                      title={sent && picks[a.n] === o.letter ? "You answered this" : undefined}
-                      onClick={() => onPick(a.n, o.letter)}
-                    >
-                      <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
-                    </button>
-                  ))}
-                  {(live || (picks[a.n] ?? "").length > 1) && (
-                    <OtherAnswer value={(picks[a.n] ?? "").length > 1 ? picks[a.n] : ""} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />
-                  )}
-                </span>
-              )}
-            </div>
-          ))}
+          {card.asks.map((a) =>
+            a.superseded ? (
+              // Asked again in a later reply: that one is live; this is history.
+              <details key={a.n} className="rd-q is-superseded">
+                <summary title="A later reply asks this again. Answer it there.">
+                  <AskText
+                    n={a.n}
+                    text={a.text}
+                    tag={
+                      <>
+                        <span className="rd-q-tag">superseded</span>
+                        {sent && picks[a.n] && <span className="rd-q-said"> · you answered {picks[a.n]}</span>}
+                      </>
+                    }
+                  />
+                </summary>
+                {a.options.length > 0 && (
+                  <p className="rd-q-old">
+                    {a.options.map((o, i) => (
+                      <Fragment key={o.letter}>
+                        {i > 0 && " · "}
+                        <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+                      </Fragment>
+                    ))}
+                  </p>
+                )}
+              </details>
+            ) : (
+              <AskRow key={changed?.includes(a.n) ? `${a.n}:${flashKey ?? 0}` : a.n} ask={a} def={defaults[a.n]} changed={!!changed?.includes(a.n)} live={live} sent={sent} pick={picks[a.n] ?? ""} onPick={onPick} />
+            ),
+          )}
           {card.asksNote && <Md text={card.asksNote} />}
         </section>
       )}
@@ -846,6 +864,93 @@ export function CardReply({
 }
 
 type Ship = { label: string; title: string; run: () => void };
+
+/** One decision on a card: its question, its options as buttons with the
+ *  reply's own pick (`def`) first among equals, Other… and a quiet Decline.
+ *  Focused, Enter takes the default. */
+function AskRow({
+  ask: a,
+  def,
+  changed,
+  live,
+  sent,
+  pick,
+  onPick,
+}: {
+  ask: Card["asks"][number];
+  def: string | undefined;
+  changed: boolean;
+  live: boolean;
+  sent: boolean;
+  pick: string;
+  onPick: (n: number, letter: string) => void;
+}) {
+  const declined = pick === DECLINE;
+  const written = pick.length > 1 && !declined ? pick : "";
+  const takesEnter = live && !!def && a.options.length > 0;
+  return (
+    <div
+      className={`rd-q${changed ? " is-changed" : ""}`}
+      data-ask={a.n}
+      tabIndex={takesEnter ? 0 : undefined}
+      aria-label={takesEnter ? `Decision ${a.n}. Enter takes ${def}, the reply's pick` : undefined}
+      onKeyDown={(e) => {
+        if (!takesEnter || e.key !== "Enter" || e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (pick !== def) onPick(a.n, def!);
+        // On to the next decision that has a default.
+        let next = e.currentTarget.nextElementSibling;
+        while (next && !(next instanceof HTMLElement && next.tabIndex === 0 && next.dataset.ask)) next = next.nextElementSibling;
+        if (next instanceof HTMLElement) next.focus();
+      }}
+    >
+      <AskText
+        n={a.n}
+        text={a.text}
+        tag={a.revised ? <span className="rd-q-tag is-revised" title="An earlier reply asked this too. This is its newest version.">revised</span> : undefined}
+      />
+      {a.before && (
+        <p className="rd-q-before">
+          <span>When first asked:</span> <span dangerouslySetInnerHTML={{ __html: toHtml(a.before, true) }} />
+        </p>
+      )}
+      {changed && (
+        <p className="rd-q-changed" role="status">
+          Changed after you picked, so your answer didn't go. Pick again.
+        </p>
+      )}
+      {a.options.length > 0 && (
+        <span className="rd-opts">
+          {a.options.map((o) => (
+            <button
+              key={o.letter}
+              className={`rd-opt${pick === o.letter ? (sent ? " is-on is-sent" : " is-on") : ""}${live && def === o.letter ? " is-default" : ""}`}
+              disabled={!live}
+              aria-pressed={pick === o.letter}
+              title={sent && pick === o.letter ? "You answered this" : live && def === o.letter ? "The reply's pick" : undefined}
+              onClick={() => onPick(a.n, o.letter)}
+            >
+              <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+            </button>
+          ))}
+          {(live || written) && <OtherAnswer value={written} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
+          {(live || declined) && (
+            <button
+              className={`rd-opt rd-decline${declined ? (sent ? " is-on is-sent" : " is-on") : ""}`}
+              disabled={!live}
+              aria-pressed={declined}
+              title={sent && declined ? "You declined this" : `Answer "${a.n}: ${DECLINE}": none of these`}
+              onClick={() => onPick(a.n, DECLINE)}
+            >
+              Decline
+            </button>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
 
 /** The rest of a compact card, folded: what was done and why, its
  *  pictures and Details, for when the headline isn't enough to decide on.
@@ -928,11 +1033,15 @@ export function Reply(props: {
   thread?: { n: number; entries: Entry[] };
   /** Classes for a prose reply's text, which isn't a card. */
   prose?: string;
+  /** Its decisions a later reply asks again, or that it asks again. */
+  marks?: Record<number, "revised" | "superseded">;
+  changed?: number[];
+  flashKey?: number;
 }) {
-  const { thread, prose, ...rest } = props;
+  const { thread, prose, marks, ...rest } = props;
   const card = useMemo(
-    () => (thread ? withBefore(readCard(props.text), thread.entries, thread.n) : readCard(props.text)),
-    [props.text, thread],
+    () => withRevisions(thread ? withBefore(readCard(props.text), thread.entries, thread.n) : readCard(props.text), marks),
+    [props.text, thread, marks],
   );
   const pair = useMemo(() => beforeAfter(card.images, props.text), [card.images, props.text]);
   return isCard(card) ? <CardReply card={card} pair={pair} {...rest} /> : <Md className={prose} text={props.text} />;
@@ -1404,6 +1513,8 @@ function Elapsed({ since }: { since: number }) {
 
 type Undecided = ReturnType<typeof openDecisions>[number];
 
+const NO_TAPS = { entry: -1, picks: {}, seen: {} };
+
 /** Decisions left open on earlier replies, folded to a line above the box.
  *  An option puts its answer in the box, said against that reply. */
 function OpenDecisions({
@@ -1445,6 +1556,9 @@ function OpenDecisions({
                     <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
                   </button>
                 ))}
+                <button className="rd-opt rd-decline" onClick={() => onAnswer(d, a.n, DECLINE)} title={`Answer "${a.n}: ${DECLINE}": none of these`}>
+                  Decline
+                </button>
               </span>
             </div>
           ))}
@@ -1920,8 +2034,10 @@ export function Reader({
   // A glide down to the latest is under way; resizes leave it be.
   const gliding = useRef(false);
   const waiting = agent.status === "needs_feedback";
-  // Answers tapped on the latest reply, until you send them or it moves on.
-  const [tapped, setTapped] = useState<{ entry: number; picks: Record<number, string> }>({ entry: -1, picks: {} });
+  // Answers tapped on the latest reply, until you send them, with the
+  // version of each decision they were tapped on: one tapped on a version
+  // that's no longer up doesn't go (see `stale`).
+  const [tapped, setTapped] = useState<{ entry: number; picks: Record<number, string>; seen: Record<number, Seen> }>(NO_TAPS);
   const latest = useMemo(() => {
     const all = t?.entries ?? [];
     const last = [...all].reverse().find((e) => e.kind === "claude");
@@ -1934,7 +2050,9 @@ export function Reader({
     text: "",
     how: "sent",
   });
-  const picks = tapped.entry === latest ? tapped.picks : {};
+  // Decisions whose answer was held back because the card changed under it,
+  // marked until you pick on them again; `flash` plays the mark again.
+  const [changed, setChanged] = useState<{ entry: number; ns: number[]; flash: number }>({ entry: -1, ns: [], flash: 0 });
   // Catch me up was asked after this entry, at this time; the button stays
   // busy until a reply follows your ask, or the agent stops after it went
   // out. A queued ask (`queued` is its id in the queue) goes out when the
@@ -2005,6 +2123,25 @@ export function Reader({
     const e = t?.entries.find((x) => x.n === latest);
     return e ? readCard(e.text) : null;
   }, [t?.entries, latest]);
+  // Taps made on a version of a decision that isn't the one up now: the
+  // reply was replaced, a newer one came, or it asks differently.
+  const stale = useMemo(() => stalePicks(tapped.picks, tapped.seen, latest, latestCard), [tapped, latest, latestCard]);
+  const picks = useMemo(
+    () => (stale.length ? Object.fromEntries(Object.entries(tapped.picks).filter(([n]) => !stale.includes(Number(n)))) : tapped.picks),
+    [tapped.picks, stale],
+  );
+  const changedNow = [...new Set([...(changed.entry === latest ? changed.ns : []), ...stale])];
+  // Taps, each kept with the version of its decision on the card now.
+  const tap = (next: Record<number, string>) => {
+    const seen: Record<number, Seen> = {};
+    for (const [n, l] of Object.entries(next)) {
+      const at = l && latestCard ? seenOf(latestCard, latest, Number(n)) : null;
+      if (at) seen[Number(n)] = at;
+    }
+    setTapped({ entry: latest, picks: next, seen });
+    const left = changed.ns.filter((n) => !next[n]);
+    if (left.length !== changed.ns.length) setChanged((c) => ({ ...c, ns: left }));
+  };
   const latestThread = useMemo(() => (t && latest >= 0 ? { n: latest, entries: t.entries } : undefined), [t?.entries, latest]);
   // The PRs the latest reply's verdict waits on, once they've all landed.
   const prsLanded = useLanded(state.worktrees[agent.worktree_id]?.path, latestCard?.verdict ?? null);
@@ -2019,7 +2156,7 @@ export function Reader({
     // Tapping takes over the typed answers, so they aren't said twice.
     const base = Object.keys(typed.picks).length ? { ...typed.picks, ...picks } : picks;
     if (Object.keys(typed.picks).length) setDraft(typed.rest);
-    setTapped({ entry: latest, picks: { ...base, [n]: base[n] === letter ? "" : letter } });
+    tap({ ...base, [n]: base[n] === letter ? "" : letter });
   };
   // Opening the Read view from its switch puts you in the thread, so ⌘F and
   // ⌘↑ work at once; a box you're typing in keeps its focus.
@@ -2095,6 +2232,8 @@ export function Reader({
     [t?.entries, latest, dismissed],
   );
   const turns = useMemo(() => turnsOf(t?.entries ?? []), [t?.entries]);
+  // Decisions a later reply asks again, and the newest asking of each.
+  const revs = useMemo(() => revisions(t?.entries ?? []), [t?.entries]);
   // The latest todo list, over the reply box while some of it is left.
   const plans = useMemo(() => replayPlans(t?.entries ?? []), [t?.entries]);
   const docked = useMemo(() => openTodos(t?.entries ?? [], plans), [t?.entries, plans]);
@@ -2419,13 +2558,33 @@ export function Reader({
   const send = async (thenNext = false) => {
     const text = outgoing;
     if (sending.current) return;
+    // A decision changed after you tapped it: its answer doesn't go, and
+    // nothing else does either until you've picked on what's up now. (Once
+    // you've spoken since the reply, there's nothing up to answer.)
+    if (stale.length && latest >= 0) {
+      setTapped((was) => ({
+        ...was,
+        picks: Object.fromEntries(Object.entries(was.picks).filter(([n]) => !stale.includes(Number(n)))),
+        seen: Object.fromEntries(Object.entries(was.seen).filter(([n]) => !stale.includes(Number(n)))),
+      }));
+      setChanged((c) => ({ entry: latest, ns: [...new Set([...(c.entry === latest ? c.ns : []), ...stale])], flash: c.flash + 1 }));
+      if (latest >= 0) showReply(latest);
+      const which = stale.length === 1 ? `Decision ${stale[0]} changed` : `Decisions ${stale.join(", ")} changed`;
+      flash(
+        latestCard?.asks.length
+          ? `${which} before your answer went. Here's the new version: pick again.`
+          : "The reply you were answering changed before your answer went. Nothing was sent.",
+        6000,
+      );
+      return;
+    }
     // Nothing to send skips to the next, unless you'd pointed at something.
     if (thenNext && !text) return pointed ? undefined : goNext();
     if (!text || waiting) return;
     sending.current = true;
     const was = { draft, tapped, pointed };
     setDraft("");
-    setTapped({ entry: -1, picks: {} });
+    setTapped(NO_TAPS);
     setPointed(null);
     stick.current = true;
     const after = t?.entries.length ? t.entries[t.entries.length - 1].n : -1;
@@ -2577,6 +2736,9 @@ export function Reader({
                             : null
                         }
                         thread={e.n === latest ? latestThread : undefined}
+                        marks={revs.get(e.n)}
+                        changed={e.n === latest ? changedNow : undefined}
+                        flashKey={changed.flash}
                       />
                       <div className="rd-tools">
                         <Stamp at={e.at} />
@@ -2766,7 +2928,7 @@ export function Reader({
             open={undecided}
             onShow={showReply}
             onAnswer={(d, n, letter) => {
-              const line = `About your reply that starts "${d.quote}": ${n} ${letter}`;
+              const line = `About your reply that starts "${d.quote}": ${answerText({ [n]: letter }, "")}`;
               setDraft(draft.trim() ? `${draft.trimEnd()}\n${line}` : line);
               box.current?.focus();
             }}
@@ -2807,7 +2969,7 @@ export function Reader({
               {answerText(picks, "") && (
                 <span className="rd-picked" title={answerText(picks, "")}>
                   <span className="rd-picked-text">{answerText(picks, "")}</span>
-                  <button className="link-btn" onClick={() => setTapped({ entry: -1, picks: {} })} aria-label="Clear the answers">
+                  <button className="link-btn" onClick={() => setTapped(NO_TAPS)} aria-label="Clear the answers">
                     ×
                   </button>
                 </span>
@@ -2872,7 +3034,7 @@ export function Reader({
                   }
                   if (e.key === "Tab" && !e.shiftKey && ghost) {
                     e.preventDefault();
-                    setTapped({ entry: latest, picks: recommended });
+                    tap(recommended);
                   } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     // Enter sends, like the terminal; Shift-Enter starts a new line;
                     // ⌘-Enter sends and opens the next thread waiting on you.

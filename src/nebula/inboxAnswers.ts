@@ -2,7 +2,7 @@
 // apart from the cards so it survives moving between them, and what each
 // would send. The queue beside the card reads it too.
 
-import { answerText, suggested, type Ask, type Card } from "./replycard.ts";
+import { answerText, seenOf, stalePicks, suggested, type Ask, type Card, type Seen } from "./replycard.ts";
 
 /** Your answer to one card so far. */
 export interface Answer {
@@ -12,9 +12,36 @@ export interface Answer {
   draft: string;
   /** Taps on decisions earlier replies left open, by reply then decision. */
   back: Record<number, Record<number, string>>;
+  /** Which version of each decision a pick was made on. */
+  seen: Record<number, Seen>;
+  /** Decisions whose pick was dropped because the card changed under it,
+   *  marked until you pick on them again. */
+  changed: number[];
 }
 
-export const NO_ANSWER: Answer = { picks: {}, draft: "", back: {} };
+export const NO_ANSWER: Answer = { picks: {}, draft: "", back: {}, seen: {}, changed: [] };
+
+/** The answer with `picks` taken on reply `entry`'s card as it is now. */
+export function withPicks(a: Answer, card: Card, entry: number, picks: Record<number, string>): Answer {
+  const seen = { ...a.seen };
+  for (const [n, l] of Object.entries(picks)) {
+    const at = l ? seenOf(card, entry, Number(n)) : null;
+    if (at) seen[Number(n)] = at;
+    else delete seen[Number(n)];
+  }
+  return { ...a, picks, seen, changed: a.changed.filter((n) => !picks[n]) };
+}
+
+/** Picks made on a version of the card that isn't the one up now. */
+export const staleIn = (card: Card | null, entry: number, a: Answer): number[] => stalePicks(a.picks, a.seen, entry, card);
+
+/** The answer without the picks in `stale`, which are marked as changed. */
+export function dropStale(a: Answer, stale: number[]): Answer {
+  if (!stale.length) return a;
+  const picks = Object.fromEntries(Object.entries(a.picks).filter(([n]) => !stale.includes(Number(n))));
+  const seen = Object.fromEntries(Object.entries(a.seen).filter(([n]) => !stale.includes(Number(n))));
+  return { ...a, picks, seen, changed: [...new Set([...a.changed, ...stale])] };
+}
 
 /** An earlier reply's decisions still open, as Decisions lists them. */
 export interface Earlier {

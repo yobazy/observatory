@@ -46,13 +46,29 @@ export function keepPutAway(agentId: string, entry: number) {
   schedule();
 }
 
-async function waitingOn(agent: Agent): Promise<Waiting | null> {
+/** A thread's transcript as it reads now; null when it can't be read. */
+async function transcriptOf(agent: Agent): Promise<Transcript | null> {
   // A replayed moment's thread (`scripts/drive replay`) reads as it did then.
-  const t: Transcript | null =
+  return (
     stoodIn(agent.id) ??
     (isPreview()
       ? (await import("./mock")).mockTranscript(getState(), agent.id)
-      : await invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from: null, kind: agent.kind }).catch(() => null));
+      : await invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from: null, kind: agent.kind }).catch(() => null))
+  );
+}
+
+/** What the thread asks you now, read fresh, to check an answer against
+ *  just before it goes: its latest reply's card, or null when it asks
+ *  nothing. Undefined when the thread can't be read. */
+export async function askingNow(agent: Agent): Promise<{ n: number; card: Card } | null | undefined> {
+  const t = await transcriptOf(agent);
+  if (!t) return undefined;
+  const got = pendingCard(t.entries);
+  return got && { n: got.n, card: got.card };
+}
+
+async function waitingOn(agent: Agent): Promise<Waiting | null> {
+  const t = await transcriptOf(agent);
   const entries = t?.entries ?? [];
   const prompt = agent.status === "needs_feedback";
   const got = pendingCard(entries);

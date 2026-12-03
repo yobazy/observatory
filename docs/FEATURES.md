@@ -36,7 +36,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   reaching for the keyboard. **Decisions** (`⌥⌘J`) lists every open question in one place:
   a queue on the left, one card at a time on the right. Your picks stay as you move between
   cards, **Pick recommended** (`⇧R`) takes each reply's own recommendation, and **Send**
-  (`⇧↵`) answers them all at once.
+  (`⇧↵`) answers them all at once. `↵` on a card you haven't started picks its defaults (after a
+  decision's number, just that one's).
 - **While you were away**: turns that finished while you weren't looking, with a line on what
   each did (tests passed, files edited). A finished task stays under Follow up until you reply,
   archive it or tick it off.
@@ -76,8 +77,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   finds in the thread, and an outline down the side has one dot per turn.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
-  and when the agent recommends an answer, **Tab** takes it. Decisions you haven't answered wait
-  in a tray above the box. **Send & next** (`⌘↵`) sends and opens the next thread waiting on you,
+  and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
+  ("(my pick)", "(recommended)") is the filled-in button, and `↵` on a focused decision takes it.
+  Every decision also has a quiet **Decline**, which answers `2: decline`. A decision a later reply
+  asks again shows only there, marked **revised**; the older asking folds away greyed. If a
+  decision changes (or its reply is replaced) after you pick and before your answer goes, nothing
+  is sent: the card flashes with the new version so you can pick again. Decisions you haven't
+  answered wait in a tray above the box. **Send & next** (`⌘↵`) sends and opens the next thread waiting on you,
   so a round of answers is Tab, `⌘↵`, Tab, `⌘↵`.
 - **Select part of a reply** and choose **Reply about this** to quote it. A file named in a reply
   opens in the preview, a PR number links to the PR, and an edit step shows its diff.

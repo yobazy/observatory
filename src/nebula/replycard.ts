@@ -39,6 +39,10 @@ export interface Ask {
   /** What an earlier reply said about the same question that this one
    *  leaves out: a decision asked again tends to lose its why. */
   before?: string;
+  /** A later reply asks it again, so this one is only history. */
+  superseded?: boolean;
+  /** An earlier reply asked it too; this is its newest version. */
+  revised?: boolean;
 }
 
 export interface Card {
@@ -484,12 +488,12 @@ export function typedAnswers(card: Card | null, text: string): { picks: Record<n
 }
 
 // An option the reply marks as its pick: "(recommended)", "*(my pick)*",
-// "(default; ships now)", in brackets anywhere in its label…
-const MARKED = /\((?:recommended|my pick|default)(?:[;,:][^)]*)?\)/i;
+// "(recommended; ships now)", in brackets anywhere in its label…
+const MARKED = /\((?:recommended|my pick)(?:[;,:][^)]*)?\)/i;
 // …or said at its end: "today, my pick", "today — recommended".
 const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
 
-/** What Decline answers a decision with: "2: decline". */
+/** What Decline answers a decision with, as a written-in answer: "2: decline". */
 export const DECLINE = "decline";
 
 /** The answers a card recommends, for the reply box to offer: what follows
@@ -508,7 +512,7 @@ export function suggested(card: Card): Record<number, string> {
     // "I'd go with **C**." said under the question itself, or "(my pick: C)".
     const own =
       /\bI(?:'d| would)?\s+(?:pick|go with|recommend|lean(?: towards?)?)\s+(?:\*\*|__)?([A-Z])\b/.exec(a.text) ??
-      /\b(?:[Mm]y pick|[Rr]ecommended|[Dd]efault)(?:\s+is)?\s*[:-]?\s*(?:\*\*|__)?([A-Z])\b/.exec(a.text);
+      /\b(?:[Mm]y pick|[Rr]ecommended)(?:\s+is\s*|\s*:\s*)(?:\*\*|__)?([A-Z])(?![\w-])/.exec(a.text);
     if (own && a.options.some((o) => o.letter === own[1])) {
       out[a.n] = own[1];
       continue;
@@ -563,7 +567,9 @@ export function openDecisions(
       pending = null;
     }
   }
-  return out.filter((o) => o.asks.length);
+  // One a later reply asks again lives on there, as the newest version.
+  const marks: ReturnType<typeof revisions> = out.length ? revisions(entries) : new Map();
+  return out.map((o) => ({ ...o, asks: o.asks.filter((a) => marks.get(o.entry)?.[a.n] !== "superseded") })).filter((o) => o.asks.length);
 }
 
 /** What "Reply about this" sends: the passage you selected in a reply,
@@ -682,6 +688,79 @@ export function withBefore(card: Card, entries: { n: number; kind: string; text:
   return { ...card, asks };
 }
 
+/** Where each decision stands against the same question asked in other
+ *  replies (matched as "When first asked:" matches them): by reply, then
+ *  decision, "superseded" when a later reply asks it again, "revised" on
+ *  the newest asking of one asked before. One asked once isn't listed. */
+export function revisions(entries: { n: number; kind: string; text: string }[]): Map<number, Record<number, "revised" | "superseded">> {
+  const asked = entries
+    .filter((e) => e.kind === "claude")
+    .map((e) => ({ entry: e.n, asks: readCard(e.text).asks.filter((a) => a.options.length).map((a) => ({ n: a.n, key: askKey(a.text) })) }));
+  // The newest asking of each question, and how many replies asked it.
+  const newest = new Map<string, { entry: number; n: number }>();
+  const replies = new Map<string, Set<number>>();
+  for (const r of asked)
+    for (const a of r.asks) {
+      if (!a.key) continue;
+      newest.set(a.key, { entry: r.entry, n: a.n });
+      replies.set(a.key, (replies.get(a.key) ?? new Set()).add(r.entry));
+    }
+  const out = new Map<number, Record<number, "revised" | "superseded">>();
+  for (const r of asked)
+    for (const a of r.asks) {
+      if (!a.key || replies.get(a.key)!.size < 2) continue;
+      const last = newest.get(a.key)!;
+      const mark = last.entry !== r.entry ? "superseded" : last.n === a.n ? "revised" : null;
+      if (mark) out.set(r.entry, { ...out.get(r.entry), [a.n]: mark });
+    }
+  return out;
+}
+
+/** The card with its decisions marked as `revisions` read them. */
+export function withRevisions(card: Card, marks: Record<number, "revised" | "superseded"> | undefined): Card {
+  if (!marks) return card;
+  const asks = card.asks.map((a) => (marks[a.n] ? { ...a, [marks[a.n]]: true } : a));
+  return { ...card, asks };
+}
+
+/** Which version of a decision was on screen when you picked: the reply it
+ *  was on, and its question and options as a hash. */
+export interface Seen {
+  entry: number;
+  hash: string;
+}
+
+/** A decision's question and options as a short hash, blind to Markdown,
+ *  case and spacing, so only a change in what it asks changes it. */
+export function askHash(a: Ask): string {
+  const said = [bare(a.text), ...a.options.map((o) => `${o.letter} ${bare(o.label)}`)].join("\n");
+  // FNV-1a, 32 bits.
+  let h = 0x811c9dc5;
+  for (let i = 0; i < said.length; i++) h = Math.imul(h ^ said.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/** The version of decision `n` on reply `entry`'s card, to keep with a pick. */
+export function seenOf(card: Card, entry: number, n: number): Seen | null {
+  const a = card.asks.find((x) => x.n === n);
+  return a ? { entry, hash: askHash(a) } : null;
+}
+
+/** The decisions you picked on a version that isn't the one up now: the
+ *  reply was replaced, a newer one came, or it asks differently. Their
+ *  answers mustn't go; you pick again on what's there. Picks with no
+ *  record of where they were made (typed ones) aren't checked. */
+export function stalePicks(picks: Record<number, string>, seen: Record<number, Seen>, entry: number, card: Card | null): number[] {
+  return Object.entries(picks)
+    .filter(([n, l]) => l && seen[Number(n)])
+    .filter(([n]) => {
+      const was = seen[Number(n)];
+      const now = card?.asks.find((a) => a.n === Number(n));
+      return !now || was.entry !== entry || was.hash !== askHash(now);
+    })
+    .map(([n]) => Number(n));
+}
+
 /** What a thread is waiting on you to decide: its latest reply, when that
  *  has a Needs you and nothing you said came after it, with any decisions
  *  left open before it. Earlier ones alone count only while the latest
@@ -695,7 +774,8 @@ export function pendingCard(entries: { n: number; kind: string; text: string }[]
   // A reply that says it's safe to close has moved past what was asked before.
   const earlier = card.verdict?.tone === "done" ? [] : openDecisions(entries, last.n);
   if (!asksYou(card) && !(earlier.length && open)) return null;
-  return { n: last.n, card: withBefore(card, entries, last.n), asked: askedBefore(entries, last.n), earlier };
+  const marked = withRevisions(withBefore(card, entries, last.n), revisions(entries).get(last.n));
+  return { n: last.n, card: marked, asked: askedBefore(entries, last.n), earlier };
 }
 
 /** What set a turn off: the last thing you said before entry `n` that
@@ -736,6 +816,7 @@ export const emptyNote = (note: string) => !note.trim() || /^[-*•\s]*(nothing|
 function onlyAnswers(text: string): boolean {
   const rest = text
     .replace(/^About your reply that starts ".+": [^\n]+$/gm, "")
+    .replace(new RegExp(`^\\d{1,2}: ${DECLINE}$`, "gm"), "")
     .replace(/\b\d{1,2}\s*[A-Za-z]\b/g, "")
     .replace(/\band\b|[,.;&\s]/gi, "");
   return !rest && text.trim() !== "";
