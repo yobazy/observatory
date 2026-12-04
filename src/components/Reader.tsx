@@ -6,6 +6,7 @@ import { isPreview, runSuggester, sendInput } from "../nebula/client";
 import { buildSuggestPrompt, freshReply, previewSuggestions, readSuggestions, suggestCommand } from "../nebula/nextprompts";
 import { flash, getState, projectOfWorktree, setState, subscribe, useAppState } from "../nebula/store";
 import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
+import { breakPath } from "./breakPath";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
@@ -372,6 +373,9 @@ export function Md({ text, className = "" }: { text: string; className?: string 
     if (!root) return;
     let live = true;
     const spans = [...root.querySelectorAll<HTMLElement>("code")].filter((c) => !c.closest("pre") && pathInCode(c.textContent ?? ""));
+    // A long path wraps between its folders, not inside a name, and keeps
+    // its file name whole; copying it still copies all of it.
+    spans.forEach(breakPath);
     void resolve(
       spans.map((c) => pathInCode(c.textContent ?? "")!),
       where.root || null,
@@ -383,20 +387,6 @@ export function Md({ text, className = "" }: { text: string; className?: string 
         c.dataset.path = abs[i]!;
         c.dataset.from = where.from;
         c.title = `Open ${abs[i]}`;
-        // A long path leads with its file name; its folders give way first.
-        const text = c.textContent ?? "";
-        const cut = text.lastIndexOf("/");
-        if (text.length > 32 && cut > 0 && cut < text.length - 1 && !c.querySelector(".rd-path-base")) {
-          const dir = document.createElement("span");
-          dir.className = "rd-path-dir";
-          dir.append(document.createElement("bdi"));
-          dir.firstChild!.textContent = text.slice(0, cut + 1);
-          const base = document.createElement("span");
-          base.className = "rd-path-base";
-          base.textContent = text.slice(cut + 1);
-          c.replaceChildren(dir, base);
-          c.classList.add("is-long");
-        }
       });
     });
     if (where.prUrl) {

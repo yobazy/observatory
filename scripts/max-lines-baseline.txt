@@ -16,7 +16,7 @@ src/components/Inbox.tsx	826
 src/components/MapView.tsx	802
 src/components/Preview.tsx	878
 src/components/ProjectChat.tsx	705
-src/components/Reader.tsx	2908
+src/components/Reader.tsx	2898
 src/components/Sessions.tsx	953
 src/components/Settings.tsx	1728
 src/components/Sidebar.tsx	678
