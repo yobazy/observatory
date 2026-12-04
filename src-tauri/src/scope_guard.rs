@@ -26,8 +26,8 @@
 //! - Reads anywhere in its project, and edits anywhere in its own worktree;
 //!   edits elsewhere in the project ask.
 //! - Reads, edits and paths outside the project ask, `~/Library` is refused,
-//!   but for reads of Observatory's own moments, which a moment task is
-//!   told to read.
+//!   except in your note folders (`notes.rs`), which take both, and reads
+//!   of Observatory's own moments, which a moment task is told to read.
 //! - `nebula spawn` only in its own project, and `nebula ask`/`send` only to
 //!   threads in its project (or `Lead`, the top lead). Work elsewhere goes
 //!   through the top lead, which each reason says.
@@ -48,6 +48,7 @@ use crate::traffic;
 
 #[cfg(test)]
 mod lead_tests;
+mod notes;
 mod shell_paths;
 
 /// The flag S31's per-lead hook runs the guard with.
@@ -645,8 +646,8 @@ impl TaskGuard<'_> {
     }
 
     /// A path outside its project: `~/Library` is refused; another
-    /// project's folders ask; system and toolchain folders read freely and
-    /// scratch folders take writes; anything else asks.
+    /// project's folders ask; system and toolchain folders read freely,
+    /// scratch and note folders take writes too; anything else asks.
     fn elsewhere(&self, p: &Path, write: bool) -> Verdict {
         if !write && p.starts_with(self.home.join(MOMENTS)) {
             return Verdict::Allow;
@@ -666,18 +667,12 @@ impl TaskGuard<'_> {
                 self.project()
             )));
         }
-        let free = if write {
-            self.temp_dir(p)
-        } else {
-            self.temp_dir(p)
-                || self.tool_dir(p)
-                || (!p.starts_with(&self.home) && SYSTEM_READS.iter().any(|d| p.starts_with(d)))
-        };
-        if free {
-            Verdict::Allow
-        } else {
-            self.outside(p)
+        let read_only = self.tool_dir(p)
+            || (!p.starts_with(&self.home) && SYSTEM_READS.iter().any(|d| p.starts_with(d)));
+        if self.temp_dir(p) || notes::is_notes(&self.home, p) || (!write && read_only) {
+            return Verdict::Allow;
         }
+        self.outside(p)
     }
 
     fn outside(&self, p: &Path) -> Verdict {

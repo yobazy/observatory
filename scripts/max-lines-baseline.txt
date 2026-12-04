@@ -6,7 +6,7 @@ src-tauri/src/files.rs	687
 src-tauri/src/git.rs	828
 src-tauri/src/link_preview.rs	731
 src-tauri/src/permissions.rs	765
-src-tauri/src/scope_guard.rs	1896
+src-tauri/src/scope_guard.rs	1891
 src-tauri/src/transcript.rs	2178
 src-tauri/src/turns.rs	670
 src-tauri/src/usage_sources.rs	694
