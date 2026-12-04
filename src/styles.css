@@ -746,6 +746,45 @@ body.is-resizing-rows * {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--text);
 }
+/* Pinned, Recent and Active under the project filter: one on at a time. */
+.list-chips {
+  display: flex;
+  gap: 4px;
+  margin: 0 10px 8px;
+}
+.list-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.list-chip-count {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+.list-chip.is-active.is-on {
+  border-color: color-mix(in srgb, var(--active-mark) 60%, var(--line));
+  background: color-mix(in srgb, var(--active-mark) 14%, transparent);
+}
+/* A project's active threads, under it while Active is on. */
+.active-threads {
+  margin: 0 0 4px 22px;
+  padding: 0;
+  list-style: none;
+}
+.side-row.is-active-thread {
+  box-shadow: inset 2px 0 0 var(--active-mark);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+.side-card.active {
+  --k: var(--active-mark);
+}
+.side-card-bar {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--active-mark);
+}
 .pd-field {
   display: grid;
   gap: 6px;

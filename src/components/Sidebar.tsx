@@ -39,6 +39,7 @@ import { GroupToggle, RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { BoardGlyph, GearGlyph, ListGlyph, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
+import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
 
 /** The drop group (useReorder's `data-drop-into`) of the projects in no
@@ -74,11 +75,13 @@ export function Sidebar({
   const boardOn = useBatches().some((b) => !b.dismissed) || state.view === "dispatch";
   const [query, setQuery] = useState("");
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
+  const [chip, setChip] = useListChip();
   const search = useRef<HTMLInputElement>(null);
   const projectMenu = useProjectMenu();
   // Dragging reorders the whole list, so not while it's filtered.
-  const filtered = !!query || needsOnly;
+  const filtered = !!query || needsOnly || !!chip;
   const projects = useMemo(() => sortedProjects(state), [state]);
+  const chips = useChipProjects(projects, chip);
   // Unfiltered, the list is folders first, then the projects in none.
   const grouped = useMemo(() => layout(projects, state.prefs), [projects, state.prefs]);
   const looseRepos = grouped.loose.map((p) => p.repo_path);
@@ -104,24 +107,27 @@ export function Sidebar({
   // Hiding the sidebar drops its filter, so no chip comes on out of sight.
   useEffect(() => () => setState({ tagFilter: null }), []);
   const shown = useMemo(() => {
-    if (query.trim()) return projects.filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
+    // A chip narrows the list first; the filter and Needs you look within it.
+    const pool = chips.shown ?? projects;
+    if (query.trim()) return pool.filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
     // Needs you: what's waiting, working or unread, and the project you're in.
     if (needsOnly)
-      return projects.filter(
+      return pool.filter(
         (p) =>
           p.id === state.selectedProject ||
           state.missingProjects[p.id] ||
           projectAgents(state, p.id).some((a) => a.status === "needs_feedback" || a.status === "running" || a.unseen),
       );
-    return projects;
-  }, [projects, query, needsOnly, state, threadTags]);
-  const hiddenCount = projects.length - shown.length;
+    return pool;
+  }, [projects, chips.shown, query, needsOnly, state, threadTags]);
+  const hiddenCount = (chips.shown ?? projects).length - shown.length;
   // The order on screen, which ⌘1–9 count in: a folded folder's projects aren't.
   const onScreen = filtered ? shown : [...grouped.folders.flatMap((g) => (g.folder.collapsed ? [] : g.projects)), ...grouped.loose];
   const keyOf = (p: Project) => (filtered ? null : onScreen.indexOf(p));
 
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
-    const open = river && isOpen(side, p.id, state.selectedProject);
+    // Active shows each project's active threads in place of its tasks.
+    const open = river && chip !== "active" && isOpen(side, p.id, state.selectedProject);
     return (
     <div className={river ? `river-item${open ? " is-open" : ""}` : undefined}>
     <ProjectRow
@@ -147,6 +153,7 @@ export function Sidebar({
         <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => setSidebarPrefs({ folded: p.id })} />
       </Fold>
     )}
+    {chip === "active" && <ActiveThreads projectId={p.id} />}
     </div>
     );
   };
@@ -320,6 +327,7 @@ export function Sidebar({
             Needs you
           </button>
         </div>
+        <ListChips chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0, active: chips.activeThreads }} />
 
         {tags.length > 0 && (
           <div className="tag-filter" aria-label="Filter by tag">
@@ -381,7 +389,9 @@ export function Sidebar({
           )}
           {shown.length === 0 && state.loaded && !needsOnly && (
             <li className="project-empty">
-              {query ? (
+              {chip && !query ? (
+                CHIP_EMPTY[chip]
+              ) : query ? (
                 `No project matches “${query}”.`
               ) : (
                 <>
@@ -443,30 +453,6 @@ export function Sidebar({
       </footer>
     </nav>
   );
-}
-
-const NEEDS_KEY = "observatory.sidebar.needsOnly";
-
-/** Whether the project list shows only what needs you; remembered per Mac. */
-function useNeedsOnly(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
-    try {
-      return localStorage.getItem(NEEDS_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  return [
-    on,
-    (next) => {
-      setOn(next);
-      try {
-        localStorage.setItem(NEEDS_KEY, next ? "1" : "0");
-      } catch {
-        // Remembering it is a nicety.
-      }
-    },
-  ];
 }
 
 

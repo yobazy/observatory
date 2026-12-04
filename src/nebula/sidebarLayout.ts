@@ -11,7 +11,7 @@ export type SidebarPrefs = {
   groupBy: GroupBy;
   /** ⌘B in the river: icons only. */
   rail: boolean;
-  /** Projects kept open beside the one you're in, by id. */
+  /** Pinned projects, by id: kept open beside the one you're in, and listed under Pinned. */
   pinned: string[];
   /** The project you're in, folded shut by clicking it. */
   folded: string | null;
@@ -76,6 +76,12 @@ export function useSidebarPrefs(): SidebarPrefs {
     read,
     read,
   );
+}
+
+/** Pin a project, or unpin it: a pinned one stays open in the river and is
+ *  listed under the Pinned chip. */
+export function togglePinned(projectId: string) {
+  setSidebarPrefs((p) => ({ pinned: p.pinned.includes(projectId) ? p.pinned.filter((id) => id !== projectId) : [...p.pinned, projectId] }));
 }
 
 /** Whether a project shows its tasks in the river: the one you're in unless

@@ -1,5 +1,5 @@
 // The sidebar's cards across every project: Waiting on you on top in both
-// groupings, and in By status the whole list as lanes (waiting, working,
+// groupings, and in By status the whole list as lanes (waiting, active, working,
 // finished while you were away, follow up), each row naming its project.
 import { useMemo, useState } from "react";
 import { projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
@@ -11,6 +11,7 @@ import { FlagGlyph, FollowUps, PriorityMark } from "./Organize";
 import { ParkNotice } from "./Park";
 import { AskGlyph, ProjectDot } from "./SidebarParts";
 import { selectAgent } from "./selectAgent";
+import { ActiveCard } from "./SidebarChips";
 
 /** Sessions stopped until you answer them, from every project; each can be
  *  answered from here. */
@@ -133,15 +134,19 @@ function WorkingRow({ agent }: { agent: Agent }) {
 /** By status: every lane, top to bottom by how soon it needs you. */
 export function StatusLanes() {
   const state = useAppState();
-  const quiet = !threadAgents(state).some((a) => !a.archived && (a.status === "needs_feedback" || a.status === "running" || a.unseen));
+  const marks = state.prefs.activeThreads ?? {};
+  const quiet = !threadAgents(state).some(
+    (a) => !a.archived && (a.status === "needs_feedback" || a.status === "running" || a.unseen || marks[a.id] !== undefined),
+  );
   return (
     <div className="status-lanes">
       <WaitingCard />
+      <ActiveCard />
       <WorkingCard />
       <AwayDigest onOpen={selectAgent} />
       <ParkNotice />
       <FollowUps />
-      {quiet && <p className="lanes-quiet">Nothing is waiting, working or unread. By project shows every thread.</p>}
+      {quiet && <p className="lanes-quiet">Nothing is waiting, active, working or unread. By project shows every thread.</p>}
     </div>
   );
 }
