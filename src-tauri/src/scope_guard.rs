@@ -566,12 +566,11 @@ const SYSTEM_READS: &[&str] = &[
     "/Applications",
     "/nix",
 ];
-/// Folders a thread writes scratch files to without asking.
 /// Where Observatory saves marked moments (⇧⌘M), under your home. A moment
 /// task's prompt points its thread here, so reading it doesn't count as
 /// touching `~/Library`.
 const MOMENTS: &str = "Library/Application Support/dev.bazil.observatory/moments";
-
+/// Folders a thread writes scratch files to without asking.
 const TEMP_DIRS: &[&str] = &[
     "/tmp",
     "/private/tmp",
