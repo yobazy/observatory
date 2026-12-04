@@ -94,7 +94,9 @@ reply() { # $1 = a prompt, typed or given at start
       echo "⏺ Reading 3 files…"
       printf '\n✻ Thinking… (12s · ↓ 300 tokens · esc to interrupt)\n'
       hook PermissionRequest
-      sleep 25; echo "done."; hook Stop ;;
+      # Esc stops it, as it stops Claude mid-turn (the Read view's ⌃C sends Esc).
+      if IFS= read -rsn1 -t 25 key && [ "$key" = $'\e' ]; then echo "  ⎿  Interrupted · What should Claude do instead?"; else echo "done."; fi
+      hook Stop ;;
     bgflag*)
       hook UserPromptSubmit "$line"
       hook SubagentStart
