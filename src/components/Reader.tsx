@@ -72,6 +72,7 @@ import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
+import { EarlierTurns, useUnfold } from "./useUnfold";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -1820,7 +1821,7 @@ export function Reader({
   // opened: a line where the new part starts, earlier turns folded away.
   const plan = useRef<ReturnType<typeof readPlan> | null>(null);
   if (t && !plan.current) plan.current = readPlan(t.entries, readTo(agent.id));
-  const [unfolded, setUnfolded] = useState(false);
+  const [unfolded, unfold, setUnfolded] = useUnfold(scroller, stick, lastTop);
   const foldTo = unfolded ? null : (plan.current?.foldTo ?? null);
   const seenAll = () => lastN.current !== null && markRead(agent.id, lastN.current);
   // Something arrived below while you were scrolled up.
@@ -2032,7 +2033,7 @@ export function Reader({
       if (next) {
         stick.current = false;
         el.scrollTop += next.getBoundingClientRect().top - top - 16;
-      } else if (up && foldTo !== null) setUnfolded(true);
+      } else if (up && foldTo !== null) unfold();
       else if (!up) toBottom("auto");
     };
     window.addEventListener("keydown", onKey);
@@ -2501,11 +2502,7 @@ export function Reader({
             ) : (
               <>
                 {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
-                {foldTo !== null && (
-                  <button className="rd-earlier" onClick={() => setUnfolded(true)}>
-                    {plan.current!.turns === 1 ? "1 earlier turn" : `${plan.current!.turns} earlier turns`}
-                  </button>
-                )}
+                {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
                 {t.entries.filter((e) => (foldTo === null || e.n >= foldTo) && !folded.has(e.n)).flatMap((e) => [
                   ...(e.n === plan.current?.unread
                     ? [
