@@ -3,7 +3,7 @@
 // reply box, the terminal a tap away), and ‹ Threads goes back. The browser's
 // back (or a swipe back in Safari) does the same. Only the web build: the Mac
 // app keeps its columns however narrow its window.
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getState, setState, subscribe } from "../nebula/store";
 import { getSidebarPrefs, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { IS_WEB } from "./platform";
@@ -20,16 +20,108 @@ function watchNarrow(cb: () => void) {
 
 export type PhonePane = "list" | "thread";
 
-export function usePhone(): { on: boolean; pane: PhonePane; back: () => void } {
+/** How far the keyboard covers the page, as `--kb`: a home-screen app's
+ *  page keeps its height when the keyboard comes up, so sheets and the reply
+ *  box would sit under it. */
+function useKeyboardInset(on: boolean) {
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const root = document.documentElement;
+    if (!on || !vv) return;
+    // iOS pans the page up under the keyboard rather than shrinking it, so
+    // the inset is what the visual viewport lost, and the pan is undone: the
+    // padding does its job. Zoomed in, the viewport shrinks for no keyboard.
+    const update = () => {
+      const kb = Math.abs(vv.scale - 1) < 0.01 ? Math.max(0, Math.round(window.innerHeight - vv.height)) : 0;
+      root.style.setProperty("--kb", `${kb}px`);
+      if (kb > 0 && window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      root.style.removeProperty("--kb");
+    };
+  }, [on]);
+}
+
+/** Opened from the home screen, not in a Safari tab. */
+function standalone(): boolean {
+  return window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+}
+
+/** A swipe in from the left edge goes back, as in a native app: a
+ *  home-screen app has no browser swipe to do it. In a Safari tab, Safari's
+ *  own swipe does, and both would go back twice. */
+function useEdgeSwipe(active: boolean, back: () => void) {
+  useEffect(() => {
+    if (!active || !standalone()) return;
+    let from: { x: number; y: number } | null = null;
+    const start = (e: TouchEvent) => {
+      const t = e.touches[0];
+      // Not under a sheet, over another view, or while a selection is dragged.
+      const busy =
+        document.querySelector(".scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
+      from = !busy && e.touches.length === 1 && t.clientX < EDGE_PX ? { x: t.clientX, y: t.clientY } : null;
+    };
+    const move = (e: TouchEvent) => {
+      if (!from) return;
+      const t = e.touches[0];
+      const dx = t.clientX - from.x;
+      if (Math.abs(t.clientY - from.y) > SWIPE_SLOP_PX) from = null;
+      else if (dx > SWIPE_PX) {
+        from = null;
+        back();
+      }
+    };
+    const end = () => (from = null);
+    document.addEventListener("touchstart", start, { passive: true });
+    document.addEventListener("touchmove", move, { passive: true });
+    document.addEventListener("touchend", end);
+    document.addEventListener("touchcancel", end);
+    return () => {
+      document.removeEventListener("touchstart", start);
+      document.removeEventListener("touchmove", move);
+      document.removeEventListener("touchend", end);
+      document.removeEventListener("touchcancel", end);
+    };
+  }, [active, back]);
+}
+
+const EDGE_PX = 24;
+const SWIPE_PX = 70;
+const SWIPE_SLOP_PX = 40;
+/** As long as the longest slide in phone.css. */
+const SLIDE_MS = 320;
+
+export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; back: () => void } {
   const on = useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
   // The one-column sidebar holds the threads; the two-column layout's tasks
   // column has no room here.
   useEffect(() => {
     if (on && getSidebarPrefs().layout !== "river") setSidebarPrefs({ layout: "river" });
   }, [on]);
+  // On the root too, for what's drawn outside the app (dialogs, menus).
+  useEffect(() => {
+    document.documentElement.classList.toggle("is-phone", on);
+  }, [on]);
+  useKeyboardInset(on);
 
   // The list first, even with a thread remembered from last time.
   const [pane, setPane] = useState<PhonePane>("list");
+  // Slides play when the pane changes, not on load or on turning the phone.
+  const [moving, setMoving] = useState(false);
+  const shown = useRef(pane);
+  // Before paint, so the new pane never shows a frame in place before sliding.
+  useLayoutEffect(() => {
+    if (shown.current === pane) return;
+    shown.current = pane;
+    setMoving(true);
+    const t = setTimeout(() => setMoving(false), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [pane]);
 
   const open = useCallback(() => {
     if (!getState().selectedSession) return;
@@ -86,16 +178,32 @@ export function usePhone(): { on: boolean; pane: PhonePane; back: () => void } {
     else toList();
   }, [toList]);
 
-  return { on, pane, back };
+  useEdgeSwipe(on && pane === "thread", back);
+
+  return { on, pane, moving, back };
 }
 
-/** The bar over an open thread on a phone. */
+/** Back to the list, beside an open thread's name. */
 export function PhoneBack({ onBack }: { onBack: () => void }) {
   return (
     <div className="phone-back">
-      <button type="button" className="phone-back-btn" onClick={onBack} aria-label="Back to threads">
-        ‹ Threads
+      <button type="button" className="phone-back-btn" onClick={onBack} aria-label="Back to threads" title="Back to threads">
+        <svg width="12" height="20" viewBox="0 0 12 20" aria-hidden>
+          <path d="M10 2 2 10l8 8" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </button>
     </div>
+  );
+}
+
+/** Under the thread list: start a task, in whichever project you pick. */
+export function PhoneNewTask({ onNewTask }: { onNewTask: () => void }) {
+  return (
+    <button type="button" className="btn btn-primary phone-fab" onClick={onNewTask} aria-label="New task">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+        <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      New task
+    </button>
   );
 }
