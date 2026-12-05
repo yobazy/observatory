@@ -281,3 +281,15 @@ html.is-phone [data-agent]:active {
 .app.is-phone {
   padding-bottom: max(env(safe-area-inset-bottom), var(--kb, 0px));
 }
+
+/* A long press opens a row's menu (phone.tsx), not iOS's text selection or
+   its link callout. Fields in the list still take text. */
+.app.is-phone .column-sidebar {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.app.is-phone .column-sidebar :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}

@@ -90,6 +90,69 @@ function useEdgeSwipe(active: boolean, back: () => void) {
   }, [active, back]);
 }
 
+/** Holding a finger on something opens its right-click menu (a project's
+ *  settings, a thread's actions): iOS sends no contextmenu of its own. The
+ *  tap that ends the hold doesn't also open what was held. */
+function useLongPress(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let from: { x: number; y: number } | null = null;
+    let fired = false;
+    const cancel = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      from = null;
+    };
+    const start = (e: TouchEvent) => {
+      cancel();
+      fired = false;
+      const t = e.touches[0];
+      const target = e.target as HTMLElement | null;
+      if (e.touches.length !== 1 || !target || target.closest("input, textarea, [contenteditable=true], .xterm")) return;
+      from = { x: t.clientX, y: t.clientY };
+      timer = setTimeout(() => {
+        timer = null;
+        fired = true;
+        const at = from ?? { x: t.clientX, y: t.clientY };
+        target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, button: 2 }));
+      }, HOLD_MS);
+    };
+    const move = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (from && Math.hypot(t.clientX - from.x, t.clientY - from.y) > HOLD_SLOP_PX) cancel();
+    };
+    const click = (e: MouseEvent) => {
+      if (!fired) return;
+      fired = false;
+      e.preventDefault();
+      // Before the row-opening listener below, which sits on the document too.
+      e.stopImmediatePropagation();
+    };
+    document.addEventListener("touchstart", start, { passive: true });
+    document.addEventListener("touchmove", move, { passive: true });
+    // The lift after a hold: no mouse events after it, which would land
+    // outside the menu just opened and shut it.
+    const end = (e: TouchEvent) => {
+      cancel();
+      if (fired && e.cancelable) e.preventDefault();
+    };
+    document.addEventListener("touchend", end, { passive: false });
+    document.addEventListener("touchcancel", cancel);
+    document.addEventListener("click", click, true);
+    return () => {
+      cancel();
+      document.removeEventListener("touchstart", start);
+      document.removeEventListener("touchmove", move);
+      document.removeEventListener("touchend", end);
+      document.removeEventListener("touchcancel", cancel);
+      document.removeEventListener("click", click, true);
+    };
+  }, [on]);
+}
+
+const HOLD_MS = 500;
+const HOLD_SLOP_PX = 10;
 const EDGE_PX = 24;
 const SWIPE_PX = 70;
 const SWIPE_SLOP_PX = 40;
@@ -108,6 +171,7 @@ export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; bac
     document.documentElement.classList.toggle("is-phone", on);
   }, [on]);
   useKeyboardInset(on);
+  useLongPress(on);
 
   // The list first, even with a thread remembered from last time.
   const [pane, setPane] = useState<PhonePane>("list");
@@ -131,12 +195,14 @@ export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; bac
     });
   }, []);
 
-  // A tap on a thread's row opens it. Picking a project also picks its last
-  // thread, so a selection alone isn't enough: the tap has to be on a row.
+  // A tap on a thread's row opens it, in a project or in the cards over the
+  // list (Waiting on you, While you were away, Working). Picking a project
+  // also picks its last thread, so a selection alone isn't enough: the tap
+  // has to be on a row.
   useEffect(() => {
     if (!on) return;
     const onClick = (e: MouseEvent) => {
-      const row = (e.target as HTMLElement | null)?.closest?.("[data-agent]");
+      const row = (e.target as HTMLElement | null)?.closest?.("[data-agent], .side-row");
       if (!row || row.closest(".column-terminal")) return;
       setTimeout(open, 0);
     };
