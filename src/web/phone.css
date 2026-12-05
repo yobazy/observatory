@@ -293,3 +293,12 @@ html.is-phone [data-agent]:active {
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* A row held long enough to drag (useReorder.ts) lifts off the list. */
+html.is-phone .is-lifted {
+  scale: 1.02;
+  box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.4));
+  transition:
+    scale 160ms var(--fold-ease, ease-out),
+    box-shadow 160ms ease-out;
+}
