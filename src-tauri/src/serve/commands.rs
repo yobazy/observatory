@@ -105,6 +105,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             ok(())
         }
         "inspect_folder" => ok(daemon::inspect_folder(arg(a, "path")?)),
+        "list_folders" => res(super::folders::list_folders(arg(a, "path")?)),
 
         // The Read view.
         "thread_transcript" => res(crate::transcript::thread_transcript(

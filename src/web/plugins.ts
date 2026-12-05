@@ -1,7 +1,9 @@
 // The Tauri plugins as the web build sees them (vite.config.ts aliases each
 // `@tauri-apps/plugin-*` here). A link opens in a new tab; what needs the Mac
-// (a file in Finder, a folder picker, a system-wide hotkey, updates) says it
+// (a file in Finder, a system-wide hotkey, updates) says it
 // isn't on the web. Notifications wait for S45 (Web Push from the hub).
+
+import { pickFolderOnHub } from "./folderPicker";
 
 const NOT_HERE = "That needs the Mac app; it isn't available on the web.";
 
@@ -17,9 +19,10 @@ export function revealItemInDir(): Promise<void> {
   return Promise.reject(new Error(NOT_HERE));
 }
 
-// dialog: the folder picker
-export function open(): Promise<null> {
-  return Promise.reject(new Error(NOT_HERE));
+// dialog: the folder picker, over the hub's folders (folderPicker.ts).
+export function open(options: { directory?: boolean; defaultPath?: string; title?: string } = {}): Promise<string | null> {
+  if (!options.directory) return Promise.reject(new Error(NOT_HERE));
+  return pickFolderOnHub(options.defaultPath, options.title);
 }
 
 // notification

@@ -14,6 +14,7 @@
 mod auth;
 mod commands;
 mod files;
+mod folders;
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;

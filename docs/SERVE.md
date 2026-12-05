@@ -80,7 +80,8 @@ Screen opens it full screen from then on. `tailscale serve --https=7443 off` tak
 ## What's on the web, and what isn't yet
 
 On the web: the thread list, the Read view and its reply box, the terminal, starting a task and a
-follow-up, git and pull request status on a thread, settings and files.
+follow-up, git and pull request status on a thread, settings and files. Adding a project opens a
+list of the hub's folders to tap through, or takes a typed path.
 
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
