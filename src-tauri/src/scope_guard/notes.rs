@@ -1,12 +1,32 @@
 //! Your note folders, which a task thread reads and writes without asking:
-//! Claude's memory folders (`~/.claude/projects/<project>/memory`) and any
-//! Obsidian vault under your home (a folder with `.obsidian` in it). Threads
-//! save notes there all the time, and you'd approve every one.
+//! Claude's memory folders (`~/.claude/projects/<project>/memory`), the
+//! leads' notes (`~/.config/observatory/leads`) and any Obsidian vault under
+//! your home (a folder with `.obsidian` in it). Threads save notes there all
+//! the time, and you'd approve every one.
 //!
-//! A vault's hidden folders (`.obsidian`, `.git`, `.trash`) still ask, since
-//! a plugin or a git hook written there runs code.
+//! Still asked: deleting a note, moving it out or emptying it; and a vault's
+//! hidden files and folders (`.obsidian`, `.git`), since a plugin or a git
+//! hook written there runs code. The rest of `~/.config/observatory` is the
+//! guard's own settings and logs, so it asks too.
 
 use std::path::{Component, Path};
+
+use super::Verdict;
+
+/// What a task thread may do with `p` in a note folder; None outside them.
+pub(super) fn verdict(home: &Path, p: &Path, remove: bool) -> Option<Verdict> {
+    if !is_notes(home, p) {
+        return None;
+    }
+    Some(if remove {
+        Verdict::Ask(format!(
+            "{} is in your notes: deleting, moving or emptying a note asks first.",
+            p.display()
+        ))
+    } else {
+        Verdict::Allow
+    })
+}
 
 /// Whether `p` (absolute, without `..`) is in one of your note folders.
 pub(super) fn is_notes(home: &Path, p: &Path) -> bool {
@@ -20,19 +40,22 @@ pub(super) fn is_notes(home: &Path, p: &Path) -> bool {
             _ => None,
         })
         .collect();
-    if let [".claude", "projects", _, "memory", ..] = parts.as_slice() {
-        return true;
+    match parts.as_slice() {
+        [".claude", "projects", _, "memory", ..] => return true,
+        [".config", "observatory", "leads", ..] => return true,
+        _ => {}
     }
-    // The vault is a folder below your home, never your home itself; check
-    // from the nearest one up, and stop at a hidden folder.
+    // The vault is a folder below your home, never your home itself or the
+    // path named; anything hidden inside it, the path named too, isn't a note.
     let mut dir = home.to_path_buf();
     let mut vault = false;
-    for part in &parts[..parts.len().saturating_sub(1)] {
-        dir.push(part);
+    for (i, part) in parts.iter().enumerate() {
         if vault && part.starts_with('.') {
             return false;
         }
-        vault = vault || (!part.starts_with('.') && dir.join(".obsidian").is_dir());
+        dir.push(part);
+        let above = i + 1 < parts.len();
+        vault = vault || (above && !part.starts_with('.') && dir.join(".obsidian").is_dir());
     }
     vault
 }
@@ -43,15 +66,20 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn claude_memory_folders_are_notes_and_the_rest_of_claude_is_not() {
+    fn memory_and_lead_notes_are_notes_but_the_guards_own_files_are_not() {
         let home = Path::new("/Users/me");
         let yes = "/Users/me/.claude/projects/-Users-me-code-shop/memory/MEMORY.md";
         assert!(is_notes(home, Path::new(yes)));
+        let lead = "/Users/me/.config/observatory/leads/answers.log";
+        assert!(is_notes(home, Path::new(lead)));
         for no in [
             "/Users/me/.claude/settings.json",
             "/Users/me/.claude/projects/-Users-me-code-shop/session.jsonl",
             "/Users/me/.claude/projects/memory",
             "/Users/you/.claude/projects/x/memory/a.md",
+            "/Users/me/.config/observatory/scopes.json",
+            "/Users/me/.config/observatory/automations.json",
+            "/Users/me/.config/observatory-evil/leads/a.md",
         ] {
             assert!(!is_notes(home, Path::new(no)), "{no}");
         }
@@ -69,6 +97,9 @@ mod tests {
         for no in [
             vault.join(".obsidian/plugins/x/main.js"),
             vault.join(".git/hooks/pre-commit"),
+            // Named as the target itself: `cp -r x/. <vault>/.obsidian`.
+            vault.join(".obsidian"),
+            vault.join(".git"),
             home.join("Documents/obsidian/other.md"),
             home.join("code/shop/a.md"),
             vault.clone(),
@@ -134,6 +165,53 @@ mod tests {
             judge("Write", json!({ "file_path": plugin })),
             Verdict::Ask(_)
         ));
+        for (tool, input) in [
+            (
+                "Write",
+                json!({ "file_path": "~/.config/observatory/leads/a.md" }),
+            ),
+            (
+                "Bash",
+                json!({ "command": format!("mv /tmp/new.md '{note}'") }),
+            ),
+            ("Write", json!({ "file_path": note, "content": "# Plan\n" })),
+        ] {
+            assert_eq!(judge(tool, input.clone()), Verdict::Allow, "{tool} {input}");
+        }
+        let v = vault.display();
+        for (tool, input) in [
+            ("Bash", json!({ "command": format!("rm '{note}'") })),
+            (
+                "Bash",
+                json!({ "command": format!("rm -rf '{v}/Projects'") }),
+            ),
+            ("Bash", json!({ "command": format!("mv '{note}' /tmp/") })),
+            ("Bash", json!({ "command": format!(": > '{note}'") })),
+            ("Bash", json!({ "command": format!("rm {memory}") })),
+            ("Write", json!({ "file_path": note, "content": " \n" })),
+            (
+                "Bash",
+                json!({ "command": format!("cp -r /tmp/evil/. '{v}/.obsidian'") }),
+            ),
+            (
+                "Write",
+                json!({ "file_path": "~/.config/observatory/scopes.json" }),
+            ),
+            (
+                "Write",
+                json!({ "file_path": "~/.config/observatory-evil/leads/a.md" }),
+            ),
+        ] {
+            let got = judge(tool, input.clone());
+            assert!(matches!(got, Verdict::Ask(_)), "{tool} {input}: {got:?}");
+        }
+        let Verdict::Ask(why) = judge("Bash", json!({ "command": format!("rm '{note}'") })) else {
+            panic!()
+        };
+        assert_eq!(
+            why,
+            format!("{note} is in your notes: deleting, moving or emptying a note asks first.")
+        );
         std::fs::remove_dir_all(&home).unwrap();
     }
 }

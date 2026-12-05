@@ -11,6 +11,8 @@ use super::segments;
 pub(super) struct PathWord {
     pub word: String,
     pub write: bool,
+    /// It deletes the file, moves it away or empties it.
+    pub remove: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -19,6 +21,8 @@ enum Role {
     Text,
     Read,
     Write,
+    /// Written by deleting, moving away or emptying it.
+    Remove,
     /// A read-only command's argument: a path unless it could be a pattern.
     Loose,
 }
@@ -32,9 +36,9 @@ const READ_ONLY: &[&str] = &[
     "test", "[", "which", "shasum", "md5", "column", "nl", "od", "xxd", "hexdump", "strings",
 ];
 const WRITERS: &[&str] = &[
-    "rm", "rmdir", "unlink", "touch", "mkdir", "chmod", "chown", "chgrp", "chflags", "truncate",
-    "tee", "shred", "dd", "xattr", "trash",
+    "touch", "mkdir", "chmod", "chown", "chgrp", "chflags", "tee", "dd", "xattr",
 ];
+const REMOVERS: &[&str] = &["rm", "rmdir", "unlink", "truncate", "shred", "trash"];
 /// Commands whose last argument is written and the rest read.
 const MOVERS: &[&str] = &["cp", "mv", "ln", "install", "rsync", "scp", "ditto"];
 const INTERPRETERS: &[&str] = &[
@@ -108,6 +112,7 @@ fn heredoc_ends(line: &str) -> Vec<(String, bool)> {
 /// One simple command's file words.
 fn simple(seg: &[String], out: &mut Vec<PathWord>) {
     let mut args: Vec<&str> = Vec::new();
+    let mut redirects: Vec<(Role, &str)> = Vec::new();
     let mut words = seg.iter().map(String::as_str);
     while let Some(w) = words.next() {
         let Some((role, rest)) = redirect(w) else {
@@ -120,7 +125,7 @@ fn simple(seg: &[String], out: &mut Vec<PathWord>) {
             Some(rest)
         };
         if let Some(t) = target {
-            push(out, t, role);
+            redirects.push((role, t));
         }
     }
     let mut i = 0;
@@ -144,6 +149,17 @@ fn simple(seg: &[String], out: &mut Vec<PathWord>) {
             break;
         }
     }
+    // `> x` alone, or after `:` or `true`, empties x; after anything else
+    // it writes what that prints.
+    let silent = args.get(i).is_none_or(|p| matches!(*p, ":" | "true"));
+    for (role, t) in redirects {
+        let role = if role == Role::Remove && !silent {
+            Role::Write
+        } else {
+            role
+        };
+        push(out, t, role);
+    }
     let Some(program) = args.get(i) else { return };
     push(out, program, Role::Read);
     let rest = &args[i + 1..];
@@ -158,18 +174,17 @@ fn simple(seg: &[String], out: &mut Vec<PathWord>) {
         n if INTERPRETERS.contains(&n) => interpreter(n, rest, out),
         n if READ_ONLY.contains(&n) => rest.iter().for_each(|w| push(out, w, Role::Loose)),
         n if WRITERS.contains(&n) => rest.iter().for_each(|w| push(out, w, Role::Write)),
+        n if REMOVERS.contains(&n) => rest.iter().for_each(|w| push(out, w, Role::Remove)),
         n if MOVERS.contains(&n) => {
             let last = rest.iter().rposition(|w| !w.starts_with('-'));
+            // `mv` takes its sources away; `cp /dev/null x` empties x.
+            let (from, to) = match n {
+                "mv" => (Role::Remove, Role::Write),
+                _ if rest.contains(&"/dev/null") => (Role::Read, Role::Remove),
+                _ => (Role::Read, Role::Write),
+            };
             for (j, w) in rest.iter().enumerate() {
-                push(
-                    out,
-                    w,
-                    if Some(j) == last {
-                        Role::Write
-                    } else {
-                        Role::Read
-                    },
-                );
+                push(out, w, if Some(j) == last { to } else { from });
             }
         }
         _ => rest.iter().for_each(|w| push(out, w, Role::Read)),
@@ -190,7 +205,12 @@ fn redirect(w: &str) -> Option<(Role, &str)> {
         ));
     }
     if let Some(r) = w.strip_prefix('>') {
-        return Some((Role::Write, r.trim_start_matches(['>', '|'])));
+        let role = if r.starts_with('>') {
+            Role::Write
+        } else {
+            Role::Remove
+        };
+        return Some((role, r.trim_start_matches(['>', '|'])));
     }
     w.strip_prefix('<').map(|r| (Role::Read, r))
 }
@@ -215,7 +235,8 @@ fn push(out: &mut Vec<PathWord>, w: &str, role: Role) {
     }
     out.push(PathWord {
         word: w.to_string(),
-        write: role == Role::Write,
+        write: matches!(role, Role::Write | Role::Remove),
+        remove: role == Role::Remove,
     });
 }
 
@@ -425,7 +446,8 @@ fn find(args: &[&str], out: &mut Vec<PathWord>) {
     let acts = expr
         .iter()
         .any(|w| matches!(*w, "-delete" | "-exec" | "-execdir" | "-ok" | "-okdir"));
-    let role = if acts { Role::Write } else { Role::Read };
+    // `-delete`, or an `-exec` that may be `rm`.
+    let role = if acts { Role::Remove } else { Role::Read };
     for w in &args[..start] {
         push(out, w, role);
     }
