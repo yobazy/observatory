@@ -34,6 +34,7 @@ import { petLabel, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
 import { LeadAvatar } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
 import { StatusLanes, WaitingCard } from "./SidebarLanes";
+import { Fold } from "./Fold";
 import { GroupToggle, RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
@@ -140,11 +141,11 @@ export function Sidebar({
       onKeyDown={(e) => !filtered && reorderKey(e, i, count, move)}
     />
     {river && <RiverActions project={p} onNewTask={onNewTask} />}
-    {open && (
+    {river && (
       // A press on a task mustn't start dragging the project.
-      <div className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
+      <Fold open={open} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
         <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => setSidebarPrefs({ folded: p.id })} />
-      </div>
+      </Fold>
     )}
     </div>
     );
@@ -507,9 +508,7 @@ function FolderGroup({
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         title={`${folder.name}: ${projects.length} ${projects.length === 1 ? "project" : "projects"}. Click to ${open ? "fold it away" : "open it"}; drag to move it; right-click to rename or delete it. Drag a project onto it to put it in.`}
       >
-        <span className="folder-chev" aria-hidden>
-          {open ? "▾" : "▸"}
-        </span>
+        <span className="folder-chev" aria-hidden>▸</span>
         <FolderGlyph open={open} />
         <span className="folder-name">{folder.name}</span>
         <span className="folder-count">{projects.length}</span>
@@ -519,7 +518,7 @@ function FolderGroup({
           </span>
         )}
       </button>
-      {open && (
+      <Fold open={open}>
         <ul className="project-list in-folder" ref={reorder.list}>
           {projects.map((p, i) => (
             <li key={p.id} {...reorder.item(p.repo_path)}>
@@ -528,7 +527,7 @@ function FolderGroup({
           ))}
           {projects.length === 0 && <li className="folder-empty">Empty. Drag a project here, or right-click one and pick Move to folder.</li>}
         </ul>
-      )}
+      </Fold>
     </section>
   );
 }
@@ -589,7 +588,7 @@ function ProjectRow({
       }
     >
       <span className="project-line">
-        {open !== undefined && <span className="river-chev" aria-hidden>{open ? "▾" : "▸"}</span>}
+        {open !== undefined && <span className="river-chev" aria-hidden>▸</span>}
         <ProjectIcon project={project} />
         <span className="project-name">{project.name}</span>
         <PriorityMark priority={prefs.projectPriorities?.[project.repo_path]} />

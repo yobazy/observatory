@@ -94,7 +94,9 @@ reply() { # $1 = a prompt, typed or given at start
       echo "⏺ Reading 3 files…"
       printf '\n✻ Thinking… (12s · ↓ 300 tokens · esc to interrupt)\n'
       hook PermissionRequest
-      sleep 25; echo "done."; hook Stop ;;
+      # Esc stops it, as it stops Claude mid-turn (the Read view's ⌃C sends Esc).
+      if IFS= read -rsn1 -t 25 key && [ "$key" = $'\e' ]; then echo "  ⎿  Interrupted · What should Claude do instead?"; else echo "done."; fi
+      hook Stop ;;
     bgflag*)
       hook UserPromptSubmit "$line"
       hook SubagentStart
@@ -108,6 +110,14 @@ reply() { # $1 = a prompt, typed or given at start
       hook UserPromptSubmit "$line"
       log_prompt "$line"
       echo "  ⎿  API Error: Request timed out." ;;
+    # A turn, then the CLI compacting the conversation: its recap is logged
+    # as your message, which the reader folds away.
+    compact*)
+      verdict "$line" "✅ Safe to close"
+      python3 -c 'import json,sys,time
+t=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
+print(json.dumps({"type":"system","subtype":"compact_boundary","content":"Conversation compacted","timestamp":t}))
+print(json.dumps({"type":"user","isCompactSummary":True,"isVisibleInTranscriptOnly":True,"timestamp":t,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   The user asked to fix the build.\n\n2. Key Technical Concepts:\n   - Tauri, React, Rust"}}))' >>"${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox/fake-$$.jsonl" ;;
     # A reply ending on a close verdict, logged where the app reads it.
     safe*) verdict "$line" "✅ Safe to close" ;;
     keep*) verdict "$line" "🟠 Keep open: waiting on you" ;;
@@ -119,7 +129,7 @@ reply() { # $1 = a prompt, typed or given at start
 # A task it starts on: the prompts above work as tasks too, so scripts/drive
 # can start one without typing into a terminal.
 case "$1" in
-  ask* | menu* | mcp* | quiz* | agents* | think* | bgflag* | stall* | safe* | keep* | running*) reply "$1" ;;
+  ask* | menu* | mcp* | quiz* | agents* | think* | bgflag* | stall* | safe* | keep* | running* | compact*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do reply "$line"; done

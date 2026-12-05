@@ -174,7 +174,10 @@ async function demo() {
 
   // Agent usage.
   say("What your agents cost, today and over time");
-  await click(page.locator("button").filter({ hasText: /Usage/ }).first(), { zoom: 1, wait: 2800 });
+  // The sidebar's Usage chip steps aside for the status bar's, so open it by key.
+  look(1);
+  await page.keyboard.press("Meta+u");
+  await pause(2800);
   await page.keyboard.press("Meta+u");
   await pause(800);
 

@@ -10,23 +10,32 @@
   underneath on its own.
 -->
 
-### A Read view that shows the work
+### A browser and your files, inside the app
 
-The Read view now shows how long each command took and why one failed, with its exit code. Diffs have real line numbers, and each finished turn lists the files it changed. Thinking folds into "Thought for 12s", and a quiet turn folds into "Worked for 2m". The agent's todo list docks above the reply box. Subagents get their own rows, and you can open each one to read its transcript. Type `/` in the reply box for commands and skills, or `@` for the project's files.
+A dev server's address now opens as a browser tab in the preview, with back, reload, Phone and Tablet widths, zoom and find in page. Its console errors and failed requests collect under Console, and one click sends them to the thread. Take a screenshot, mark it up with arrows, boxes and text, and send that too. ⌘P finds a file in the thread's checkout, ⇧⌘F searches every file, and ⇧⌘E docks a file tree coloured by git status. CSV files open as a sortable grid, and Mermaid blocks in Markdown are drawn.
 
-### Every agent on one map
+### One sidebar column
 
-Press ⇧⌘G to see every agent as a star: the top lead, each project's lead, and the threads under them, with lines for who started whom and who's talking to whom right now. Click a star to read and reply. Drag a thread onto another lead to hand it off, or onto the stop dock to stop its turn.
+Projects and their threads now share one column. The project you're in folds open under its row, the others stay one line, and + on any row starts a task there. ⇧⌘S groups every thread by status instead. ⌘B shrinks the column to a rail of project icons that fly their threads out on hover. Settings › General › One-column sidebar brings back the two columns.
 
-### Threads that stay in their project
+### Needs you means it
 
-Each thread stays in its own project. It asks before it reads, edits or starts threads anywhere else, and the Read view shows that as "Leaving <project>". A project's card can also let its threads run without permission prompts, and keys, sign-ins and `~/Library` stay off-limits either way.
+A thread is flagged as needing you only when its screen or hooks show a real wait: a permission menu, a question, a sign-in. Thinking, reading files or waiting on subagents no longer counts, so the notifications, the badge and your leads' "needs you" events quiet down. When it does need you, it says why ("Waiting on you: needs permission"), and each item under **Needs you** in a reply says why the agent can't do it itself.
+
+### Decisions you can answer faster
+
+The option a reply recommends is the main button, and Enter takes it. Every decision has a Decline. When an agent asks a decision again, the older one folds away as superseded. If a decision changed after you picked, your answer doesn't go: the card says so and asks you to pick again.
+
+### A status bar, and a new typeface
+
+The app is set in Geist, and a status bar along the bottom shows today's usage and limits, working and waiting threads, the branch, live dev servers, Keep awake and nebula's connection. Right-click it to choose what shows.
 
 ### And smaller things
 
-- Mark a thread active (⇧⌘A) to highlight the ones you're still working on.
-- Pictures you drop on the Read view land in the reply box, and show under your message once it's sent.
-- Select and copy text in a markdown or text file open in the preview.
-- A lead whose session died mid-turn gets your message instead of queueing it forever, and waking a lead no longer pulls the screen to it.
-- A removed worktree's threads go with it.
-- The Reader says when a thread deleted or published an artifact.
+- Give a thread a care level: Quick skips the check before done, Careful always gets it.
+- Draft a commit message or PR description from the diff, beside Commit & push and Open PR.
+- A mini board (⌘K "Mini board") keeps needs you, working and done lanes on top of other windows.
+- Old worktrees can clean themselves up once merged or untouched (Settings › General › Old worktrees, off until you turn it on).
+- A lead hears a short report when a thread it started finishes.
+- On the map (⇧⌘G), threads circle their lead, slow down near the pointer and stop under it with a summary card.
+- A shorter README, with the full feature list in docs/FEATURES.md.
