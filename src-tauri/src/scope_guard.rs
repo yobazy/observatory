@@ -46,10 +46,13 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::traffic;
 
+mod folders;
 #[cfg(test)]
 mod lead_tests;
 mod notes;
 mod shell_paths;
+
+use folders::{MOMENTS, SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
 
 /// The flag S31's per-lead hook runs the guard with.
 pub const FLAG: &str = "--lead-guard";
@@ -546,40 +549,6 @@ impl Scopes {
 const HAND_OFF: &str =
     "For work outside this thread's project, ask the top lead: nebula ask Lead \"<what you need>\".";
 
-/// Home folders a thread reads its tools from: Claude's own, and the
-/// toolchains' (`~/.local/bin/nebula`, `~/.cargo/bin/cargo`).
-const TOOL_DIRS: &[&str] = &[
-    ".claude", ".local", ".cargo", ".rustup", ".npm", ".nvm", ".bun", ".pyenv", ".cache",
-];
-
-/// Folders outside your home a thread reads from without asking: the
-/// system's own and its toolchains'. Anything else outside its project asks.
-const SYSTEM_READS: &[&str] = &[
-    "/usr",
-    "/bin",
-    "/sbin",
-    "/opt",
-    "/etc",
-    "/private/etc",
-    "/dev",
-    "/System",
-    "/Library",
-    "/Applications",
-    "/nix",
-];
-/// Where Observatory saves marked moments (⇧⌘M), under your home. A moment
-/// task's prompt points its thread here, so reading it doesn't count as
-/// touching `~/Library`.
-const MOMENTS: &str = "Library/Application Support/dev.bazil.observatory/moments";
-/// Folders a thread writes scratch files to without asking.
-const TEMP_DIRS: &[&str] = &[
-    "/tmp",
-    "/private/tmp",
-    "/var/folders",
-    "/private/var/folders",
-    "/dev",
-];
-
 /// A task thread's limits.
 struct TaskGuard<'a> {
     me: &'a Scope,
@@ -648,7 +617,7 @@ impl TaskGuard<'_> {
     /// A path outside its project: `~/Library` is refused; another
     /// project's folders ask; system and toolchain folders read freely,
     /// scratch and note folders take writes too; anything else asks.
-    fn elsewhere(&self, p: &Path, write: bool) -> Verdict {
+    fn elsewhere(&self, p: &Path, write: bool, remove: bool) -> Verdict {
         if !write && p.starts_with(self.home.join(MOMENTS)) {
             return Verdict::Allow;
         }
@@ -667,9 +636,12 @@ impl TaskGuard<'_> {
                 self.project()
             )));
         }
+        if let Some(v) = notes::verdict(&self.home, p, remove) {
+            return v;
+        }
         let read_only = self.tool_dir(p)
             || (!p.starts_with(&self.home) && SYSTEM_READS.iter().any(|d| p.starts_with(d)));
-        if self.temp_dir(p) || notes::is_notes(&self.home, p) || (!write && read_only) {
+        if self.temp_dir(p) || (!write && read_only) {
             return Verdict::Allow;
         }
         self.outside(p)
@@ -693,11 +665,12 @@ impl TaskGuard<'_> {
         let p = resolve_in(&self.home, &self.cwd, raw);
         match self.place(&p) {
             Place::Project => Verdict::Allow,
-            _ => self.elsewhere(&p, false),
+            _ => self.elsewhere(&p, false, false),
         }
     }
 
-    fn writing(&self, raw: Option<&str>) -> Verdict {
+    /// `empties`: a Write with nothing in it, which clears the file.
+    fn writing(&self, raw: Option<&str>, empties: bool) -> Verdict {
         let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
             return Verdict::Allow;
         };
@@ -710,7 +683,7 @@ impl TaskGuard<'_> {
                 self.project(),
                 self.worktree.display()
             )),
-            _ => self.elsewhere(&p, true),
+            _ => self.elsewhere(&p, true, empties),
         }
     }
 
@@ -788,7 +761,7 @@ impl TaskGuard<'_> {
             if !real {
                 continue;
             }
-            let v = self.elsewhere(&p, w.write);
+            let v = self.elsewhere(&p, w.write, w.remove);
             if v != Verdict::Allow {
                 return v;
             }
@@ -802,8 +775,12 @@ impl TaskGuard<'_> {
             "Read" => self.reading(s("file_path")),
             "Glob" | "Grep" | "LS" => self.reading(s("path")),
             "NotebookRead" => self.reading(s("notebook_path")),
-            "Edit" | "Write" | "MultiEdit" => self.writing(s("file_path")),
-            "NotebookEdit" => self.writing(s("notebook_path")),
+            "Write" => self.writing(
+                s("file_path"),
+                s("content").is_some_and(|c| c.trim().is_empty()),
+            ),
+            "Edit" | "MultiEdit" => self.writing(s("file_path"), false),
+            "NotebookEdit" => self.writing(s("notebook_path"), false),
             "Bash" => self.shell(s("command").unwrap_or("")),
             _ => Verdict::Allow,
         }

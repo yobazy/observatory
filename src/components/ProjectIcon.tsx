@@ -17,6 +17,7 @@ import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { ColorRow, PriorityDialog, TagListDialog } from "./Organize";
 import { moveToFolder, resetProjectOrder, setProjectPriority } from "../nebula/organize";
 import { priorityLabel } from "../nebula/priority";
+import { getSidebarPrefs, togglePinned } from "../nebula/sidebarLayout";
 import { FolderDialog, ProjectDetailsDialog } from "./ProjectOrganize";
 import { locateProject } from "../nebula/relocate";
 import { useCards } from "../nebula/cards";
@@ -236,6 +237,8 @@ export function useProjectMenu() {
       label: "Lead…",
       run: () => openLeadSettings(project.id),
     });
+    const pinned = getSidebarPrefs().pinned.includes(project.id);
+    items.push({ label: pinned ? "Unpin" : "Pin", run: () => togglePinned(project.id), separated: true });
     items.push({ label: "Name and tags…", run: () => setDetails(project) });
     items.push({ label: "Thread tags…", run: () => setTagging(project) });
     items.push({ label: "Icon & color…", run: () => setPicking(project) });

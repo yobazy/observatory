@@ -7,6 +7,7 @@ fn read(w: &str) -> PathWord {
     PathWord {
         word: w.into(),
         write: false,
+        remove: false,
     }
 }
 
@@ -14,6 +15,15 @@ fn write(w: &str) -> PathWord {
     PathWord {
         word: w.into(),
         write: true,
+        remove: false,
+    }
+}
+
+fn remove(w: &str) -> PathWord {
+    PathWord {
+        word: w.into(),
+        write: true,
+        remove: true,
     }
 }
 
@@ -91,14 +101,14 @@ fn files_outside_are_still_named_read_or_written() {
         paths("cat ~/Documents/x | tr / _"),
         vec![read("~/Documents/x")]
     );
-    assert_eq!(paths("rm -rf /"), vec![write("/")]);
+    assert_eq!(paths("rm -rf /"), vec![remove("/")]);
     assert_eq!(
         paths("cp ~/.zshrc /usr/local/etc/z"),
         vec![read("~/.zshrc"), write("/usr/local/etc/z")]
     );
     assert_eq!(paths("echo hi > /etc/motd"), vec![write("/etc/motd")]);
     assert_eq!(paths("echo hi >>/etc/motd"), vec![write("/etc/motd")]);
-    assert_eq!(paths("find / -name x -delete"), vec![write("/")]);
+    assert_eq!(paths("find / -name x -delete"), vec![remove("/")]);
     assert_eq!(paths("sudo -n tee /etc/hosts"), vec![write("/etc/hosts")]);
     assert_eq!(paths("cd /"), vec![read("/")]);
     assert_eq!(paths("ls /usr/lib/x*"), vec![]);
@@ -141,4 +151,36 @@ fn a_thread_still_asks_before_reading_writing_or_deleting_outside() {
     }
     // Scratch folders still take writes.
     assert_eq!(t1("cargo test > /dev/null 2> /tmp/err"), Verdict::Allow);
+}
+
+#[test]
+fn deleting_moving_away_or_emptying_a_file_is_a_removal() {
+    for (cmd, want) in [
+        ("rm -f ~/n/a.md", vec![remove("~/n/a.md")]),
+        ("truncate -s 0 ~/n/a.md", vec![remove("~/n/a.md")]),
+        (
+            "mv ~/n/a.md /tmp/a",
+            vec![remove("~/n/a.md"), write("/tmp/a")],
+        ),
+        (
+            "mv /tmp/a ~/n/a.md",
+            vec![remove("/tmp/a"), write("~/n/a.md")],
+        ),
+        (
+            "cp /dev/null ~/n/a.md",
+            vec![read("/dev/null"), remove("~/n/a.md")],
+        ),
+        ("> ~/n/a.md", vec![remove("~/n/a.md")]),
+        (": > ~/n/a.md", vec![remove("~/n/a.md")]),
+        ("true >~/n/a.md", vec![remove("~/n/a.md")]),
+        // Writing what a command prints, or adding to the end, isn't.
+        ("echo hi > ~/n/a.md", vec![write("~/n/a.md")]),
+        (": >> ~/n/a.md", vec![write("~/n/a.md")]),
+        (
+            "cp /tmp/a ~/n/a.md",
+            vec![read("/tmp/a"), write("~/n/a.md")],
+        ),
+    ] {
+        assert_eq!(paths(cmd), want, "{cmd}");
+    }
 }
