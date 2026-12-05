@@ -69,15 +69,17 @@ export interface Named {
 
 const NAMED = /(?:^|(?<=\s))(?:'((?:[^']|'\\'')*)'|(\/[^\s'"`]+))(?=\s|$)/g;
 const PICTURE = /\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+export const VIDEO = /\.(?:mp4|m4v|mov|webm)$/i;
 
 /** The pictures `text` names by absolute path, each once, in order: what
- *  the reply box shows as attached, and a sent message shows under it. */
-export function picturesIn(text: string): Named[] {
+ *  the reply box shows as attached, and a sent message shows under it.
+ *  With `kind`, the files of that kind instead (VIDEO). */
+export function picturesIn(text: string, kind = PICTURE): Named[] {
   const seen = new Set<string>();
   const out: Named[] = [];
   for (const m of text.matchAll(NAMED)) {
     const path = m[1] !== undefined ? m[1].replace(/'\\''/g, "'") : m[2];
-    if (!path.startsWith("/") || !PICTURE.test(path) || seen.has(path)) continue;
+    if (!path.startsWith("/") || !kind.test(path) || seen.has(path)) continue;
     seen.add(path);
     out.push({ path, token: m[0] });
   }

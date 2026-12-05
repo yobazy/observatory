@@ -16,6 +16,7 @@ mod commands;
 mod files;
 mod folders;
 mod machines;
+mod uploads;
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;
@@ -194,7 +195,10 @@ fn refuse(status: StatusCode, message: String) -> Response {
 
 async fn handle(State(app): State<App>, req: Request) -> Response {
     let websocket = req.uri().path() == "/ws";
-    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket) {
+    // An upload writes to disk, so like the socket it must come from this
+    // server's own page.
+    let upload = req.uri().path() == "/upload";
+    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket || upload) {
         return refuse(StatusCode::FORBIDDEN, refusal.message());
     }
     if req.uri().path() == "/alive" {
@@ -210,8 +214,14 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
             Err(e) => e.into_response(),
         };
     }
+    if upload && req.method() == axum::http::Method::POST {
+        return uploads::upload(req).await;
+    }
     if req.method() != axum::http::Method::GET && req.method() != axum::http::Method::HEAD {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only GET".into());
+    }
+    if req.uri().path().starts_with("/preview/") {
+        return uploads::preview(req, &shared().preview).await;
     }
     static_file(&app.web, req.uri().path()).await
 }
