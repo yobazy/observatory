@@ -56,6 +56,7 @@ import { queueOf } from "./nebula/triageRunner";
 import { useChatLead } from "./nebula/leadCalls";
 import { useBrain } from "./brain";
 import { PhoneBack, usePhone } from "./web/phone";
+import { MachineSwitch } from "./web/machines";
 import { ProjectChat } from "./components/ProjectChat";
 import { ParkConfirm } from "./components/Park";
 import { nextInQueue } from "./nebula/triage";
@@ -421,6 +422,7 @@ export default function App() {
                   onDispatch={() => openDispatch()}
                   onNewTask={openLaunch}
                 />
+                <MachineSwitch />
                 <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
               </>
             )}
