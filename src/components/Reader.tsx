@@ -52,7 +52,7 @@ import { markReasons } from "../nebula/needsYouWhy";
 import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
-import { SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
+import { SHIP_LABEL, shipPrompt, shipWhat, stopOnCtrlC } from "../nebula/actions";
 import { highlightWhenSeen } from "../nebula/highlight";
 import { INERT_HEAD, isHtmlBlock, languageLabel } from "../nebula/codeBlocks";
 import { commandIn, commandOf, stepOf } from "../nebula/command";
@@ -72,6 +72,7 @@ import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
+import { EarlierTurns, useUnfold } from "./useUnfold";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -1820,7 +1821,7 @@ export function Reader({
   // opened: a line where the new part starts, earlier turns folded away.
   const plan = useRef<ReturnType<typeof readPlan> | null>(null);
   if (t && !plan.current) plan.current = readPlan(t.entries, readTo(agent.id));
-  const [unfolded, setUnfolded] = useState(false);
+  const [unfolded, unfold, setUnfolded] = useUnfold(scroller, stick, lastTop);
   const foldTo = unfolded ? null : (plan.current?.foldTo ?? null);
   const seenAll = () => lastN.current !== null && markRead(agent.id, lastN.current);
   // Something arrived below while you were scrolled up.
@@ -1987,15 +1988,15 @@ export function Reader({
     const at = document.activeElement;
     if (!at || at === document.body || at.closest("[role=radiogroup]")) scroller.current?.focus({ preventScroll: true });
   }, []);
-  // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your
-  // messages to the one before or after, ⇧⌘↑/⇧⌘↓ to either end.
+  // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
+  // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.
   const [finding, setFinding] = useState(false);
   const readerEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const inside = readerEl.current?.contains(document.activeElement);
       // Under a subagent's sheet the thread is out of reach, keys and all.
-      if (!e.metaKey || e.altKey || e.ctrlKey || !inside || sheetAgent) return;
+      if (!inside || sheetAgent || stopOnCtrlC(e, agent) || !e.metaKey || e.altKey || e.ctrlKey) return;
       if (e.key === "f") {
         e.preventDefault();
         setUnfolded(true);
@@ -2032,7 +2033,7 @@ export function Reader({
       if (next) {
         stick.current = false;
         el.scrollTop += next.getBoundingClientRect().top - top - 16;
-      } else if (up && foldTo !== null) setUnfolded(true);
+      } else if (up && foldTo !== null) unfold();
       else if (!up) toBottom("auto");
     };
     window.addEventListener("keydown", onKey);
@@ -2501,11 +2502,7 @@ export function Reader({
             ) : (
               <>
                 {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
-                {foldTo !== null && (
-                  <button className="rd-earlier" onClick={() => setUnfolded(true)}>
-                    {plan.current!.turns === 1 ? "1 earlier turn" : `${plan.current!.turns} earlier turns`}
-                  </button>
-                )}
+                {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
                 {t.entries.filter((e) => (foldTo === null || e.n >= foldTo) && !folded.has(e.n)).flatMap((e) => [
                   ...(e.n === plan.current?.unread
                     ? [
@@ -2819,7 +2816,7 @@ export function Reader({
                       ? `Reply to ${agent.name}`
                       : canSend
                         ? `Reply to ${agent.name}. Its agents keep working`
-                        : `Queue a reply for when ${agent.name} is done`
+                        : `Queue a reply for when ${agent.name} is done${agent.status === "running" ? ", or ⌃C to stop it" : ""}`
                 }
                 aria-label="Reply"
                 aria-autocomplete="list"

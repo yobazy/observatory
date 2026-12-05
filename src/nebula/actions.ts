@@ -95,6 +95,20 @@ export async function deliverPrompt(agent: Agent, prompt: string) {
  *  Codex both read as stop. The thread and its worktree stay. */
 export const stopTurn = (agent: Agent) => sendInput({ Agent: agent.id }, "\x1b");
 
+/** ⌃C, as in a terminal: stops a running turn so you can change course.
+ *  True when it was ⌃C, whether or not there was a turn to stop, so the
+ *  caller leaves the key alone. */
+export function stopOnCtrlC(e: KeyboardEvent, agent: Agent): boolean {
+  if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.code !== "KeyC" || e.isComposing) return false;
+  e.preventDefault();
+  if (e.repeat || agent.status !== "running") return true;
+  stopTurn(agent).then(
+    () => flash(`Stopped ${agent.name}`, 1500),
+    () => flash(`Couldn't stop ${agent.name}`, 4000),
+  );
+  return true;
+}
+
 /** Send a follow-up to an agent. One that's asleep (reaped when idle) is
  *  woken by attaching it, and gets the prompt once its CLI has had a moment
  *  to come up. `select: false` sends it without switching to it, asleep or
