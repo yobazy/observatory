@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { projectAgents, projectWorktrees, setState, sortedProjects, useAppState, waitingAgents } from "../nebula/store";
 import type { AgentStatus, Project } from "../nebula/types";
-import { setSidebarPrefs, useSidebarPrefs, type GroupBy } from "../nebula/sidebarLayout";
+import { setSidebarPrefs, togglePinned, useSidebarPrefs, type GroupBy } from "../nebula/sidebarLayout";
 import { ProjectIcon } from "./ProjectIcon";
 import { Sessions } from "./Sessions";
 import { StatusLanes } from "./SidebarLanes";
@@ -31,7 +31,7 @@ function mainWorktree(state: ReturnType<typeof useAppState>, projectId: string):
 }
 
 /** On a project's row, shown on hover: start a task there without opening
- *  it first, and keep it open beside the one you're in. */
+ *  it first, and pin it (kept open beside the one you're in, and under Pinned). */
 export function RiverActions({ project, onNewTask }: { project: Project; onNewTask: (worktree?: string) => void }) {
   const state = useAppState();
   const { pinned } = useSidebarPrefs();
@@ -49,9 +49,9 @@ export function RiverActions({ project, onNewTask }: { project: Project; onNewTa
       <button
         className={`icon-btn river-pin${on ? " is-on" : ""}`}
         aria-pressed={on}
-        title={on ? "Let it fold away when you leave it" : "Keep it open while you're in other projects"}
-        aria-label={on ? `Unpin ${project.name}` : `Keep ${project.name} open`}
-        onClick={() => setSidebarPrefs((p) => ({ pinned: on ? p.pinned.filter((id) => id !== project.id) : [...p.pinned, project.id] }))}
+        title={on ? "Unpin: it folds away when you leave it, and leaves Pinned" : "Pin: keep it open while you're in other projects, and list it under Pinned"}
+        aria-label={on ? `Unpin ${project.name}` : `Pin ${project.name}`}
+        onClick={() => togglePinned(project.id)}
       >
         <PinGlyph />
       </button>
