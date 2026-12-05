@@ -132,6 +132,12 @@ On the web: the thread list, the Read view and its reply box, the terminal, star
 follow-up, git and pull request status on a thread, settings and files. Adding a project opens a
 list of the hub's folders to tap through, or takes a typed path.
 
+The reply box has a + for photos and videos from the device. Each one goes up to `POST /upload`
+(same-origin only, up to 1 GB), is saved under `/tmp/observatory-uploads/`, and its path goes in the
+reply, as a file dropped on the Mac app's Read view does. Pictures and videos in replies load from
+`/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
+Mac app.
+
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
 and the commands answer "… is not available on the web."
