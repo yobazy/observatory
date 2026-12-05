@@ -76,16 +76,16 @@ pub struct Step {
     at: i64,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct Line {
     #[serde(rename = "type")]
     kind: Option<String>,
     timestamp: Option<String>,
-    #[serde(default)]
     is_meta: bool,
-    #[serde(default)]
     is_sidechain: bool,
+    /// The CLI's recap of what came before, from compacting the conversation.
+    is_compact_summary: bool,
     message: Option<Message>,
 }
 
@@ -256,7 +256,7 @@ impl Reading {
         };
         let at = l.timestamp.as_deref().and_then(parse_time).unwrap_or(0);
         match l.kind.as_deref() {
-            Some("user") => self.user(&content, l.is_meta, at),
+            Some("user") => self.user(&content, l.is_meta || l.is_compact_summary, at),
             Some("assistant") => self.assistant(&content, at),
             _ => {}
         }

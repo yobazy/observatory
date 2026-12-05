@@ -6,9 +6,11 @@ import { IS_WEB, isPreview, runSuggester, sendInput } from "../nebula/client";
 import { buildSuggestPrompt, freshReply, previewSuggestions, readSuggestions, suggestCommand } from "../nebula/nextprompts";
 import { flash, getState, projectOfWorktree, setState, subscribe, useAppState } from "../nebula/store";
 import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
+import { breakPath } from "./breakPath";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
+import { Fold } from "./ReaderFold";
 import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
@@ -50,7 +52,7 @@ import { markReasons } from "../nebula/needsYouWhy";
 import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
-import { SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
+import { SHIP_LABEL, shipPrompt, shipWhat, stopOnCtrlC } from "../nebula/actions";
 import { highlightWhenSeen } from "../nebula/highlight";
 import { INERT_HEAD, isHtmlBlock, languageLabel } from "../nebula/codeBlocks";
 import { commandIn, commandOf, stepOf } from "../nebula/command";
@@ -70,6 +72,7 @@ import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
+import { EarlierTurns, useUnfold } from "./useUnfold";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -371,6 +374,9 @@ export function Md({ text, className = "" }: { text: string; className?: string 
     if (!root) return;
     let live = true;
     const spans = [...root.querySelectorAll<HTMLElement>("code")].filter((c) => !c.closest("pre") && pathInCode(c.textContent ?? ""));
+    // A long path wraps between its folders, not inside a name, and keeps
+    // its file name whole; copying it still copies all of it.
+    spans.forEach(breakPath);
     void resolve(
       spans.map((c) => pathInCode(c.textContent ?? "")!),
       where.root || null,
@@ -382,20 +388,6 @@ export function Md({ text, className = "" }: { text: string; className?: string 
         c.dataset.path = abs[i]!;
         c.dataset.from = where.from;
         c.title = `Open ${abs[i]}`;
-        // A long path leads with its file name; its folders give way first.
-        const text = c.textContent ?? "";
-        const cut = text.lastIndexOf("/");
-        if (text.length > 32 && cut > 0 && cut < text.length - 1 && !c.querySelector(".rd-path-base")) {
-          const dir = document.createElement("span");
-          dir.className = "rd-path-dir";
-          dir.append(document.createElement("bdi"));
-          dir.firstChild!.textContent = text.slice(0, cut + 1);
-          const base = document.createElement("span");
-          base.className = "rd-path-base";
-          base.textContent = text.slice(cut + 1);
-          c.replaceChildren(dir, base);
-          c.classList.add("is-long");
-        }
       });
     });
     if (where.prUrl) {
@@ -1079,25 +1071,19 @@ function TurnRail({
   );
 }
 
-/** What Claude thought before a reply or a run of steps: "Thought for 12s",
- *  opening to the thinking in a box that scrolls past 20rem.
- *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
- *  src/renderer/src/components/native-chat/messages/reasoning/NativeChatReasoningRow.tsx */
-function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rd-thought">
-      <button className={`rd-thought-line${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {thoughtLine(thought.secs)}
-      </button>
-      {open && (
-        <div className="rd-thought-body" tabIndex={0}>
-          <Md text={thought.text} />
-        </div>
-      )}
-    </div>
-  );
-}
+/** What Claude thought before a reply or a run of steps: "Thought for 12s". */
+const Thought = ({ thought }: { thought: NonNullable<Entry["thought"]> }) => (
+  <Fold line={thoughtLine(thought.secs)}>
+    <Md text={thought.text} />
+  </Fold>
+);
+
+/** The CLI's recap from compacting the conversation, folded until you open it. */
+const Compacted = ({ entry }: { entry: Entry }) => (
+  <Fold line="Earlier conversation summarized">
+    <Md text={entry.text} />
+  </Fold>
+);
 
 /** How a link's card is fetched: by link_preview.rs, or made up in the
  *  browser preview. */
@@ -1759,6 +1745,8 @@ function SubagentSheet({
                       agents={agents}
                       onOpenAgent={onOpen}
                     />
+                  ) : e.kind === "summary" ? (
+                    <Compacted entry={e} />
                   ) : (
                     <p className="rd-note">Stopped</p>
                   )}
@@ -1833,7 +1821,7 @@ export function Reader({
   // opened: a line where the new part starts, earlier turns folded away.
   const plan = useRef<ReturnType<typeof readPlan> | null>(null);
   if (t && !plan.current) plan.current = readPlan(t.entries, readTo(agent.id));
-  const [unfolded, setUnfolded] = useState(false);
+  const [unfolded, unfold, setUnfolded] = useUnfold(scroller, stick, lastTop);
   const foldTo = unfolded ? null : (plan.current?.foldTo ?? null);
   const seenAll = () => lastN.current !== null && markRead(agent.id, lastN.current);
   // Something arrived below while you were scrolled up.
@@ -2000,15 +1988,15 @@ export function Reader({
     const at = document.activeElement;
     if (!at || at === document.body || at.closest("[role=radiogroup]")) scroller.current?.focus({ preventScroll: true });
   }, []);
-  // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your
-  // messages to the one before or after, ⇧⌘↑/⇧⌘↓ to either end.
+  // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
+  // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.
   const [finding, setFinding] = useState(false);
   const readerEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const inside = readerEl.current?.contains(document.activeElement);
       // Under a subagent's sheet the thread is out of reach, keys and all.
-      if (!e.metaKey || e.altKey || e.ctrlKey || !inside || sheetAgent) return;
+      if (!inside || sheetAgent || stopOnCtrlC(e, agent) || !e.metaKey || e.altKey || e.ctrlKey) return;
       if (e.key === "f") {
         e.preventDefault();
         setUnfolded(true);
@@ -2045,7 +2033,7 @@ export function Reader({
       if (next) {
         stick.current = false;
         el.scrollTop += next.getBoundingClientRect().top - top - 16;
-      } else if (up && foldTo !== null) setUnfolded(true);
+      } else if (up && foldTo !== null) unfold();
       else if (!up) toBottom("auto");
     };
     window.addEventListener("keydown", onKey);
@@ -2514,11 +2502,7 @@ export function Reader({
             ) : (
               <>
                 {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
-                {foldTo !== null && (
-                  <button className="rd-earlier" onClick={() => setUnfolded(true)}>
-                    {plan.current!.turns === 1 ? "1 earlier turn" : `${plan.current!.turns} earlier turns`}
-                  </button>
-                )}
+                {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
                 {t.entries.filter((e) => (foldTo === null || e.n >= foldTo) && !folded.has(e.n)).flatMap((e) => [
                   ...(e.n === plan.current?.unread
                     ? [
@@ -2609,6 +2593,8 @@ export function Reader({
                       agents={agents}
                       onOpenAgent={agent.kind === "codex" ? undefined : openAgent}
                     />
+                  ) : e.kind === "summary" ? (
+                    <Compacted key={e.n} entry={e} />
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you
@@ -2830,7 +2816,7 @@ export function Reader({
                       ? `Reply to ${agent.name}`
                       : canSend
                         ? `Reply to ${agent.name}. Its agents keep working`
-                        : `Queue a reply for when ${agent.name} is done`
+                        : `Queue a reply for when ${agent.name} is done${agent.status === "running" ? ", or ⌃C to stop it" : ""}`
                 }
                 aria-label="Reply"
                 aria-autocomplete="list"

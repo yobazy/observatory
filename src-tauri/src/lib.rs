@@ -40,6 +40,7 @@ mod thread_edits;
 mod title;
 mod traffic;
 mod transcript;
+mod transcript_tasks;
 mod tray;
 mod trust;
 mod turns;

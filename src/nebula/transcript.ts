@@ -44,7 +44,9 @@ export interface AgentRun {
 export interface Entry {
   /** Its place in the thread, from 0. */
   n: number;
-  kind: "you" | "claude" | "steps" | "stopped";
+  /** "summary": the CLI's recap of what came before, written when it
+   *  compacted the conversation. Logged as your message, but you didn't type it. */
+  kind: "you" | "claude" | "steps" | "stopped" | "summary";
   text: string;
   /** Unix seconds. */
   at: number;
