@@ -6,15 +6,14 @@ use serde_json::Value;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
-use tauri::AppHandle;
 
 const FILE: &str = "usage-log.jsonl";
 /// Past this the log moves aside to `usage-log.1.jsonl`, replacing the one
 /// there, so it never holds more than about twice this.
 const ROTATE_AT: u64 = 20 * 1024 * 1024;
 
-fn log_path(app: &AppHandle) -> Result<PathBuf, String> {
-    crate::app_dirs::data_dir(app).map(|d| d.join(FILE))
+fn log_path() -> Result<PathBuf, String> {
+    crate::app_dirs::data_dir().map(|d| d.join(FILE))
 }
 
 fn rotated(path: &std::path::Path) -> PathBuf {
@@ -42,20 +41,20 @@ fn append(path: &std::path::Path, events: &[Value]) -> std::io::Result<()> {
 }
 
 #[tauri::command]
-pub fn append_use_log(app: AppHandle, events: Vec<Value>) -> Result<(), String> {
-    append(&log_path(&app)?, &events).map_err(|e| e.to_string())
+pub fn append_use_log(events: Vec<Value>) -> Result<(), String> {
+    append(&log_path()?, &events).map_err(|e| e.to_string())
 }
 
 /// Where the log is, for Show in Finder; it may not exist yet.
 #[tauri::command]
-pub fn use_log_path(app: AppHandle) -> Result<PathBuf, String> {
-    log_path(&app)
+pub fn use_log_path() -> Result<PathBuf, String> {
+    log_path()
 }
 
 /// Delete the log and the one rotated out before it.
 #[tauri::command]
-pub fn clear_use_log(app: AppHandle) -> Result<(), String> {
-    let path = log_path(&app)?;
+pub fn clear_use_log() -> Result<(), String> {
+    let path = log_path()?;
     for p in [rotated(&path), path] {
         match fs::remove_file(&p) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.to_string()),

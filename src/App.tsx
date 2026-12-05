@@ -21,9 +21,6 @@ import { pickFolder, start } from "./nebula/client";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
-import { usePushAfterTurn } from "./nebula/pushRunner";
-import { usePermissionsSync } from "./nebula/permissionsRunner";
-import { useScopesSync } from "./nebula/scopesRunner";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
@@ -38,8 +35,6 @@ import { SettingsView } from "./components/Settings";
 import { useUsagePolling } from "./nebula/usage";
 import { useAutomationsPolling } from "./nebula/automationsLoad";
 import { savePrefs, useTheme } from "./nebula/theme";
-import { useAutoClose } from "./nebula/autocloseRunner";
-import { useCheckInRunner } from "./nebula/checkinRunner";
 import { termFont, zoomed } from "./nebula/termfont";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
@@ -57,17 +52,11 @@ import { useProjectLogos } from "./nebula/icons";
 import { flash, getState, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
-import { useBatchRunner } from "./nebula/batchRunner";
-import { useTaggingRunner } from "./nebula/taggingRunner";
-import { queueOf, useTriageRunner } from "./nebula/triageRunner";
-import { useStuckWatch } from "./nebula/stuckRunner";
-import { useLeadRunner } from "./nebula/leadRunner";
-import { useChatLead, useLeadCallRunner } from "./nebula/leadCalls";
+import { queueOf } from "./nebula/triageRunner";
+import { useChatLead } from "./nebula/leadCalls";
+import { useBrain } from "./brain";
+import { PhoneBack, usePhone } from "./web/phone";
 import { ProjectChat } from "./components/ProjectChat";
-import { useThreadIndexRunner } from "./nebula/threadIndexRunner";
-import { useLineageRunner } from "./nebula/lineageRunner";
-import { useParkRunner } from "./nebula/parkRunner";
-import { useReviewRunner } from "./nebula/reviewRunner";
 import { ParkConfirm } from "./components/Park";
 import { nextInQueue } from "./nebula/triage";
 import { openQueued } from "./components/TriageQueue";
@@ -209,9 +198,6 @@ export default function App() {
     watchAway();
   }, []);
   useGitPolling();
-  usePushAfterTurn();
-  usePermissionsSync();
-  useScopesSync();
   usePrPolling();
   useDelight();
   useBudgetWatch();
@@ -222,22 +208,11 @@ export default function App() {
   usePreviewEvents();
   useShelf();
   useQueueRunner();
-  useBatchRunner();
-  useTaggingRunner();
-  useTriageRunner();
-  useStuckWatch();
-  useLeadRunner();
-  useLeadCallRunner();
-  useThreadIndexRunner();
-  useLineageRunner();
-  useParkRunner();
-  useReviewRunner();
+  useBrain();
   useUsagePolling();
   useAutomationsPolling();
   useActivityPolling();
   useTheme();
-  useAutoClose();
-  useCheckInRunner();
   useRunWatch();
   useLimitWatch();
   useStallWatch();
@@ -259,7 +234,10 @@ export default function App() {
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
-  const { river, rail, sidebarW, setSidebarW } = useSidebarWidth();
+  // A phone shows one column at a time (web/phone.tsx), never the rail.
+  const phone = usePhone();
+  const { river, rail: railPref, sidebarW, setSidebarW } = useSidebarWidth();
+  const rail = railPref && !phone.on;
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
@@ -283,7 +261,7 @@ export default function App() {
     startSlide(app.current);
     setSidebarPrefs((p) => ({ rail: !p.rail }));
   }, []);
-  const sidebarShown = useMountedFor(hideProjects);
+  const sidebarShown = useMountedFor(hideProjects && !phone.on);
   // The river shows each project's tasks under it, so no tasks column.
   const tasksShown = useMountedFor(hideTasks || river) && !river;
   const fitted = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth());
@@ -419,7 +397,7 @@ export default function App() {
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}${phone.on ? ` is-phone phone-${phone.pane}` : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -463,7 +441,8 @@ export default function App() {
         className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && columnMode === "single" ? " has-tree" : ""}`}
         inert={view !== "sessions"}
       >
-        {reveal.length > 0 && (
+        {phone.on && <PhoneBack onBack={phone.back} />}
+        {reveal.length > 0 && !phone.on && (
           <div className="reveal" style={{ left: revealLeft }}>
             {reveal.map((r) => (
               <button key={r.label} className="icon-btn" onClick={r.run} title={r.label} aria-label={r.label}>

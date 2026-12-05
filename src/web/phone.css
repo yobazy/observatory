@@ -1,0 +1,82 @@
+/* The phone layout (phone.tsx): one column at a time, full width, clear of
+   the notch and the home bar when it runs from the home screen. */
+.app.is-phone {
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.app.is-phone > .column,
+.app.is-phone > .usage,
+.app.is-phone > .activity,
+.app.is-phone > .settings,
+.app.is-phone > .review {
+  grid-area: 1 / 1;
+}
+.app.is-phone .resizer {
+  display: none;
+}
+.app.is-phone.phone-list .column-terminal,
+.app.is-phone .column-sessions,
+.app.is-phone.phone-thread .column-sidebar {
+  display: none;
+}
+.app.is-phone.phone-thread .column-terminal {
+  display: flex;
+}
+
+.phone-back {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+}
+.phone-back-btn {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--accent, inherit);
+  font: inherit;
+  font-size: 16px;
+}
+/* The column's first child grows to fill it; the bar keeps its height. */
+.app.is-phone .column-terminal > .phone-back {
+  flex: 0 0 auto;
+}
+.app.is-phone .column-terminal > .phone-back + * {
+  flex: 1;
+  min-height: 0;
+}
+/* iOS zooms into any text field under 16px; keep the reply box at 16. */
+.app.is-phone textarea,
+.app.is-phone input {
+  font-size: 16px;
+}
+
+/* A thread's header: its name on one line, its buttons on the next,
+   scrolling sideways when they don't fit. */
+.app.is-phone .column-terminal .pane-head {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.app.is-phone .column-terminal .pane-title {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.app.is-phone .column-terminal .pane-actions {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* A reply's verdict over its buttons, not squeezed beside them. */
+.app.is-phone .rd-verdict-row {
+  flex-wrap: wrap;
+}
+.app.is-phone .rd-verdict-row .rd-verdict {
+  flex: 1 1 100%;
+}

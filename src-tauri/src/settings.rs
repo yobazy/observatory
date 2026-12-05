@@ -10,7 +10,6 @@
 use nebula_core::{paths, settings};
 use serde_json::{Map, Value};
 use std::path::PathBuf;
-use tauri::AppHandle;
 
 fn object_at(path: &std::path::Path) -> Result<Map<String, Value>, String> {
     // An unreadable file is refused rather than overwritten from a blank
@@ -93,8 +92,8 @@ pub fn write_project_setting(repo: String, field: String, value: String) -> Resu
     write_setting("projects".into(), Value::Object(projects))
 }
 
-fn desktop_path(app: &AppHandle) -> Result<PathBuf, String> {
-    crate::app_dirs::config_dir(app).map(|d| d.join("desktop.json"))
+fn desktop_path() -> Result<PathBuf, String> {
+    crate::app_dirs::config_dir().map(|d| d.join("desktop.json"))
 }
 
 /// The prefs to save: the file's, with `prefs` laid over them and `removed`
@@ -117,8 +116,8 @@ fn merged_prefs(
 }
 
 #[tauri::command]
-pub fn read_desktop_prefs(app: AppHandle) -> Value {
-    desktop_path(&app)
+pub fn read_desktop_prefs() -> Value {
+    desktop_path()
         .ok()
         .and_then(|p| settings::read_object(&p).ok().flatten())
         .map(Value::Object)
@@ -128,12 +127,8 @@ pub fn read_desktop_prefs(app: AppHandle) -> Value {
 /// Save `prefs` into desktop.json, removing the keys in `removed` (ones the
 /// webview cleared) and keeping every other key the file holds.
 #[tauri::command]
-pub fn write_desktop_prefs(
-    app: AppHandle,
-    prefs: Value,
-    removed: Option<Vec<String>>,
-) -> Result<(), String> {
-    let path = desktop_path(&app)?;
+pub fn write_desktop_prefs(prefs: Value, removed: Option<Vec<String>>) -> Result<(), String> {
+    let path = desktop_path()?;
     let merged = merged_prefs(object_at(&path)?, prefs, &removed.unwrap_or_default())?;
     settings::write_json(&path, &Value::Object(merged)).map_err(|e| e.to_string())
 }

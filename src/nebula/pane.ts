@@ -3,6 +3,7 @@
 // moment's thread on a sandbox thread, so the reader shows what you saw.
 import { useSyncExternalStore } from "react";
 import type { Transcript } from "./transcript.ts";
+import { IS_WEB } from "../web/platform.ts";
 
 export type PaneMode = "terminal" | "read";
 
@@ -14,12 +15,15 @@ const watch = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** Terminal or reader, remembered on this Mac. */
+/** Terminal or reader, remembered on this device. A phone (the web build)
+ *  starts in the reader; the Mac app in the terminal. */
 export function paneMode(): PaneMode {
+  const first: PaneMode = IS_WEB ? "read" : "terminal";
   try {
-    return localStorage.getItem(MODE_KEY) === "read" ? "read" : "terminal";
+    const saved = localStorage.getItem(MODE_KEY);
+    return saved === "read" || saved === "terminal" ? saved : first;
   } catch {
-    return "terminal";
+    return first;
   }
 }
 

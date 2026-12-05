@@ -9,7 +9,6 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use tauri::State;
 
 /// One process in a project.
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -322,10 +321,9 @@ fn scan(roots: &[String]) -> Result<Vec<Proc>, String> {
 }
 
 /// The processes running in `roots` (checkout paths) and what they started.
-#[tauri::command]
 pub async fn activity_report(
     roots: Vec<String>,
-    state: State<'_, ActivityState>,
+    state: &ActivityState,
 ) -> Result<ActivityReport, String> {
     let shared = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -345,12 +343,7 @@ pub async fn activity_report(
 /// Ask `pid` to quit, or with `force` make it. Only a process the last scan
 /// found in a project, and that a fresh scan still finds there running the
 /// same command: a pid can be reused by another program in the meantime.
-#[tauri::command]
-pub async fn stop_process(
-    pid: u32,
-    force: bool,
-    state: State<'_, ActivityState>,
-) -> Result<(), String> {
+pub async fn stop_process(pid: u32, force: bool, state: &ActivityState) -> Result<(), String> {
     let shared = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let (roots, command) = {

@@ -12,7 +12,6 @@ use crate::permissions::{Config, ProjectRule, FLAG, LEVEL_FREE, LEVEL_REVIEW};
 use crate::scope_guard::quote;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
 
 /// Marks a hook group as this app's; its value is the build, so the
 /// installed app and a dev build each keep their own.
@@ -130,12 +129,8 @@ fn rewrite(
 /// for the hooks to read, and each hook put in your Claude settings while
 /// some project uses its level, taken out when none does.
 #[tauri::command]
-pub fn permissions_sync(
-    app: AppHandle,
-    projects: Vec<ProjectRule>,
-    skip: Vec<String>,
-) -> Result<(), String> {
-    let config_path = crate::app_dirs::config_dir(&app)?.join("permissions.json");
+pub fn permissions_sync(projects: Vec<ProjectRule>, skip: Vec<String>) -> Result<(), String> {
+    let config_path = crate::app_dirs::config_dir()?.join("permissions.json");
     let config = Config { projects, skip };
     let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
     if std::fs::read_to_string(&config_path).ok().as_deref() != Some(text.as_str()) {

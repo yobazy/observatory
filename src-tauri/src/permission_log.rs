@@ -6,7 +6,6 @@ use crate::permission_judge::Entry;
 use crate::permissions::real;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use tauri::AppHandle;
 
 const LOG_FILE: &str = "permission-log.jsonl";
 /// Past this the log starts over, keeping the previous one as `.1`.
@@ -44,11 +43,7 @@ pub fn read_log(path: &Path, root: &str, limit: usize) -> Vec<Entry> {
 }
 
 #[tauri::command]
-pub fn permission_log(
-    app: AppHandle,
-    root: String,
-    limit: Option<usize>,
-) -> Result<Vec<Entry>, String> {
-    let path = log_path(&crate::app_dirs::config_dir(&app)?);
+pub fn permission_log(root: String, limit: Option<usize>) -> Result<Vec<Entry>, String> {
+    let path = log_path(&crate::app_dirs::config_dir()?);
     Ok(read_log(&path, &root, limit.unwrap_or(50)))
 }

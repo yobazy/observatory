@@ -2,7 +2,7 @@ import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMem
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { isPreview, runSuggester, sendInput } from "../nebula/client";
+import { IS_WEB, isPreview, runSuggester, sendInput } from "../nebula/client";
 import { buildSuggestPrompt, freshReply, previewSuggestions, readSuggestions, suggestCommand } from "../nebula/nextprompts";
 import { flash, getState, projectOfWorktree, setState, subscribe, useAppState } from "../nebula/store";
 import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
@@ -645,7 +645,7 @@ function VerdictLine({
           Close thread
         </button>
       )}
-      {checkIn && verdict.tone === "wait" && <CheckInButton view={checkIn} />}
+      {checkIn && verdict.tone === "wait" && !IS_WEB && <CheckInButton view={checkIn} />}
       {ship && verdict.tone !== "done" && (
         <button className="btn btn-sm" onClick={ship.run} title={ship.title}>
           {ship.label}
