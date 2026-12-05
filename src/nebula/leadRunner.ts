@@ -9,6 +9,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createAgent, defaultKind } from "./actions";
+import { byLead, fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
 import { allBatches, globalCap, queueNewTask, workingNow } from "./batch";
 import { holdOn, holds, holdText } from "./budgetHold";
@@ -79,8 +80,10 @@ import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, verdictKnown } from "./verdicts";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
+import { followReports, openAsk, sendReply } from "./workerReportRunner";
+import { deliverLogged, logHandoff } from "./traffic";
 import { savePrefs, type TopLead } from "./theme";
-import { flash, getState, subscribe, type State } from "./store";
+import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
 import { loadTriage } from "./triage";
 import { failedCount, loadReviews, type ReviewRecords } from "./review";
@@ -90,8 +93,10 @@ import type { Agent } from "./types";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Each thread as the leads watch it. */
-export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projects">, stuck: StuckEntries, reviews: ReviewRecords = {}): Snapshot {
+export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projects" | "prefs">, stuck: StuckEntries, reviews: ReviewRecords = {}): Snapshot {
   const out: Snapshot = {};
+  const rec = lineageRecord();
+  const known = { ids: leadThreads(s), before: (id: string) => fromBefore(rec, id) };
   for (const a of Object.values(s.agents)) {
     const pr = s.prs[a.worktree_id];
     const raised = stuck[a.id]?.raised;
@@ -106,7 +111,7 @@ export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projec
       pr: prOf(pr),
       ...ciOf(pr),
       safe: safeMark(a),
-      lead: isLeadThread(a, wt, wt ? s.projects[wt.project_id] : undefined),
+      lead: isLeadThread(a, wt, wt ? s.projects[wt.project_id] : undefined, known),
     };
   }
   return out;
@@ -188,11 +193,13 @@ function leadQueue(leadId: string, lead: Agent): LeadQueue {
 }
 
 async function send(leadId: string, events: LeadEvent[]) {
-  const lines = (await Promise.all(events.map((e) => lineFor(e).catch(() => null)))).filter((l): l is string => !!l);
+  const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
+  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i] }] : []));
   const lead = getState().agents[leadId];
   // Stopped meanwhile: nothing goes.
   if (!lead || lead.archived) return;
-  await deliver(lines, leadQueue(leadId, lead));
+  // Each line goes in the traffic log too (S39), from its thread.
+  await deliverLogged(leadId, items, leadQueue(leadId, lead));
 }
 
 /** A running lead's old thread, archived before Restart starts a new one,
@@ -245,55 +252,9 @@ export async function startProjectLead(
     },
     answerRules({ name: leadName(project.name), notes: opts.notes }),
   );
-  const saved = { ...lead, ...keep };
-  await guardLead(projectId, saved);
-  return saved;
-}
-
-// ---- keeping a lead in its project ----
-
-/** The folders a lead's project is in: its repo, every worktree, and the
- *  folder its worktrees sit in when that's named for the repo. */
-export function projectRoots(projectId: string, s: Pick<State, "projects" | "worktrees"> = getState()): string[] {
-  const repo = s.projects[projectId]?.repo_path.replace(/\/+$/, "");
-  if (!repo) return [];
-  const base = repo.split("/").pop() ?? "";
-  const out = new Set([repo]);
-  for (const w of Object.values(s.worktrees)) {
-    if (w.project_id !== projectId) continue;
-    const path = w.path.replace(/\/+$/, "");
-    out.add(path);
-    const parent = path.slice(0, path.lastIndexOf("/"));
-    const name = parent.split("/").pop() ?? "";
-    if (base && name.startsWith(base) && parent !== repo) out.add(parent);
-  }
-  return [...out];
-}
-
-/** Put the lead's guard in its main checkout (lead_guard.rs): a hook that
- *  runs only in the lead's session and keeps it to its project's folders,
- *  its notes and your notes folder. A failure is shown, not thrown: the app's own checks on
- *  what the lead does still hold. */
-async function guardLead(projectId: string, lead: CardLead) {
-  if (isPreview()) return;
-  const s = getState();
-  const main = Object.values(s.worktrees).find((w) => w.project_id === projectId && w.is_main);
-  if (!main) return;
-  await invoke("lead_guard_install", {
-    checkout: main.path,
-    agentId: lead.agentId,
-    // Your notes folder too, to read (never write): leads cite vault notes.
-    roots: [...projectRoots(projectId, s), ...(s.prefs.notesFolder ? [s.prefs.notesFolder] : [])],
-    notes: lead.notes,
-    level: levelOf(lead),
-  }).catch((e) => flash(`Couldn't keep the lead to its project: ${errText(e)}`, 6000));
-}
-
-/** Take the guard out when a project's lead is removed. */
-export async function unguardLead(projectId: string) {
-  if (isPreview()) return;
-  const main = Object.values(getState().worktrees).find((w) => w.project_id === projectId && w.is_main);
-  if (main) await invoke("lead_guard_remove", { checkout: main.path }).catch((e) => flash(`Couldn't take the lead's guard out: ${errText(e)}`));
+  // Its guard comes from scopes.json (scopesRunner.ts), rewritten as the
+  // new agent shows up.
+  return { ...lead, ...keep };
 }
 
 // ---- the top lead (S26) ----
@@ -532,6 +493,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       branches,
       threads,
       nudges: (id) => nudgesWithin(leadActs().nudges, id),
+      asked: (id) => openAsk(leadId, id),
       prs,
       green,
       worktrees,
@@ -542,8 +504,8 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   const done = await runActions(actions, {
     context,
     start: (branch, brief) => {
-      const batch = queueNewTask({ text: brief, projectId, branch }, allCards());
-      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, ...(at !== undefined ? { replyAt: at } : {}) };
+      const batch = queueNewTask({ text: brief, projectId, branch, report: true, origin: byLead(leadId) }, allCards());
+      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, ...(at !== undefined ? { replyAt: at } : {}) };
       updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
       void import("./batchRunner").then((m) => m.kickBatches());
       const s = getState();
@@ -557,6 +519,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       await enqueue(getState().agents[agentId], message, { stay: true });
       updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: Date.now() }] }));
     },
+    reply: (agentId, answer) => sendReply(leadId, agentId, answer),
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
     archive: (agentId) => {
       const a = getState().agents[agentId];
@@ -643,7 +606,10 @@ async function passOn(topId: string, text: string) {
     if (!card.lead || !p) return [];
     return [{ project: p.name, agentId: card.lead.agentId, running: leadState(card.lead, s.agents) === "running", level: levelOf(card.lead) }];
   });
-  const reports = await runPasses(parseActions(text), targets, (agentId, line) => tell(agentId, [line]));
+  const reports = await runPasses(parseActions(text), targets, async (agentId, line) => {
+    await tell(agentId, [line]);
+    void logHandoff({ from: topId, to: agentId, text: line });
+  });
   await tell(topId, reports.map(reportLine));
 }
 
@@ -670,14 +636,13 @@ export function answerLeadAsk(leadId: string, n: number, ask: AskAction, yes: bo
   });
 }
 
-/** The lead's level, from Settings or its card: saved, its guard updated,
- *  and a running lead told what it may do now, from its next reply on. */
+/** The lead's level, from Settings or its card: saved (which updates its
+ *  guard, through scopes.json), and a running lead told what it may do now, from its next reply on. */
 export function setLeadLevel(projectId: string, lead: CardLead, level: LeadLevel) {
   const { acts: _was, ...rest } = lead;
   const next = { ...rest, level };
   saveLead(projectId, next);
   if (leadState(lead, getState().agents) !== "running") return;
-  void guardLead(projectId, next);
   const id = lead.agentId;
   // What it said before now isn't acted on.
   const n = latestReply(id)?.n;
@@ -717,17 +682,9 @@ export function useLeadRunner() {
     // Bumped when a verdict is read, which the store doesn't signal.
     let verdicts = 0;
     let leadsBefore: RosterEntry[] | null = null;
-    // Leads guarded since launch: one started before guards existed, or
-    // whose checkout lost its hook, gets it back once.
-    const guarded = new Set<string>();
     const tick = () => {
       const s = getState();
       if (!s.loaded || s.link.state !== "connected") return;
-      for (const [projectId, card] of Object.entries(allCards())) {
-        if (!card.lead || guarded.has(card.lead.agentId) || leadState(card.lead, s.agents) !== "running") continue;
-        guarded.add(card.lead.agentId);
-        void guardLead(projectId, card.lead);
-      }
       // The top lead hears when a project's lead starts or stops.
       const leadsNow = currentRoster(s);
       const top = s.prefs.topLead;
@@ -740,6 +697,7 @@ export function useLeadRunner() {
       // leads started are getting on.
       actOnTurns();
       followStarts();
+      followReports(tell);
       const stuck = loadStuck();
       const reviews = loadReviews();
       // A lead hears when a thread says ✅ Safe to close: read the verdicts

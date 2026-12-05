@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getState, projectOfWorktree, setState, type State } from "./store";
 import { openPreview } from "./preview";
+import { goTo } from "./browser";
 import { snapshot } from "./moments";
 import { setPaneMode, standIn, type PaneMode } from "./pane";
 import { chord, labelOf, matching, pick } from "./drive";
@@ -16,7 +17,7 @@ type Req = Record<string, unknown> & { cmd?: string };
 const VIEWS: State["view"][] = ["sessions", "usage", "activity", "ideas", "settings", "review", "compare", "dispatch", "uncommitted"];
 
 /** What can be clicked. */
-const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], summary, label, input[type=checkbox]";
+const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], [role=treeitem], summary, label, input[type=checkbox]";
 
 const visible = (el: Element) => el.getClientRects().length > 0 && !el.closest("[aria-hidden=true], [hidden]");
 
@@ -93,12 +94,30 @@ async function run(req: Req): Promise<unknown> {
     }
     case "open": {
       const paths = req.paths;
-      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && p.startsWith("/"))) {
-        throw new Error("open needs \"paths\", absolute paths");
+      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && (p.startsWith("/") || /^https?:\/\//.test(p)))) {
+        throw new Error("open needs \"paths\", absolute paths or web addresses");
       }
-      await openPreview(paths as string[]);
+      // A web address goes to the browser tab, the way a dev server's link does.
+      const urls = (paths as string[]).filter((p) => /^https?:\/\//.test(p));
+      urls.forEach((u) => goTo(u));
+      const files = (paths as string[]).filter((p) => !urls.includes(p));
+      if (files.length) await openPreview(files);
       const preview = getState().preview;
       return preview ? preview.files.map((f) => ({ path: f.path, kind: f.kind })) : [];
+    }
+    case "drop": {
+      const paths = req.paths;
+      if (!Array.isArray(paths) || !paths.length || !paths.every((p) => typeof p === "string" && p.startsWith("/"))) {
+        throw new Error("drop needs \"paths\", absolute paths");
+      }
+      // Where Finder would let go of them: the middle of the open thread.
+      const pane = [...document.querySelectorAll(".column-terminal [data-drop-session]")].find(visible);
+      if (!pane) throw new Error("no thread is open to drop on");
+      const r = pane.getBoundingClientRect();
+      const { dropFiles } = await import("./dropfiles");
+      dropFiles(r.left + r.width / 2, r.top + r.height / 2, paths as string[]);
+      await frames(4);
+      return paths;
     }
     case "click":
     case "menu": {
@@ -121,6 +140,28 @@ async function run(req: Req): Promise<unknown> {
       }
       await frames();
       return labelFor(el);
+    }
+    case "drag": {
+      // A press at one point of the window, moved to another and let go:
+      // drawing on a picture, dragging a divider. Points are window px.
+      const pts = req.points;
+      if (!Array.isArray(pts) || pts.length < 2 || !pts.every((p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)))
+        throw new Error('drag needs "points": [[x, y], [x, y], ...]');
+      const [[x0, y0]] = pts as number[][];
+      const el = document.elementFromPoint(x0, y0);
+      if (!el) throw new Error(`nothing at ${x0}, ${y0}`);
+      const at = (type: string, [x, y]: number[], buttons: number) =>
+        el.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, buttons, clientX: x, clientY: y }),
+        );
+      at("pointerdown", pts[0] as number[], 1);
+      for (const p of (pts as number[][]).slice(1)) {
+        await frames();
+        at("pointermove", p, 1);
+      }
+      at("pointerup", pts[pts.length - 1] as number[], 0);
+      await frames();
+      return labelFor(el) || el.tagName.toLowerCase();
     }
     case "type": {
       const text = typeof req.text === "string" ? req.text : str(req, "text");

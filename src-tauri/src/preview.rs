@@ -9,7 +9,7 @@
 use serde::Serialize;
 use std::borrow::Cow;
 use std::io::{Read, Seek, SeekFrom};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use tauri::http::{Request, Response, StatusCode};
@@ -21,6 +21,11 @@ pub struct PreviewScope(Mutex<Vec<PathBuf>>);
 
 impl PreviewScope {
     fn allows(&self, path: &Path) -> bool {
+        // `starts_with` reads `root/../x` as inside `root`, but the read
+        // goes to `x`: a path that climbs is never inside.
+        if path.components().any(|c| c == Component::ParentDir) {
+            return false;
+        }
         self.0
             .lock()
             .unwrap()
@@ -72,7 +77,7 @@ pub fn resolve_paths(candidates: Vec<String>, cwd: Option<String>) -> Vec<Option
 #[derive(Serialize)]
 pub struct PreviewFile {
     path: String,
-    /// "html", "markdown", "image", "video", "pdf" or "text".
+    /// "html", "markdown", "image", "video", "pdf", "csv" or "text".
     kind: &'static str,
     size: u64,
     modified: u64,
@@ -89,6 +94,7 @@ fn kind_of(path: &Path) -> &'static str {
         "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "avif" | "ico" | "bmp" => "image",
         "mp4" | "m4v" | "mov" | "webm" => "video",
         "pdf" => "pdf",
+        "csv" | "tsv" => "csv",
         _ => "text",
     }
 }
@@ -373,6 +379,28 @@ mod tests {
     }
 
     #[test]
+    fn the_scope_does_not_walk_out_through_dot_dot() {
+        // `starts_with` compares whole components, so `root/../x` looks
+        // inside `root` to it, while the read goes to `x`.
+        let base = std::env::temp_dir().join(format!("obs-scope-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let root = base.join("project");
+        std::fs::create_dir_all(&root).unwrap();
+        // The temp dir sits behind a symlink on macOS (/var → /private/var).
+        let root = root.canonicalize().unwrap();
+        std::fs::write(root.join("index.html"), "<p>hi</p>").unwrap();
+        std::fs::write(base.join("secret.txt"), "not yours").unwrap();
+        let scope = PreviewScope::default();
+        scope.allow(root.clone());
+        assert!(scope.allows(&root.join("index.html")));
+        assert!(
+            !scope.allows(&root.join("../secret.txt")),
+            "a path that climbs out of the root"
+        );
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
     fn the_picker_goes_before_the_end_of_the_body() {
         let page = with_script(b"<html><body><p>hi</p></BODY></html>".to_vec(), PICKER);
         let page = String::from_utf8(page).unwrap();
@@ -390,6 +418,7 @@ mod tests {
         assert_eq!(kind_of(Path::new("/a/cut.MP4")), "video");
         assert_eq!(kind_of(Path::new("/a/take.mov")), "video");
         assert_eq!(kind_of(Path::new("/a/main.rs")), "text");
+        assert_eq!(kind_of(Path::new("/a/orders.CSV")), "csv");
     }
 
     #[test]

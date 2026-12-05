@@ -8,6 +8,7 @@
 import type { CardLead, Cards } from "./cards";
 import type { AgentStatus } from "./types";
 import { levelName, LEVELS, type LeadLevel } from "./leadLevel.ts";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 
 export type LeadEventKind = "finished" | "failed" | "needs you" | "PR opened" | "CI failed" | "CI passed" | "PR merged" | "safe to close";
 
@@ -259,10 +260,15 @@ export const TOP_LEAD_OPENING = "You are the top lead (";
  *  never confused with `Lead <project>`. */
 export const TOP_LEAD_NAME = "Lead";
 
-/** Whether a thread is a lead, project or top, from what the daemon tells
- *  every app, so a lead another window started counts too (two windows on
+/** Whether a thread is a lead, project or top. The leads' agent ids on the
+ *  cards and in Settings (`known.ids`, leadIds()) come first: those files
+ *  are shared, so a lead another window started counts too (two windows on
  *  one daemon each forwarded the other's lead turns to their own lead, and
- *  the two leads answered each other in a loop). Any one of these is enough:
+ *  the two leads answered each other in a loop). A thread they don't name
+ *  is a lead only if it was there before the record of who started each
+ *  thread began (`known.before`, lineage.ts fromBefore()), a lead saved
+ *  before agent ids were the sign; for those, and when `known` isn't
+ *  given, any one of these is enough:
  *  - it's named `Lead` or `Lead <its project>` in the project's main
  *    checkout. The steadiest sign: a lead renames itself to that before
  *    anything else (answerRules()), so it holds from the end of its first
@@ -275,10 +281,16 @@ export const TOP_LEAD_NAME = "Lead";
  *    a backstop, not the main sign.
  *  Openings, not contents: a task about leads quotes their prompts. */
 export function isLeadThread(
-  a: { name: string; recent_prompts?: { text: string }[] | null },
+  a: { id?: string; name: string; recent_prompts?: { text: string }[] | null },
   worktree: { is_main: boolean } | undefined,
   project: { name: string } | undefined,
+  known?: { ids: ReadonlySet<string>; before: (id: string) => boolean },
 ): boolean {
+  if (known) {
+    const id = a.id;
+    if (id && known.ids.has(id)) return true;
+    if (!id || !known.before(id)) return false;
+  }
   const name = oneLine(a.name).toLowerCase();
   if (worktree?.is_main && (name === TOP_LEAD_NAME.toLowerCase() || (!!project && name === leadName(project.name).toLowerCase()))) return true;
   const openings = [LINE_PREFIX, LEAD_OPENING, TOP_LEAD_OPENING];
@@ -354,6 +366,9 @@ START <branch>: <brief>
   Starts a new task in this project on a new branch with that name, with the brief as its whole prompt. Use it when I ask you for work. Make the brief stand alone: the goal, the files involved, what done looks like, to run the project's checks, and to open a PR. At most ${maxTasks} of your tasks run at once; past that, or while a budget holds launches, a START is refused.
 NUDGE <agent id>: <message>
   A follow-up to one of this project's threads, sent when its turn ends. Use it when I ask, or when an event says a thread you're minding needs one: CI failed on its PR, or what it waited on merged. At most 3 nudges per thread an hour.
+REPLY <agent id>: <answer>
+  Answers a task you started that asked you something (an [observatory] ASK from … line), once per question. It wakes the task with your answer. With no open question it's refused: use NUDGE. If it's mine to decide, say so in the answer and ask me.
+A task you start on Claude Code or Codex ends with a report: an [observatory] DONE done, DONE blocked or DONE failed line with its summary, evidence and blockers. After a NUDGE it may report again, and the newest report counts. Tasks on other CLIs send none and are never flagged for it. One that stops without a report comes as an [observatory] exited or lost line: look at its branch, then NUDGE it or START it again.
 ARCHIVE <agent id>: <why>
   Archives one of this project's threads once it says ✅ Safe to close.
 REMOVE <branch>: <why>
@@ -401,6 +416,7 @@ export function leadPrompt(p: LeadPromptInput, extra: string[] = []): string {
 [observatory] <event>: <thread title> on <branch> (agent <id>): <what it needs, or its turn summary>
 The events are: finished (its turn ended), failed (it's stuck on the same error, near its budget, or failed review), needs you (it's waiting on me), PR opened (written "PR opened #<number>:", with the PR's link after the agent id), CI failed (written "CI failed #<number>:", ending with the failing checks), CI passed (written "CI passed #<number>:", its checks went green), PR merged (written "PR merged #<number>:"), and safe to close (its last reply says ✅ Safe to close). For each line, update your notes. Reply in a sentence or two; don't wait for me.`,
     levelRules(p.level ?? 2, p.maxTasks ?? 2),
+    NEEDS_YOU_REASONS,
     ...extra,
     // Yours goes last, after every one of the app's rules.
     voiceSection(p),

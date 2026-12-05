@@ -8,9 +8,12 @@ import { loadSettings } from "./settings";
 import { getState, setState, subscribe } from "./store";
 import type { FolderPrefs } from "./folders";
 import type { PriorityPrefs } from "./priority";
+import type { StatusBarPrefs } from "./statusBar";
+import type { CarePrefs } from "./care";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
+import type { CleanupPolicy } from "./cleanupPolicy";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -38,7 +41,7 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
 
 /** The terminal's face, size and line spacing come from `TermFontPrefs`
  *  (termfont.ts). */
-export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs {
+export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
@@ -82,6 +85,9 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs 
   previewOnHover?: boolean;
   /** Files an agent shows with `nebula open` open in the preview; on unless off. */
   previewShownFiles?: boolean;
+  /** Dev servers open in the app's own browser, in the preview; on unless
+   *  off, when they open in the system browser. */
+  devServersInApp?: boolean;
   /** Tasks pinned to the top of their branch, in order, by worktree id. */
   pinnedTasks?: Record<string, string[]>;
   /** Colors picked for tasks, by agent id: a PROJECT_COLORS name. */
@@ -94,6 +100,9 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs 
   /** Colors picked for a project's thread tags, by repo path, then tag:
    *  a PROJECT_COLORS name. */
   threadTagColors?: Record<string, Record<string, string>>;
+  /** Threads marked as the ones you're still working on, by agent id: when
+   *  they were marked (ms). Highlighted in the task list until cleared. */
+  activeThreads?: Record<string, number>;
   /** Tasks marked to come back to, by agent id: when they were marked (ms). */
   followUps?: Record<string, number>;
   /** Which end of the Follow up list comes first; newest when unset, since
@@ -155,6 +164,19 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs 
   topLead?: TopLead;
   /** Note what you do in the app to a file on this Mac (uselog.ts); off unless on. */
   keepUseLog?: boolean;
+  /** Pre-accept an agent CLI's "trust this folder?" prompt in worktrees the
+   *  app creates (launch.ts, trust.rs); off unless true, since it writes to
+   *  the CLI's own config (Claude Code's ~/.claude.json). */
+  trustPreflight?: boolean;
+  /** Observatory's extra Claude Code hooks for status (status_hooks.rs):
+   *  failed turns, failed tool calls, MCP questions, session ends; on unless
+   *  turned off. */
+  statusHooks?: boolean;
+  /** The agent CLI that drafts commit messages and PRs, headless and
+   *  read-only (drafting.rs); unset is Claude with read-only tools. */
+  draftCommand?: string;
+  /** Old worktrees removing themselves (cleanupPolicy.ts); off unless on. */
+  cleanup?: CleanupPolicy;
   /** Label prefixes of the launchd agents the Automations view lists
    *  (automations.ts); unset is every prefix not from Apple, Google, Adobe or Valve. */
   automationLabels?: string[];

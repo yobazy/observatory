@@ -10,12 +10,16 @@
 // Value imports name their .ts files: the tests load this module in Node.
 import { useSyncExternalStore } from "react";
 import { LINE_PREFIX, MAX_LINE } from "./lead.ts";
-import { levelName, overLevel, type LeadLevel, type LeadPower } from "./leadLevel.ts";
+import { overLevel, type LeadLevel, type LeadPower } from "./leadLevel.ts";
+export { decidePass, passLine, runPasses, type PassTarget } from "./leadPass.ts";
 import type { AgentStatus } from "./types";
+import type { DoneReport, Stop } from "./workerReport.ts";
 
 export type LeadAction =
   | { kind: "start"; branch: string; brief: string }
   | { kind: "nudge"; agentId: string; message: string }
+  /** The answer to a task's ASK LEAD question (workerReport.ts). */
+  | { kind: "reply"; agentId: string; answer: string }
   | { kind: "ask"; what: "merge"; pr: number; why: string }
   | { kind: "ask"; what: "archive"; agentId: string; why: string }
   /** Act on safe things (3): a thread that said ✅ Safe to close, archived. */
@@ -44,6 +48,7 @@ const FENCE = /^\s*(```|~~~)/;
 const LEAD_IN = /^\s*(?:[-*•]\s+)?/;
 const START = /^START (\S+): (\S.*)$/;
 const NUDGE = /^NUDGE ([\w-]+): (\S.*)$/;
+const REPLY = /^REPLY ([\w-]+): (\S.*)$/;
 const ASK_MERGE = /^ASK merge #(\d+): (\S.*)$/;
 const ASK_ARCHIVE = /^ASK archive ([\w-]+): (\S.*)$/;
 const PASS = /^PASS ([^:]*\S): (\S.*)$/;
@@ -77,6 +82,7 @@ export function parseActions(text: string): LeadAction[] {
     if ((m = line.match(START))) {
       if (validBranch(m[1])) out.push({ kind: "start", branch: m[1], brief: m[2].trim() });
     } else if ((m = line.match(NUDGE))) out.push({ kind: "nudge", agentId: m[1], message: m[2].trim() });
+    else if ((m = line.match(REPLY))) out.push({ kind: "reply", agentId: m[1], answer: m[2].trim() });
     else if ((m = line.match(ASK_MERGE))) {
       const pr = Number(m[1]);
       if (pr > 0) out.push({ kind: "ask", what: "merge", pr, why: m[2].trim() });
@@ -98,7 +104,7 @@ export function parseActions(text: string): LeadAction[] {
 /** Whether a line (outside a code fence) is an action line parseActions()
  *  would read, well-formed or not: the chat (S29) leaves them out of the
  *  lead's words. */
-const ACTION_LINE = /^(?:START \S+|NUDGE \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE \S+|MERGE \S+|RELEASE \S+):/;
+const ACTION_LINE = /^(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE \S+|MERGE \S+|RELEASE \S+):/;
 
 /** A reply without its action lines, for the chat's bubble: the lines a
  *  code fence holds stay, as parseActions() leaves them too. */
@@ -137,6 +143,9 @@ export interface DecideContext {
   threads: Record<string, { projectId: string | null; archived?: boolean; safe?: boolean }>;
   /** Nudges sent to a thread within the last hour. */
   nudges: (agentId: string) => number;
+  /** Whether a task of this lead's has an ASK LEAD question open to it, not
+   *  yet answered (workerReport.ts): a REPLY needs one, and answers it. */
+  asked: (agentId: string) => boolean;
   /** The open PRs in the project, by number. */
   prs: ReadonlySet<number>;
   /** Of those, the ones whose checks all passed. */
@@ -180,7 +189,10 @@ export function decide(a: LeadAction, c: DecideContext): Decision {
     if (w.busy) return no(`a thread is still working in ${a.branch}`);
     return { ok: true };
   }
-  const id = a.kind === "nudge" || a.kind === "archive" || (a.kind === "ask" && a.what === "archive") ? (a as { agentId: string }).agentId : null;
+  const id =
+    a.kind === "nudge" || a.kind === "reply" || a.kind === "archive" || (a.kind === "ask" && a.what === "archive")
+      ? (a as { agentId: string }).agentId
+      : null;
   if (id !== null) {
     const t = c.threads[id];
     if (id === c.leadId) return no("that's your own thread");
@@ -188,6 +200,8 @@ export function decide(a: LeadAction, c: DecideContext): Decision {
     if (t.projectId !== c.projectId) return no("that thread is in another project");
     if (t.archived) return no("that thread is archived");
     if (a.kind === "nudge" && c.nudges(id) >= MAX_NUDGES) return no(`it was nudged ${MAX_NUDGES} times in the last hour`);
+    // One answer per question: otherwise REPLY would be a NUDGE without its cap.
+    if (a.kind === "reply" && !c.asked(id)) return no("it hasn't asked you anything; use NUDGE");
     if (a.kind === "archive" && !t.safe) return no("it hasn't said ✅ Safe to close");
     return { ok: true };
   }
@@ -209,6 +223,7 @@ export type Report =
   | { kind: "queued"; branch: string; running: number }
   | { kind: "refused"; action: LeadAction; reason: string }
   | { kind: "nudged"; agentId: string }
+  | { kind: "replied"; agentId: string }
   | { kind: "archived"; agentId: string }
   | { kind: "removed"; branch: string }
   | { kind: "merged"; pr: number }
@@ -221,6 +236,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 export function actionName(a: LeadAction): string {
   if (a.kind === "start") return `START ${a.branch}`;
   if (a.kind === "nudge") return `NUDGE ${a.agentId}`;
+  if (a.kind === "reply") return `REPLY ${a.agentId}`;
   if (a.kind === "pass") return `PASS ${a.project}`;
   if (a.kind === "archive") return `ARCHIVE ${a.agentId}`;
   if (a.kind === "remove") return `REMOVE ${a.branch}`;
@@ -241,6 +257,8 @@ export function reportLine(r: Report): string {
         return `refused ${actionName(r.action)}: ${oneLine(r.reason)}`;
       case "nudged":
         return `nudged ${r.agentId}`;
+      case "replied":
+        return `sent your answer to ${r.agentId}`;
       case "archived":
         return `archived ${r.agentId}`;
       case "removed":
@@ -290,6 +308,8 @@ export interface RunDeps {
   start: (branch: string, brief: string) => { full: number | null };
   /** Send a follow-up through enqueue() (queue.ts) and count it. */
   nudge: (agentId: string, message: string) => Promise<unknown>;
+  /** Send a task the answer to its question, through enqueue(). */
+  reply?: (agentId: string, answer: string) => Promise<unknown>;
   /** A thread's title, for the dialogue's line. */
   name: (agentId: string) => string;
   /** Archive a thread (it said ✅ Safe to close). */
@@ -358,58 +378,16 @@ export async function runActions(actions: LeadAction[], deps: RunDeps): Promise<
       } catch (e) {
         out.reports.push({ kind: "refused", action: a, reason: e instanceof Error ? e.message : String(e) });
       }
+    } else if (a.kind === "reply") {
+      try {
+        if (!deps.reply) throw new Error("replies aren't wired here");
+        await deps.reply(a.agentId, a.answer);
+        out.reports.push({ kind: "replied", agentId: a.agentId });
+        out.lines.push(`Answered ${deps.name(a.agentId)}`);
+      } catch (e) {
+        failed(e);
+      }
     } else if (a.kind === "ask") out.asks.push(a);
-  }
-  return out;
-}
-
-// ---- the top lead passing work on ----
-
-/** A project lead the top lead may pass work to. */
-export interface PassTarget {
-  /** The project's name, as the top lead's roster names it. */
-  project: string;
-  agentId: string;
-  /** Running, not archived or gone. */
-  running: boolean;
-  level: LeadLevel;
-}
-
-/** What a project's lead is sent for a PASS. */
-export const passLine = (brief: string) => `${LINE_PREFIX}from the top lead: ${oneLine(brief)}`;
-
-/** Whether a PASS may go, and to whom: a project with a running lead above
- *  Watch (at Suggest it fills in the task for you; above, it starts it). Projects are matched by name, ignoring case. */
-export function decidePass(a: Extract<LeadAction, { kind: "pass" }>, targets: readonly PassTarget[]): { ok: true; target: PassTarget } | { ok: false; reason: string } {
-  const want = a.project.trim().toLowerCase();
-  const t = targets.find((x) => x.project.trim().toLowerCase() === want);
-  if (!t || !t.running) return { ok: false, reason: `${a.project} has no running lead` };
-  if (t.level < 2) return { ok: false, reason: `Lead ${t.project} is at ${levelName(t.level)} (1), so it takes no work` };
-  return { ok: true, target: t };
-}
-
-/** The top lead's reply: its PASS lines forwarded through `forward`
- *  (enqueue(), batched with the project lead's other lines); its START,
- *  NUDGE and ASK lines ignored. The reports go back to the top lead. */
-export async function runPasses(
-  actions: LeadAction[],
-  targets: readonly PassTarget[],
-  forward: (agentId: string, line: string) => Promise<unknown>,
-): Promise<Report[]> {
-  const out: Report[] = [];
-  for (const a of actions) {
-    if (a.kind !== "pass") continue;
-    const d = decidePass(a, targets);
-    if (!d.ok) {
-      out.push({ kind: "refused", action: a, reason: d.reason });
-      continue;
-    }
-    try {
-      await forward(d.target.agentId, passLine(a.brief));
-      out.push({ kind: "passed", project: d.target.project });
-    } catch (e) {
-      out.push({ kind: "refused", action: a, reason: e instanceof Error ? e.message : String(e) });
-    }
   }
   return out;
 }
@@ -469,9 +447,21 @@ export interface LeadTask {
    *  after a restart numbers entries from 0 again. */
   replyAt?: number;
   agentId?: string;
-  /** Its START has been reported back (started, or refused once its
-   *  launch failed). */
+  /** Its START has been reported back (started, or refused once its launch failed). */
   told?: boolean;
+  /** Its START asked for a DONE report (workerReport.ts): only then is one read, or missed. */
+  reports?: boolean;
+  /** Its DONE report, with when it was read (ms). */
+  report?: DoneReport & { at: number };
+  /** Escalated to the lead for stopping without one. */
+  escalated?: Stop;
+  /** When its thread was first seen gone or archived, and its CLI seen to exit (ms), for the escalation's grace. */
+  goneAt?: number;
+  exitedAt?: number;
+  /** `${status_changed_at}` of the turn whose last reply was read. */
+  readAt?: number;
+  /** Its open ASK LEAD question, until the lead answers. */
+  asked?: { question: string; at: number };
 }
 
 export type StartedState = "queued" | "running" | "finished" | `PR #${number}` | "merged" | "closed" | "failed";

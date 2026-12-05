@@ -24,6 +24,103 @@ struct Log {
     model: String,
     totals: Option<[u64; 4]>,
     records: HashMap<String, Bucket>,
+    /// The latest rate-limit windows a Codex token_count event carried.
+    limits: Vec<RateWindow>,
+}
+
+/// One of a provider's rate-limit windows as its own log last reported it:
+/// how full it was and when it resets (Unix seconds).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct RateWindow {
+    pub source: String,
+    /// "primary" (Codex's 5-hour window) or "secondary" (weekly).
+    pub window: String,
+    pub window_minutes: Option<u64>,
+    pub used_percent: Option<f64>,
+    pub resets_at: u64,
+    /// When the log said so (Unix seconds).
+    pub seen_at: u64,
+}
+
+/// Codex's `rate_limits` on a token_count event, as windows with absolute
+/// reset times: `resets_at` when given, else the event's time plus
+/// `resets_in_seconds`.
+pub(super) fn codex_windows(limits: &Value, seen_at: u64) -> Vec<RateWindow> {
+    ["primary", "secondary"]
+        .iter()
+        .filter_map(|w| {
+            let l = &limits[*w];
+            if !l.is_object() {
+                return None;
+            }
+            let resets_at = l["resets_at"]
+                .as_u64()
+                .or_else(|| l["resets_in_seconds"].as_u64().map(|s| seen_at + s))?;
+            Some(RateWindow {
+                source: "codex".into(),
+                window: (*w).into(),
+                window_minutes: l["window_minutes"].as_u64(),
+                used_percent: l["used_percent"].as_f64(),
+                resets_at,
+                seen_at,
+            })
+        })
+        .collect()
+}
+
+/// The newest report of each source's each window, across every log.
+pub(super) fn latest_windows<'a>(all: impl Iterator<Item = &'a RateWindow>) -> Vec<RateWindow> {
+    let mut best: HashMap<(String, String), RateWindow> = HashMap::new();
+    for w in all {
+        let key = (w.source.clone(), w.window.clone());
+        if best.get(&key).is_none_or(|b| w.seen_at > b.seen_at) {
+            best.insert(key, w.clone());
+        }
+    }
+    let mut out: Vec<RateWindow> = best.into_values().collect();
+    out.sort_by(|a, b| (&a.source, &a.window).cmp(&(&b.source, &b.window)));
+    out
+}
+
+/// An RFC 3339 time as Unix seconds (UTC, `Z` or an offset).
+fn unix_secs(ts: &str) -> Option<u64> {
+    let b = ts.as_bytes();
+    if b.len() < 19 {
+        return None;
+    }
+    let n = |r: std::ops::Range<usize>| ts.get(r)?.parse::<i64>().ok();
+    let (y, mo, d, h, mi, s) = (
+        n(0..4)?,
+        n(5..7)?,
+        n(8..10)?,
+        n(11..13)?,
+        n(14..16)?,
+        n(17..19)?,
+    );
+    // Days from the civil date (Howard Hinnant's algorithm).
+    let y2 = if mo <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (mo + if mo > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    let mut secs = days * 86_400 + h * 3600 + mi * 60 + s;
+    let rest = ts.get(19..).unwrap_or("");
+    let tz = rest.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    if let Some(sign) = tz.chars().next().filter(|c| *c == '+' || *c == '-') {
+        let oh = tz
+            .get(1..3)
+            .and_then(|x| x.parse::<i64>().ok())
+            .unwrap_or(0);
+        let om = tz
+            .get(4..6)
+            .and_then(|x| x.parse::<i64>().ok())
+            .unwrap_or(0);
+        let off = oh * 3600 + om * 60;
+        secs -= if sign == '+' { off } else { -off };
+    }
+    u64::try_from(secs).ok()
 }
 
 #[derive(Serialize)]
@@ -71,6 +168,14 @@ impl Log {
                     }
                 }
                 "event_msg" if p["type"] == "token_count" => {
+                    if p["rate_limits"].is_object() {
+                        if let Some(at) = v["timestamp"].as_str().and_then(unix_secs) {
+                            let windows = codex_windows(&p["rate_limits"], at);
+                            if !windows.is_empty() {
+                                self.limits = windows;
+                            }
+                        }
+                    }
                     let total = &p["info"]["total_token_usage"];
                     if !total.is_object() {
                         return;
@@ -379,6 +484,7 @@ pub(super) fn extend(state: &mut Sources, report: &mut UsageReport, since: i64) 
         report,
         since,
     );
+    report.rate_limits = latest_windows(state.logs.values().flat_map(|l| l.limits.iter()));
     read_logs(
         state,
         "pi",
@@ -440,6 +546,53 @@ mod tests {
             "codex",
         );
         log
+    }
+
+    #[test]
+    fn codex_rate_limits_read_as_windows_with_absolute_resets() {
+        assert_eq!(unix_secs("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(unix_secs("2026-09-29T12:00:00Z"), Some(1_790_683_200));
+        assert_eq!(
+            unix_secs("2026-09-29T12:00:00.123+02:00"),
+            Some(1_790_676_000)
+        );
+        assert_eq!(unix_secs("nope"), None);
+        let mut log = Log::default();
+        let line = json!({"type":"event_msg","timestamp":"2026-09-29T12:00:00Z","payload":{"type":"token_count","info":null,"rate_limits":{
+            "primary":{"used_percent":42.5,"window_minutes":300,"resets_in_seconds":3600},
+            "secondary":{"used_percent":10.0,"window_minutes":10080,"resets_at":1_791_000_000u64}}}});
+        log.ingest(&line.to_string(), "codex");
+        assert_eq!(
+            log.limits,
+            vec![
+                RateWindow {
+                    source: "codex".into(),
+                    window: "primary".into(),
+                    window_minutes: Some(300),
+                    used_percent: Some(42.5),
+                    resets_at: 1_790_686_800,
+                    seen_at: 1_790_683_200
+                },
+                RateWindow {
+                    source: "codex".into(),
+                    window: "secondary".into(),
+                    window_minutes: Some(10080),
+                    used_percent: Some(10.0),
+                    resets_at: 1_791_000_000,
+                    seen_at: 1_790_683_200
+                },
+            ]
+        );
+        // Across logs, each window's newest report stands.
+        let older = RateWindow {
+            seen_at: 1,
+            resets_at: 5,
+            ..log.limits[0].clone()
+        };
+        let all = [older, log.limits[0].clone(), log.limits[1].clone()];
+        let latest = latest_windows(all.iter());
+        assert_eq!(latest.len(), 2);
+        assert_eq!(latest[0].resets_at, 1_790_686_800);
     }
 
     #[test]

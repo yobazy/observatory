@@ -5,8 +5,10 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus, request } from "./client";
 import { cleanable } from "./autoclean";
+import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
 import type { Worktree } from "./types";
+import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 
 export type Checks = "none" | "passing" | "pending" | "failing";
 
@@ -145,6 +147,7 @@ export function usePrPolling() {
     };
     const tick = setInterval(() => {
       autoClean();
+      void import("./cleanupRunner").then((m) => m.runCleanup());
       if (document.hidden) return;
       if (document.hasFocus()) void refreshPrs(selected(), FAST_MS - 5_000);
       void refreshPrs(Object.keys(getState().worktrees), SLOW_MS);
@@ -180,10 +183,12 @@ export function usePrPolling() {
   }, []);
 }
 
-export async function createPr(wt: Worktree, draft = false): Promise<string> {
+/** Open a PR for the branch: titled from its commits, or with `text` (a
+ *  draft you edited, DraftDialog.tsx). */
+export async function createPr(wt: Worktree, draft = false, text?: { title: string; body: string }): Promise<string> {
   const url = isPreview()
     ? `https://github.com/acme/${wt.branch}/pull/42`
-    : await invoke<string>("gh_pr_create", { path: wt.path, draft });
+    : await invoke<string>("gh_pr_create", { path: wt.path, draft, title: text?.title ?? null, body: text?.body ?? null });
   void refreshPrs([wt.id]);
   return url;
 }
@@ -217,6 +222,12 @@ export async function readyPr(wt: Worktree, pr: PullRequest): Promise<void> {
  *  still has commits nothing else holds. */
 export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, done = `Cleaned up ${wt.branch}`) {
   const project = getState().projects[wt.project_id];
+  // The project's archive script first, when the removal will go ahead: git
+  // refuses a checkout with changes unless forced, and then nothing should
+  // have been torn down. A failure of the script is shown, not a stop.
+  const g = getState().git[wt.id];
+  const clean = !!g && !("error" in g) && g.staged + g.unstaged + g.untracked + g.conflicted === 0;
+  if (force || clean) await runArchive(wt);
   await request("DeleteWorktree", { id: wt.id, force });
   if (!project || isPreview()) {
     flash(done);
@@ -240,24 +251,30 @@ export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, don
  *  are left for the Clean up button rather than tried again every tick. */
 const cleaning = new Set<string>();
 
-/** Clean up moment tasks whose reviewer merged their PR (autoclean.ts):
- *  their threads and worktree go, and the branch with them. */
+/** Clean up worktrees whose PR merged (autoclean.ts): their threads and
+ *  worktree go, and the branch with them, once git agrees nothing is left
+ *  (cleanup.rs). Files git ignores hold one back only when Settings › Cleanup
+ *  says to keep them. */
 function autoClean() {
   const s = getState();
   const watching = !document.hidden && document.hasFocus();
-  for (const id of cleanable(s, Date.now(), watching)) {
+  for (const id of cleanable({ ...s, pinned: s.prefs.pinnedTasks }, Date.now(), watching)) {
     const wt = s.worktrees[id];
     const p = s.prs[id];
-    if (cleaning.has(id) || p?.kind !== "found") continue;
+    const g = s.git[id];
+    if (cleaning.has(id) || p?.kind !== "found" || !g || "error" in g) continue;
     cleaning.add(id);
-    cleanUp(wt, false, true, `#${p.pr.number} merged, so its threads and the ${wt.branch} worktree are cleaned up`).catch((e) =>
-      flash(`Couldn't clean up ${wt.branch}: ${e instanceof Error ? e.message : String(e)}`),
-    );
+    void (async () => {
+      const { gitKeeps } = await import("./cleanupRunner");
+      const keep = await gitKeeps(wt, { head: g.head, merged: true, anyLocalFiles: s.prefs.cleanup?.keepWhen === "any-local-files" });
+      if (keep) return;
+      await cleanUp(wt, false, true, `#${p.pr.number} merged, so its threads and the ${wt.branch} worktree are cleaned up`);
+    })().catch((e) => flash(`Couldn't clean up ${wt.branch}: ${e instanceof Error ? e.message : String(e)}`));
   }
 }
 
 /** The prompt that hands a red CI run to an agent. */
 export function fixCiPrompt(pr: PullRequest, branch: string): string {
   const which = pr.failing.length ? ` (${pr.failing.slice(0, 8).join(", ")})` : "";
-  return `CI is failing on pull request #${pr.number} for ${branch}${which}. Use \`gh pr checks ${pr.number}\` and \`gh run view --log-failed\` to find out why, fix the cause (not the test, unless the test is wrong), run the relevant checks locally, then commit and push. Finish with what was wrong and what you changed.`;
+  return `CI is failing on pull request #${pr.number} for ${branch}${which}. Use \`gh pr checks ${pr.number}\` and \`gh run view --log-failed\` to find out why, fix the cause (not the test, unless the test is wrong), run the relevant checks locally, then commit and push. Finish with what was wrong and what you changed.\n\n${NEEDS_YOU_REASONS}`;
 }

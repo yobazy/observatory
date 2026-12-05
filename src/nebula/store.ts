@@ -12,9 +12,22 @@ import type { PrState } from "./prs";
 import type { Queued } from "./queue";
 import type { FanOut } from "./fanout";
 import type { PreviewState } from "./preview";
+import type { BrowserPage } from "./browser";
 import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
 import type { AgentUrl } from "./serving";
+import type { Live, Reason } from "./programStatus";
+
+/** A status shown over the daemon's (programStatusWatch.ts). */
+export interface StatusOverride {
+  /** The daemon's status and status_changed_at it was set against. */
+  from: AgentStatus;
+  since: number;
+  status: AgentStatus;
+  reason: Reason | null;
+  /** When it was set: activity after this lets a quiet one go. */
+  at: number;
+}
 import type {
   Agent,
   AgentStatus,
@@ -84,11 +97,22 @@ export interface State {
   /** Agents stopped at a usage limit the daemon still counts as running, by
    *  agent id: the line that said so, and the daemon's status_changed_at it
    *  was read against (limits.ts). Shown as waiting on you meanwhile. */
-  limits: Record<string, { message: string; since: number }>;
+  limits: Record<string, { message: string; since: number; seenAt?: number }>;
   /** Claude agents back at their prompt after a turn that never told the
    *  daemon it ended, by agent id: the daemon's status_changed_at it was read
    *  against (stallWatch.ts). Shown as finished meanwhile. */
   stalls: Record<string, { since: number }>;
+  /** What each agent's CLI last said about itself, by agent id: its terminal's
+   *  OSC 7501 report and Observatory's own hook events (programStatus.ts). */
+  live: Record<string, { osc?: Live; hook?: Live }>;
+  /** A status shown over the daemon's, by agent id, while the daemon's stays
+   *  `from` at `since` (programStatusWatch.ts): a report that took over, or
+   *  a turn you interrupted. */
+  overrides: Record<string, StatusOverride>;
+  /** Working threads with nothing new for 30 minutes, by agent id: when they
+   *  were marked (programStatusWatch.ts). A label only ("Quiet 30m+"): they
+   *  stay running for the queue, leads and everything else. */
+  quiet: Record<string, number>;
   /** Each project's own logo, by repo path; null when it keeps none (icons.ts). */
   logos: Record<string, string | null>;
   /** A one-line flash at the bottom of the window, e.g. "x is already a project". */
@@ -99,6 +123,8 @@ export interface State {
   missingProjects: Record<string, true>;
   /** The files open in the preview, over or beside the terminal (preview.ts). */
   preview: PreviewState | null;
+  /** The page in the in-app browser, a tab of the preview (browser.ts). */
+  browser: BrowserPage | null;
   /** Files each task has shown, pinned first, by agent id (shelf.ts). */
   shelf: Record<string, ShelfItem[]>;
   /** When each file was last opened in the preview, ms by path (shelf.ts). */
@@ -158,9 +184,13 @@ let state: State = {
   agentUrls: {},
   limits: {},
   stalls: {},
+  live: {},
+  overrides: {},
+  quiet: {},
   logos: {},
   missingProjects: {},
   preview: null,
+  browser: null,
   shelf: {},
   fileOpened: {},
   comments: {},
@@ -228,21 +258,6 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
     }
   }
   listeners.forEach((l) => l());
-}
-
-/** Set while a selection happens behind the current view (Decisions
- *  answering a thread that has to be woken), so it doesn't leave that view. */
-let selectingInPlace = false;
-export function selectInPlace(session: State["selectedSession"]) {
-  selectingInPlace = true;
-  try {
-    setState({ selectedSession: session });
-  } finally {
-    selectingInPlace = false;
-  }
-}
-export function isSelectingInPlace(): boolean {
-  return selectingInPlace;
 }
 
 export function subscribe(listener: () => void) {
@@ -316,6 +331,20 @@ export function withoutProject(s: State, id: string): Partial<State> {
     selectedProject: s.selectedProject === id ? (sortedProjects({ ...s, projects })[0]?.id ?? null) : s.selectedProject,
     selectedSession: kept ? sel : null,
   };
+}
+
+/** The state with a removed worktree gone, and its tasks and shells: like a
+ *  project, the daemon drops them in the same delete but only says the
+ *  worktree went. Kept, they'd linger with no project (a reviewer spawned in
+ *  a PR's worktree, still in "While you were away" after the PR merged). */
+export function withoutWorktree(s: State, id: string): Partial<State> {
+  const worktrees = { ...s.worktrees };
+  delete worktrees[id];
+  const agents = Object.fromEntries(Object.entries(s.agents).filter(([, a]) => a.worktree_id !== id));
+  const terminals = Object.fromEntries(Object.entries(s.terminals).filter(([, t]) => t.worktree_id !== id));
+  const sel = s.selectedSession;
+  const kept = !sel || ("Agent" in sel ? sel.Agent in agents : sel.Terminal in terminals);
+  return { worktrees, agents, terminals, selectedSession: kept ? sel : null };
 }
 
 // ---- derived views ----

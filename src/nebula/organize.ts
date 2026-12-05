@@ -12,6 +12,7 @@ import { pruned } from "./prune";
 import { addTag, deleteTag, renameTag, setTagColor, setThreadTags, tagThreads } from "./threadtags";
 import { savePrefs, type DesktopPrefs } from "./theme";
 import { nextPriority, priorityLabel, type Priority } from "./priority";
+import { careLabel, withCare, type CareLevel } from "./care";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -256,6 +257,40 @@ export function setProjectPriority(repo: string, priority: Priority | null) {
     else delete projectPriorities[repo];
     return { ...prefs, projectPriorities };
   });
+}
+
+/** Set how much care a thread gets before it counts as done (care.ts), or
+ *  put it back to Default, and say which when given its name. */
+export async function setThreadCare(id: string, care: CareLevel | null, name?: string) {
+  const s = getState();
+  try {
+    // Set after the prune: a thread started a moment ago may not be in the
+    // store yet, and pruning would drop its level.
+    await savePrefs(withCare(pruned(s, s.prefs), id, care));
+  } catch (e) {
+    flash(`Couldn't save: ${e instanceof Error ? e.message : e}`);
+    return;
+  }
+  if (name) flash(`${name}: ${careLabel(care)}`);
+}
+
+/** Whether a thread is marked as one you're still working on. Archiving it
+ *  puts the mark away with it. */
+export function isActive(s: State, agent: Agent): boolean {
+  return !agent.archived && s.prefs.activeThreads?.[agent.id] !== undefined;
+}
+
+/** Mark a thread as one you're still working on (A), or clear the mark, and say which. */
+export async function toggleActive(agent: Agent) {
+  const on = !isActive(getState(), agent);
+  const saved = await save((prefs) => {
+    const activeThreads = { ...prefs.activeThreads };
+    if (on) activeThreads[agent.id] = Date.now();
+    else delete activeThreads[agent.id];
+    return { ...prefs, activeThreads };
+  });
+  if (!saved) return;
+  flash(on ? `Marked ${agent.name} active` : `${agent.name} is no longer marked active`);
 }
 
 export function isFollowUp(s: State, agentId: string): boolean {

@@ -10,7 +10,7 @@ import { isPreview, onFilesOpened } from "./client";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 
-export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "text";
+export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "csv" | "text" | "web";
 
 export interface PreviewFile {
   path: string;
@@ -34,10 +34,23 @@ export const dirName = (path: string) => tilde(path.slice(0, path.lastIndexOf("/
 /** The `preview://` URL a file is served at. Each segment is encoded on its
  *  own, so a page's relative links resolve against its folder. */
 export function previewUrl(path: string, rev = 0, pick = false): string {
+  if (isPreview() && kindOf(path) === "image") return demoPicture(path);
   const url = "preview://localhost" + path.split("/").map(encodeURIComponent).join("/");
   // `pick=1` has preview.rs add comment mode's script to the page.
   const query = [rev ? `rev=${rev}` : "", pick ? "pick=1" : ""].filter(Boolean).join("&");
   return query ? `${url}?${query}` : url;
+}
+
+/** The browser preview has no files: a picture stands in for each, colored
+ *  by its name and labeled with it. */
+function demoPicture(path: string): string {
+  const name = baseName(path);
+  let hue = 0;
+  for (const c of name) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+  const tall = /phone/.test(name);
+  const [w, h] = tall ? [390, 640] : [800, 500];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 45% 32%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360} 50% 18%)"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><rect x="${w * 0.08}" y="${h * 0.1}" width="${w * 0.5}" height="${h * 0.06}" rx="6" fill="rgb(255 255 255 / .55)"/><rect x="${w * 0.08}" y="${h * 0.22}" width="${w * 0.84}" height="${h * 0.4}" rx="10" fill="rgb(255 255 255 / .12)"/><text x="${w / 2}" y="${h * 0.85}" fill="white" font-family="sans-serif" font-size="${tall ? 18 : 26}" text-anchor="middle">${name}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 function kindOf(path: string): PreviewKind {
@@ -47,6 +60,7 @@ function kindOf(path: string): PreviewKind {
   if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "ico", "bmp"].includes(ext)) return "image";
   if (["mp4", "m4v", "mov", "webm"].includes(ext)) return "video";
   if (ext === "pdf") return "pdf";
+  if (ext === "csv" || ext === "tsv") return "csv";
   return "text";
 }
 

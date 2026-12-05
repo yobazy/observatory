@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heldAtPrompt, liveStep, merge, stepsLine } from '../src/nebula/transcript.ts';
+import { doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsLine, stepsSentence, thoughtLine } from '../src/nebula/transcript.ts';
 
 const e = (n, kind = 'claude', text = `e${n}`) => ({ n, kind, text, at: 0, steps: [] });
 const s = (tool, target = '', ok = true) => ({ tool, target, ok });
@@ -37,7 +37,18 @@ test('a run of tool calls reads as one line', () => {
   );
   assert.equal(stepsLine([s('Edit', '/a'), s('Write', '/b'), s('Edit', '/c'), s('Bash', 'x'), s('Bash', 'y')]), 'Edited 3 files, ran 2 commands');
   assert.equal(stepsLine([s('mcp__x__y')]), 'Used 1 tool');
-  assert.equal(stepsLine([s('Read'), s('TaskUpdate')]), 'Read 1 file, used 1 other tool');
+  assert.equal(stepsLine([s('Read'), s('NotebookRead')]), 'Read 1 file, used 1 other tool');
+  assert.equal(stepsLine([s('Read'), s('TaskUpdate')]), 'Read 1 file, updated the plan');
+});
+
+test('deleting or publishing an artifact is said, not counted as a tool', () => {
+  assert.equal(
+    stepsLine([s('Bash', 'sed -i x a.js'), s('Artifact', 'delete https://claude.ai/artifact/x')]),
+    'Ran sed -i x a.js, deleted an artifact',
+  );
+  assert.equal(stepsLine([s('Artifact', 'publish /t/a.html'), s('Artifact', 'publish /t/b.html')]), 'Published 2 artifacts');
+  assert.equal(stepsLine([s('Artifact', 'read https://claude.ai/artifact/x')]), 'Used 1 tool');
+  assert.equal(stepsLine([s('Artifact', 'delete https://claude.ai/artifact/x', false)]), 'Used 1 tool');
 });
 
 test('the step under way is said as what it is doing', async () => {
@@ -47,6 +58,7 @@ test('the step under way is said as what it is doing', async () => {
   assert.equal(doingLine(s('Bash', 'npm test\nmore')), 'Running npm test');
   assert.equal(doingLine(s('Grep', 'foo')), 'Looking through files');
   assert.equal(doingLine(s('mcp__pencil__execute')), 'Using execute');
+  assert.equal(doingLine(s('Artifact', 'delete https://claude.ai/artifact/x')), 'Deleting an artifact');
 });
 
 test('working lines skip the cd and shorten mcp names', async () => {
@@ -89,4 +101,46 @@ test('a command you run comes before a backgrounded step left open in the log', 
   assert.equal(liveStep(steps({ ...old, ok: true }), false), null);
   assert.equal(liveStep([{ n: 0, kind: 'you', text: 'hi', at: 0, steps: [] }], false), null);
   assert.equal(liveStep(undefined, false), null);
+});
+
+test('a step group says what it did in one sentence, and what it is doing while live', () => {
+  const steps = [s('Read', '/r/a.ts'), s('Read', '/r/b.ts'), s('Bash', 'npm test', false), s('Bash', 'npm run lint')];
+  assert.equal(stepsSentence(steps), 'Read 2 files, ran 2 commands', 'failures are counted beside it');
+  assert.equal(failedSteps(steps), 1);
+  assert.equal(stepsSentence([s('Read'), s('Edit', '/r/x.ts'), s('Bash', 'npm test', null)], true), 'Reading 1 file, editing x.ts, running npm test');
+  assert.equal(stepsSentence([s('WebSearch'), s('mcp__a__b')], true), 'Searching the web, using 1 other tool');
+  assert.equal(stepsSentence([], true), 'Working');
+  assert.equal(stepsSentence([]), 'Worked');
+  assert.equal(failedSteps([s('Read', '', false), s('Edit', '', null)]), 1, 'any tool can fail, not only commands');
+  assert.equal(stepsSentence([s('Read'), s('TodoWrite'), s('TodoWrite')]), 'Read 1 file, updated the plan');
+  assert.equal(stepsSentence([s('TodoWrite')], true), 'Updating the plan');
+  assert.equal(stepsSentence([s('TaskCreate'), s('TaskCreate'), s('TaskUpdate'), s('TaskList'), s('TaskGet')]), 'Updated the plan', 'the Task tools too');
+  assert.equal(stepsSentence([s('Read'), s('TaskUpdate')], true), 'Reading 1 file, updating the plan');
+  assert.equal(doingLine(s('TaskCreate', 'Run the tests', null)), 'Updating the plan');
+});
+
+test('thinking says how long it took', () => {
+  assert.equal(thoughtLine(12), 'Thought for 12s');
+  assert.equal(thoughtLine(130), 'Thought for 2m 10s');
+  assert.equal(thoughtLine(0), 'Thought for 1s', 'never less than a second');
+  assert.equal(thoughtLine(null), 'Thought');
+  assert.equal(thoughtLine(undefined), 'Thought');
+});
+
+test('a command says how long it took', () => {
+  const at = (startMs, endMs) => ({ ...s('Bash', 'x'), startMs, endMs });
+  assert.equal(stepTook(at(1000, 1340)), '340ms');
+  assert.equal(stepTook(at(1000, 13_500)), '12s');
+  assert.equal(stepTook(at(0, 130_000)), '2m 10s');
+  assert.equal(stepTook(s('Bash', 'x')), null, 'no times logged');
+  assert.equal(stepTook({ ...s('Bash', 'x'), startMs: 5 }), null, 'still running');
+  assert.equal(stepTook(at(9, 5)), null, 'clocks out of order');
+});
+
+test('a command shows its exit code only when it failed', () => {
+  const ran = (exit) => ({ ...s('Bash', 'x'), exit });
+  assert.equal(stepExit(ran(1)), 'exit 1');
+  assert.equal(stepExit(ran(127)), 'exit 127');
+  assert.equal(stepExit(ran(0)), null, 'a passing command shows only its time');
+  assert.equal(stepExit(s('Bash', 'x')), null, 'backgrounded or still running');
 });

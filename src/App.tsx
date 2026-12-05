@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
+import { Rail } from "./components/SidebarRiver";
+import { getSidebarPrefs, setSidebarPrefs } from "./nebula/sidebarLayout";
 import { TerminalPane } from "./components/TerminalPane";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { DispatchDialog } from "./components/DispatchDialog";
@@ -11,6 +13,7 @@ import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
 import { useMoveRequests } from "./nebula/moveThread";
+import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
 import { AddProjectDialog, Notice, addProject, type AddStep } from "./components/AddProject";
@@ -19,7 +22,9 @@ import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
 import { usePushAfterTurn } from "./nebula/pushRunner";
-import { fitColumns, Resizer, SESSIONS, SIDEBAR, startSlide, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
+import { usePermissionsSync } from "./nebula/permissionsRunner";
+import { useScopesSync } from "./nebula/scopesRunner";
+import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { ActivityView } from "./components/Activity";
@@ -39,11 +44,17 @@ import { termFont, zoomed } from "./nebula/termfont";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
-import { useAutoFollowUps } from "./nebula/organize";
+import { useWaitWatch } from "./nebula/waitWatch";
+import { useKeepAwake } from "./nebula/awake";
+import { StatusBar } from "./components/StatusBar";
+import { useProgramStatusWatch } from "./nebula/programStatusWatch";
+import { useStatusHooks } from "./nebula/statusHooksRunner";
+import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
+import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, isSelectingInPlace, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
+import { flash, getState, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { useBatchRunner } from "./nebula/batchRunner";
@@ -54,6 +65,7 @@ import { useLeadRunner } from "./nebula/leadRunner";
 import { useChatLead, useLeadCallRunner } from "./nebula/leadCalls";
 import { ProjectChat } from "./components/ProjectChat";
 import { useThreadIndexRunner } from "./nebula/threadIndexRunner";
+import { useLineageRunner } from "./nebula/lineageRunner";
 import { useParkRunner } from "./nebula/parkRunner";
 import { useReviewRunner } from "./nebula/reviewRunner";
 import { ParkConfirm } from "./components/Park";
@@ -63,6 +75,7 @@ import { ReviewView } from "./components/Review";
 import { UncommittedView } from "./components/Uncommitted";
 import { CompareView } from "./components/Compare";
 import { GridView } from "./components/Grid";
+import { MapView } from "./components/MapView";
 import { useDesktopShell } from "./nebula/desktop";
 import { useDelight } from "./nebula/delight";
 import { useBudgetWatch } from "./nebula/budget";
@@ -74,6 +87,9 @@ import { usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread, trackRecent } from "./nebula/recentThreads";
 import { HoverCard, PreviewPane } from "./components/Preview";
+import { FindInFiles, QuickOpen } from "./components/QuickOpen";
+import { FileTree, useTreeShown } from "./components/FileTree";
+import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
@@ -89,7 +105,7 @@ export default function App() {
     /** An idea being started (Ideas view): its words, and the project it's in. */
     idea?: Idea;
     /** A thread moving here from another project (moveThread.ts). */
-    moving?: { agentId: string; name: string };
+    moving?: { agentId: string; name: string; origin?: Origin };
   } | null>(null);
   // Each opening is a new dialog (see the key below), never an update to one
   // that is already mounted.
@@ -108,10 +124,10 @@ export default function App() {
   // A thread moving to another project: the box opens on its brief, the
   // project for you to pick.
   useMoveRequests(
-    useCallback(({ agent, prompt, from }) => {
+    useCallback(({ agent, prompt, from, projectId, origin }) => {
       setState({ view: "sessions" });
       setLaunchKey((k) => k + 1);
-      setLaunch({ worktree: null, handoff: { projectId: null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name } });
+      setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
     }, []),
   );
   // Dispatch, the day's to-do list; `text` is a list to paste in to begin with.
@@ -172,7 +188,12 @@ export default function App() {
     if (a) selectAgent(a);
   }, []);
   useDesktopShell(openCapture, openAgent);
-  const [grid, setGrid] = useGridMode();
+  const [columnMode, setColumnMode] = useColumnMode();
+  const setGrid = useCallback(
+    (v: boolean | ((on: boolean) => boolean)) => setColumnMode((m) => ((typeof v === "function" ? v(m === "grid") : v) ? "grid" : "single")),
+    [setColumnMode],
+  );
+  const toggleMap = useCallback(() => setColumnMode((m) => (m === "map" ? "single" : "map")), [setColumnMode]);
   // A lead's thread shows as its project's chat (S29).
   const chatLead = useChatLead();
 
@@ -189,6 +210,8 @@ export default function App() {
   }, []);
   useGitPolling();
   usePushAfterTurn();
+  usePermissionsSync();
+  useScopesSync();
   usePrPolling();
   useDelight();
   useBudgetWatch();
@@ -206,6 +229,7 @@ export default function App() {
   useLeadRunner();
   useLeadCallRunner();
   useThreadIndexRunner();
+  useLineageRunner();
   useParkRunner();
   useReviewRunner();
   useUsagePolling();
@@ -217,6 +241,11 @@ export default function App() {
   useRunWatch();
   useLimitWatch();
   useStallWatch();
+  useWaitWatch();
+  useKeepAwake();
+  useProgramStatusWatch();
+  useStatusHooks();
+  useMiniBoardBridge();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();
@@ -228,8 +257,9 @@ export default function App() {
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
+  const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
-  const [sidebarW, setSidebarW] = useColumnWidth(SIDEBAR);
+  const { river, rail, sidebarW, setSidebarW } = useSidebarWidth();
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
@@ -249,16 +279,20 @@ export default function App() {
     },
     [setHideTasksNow],
   );
+  const toggleRail = useCallback(() => {
+    startSlide(app.current);
+    setSidebarPrefs((p) => ({ rail: !p.rail }));
+  }, []);
   const sidebarShown = useMountedFor(hideProjects);
-  const tasksShown = useMountedFor(hideTasks);
-  const [sidebarCol, sessionsW] = fitColumns(
-    hideProjects ? null : sidebarW,
-    hideTasks ? null : sessionsPref,
-    useWindowWidth(),
-  );
+  // The river shows each project's tasks under it, so no tasks column.
+  const tasksShown = useMountedFor(hideTasks || river) && !river;
+  const fitted = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth());
+  const [sidebarCol, sessionsW] = rail && !hideProjects ? [RAIL_WIDTH, 0] : fitted;
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
   const [palette, setPalette] = useState(false);
+  const [quickOpen, setQuickOpen] = useState<"files" | "search" | null>(null);
+  const [treeShown, setTreeShown] = useTreeShown();
   const [textDialog, setTextDialog] = useState<TextDialogSpec | null>(null);
   const [newIdea, setNewIdea] = useState(false);
   const paletteCtx = useMemo<PaletteContext>(
@@ -273,24 +307,37 @@ export default function App() {
       showProjects: () => setHideProjects(false),
       toggleTasks: () => setHideTasks((h) => !h),
       toggleGrid: () => setGrid((g) => !g),
+      toggleMap,
       prompt: setTextDialog,
     }),
-    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid],
+    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap],
   );
 
   const reveal = [
     hideProjects && { label: "Show projects (⌘B)", run: () => setHideProjects(false) },
-    hideTasks && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
+    hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
   ].filter(Boolean) as { label: string; run: () => void }[];
-  const revealLeft = hideProjects && hideTasks ? 80 : 10;
+  const revealLeft = hideProjects && (hideTasks || river) ? 80 : 10;
 
-  // ⌘K opens the palette; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
       if (e.key === "k") {
         e.preventDefault();
         setPalette((p) => !p);
+      } else if (e.code === "KeyP" && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        setQuickOpen((q) => (q === "files" ? null : "files"));
+      } else if (e.code === "KeyE" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setTreeShown((t) => !t);
+      } else if (e.code === "KeyF" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setQuickOpen((q) => (q === "search" ? null : "search"));
+      } else if (e.code === "KeyG" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        toggleMap();
       } else if (e.key === "g") {
         e.preventDefault();
         setGrid((g) => !g);
@@ -303,8 +350,17 @@ export default function App() {
         else flash("Add a project first (⌘O).");
       } else if (e.code === "KeyB") {
         e.preventDefault();
-        if (e.altKey) setHideTasks((h) => !h);
+        const p = getSidebarPrefs();
+        // In the river ⌘B shrinks the sidebar to icons and back.
+        if (p.layout === "river" && !e.altKey) {
+          startSlide(app.current);
+          setSidebarPrefs({ rail: !p.rail });
+          setHideProjectsNow(false);
+        } else if (e.altKey) setHideTasks((h) => !h);
         else setHideProjects((h) => !h);
+      } else if (e.code === "KeyS" && e.shiftKey && !e.altKey && getSidebarPrefs().layout === "river") {
+        e.preventDefault();
+        setSidebarPrefs((p) => ({ groupBy: p.groupBy === "status" ? "project" : "status", rail: false }));
       } else if (e.key === ",") {
         e.preventDefault();
         setState((s) => ({ view: s.view === "settings" ? "sessions" : "settings" }));
@@ -330,6 +386,12 @@ export default function App() {
         const size = zoomed(prefs, e.key === "0" ? 0 : e.key === "-" ? -1 : 1);
         if (size !== termFont(prefs).size) void savePrefs({ ...prefs, terminalFontSize: size });
         flash(`Terminal text ${size} pt`, 1200);
+      } else if (e.code === "KeyA" && e.shiftKey && !e.altKey) {
+        const sel = getState().selectedSession;
+        const agent = sel && "Agent" in sel ? getState().agents[sel.Agent] : undefined;
+        if (!agent || agent.archived) return;
+        e.preventDefault();
+        void toggleActive(agent);
       } else if (e.key === "[") {
         e.preventDefault();
         previousThread();
@@ -352,12 +414,12 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid]);
+  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideProjectsNow, setHideTasks, setGrid, toggleMap]);
 
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -371,8 +433,19 @@ export default function App() {
       <div className="column column-sidebar" hidden={!sidebarShown}>
         {sidebarShown && (
           <>
-            <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onDispatch={() => openDispatch()} />
-            <Resizer spec={SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+            {rail ? (
+              <Rail onExpand={toggleRail} onNewTask={openLaunch} />
+            ) : (
+              <>
+                <Sidebar
+                  onAddProject={openAddProject}
+                  onHide={river ? toggleRail : () => setHideProjects(true)}
+                  onDispatch={() => openDispatch()}
+                  onNewTask={openLaunch}
+                />
+                <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+              </>
+            )}
           </>
         )}
       </div>
@@ -386,7 +459,10 @@ export default function App() {
           </>
         )}
       </div>
-      <div className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}`} inert={view !== "sessions"}>
+      <div
+        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && columnMode === "single" ? " has-tree" : ""}`}
+        inert={view !== "sessions"}
+      >
         {reveal.length > 0 && (
           <div className="reveal" style={{ left: revealLeft }}>
             {reveal.map((r) => (
@@ -396,7 +472,12 @@ export default function App() {
             ))}
           </div>
         )}
-        {grid ? <GridView onExit={() => setGrid(false)} /> : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
+        {columnMode === "map" ? (
+          <MapView onExit={() => setColumnMode("single")} onGrid={() => setColumnMode("grid")} />
+        ) : columnMode === "grid" ? (
+          <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
+        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
+        {treeShown && columnMode === "single" && <FileTree onClose={() => setTreeShown(false)} />}
         <PreviewPane />
       </div>
       {view === "usage" && <UsageView />}
@@ -445,9 +526,13 @@ export default function App() {
       {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
       {addStep && <AddProjectDialog step={addStep} onDone={setAddStep} />}
       {palette && <Palette ctx={paletteCtx} onClose={() => setPalette(false)} />}
+      {quickOpen === "files" && <QuickOpen onClose={() => setQuickOpen(null)} />}
+      {quickOpen === "search" && <FindInFiles onClose={() => setQuickOpen(null)} />}
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
+      {barOn && <StatusBar />}
       <HoverCard />
+      <MarkupHost />
       <Notice />
       <MomentCard />
       <DaemonGate />
@@ -456,23 +541,29 @@ export default function App() {
   );
 }
 
-/** Whether the terminal column shows the grid (⌘G), remembered across launches. */
-function useGridMode(): [boolean, (v: boolean | ((v: boolean) => boolean)) => void] {
-  const [grid, setGrid] = useState(() => {
+type ColumnMode = "single" | "grid" | "map";
+
+/** What the terminal column shows: one terminal, the grid (⌘G) or the map
+ *  (⇧⌘G), remembered across launches. The grid and the map are each other's
+ *  off switch. */
+function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) => ColumnMode)) => void] {
+  const [mode, setMode] = useState<ColumnMode>(() => {
     try {
-      return localStorage.getItem("observatory.grid") === "1";
+      if (localStorage.getItem("observatory.mapMode") === "1") return "map";
+      return localStorage.getItem("observatory.grid") === "1" ? "grid" : "single";
     } catch {
-      return false;
+      return "single";
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem("observatory.grid", grid ? "1" : "0");
+      localStorage.setItem("observatory.grid", mode === "grid" ? "1" : "0");
+      localStorage.setItem("observatory.mapMode", mode === "map" ? "1" : "0");
     } catch {
       // A convenience: it resets to one terminal next launch.
     }
-  }, [grid]);
-  return [grid, setGrid];
+  }, [mode]);
+  return [mode, setMode];
 }
 
 /** In the default dark mode the night blue follows the time of day (sky.ts). */
@@ -502,7 +593,7 @@ function useLeaveUsageOnSelect() {
       if (s.selectedProject !== selectedProject || s.selectedSession !== selectedSession) {
         selectedProject = s.selectedProject;
         selectedSession = s.selectedSession;
-        if (s.view !== "sessions" && !isSelectingInPlace()) setState({ view: "sessions" });
+        if (s.view !== "sessions") setState({ view: "sessions" });
       }
     });
   }, []);

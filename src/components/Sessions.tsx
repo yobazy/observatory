@@ -3,7 +3,6 @@ import { ProjectIdeas } from "./Ideas";
 import {
   flash,
   getState,
-  projectAgents,
   projectWorktrees,
   setState,
   threadAgents,
@@ -11,7 +10,11 @@ import {
   worktreeAgents,
   worktreeTerminals,
 } from "../nebula/store";
-import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, usualHarness } from "../nebula/status";
+import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
+import { useLeadActs } from "../nebula/leadActions";
+import { commitWith } from "../nebula/drafting";
+import { DraftDialog } from "./DraftDialog";
+import { reportText } from "../nebula/workerReport";
 import { request } from "../nebula/client";
 import { changedFiles, neverPushed, shipKind, type GitState, type GitStatus } from "../nebula/git";
 import { pushNote } from "../nebula/autopush";
@@ -27,12 +30,12 @@ import { money, sessionKey } from "../nebula/usage";
 import { EditorButton } from "./Editor";
 import { openReview } from "../nebula/diff";
 import { setArchived, useRowMenu, type Seed } from "./RowMenu";
-import { PanelGlyph } from "./Sidebar";
+import { PanelGlyph } from "./SidebarParts";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { locateProject } from "../nebula/relocate";
 import { sameSession, type Agent, type SessionRef, type TerminalTab, type Worktree } from "../nebula/types";
-import { cyclePriority, isFollowUp, isPinned, moveTask, toggleFlag } from "../nebula/organize";
-import { FlagGlyph, PinGlyph, PriorityMark, TagChip, TagListDialog, TagMarks, ThreadTagsDialog, useTaskColorStyle } from "./Organize";
+import { cyclePriority, isActive, isFollowUp, isPinned, moveTask, toggleActive, toggleFlag } from "../nebula/organize";
+import { FlagGlyph, PinGlyph, PriorityMark, TagChip, TagListDialog, ThreadMarks, ThreadTagsDialog, useTaskColorStyle } from "./Organize";
 import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggleChip } from "../nebula/threadtags";
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
@@ -41,8 +44,7 @@ import { useVerdict } from "../nebula/verdicts";
 import { Plate, ThreadPlate } from "./Plate";
 import { LooseRows } from "./LooseSand";
 import { warmth } from "../nebula/warmth";
-import { useLeads } from "../nebula/leadCalls";
-import { LeadPetButton } from "./ProjectChat";
+import { BranchGlyph, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -82,13 +84,17 @@ function terminalMatches(t: TerminalTab, wt: Worktree, f: Filter): boolean {
 
 const filtering = (f: Filter) => f.terms.length > 0 || f.tags.length > 0;
 
-export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: () => void }) {
+/** A project's tasks: by default the column for the project you're in. In
+ *  the river sidebar (`compact`) it's the list alone, for `projectId`, under
+ *  that project's row: no header, tag editing or search box of its own. */
+export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask: NewTask; onHide: () => void; projectId?: string; compact?: boolean }) {
   const state = useAppState();
   useMinuteTick();
   const rowMenu = useRowMenu(onNewTask);
   const preview = useHoverPreview();
-  const colorStyle = useProjectColorStyle(state.selectedProject ? state.projects[state.selectedProject] : undefined);
-  const project = state.selectedProject ? state.projects[state.selectedProject] : undefined;
+  const shownId = projectId ?? state.selectedProject;
+  const project = shownId ? state.projects[shownId] : undefined;
+  const colorStyle = useProjectColorStyle(project);
   const worktrees = useMemo(
     () => (project ? projectWorktrees(state, project.id) : []),
     [state, project],
@@ -106,7 +112,8 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
   useEffect(() => setQuery(""), [project?.id]);
   useEffect(() => {
     const s = getState();
-    const p = s.selectedProject ? s.projects[s.selectedProject] : undefined;
+    const id = projectId ?? s.selectedProject;
+    const p = id ? s.projects[id] : undefined;
     setChips(p ? chipFor(s.tagFilter, tagList(s.prefs, p.repo_path)) : []);
   }, [project?.id, state.tagFilter]);
   // A chip whose tag was deleted or renamed lets go.
@@ -187,7 +194,7 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
   // ⌘F finds a task, unless usage or settings lie over the list.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey || e.altKey || e.ctrlKey || e.key !== "f" || getState().view !== "sessions") return;
+      if (compact || !e.metaKey || e.altKey || e.ctrlKey || e.key !== "f" || getState().view !== "sessions") return;
       // In the Read view, ⌘F finds in the thread instead.
       if (document.activeElement?.closest(".reader")) return;
       e.preventDefault();
@@ -214,11 +221,11 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
 
   return (
     <section
-      className={`sessions${colorStyle ? " has-color" : ""}`}
+      className={`sessions${colorStyle ? " has-color" : ""}${compact ? " is-compact" : ""}`}
       style={colorStyle}
       aria-label={`${project.name} sessions`}
     >
-      <header className="sessions-head" data-tauri-drag-region>
+      {!compact && <header className="sessions-head" data-tauri-drag-region>
         <ProjectPlate projectId={project.id} seed={project.repo_path} />
         <div className="sessions-title" data-tauri-drag-region>
           <h1 title={project.name} style={{ "--name-len": project.name.length } as CSSProperties}>
@@ -240,7 +247,7 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
             New task
           </button>
         </div>
-      </header>
+      </header>}
 
       {state.missingProjects[project.id] && (
         <div className="folder-missing" role="alert">
@@ -255,7 +262,7 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
       )}
 
       {/* Before the project has a tag, only the link to make some. */}
-      <div className="thread-chips" role="group" aria-label="Show threads tagged">
+      {(!compact || tags.length > 0) && <div className="thread-chips" role="group" aria-label="Show threads tagged">
         {tags.map((t) => (
           <TagChip
             key={t}
@@ -276,14 +283,14 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
             <span className="thread-chip-count">{counts.get(t) ?? 0}</span>
           </TagChip>
         ))}
-        <button
+        {!compact && <button
           className={`link-btn thread-chips-edit${tags.length ? "" : " is-alone"}`}
           title="Add, rename or delete this project's tags for its threads"
           onClick={() => setEditingTags(true)}
         >
           Edit tags…
-        </button>
-        {tags.length > 0 && project && (
+        </button>}
+        {tags.length > 0 && project && !compact && (
           <button
             className="link-btn thread-chips-edit"
             title="Have the tagging command tag this project's untagged threads now"
@@ -296,9 +303,9 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
             {tagging ? "Tagging…" : "Tag untagged"}
           </button>
         )}
-      </div>
+      </div>}
 
-      <div className="sessions-search">
+      {!compact && <div className="sessions-search">
         <input
           ref={searchBox}
           type="search"
@@ -337,7 +344,7 @@ export function Sessions({ onNewTask, onHide }: { onNewTask: NewTask; onHide: ()
         ) : (
           <kbd>⌘F</kbd>
         )}
-      </div>
+      </div>}
 
       <PicksContext.Provider value={picks}>
       <div className="bands" ref={bandsRef} onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
@@ -750,6 +757,7 @@ function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
 export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStatus }) {
   const state = useAppState();
   const [sending, setSending] = useState(false);
+  const [drafting, setDrafting] = useState(false);
   const kind = shipKind(git, worktree);
   if (!kind || !git.branch) return null;
   const branch = git.branch;
@@ -790,6 +798,31 @@ export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStat
         <UpGlyph />
         {sending ? "Sending…" : SHIP_LABEL[kind]}
       </button>
+      {kind === "commit" && (
+        <button
+          className="btn btn-sm"
+          aria-disabled={blocked}
+          title="Draft the commit message from the diff with your agent CLI, read-only, to edit before committing"
+          onClick={() => (blocked ? flash(why) : setDrafting(true))}
+        >
+          Draft
+        </button>
+      )}
+      {drafting && (
+        <DraftDialog
+          worktree={worktree}
+          kind="commit"
+          onClose={() => setDrafting(false)}
+          onUse={async ({ body }) => {
+            setSending(true);
+            try {
+              await runOnWorktree(worktree.id, commitWith(shipPrompt("commit", git), body), shipWhat("commit", branch));
+            } finally {
+              setTimeout(() => setSending(false), 2500);
+            }
+          }}
+        />
+      )}
       <span className="sr-only" aria-live="polite">
         {sending ? `Sending to ${taker.kind === "agent" ? taker.agent.name : "a new agent"}` : ""}
       </span>
@@ -809,9 +842,14 @@ function AgentRow({
   const state = useAppState();
   const selected = sameSession(state.selectedSession, { Agent: agent.id });
   const prompt = lastPrompt(agent);
-  const detail = prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
+  // While it works or waits, the line its CLI gave about what it's doing.
+  const line = agent.status === "running" || agent.status === "needs_feedback" ? statusLine(agent) : null;
+  // A lead-started task's DONE report, once it has one (workerReport.ts).
+  const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
+  const detail = line || (report && reportText(report)) || prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
   const pinned = !agent.archived && isPinned(state, agent);
   const flagged = isFollowUp(state, agent.id);
+  const active = isActive(state, agent);
   const priority = agent.archived ? undefined : state.prefs.taskPriorities?.[agent.id];
   const colorStyle = useTaskColorStyle(agent);
   const picks = useContext(PicksContext);
@@ -821,25 +859,29 @@ function AgentRow({
   const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
   return (
     <button
-      className={`row row-${agent.status}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${colorStyle ? " has-color" : ""}`}
+      className={`row row-${agent.status}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
       data-agent={agent.id}
       style={colorStyle}
       onClick={(e) => picks?.click(e, agent.id) || setState({ selectedSession: { Agent: agent.id } })}
       onContextMenu={(e) => onMenu(e, { Agent: agent })}
       aria-pressed={picks?.ids.size ? isPicked : undefined}
       onKeyDown={(e) => {
-        // F flags the task to come back to, or clears the flag; P steps its priority.
+        // F flags the task to come back to, or clears the flag; A marks it
+        // active (still working on it); P steps its priority.
         const bare = e.target === e.currentTarget && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey;
         if (bare && e.key === "f") {
           e.preventDefault();
           void toggleFlag(agent);
+        } else if (bare && e.key === "a" && !agent.archived) {
+          e.preventDefault();
+          void toggleActive(agent);
         } else if (bare && e.key === "p" && !agent.archived) {
           e.preventDefault();
           void cyclePriority(agent);
         } else onKeyDown?.(e);
       }}
       aria-current={selected ? "true" : undefined}
-      aria-keyshortcuts={agent.archived ? "F" : "F P Alt+ArrowUp Alt+ArrowDown"}
+      aria-keyshortcuts={agent.archived ? "F" : "F A P Alt+ArrowUp Alt+ArrowDown"}
     >
       <span
         className={`sdot has-plate dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`}
@@ -866,7 +908,7 @@ function AgentRow({
       </span>
       <span className="row-age">
         <AgentServerMark agentId={agent.id} />
-        <TagMarks agent={agent} />
+        <ThreadMarks agent={agent} />
         {safe && (
           <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
             ✓
@@ -884,6 +926,7 @@ function AgentRow({
         )}
         {relativeTime(agent.status_changed_at)}
       </span>
+      {active && <span className="sr-only">, marked active</span>}
     </button>
   );
 }
@@ -906,70 +949,5 @@ function TerminalRow({ tab, onMenu }: { tab: TerminalTab; onMenu: OpenMenu }) {
         </span>
       </span>
     </button>
-  );
-}
-
-function BranchGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="M5 3.25a1.75 1.75 0 1 1-2.5 1.58v6.34a1.75 1.75 0 1 1 1.5 0V9.5c0-1.38 1.12-2.5 2.5-2.5h2A1.5 1.5 0 0 0 10 5.5v-.67a1.75 1.75 0 1 1 1.5 0v.67a3 3 0 0 1-3 3h-2A1 1 0 0 0 5.5 9.5v1.67A1.75 1.75 0 0 1 5 3.25Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-function UpGlyph() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="M8 13V3.5M3.5 8 8 3.5 12.5 8"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function ShellGlyph() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="m3 4.5 3.5 3.5L3 11.5M8.5 12H13"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** The project's lead (S29), as its pet in the header: a click opens the
- *  project's chat. A project without a running lead has none; its menu's
- *  Lead… starts one. */
-function ProjectLeadPet({ projectId }: { projectId: string }) {
-  const lead = useLeads().find((l) => l.projectId === projectId);
-  return lead ? <LeadPetButton lead={lead} /> : null;
-}
-
-/** The project's plate: moved by every prompt across its threads, and
- *  drifting while any of them runs. */
-function ProjectPlate({ projectId, seed }: { projectId: string; seed: string }) {
-  const agents = projectAgents(useAppState(), projectId);
-  return (
-    <Plate
-      className="sessions-plate"
-      seed={seed}
-      work={agents.reduce((n, a) => n + a.recent_prompts.length, 0)}
-      tone="sand"
-      size={64}
-      drift={agents.some((a) => a.status === "running")}
-    />
   );
 }

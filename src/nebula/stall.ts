@@ -16,11 +16,15 @@ export const QUIET_MS = 45_000;
  *  hint off. */
 const BUSY = [/esc to interrupt|ctrl\+c to (stop|cancel)/i, /^\s*[·✢✳✶✻✽*]\s+\S[^…]*…/];
 
+/** Its screen shows a turn under way: the spinner in its bottom rows. */
+export function screenBusy(lines: string[]): boolean {
+  return lastRows(lines, 12).some((l) => BUSY.some((re) => re.test(l)));
+}
+
 /** Its screen shows it waiting at its input box: no spinner, and no menu or
  *  question (that's waiting on you, which the daemon reports itself). */
 export function screenIdle(lines: string[]): boolean {
-  const rows = lastRows(lines, 12);
-  if (rows.some((l) => BUSY.some((re) => re.test(l)))) return false;
+  if (screenBusy(lines)) return false;
   return !looksLikePicker(lines) && !findQuestion(lines);
 }
 

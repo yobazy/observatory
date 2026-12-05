@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { byId, fromDaemon, getState, setState, withoutProject } from "./store";
+import { byId, fromDaemon, getState, setState, withoutProject, withoutWorktree } from "./store";
 import { onStatusChanged, updateBadge } from "./notify";
 import type {
   Agent,
@@ -13,8 +13,12 @@ import type {
 } from "./types";
 import { sessionKey } from "./types";
 import { forgetKeys, noteKeys } from "./typed";
+import { exitTaps, inputTaps, ptyTaps } from "./taps";
 import type { CardSources } from "./cards";
-import { disconnectedAgents, withSessionStatus } from "./sessionStatus";
+import { disconnectedAgents } from "./sessionStatus";
+import { held } from "./holds";
+// Where TerminalPane and the Inbox (screen.ts) have always found it.
+export { promptAnswered } from "./holds";
 
 // ---- requests ----
 
@@ -165,6 +169,7 @@ export function tailOutput(session: SessionRef, maxBytes: number, afterSeq: numb
 
 export function sendInput(session: SessionRef, data: string): Promise<void> {
   if ("Agent" in session) noteKeys(session.Agent, data);
+  inputTaps.forEach((t) => t(session, data));
   if (mockSend) {
     mockSend("SendInput", { session, data });
     return Promise.resolve();
@@ -233,21 +238,22 @@ export function runTriage(prompt: string, previewReply: () => string): Promise<s
 
 /** The check before "done" (review.ts, review.rs): a checkout's git state,
  *  its card's checks run there, and one read-only reviewer call there. The
- *  last two are refused unless `reviewOn`. The preview has no checkout, so
+ *  last two are refused unless `reviewOn`, or `agent` is marked Careful
+ *  (care.ts). The preview has no checkout, so
  *  its state never changes, its checks pass and `previewReply` reviews. */
 export function reviewState(path: string): Promise<string> {
   if (isPreview()) return Promise.resolve(`preview|${path}`);
   return invoke("review_state", { path });
 }
 
-export function runChecks(path: string, checks: string[]): Promise<{ command: string; code: number | null; output: string }[]> {
+export function runChecks(path: string, checks: string[], agent: string): Promise<{ command: string; code: number | null; output: string }[]> {
   if (isPreview()) return new Promise((r) => setTimeout(() => r(checks.map((command) => ({ command, code: 0, output: "ok" }))), 600));
-  return invoke("run_checks", { path, checks });
+  return invoke("run_checks", { path, checks, agent });
 }
 
-export function runReviewer(path: string, prompt: string, previewReply: () => string): Promise<string> {
+export function runReviewer(path: string, prompt: string, agent: string, previewReply: () => string): Promise<string> {
   if (isPreview()) return new Promise((r) => setTimeout(() => r(previewReply()), 900));
-  return invoke("review_task", { path, prompt });
+  return invoke("review_task", { path, prompt, agent });
 }
 
 /** The next-prompt suggestions prompt (nextprompts.ts) to the
@@ -370,51 +376,6 @@ function decode(b64: string): Uint8Array {
 
 // ---- event handling ----
 
-// Prompts answered from this app, by agent: since when it was waiting.
-// nebula only hears a permission prompt was answered once the command it
-// allowed ends or the next one starts, so a long command would leave the
-// agent "waiting on you" all the while it runs.
-const answered = new Map<string, number>();
-
-/** You answered the prompt `a` is waiting on: it shows as working until
- *  the daemon has status news of its own. */
-export function promptAnswered(a: Agent) {
-  if (a.status !== "needs_feedback") return;
-  answered.set(a.id, a.status_changed_at);
-  setState((s) => (s.agents[a.id] ? { agents: { ...s.agents, [a.id]: { ...s.agents[a.id], status: "running" } } } : {}));
-}
-
-/** An agent row from the daemon, kept waiting on you while limits.ts holds
- *  it at a usage limit, finished while stallWatch.ts holds it stopped at
- *  its prompt, or working once you've answered its prompt: until
- *  the daemon has status news of its own. */
-function held(a: Agent): Agent {
-  a = withSessionStatus(a);
-  const since = answered.get(a.id);
-  if (since !== undefined) {
-    if (a.status === "needs_feedback" && a.status_changed_at === since) a = { ...a, status: "running" };
-    else answered.delete(a.id);
-  }
-  const stall = getState().stalls[a.id];
-  if (stall) {
-    if (a.status === "running" && a.status_changed_at === stall.since) return { ...a, status: "finished" };
-    setState((s) => {
-      const stalls = { ...s.stalls };
-      delete stalls[a.id];
-      return { stalls };
-    });
-  }
-  const hit = getState().limits[a.id];
-  if (!hit) return a;
-  if (a.status === "running" && a.status_changed_at === hit.since) return { ...a, status: "needs_feedback" };
-  setState((s) => {
-    const limits = { ...s.limits };
-    delete limits[a.id];
-    return { limits };
-  });
-  return a;
-}
-
 function handle(event: ServerEvent) {
   if ("Snapshot" in event) {
     const s = event.Snapshot;
@@ -480,7 +441,7 @@ function handle(event: ServerEvent) {
       return next;
     };
     if ("Project" in id) setState((s) => withoutProject(s, id.Project));
-    else if ("Worktree" in id) setState((s) => ({ worktrees: drop(s.worktrees, id.Worktree) }));
+    else if ("Worktree" in id) setState((s) => withoutWorktree(s, id.Worktree));
     else if ("Agent" in id)
       setState((s) => ({
         agents: drop(s.agents, id.Agent),
@@ -508,6 +469,7 @@ function handle(event: ServerEvent) {
     const { session, exit_code } = event.SessionExited;
     if ("Agent" in session) forgetKeys(session.Agent);
     exitHandlers.get(sessionKey(session))?.(exit_code);
+    exitTaps.forEach((t) => t(session, exit_code));
   }
 }
 
@@ -575,7 +537,11 @@ export async function start() {
   await listen<ServerEvent>("nebula://event", (e) => handle(e.payload));
   await listen<PtyChunk>("nebula://pty", (e) => {
     const handler = ptyHandlers.get(sessionKey(e.payload.session));
-    handler?.(e.payload, decode(e.payload.data));
+    const bytes = decode(e.payload.data);
+    // Taps first: an OSC 7501 probe is answered before the terminal answers
+    // the query that follows it.
+    ptyTaps.forEach((t) => t(e.payload, bytes));
+    handler?.(e.payload, bytes);
   });
   await listen<LinkState>("nebula://link", (e) => {
     setLink(e.payload);

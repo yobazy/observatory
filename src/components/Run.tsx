@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { isPreview } from "../nebula/client";
 import { runOnWorktree } from "../nebula/actions";
 import { NoRunCommand, runTerminal, SETUP_RUN_PROMPT, startRun, stopRun } from "../nebula/runs";
 import { liveUrls, portOf } from "../nebula/serving";
+import { openDevServer, openExternal } from "../nebula/browser";
 import { ContextMenu } from "./Menu";
 import { writeProjectSetting } from "../nebula/settings";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import type { Worktree } from "../nebula/types";
 
-export async function openLink(url: string) {
-  if (isPreview()) {
-    window.open(url, "_blank", "noopener");
-    return;
-  }
-  const { openUrl } = await import("@tauri-apps/plugin-opener");
-  await openUrl(url);
+export const openLink = openExternal;
+
+/** A dev server's address: in the app's browser, or with ⌥ in the system
+ *  browser. */
+function openServer(e: React.MouseEvent, url: string, from?: string) {
+  if (e.altKey) void openExternal(url);
+  else openDevServer(url, from);
 }
 
 const pretty = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -97,7 +97,7 @@ export function BandRunLine({ worktree }: { worktree: Worktree }) {
         Running
       </button>
       {url ? (
-        <button className="link-btn" onClick={() => void openLink(url)} title={`Open ${url}`}>
+        <button className="link-btn" onClick={(e) => openServer(e, url)} title={`Open ${url} here (⌥-click: in your browser)`}>
           {pretty(url)} ↗
         </button>
       ) : (
@@ -121,8 +121,12 @@ export function AgentServerLink({ agentId }: { agentId: string }) {
     <>
       <button
         className={`link-btn agent-server${first.live ? "" : " is-down"}`}
-        onClick={() => void openLink(first.url)}
-        title={first.live ? `Open ${first.url}, where this task's dev server is` : `Nothing answers at ${first.url} now. Open it anyway`}
+        onClick={(e) => openServer(e, first.url, agentId)}
+        title={
+          first.live
+            ? `Open ${first.url}, where this task's dev server is (⌥-click: in your browser)`
+            : `Nothing answers at ${first.url} now. Open it anyway`
+        }
       >
         <span className={first.live ? "live-dot" : "down-dot"} aria-hidden />
         {pretty(first.url)} ↗
@@ -142,7 +146,7 @@ export function AgentServerLink({ agentId }: { agentId: string }) {
       )}
       {menu && (
         <ContextMenu
-          items={rows.map((r) => ({ label: r.live ? pretty(r.url) : `${pretty(r.url)} (stopped)`, run: () => void openLink(r.url) }))}
+          items={rows.map((r) => ({ label: r.live ? pretty(r.url) : `${pretty(r.url)} (stopped)`, run: () => openDevServer(r.url, agentId) }))}
           x={menu.x}
           y={menu.y}
           label="Addresses"
@@ -165,7 +169,7 @@ export function AgentServerMark({ agentId }: { agentId: string }) {
       title={urls.length > 1 ? `Open ${urls[0]} (also up: ${urls.slice(1).map(pretty).join(", ")})` : `Open ${urls[0]}`}
       onClick={(e) => {
         e.stopPropagation();
-        void openLink(urls[0]);
+        openServer(e, urls[0], agentId);
       }}
     >
       <span className="live-dot" aria-hidden />:{portOf(urls[0])}

@@ -10,8 +10,11 @@ Start the app with `scripts/sandbox.sh up` (or `app`), then:
   scripts/drive view sessions          sessions, usage, activity, ideas, settings, ...
   scripts/drive select "Fix login"     open a thread, by name or id
   scripts/drive pane read              read the thread, or `terminal`
-  scripts/drive open /abs/file ...     open files in the preview
+  scripts/drive open /abs/file ...     open files in the preview (a URL: the browser tab)
+  scripts/drive drop /abs/file ...     drop files on the open thread, as from Finder
   scripts/drive click "Follow up"      click a control by its label or text
+  scripts/drive page-click "#checkout"  click in the browser tab's page, by CSS selector
+  scripts/drive drag 400,300 520,360   press, move through the points, let go (window px)
   scripts/drive click Open --nth 1     the second of several that match
   scripts/drive menu "demo-api"        right-click it, for its menu (--nth too)
   scripts/drive type "hello" --into Reply   fill a field or pick an option (else the focused one)
@@ -35,6 +38,7 @@ call that leaves its before and after pictures in one folder:
   shot after
   STEPS
 """
+import re
 import argparse
 import json
 import os
@@ -91,6 +95,9 @@ def parser():
     sub.add_parser("select").add_argument("thread")
     sub.add_parser("pane").add_argument("mode", choices=["read", "terminal"])
     sub.add_parser("open").add_argument("paths", nargs="+")
+    sub.add_parser("drop").add_argument("paths", nargs="+")
+    sub.add_parser("page-click").add_argument("selector")
+    sub.add_parser("drag").add_argument("points", nargs="+", help="x,y window points, two or more")
     for name in ("click", "menu"):
         c = sub.add_parser(name)
         c.add_argument("text")
@@ -131,7 +138,14 @@ def do(a, shots=None, counter=None):
     if a.cmd == "pane":
         return call({"cmd": "pane", "mode": a.mode})
     if a.cmd == "open":
-        return call({"cmd": "open", "paths": [str(Path(x).expanduser().resolve()) for x in a.paths]})
+        # A web address opens in the app's browser; anything else is a file.
+        return call({"cmd": "open", "paths": [x if re.match(r"https?://", x) else str(Path(x).expanduser().resolve()) for x in a.paths]})
+    if a.cmd == "drag":
+        return call({"cmd": "drag", "points": [[float(v) for v in p.split(",")] for p in a.points]})
+    if a.cmd == "page-click":
+        return call({"cmd": "pageclick", "selector": a.selector})
+    if a.cmd == "drop":
+        return call({"cmd": "drop", "paths": [str(Path(x).expanduser().resolve()) for x in a.paths]})
     if a.cmd in ("click", "menu"):
         req = {"cmd": a.cmd, "text": a.text}
         if a.nth is not None:

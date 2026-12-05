@@ -31,7 +31,7 @@ dist-ssr
 # Dev sandbox daemon data (scripts/sandbox.sh)
 .sandbox
 
-# Release downloads (see README, Releasing)
+# Release downloads (see docs/DEVELOPING.md, Releasing)
 *.dmg
 
 # Release update manifest (scripts/release.sh)

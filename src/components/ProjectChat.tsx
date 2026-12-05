@@ -6,6 +6,7 @@ import { lastReply, QUIET, type FaceFrame, type LeadEntry } from "../nebula/lead
 import { outcomesOf, useLeadActs, type AskAction } from "../nebula/leadActions";
 import { answerLeadAsk, levelFlash, setLeadLevel, startedTasks } from "../nebula/leadRunner";
 import { levelOf } from "../nebula/leadLevel";
+import { reportText } from "../nebula/workerReport";
 import { chatItems, chatPreview, leadActivity, liveReply, runStarts, sinceToday, splitAsks, taskStep, type ChatItem, type ChatTask } from "../nebula/projectChat";
 import { enqueue } from "../nebula/queue";
 import { answer, findQuestion, readScreen, type Choice, type Question } from "../nebula/screen";
@@ -16,7 +17,7 @@ import { sessionKey } from "../nebula/usageData";
 import type { Entry } from "../nebula/transcript";
 import type { Agent } from "../nebula/types";
 import { avatarStatusLabel, LeadAvatar, tintVars, type AvatarStatus } from "./LeadAvatar";
-import { Md, Reply, useTranscript, Where } from "./Reader";
+import { Md, Reply, useReveal, useTranscript, Where } from "./Reader";
 import { LevelPicker } from "./LeadCard";
 import { openLeadSettings } from "./LeadDialog";
 
@@ -168,6 +169,11 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       }),
     [entries, tasks, acts, lead.acts, lead.projectId, agent.id, state],
   );
+
+  // What was said when the chat opened sits still; replies after it fade in.
+  const known = useRef<Set<string> | null>(null);
+  if (t && !known.current) known.current = new Set(items.map((it) => it.key));
+  const fresh = (key: string) => !!known.current && !known.current.has(key);
 
   // The latest reply while nothing you said follows it: its decisions take
   // taps, sent with whatever you type.
@@ -356,6 +362,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
               lead={lead}
               day={days.get(it.key)}
               first={starts.has(it.key)}
+              fresh={fresh(it.key)}
               reply={it.kind === "pet" ? replyOf(it.n) : undefined}
               onAnswer={it.kind === "pet" && it.n === latest && !sent.length ? answerAsk : undefined}
             />
@@ -448,6 +455,7 @@ function ChatLine({
   lead,
   day,
   first,
+  fresh,
   reply,
   onAnswer,
 }: {
@@ -455,10 +463,14 @@ function ChatLine({
   lead: LeadEntry;
   day: string | undefined;
   first: boolean;
+  /** It landed while the chat was open: its words fade in. */
+  fresh: boolean;
   reply?: ReplyBits;
   /** Its questions for you are still open: answering one focuses the box. */
   onAnswer?: (question: string) => void;
 }) {
+  const said = useRef<HTMLDivElement>(null);
+  useReveal(said, fresh && item.kind === "pet");
   const line = (() => {
     switch (item.kind) {
       case "me":
@@ -470,7 +482,7 @@ function ChatLine({
       case "pet": {
         const { body, asks } = splitAsks(item.text);
         return (
-          <>
+          <div className="chat-said" ref={said}>
             {body && (
               <div className={`chat-say is-pet${first ? "" : " is-more"}`}>
                 <SayAvatar lead={lead} first={first} />
@@ -491,7 +503,7 @@ function ChatLine({
                 </div>
               </div>
             ))}
-          </>
+          </div>
         );
       }
       case "event":
@@ -533,6 +545,9 @@ function EventLine({ text, thread }: { text: string; thread?: string }) {
 /** A task the lead started, on the four steps: Queued, Running, PR, Merged. */
 function TaskCard({ task }: { task: ChatTask }) {
   const { step, text, tone } = taskStep(task);
+  // Its DONE report, or its open question, once it has one (workerReport.ts).
+  const rec = useLeadActs().tasks.find((t) => t.taskId === task.taskId);
+  const said = rec?.report ? reportText(rec.report) : rec?.escalated ? `Stopped without a report (${rec.escalated})` : rec?.asked ? `Asks: ${rec.asked.question}` : null;
   return (
     <div className={`chat-task is-${tone}`}>
       <div className="chat-task-line">
@@ -554,6 +569,12 @@ function TaskCard({ task }: { task: ChatTask }) {
           <span key={s}>{s}</span>
         ))}
       </div>
+      {said && (
+        <div className="chat-task-report" title={rec?.report?.evidence ? `Evidence: ${rec.report.evidence}` : undefined}>
+          {said}
+          {rec?.report?.blockers && <span className="chat-task-blockers"> · Blocked by: {rec.report.blockers}</span>}
+        </div>
+      )}
     </div>
   );
 }

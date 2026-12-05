@@ -1,8 +1,7 @@
 # Observatory
 
-A macOS Tauri app (React + TypeScript in `src/`, Rust in `src-tauri/`) that's a client for the
-nebula daemon. README.md covers the layout, setup and releasing; CONTRIBUTING.md covers the PR
-rules. Both apply to agents too.
+A macOS Tauri client for the nebula daemon. docs/DEVELOPING.md (sandbox, version pinning, layout,
+releasing) and CONTRIBUTING.md (PR rules) apply to agents too.
 
 ## Checks
 
@@ -12,6 +11,8 @@ Run these before calling a change done. CI runs the same ones.
 npm run build && npm test
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 ```
+
+What to test and how, and the file-size ratchet: [docs/testing.md](docs/testing.md).
 
 ## Rules
 

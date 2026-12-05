@@ -273,6 +273,90 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
                 </div>
               )}
 
+              {canIsolate && (
+                <div className="field field-top">
+                  <label htmlFor="card-setup">Worktree scripts</label>
+                  <div className="card-stack">
+                    <input
+                      id="card-setup"
+                      className="setting-input"
+                      value={card.setupCommand ?? ""}
+                      placeholder="Setup, run in each new worktree: npm install"
+                      spellCheck={false}
+                      onChange={(e) => setCard({ ...card, setupCommand: e.target.value || undefined })}
+                    />
+                    <input
+                      className="setting-input"
+                      aria-label="Archive script"
+                      value={card.archiveCommand ?? ""}
+                      placeholder="Archive, run before one is removed"
+                      spellCheck={false}
+                      onChange={(e) => setCard({ ...card, archiveCommand: e.target.value || undefined })}
+                    />
+                    <div className="card-row">
+                      <Switch id="card-orca-yaml" on={card.useOrcaYaml === true} onChange={(on) => setCard({ ...card, useOrcaYaml: on || undefined })} />
+                      <label htmlFor="card-orca-yaml" className="dialog-note card-flat">
+                        Else use orca.yaml's scripts from the main checkout
+                      </label>
+                    </div>
+                    <span className="dialog-note">
+                      Each runs in the worktree with OBSERVATORY_ROOT_PATH, OBSERVATORY_WORKTREE_PATH and
+                      OBSERVATORY_WORKSPACE_NAME set, for up to 2 minutes. Setup's output goes to .observatory/setup.log in
+                      the worktree, where its thread can read it; a failure is shown but doesn't stop the thread.
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              <div className="field field-top">
+                <span className="field-label" id="card-perms">
+                  Permissions
+                </span>
+                <div className="card-stack">
+                  <div className="card-row">
+                    <div className="segmented" role="radiogroup" aria-labelledby="card-perms">
+                      {(["ask", "free"] as const).map((p) => {
+                        const on = (card.permissions ?? "ask") === p;
+                        return (
+                          <button
+                            type="button"
+                            key={p}
+                            role="radio"
+                            aria-checked={on}
+                            className={on ? "is-on" : ""}
+                            onClick={() => setCard({ ...card, permissions: p === "free" ? "free" : undefined })}
+                          >
+                            {p === "ask" ? "Ask me" : "Run free"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <span className="dialog-note">
+                    {card.permissions === "free"
+                      ? "Claude threads here run commands and edit the checkout without asking. Still off limits: ~/Library, your keys and sign-ins, deleting outside the checkout, force-pushing main. Anything else outside the project asks as usual."
+                      : "Claude asks before commands and edits, as set in your Claude settings."}
+                  </span>
+                </div>
+              </div>
+
+              {!folderHome && (
+                <div className="field field-top field-switch">
+                  <label htmlFor="card-scope">Scope</label>
+                  <div className="card-stack">
+                    <div className="card-row">
+                      <Switch id="card-scope" on={card.scopeOff !== true} onChange={(on) => setCard({ ...card, scopeOff: on ? undefined : true })} />
+                      <span className="dialog-note card-flat">Keep threads to this project</span>
+                    </div>
+                    <span className="dialog-note">
+                      {card.scopeOff !== true
+                        ? "Threads work freely in their own worktree, and ask before they edit elsewhere in the project or read, edit or start threads outside it."
+                        : "Threads here may reach other projects and folders. Who started each thread is still recorded."}
+                    </span>
+                  </div>
+                </div>
+              )}
+
               {!folderHome && (
                 <div className="field field-top field-switch">
                   <label htmlFor="card-review">Checks</label>

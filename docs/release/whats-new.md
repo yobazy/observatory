@@ -10,26 +10,32 @@
   underneath on its own.
 -->
 
-### Decisions, one card at a time
+### A browser and your files, inside the app
 
-Decisions now shows its queue down the side with one card beside it. Pick answers as you go, then send every picked answer at once. Cards stay inside their column when you asked something long, so their summary and details stay readable.
+A dev server's address now opens as a browser tab in the preview, with back, reload, Phone and Tablet widths, zoom and find in page. Its console errors and failed requests collect under Console, and one click sends them to the thread. Take a screenshot, mark it up with arrows, boxes and text, and send that too. ⌘P finds a file in the thread's checkout, ⇧⌘F searches every file, and ⇧⌘E docks a file tree coloured by git status. CSV files open as a sortable grid, and Mermaid blocks in Markdown are drawn.
 
-### A dispatch board sorted by what needs you
+### One sidebar column
 
-The dispatch board sorts tasks into Needs you, To review, Running, Up next and Done, with short rows and an Undo.
+Projects and their threads now share one column. The project you're in folds open under its row, the others stay one line, and + on any row starts a task there. ⇧⌘S groups every thread by status instead. ⌘B shrinks the column to a rail of project icons that fly their threads out on hover. Settings › General › One-column sidebar brings back the two columns.
 
-### Answer and move on
+### Needs you means it
 
-In the Read view, Send & next (⌘↵) answers a thread and opens the next one waiting on you.
+A thread is flagged as needing you only when its screen or hooks show a real wait: a permission menu, a question, a sign-in. Thinking, reading files or waiting on subagents no longer counts, so the notifications, the badge and your leads' "needs you" events quiet down. When it does need you, it says why ("Waiting on you: needs permission"), and each item under **Needs you** in a reply says why the agent can't do it itself.
 
-### Leads you can steer
+### Decisions you can answer faster
 
-Set each project lead's level in Settings, and every lead keeps to its own project. A lead's questions for you stand out in its chat with an Answer button, a line about a thread opens that thread, and each task it starts has an Open link. Messaging a sleeping lead wakes it, instead of failing after 20 seconds.
+The option a reply recommends is the main button, and Enter takes it. Every decision has a Decline. When an agent asks a decision again, the older one folds away as superseded. If a decision changed after you picked, your answer doesn't go: the card says so and asks you to pick again.
 
-### Threads that stay put
+### A status bar, and a new typeface
 
-A project's threads keep their place when they finish, wait on you or are read; only a new prompt moves one up. Threads that said ✅ Safe to close close on their own a day later. A working thread's plate hums, with a faint ring rippling out from its rim until it stops.
+The app is set in Geist, and a status bar along the bottom shows today's usage and limits, working and waiting threads, the branch, live dev servers, Keep awake and nebula's connection. Right-click it to choose what shows.
 
 ### And smaller things
 
-- A moment's reviewer runs its usual review, check and merge commands without asking.
+- Give a thread a care level: Quick skips the check before done, Careful always gets it.
+- Draft a commit message or PR description from the diff, beside Commit & push and Open PR.
+- A mini board (⌘K "Mini board") keeps needs you, working and done lanes on top of other windows.
+- Old worktrees can clean themselves up once merged or untouched (Settings › General › Old worktrees, off until you turn it on).
+- A lead hears a short report when a thread it started finishes.
+- On the map (⇧⌘G), threads circle their lead, slow down near the pointer and stop under it with a summary card.
+- A shorter README, with the full feature list in docs/FEATURES.md.

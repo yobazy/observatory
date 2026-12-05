@@ -5,10 +5,9 @@ import { getState, setState } from "./store";
 import { notify } from "./notify";
 import { inQuietHours } from "./quiet";
 import { loadPrefs } from "./theme";
+import { fixPrompt, jobProject } from "./automationsFix";
 import {
-  fixPrompt,
   jobList,
-  jobProject,
   redBanner,
   redToBanner,
   runNow,
@@ -212,8 +211,9 @@ export async function fixJob(job: Job, projectId: string): Promise<void> {
   if (!project || !main) throw new Error("that project has no main checkout");
   const { createAgent, defaultKind } = await import("./actions");
   const { readSettings } = await import("./client");
+  const { byAutomation } = await import("./lineage");
   const settings = await readSettings();
-  const id = await createAgent({ worktree: main.id, kind: defaultKind(settings), settings, prompt: fixPrompt(job), select: false });
+  const id = await createAgent({ worktree: main.id, kind: defaultKind(settings), settings, prompt: fixPrompt(job), select: false, origin: byAutomation(job.label) });
   if (!id) throw new Error("the daemon didn't start it");
   setState({ automationFixes: { ...getState().automationFixes, [job.label]: id } });
 }

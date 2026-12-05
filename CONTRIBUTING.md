@@ -30,7 +30,7 @@ scripts/sandbox.sh stop
 ```
 
 `npm run dev` on its own serves a browser preview with demo data, which is enough for styling
-work. The README's [Layout](README.md#layout) section says where things live.
+work. [docs/DEVELOPING.md](docs/DEVELOPING.md#layout) says where things live.
 
 ## Checks
 
