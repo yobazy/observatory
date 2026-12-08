@@ -61,7 +61,8 @@ fn show_main_window(app: tauri::AppHandle) {
 
 /// The main window, made here rather than by tauri.conf.json (which has it
 /// `create: false`) so a page asking for a new window, a `target=_blank`
-/// link or `window.open`, gets the browser instead of a bare window of the app.
+/// link or `window.open`, gets the browser instead of a bare window of the app,
+/// and so does a link that would take this one off the app.
 fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let config = app
         .config()
@@ -72,7 +73,18 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .expect("tauri.conf.json has the main window")
         .clone();
     let handle = app.clone();
+    let opener = app.clone();
     tauri::WebviewWindowBuilder::from_config(app, &config)?
+        // A link the page didn't catch would take the whole window to the
+        // web, with nothing to come back by: the browser gets it instead.
+        .on_navigation(move |to| {
+            if browser::app_window_keeps(to) {
+                return true;
+            }
+            use tauri_plugin_opener::OpenerExt;
+            let _ = opener.opener().open_url(to.as_str(), None::<&str>);
+            false
+        })
         .on_new_window(move |url, _| {
             if matches!(url.scheme(), "http" | "https" | "mailto") {
                 use tauri_plugin_opener::OpenerExt;
