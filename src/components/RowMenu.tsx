@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request, tailOutput } from "../nebula/client";
 import { IS_WEB } from "../web/platform";
@@ -358,7 +359,9 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     setMenu({ items, x, y, label: `${tasks(agents.length)} selected` });
   };
 
-  const element = (
+  // On the body: the sidebar's folds and sliding rows would otherwise hold
+  // the menu and its dialogs inside the task list and crop them.
+  const element = createPortal(
     <>
       {menu && <ContextMenu {...menu} onClose={close} />}
       {dialog?.kind === "text" && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
@@ -381,7 +384,8 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
           onSaved={() => void attempt(startRun(dialog.worktree.id))}
         />
       )}
-    </>
+    </>,
+    document.body,
   );
   const deleteWorktree = (wt: Worktree) => confirmDeleteWorktree(wt, false);
   return { openFor, openForMany, deleteWorktree, element };
