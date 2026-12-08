@@ -15,7 +15,7 @@ mod auth;
 mod commands;
 mod files;
 mod folders;
-mod machines;
+pub mod machines;
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;
