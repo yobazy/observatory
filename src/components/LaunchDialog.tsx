@@ -15,6 +15,7 @@ import { setThreadCare } from "../nebula/organize";
 import { KIND_LABEL, settingsStem } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
 import type { Origin } from "../nebula/lineage";
+import { Scrim } from "./Scrim";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -214,7 +215,7 @@ export function LaunchDialog({
   if (!project) return null;
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <form
         className="dialog"
         role="dialog"
@@ -512,6 +513,6 @@ export function LaunchDialog({
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }

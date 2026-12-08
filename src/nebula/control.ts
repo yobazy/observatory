@@ -131,7 +131,10 @@ async function run(req: Req): Promise<unknown> {
       }
       const el = hits[nth ?? 0] as HTMLElement | undefined;
       if (!el) throw new Error(`there are only ${hits.length} matches`);
-      el.scrollIntoView({ block: "center" });
+      // Only when it's out of sight: the scroll would close a menu it opens.
+      const box = el.getBoundingClientRect();
+      if (!el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)))
+        el.scrollIntoView({ block: "center" });
       if (req.cmd === "click") el.click();
       else {
         // A right-click, for the menus a row keeps there.

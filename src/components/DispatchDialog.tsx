@@ -12,6 +12,7 @@ import { isDispatched, routableItems, useBatches } from "../nebula/batch";
 import { batchSummary, dispatchedLine } from "../nebula/board";
 import { setState, useAppState } from "../nebula/store";
 import { RouteReview } from "./RouteReview";
+import { Scrim } from "./Scrim";
 
 /** What's been dispatched, in a line, and why any task couldn't start;
  *  the board (DispatchBoard.tsx) tracks each task. */
@@ -80,14 +81,14 @@ export function DispatchDialog({ initialText = "", onClose }: { initialText?: st
 
   if (routing) {
     return (
-      <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
         <RouteReview items={routing} onBack={() => setRouting(null)} onClose={onClose} />
-      </div>
+      </Scrim>
     );
   }
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="dialog dispatch"
         role="dialog"
@@ -182,6 +183,6 @@ export function DispatchDialog({ initialText = "", onClose }: { initialText?: st
           )}
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }

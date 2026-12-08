@@ -19,6 +19,7 @@ import {
   type Shape,
   type Tool,
 } from "../nebula/markup";
+import { Scrim } from "./Scrim";
 
 export interface MarkupSource {
   /** The picture, as a URL an <img> can load. */
@@ -167,7 +168,7 @@ export function MarkupDialog({ source, onClose }: { source: MarkupSource; onClos
   };
 
   return (
-    <div className="scrim scrim-markup" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim className="scrim-markup" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="dialog markup" role="dialog" aria-modal="true" aria-label="Mark up a screenshot">
         <header className="markup-bar" role="toolbar" aria-label="Marks">
           <div className="segmented segmented-sm" role="radiogroup" aria-label="Tool">
@@ -297,7 +298,7 @@ export function MarkupDialog({ source, onClose }: { source: MarkupSource; onClos
           </div>
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }
 

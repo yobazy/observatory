@@ -4,6 +4,7 @@ import { createFolder, moveToFolder, setProjectAlias, setProjectTags } from "../
 import { daemonName, useAppState } from "../nebula/store";
 import type { Project } from "../nebula/types";
 import { useEscape } from "./Dialogs";
+import { Scrim } from "./Scrim";
 
 /** A project's name here and its tags: what the sidebar and its filter go by. */
 export function ProjectDetailsDialog({ project, onClose }: { project: Project; onClose: () => void }) {
@@ -29,7 +30,7 @@ export function ProjectDetailsDialog({ project, onClose }: { project: Project; o
   };
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="dialog dialog-narrow project-details"
         role="dialog"
@@ -85,7 +86,7 @@ export function ProjectDetailsDialog({ project, onClose }: { project: Project; o
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 
@@ -107,7 +108,7 @@ export function FolderDialog({ project, onClose }: { project: Project; onClose: 
   };
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="dialog dialog-narrow folder-dialog"
         role="dialog"
@@ -170,7 +171,7 @@ export function FolderDialog({ project, onClose }: { project: Project; onClose: 
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 

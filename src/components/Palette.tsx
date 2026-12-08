@@ -28,6 +28,7 @@ import { cleanTag } from "../nebula/folders";
 import { openMiniBoard } from "../nebula/miniBoardBridge";
 import { isActive, toggleActive } from "../nebula/organize";
 import { carriedTags, threadAnswersTag, threadTagsOf } from "../nebula/threadtags";
+import { Scrim } from "./Scrim";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -287,7 +288,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
 
   let lastGroup = "";
   return (
-    <div className="scrim scrim-palette" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim className="scrim-palette" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette">
         <input
           ref={input}
@@ -336,6 +337,6 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
           {shown.length === 0 && <li className="palette-empty">Nothing matches “{query}”.</li>}
         </ul>
       </div>
-    </div>
+    </Scrim>
   );
 }

@@ -22,6 +22,7 @@ import type { Agent } from "../nebula/types";
 import { useEscape } from "./Dialogs";
 import { ProjectDot, selectAgent } from "./Sidebar";
 import { CareMark } from "./Care";
+import { Scrim } from "./Scrim";
 
 /** The eight colors and "none", as a radio row. */
 export function ColorRow({
@@ -79,7 +80,7 @@ export function TaskColorDialog({ agent, onClose }: { agent: Agent; onClose: () 
   }, [onClose]);
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} className="dialog dialog-narrow task-color" role="dialog" aria-modal="true" aria-labelledby="task-color-title">
         <h2 id="task-color-title">Color {agent.name}</h2>
         <ColorRow
@@ -91,7 +92,7 @@ export function TaskColorDialog({ agent, onClose }: { agent: Agent; onClose: () 
           }}
         />
       </div>
-    </div>
+    </Scrim>
   );
 }
 
@@ -122,7 +123,7 @@ export function ThreadTagsDialog({ agents, onClose }: { agents: Agent[]; onClose
   };
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog dialog-narrow thread-tags" role="dialog" aria-modal="true" aria-labelledby="thread-tags-title">
         <h2 id="thread-tags-title">Tags on {one ? agents[0].name : `${ids.length} threads`}</h2>
         {list.length > 0 ? (
@@ -175,7 +176,7 @@ export function ThreadTagsDialog({ agents, onClose }: { agents: Agent[]; onClose
           </button>
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }
 
@@ -289,7 +290,7 @@ export function PriorityDialog({
   };
   const choices: { id: Priority | null; label: string }[] = [...PRIORITIES, { id: null, label: "None" }];
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} className="dialog dialog-narrow task-color" role="dialog" aria-modal="true" aria-labelledby="priority-title">
         <h2 id="priority-title">Priority for {name}</h2>
         <div className="priority-row" role="radiogroup" aria-labelledby="priority-title">
@@ -308,7 +309,7 @@ export function PriorityDialog({
         </div>
         <p className="priority-note">Urgent and high sort to the top of their list, low to the bottom. On a selected task, P steps through them.</p>
       </div>
-    </div>
+    </Scrim>
   );
 }
 
@@ -330,7 +331,7 @@ export function TagListDialog({ repo, onClose }: { repo: string; onClose: () => 
   );
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dialog dialog-narrow thread-tags" role="dialog" aria-modal="true" aria-labelledby="tag-list-title">
         <h2 id="tag-list-title">Tags for {project?.name ?? "this project"}’s threads</h2>
         {list.length > 0 && (
@@ -368,7 +369,7 @@ export function TagListDialog({ repo, onClose }: { repo: string; onClose: () => 
           </button>
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }
 

@@ -4,6 +4,7 @@ import { confirmPark, declinePark, dismissParked, undoLastPark, useParkStatus } 
 import { parkedLine } from "../nebula/park";
 import { openIdeas } from "../nebula/ideas";
 import { useEscape } from "./Dialogs";
+import { Scrim } from "./Scrim";
 
 /** The first time parking is on and threads are due: the list, every one
  *  ticked, for you to untick any before they're filed away. */
@@ -29,7 +30,7 @@ function ParkList() {
   const n = ticked.size;
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && declinePark()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && declinePark()}>
       <form
         className="dialog"
         role="dialog"
@@ -71,7 +72,7 @@ function ParkList() {
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 

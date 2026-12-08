@@ -13,6 +13,7 @@ import { petOf, type LeadPet } from "../nebula/leadChat";
 import { openLeadChat } from "../nebula/leadCalls";
 import { LeadAvatar } from "./LeadAvatar";
 import { LeadVoiceFields, ModelPicker, PetPicker } from "./LeadCard";
+import { Scrim } from "./Scrim";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -200,7 +201,7 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
   const modelLabel = leadModelOptions(model).find((o) => o.value === model.trim())?.label ?? model.trim();
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={box} className="dialog card-dialog lead-dialog" role="dialog" aria-modal="true" aria-labelledby="lead-dialog-title">
         <header className="lead-dialog-head">
           <LeadAvatar pet={pet} size={48} />
@@ -391,7 +392,7 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
           )}
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }
 

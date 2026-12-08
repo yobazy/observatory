@@ -20,6 +20,7 @@ import { leadState } from "../nebula/lead";
 import { Switch } from "./Settings";
 import { LeadStateMark, onLeadDialogLeave, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
+import { Scrim } from "./Scrim";
 
 /** Which card to edit: a project's (keyed by its id), or a plain folder's
  *  Home card (`folder:<path>`). `makeHome` opens it flagged as Home. */
@@ -147,7 +148,7 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
   }
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="dialog card-dialog"
         role="dialog"
@@ -476,7 +477,7 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 
