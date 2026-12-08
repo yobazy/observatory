@@ -55,7 +55,8 @@ import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
 import { useChatLead } from "./nebula/leadCalls";
 import { useBrain } from "./brain";
-import { PhoneBack, usePhone } from "./web/phone";
+import { PhoneBack, PhoneNewTask, usePhone } from "./web/phone";
+import { MachineSwitch } from "./web/machines";
 import { ProjectChat } from "./components/ProjectChat";
 import { ParkConfirm } from "./components/Park";
 import { nextInQueue } from "./nebula/triage";
@@ -395,7 +396,7 @@ export default function App() {
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}${phone.on ? ` is-phone phone-${phone.pane}` : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -419,6 +420,14 @@ export default function App() {
                   onDispatch={() => openDispatch()}
                   onNewTask={openLaunch}
                 />
+                {phone.on ? (
+                  <div className="phone-dock">
+                    <MachineSwitch />
+                    <PhoneNewTask onNewTask={openCapture} />
+                  </div>
+                ) : (
+                  <MachineSwitch />
+                )}
                 <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
               </>
             )}

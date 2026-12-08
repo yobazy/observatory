@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { IS_WEB } from "../web/platform";
 import { useOverlayKeys } from "./Overlay";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { flash, setState, sortedProjects, useAppState } from "../nebula/store";
@@ -323,6 +324,13 @@ export function AutomationsView() {
 
 /** The sidebar footer's way in, with one dot for the worst job's health. */
 export function AutomationsButton() {
+  // Automations are the Mac's launchd jobs; the web app has none to show.
+  // IS_WEB is fixed at build time, so the hooks below run the same each render.
+  if (IS_WEB) return null;
+  return <AutomationsButtonOnMac />;
+}
+
+function AutomationsButtonOnMac() {
   const state = useAppState();
   const list = useJobs();
   const on = state.view === "automations";

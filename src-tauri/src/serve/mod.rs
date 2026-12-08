@@ -15,6 +15,8 @@ mod auth;
 mod commands;
 mod files;
 mod folders;
+mod machines;
+mod uploads;
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;
@@ -33,12 +35,18 @@ pub const FLAG: &str = "serve";
 const DEFAULT_PORT: u16 = 7420;
 
 const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LOGIN]
+                          [--name NAME] [--peer NAME=URL]...
 
   --port   the port on 127.0.0.1 (OBSERVATORY_SERVE_PORT; default 7420)
   --web    the web build, dist-web/ (OBSERVATORY_WEB_DIR; default: the
            repo's dist-web beside this binary's target/ folder, or ./dist-web)
   --owner  the tailnet login allowed in (OBSERVATORY_OWNER; default: this
            machine's owner, from `tailscale status --json`)
+  --name   what the machine switch calls this machine (OBSERVATORY_NAME;
+           default: the short host name)
+  --peer   another machine's Observatory page, to switch to, such as
+           mac=https://mac.example.ts.net:7443 (repeatable;
+           OBSERVATORY_PEERS, comma-separated)
 
 Reach it through `tailscale serve`; see docs/SERVE.md.";
 
@@ -127,6 +135,10 @@ fn options(args: &[String]) -> Result<Options, String> {
         None => auth::owner_from_tailscale()
             .map_err(|e| format!("{e}. Pass --owner with your tailnet login."))?,
     };
+    machines::set(machines::Machines {
+        here: flag(args, "--name", "OBSERVATORY_NAME").unwrap_or_else(machines::here_default),
+        peers: machines::peers(args)?,
+    });
     Ok(Options { port, web, owner })
 }
 
@@ -183,8 +195,14 @@ fn refuse(status: StatusCode, message: String) -> Response {
 
 async fn handle(State(app): State<App>, req: Request) -> Response {
     let websocket = req.uri().path() == "/ws";
-    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket) {
+    // An upload writes to disk, so like the socket it must come from this
+    // server's own page.
+    let upload = req.uri().path() == "/upload";
+    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket || upload) {
         return refuse(StatusCode::FORBIDDEN, refusal.message());
+    }
+    if req.uri().path() == "/alive" {
+        return alive(req.headers());
     }
     if websocket {
         let (mut parts, _) = req.into_parts();
@@ -196,10 +214,32 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
             Err(e) => e.into_response(),
         };
     }
+    if upload && req.method() == axum::http::Method::POST {
+        return uploads::upload(req).await;
+    }
     if req.method() != axum::http::Method::GET && req.method() != axum::http::Method::HEAD {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only GET".into());
     }
+    if req.uri().path().starts_with("/preview/") {
+        return uploads::preview(req, &shared().preview).await;
+    }
     static_file(&app.web, req.uri().path()).await
+}
+
+/// Answers a peer's machine switch (machines.rs), which asks whether this
+/// server is up. Only a listed peer's page may read the answer.
+fn alive(headers: &axum::http::HeaderMap) -> Response {
+    let mut res = (StatusCode::OK, "ok").into_response();
+    let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
+    if let Some(origin) = origin.filter(|o| machines::is_peer(o)) {
+        if let Ok(v) = origin.parse() {
+            res.headers_mut()
+                .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, v);
+        }
+    }
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    res
 }
 
 async fn static_file(root: &std::path::Path, path: &str) -> Response {

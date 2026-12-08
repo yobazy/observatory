@@ -1,0 +1,48 @@
+/* The machine switch (machines.tsx): a row of machine chips under the
+   thread list, this machine's lit. */
+.machine-switch {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+}
+.machine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.machine.is-here {
+  cursor: default;
+  background: var(--raised);
+  border-color: transparent;
+  font-weight: 600;
+}
+.machine.is-down {
+  opacity: 0.55;
+}
+.machine-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+}
+.machine-dot.is-up {
+  background: var(--st-running);
+  opacity: 1;
+}
+.machine-dot.is-checking {
+  opacity: 0.3;
+}

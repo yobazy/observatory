@@ -573,7 +573,7 @@ Problem: Observatory runs only on the Mac, and the Mac isn't always on. When it 
 
 The user decided on 2026-12-02: `pc` becomes the always-on hub. It runs Observatory without a window, and the Mac app, a browser and the phone are all clients of it, as Orca does with its remote servers. Each thread picks **Run on: pc / This Mac**, defaulting to whatever its project last used (1C). The phone gets the same React UI as a web app added to the home screen (2A). The server and the phone come first (3A). Orca's notes on it: pc:/data/ref/orca/docs/site/content/docs/ways-to-run.mdx, remote-servers.mdx, mobile.mdx. Vault: `Coding/Personal Projects/Observatory/Observatory Projects on the PC.md`.
 
-Build order: S40 and S41 in one PR, then S42 and S43 (the shared state and the brain move to the hub), then S44 (the Mac app's Run on picker), then S45 (notifications). None of them changes nebula's protocol, so `types.ts` stays the same.
+Build order: S40 and S41 in one PR, then S46 (the phone reaches the Mac, asked ahead of the rest), then S42 and S43 (the shared state and the brain move to the hub), then S44 (the Mac app's Run on picker), then S45 (notifications). None of them changes nebula's protocol, so `types.ts` stays the same.
 
 ### S40: Observatory runs without a window, on pc
 As a user, I want Observatory to run headless on the always-on PC and offer the app to browsers and phones there, so that I can reach my agents when the Mac is asleep.
@@ -599,6 +599,17 @@ Acceptance criteria:
 - Given the Mac app, then nothing changes: it still runs the brain, and a narrow window keeps its columns (CI, code review).
 
 Status: built, in review (draft PR). Not tried on a real iPhone yet.
+
+### S46: The phone reaches the Mac's threads too
+As a user, I want the phone app to show my Mac's threads as well as pc's, so that I can answer a thread running on the Mac from my phone.
+Notes: asked 2026-12-05, ahead of S44. Each machine runs its own `observatory serve` (S40) behind its own `tailscale serve` address, with `--peer NAME=URL` naming the others and `--name` itself (`src-tauri/src/serve/machines.rs`). The page asks `machines` and shows a row of chips under the thread list (`src/web/machines.tsx`), this machine lit; tapping another loads its page, so a socket never crosses machines and each server keeps its own owner check. Whether a peer is up comes from its `GET /alive`, which only a listed peer's page may read (CORS for that origin alone); a peer that doesn't answer in 5 s shows "asleep" and can't be tapped, rechecked every 30 s and when the page is looked at again. S44 later joins the two lists into one.
+Acceptance criteria:
+- Given `--peer mac=https://host:7443`, then `machines` answers `{here, peers}`; a peer that isn't `name=http(s)://host[:port]` is refused at start (Rust test).
+- Given `/alive` from a listed peer's origin, then the answer carries that origin in `Access-Control-Allow-Origin`; from any other origin, it doesn't (Rust test).
+- Given two servers on the sandbox, each naming the other, when the phone page on the first taps the second's chip, then the second's page loads with its own chip lit; given the second stopped, then the first shows it "asleep" (Playwright, sandbox).
+- Given no `--peer`, then no chips show, and the Mac app never shows them (code review).
+
+Status: built, draft PR.
 
 ### S42: Shared state lives on the hub
 As a user, I want my queues, tags, active marks, decisions and lead cards to be the same on every device, so that answering on the phone shows on the Mac.

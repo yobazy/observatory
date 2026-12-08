@@ -85,6 +85,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         // Kept alive by the page, so a dead connection shows quickly.
         "ping" => ok("pong"),
         "app_version" => ok(env!("CARGO_PKG_VERSION")),
+        // The other machines' pages, for the machine switch (machines.rs).
+        "machines" => ok(super::machines::get()),
         "home_dir" => res(dirs::home_dir().ok_or("no home folder")),
 
         // The daemon connection: one per web client, as each app window has one.
