@@ -6,6 +6,7 @@ import { currentRoot, openFile, quickOpen, searchFiles, type Found } from "../ne
 import { byFile, hitSegments, rangeSegments, splitPath, type QuickMatch, type Segment } from "../nebula/fileText";
 import { openFileIn } from "./Preview";
 import { useAppState } from "../nebula/store";
+import { Scrim } from "./Scrim";
 
 function Marked({ parts }: { parts: Segment[] }) {
   return (
@@ -67,7 +68,7 @@ export function QuickOpen({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="scrim scrim-palette" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim className="scrim-palette" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette quick-open" role="dialog" aria-modal="true" aria-label="Open a file">
         <input
           ref={input}
@@ -133,7 +134,7 @@ export function QuickOpen({ onClose }: { onClose: () => void }) {
           {where && <span className="palette-foot-where">{where.name}</span>}
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }
 
@@ -185,7 +186,7 @@ export function FindInFiles({ onClose }: { onClose: () => void }) {
 
   let n = -1;
   return (
-    <div className="scrim scrim-palette" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim className="scrim-palette" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="palette find-files" role="dialog" aria-modal="true" aria-label="Search files">
         <div className="find-files-bar">
           <input
@@ -272,6 +273,6 @@ export function FindInFiles({ onClose }: { onClose: () => void }) {
           </span>
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }

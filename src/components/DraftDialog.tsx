@@ -7,6 +7,7 @@ import { isPreview } from "../nebula/client";
 import { flash } from "../nebula/store";
 import { buildCommitPrompt, buildPrPrompt, parseCommit, parsePr, type DraftContext } from "../nebula/drafting";
 import type { Worktree } from "../nebula/types";
+import { Scrim } from "./Scrim";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -86,7 +87,7 @@ export function DraftDialog({
   };
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && busy !== "using" && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && busy !== "using" && onClose()}>
       <form
         className="dialog draft-dialog"
         role="dialog"
@@ -159,6 +160,6 @@ export function DraftDialog({
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }

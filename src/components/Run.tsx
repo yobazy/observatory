@@ -7,6 +7,7 @@ import { ContextMenu } from "./Menu";
 import { writeProjectSetting } from "../nebula/settings";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import type { Worktree } from "../nebula/types";
+import { Scrim } from "./Scrim";
 
 export const openLink = openExternal;
 
@@ -207,7 +208,7 @@ export function RunSetupDialog({
     Object.values(state.worktrees).find((w) => w.project_id === project.id && w.is_main)?.id ?? worktree.id;
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <form
         className="dialog dialog-narrow"
         role="dialog"
@@ -265,7 +266,7 @@ export function RunSetupDialog({
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 

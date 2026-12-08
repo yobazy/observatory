@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { Scrim } from "./Scrim";
 
 /** Without this, an error thrown while rendering unmounts the whole app and
  *  leaves a blank window. Agents keep running in the daemon either way, so
@@ -18,7 +19,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     const { error } = this.state;
     if (!error) return this.props.children;
     return (
-      <div className="scrim" role="alert">
+      <Scrim role="alert">
         <div className="dialog dialog-narrow">
           <h2>Something went wrong</h2>
           <p className="dialog-error">{error.message}</p>
@@ -29,7 +30,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
             </button>
           </footer>
         </div>
-      </div>
+      </Scrim>
     );
   }
 }

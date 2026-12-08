@@ -24,6 +24,7 @@ import { useCards } from "../nebula/cards";
 import { CardDialog, type CardTarget } from "./CardDialog";
 import { openLeadSettings } from "./LeadDialog";
 import { Plate } from "./Plate";
+import { Scrim } from "./Scrim";
 
 /** A project's icon: the emoji or image picked for it, its repo's logo, or
  *  else its sigil, a still sand plate drawn from its folder, the same figure
@@ -99,7 +100,7 @@ export function IconPicker({ project, onClose }: { project: Project; onClose: ()
     void setProjectIcon(project.repo_path, value).catch((e) => flash(`Couldn't save the icon: ${e}`));
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} className="dialog dialog-narrow icon-picker" role="dialog" aria-modal="true" aria-labelledby="icon-title">
         <header className="icon-picker-head">
           <ProjectIcon project={project} size={40} />
@@ -204,7 +205,7 @@ export function IconPicker({ project, onClose }: { project: Project; onClose: ()
           </button>
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }
 

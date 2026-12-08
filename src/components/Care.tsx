@@ -3,6 +3,7 @@ import { CARE_LEVELS, careLabel, careOf, type CareLevel } from "../nebula/care";
 import { setThreadCare } from "../nebula/organize";
 import { flash, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
+import { Scrim } from "./Scrim";
 
 const noteOf = (c: CareLevel | null) => CARE_LEVELS.find((x) => x.id === c)?.note ?? "";
 
@@ -27,7 +28,7 @@ export function CareDialog({ agent, onClose }: { agent: Agent; onClose: () => vo
     onClose();
   };
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} className="dialog dialog-narrow task-color" role="dialog" aria-modal="true" aria-labelledby="care-title">
         <h2 id="care-title">Care for {agent.name}</h2>
         <div className="priority-row care-row" role="radiogroup" aria-labelledby="care-title">
@@ -50,7 +51,7 @@ export function CareDialog({ agent, onClose }: { agent: Agent; onClose: () => vo
           {noteOf(shown)}
         </p>
       </div>
-    </div>
+    </Scrim>
   );
 }
 
