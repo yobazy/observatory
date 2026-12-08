@@ -607,7 +607,18 @@ Acceptance criteria:
 - Given `--peer mac=https://host:7443`, then `machines` answers `{here, peers}`; a peer that isn't `name=http(s)://host[:port]` is refused at start (Rust test).
 - Given `/alive` from a listed peer's origin, then the answer carries that origin in `Access-Control-Allow-Origin`; from any other origin, it doesn't (Rust test).
 - Given two servers on the sandbox, each naming the other, when the phone page on the first taps the second's chip, then the second's page loads with its own chip lit; given the second stopped, then the first shows it "asleep" (Playwright, sandbox).
-- Given no `--peer`, then no chips show, and the Mac app never shows them (code review).
+- Given no `--peer`, then no chips show (code review).
+
+Status: built, draft PR.
+
+### S47: The Mac app switches to pc's threads too
+As a user, I want the Mac app to show which machines I have and open pc's threads from it, so that I can tell what runs on pc without picking up the phone.
+Notes: asked 2026-12-08. The Mac app only reads the Mac's daemon, so every thread it lists is on the Mac. The S46 chips now show in the Mac app too, lit on This Mac, with the other machines taken from its prefs (`machines`, `name=https://host:port`, comma-separated; Settings › General › Other machines, `src/nebula/machines.ts` with `parse_peer`'s rules). Whether one answers is asked from Rust (`machine_alive`, curl to `/alive`, 5 s), since the app's own origin isn't a peer for CORS. A click opens that machine's page in its own window (`open_machine`, `machine_window.rs`): a plain web page that no capability names, so it can't call the app's commands; its own links stay in it only on that machine's origin, the rest go to the browser. The server's owner check applies as it does to a browser on the tailnet. S44 later joins the lists into one.
+Acceptance criteria:
+- Given the pref `pc=https://host:7443, bad`, then the chips list pc only and Settings names "bad" as not understood (unit test).
+- Given an address that isn't `http(s)://host[:port]`, then `machine_alive` and `open_machine` refuse it (Rust test).
+- Given pc answering and another address that doesn't, then the sandbox app shows This Mac, pc and "studio · asleep"; clicking pc opens a "pc: Observatory" window (sandbox, scripts/drive).
+- Given no machines in the pref, then no chips show.
 
 Status: built, draft PR.
 

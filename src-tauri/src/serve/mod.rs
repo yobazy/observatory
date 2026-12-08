@@ -15,7 +15,7 @@ mod auth;
 mod commands;
 mod files;
 mod folders;
-mod machines;
+pub mod machines;
 mod uploads;
 
 use crate::daemon::{DaemonState, Sink};

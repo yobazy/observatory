@@ -2,14 +2,20 @@
 // `observatory serve` behind its own tailnet address, and the page on one
 // lists the others (`--peer`, serve/machines.rs). Tapping one goes to its
 // page, which shows that machine's threads; a machine that doesn't answer
-// (the Mac asleep, its server off) says so and can't be tapped. Only the web
-// build shows it, and only when the server names another machine.
-import { useEffect, useState } from "react";
+// (the Mac asleep, its server off) says so and can't be tapped. It shows
+// only when there's another machine to go to.
+//
+// The Mac app shows it too (S47), lit on This Mac: the other machines come
+// from its prefs (Settings › General › Other machines), Rust asks whether
+// each answers (no CORS from the app's own origin), and a click opens that
+// machine's page in a window of its own (machine_window.rs).
+import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB } from "./platform";
+import { useAppState } from "../nebula/store";
+import { parsePeers, type Peer } from "../nebula/machines";
 import "./machines.css";
 
-type Peer = { name: string; url: string };
 type Machines = { here: string; peers: Peer[] };
 type Reach = "checking" | "up" | "down";
 
@@ -33,16 +39,28 @@ export async function probe(url: string, fetcher: typeof fetch = fetch): Promise
   }
 }
 
+const isUp = (url: string) => (IS_WEB ? probe(url) : invoke<boolean>("machine_alive", { url }).catch(() => false));
+
+function go(p: Peer) {
+  if (IS_WEB) location.assign(`${p.url}/`);
+  else void invoke("open_machine", { name: p.name, url: p.url }).catch(() => undefined);
+}
+
 export function MachineSwitch() {
-  const [machines, setMachines] = useState<Machines | null>(null);
+  const [served, setServed] = useState<Machines | null>(null);
   const [reach, setReach] = useState<Record<string, Reach>>({});
+  const pref = useAppState().prefs.machines;
+  const machines = useMemo<Machines | null>(
+    () => (IS_WEB ? served : { here: "This Mac", peers: parsePeers(pref) }),
+    [served, pref],
+  );
 
   useEffect(() => {
     if (!IS_WEB) return;
     let alive = true;
     const load = () =>
       invoke<Machines>("machines").then(
-        (m) => alive && setMachines(m),
+        (m) => alive && setServed(m),
         () => alive && setTimeout(load, 3000),
       );
     void load();
@@ -57,7 +75,7 @@ export function MachineSwitch() {
     const check = () =>
       machines.peers.forEach((p) => {
         setReach((r) => (r[p.url] ? r : { ...r, [p.url]: "checking" }));
-        void probe(p.url).then((up) => alive && setReach((r) => ({ ...r, [p.url]: up ? "up" : "down" })));
+        void isUp(p.url).then((up) => alive && setReach((r) => ({ ...r, [p.url]: up ? "up" : "down" })));
       });
     check();
     const timer = setInterval(check, RECHECK_MS);
@@ -70,7 +88,7 @@ export function MachineSwitch() {
     };
   }, [machines]);
 
-  if (!IS_WEB || !machines?.peers.length) return null;
+  if (!machines?.peers.length) return null;
   return (
     <nav className="machine-switch" aria-label="Machines">
       <span className="machine is-here" aria-current="page">
@@ -92,7 +110,7 @@ export function MachineSwitch() {
             type="button"
             className="machine"
             title={`Open ${p.name}'s threads`}
-            onClick={() => location.assign(`${p.url}/`)}
+            onClick={() => go(p)}
           >
             <i className={`machine-dot is-${r}`} />
             {label}

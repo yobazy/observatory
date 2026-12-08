@@ -17,6 +17,7 @@ mod gh;
 mod git;
 mod icons;
 mod link_preview;
+mod machine_window;
 mod markup;
 mod moments;
 mod nebula_setup;
@@ -152,6 +153,8 @@ pub fn run() {
             drafting::draft_text,
             pick_shot::pick_shot,
             board::open_board,
+            machine_window::machine_alive,
+            machine_window::open_machine,
             workspace_hooks::workspace_hook,
             daemon::connect,
             daemon::send,
