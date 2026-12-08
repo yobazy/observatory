@@ -83,7 +83,6 @@ import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
 import { followClock } from "./nebula/sky";
-import { useDockIcon } from "./components/dockIcon";
 
 export default function App() {
   const [launch, setLaunch] = useState<{
@@ -228,7 +227,6 @@ export default function App() {
   useProjectLogos();
   useMinuteClock();
   useSky();
-  useDockIcon();
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
