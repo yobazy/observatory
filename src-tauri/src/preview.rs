@@ -168,7 +168,7 @@ pub fn preview_modified(paths: Vec<String>) -> Vec<u64> {
     paths.iter().map(|p| modified_ms(Path::new(p))).collect()
 }
 
-fn percent_decode(s: &str) -> Vec<u8> {
+pub(crate) fn percent_decode(s: &str) -> Vec<u8> {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -226,28 +226,45 @@ pub fn serve<R: Runtime>(
     ctx: UriSchemeContext<'_, R>,
     request: Request<Vec<u8>>,
 ) -> Response<Cow<'static, [u8]>> {
+    let range = request
+        .headers()
+        .get("range")
+        .map(|r| r.to_str().unwrap_or(""));
+    respond(
+        &ctx.app_handle().state::<PreviewScope>(),
+        request.uri().path(),
+        request.uri().query(),
+        range,
+    )
+}
+
+/// The answer to a request for the file at `uri_path` (percent-encoded),
+/// with the request's query and `Range` header: `preview://`'s, and the web
+/// build's `/preview/…` (serve/mod.rs).
+pub fn respond(
+    scope: &PreviewScope,
+    uri_path: &str,
+    query: Option<&str>,
+    range: Option<&str>,
+) -> Response<Cow<'static, [u8]>> {
     let not_found = || {
         Response::builder()
             .status(StatusCode::NOT_FOUND)
             .body(Cow::Borrowed(&b""[..]))
             .unwrap()
     };
-    let raw = percent_decode(request.uri().path());
+    let raw = percent_decode(uri_path);
     let Ok(path) = std::fs::canonicalize(PathBuf::from(String::from_utf8_lossy(&raw).into_owned()))
     else {
         return not_found();
     };
-    let scope = ctx.app_handle().state::<PreviewScope>();
     if !scope.allows(&path) || !path.is_file() {
         return not_found();
     }
-    let picking = request
-        .uri()
-        .query()
-        .is_some_and(|q| q.split('&').any(|kv| kv == "pick=1"));
+    let picking = query.is_some_and(|q| q.split('&').any(|kv| kv == "pick=1"));
     // WebKit plays a video only when it can ask for it a piece at a time.
-    if let Some(range) = request.headers().get("range") {
-        return serve_range(&path, range.to_str().unwrap_or("")).unwrap_or_else(not_found);
+    if let Some(range) = range {
+        return serve_range(&path, range).unwrap_or_else(not_found);
     }
     match std::fs::read(&path) {
         Ok(bytes) if kind_of(&path) == "html" => {

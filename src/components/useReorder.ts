@@ -6,12 +6,18 @@ import { flushSync } from "react-dom";
 const SLOP = 5;
 /** Within this far of the scroller's edge, a drag scrolls it. */
 const EDGE = 36;
+/** A finger holds a row this long, still, before it lifts to be dragged:
+ *  a swipe before that is a scroll. */
+const TOUCH_HOLD_MS = 420;
+/** How far a finger may wander while holding. */
+const TOUCH_SLOP = 8;
 
 interface Drag {
   id: string;
   /** The items' ids as they stood when the press began. */
   ids: string[];
   pointer: number;
+  startX: number;
   startY: number;
   startScroll: number;
   items: HTMLElement[];
@@ -20,6 +26,9 @@ interface Drag {
   to: number;
   step: number;
   active: boolean;
+  /** A touch: false until the finger has held still long enough. */
+  held: boolean;
+  holdTimer: ReturnType<typeof setTimeout> | null;
   scroller: HTMLElement | null;
   lastX: number;
   lastY: number;
@@ -123,8 +132,17 @@ export function useReorder(onMove: (id: string, to: number, ids: string[]) => vo
     if (!d || e.pointerId !== d.pointer) return;
     d.lastX = e.clientX;
     d.lastY = e.clientY;
+    if (!d.held) {
+      // Moved before the hold: a scroll, not a drag.
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > TOUCH_SLOP) end(false);
+      return;
+    }
     if (!d.active) {
       if (Math.abs(e.clientY - d.startY) < SLOP) return;
+      // A hold may have opened the row's menu (web/phone.tsx); dragging
+      // shuts it, as it would with a press anywhere else.
+      document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      d.items[d.from].classList.remove("is-lifted");
       d.active = true;
       setFrozen(d.ids);
       document.body.classList.add("is-reordering");
@@ -153,6 +171,8 @@ export function useReorder(onMove: (id: string, to: number, ids: string[]) => vo
     const d = drag.current;
     drag.current = null;
     d?.off();
+    if (d?.holdTimer) clearTimeout(d.holdTimer);
+    d?.items[d.from]?.classList.remove("is-lifted");
     if (!d?.active) return;
     cancelAnimationFrame(d.frame);
     markInto(null);
@@ -218,11 +238,17 @@ export function useReorder(onMove: (id: string, to: number, ids: string[]) => vo
       const next = rects[from + 1] ?? rects[from - 1];
       const gap = from + 1 < rects.length ? next.top - rects[from].bottom : rects[from].top - next.bottom;
       const scroller = scrollParent(list.current);
+      const touch = e.pointerType === "touch";
+      // Once a touch has lifted the row, its moves drag rather than scroll.
+      const holdScroll = (ev: TouchEvent) => {
+        if (drag.current?.held) ev.preventDefault();
+      };
       drag.current = {
         id,
         ids: items.map((el) => el.dataset.reorderId!),
         pointer: e.pointerId,
         startY: e.clientY,
+        startX: e.clientX,
         lastX: e.clientX,
         lastY: e.clientY,
         into: null,
@@ -233,15 +259,27 @@ export function useReorder(onMove: (id: string, to: number, ids: string[]) => vo
         to: from,
         step: rects[from].height + Math.max(0, gap),
         active: false,
+        held: !touch,
+        holdTimer: touch
+          ? setTimeout(() => {
+              const d = drag.current;
+              if (!d || d.id !== id) return;
+              d.held = true;
+              d.holdTimer = null;
+              d.items[d.from].classList.add("is-lifted");
+            }, TOUCH_HOLD_MS)
+          : null,
         scroller,
         frame: 0,
         off: () => {
+          window.removeEventListener("touchmove", holdScroll);
           window.removeEventListener("pointermove", onPointerMove);
           window.removeEventListener("pointerup", onPointerUp);
           window.removeEventListener("pointercancel", onCancel);
           window.removeEventListener("keydown", onKey, true);
         },
       };
+      if (touch) window.addEventListener("touchmove", holdScroll, { passive: false });
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
       window.addEventListener("pointercancel", onCancel);

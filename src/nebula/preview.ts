@@ -6,7 +6,7 @@
 // which serves only what was opened for preview.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { isPreview, onFilesOpened } from "./client";
+import { IS_WEB, isPreview, onFilesOpened } from "./client";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 
@@ -35,7 +35,8 @@ export const dirName = (path: string) => tilde(path.slice(0, path.lastIndexOf("/
  *  own, so a page's relative links resolve against its folder. */
 export function previewUrl(path: string, rev = 0, pick = false): string {
   if (isPreview() && kindOf(path) === "image") return demoPicture(path);
-  const url = "preview://localhost" + path.split("/").map(encodeURIComponent).join("/");
+  // The web build gets the same files from its server, under /preview.
+  const url = (IS_WEB ? "/preview" : "preview://localhost") + path.split("/").map(encodeURIComponent).join("/");
   // `pick=1` has preview.rs add comment mode's script to the page.
   const query = [rev ? `rev=${rev}` : "", pick ? "pick=1" : ""].filter(Boolean).join("&");
   return query ? `${url}?${query}` : url;
