@@ -21,6 +21,7 @@ import {
 } from "../nebula/statusBar";
 import { setState, threadAgents, useAppState, type State } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
+import { IS_WEB } from "../web/platform";
 import { restartToUpdate, useUpdateState } from "../nebula/updates";
 import { compact, money, summarize } from "../nebula/usageData";
 import { useAwakeHeld } from "../nebula/awake";
@@ -58,7 +59,7 @@ export function StatusBar() {
     >
       <div className="status-strip">
         {items
-          .filter((i) => shown.has(i.id))
+          .filter((i) => shown.has(i.id) && !(IS_WEB && i.id === "awake"))
           .map((i) => (
             <Slot key={i.id} id={i.id} open={open === i.id} onOpen={setOpen}>
               {i.node}
@@ -99,7 +100,7 @@ export function StatusBar() {
 function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; onOpen: (id: StatusItem | null) => void; children: ReactNode }) {
   const at = useRef<HTMLDivElement>(null);
   return (
-    <div className="status-slot" ref={at} data-open={open || undefined}>
+    <div className="status-slot" ref={at} data-item={id} data-open={open || undefined}>
       <ItemContext.Provider value={{ open, toggle: () => onOpen(open ? null : id), close: () => onOpen(null), anchor: at }}>
         {children}
       </ItemContext.Provider>

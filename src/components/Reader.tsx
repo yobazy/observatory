@@ -68,6 +68,7 @@ import type { Agent } from "../nebula/types";
 import type { Choice, Question } from "../nebula/screen";
 import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
+import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
 import { WorkCat } from "./Pet";
@@ -420,22 +421,6 @@ export function Md({ text, className = "" }: { text: string; className?: string 
   return <div ref={el} className={`md-doc rd-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} onClick={openLink} />;
 }
 
-/** Those of `paths` that are there to show: the preview serves a file
- *  once it's been described. */
-function useShowable(paths: string[]): string[] {
-  const [ready, setReady] = useState<string[]>([]);
-  useEffect(() => {
-    let live = true;
-    void Promise.all(paths.map((p) => describe(p).then(() => p, () => null))).then((got) => {
-      if (live) setReady(got.filter((p): p is string => !!p));
-    });
-    return () => {
-      live = false;
-    };
-  }, [paths.join("\n")]);
-  return ready;
-}
-
 /** Open `front` in the preview with the rest of `all` beside it, in order;
  *  ones that can't be shown any more are left out, quietly. With the whole
  *  thread's pictures (Where.gallery), ← and → step across every reply's.
@@ -475,29 +460,6 @@ function Pictures({ paths, from, pair = null }: { paths: string[]; from: string;
         <button key={p} className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
           <img src={previewUrl(p)} alt="" onError={(e) => (e.currentTarget.closest(".rd-pic") as HTMLElement).remove()} />
         </button>
-      ))}
-    </div>
-  );
-}
-
-/** The pictures your reply names, shown over the box as attached: a drop
- *  or the Files list puts their paths in it. × takes one out. */
-function Attached({ draft, from, onRemove }: { draft: string; from: string; onRemove: (token: string) => void }) {
-  const named = picturesIn(draft);
-  const ready = useShowable(named.map((p) => p.path));
-  const pics = named.filter((p) => ready.includes(p.path));
-  if (!pics.length) return null;
-  return (
-    <div className="rd-attached" aria-label="Attached pictures">
-      {pics.map((p) => (
-        <span key={p.path} className="rd-attached-pic">
-          <button className="rd-pic" onClick={() => void openPreview(pics.map((x) => x.path), from, p.path)} title={`Open ${p.path}`}>
-            <img src={previewUrl(p.path)} alt={baseName(p.path)} />
-          </button>
-          <button className="rd-attached-x" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
-            ×
-          </button>
-        </span>
       ))}
     </div>
   );

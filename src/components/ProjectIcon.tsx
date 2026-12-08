@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isPreview, request } from "../nebula/client";
+import { IS_WEB, isPreview, request } from "../nebula/client";
 import {
   colorOf,
   findProjectImages,
@@ -264,15 +264,18 @@ export function useProjectMenu() {
         run: () => void resetProjectOrder().catch((err) => flash(String(err))),
       });
     }
-    items.push({
-      label: "Show in Finder",
-      separated: true,
-      run: async () => {
-        if (isPreview()) return flash(`Showed ${project.repo_path}`);
-        const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-        await revealItemInDir(project.repo_path).catch((err) => flash(String(err)));
-      },
-    });
+    // The web app runs on another machine than the one holding the folder.
+    if (!IS_WEB) {
+      items.push({
+        label: "Show in Finder",
+        separated: true,
+        run: async () => {
+          if (isPreview()) return flash(`Showed ${project.repo_path}`);
+          const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+          await revealItemInDir(project.repo_path).catch((err) => flash(String(err)));
+        },
+      });
+    }
     items.push({
       label: "Remove from list…",
       destructive: true,
