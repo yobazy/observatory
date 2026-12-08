@@ -2,6 +2,8 @@
 // one that has waited on you longest (coral), else the latest one working
 // (blue), else plain sand when all is quiet. The red count stays the
 // window's badge (notify.ts). macOS only; dock.rs does nothing elsewhere.
+// Off for now: App.tsx doesn't call useDockIcon, so the Dock keeps the
+// app's own icon.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
