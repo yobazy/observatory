@@ -10,32 +10,29 @@
   underneath on its own.
 -->
 
-### A browser and your files, inside the app
+### Observatory on your phone
 
-A dev server's address now opens as a browser tab in the preview, with back, reload, Phone and Tablet widths, zoom and find in page. Its console errors and failed requests collect under Console, and one click sends them to the thread. Take a screenshot, mark it up with arrows, boxes and text, and send that too. ⌘P finds a file in the thread's checkout, ⇧⌘F searches every file, and ⇧⌘E docks a file tree coloured by git status. CSV files open as a sortable grid, and Mermaid blocks in Markdown are drawn.
+`observatory serve` runs the app without a window on an always-on machine, and a browser or your phone's home screen opens the same app from it, over your tailnet only. On a phone the thread list comes first, a tap opens a thread's Read view with the reply box, and "Add to Home Screen" opens it full screen. It refuses anyone but you. Setup is in docs/SERVE.md.
 
-### One sidebar column
+### A reviewer for permission prompts
 
-Projects and their threads now share one column. The project you're in folds open under its row, the others stay one line, and + on any row starts a task there. ⇧⌘S groups every thread by status instead. ⌘B shrinks the column to a rail of project icons that fly their threads out on hover. Settings › General › One-column sidebar brings back the two columns.
+A project's card now offers three ways to handle permission prompts: Ask me, Reviewer approves, and Run free. With Reviewer approves, a judge model looks at each prompt next to the thread's task. It allows reading, edits in the project, builds and tests, and hands you anything destructive, outside the project, touching secrets or going over the network. The card lists its recent decisions, with the reason and the cost of each.
 
-### Needs you means it
+### Find the projects that matter now
 
-A thread is flagged as needing you only when its screen or hooks show a real wait: a permission menu, a question, a sign-in. Thinking, reading files or waiting on subagents no longer counts, so the notifications, the badge and your leads' "needs you" events quiet down. When it does need you, it says why ("Waiting on you: needs permission"), and each item under **Needs you** in a reply says why the agent can't do it itself.
+Pinned, Recent and Active chips sit under the project filter. Recent is the last seven projects you were in, and Active lists the threads you marked active (⇧⌘A). By status gets an Active lane too. Projects and folders now fold open and shut smoothly, and the sidebar's toggle, row buttons and cards move instead of snapping.
 
-### Decisions you can answer faster
+### The Read view keeps up with you
 
-The option a reply recommends is the main button, and Enter takes it. Every decision has a Decline. When an agent asks a decision again, the older one folds away as superseded. If a decision changed after you picked, your answer doesn't go: the card says so and asks you to pick again.
+- ⌃C stops a running turn, as in the terminal, and keeps what you've typed so you can send the correction straight after.
+- A reply you queue goes in as soon as the turn ends, even while background agents are still working.
+- Opening earlier turns keeps your place: they open above you and you scroll up into them.
+- After Claude compacts a conversation, its recap folds into one line.
+- Long file paths show in full, wrapping between folders.
 
-### A status bar, and a new typeface
+### Fewer questions
 
-The app is set in Geist, and a status bar along the bottom shows today's usage and limits, working and waiting threads, the branch, live dev servers, Keep awake and nebula's connection. Right-click it to choose what shows.
-
-### And smaller things
-
-- Give a thread a care level: Quick skips the check before done, Careful always gets it.
-- Draft a commit message or PR description from the diff, beside Commit & push and Open PR.
-- A mini board (⌘K "Mini board") keeps needs you, working and done lanes on top of other windows.
-- Old worktrees can clean themselves up once merged or untouched (Settings › General › Old worktrees, off until you turn it on).
-- A lead hears a short report when a thread it started finishes.
-- On the map (⇧⌘G), threads circle their lead, slow down near the pointer and stop under it with a summary card.
-- A shorter README, with the full feature list in docs/FEATURES.md.
+- Threads write to your Obsidian vaults and Claude's memory folders without asking. They still ask before deleting a note.
+- A path check no longer asks about slashes in patterns, scripts or text, only about real paths outside the project.
+- A worktree cleans itself up once its PR merges and its threads have stopped, for every branch, not only moment tasks.
+- Threads can read the app's marked moments, so a moment task can see what it's about.
