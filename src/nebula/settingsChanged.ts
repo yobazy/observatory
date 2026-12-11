@@ -159,6 +159,7 @@ const HAND: Record<string, Default> = {
     def: "",
     reset: () => ({ kind: "prefs", prefs: { machineList: undefined, machines: undefined } }),
   },
+  "new-tasks-run-on": pref("newTasksRunOn", ""),
   // Notifications
   sounds: {
     read: (c) => [c.prefs.sounds ?? true, c.prefs.soundVolume ?? 0.5],

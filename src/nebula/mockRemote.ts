@@ -6,7 +6,8 @@
 import { getState, setState } from "./store";
 import { handle } from "./client";
 import { machineList } from "./machines";
-import type { Agent, AgentStatus, Project, Worktree } from "./types";
+import type { Agent, AgentStatus, Project, TerminalTab, Worktree } from "./types";
+import type { PortReach } from "./serving";
 import type { HubLink } from "./remote";
 
 const now = Date.now();
@@ -50,10 +51,25 @@ function agent(id: string, worktree_id: string, name: string, status: AgentStatu
 }
 
 const agents: Agent[] = [
-  agent("pc-a1", "pc-w0", "Nightly Search Reindex", "running", 3, "rebuild the search index overnight without locking the catalog"),
+  // Its output names the dev server it started, which listens on 127.0.0.1
+  // alone (mockPortsReach), so its note shows.
+  agent("pc-a1", "pc-w0", "Nightly Search Reindex", "running", 3, "serve localhost:4321 and rebuild the search index overnight without locking the catalog"),
   agent("pc-a2", "pc-w1", "GPU Thumbnails", "needs_feedback", 6, "render product thumbnails on the GPU queue", { kind: "codex", model: "gpt-5.5" }),
   agent("pc-a3", "pc-w1", "Frame Cache", "finished", 40, "cache rendered frames between runs", { unseen: true }),
 ];
+
+/** The render farm's run command, running: the mock's TailOutput prints
+ *  localhost:5173 for it, which shows at pc's host. */
+const terminals: TerminalTab[] = [
+  { id: "pc-t1", worktree_id: "pc-w1", name: "Run", alive: true, run_command: "npm run dev", sort_order: 0 },
+];
+
+/** pc's answer for its dev servers' ports: all up; 4321 on 127.0.0.1 only,
+ *  and every one with `?serve=local`. */
+export function mockPortsReach(ports: number[]): PortReach[] {
+  const local = new URLSearchParams(location.search).get("serve") === "local";
+  return ports.map((port) => ({ port, open: true, loopback_only: local || port === 4321 }));
+}
 
 function link(url: string, state: HubLink["state"], since: number | null, reason: string | null): HubLink {
   return { url, state, since, reason, loaded: state === "connected" || since !== null };
@@ -65,7 +81,7 @@ export function startMockHubs() {
   if (!peers.length) return;
   const down = new URLSearchParams(location.search).get("hub") === "down";
   const [first, ...rest] = peers;
-  handle({ Snapshot: { projects, worktrees, agents, terminals: [] } }, first.name);
+  handle({ Snapshot: { projects, worktrees, agents, terminals } }, first.name);
   const hubs: Record<string, HubLink> = {
     [first.name]: down
       ? link(first.url, "unreachable", now - 23 * min, `Lost the connection to Observatory on ${first.name}.`)
@@ -81,4 +97,19 @@ export function retryMockHub(name: string) {
   if (!h) return;
   setState((s) => ({ hubs: { ...s.hubs, [name]: { ...h, state: "connecting" } } }));
   setTimeout(() => setState((s) => ({ hubs: { ...s.hubs, [name]: { ...h, state: "connected", since: null, reason: null } } })), 900);
+}
+
+let added = 0;
+
+/** Add a folder as a project on the made-up machine, with its main checkout,
+ *  as its daemon's upserts would. */
+export function addMockProject(machine: string, path: string): string {
+  const id = `pc-added-${++added}`;
+  const name = path.replace(/\/+$/, "").split("/").pop() || path;
+  handle({ EntityUpserted: { entity: { Project: { id, name, repo_path: path, sort_order: 9 } } } }, machine);
+  handle(
+    { EntityUpserted: { entity: { Worktree: { id: `${id}-w`, project_id: id, path, branch: "main", is_main: true, sort_order: 0 } } } },
+    machine,
+  );
+  return id;
 }

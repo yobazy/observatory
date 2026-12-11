@@ -218,6 +218,12 @@ export const HAND_ROWS: SettingEntry[] = [
       hint: "Each one running observatory serve behind its own tailnet address: add, test, edit or remove one. Their threads join this list.",
       keywords: ["add machine", "remote", "server", "pc", "tailnet", "retry", "asleep"],
     },
+    {
+      id: "new-tasks-run-on",
+      label: "New tasks run on",
+      hint: "Where a project's first task starts, This Mac or another machine. After that, where its last one ran.",
+      keywords: ["run on", "default machine", "pc", "new task", "where"],
+    },
   ]),
   ...rows("Updates", "Updates", [
     { id: "updates", label: "Check for updates", hint: "The version you're on, and whether a newer one is ready.", keywords: ["version", "upgrade", "release"] },

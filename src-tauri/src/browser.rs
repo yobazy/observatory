@@ -116,6 +116,18 @@ fn is_local(url: &Url) -> bool {
     ) || url.host_str().is_some_and(|h| h.ends_with(".localhost"))
 }
 
+/// Whether a new-window link stays in the in-app browser: one on this
+/// machine, or on the host of the page it's on (another machine's dev
+/// server, opened at its tailnet host).
+fn stays_in_app(url: &Url, page: Option<&Url>) -> bool {
+    is_local(url)
+        || page.is_some_and(|p| {
+            matches!(p.scheme(), "http" | "https")
+                && p.host_str().is_some()
+                && p.host_str() == url.host_str()
+        })
+}
+
 fn browser<R: Runtime>(app: &AppHandle<R>) -> Option<Webview<R>> {
     app.get_webview(LABEL)
 }
@@ -170,11 +182,14 @@ pub async fn browser_open<R: Runtime>(
         .on_document_title_changed(|view, title| {
             let _ = view.app_handle().emit_to("main", "browser-title", title);
         })
-        // A link that asks for a new window: this machine's pages open here,
-        // the rest of the web in the system browser.
+        // A link that asks for a new window: this machine's pages, and the
+        // dev server's own, open here; the rest of the web in the system
+        // browser.
         .on_new_window(move |url, _| {
-            if is_local(&url) {
-                if let Some(view) = browser(&opener) {
+            let view = browser(&opener);
+            let page = view.as_ref().and_then(|v| v.url().ok());
+            if stays_in_app(&url, page.as_ref()) {
+                if let Some(view) = view {
                     let _ = view.navigate(url);
                 }
             } else if matches!(url.scheme(), "http" | "https" | "mailto") {
@@ -535,6 +550,24 @@ mod tests {
         assert!(local("http://app.localhost:1420"));
         assert!(!local("https://github.com"));
         assert!(!local("http://localhost.evil.com"));
+    }
+
+    #[test]
+    fn a_dev_server_on_another_machine_keeps_its_own_links_in_app() {
+        let url = |u: &str| Url::parse(u).unwrap();
+        let pc = url("http://pc.example.ts.net:5173/cart");
+        assert!(stays_in_app(
+            &url("http://pc.example.ts.net:5173/checkout"),
+            Some(&pc)
+        ));
+        assert!(stays_in_app(&url("http://localhost:3000/"), Some(&pc)));
+        assert!(!stays_in_app(&url("https://github.com/"), Some(&pc)));
+        assert!(!stays_in_app(&url("http://pc.example.ts.net:5173/"), None));
+        // A blank page has no host to keep.
+        assert!(!stays_in_app(
+            &url("https://github.com/"),
+            Some(&url("about:blank"))
+        ));
     }
 
     #[test]

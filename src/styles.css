@@ -4081,6 +4081,18 @@ td.task-last {
   white-space: nowrap;
   min-width: 0;
 }
+/* Up on pc, but on its 127.0.0.1 alone: this Mac can't open it. */
+.live-dot.is-local-only {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 22%, transparent);
+}
+.run-note {
+  margin: -2px 0 6px;
+  padding: 0 8px 0 41px;
+  font-size: 12px;
+  color: var(--amber);
+  overflow-wrap: anywhere;
+}
 .down-dot {
   flex: none;
   width: 7px;
