@@ -189,9 +189,22 @@ async function checkPorts(want: Map<string | null, number[]>): Promise<Map<strin
   return up;
 }
 
+/** A check under way: a slow machine's answer isn't asked for again on top. */
+let checking = false;
+
 /** Choose what each agent shows, checking every address it printed in one
  *  call per machine. */
 async function checkServed() {
+  if (checking) return;
+  checking = true;
+  try {
+    await chooseServed();
+  } finally {
+    checking = false;
+  }
+}
+
+async function chooseServed() {
   const s = getState();
   // pc's live run terminals too, for whether this Mac can reach them.
   const runs = Object.entries(s.runUrls).filter(([id]) => s.machineOf[id] && s.terminals[id]?.alive);

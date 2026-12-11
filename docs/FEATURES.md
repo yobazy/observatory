@@ -265,6 +265,12 @@ that machine (S44):
   in that row's project. A machine that can't be reached shows greyed with its state
   (unreachable, asleep, server off) and a **Retry**; when that's where the project usually runs,
   the line says so.
+- **pc's dev servers.** A pc thread's dev server, or pc's run command, shows as running when pc
+  says its port is listening, and opens at pc's address on the tailnet (the host in Settings ›
+  Machines, with the server's port), in the in-app browser or with ⌥ in your own. Links a pc
+  thread prints for `localhost` open there too, and a page's own new-window links stay in the
+  app. A server that listens on 127.0.0.1 alone on pc gets an amber dot and a line saying so,
+  with the fix: start it with `--host`, or bind it to 0.0.0.0.
 - A project pc doesn't have shows **pc · not set up**. Picking it offers **Clone on pc**, the
   `gh repo clone …` command to run in a terminal on pc with **Copy** (Observatory can't run a clone
   there by itself), and **Add existing folder…**, a path on pc that becomes a project there.
