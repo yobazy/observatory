@@ -10,6 +10,8 @@ import { createAgentFields, type LaunchOptions } from "./launch.ts";
 import { preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
 import type { Agent, AgentKind, AgentPreset } from "./types";
+import { withCareLine, type CareDefault } from "./care";
+import { newThreadCareLine } from "./threadCare";
 
 type Settings = Record<string, unknown>;
 
@@ -51,6 +53,9 @@ export async function createAgent(opts: {
   origin?: Origin;
   /** The GitHub issue or pull request it works on: the thread's menu opens it. */
   issueUrl?: string | null;
+  /** The care it starts with, when picked (New task); unset is its project's
+   *  default, else the app's. A Careful one is asked to keep its PRs draft. */
+  care?: CareDefault;
 }): Promise<string | null> {
   const { worktree, settings, preset } = opts;
   const kind = preset?.kind ?? opts.kind;
@@ -60,7 +65,10 @@ export async function createAgent(opts: {
     effort: opts.launch?.effort ?? preset?.effort ?? launchModel(settings, kind, "effort"),
   });
   await preflightTrust(kind, worktree);
-  const composed = [preset?.prefix ?? "", opts.prompt ?? "", preset?.postfix ?? ""]
+  // A lead is never checked, so it isn't told to wait for the check.
+  const s = getState();
+  const care = preset?.name === "Lead" ? undefined : (opts.care ?? newThreadCareLine(s, s.worktrees[worktree]?.project_id));
+  const composed = [preset?.prefix ?? "", withCareLine(opts.prompt ?? "", care), preset?.postfix ?? ""]
     .map((s) => s.trim())
     .filter(Boolean)
     .join("\n\n");

@@ -41,7 +41,7 @@ export function settingsEntries(): SettingEntry[] {
     ...harnessRows().flatMap((h) => fromData(h.rows, "Agents", h.title)),
     ...hand("Quick commands"),
     ...hand("Leads"),
-    ...hand("Project commands"),
+    ...hand("Projects"),
     ...hand("Machines"),
     ...fromData(MACHINE_ROWS, "Machines", "Over ssh"),
     ...hand("Updates"),

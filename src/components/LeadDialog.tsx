@@ -18,7 +18,7 @@ import { Scrim } from "./Scrim";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 // Which project's lead settings are open, from anywhere: the project's
-// menu or card, its chat, Settings › Leads. One at a time; LeadDialogHost
+// menu, its page in Settings › Projects, its chat, Settings › Leads. One at a time; LeadDialogHost
 // shows it. Focus goes back to what opened it on close.
 let openId: string | null = null;
 let returnTo: HTMLElement | null = null;
@@ -31,21 +31,13 @@ const setOpen = (id: string | null) => {
   openId = id;
   listeners.forEach((l) => l());
 };
-/** Called when the dialog closes to show something else (a chat, a
- *  thread): a project card it was opened over closes too. */
-const leaving = new Set<() => void>();
-export const onLeadDialogLeave = (l: () => void) => {
-  leaving.add(l);
-  return () => void leaving.delete(l);
-};
-/** Close; `away` when it closes to show something else, so focus doesn't
- *  go back to what opened it and the card under it closes too. */
+/** Close; `away` when it closes to show something else (a chat, a thread),
+ *  so focus doesn't go back to what opened it. */
 const close = (away = false) => {
   setOpen(null);
   const back = returnTo;
   returnTo = null;
-  if (away) leaving.forEach((l) => l());
-  else if (back?.isConnected) back.focus();
+  if (!away && back?.isConnected) back.focus();
 };
 
 /** Open a project's lead settings. */

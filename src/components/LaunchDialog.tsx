@@ -10,7 +10,9 @@ import { newWorktree } from "../nebula/worktrees";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
-import { CARE_LEVELS, careOf, withCareLine, type CareLevel } from "../nebula/care";
+import { CARE_LEVELS, careDefaultLabel, careOf, type CareLevel } from "../nebula/care";
+import { useCards } from "../nebula/cards";
+import { newThreadCare } from "../nebula/threadCare";
 import { setThreadCare } from "../nebula/organize";
 import { KIND_LABEL } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
@@ -75,6 +77,8 @@ export function LaunchDialog({
     projects[0]?.id ??
     null;
   const project = projectId ? state.projects[projectId] : undefined;
+  // What Default gives a thread started here: the project's care, else the app's.
+  const inherited = newThreadCare(state, projectId, useCards());
 
   // Which machine it runs on, and the project and checkouts there (S44).
   const runOn = useRunOn(state, project, initialWorktree);
@@ -209,7 +213,7 @@ export function LaunchDialog({
       }
 
       // A task with a lead to ask is told to ask it before asking you.
-      const prompt = task.trim() ? withAskLine(withCareLine(task, care), askLineNow(projectId)) : task;
+      const prompt = task.trim() ? withAskLine(task, askLineNow(projectId)) : task;
       const agent = await createAgent({
         worktree,
         kind,
@@ -218,6 +222,8 @@ export function LaunchDialog({
         preset: chosenPreset,
         origin: moving?.origin,
         issueUrl: issue.linked?.url ?? null,
+        // Default (unset) takes the project's care, else the app's: Careful asks for draft PRs.
+        care: care ?? undefined,
       });
       if (care && agent) await setThreadCare(agent, care);
       if (agent) runOn.remember();
@@ -491,9 +497,9 @@ export function LaunchDialog({
                   aria-checked={care === c.id}
                   className={care === c.id ? "is-on" : ""}
                   onClick={() => setCare(c.id)}
-                  title={c.note}
+                  title={c.id ? c.note : `${careDefaultLabel(inherited.level)}, from ${inherited.from === "project" ? "the project" : "Settings"}. ${c.note}`}
                 >
-                  {c.label}
+                  {c.id ? c.label : `Default (${careDefaultLabel(inherited.level)})`}
                 </button>
               ))}
             </div>

@@ -7229,8 +7229,9 @@ button.rd-sub:focus-visible .rd-sub-open {
   margin: -4px 0 0;
 }
 
-/* ---------- project cards ---------- */
+/* ---------- a project's page in Settings (ProjectPage.tsx) ---------- */
 
+/* The lead's dialog keeps the shape the project card had. */
 .card-dialog {
   max-height: 84vh;
   overflow-y: auto;
@@ -7238,43 +7239,108 @@ button.rd-sub:focus-visible .rd-sub-open {
 .card-dialog > * {
   flex-shrink: 0;
 }
-
-.field.field-top {
-  align-items: start;
+.project-page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
 }
-.field-top > label {
-  padding-top: 8px;
+.project-page-title {
+  min-width: 0;
 }
-.card-folder {
-  margin-top: -10px;
+.project-page-title h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.project-page-title .setting-hint {
+  display: block;
+  margin: 2px 0 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--mono);
 }
-.card-stack {
+.project-page-home,
+.settings-project-home {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-md);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 16px;
+}
+.project-page-draft {
+  display: block;
+  margin: -6px 0 16px;
+}
+.project-inline {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
   min-width: 0;
 }
-.card-stack .dialog-note {
-  margin: 0;
+.project-page .setting-stack > .setting-input {
+  box-sizing: border-box;
+  width: 100%;
 }
-.task-box.card-desc,
-.task-box.card-sched,
-.task-box.card-checks {
+.task-box.setting-textarea {
+  box-sizing: border-box;
+  width: 100%;
   min-height: 0;
+  resize: vertical;
 }
-.task-box.card-checks {
+.task-box.setting-textarea#proj-check-list {
   font-family: var(--mono);
   font-size: 12px;
 }
-.card-row {
+/* A value a project can leave to the app's default: the picker, and under it
+   the default it follows (ProjectPageRows.tsx InheritPick). */
+.inherit-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+.inherit-pick .setting-input {
+  box-sizing: border-box;
+  width: 220px;
+  max-width: 100%;
+}
+.inherit-pick {
+  max-width: 100%;
+}
+@container settings (max-width: 700px) {
+  .project-page .setting-input {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+}
+.inherit-note {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.45;
+}
+/* Projects down Settings' side: icon and name, the name cut short. */
+.settings-project-tab .settings-project-name {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
+}
+.settings-project-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-project-tab .settings-project-home {
+  width: 16px;
+  height: 16px;
+  font-size: 11px;
 }
 .card-cap {
   display: inline-flex;
@@ -7288,9 +7354,6 @@ button.rd-sub:focus-visible .rd-sub-open {
 }
 .segmented button:disabled {
   opacity: 0.4;
-}
-.dialog-note.card-indent {
-  margin-left: 102px;
 }
 /* Reviewer approves' recent decisions (PermissionLog.tsx). */
 .perm-log {
@@ -7333,36 +7396,12 @@ button.rd-sub:focus-visible .rd-sub-open {
   grid-column: 2 / 4;
   grid-row: 2;
 }
-/* The card's three parts: what lives here, how tasks run, Home. */
-.card-sec {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-.card-sec h3,
 .lead-sec h3 {
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--faint);
-}
-.field.field-switch > label {
-  padding-top: 1px;
-}
-.dialog-note.card-lead-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -6px 0 0;
-}
-.card-lead-line .lead-mark.is-small {
-  margin-left: 0;
-}
-.card-sec .dialog-note.card-sec-why {
-  margin: -8px 0 0;
 }
 .dialog-note.card-flat {
   margin: 0;
@@ -11593,6 +11632,18 @@ button.care-mark {
 button.care-mark:hover {
   color: var(--text);
   background: var(--raised);
+}
+/* Care that comes from the project's or the app's default, not the thread. */
+.care-mark.is-inherited {
+  font-weight: 500;
+}
+button.care-mark.is-inherited {
+  border-style: dashed;
+}
+/* The project's threads don't ask before every tool call (Care.tsx PermissionChip). */
+.perm-chip.perm-free {
+  border-color: color-mix(in srgb, var(--st-waiting) 55%, var(--line));
+  color: var(--st-waiting);
 }
 
 /* ---------- Night watch ---------- */

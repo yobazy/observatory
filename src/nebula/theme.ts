@@ -9,7 +9,8 @@ import { getState, setState, subscribe } from "./store";
 import type { FolderPrefs } from "./folders";
 import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
-import type { CarePrefs } from "./care";
+import type { CareDefault, CarePrefs } from "./care";
+import type { PermissionLevel } from "./cards";
 import type { ContinuePrefs } from "./continuation";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
@@ -157,6 +158,12 @@ export interface DesktopPrefs
   /** The reviewer CLI, run headless in the checkout (review.rs); unset is
    *  Claude in plan mode (DEFAULT_REVIEW_COMMAND). */
   reviewCommand?: string;
+  /** How threads in a project without a level of its own get their tool
+   *  calls approved (cards.ts projectPermissions); Ask when unset. */
+  permissionsDefault?: PermissionLevel;
+  /** The care a thread gets when neither it nor its project has a level
+   *  (care.ts effectiveCare); Standard when unset. */
+  careDefault?: CareDefault;
   /** Sessions working at once, however they were started; Dispatch's tasks
    *  and New task's queue wait past it (batch.ts); 4 when unset. */
   dispatchCap?: number;

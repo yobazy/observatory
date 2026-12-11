@@ -122,12 +122,39 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'top-lead',
     'lead-answers',
     'ask-line',
-    'project',
+    // Drafted from the project's files, or picked by whether it's a git repo:
+    // there's no one default to compare with.
+    'project-description',
+    'project-skills',
+    'project-task-kinds',
+    'project-where',
+    'project-lead',
+    'project-scheduling',
     'updates',
     'use-log-file',
     'moments',
   ]);
   for (const id of without) assert.equal(changed(id, { prefs: { pet: false } }), false);
+});
+
+test("a project's Permissions and Care are changed only when it sets its own, and putting them back follows the default", () => {
+  const card = { description: '', skills: [], skillNotes: {}, taskKinds: [], policy: 'isolated', concurrency: 1, isHome: false, homeFolder: null, schedulingInstruction: '', pushAfterTurn: false };
+  assert.equal(changed('project-permissions', { card }), false);
+  assert.equal(changed('project-permissions', { card: { ...card, permissions: 'ask' } }), true);
+  assert.equal(changed('project-care', { card: { ...card, care: 'standard' } }), true);
+  assert.equal(changed('project-care', { card: null }), false);
+  assert.deepEqual(resetFor(D, 'project-permissions', ctx({ card: { ...card, permissions: 'free' } })), { kind: 'card', patch: { permissions: undefined } });
+  assert.equal(changed('project-push', { card: { ...card, pushAfterTurn: true } }), true);
+  assert.equal(changed('project-scripts', { card: { ...card, useOrcaYaml: true } }), true);
+  assert.equal(changed('project-scripts', { card: { ...card, setupCommand: '' } }), false);
+  // Home's plain folder is Home as long as it has a card: nothing to put back.
+  assert.equal(changed('project-home', { card: { ...card, isHome: true } }), true);
+  assert.equal(changed('project-home', { card: { ...card, isHome: true }, folderHome: true }), false);
+  // The defaults themselves: Ask and Standard are where they start.
+  assert.equal(changed('permissions-default', { prefs: { permissionsDefault: 'ask' } }), false);
+  assert.equal(changed('permissions-default', { prefs: { permissionsDefault: 'review' } }), true);
+  assert.equal(changed('care-default', { prefs: { careDefault: 'careful' } }), true);
+  assert.deepEqual(resetFor(D, 'care-default', ctx()), { kind: 'prefs', prefs: { careDefault: undefined } });
 });
 
 test('every section is listed once in the nav, and a tab saved before the sections opens where its rows went', () => {
@@ -136,6 +163,7 @@ test('every section is listed once in the nav, and a tab saved before the sectio
   assert.equal(new Set(listed).size, listed.length);
   assert.equal(settingsTabOf('Agents'), 'Agents');
   assert.equal(settingsTabOf('General'), 'Sessions');
-  assert.equal(settingsTabOf('Project'), 'Project commands');
+  assert.equal(settingsTabOf('Project'), 'Projects');
+  assert.equal(settingsTabOf('Project commands'), 'Projects');
   assert.equal(settingsTabOf('Nonsense'), 'Appearance');
 });

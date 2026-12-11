@@ -8,7 +8,6 @@ import { LaunchDialog } from "./components/LaunchDialog";
 import { DispatchDialog } from "./components/DispatchDialog";
 import { IdeaDialog } from "./components/IdeaDialog";
 import { DispatchBoard } from "./components/DispatchBoard";
-import { CardDialog, type CardTarget } from "./components/CardDialog";
 import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
@@ -17,10 +16,10 @@ import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
 import { AddProjectDialog, Notice, addProject, type AddStep } from "./components/AddProject";
-import { pickFolder, start } from "./nebula/client";
+import { pickFolder, readCardSources, start } from "./nebula/client";
 import { startHubs } from "./nebula/hubs";
 import { watchAway } from "./nebula/away";
-import { homeCard, homeKeyFor, isFolderKey } from "./nebula/cards";
+import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
@@ -50,7 +49,7 @@ import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, setState, useAppState, waitingAgents } from "./nebula/store";
+import { flash, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
 import { useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
@@ -130,28 +129,22 @@ export default function App() {
     setLaunch(null);
     setDispatch({ text });
   }, []);
-  // A project card, or Home's: Home is picked from the palette, and can be
-  // any folder, a project's or not.
-  const [card, setCard] = useState<CardTarget | null>(null);
+  // Home is picked from the palette, and can be any folder, a project's or
+  // not. Picked, it's Home at once, and its page in Settings opens.
   const pickHome = useCallback(async () => {
     const path = await pickFolder(homeCard()?.card.homeFolder ?? undefined, "Pick a folder as Home");
     if (!path) return;
-    const projects = Object.values(getState().projects);
-    const key = homeKeyFor(path, projects);
+    const key = homeKeyFor(path, Object.values(getState().projects));
     const project = getState().projects[key];
-    setCard({
-      cardKey: key,
-      name: project?.name ?? path.split("/").filter(Boolean).pop() ?? path,
-      folder: project?.repo_path ?? path,
-      makeHome: true,
-    });
+    const folder = project?.repo_path ?? path;
+    const sources = await readCardSources(folder).catch(() => ({ files: [], isGitRepo: !isFolderKey(key) }));
+    setHomeFolder(key, folder, sources);
+    flash(`${project?.name ?? path.split("/").filter(Boolean).pop() ?? path} is Home`);
+    openSettings({ tab: "Projects", row: "project-home", project: key });
   }, []);
   const editHome = useCallback(() => {
     const home = homeCard();
-    if (!home) return;
-    const project = getState().projects[home.key];
-    const folder = project?.repo_path ?? home.card.homeFolder ?? home.key;
-    setCard({ cardKey: home.key, name: project?.name ?? (isFolderKey(home.key) ? "Home" : folder), folder });
+    if (home) openSettings({ tab: "Projects", row: "project-home", project: home.key });
   }, []);
   // Quick capture (the global hotkey, the menu bar): from anywhere, so the
   // project is picked in the dialog, or the list goes to Dispatch. With no
@@ -526,7 +519,6 @@ export default function App() {
         />
       )}
       <ParkConfirm />
-      {card && <CardDialog key={card.cardKey} target={card} onClose={() => setCard(null)} />}
       <LeadDialogHost />
       {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
       {addStep && <AddProjectDialog step={addStep} onDone={setAddStep} />}

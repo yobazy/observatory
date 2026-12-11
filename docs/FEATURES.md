@@ -254,8 +254,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   first; a thread finishing, waiting on you or being read doesn't move it.
 - **Care** (Quick, Default, Careful) per thread, set in New task or from the thread's menu.
   Careful always gets the reviewer's check before it counts as done, even with the check off, and
-  is asked to keep its PRs draft until the check passes. Quick skips the check. Default follows
-  Settings and the project. Quick or Careful shows on the thread's row and in its top band.
+  is asked to keep its PRs draft until the check passes. Quick skips the check. Default takes the
+  project's care, else the default for every project (both in Settings › Projects); Standard there
+  checks when Check before done is on. New task and the thread's menu say what Default gives
+  ("Default (Careful)"). Quick or Careful shows on the thread's row and in its top band, dashed when
+  it comes from a default.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
@@ -375,9 +378,21 @@ follows them. The terminal's font is picked by seeing each one set the same text
 size it from anywhere.
 
 Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &
-previews, Dispatch & automations, Agents, Quick commands, Leads), Projects (Project commands), Machines, and System
-(Updates, Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own
-card. In a narrow window, or on the phone, the list becomes a menu above the settings.
+previews, Dispatch & automations, Agents, Quick commands, Leads), Projects, Machines, and System (Updates,
+Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own card. In a
+narrow window, or on the phone, the list becomes a menu above the settings.
+
+**Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
+folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
+commands, where tasks run, push after every turn, worktree scripts, Permissions (ask me, reviewer
+approves, run free), Care, keeping threads to the project, its checks, a daily budget, its lead and
+its level, and Home. Each saves as you change it; a project without settings yet shows the ones drafted
+from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
+every project that doesn't pick its own, and lists the ones that do. On a project's page those
+pickers start with **Use global (Ask me)** and say **Global default: Ask me** under it, with a link
+there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
+in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
+whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. Each section counts its changed
