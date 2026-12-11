@@ -3811,6 +3811,11 @@ td.task-last {
   .settings-card .setting:not(.setting-stack) > :not(.setting-reset) {
     grid-column: 1;
   }
+  /* Wider than a phone: the launch table scrolls inside its row. */
+  .settings-card .launch-table {
+    display: block;
+    overflow-x: auto;
+  }
 }
 .setting-text {
   display: flex;
