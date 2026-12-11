@@ -41,17 +41,19 @@ export function continueReason(s: Pick<State, "limits">, stuckFlags: StuckEntrie
   return stuck ? { why: "stuck", reason: stuck } : null;
 }
 
-/** The agents `a` can continue in, from the harnesses Settings has on, and
- *  the one to pick first. */
-export async function choicesFor(a: Agent): Promise<{ choices: ContinueChoice[]; first: AgentKind | null }> {
+/** The agents `a` can continue in, from the harnesses Settings has on, the
+ *  one to pick first, and your default agent. */
+export async function choicesFor(a: Agent): Promise<{ choices: ContinueChoice[]; first: AgentKind | null; preferred: AgentKind }> {
   const settings = await readSettings().catch(() => ({}));
   const choices = continueChoices(a.kind, enabledKinds(settings), limitedKinds(getState()));
-  return { choices, first: firstChoice(choices, defaultKind(settings)) };
+  const preferred = defaultKind(settings);
+  return { choices, first: firstChoice(choices, preferred), preferred };
 }
 
 async function logPath(a: Agent): Promise<string | null> {
   if (!(a.kind === "claude" || a.kind === "codex") || !a.session_id) return null;
-  if (isPreview()) return `~/.claude/projects/-demo/${a.session_id}.jsonl`;
+  if (isPreview())
+    return a.kind === "codex" ? `~/.codex/sessions/2026/12/11/rollout-demo-${a.session_id}.jsonl` : `~/.claude/projects/-demo/${a.session_id}.jsonl`;
   return invoke<string | null>("thread_log_path", { session: a.session_id, kind: a.kind }).catch(() => null);
 }
 

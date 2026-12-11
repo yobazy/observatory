@@ -25,7 +25,7 @@ export interface ContinueAsk {
 /** Pick the agent to continue a thread in. One click starts it. */
 export function ContinueDialog({ agent, why, reason, onClose }: ContinueAsk & { onClose: () => void }) {
   const state = useAppState();
-  const [list, setList] = useState<{ choices: ContinueChoice[]; first: AgentKind | null } | null>(null);
+  const [list, setList] = useState<{ choices: ContinueChoice[]; first: AgentKind | null; preferred: AgentKind } | null>(null);
   const [busy, setBusy] = useState<AgentKind | null>(null);
   const dialog = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -33,11 +33,14 @@ export function ContinueDialog({ agent, why, reason, onClose }: ContinueAsk & { 
   const busyRef = useRef(false);
   busyRef.current = busy !== null;
 
+  // Once per thread: the agent object changes with every status update.
   useEffect(() => {
     void choicesFor(agent).then(setList);
-  }, [agent]);
+  }, [agent.id, agent.kind]);
   useEffect(() => {
-    if (list) dialog.current?.querySelector<HTMLElement>(".continue-choice.is-on, .continue-choice:not(:disabled), .btn")?.focus();
+    // The picked agent, else the first that can take it, else Cancel.
+    const el = dialog.current;
+    if (list && el) [".continue-choice.is-on", ".continue-choice:not(:disabled)", ".btn"].map((q) => el.querySelector<HTMLElement>(q)).find(Boolean)?.focus();
   }, [list]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busyRef.current && close.current();
@@ -76,7 +79,7 @@ export function ContinueDialog({ agent, why, reason, onClose }: ContinueAsk & { 
                 title={c.unavailable ?? `Start ${KIND_LABEL[c.kind]} on this checkout`}
               >
                 <span className="continue-name">{KIND_LABEL[c.kind]}</span>
-                <span className="continue-note">{busy === c.kind ? "Starting…" : (c.unavailable ?? (c.kind === list.first ? "Your pick" : ""))}</span>
+                <span className="continue-note">{busy === c.kind ? "Starting…" : (c.unavailable ?? (c.kind === list.preferred ? "Your default agent" : ""))}</span>
               </button>
             ))}
           </div>
