@@ -393,7 +393,9 @@ export function handle(event: ServerEvent, machine: string | null = null) {
       const sessionLives = sel && ("Agent" in sel ? sel.Agent in next.agents : sel.Terminal in next.terminals);
       return {
         ...next,
-        ...(machine ? {} : { loaded: true, snapshots: prev.snapshots + 1 }),
+        // `loaded` is this Mac's own list; any machine's full list is a Snapshot.
+        ...(machine ? {} : { loaded: true }),
+        snapshots: prev.snapshots + 1,
         selectedProject:
           prev.selectedProject && prev.selectedProject in next.projects
             ? prev.selectedProject
