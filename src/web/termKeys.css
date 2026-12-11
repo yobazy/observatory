@@ -1,0 +1,62 @@
+/* The row of keys under the terminal on the phone (TermKeys.tsx): keys the
+   size of a thumb, like the keyboard's own, scrolling sideways when they
+   don't all fit. */
+.tk-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.tk-keys {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.tk-keys::-webkit-scrollbar {
+  display: none;
+}
+.tk-key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.35);
+  color: var(--text);
+  font: 600 15px/1 var(--ui);
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+.tk-key:disabled {
+  opacity: 0.4;
+}
+.tk-key small {
+  font-size: 11px;
+  margin-left: 1px;
+}
+.tk-ctrl[aria-pressed="true"] {
+  background: var(--accent);
+  color: #1a1410;
+}
+.tk-gap {
+  flex: none;
+  width: 1px;
+  height: 24px;
+  margin: 0 2px;
+  background: var(--line);
+}

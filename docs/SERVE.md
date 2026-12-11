@@ -138,6 +138,10 @@ reply, as a file dropped on the Mac app's Read view does. Pictures and videos in
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
 Mac app.
 
+On a phone, a row of keys sits under the terminal: Esc, Tab, ⇧Tab, the arrows, ^C, ^D, a sticky
+Ctrl (the next letter typed goes as its control code) and ⏎, with A− / A+ for the terminal's text
+size on that device (S49).
+
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
 and the commands answer "… is not available on the web."

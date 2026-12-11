@@ -673,7 +673,7 @@ Acceptance criteria:
 - Given each key, then its bytes are the table's (unit test); given Ctrl armed and "c" typed, then `\x03` is sent and Ctrl disarms (unit test).
 - Given the terminal pane on a 390×844 page, then the row shows; on the Read view, or on a desktop-width page, it doesn't (Playwright, sandbox).
 
-Status: planned.
+Status: built 2026-12-11. The row (`src/web/TermKeys.tsx`, bytes in `src/web/termKeys.ts`, tests in `tests/termKeys.test.mjs`) shows under the terminal on the phone only: Esc, Tab, ⇧Tab, the arrows (`ESC O A`… when the program asks for application cursor keys), ^C, ^D, a sticky Ctrl, ⏎, then A− / A+ (70–160%, per device in localStorage `observatory.termScale`). Keys go through xterm's own input path (`term.input`), and Ctrl is applied where typed text leaves the terminal. Checked in Chromium with iPhone 15 emulation against the sandbox: the row shows on the terminal and not on the Read view or at 1280 wide; every key's bytes reached `send_input`; Ctrl then "c" sent `\x03` and let go; focus stayed in xterm's textarea; the size survived a reload. Not checked on a real iPhone: that the keyboard stays up through a tap, and the row's place above it.
 
 ### S50: Dictate a reply
 As a user, I want to tap a mic in the reply box and talk, so that I can answer an agent while walking.
