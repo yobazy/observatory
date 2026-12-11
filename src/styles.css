@@ -4612,6 +4612,16 @@ td.task-last {
   flex: none;
   font-size: 11.5px;
 }
+@media (max-width: 520px) {
+  .resolve-list .field-check {
+    flex-wrap: wrap;
+  }
+  .resolve-gist {
+    order: 3;
+    flex-basis: 100%;
+    padding-left: 21px;
+  }
+}
 .pr-refresh {
   width: 20px;
   height: 20px;

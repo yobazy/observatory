@@ -53,8 +53,8 @@ export function ResolveDialog({
       >
         <h2 id="resolve-title">Mark threads on #{number} resolved?</h2>
         <p className="dialog-note">
-          The agent has pushed since you sent it these. Tick the ones it addressed; check its reply for which it did. The
-          ticked ones start where GitHub says the lines they're on have changed.
+          The agent has pushed since you sent it these. Tick the ones it addressed; its reply says which. Threads whose
+          lines have changed since start ticked.
         </p>
         <ul className="park-list resolve-list">
           {threads.map((t) => (
