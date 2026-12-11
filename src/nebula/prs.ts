@@ -261,18 +261,21 @@ export async function addressReview(wt: Worktree, pr: PullRequest, branch: strin
   return said;
 }
 
-/** Mark these threads resolved on GitHub; the handoff they came from is
- *  done with either way. Resolves with how many GitHub now shows resolved. */
+/** Mark these threads resolved on GitHub. Once that's gone through (or
+ *  none were picked), the handoff they came from is done with; a failure
+ *  keeps it, so Mark resolved is still there to try again. Resolves with
+ *  how many GitHub now shows resolved. */
 export async function resolveThreads(wt: Worktree, pr: PullRequest, threads: ReviewThread[]): Promise<number> {
-  writeHandoff(localStorage, wt.id, null);
-  if (!threads.length) return 0;
-  if (isPreview()) {
+  let n = 0;
+  if (threads.length && isPreview()) {
     const gone = new Set(threads.map((t) => t.id));
     previewPr(wt, pr, { threads: pr.threads?.filter((t) => !gone.has(t.id)) ?? null });
-    return threads.length;
+    n = threads.length;
+  } else if (threads.length) {
+    n = await invoke<number>("gh_pr_resolve_threads", { path: wt.path, url: pr.url, ids: threads.map((t) => t.id) });
   }
-  const n = await invoke<number>("gh_pr_resolve_threads", { path: wt.path, url: pr.url, ids: threads.map((t) => t.id) });
-  await refreshPrs([wt.id]);
+  writeHandoff(localStorage, wt.id, null);
+  if (threads.length && !isPreview()) await refreshPrs([wt.id]);
   return n;
 }
 
