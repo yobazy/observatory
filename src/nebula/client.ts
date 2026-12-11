@@ -424,7 +424,8 @@ export function handle(event: ServerEvent, machine: string | null = null) {
   } else if ("EntityUpserted" in event) {
     const e = event.EntityUpserted.entity;
     const row = Object.values(e)[0] as { id?: unknown } | undefined;
-    if (typeof row?.id === "string") setState((s) => ({ machineOf: placed(s.machineOf, row.id as string, machine) }));
+    const id = typeof row?.id === "string" ? row.id : null;
+    if (id && placed(getState().machineOf, id, machine) !== getState().machineOf) setState((s) => ({ machineOf: placed(s.machineOf, id, machine) }));
     if ("Project" in e) {
       const [p] = fromDaemon([e.Project]);
       setState((s) => ({ projects: { ...s.projects, [p.id]: p } }));

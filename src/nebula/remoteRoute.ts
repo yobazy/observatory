@@ -32,7 +32,7 @@ export function routeIndex(s: Tables): RouteIndex {
   const paths: [string, string | null][] = [
     ...Object.values(s.worktrees).map((w) => [w.path, s.machineOf[w.id] ?? null] as [string, string | null]),
     ...Object.values(s.projects).map((p) => [p.repo_path, s.machineOf[p.id] ?? null] as [string, string | null]),
-  ].filter(([p]) => !!p);
+  ].filter(([p]) => p.replace(/\/+$/, "").length > 0); // a checkout at "/" would take every path
   paths.sort((a, b) => b[0].length - a[0].length);
   return { ids, sessions, paths };
 }

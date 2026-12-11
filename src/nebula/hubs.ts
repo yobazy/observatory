@@ -22,7 +22,7 @@ import type { LinkState, PtyChunk, ServerEvent } from "./types";
 /** How soon a machine whose daemon didn't connect is asked again. */
 const RETRY_MS = 5_000;
 
-type Hub = { peer: Peer; socket: HubSocket; retry: ReturnType<typeof setTimeout> | null };
+type Hub = { peer: Peer; socket: HubSocket; retry: ReturnType<typeof setTimeout> | null; asking: boolean };
 const hubs = new Map<string, Hub>();
 
 function setLink(name: string, patch: Partial<HubLink>) {
@@ -49,26 +49,38 @@ function later(hub: Hub) {
 async function connect(hub: Hub, replace = false) {
   if (hub.retry) clearTimeout(hub.retry);
   hub.retry = null;
-  if (hubs.get(hub.peer.name) !== hub) return;
+  // One ask at a time: the socket opening and a retry can both come due.
+  if (hubs.get(hub.peer.name) !== hub || (hub.asking && !replace)) return;
+  hub.asking = true;
   try {
     await hub.socket.invoke<number>("connect", replace ? { replace: true } : {});
   } catch (e) {
     const reason = String(e);
     // Its server kept the daemon connection from before: start over on a
     // fresh one, for a fresh Snapshot.
-    if (reason === "already connected" && !replace) return connect(hub, true);
+    if (reason === "already connected" && !replace) return void (await connect(hub, true));
     lose(hub.peer.name, reason);
     later(hub);
+  } finally {
+    hub.asking = false;
   }
 }
 
 function open(peer: Peer): Hub {
   const name = peer.name;
-  const hub: Hub = { peer, retry: null, socket: null as unknown as HubSocket };
+  const hub: Hub = { peer, retry: null, asking: false, socket: null as unknown as HubSocket };
   hub.socket = hubSocket(socketUrl(peer.url), { name, eager: true, onOpen: () => void connect(hub) });
   hub.socket.listen("nebula://event", (e) => {
     const event = e.payload as ServerEvent;
-    if ("Snapshot" in event) setLink(name, { state: "connected", since: null, reason: null, loaded: true });
+    if ("Snapshot" in event) {
+      const again = getState().hubs[name]?.loaded;
+      setLink(name, { state: "connected", since: null, reason: null, loaded: true });
+      handle(event, name);
+      // Back after a loss: its server's daemon connection is new, so open
+      // panes attach again (as after this Mac's own reconnect).
+      if (again) setState((s) => ({ epoch: s.epoch + 1 }));
+      return;
+    }
     handle(event, name);
   });
   hub.socket.listen("nebula://pty", (e) => ptyIn(e.payload as PtyChunk));
@@ -152,8 +164,12 @@ export function startHubs() {
   }
   routeInvokes(route);
   let last = "";
+  let seen: unknown = null;
   const follow = () => {
-    const peers = machineList(getState().prefs);
+    const { prefs } = getState();
+    if (prefs === seen) return;
+    seen = prefs;
+    const peers = machineList(prefs);
     const key = peers.map((p) => `${p.name}=${p.url}`).join(",");
     if (key === last) return;
     last = key;
