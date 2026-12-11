@@ -7,13 +7,15 @@ import { Terminal } from "@xterm/xterm";
 import { promptAnswered, sendInput, tailOutput } from "./client";
 import type { Agent, SessionRef } from "./types";
 import { findQuestion, type Choice, type Question } from "./question";
+import { replayScreen } from "./replay";
 
 export { findQuestion, lastRows, looksLikePicker, type Choice, type Question } from "./question";
 
 /** The grid each agent's PTY was last sized to by this app, and the main
- *  terminal's for ones it never sized: the CLI draws (and redraws, by
- *  relative cursor moves) for that width, so replaying at another one
- *  garbles the screen. */
+ *  terminal's for ones it never sized: what a new attach sizes it to, and
+ *  how many rows count as its screen. The PTY may have been sized since by
+ *  something else, so the replay itself is played into a bigger grid
+ *  (replay.ts). */
 const sizes = new Map<string, { cols: number; rows: number }>();
 let lastSize = { cols: 100, rows: 40 };
 
@@ -38,28 +40,7 @@ export async function readScreen(
   if (!agent.alive) return null;
   const tail = await tailOutput({ Agent: agent.id }, maxBytes, null);
   if (!tail) return null;
-  const { cols, rows } = sizes.get(agent.id) ?? lastSize;
-  const term = new Terminal({ cols, rows, scrollback: 200, allowProposedApi: true });
-  try {
-    await new Promise<void>((r) => term.write(tail.data, r));
-    const buf = term.buffer.active;
-    // The last screenful of rows, as the terminal has them; then, when
-    // unwrapping, each wrapped row joins the one before it.
-    const phys: { text: string; wrapped: boolean }[] = [];
-    for (let i = 0; i < buf.length; i++) {
-      const line = buf.getLine(i);
-      phys.push({ text: line?.translateToString(false) ?? "", wrapped: !!line?.isWrapped });
-    }
-    while (phys.length && !phys[phys.length - 1].text.trim()) phys.pop();
-    const lines: string[] = [];
-    for (const [n, r] of phys.slice(-rows).entries()) {
-      if (unwrap && r.wrapped && n > 0) lines[lines.length - 1] += r.text;
-      else lines.push(r.text);
-    }
-    return lines.map((l) => l.trimEnd());
-  } finally {
-    term.dispose();
-  }
+  return replayScreen((opts) => new Terminal(opts), tail.data, sizes.get(agent.id) ?? lastSize, unwrap);
 }
 
 /** Pick a choice by its number, as pressing the key in the terminal does —
