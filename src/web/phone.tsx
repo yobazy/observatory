@@ -160,8 +160,13 @@ const SWIPE_SLOP_PX = 40;
 /** As long as the longest slide in phone.css. */
 const SLIDE_MS = 320;
 
+/** Whether the phone layout is on: the web build, narrower than a tablet. */
+export function useIsPhone(): boolean {
+  return useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
+}
+
 export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; back: () => void } {
-  const on = useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
+  const on = useIsPhone();
   // The one-column sidebar holds the threads; the two-column layout's tasks
   // column has no room here.
   useEffect(() => {

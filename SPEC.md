@@ -673,7 +673,7 @@ Acceptance criteria:
 - Given each key, then its bytes are the table's (unit test); given Ctrl armed and "c" typed, then `\x03` is sent and Ctrl disarms (unit test).
 - Given the terminal pane on a 390×844 page, then the row shows; on the Read view, or on a desktop-width page, it doesn't (Playwright, sandbox).
 
-Status: planned.
+Status: built 2026-12-11. The row (`src/web/TermKeys.tsx`, bytes in `src/web/termKeys.ts`, tests in `tests/termKeys.test.mjs`) shows under the terminal on the phone only: Esc, Tab, ⇧Tab, the arrows (`ESC O A`… when the program asks for application cursor keys), ^C, ^D, a sticky Ctrl, ⏎, then A− / A+ (70–160%, per device in localStorage `observatory.termScale`). Keys go through xterm's own input path (`term.input`), and Ctrl is applied where typed text leaves the terminal. Checked in Chromium with iPhone 15 emulation against the sandbox: the row shows on the terminal and not on the Read view or at 1280 wide; every key's bytes reached `send_input`; Ctrl then "c" sent `\x03` and let go; focus stayed in xterm's textarea; the size survived a reload. Not checked on a real iPhone: that the keyboard stays up through a tap, and the row's place above it.
 
 ### S50: Dictate a reply
 As a user, I want to tap a mic in the reply box and talk, so that I can answer an agent while walking.
@@ -683,7 +683,7 @@ Acceptance criteria:
 - Given a fake Whisper answering `{"text":"run the tests"}`, then the reply box gets "run the tests" (Rust test for the forward; Playwright with a fake media stream).
 - Given a request from another origin or without the owner's login, then it's refused (Rust test).
 
-Status: planned.
+Status: built 2026-12-11. `POST /transcribe` (`src-tauri/src/serve/transcribe.rs`) takes the recording as its body (up to 25 MB), same-origin and owner only, and hands it to curl on stdin (never to disk), which posts it to `<--whisper>/v1/audio/transcriptions` with the model (`--whisper-model`, default `deepdml/faster-whisper-large-v3-turbo-ct2`) and a 60 s limit. No `--whisper`: 503 "Dictation isn't set up on this machine", and the `dictation` command says false so the mic is hidden. The mic (`src/web/Dictation.tsx`, pure parts in `src/web/dictation.ts`) records WebM, or MP4 on iOS, named to match; a red dot, the seconds and Cancel show in the box; the words go in at the cursor (over a selection, spaced from the words around them), and nothing is sent. Rust tests: 503 without Whisper, the forward to a fake Whisper (path, file name, model, audio), Whisper's error passed on, and refusals without a login, from another user, without an Origin and from another site. Playwright (Chromium, iPhone 15 emulation, fake mic, fake Whisper on 127.0.0.1): "run the tests" landed between "please" and "then commit" with the cursor after it; Cancel sent nothing; no mic without `--whisper`. A 2 s tone went through the server to pc's real Whisper and came back in 2.5 s. Not checked on a real iPhone: Safari's mic prompt, its MP4 recording, and Whisper on real speech.
 
 ### S51: A home with tabs
 As a user, I want the phone app to open on a home with tabs for Threads, Waiting, Usage and Settings, so that what needs me is one tap away and I'm not digging through desktop menus.

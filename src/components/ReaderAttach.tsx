@@ -1,7 +1,8 @@
 // What a reply carries, over its box: the pictures and videos its text
 // names, as a drop or the Files list puts them in. On the web (a phone, say)
 // a button there sends a photo or video from this device to the machine the
-// thread runs on, and its path goes in the reply the same way.
+// thread runs on, and its path goes in the reply the same way; a mic beside
+// it dictates (web/Dictation.tsx).
 import { useEffect, useRef, useState } from "react";
 import { IS_WEB } from "../nebula/client";
 import { VIDEO, addToDraft, picturesIn } from "../nebula/drafts";
@@ -9,6 +10,7 @@ import { shellQuote } from "../nebula/dropfiles";
 import { baseName, describe, openPreview, previewUrl } from "../nebula/preview";
 import { flash } from "../nebula/store";
 import { upload } from "../web/uploads";
+import { MicButton } from "../web/Dictation";
 import "../web/attach.css";
 
 /** Those of `paths` that are there to show: the preview serves a file
@@ -36,6 +38,7 @@ export function Attached({ draft, from, onRemove }: { draft: string; from: strin
   return (
     <>
       {IS_WEB && <AttachButton agent={from} />}
+      {IS_WEB && <MicButton key={from} />}
       {shown.length > 0 && (
         <div className="rd-attached" aria-label="Attached pictures and videos">
           {shown.map((p) => (

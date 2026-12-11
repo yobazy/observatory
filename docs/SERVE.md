@@ -41,6 +41,12 @@ It talks to the nebula daemon at the usual socket (`NEBULA_RUNTIME_DIR` and `NEB
 it, as they do for the app and `scripts/sandbox.sh`), and keeps its own `desktop.json` in this
 machine's config folder.
 
+- `--whisper` (or `OBSERVATORY_WHISPER_URL`): an OpenAI-compatible Whisper server, such as
+  `https://pc.<tailnet>.ts.net:9000`, for dictating replies (S50). Without it the reply box has no
+  mic, and the phone keyboard's own dictation still works.
+- `--whisper-model` (or `OBSERVATORY_WHISPER_MODEL`): the model it's asked for. Default
+  `deepdml/faster-whisper-large-v3-turbo-ct2`.
+
 ### As a systemd user service
 
 `~/.config/systemd/user/observatory-serve.service`:
@@ -153,6 +159,15 @@ PATH. Delete both files to start over (every device then turns notifications on 
 
 A link to a thread, `/?thread=<id>`, opens it (the Read view on a phone); a thread's menu has Copy
 link for one.
+
+With `--whisper`, the reply box also has a mic beside the +: tap to record, tap again to stop, and
+the words go in where the cursor was, unsent. The recording goes to `POST /transcribe` (same-origin
+only, up to 25 MB), which passes it to the Whisper server through curl, with 60 s to answer; it's
+never saved. The Whisper server is reached from this machine, so the phone needs no other address.
+
+On a phone, a row of keys sits under the terminal: Esc, Tab, ⇧Tab, the arrows, ^C, ^D, a sticky
+Ctrl (the next letter typed goes as its control code) and ⏎, with A− / A+ for the terminal's text
+size on that device (S49).
 
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
