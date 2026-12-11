@@ -37,7 +37,8 @@ export function useMoveRequests(open: (m: MoveRequest) => void) {
   }, [open]);
 }
 
-async function transcript(agent: Agent): Promise<Transcript | null> {
+/** A Claude Code or Codex thread's conversation, or null when there's none to read. */
+export async function readTranscript(agent: Agent): Promise<Transcript | null> {
   if (!(agent.kind === "claude" || agent.kind === "codex") || !agent.session_id) return null;
   try {
     return isPreview()
@@ -55,7 +56,7 @@ export async function moveThread(agent: Agent, to?: { projectId: string; origin?
   const wt = s.worktrees[agent.worktree_id];
   const project = wt ? s.projects[wt.project_id] : undefined;
   if (!wt || !project) return flash("Couldn't find the thread's checkout.");
-  const t = await transcript(agent);
+  const t = await readTranscript(agent);
   const prompts = [...agent.recent_prompts].sort((a, b) => a.submitted_at - b.submitted_at).map((p) => p.text);
   const brief = moveBrief({ thread: agent.name, project: project.name, branch: wt.branch, path: wt.path, prompts, entries: t?.entries });
   const prompt = `${brief}\n\n${NEEDS_YOU_REASONS}`;
