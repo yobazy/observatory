@@ -3359,12 +3359,6 @@ td.task-last {
   border-radius: var(--r-md);
   animation: setting-target 3s linear forwards;
 }
-/* In a card, the tint fills the row from edge to edge. */
-.settings-card :is(.setting, .shortcut).is-target {
-  margin-inline: -16px;
-  padding-inline: 16px;
-  border-radius: 0;
-}
 @keyframes setting-target {
   0%,
   70% {
@@ -3406,8 +3400,9 @@ td.task-last {
   font-weight: 600;
 }
 /* A group of rows: its title above a rounded card, a hairline between rows
-   (SettingsKit.tsx). The card's body sits a pixel up, under the card's own
-   border, so the first row's line never shows, whichever rows search hides. */
+   (SettingsKit.tsx). The card's body sits a pixel up, so the first row's line
+   lies on the card's own border in the same color, whichever rows search
+   hides. Nothing is clipped, so a picker can open out of its row. */
 .settings-group {
   margin-top: 22px;
 }
@@ -3427,7 +3422,6 @@ td.task-last {
   font-weight: 400;
 }
 .settings-card {
-  overflow: hidden;
   padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -3550,10 +3544,6 @@ td.task-last {
   }
   .settings-card {
     padding: 0 12px;
-  }
-  .settings-card :is(.setting, .shortcut).is-target {
-    margin-inline: -12px;
-    padding-inline: 12px;
   }
   .settings-card .setting:not(.setting-stack) {
     grid-template-columns: minmax(0, 1fr) 22px;

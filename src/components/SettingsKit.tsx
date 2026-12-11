@@ -23,7 +23,18 @@ export function Setting({ id, stack, search, children }: { id: string; stack?: b
     <div className={`setting${stack ? " setting-stack" : ""}${on ? " is-changed" : ""}`} data-setting={id} data-search={search}>
       {children}
       {on && (
-        <button type="button" className="setting-reset" onClick={() => reset(id)} title="Reset to default" aria-label={`Reset ${label} to default`}>
+        <button
+          type="button"
+          className="setting-reset"
+          onClick={(e) => {
+            // The ↺ goes once the row is back at its default: keep the focus in the row.
+            const row = e.currentTarget.closest<HTMLElement>(".setting");
+            reset(id);
+            requestAnimationFrame(() => row?.querySelector<HTMLElement>("input, select, textarea, button:not(.setting-reset)")?.focus());
+          }}
+          title="Reset to default"
+          aria-label={`Reset ${label} to default`}
+        >
           ↺
         </button>
       )}
