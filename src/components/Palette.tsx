@@ -364,7 +364,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
             e.stopPropagation();
           }}
         />
-        {convo !== null && <ConvoSearch query={convo} keys={convoKeys} onClose={onClose} />}
+        {convo !== null && <ConvoSearch query={convo} keys={convoKeys} refocus={() => input.current?.focus()} onClose={onClose} />}
         <ul className="palette-list" id="palette-list" role="listbox" ref={list} hidden={convo !== null}>
           {shown.map(({ item, label, detail }, i) => {
             const head = !query.trim() && item.group !== lastGroup ? item.group : null;

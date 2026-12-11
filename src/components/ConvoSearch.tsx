@@ -83,10 +83,13 @@ function openThread(agent: Agent, query: string, at: number) {
 export function ConvoSearch({
   query,
   keys,
+  refocus,
   onClose,
 }: {
   query: string;
   keys: MutableRefObject<((e: KeyboardEvent<HTMLInputElement>) => boolean) | null>;
+  /** Puts the keys back in the palette's input. */
+  refocus: () => void;
   onClose: () => void;
 }) {
   const src = useMemo(() => source(getState()), []);
@@ -149,6 +152,12 @@ export function ConvoSearch({
     list.current?.querySelector(".is-hover")?.scrollIntoView({ block: "nearest" });
   }, [hover]);
 
+  // A card takes the keys for its buttons; leaving it hands them back.
+  const back = () => {
+    setCard(null);
+    refocus();
+  };
+
   const pick = (row: Shown | undefined) => {
     if (!row) return;
     if (!row.agent) return setCard(row);
@@ -194,7 +203,7 @@ export function ConvoSearch({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 setScope(s.id);
-                setCard(null);
+                back();
               }}
             >
               {s.label}
@@ -206,7 +215,7 @@ export function ConvoSearch({
         </span>
       </div>
       {card ? (
-        <OutsideCard row={card} onBack={() => setCard(null)} />
+        <OutsideCard row={card} onBack={back} />
       ) : (
         <ul className="palette-list convo-list" id="convo-list" role="listbox" aria-label="Conversations" ref={list}>
           {shown.map((row, i) => (
@@ -257,6 +266,13 @@ function OutsideCard({ row, onBack }: { row: Shown; onBack: () => void }) {
       role="region"
       aria-label={row.title}
       onKeyDown={(e) => {
+        if (e.key === "Tab") {
+          // Round its own buttons, not out to the app behind the palette.
+          const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+          const next = buttons.indexOf(e.target as HTMLButtonElement) + (e.shiftKey ? buttons.length - 1 : 1);
+          e.preventDefault();
+          buttons[next % buttons.length]?.focus();
+        }
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
@@ -291,7 +307,8 @@ function OutsideCard({ row, onBack }: { row: Shown; onBack: () => void }) {
         <button className="btn" disabled={!hit.firstPrompt} onClick={() => hit.firstPrompt && copy(hit.firstPrompt, "the first prompt")}>
           Copy first prompt
         </button>
-        <button className="btn btn-primary" onClick={() => copy(hit.session, "the session id")}>
+        {/* Opened from the keyboard, so its buttons are reached from it: ↵ copies the id. */}
+        <button className="btn btn-primary" autoFocus onClick={() => copy(hit.session, "the session id")}>
           Copy session id
         </button>
       </div>
