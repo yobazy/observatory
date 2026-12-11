@@ -3159,7 +3159,7 @@ td.task-last {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 204px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
 }
 .settings-tabs {
   display: flex;
@@ -3527,16 +3527,16 @@ td.task-last {
     overflow: visible;
   }
   .settings-find {
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     margin-bottom: 8px;
   }
-  .settings-find .settings-search {
-    flex: 1;
-    margin: 0;
+  .settings-tabs .settings-find .settings-search {
+    flex: 1 1 180px;
+    width: auto;
   }
   .settings-changed-only {
-    flex: none;
+    flex: 1 0 auto;
   }
   .settings-nav-list {
     display: none;
