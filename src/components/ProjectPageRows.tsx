@@ -7,7 +7,7 @@
 // and components/settings/page/setting-ownership.ts
 import { useEffect, useRef, useState } from "react";
 import { CARE_DEFAULTS, careDefaultLabel, careDefaultOf, type CareDefault } from "../nebula/care";
-import { PERMISSION_LABELS, permissionOf, projectCare, projectPermissions, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
+import { PERMISSION_LABELS, homeCard, isFolderKey, permissionOf, projectCare, projectPermissions, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
 import { leadState } from "../nebula/lead";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
@@ -166,12 +166,17 @@ export function ProjectDefaults() {
   const pickPerms = (v: PermissionLevel) => {
     if (v !== "free") return setPerms(v);
     // Run free for every project that doesn't pick, cards saved as Ask me before defaults among them: say which first.
-    const following = sortedProjects(app).filter((p) => !permissionOf(cards[p.id]?.permissions));
+    const following = sortedProjects(app)
+      .filter((p) => !permissionOf(cards[p.id]?.permissions))
+      .map((p) => p.name);
+    // Home's plain folder follows the default too (permissions.ts).
+    const home = homeCard(cards);
+    if (home && isFolderKey(home.key) && !permissionOf(home.card.permissions)) following.push("Home's folder");
     setConfirm({
       kind: "confirm",
       title: "Let projects run free?",
       message: following.length
-        ? `Claude threads in ${following.map((p) => p.name).join(", ")} would run commands and edit their checkouts without asking. A project can keep Ask me on its own page.`
+        ? `Claude threads in ${following.join(", ")} would run commands and edit their checkouts without asking. A project can keep Ask me on its own page.`
         : "Every project picks its own today, so nothing changes until one is set to follow the default.",
       confirm: "Run free",
       onConfirm: async () => setPerms("free"),
