@@ -12,6 +12,7 @@ export const SETTINGS_TABS = [
   "Reading & previews",
   "Dispatch & automations",
   "Agents",
+  "Quick commands",
   "Leads",
   "Project commands",
   "Machines",
@@ -26,7 +27,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 /** The sections under the headings the list groups them by. */
 export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
   { title: "Look", tabs: ["Appearance"] },
-  { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Leads"] },
+  { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Quick commands", "Leads"] },
   { title: "Projects", tabs: ["Project commands"] },
   { title: "Machines", tabs: ["Machines"] },
   { title: "System", tabs: ["Updates", "Notifications", "Privacy", "Shortcuts", "Experimental"] },
@@ -132,12 +133,19 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "trust-preflight", label: "Trust new worktrees for the agent", hint: "Mark a new worktree as trusted the way its CLI would, so the task's prompt isn't held up." },
     { id: "launch-table", label: "What each agent gets at launch", hint: "nebula passes the model and effort today.", keywords: ["plan mode", "flags"] },
   ]),
+  ...rows("Agents", "Agent CLI updates", [
+    { id: "agent-cli-check", label: "Tell me when an agent CLI has an update", hint: "Compares the Claude Code, Codex, Pi and OpenCode you have installed with their newest release, after launch and daily.", keywords: ["upgrade", "version", "npm", "homebrew", "claude update"] },
+    { id: "agent-cli-check-now", label: "Check agent CLIs now", hint: "Looks for agent CLI updates right away.", keywords: ["upgrade", "version"] },
+  ]),
   ...rows("Agents", "Status hooks", [
     { id: "status-hooks", label: "Hear more from Claude Code", hint: "Observatory writes five hook entries into .claude/settings.local.json in every nebula worktree." },
     { id: "status-hooks-remove", label: "Remove Observatory's status hooks", hint: "Takes Observatory's five entries out of every worktree's .claude/settings.local.json." },
   ]),
   ...rows("Agents", "Handing tasks between projects", [
     { id: "handoff", label: "Let agents start tasks in other projects", hint: "Put this in your global CLAUDE.md or AGENTS.md.", keywords: ["handoff"] },
+  ]),
+  ...rows("Quick commands", "Commands", [
+    { id: "quick-commands", label: "Quick commands", hint: "Prompts and terminal text you send to the thread you're on, from the palette or the Quick button.", keywords: ["snippets", "saved prompts", "macros", "shell"] },
   ]),
   ...rows("Leads", "Project leads", [
     { id: "project-leads", label: "Project leads", hint: "One thread per project that hears of its tasks and answers their questions.", keywords: ["level", "personality", "instructions", "pet"] },

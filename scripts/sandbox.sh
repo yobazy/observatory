@@ -24,6 +24,8 @@ export NEBULA_AGENT_CMD="$PWD/scripts/fake-agent.sh"
 # Where the fake agent logs its turns and the app reads them (turns.rs,
 # usage.rs), instead of your own Claude Code logs.
 export CLAUDE_CONFIG_DIR="$ROOT/claude"
+# And Codex's: Search conversations and Usage read it.
+export CODEX_HOME="$ROOT/codex"
 # The dev build listens here for scripts/drive (control.rs).
 export OBSERVATORY_CONTROL="$NEBULA_RUNTIME_DIR/control.sock"
 

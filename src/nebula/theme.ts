@@ -10,11 +10,13 @@ import type { FolderPrefs } from "./folders";
 import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
 import type { CarePrefs } from "./care";
+import type { ContinuePrefs } from "./continuation";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
 import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
+import type { QuickPrefs } from "./quickCommands";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -44,7 +46,7 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
  *  (termfont.ts). */
 /** The other machines, and this one's name, live in `MachinePrefs`
  *  (machines.ts). */
-export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, MachinePrefs {
+export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, ContinuePrefs, QuickPrefs, MachinePrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
@@ -175,6 +177,9 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs,
    *  failed turns, failed tool calls, MCP questions, session ends; on unless
    *  turned off. */
   statusHooks?: boolean;
+  /** Check the agent CLIs for updates after launch and daily (agentCli.ts);
+   *  on unless turned off. */
+  agentCliCheck?: boolean;
   /** The agent CLI that drafts commit messages and PRs, headless and
    *  read-only (drafting.rs); unset is Claude with read-only tools. */
   draftCommand?: string;

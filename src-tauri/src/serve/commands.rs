@@ -125,6 +125,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &shared.subagents,
         )
         .await),
+        "thread_log_path" => ok(crate::thread_edits::thread_log_path(
+            arg(a, "session")?,
+            arg(a, "kind")?,
+        )),
         "thread_turn" => {
             res(crate::turns::thread_turn(arg(a, "session")?, arg(a, "kind")?, &shared.turns).await)
         }
@@ -256,6 +260,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "query")?,
             arg(a, "regex")?,
             arg(a, "case")?,
+            arg(a, "limit")?,
+        )
+        .await),
+        "search_conversations" => res(crate::convo_search::search_conversations(
+            arg(a, "query")?,
+            arg(a, "scope")?,
             arg(a, "limit")?,
         )
         .await),
