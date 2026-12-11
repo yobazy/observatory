@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { escapeStep, rankSettings, scoreSetting } from '../src/nebula/settingsSearch.ts';
-import { HAND_ROWS, SHORTCUT_ROWS, SETTINGS_TABS } from '../src/nebula/settingsRows.ts';
+import { DEFAULTS_PAGE, HAND_ROWS, PROJECT_DEFAULT_ROWS, SHORTCUT_ROWS, SETTINGS_TABS } from '../src/nebula/settingsRows.ts';
 
 const ids = (list) => list.map((e) => e.id);
 
@@ -126,7 +126,7 @@ test('every link into Settings names a row that is on the tab it opens', () => {
     ...readdirSync(new URL('nebula/', SRC)).filter((f) => f.endsWith('.ts')).map((f) => `nebula/${f}`),
   ];
   const links = files.flatMap((f) =>
-    [...read(f).matchAll(/\{ tab: "([^"]+)", row: "([^"]+)" \}/g)].map((m) => ({ f, tab: m[1], row: m[2] })),
+    [...read(f).matchAll(/\{ tab: "([^"]+)", row: "([^"]+)"(?:, project: [\w.]+)? \}/g)].map((m) => ({ f, tab: m[1], row: m[2] })),
   );
   // The triage queue, Automations, and the notices about a code editor, the
   // notes folder, an Open command, the tagging command and the capture hotkey.
@@ -162,4 +162,31 @@ test('openSettings opens the tab and row asked for, and the tab is where Setting
   assert.equal(saved.get('observatory.settingsTab'), 'Dispatch & automations');
   const again = await import('../src/nebula/store.ts?next-launch');
   assert.equal(again.getState().settingsTab, 'Dispatch & automations');
+});
+
+test("a link to a project's row opens that project's page; a default's row opens the defaults page", async () => {
+  const saved = new Map();
+  globalThis.localStorage = { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v), removeItem: (k) => saved.delete(k) };
+  const store = await import('../src/nebula/store.ts?project-pages');
+  assert.equal(store.getState().settingsProject, null, 'the project you are in, until one is asked for');
+
+  store.openSettings({ tab: 'Projects', row: 'project-permissions', project: 'p2' });
+  assert.equal(store.getState().settingsProject, 'p2');
+  assert.equal(store.getState().settingsRow.id, 'project-permissions');
+  // From search or ⌘K a row comes without a project: a default's opens the defaults page...
+  store.openSettings({ tab: 'Projects', row: 'care-default' });
+  assert.equal(store.getState().settingsProject, DEFAULTS_PAGE);
+  // ...and a project's row leaves it for the project you're in.
+  store.openSettings({ tab: 'Projects', row: 'project-care' });
+  assert.equal(store.getState().settingsProject, null);
+  store.openSettings({ tab: 'Projects', project: 'p3' });
+  store.openSettings({ tab: 'Projects', row: 'project-checks' });
+  assert.equal(store.getState().settingsProject, 'p3', 'a page already open stays');
+  store.openSettings({ tab: 'Agents', row: 'handoff' });
+  assert.equal(store.getState().settingsProject, 'p3');
+});
+
+test('the rows on the defaults page are the ones listed as defaults, and every other Projects row is a project\'s', () => {
+  const projects = HAND_ROWS.filter((e) => e.tab === 'Projects');
+  assert.deepEqual(projects.filter((e) => !e.id.startsWith('project-')).map((e) => e.id), PROJECT_DEFAULT_ROWS);
 });

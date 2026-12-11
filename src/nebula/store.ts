@@ -8,6 +8,7 @@ import { byPriority, rank } from "./priority.ts";
 import { threadOrder } from "./threadOrder.ts";
 import { allCards } from "./cards.ts";
 import { leadIds, withoutLeads } from "./lead.ts";
+import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS } from "./settingsRows.ts";
 import type { PrState } from "./prs";
 import type { Queued } from "./queue";
 import type { FanOut } from "./fanout";
@@ -142,6 +143,9 @@ export interface State {
   /** A row for Settings to scroll to and tint, once: `n` tells two asks for
    *  the same row apart (openSettings). */
   settingsRow: { id: string; n: number } | null;
+  /** The page Settings › Projects shows: a card key, DEFAULTS_PAGE, or null
+   *  for the project you're in (settingsRows.ts). */
+  settingsProject: string | null;
 }
 
 function loadFanOuts(): Record<string, FanOut> {
@@ -212,6 +216,7 @@ let state: State = {
   queueOpened: null,
   settingsTab: loadSettingsTab(),
   settingsRow: null,
+  settingsProject: null,
   theme: "default",
   prefs: {},
   mode: "dark",
@@ -287,17 +292,28 @@ let settingsAsks = 0;
 
 /** Open Settings: on `tab` (else the one open last), and scrolled to `row`,
  *  tinted for a moment, when it's given (a `data-setting` id: settingsRows.ts,
- *  or a key in settings.ts). */
-export function openSettings(to: { tab?: string; row?: string } = {}) {
+ *  or a key in settings.ts). In Projects, `project` is the card key whose page
+ *  opens; without one, a row on the defaults page opens that page, and a
+ *  project's row opens the page last shown (else the project you're in). */
+export function openSettings(to: { tab?: string; row?: string; project?: string } = {}) {
   setState((s) => ({
     view: "settings",
     settingsTab: to.tab ?? s.settingsTab,
     settingsRow: to.row ? { id: to.row, n: ++settingsAsks } : null,
+    settingsProject: settingsPageFor(to, s.settingsProject),
   }));
 }
 
+/** The Projects page to show for an ask (openSettings). */
+export function settingsPageFor(to: { row?: string; project?: string }, was: string | null): string | null {
+  const row = to.row ?? "";
+  if (to.project) return to.project;
+  if (PROJECT_DEFAULT_ROWS.includes(row)) return DEFAULTS_PAGE;
+  return row.startsWith("project-") && was === DEFAULTS_PAGE ? null : was;
+}
+
 /** A notice about a setting, with Open to take you to its row. */
-export const flashSetting = (notice: string, to: { tab: string; row: string }, run?: () => void) =>
+export const flashSetting = (notice: string, to: { tab: string; row: string; project?: string }, run?: () => void) =>
   flash(notice, 6000, { label: "Open", run: () => (run?.(), openSettings(to)) });
 
 export function subscribe(listener: () => void) {

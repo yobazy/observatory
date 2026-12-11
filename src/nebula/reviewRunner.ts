@@ -1,15 +1,17 @@
 // Runs the check before "done" (review.ts) when a thread's turn ends while
 // the app is watching: the thread was seen running, and now isn't. Threads
 // already finished when the app started, or opened to read, are never
-// reviewed. Off unless `reviewOn`, or the thread is marked Careful, and
-// never for one marked Quick (care.ts). Each review runs its card's checks in
+// reviewed. Off unless `reviewOn`, or the thread is Careful (its own level,
+// else its project's or the app's default), and
+// never for a Quick one (care.ts). Each review runs its card's checks in
 // the checkout and makes one reviewer call; one review at a time.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, readCardSources, reviewState, runChecks, runReviewer } from "./client";
 import { allBatches } from "./batch";
 import { allCards, cardFor, draftChecks } from "./cards";
-import { careOf, reviewWanted } from "./care";
+import { reviewWanted } from "./care";
+import { threadCare } from "./threadCare";
 import { leadIds } from "./lead";
 import { baseBranch, loadDiff } from "./diff";
 import { refreshGit } from "./git";
@@ -78,10 +80,10 @@ function taskText(agentId: string): string | null {
   return null;
 }
 
-/** Whether this thread's turns are checked: its care level, else `reviewOn`. */
+/** Whether this thread's turns are checked: its care (effectiveCare), with Standard following `reviewOn`. */
 function wanted(agentId: string): boolean {
   const { prefs } = getState();
-  return reviewWanted(prefs.reviewOn, careOf(prefs, agentId));
+  return reviewWanted(prefs.reviewOn, threadCare(getState(), agentId).level);
 }
 
 async function review(agentId: string) {
@@ -112,7 +114,7 @@ async function review(agentId: string) {
   if (!promptedTurn(a.recent_prompts, start?.at)) return;
   const changed = hasChanges(g, start?.head);
   const lead = leadIds(allCards(), getState().prefs.topLead).has(a.id);
-  const careful = careOf(s.prefs, a.id) === "careful";
+  const careful = threadCare(s, a.id).level === "careful";
   if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful })) return;
   setChecking(a.id, true);
   try {
@@ -133,8 +135,8 @@ async function review(agentId: string) {
         };
       },
       snapshot: () => reviewState(wt.path),
-      runChecks: (c) => runChecks(wt.path, c, a.id),
-      runReviewer: (prompt) => runReviewer(wt.path, prompt, a.id, () => previewReviewReply(prompt)),
+      runChecks: (c) => runChecks(wt.path, c, a.id, careful),
+      runReviewer: (prompt) => runReviewer(wt.path, prompt, a.id, careful, () => previewReviewReply(prompt)),
       busy: () => getState().agents[a.id]?.status === "running",
       send: (text) => enqueue(getState().agents[a.id] ?? a, text, { stay: true }),
       save: (r) => saveReview(a.id, r),

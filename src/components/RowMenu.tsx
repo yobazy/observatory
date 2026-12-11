@@ -14,7 +14,8 @@ import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
 import { priorityLabel } from "../nebula/priority";
-import { careLabel, careOf } from "../nebula/care";
+import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
+import { threadCare } from "../nebula/threadCare";
 import { PriorityDialog, TaskColorDialog, ThreadTagsDialog } from "./Organize";
 import { CareDialog } from "./Care";
 import { moveThread } from "../nebula/moveThread";
@@ -88,9 +89,7 @@ async function openWorktree(wt: Worktree) {
   if (!ran) {
     const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
     await revealItemInDir(wt.path);
-    // The Project tab shows the selected project's commands: this one's.
-    const toProject = () => setState({ selectedProject: wt.project_id });
-    flashSetting("No Open command set, so it's shown in Finder. Set one in Settings › Project commands.", { tab: "Project commands", row: "project-open" }, toProject);
+    flashSetting("No Open command set, so it's shown in Finder. Set one in the project's settings.", { tab: "Projects", row: "project-open", project: wt.project_id });
   }
 }
 
@@ -165,7 +164,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       { label: "Color…", run: () => setDialog({ kind: "task-color", agent: a }) },
       { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
       priority,
-      { label: `Care: ${careLabel(careOf(s.prefs, a.id))}…`, run: () => setDialog({ kind: "care", agent: a }) },
+      { label: `Care: ${careOf(s.prefs, a.id) ? careLabel(careOf(s.prefs, a.id)) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`}…`, run: () => setDialog({ kind: "care", agent: a }) },
     ];
     const issue: MenuItem[] = a.issue_url ? [{ label: "Open issue", run: () => void openLink(a.issue_url!) }] : [];
 

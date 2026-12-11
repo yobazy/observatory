@@ -10,7 +10,9 @@ import { newWorktree } from "../nebula/worktrees";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
-import { CARE_LEVELS, careOf, withCareLine, type CareLevel } from "../nebula/care";
+import { CARE_LEVELS, careDefaultLabel, careOf, withCareLine, type CareLevel } from "../nebula/care";
+import { useCards } from "../nebula/cards";
+import { newThreadCare } from "../nebula/threadCare";
 import { setThreadCare } from "../nebula/organize";
 import { KIND_LABEL, settingsStem } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
@@ -69,6 +71,8 @@ export function LaunchDialog({
   const projectId =
     [pickedProject, state.selectedProject].find((id) => id && state.projects[id]) ?? projects[0]?.id ?? null;
   const project = projectId ? state.projects[projectId] : undefined;
+  // What Default gives a thread started here: the project's care, else the app's.
+  const inherited = newThreadCare(state, projectId, useCards());
   const worktrees = useMemo(
     () => (projectId ? projectWorktrees(state, projectId) : []),
     [state, projectId],
@@ -196,7 +200,8 @@ export function LaunchDialog({
       }
 
       // A task with a lead to ask is told to ask it before asking you.
-      const prompt = task.trim() ? withAskLine(withCareLine(task, care), askLineNow(projectId)) : task;
+      // Default takes the project's care, else the app's: Careful asks for draft PRs.
+      const prompt = task.trim() ? withAskLine(withCareLine(task, care ?? inherited.level), askLineNow(projectId)) : task;
       const agent = await createAgent({
         worktree,
         kind,
@@ -459,9 +464,9 @@ export function LaunchDialog({
                   aria-checked={care === c.id}
                   className={care === c.id ? "is-on" : ""}
                   onClick={() => setCare(c.id)}
-                  title={c.note}
+                  title={c.id ? c.note : `${careDefaultLabel(inherited.level)}, from ${inherited.from === "project" ? "the project" : "Settings"}. ${c.note}`}
                 >
-                  {c.label}
+                  {c.id ? c.label : `Default (${careDefaultLabel(inherited.level)})`}
                 </button>
               ))}
             </div>

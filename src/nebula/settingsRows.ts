@@ -13,7 +13,7 @@ export const SETTINGS_TABS = [
   "Dispatch & automations",
   "Agents",
   "Leads",
-  "Project commands",
+  "Projects",
   "Machines",
   "Updates",
   "Notifications",
@@ -27,13 +27,22 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
   { title: "Look", tabs: ["Appearance"] },
   { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Leads"] },
-  { title: "Projects", tabs: ["Project commands"] },
+  { title: "Projects", tabs: ["Projects"] },
   { title: "Machines", tabs: ["Machines"] },
   { title: "System", tabs: ["Updates", "Notifications", "Privacy", "Shortcuts", "Experimental"] },
 ];
 
 /** Where a tab saved before the sections came opens now. */
-const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Project commands" };
+const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Projects", "Project commands": "Projects" };
+
+/** The Projects section's page of defaults for every project, as
+ *  `settingsProject` holds it; any other value is a card key (a project's
+ *  id, or `folder:<path>` for Home's plain folder), and null is the project
+ *  you're in. */
+export const DEFAULTS_PAGE = "defaults";
+
+/** The rows on that page; every other Projects row is on a project's page. */
+export const PROJECT_DEFAULT_ROWS = ["permissions-default", "care-default"];
 
 /** The section to open for a remembered tab: itself, where it went, or the first. */
 export function settingsTabOf(saved: string): SettingsTab {
@@ -149,10 +158,37 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "lead-answers", label: "Answers", hint: "Every lead writes one line per answer to answers.log beside its notes." },
     { id: "ask-line", label: "Ask a lead first", hint: "Dispatch's tasks and Start task get this line when a lead is running." },
   ]),
-  ...rows("Project commands", "Commands", [
-    { id: "project", label: "Project", hint: "The project whose commands these are." },
+  ...rows("Projects", "Defaults for every project", [
+    { id: "permissions-default", label: "Permissions", hint: "How threads get their tool calls approved in a project that doesn't set its own.", keywords: ["run free", "reviewer approves", "ask me", "global"] },
+    { id: "care-default", label: "Care", hint: "The care a thread gets when neither it nor its project picks one.", keywords: ["quick", "standard", "careful", "global"] },
+  ]),
+  ...rows("Projects", "What lives here", [
+    { id: "project-description", label: "Description", hint: "What lives in the project, so Dispatch knows which tasks belong.", keywords: ["card", "router"] },
+    { id: "project-skills", label: "Skills", hint: "The skills its agents have, from .claude/skills." },
+    { id: "project-task-kinds", label: "Task kinds", hint: "Kinds of task that belong here, e.g. job applications." },
+  ]),
+  ...rows("Projects", "Commands", [
     { id: "project-run", label: "Run command", hint: "What Start runs in a worktree, e.g. npm run dev.", keywords: ["dev server", "nebula.json"] },
     { id: "project-open", label: "Open command", hint: "What the TUI's ⇧O runs to open a worktree.", keywords: ["nebula.json"] },
+  ]),
+  ...rows("Projects", "How tasks run", [
+    { id: "project-where", label: "Where tasks run", hint: "Each task in its own worktree, or side by side in the main checkout.", keywords: ["policy", "worktree", "shared", "isolated", "concurrency"] },
+    { id: "project-push", label: "Push after every turn", hint: "Push the branch each time a thread's turn ends. Fast-forward only.", keywords: ["git"] },
+    { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
+  ]),
+  ...rows("Projects", "Permissions and checks", [
+    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me"] },
+    { id: "project-care", label: "Care", hint: "The care its threads get when they don't pick one.", keywords: ["quick", "standard", "careful"] },
+    { id: "project-scope", label: "Keep threads to this project", hint: "Threads ask before they edit elsewhere or reach outside the project.", keywords: ["scope"] },
+    { id: "project-checks", label: "Checks", hint: "Check finished work before it shows as done, with these commands.", keywords: ["review", "tests"] },
+    { id: "project-budget", label: "Daily budget", hint: "Past this today, its Dispatch tasks wait.", keywords: ["cost", "money", "spend"] },
+  ]),
+  ...rows("Projects", "Lead", [
+    { id: "project-lead", label: "Lead", hint: "The thread that hears of this project's tasks and answers their questions.", keywords: ["level", "pet"] },
+  ]),
+  ...rows("Projects", "Home", [
+    { id: "project-home", label: "Use as Home", hint: "Errands and scheduling run here.", keywords: ["errands"] },
+    { id: "project-scheduling", label: "Scheduling", hint: "How Home books time for tasks that are yours.", parent: "project-home", keywords: ["calendar"] },
   ]),
   ...rows("Machines", "Other machines", [
     { id: "machines", label: "Machines to switch to", hint: "Each one running observatory serve, as name=address, comma between them.", keywords: ["remote", "server", "pc"] },

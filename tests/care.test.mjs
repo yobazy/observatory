@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAREFUL_LINE, careLabel, careOf, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
+import { CAREFUL_LINE, careDefaultOf, careLabel, careOf, effectiveCare, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
 import { pruned } from '../src/nebula/prune.ts';
 
 test('Careful is always checked, Quick never, and Default follows the setting', () => {
@@ -10,6 +10,23 @@ test('Careful is always checked, Quick never, and Default follows the setting', 
   assert.equal(reviewWanted(true, undefined), true);
   assert.equal(reviewWanted(false, undefined), false);
   assert.equal(reviewWanted(undefined, undefined), false);
+});
+
+test("a thread's own level wins, then its project's default, then the app's, and Standard when none is set", () => {
+  assert.deepEqual(effectiveCare('quick', 'careful', 'careful'), { level: 'quick', from: 'thread' });
+  assert.deepEqual(effectiveCare(undefined, 'careful', 'quick'), { level: 'careful', from: 'project' });
+  assert.deepEqual(effectiveCare(undefined, 'standard', 'careful'), { level: 'standard', from: 'project' });
+  assert.deepEqual(effectiveCare(undefined, undefined, 'careful'), { level: 'careful', from: 'global' });
+  assert.deepEqual(effectiveCare(undefined, undefined, undefined), { level: 'standard', from: 'global' });
+  // A hand-edited or newer value reads as not set.
+  assert.equal(careDefaultOf('paranoid'), undefined);
+  assert.equal(careDefaultOf('standard'), 'standard');
+});
+
+test('Standard from a default follows the setting, as a thread with no level always did', () => {
+  assert.equal(reviewWanted(true, 'standard'), true);
+  assert.equal(reviewWanted(false, 'standard'), false);
+  assert.equal(withCareLine('fix it', 'standard'), 'fix it');
 });
 
 test('a thread with no level, or one this build does not know, is Default', () => {

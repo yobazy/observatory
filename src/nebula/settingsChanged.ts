@@ -10,6 +10,7 @@ import type { DesktopPrefs } from "./theme";
 import type { Row, Settings } from "./settings";
 import type { SettingEntry } from "./settingsRows";
 import type { CleanupPolicy } from "./cleanupPolicy";
+import { PERMISSIONS_DEFAULT, type ProjectCard } from "./cards.ts";
 import { LINE_DEFAULT, SIZE_DEFAULT, TERM_FONTS, termFont } from "./termfont.ts";
 import { DEFAULT_CAP, globalCap } from "./batch.ts";
 import { DEFAULT_STALE_DAYS } from "./triage.ts";
@@ -24,8 +25,10 @@ export interface ChangeCtx {
   settings: Settings;
   /** The sidebar's layout (sidebarLayout.ts), kept per Mac apart from the prefs. */
   layout: "river" | "columns";
-  /** The project whose commands Project commands shows, by repo path. */
+  /** The project whose page Projects shows, by repo path (its commands). */
   repo?: string;
+  /** That page's saved card: none yet (a draft) has nothing changed. */
+  card?: ProjectCard | null;
 }
 
 /** What putting a row back writes. */
@@ -33,7 +36,8 @@ export type Reset =
   | { kind: "prefs"; prefs: Partial<DesktopPrefs> }
   | { kind: "setting"; key: string; value: unknown }
   | { kind: "layout"; layout: "river" }
-  | { kind: "project"; repo: string; field: string };
+  | { kind: "project"; repo: string; field: string }
+  | { kind: "card"; patch: Partial<ProjectCard> };
 
 interface Default {
   /** The value as the row shows it, with unset read as the default. */
@@ -67,6 +71,15 @@ const projectCommand = (field: string): Default => ({
   },
   def: "",
   reset: (c) => ({ kind: "project", repo: c.repo ?? "", field }),
+});
+
+/** A field of the shown project's card, `def` when unset; putting it back
+ *  writes `patch`. Permissions and Care unset follow the defaults page, so
+ *  "changed" there means the project sets its own. */
+const cardField = (read: (c: ProjectCard) => unknown, def: unknown, patch: Partial<ProjectCard>): Default => ({
+  read: (c) => (c.card ? (read(c.card) ?? def) : def),
+  def,
+  reset: () => ({ kind: "card", patch }),
 });
 
 const HAND: Record<string, Default> = {
@@ -117,9 +130,23 @@ const HAND: Record<string, Default> = {
   // Agents
   "trust-preflight": pref("trustPreflight", false),
   "status-hooks": pref("statusHooks", true),
-  // Project commands
+  // Projects: the defaults page, then the shown project's
+  "permissions-default": pref("permissionsDefault", PERMISSIONS_DEFAULT),
+  "care-default": pref("careDefault", "standard"),
   "project-run": projectCommand("run_command"),
   "project-open": projectCommand("open_command"),
+  "project-push": cardField((c) => c.pushAfterTurn, false, { pushAfterTurn: false }),
+  "project-scripts": cardField((c) => [c.setupCommand ?? "", c.archiveCommand ?? "", c.useOrcaYaml === true], ["", "", false], {
+    setupCommand: undefined,
+    archiveCommand: undefined,
+    useOrcaYaml: undefined,
+  }),
+  "project-home": cardField((c) => c.isHome, false, { isHome: false, homeFolder: null }),
+  "project-permissions": cardField((c) => c.permissions, null, { permissions: undefined }),
+  "project-care": cardField((c) => c.care, null, { care: undefined }),
+  "project-scope": cardField((c) => c.scopeOff, false, { scopeOff: undefined }),
+  "project-checks": cardField((c) => c.reviewOff, false, { reviewOff: undefined }),
+  "project-budget": cardField((c) => c.dailyBudget, null, { dailyBudget: undefined }),
   // Machines
   machines: pref("machines", ""),
   // Notifications

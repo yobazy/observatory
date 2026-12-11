@@ -20,7 +20,7 @@ import { setTurnLineHidden, useTurnLineHidden } from "./TurnStrip";
 import { AgentServerLink } from "./Run";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
-import { CareButton } from "./Care";
+import { CareButton, PermissionChip } from "./Care";
 import { RenameableTitle } from "./RenameableTitle";
 import { toggleTree } from "./FileTree";
 import type { MenuItem } from "./Menu";
@@ -114,6 +114,7 @@ export function ThreadBand({
             <span className="band-wide">{harnessLabel(agent)}</span>
           )}
           {agent && <CareButton agent={agent} />}
+          {agent && <PermissionChip agent={agent} />}
           {where && (
             <span className="band-where" title={about}>
               {where}
