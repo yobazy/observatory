@@ -54,18 +54,22 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
   }, [wordsKey, ready]);
   useEffect(() => () => markWords(document.body, []), []);
 
-  // Taken to a row: out of the search, onto its tab (the store set it), and
-  // there once it's on screen.
+  // Taken to a row: out of the search first (its rows are about to be
+  // replaced by the tab's), onto its tab (the store set it), and there once
+  // it's on screen.
   const going = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!settingsRow || !pane.current) return;
-    setState({ settingsRow: null });
-    setQuery("");
-    setScope(null);
     setListOpen(false);
+    if (searching) {
+      setQuery("");
+      setScope(null);
+      return;
+    }
+    setState({ settingsRow: null });
     going.current?.();
     going.current = goToRow(pane.current, settingsRow.id, settingEntry(settingsRow.id)?.parent);
-  }, [settingsRow, pane]);
+  }, [settingsRow, searching, pane]);
   useEffect(() => () => going.current?.(), []);
 
   const openRow = (e: SettingEntry | undefined) => e && openSettings({ tab: e.tab, row: e.id });
@@ -145,14 +149,15 @@ function SearchBox(p: {
 }) {
   const { box, body, listed, open, active } = p;
   const list = useRef<HTMLUListElement>(null);
-  const [at, setAt] = useState({ top: 0, left: 0 });
+  const [at, setAt] = useState({ top: 0, left: 0, maxWidth: 380 });
   // Under the box, over the tabs and the pane: the nav scrolls, so the list
   // hangs off the body instead of being cropped inside it.
   useLayoutEffect(() => {
     if (!open || !box.current || !body.current) return;
     const r = box.current.getBoundingClientRect();
     const b = body.current.getBoundingClientRect();
-    setAt({ top: r.bottom - b.top + 4, left: r.left - b.left });
+    // As wide as the box allows, and never past the window's edge.
+    setAt({ top: r.bottom - b.top + 4, left: r.left - b.left, maxWidth: b.right - r.left - 8 });
   }, [open, box, body]);
   useEffect(() => {
     list.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
