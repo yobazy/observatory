@@ -204,10 +204,13 @@ html.is-phone select {
   border: 0;
 }
 
-/* Dialogs rise from the bottom as sheets, full width, within thumb reach. */
+/* Dialogs rise from the bottom as sheets, full width, within thumb reach.
+   The scrim fades its color, not its opacity: an opacity fade would take
+   the sheet riding on it along, and the list would show through it. */
 html.is-phone .scrim:not(.scrim-palette, .scrim-markup) {
   place-items: end stretch;
   padding: 0 0 var(--kb, 0px);
+  animation: phone-scrim var(--dur-panel) var(--ease-panel);
 }
 /* The palette and Quick Open stay at the top, clear of the keyboard. */
 html.is-phone .scrim-palette {
@@ -289,12 +292,18 @@ html.is-phone [data-agent]:active {
     opacity: 0.4;
   }
 }
+@keyframes phone-scrim {
+  from {
+    background-color: transparent;
+  }
+}
 @keyframes phone-sheet {
   from {
     transform: translateY(100%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  html.is-phone .scrim:not(.scrim-palette, .scrim-markup),
   html.is-phone .scrim:not(.scrim-palette, .scrim-markup) > .dialog {
     animation: none;
   }
