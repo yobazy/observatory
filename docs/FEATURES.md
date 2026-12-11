@@ -261,7 +261,8 @@ that machine (S44):
   listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
   Dispatch's queue are all made on the machine picked. The default is where the project's last
   task ran, else **Settings › Machines › New tasks run on**, which starts as pc whenever pc is
-  connected and has the project. A machine that can't be reached shows greyed with its state
+  connected and has the project. Opened from a row's **+**, it starts on that checkout's machine,
+  in that row's project. A machine that can't be reached shows greyed with its state
   (unreachable, asleep, server off) and a **Retry**; when that's where the project usually runs,
   the line says so.
 - A project pc doesn't have shows **pc · not set up**. Picking it offers **Clone on pc**, the

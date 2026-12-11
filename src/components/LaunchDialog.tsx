@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
-import { flash, setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
 import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
 import { capNote, globalCap, queueNewTask, useBatches, workingNow } from "../nebula/batch";
@@ -67,8 +67,13 @@ export function LaunchDialog({
   // A handed-over task whose project didn't match waits for you to pick one,
   // rather than starting in whichever project happens to be open.
   const unpicked = !!handoff && !handoff.projectId && !pickedProject && projects.length > 1;
+  // Opened from a checkout (a project row's +, a branch's +): its project,
+  // which needn't be the one that's open.
+  const openedIn = initialWorktree ? state.worktrees[initialWorktree]?.project_id : undefined;
   const projectId =
-    [pickedProject, state.selectedProject].find((id) => id && state.projects[id]) ?? projects[0]?.id ?? null;
+    [pickedProject, openedIn && listedProject(state, openedIn), state.selectedProject].find((id) => id && state.projects[id]) ??
+    projects[0]?.id ??
+    null;
   const project = projectId ? state.projects[projectId] : undefined;
 
   // Which machine it runs on, and the project and checkouts there (S44).
@@ -340,7 +345,8 @@ export function LaunchDialog({
           <RunOnField choices={choices} machine={runOn.machine} onPick={runOn.pick} wanted={runOn.wanted} />
         )}
         {runOn.chosen?.ready && !runProject && <NotSetUp key={runOn.machine ?? ""} machine={runOn.machine} project={project} />}
-        {choices.length > 1 && <PushHint project={project} projectIds={choices.map((c) => c.projectId)} />}
+        {/* Keyed by project: "Not now" for one mustn't hide the offer for the next one picked. */}
+        {choices.length > 1 && <PushHint key={project.id} project={project} projectIds={choices.map((c) => c.projectId)} />}
 
         {runProject && (
           <div className="field">
