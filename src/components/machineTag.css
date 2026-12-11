@@ -109,6 +109,9 @@
 .machine-chips {
   margin-top: 2px;
 }
+.machine-chip {
+  white-space: nowrap;
+}
 .machine-chip.is-offline:not(.is-on) {
   color: var(--amber);
 }
