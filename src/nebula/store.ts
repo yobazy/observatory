@@ -17,6 +17,7 @@ import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
 import type { AgentUrl } from "./serving";
 import type { Live, Reason } from "./programStatus";
+import { HERE, onMachine, twins, type HubLink } from "./remote.ts";
 
 /** A status shown over the daemon's (programStatusWatch.ts). */
 export interface StatusOverride {
@@ -142,6 +143,14 @@ export interface State {
   /** A row for Settings to scroll to and tint, once: `n` tells two asks for
    *  the same row apart (openSettings). */
   settingsRow: { id: string; n: number } | null;
+  /** The machine each project, checkout, thread and shell is on, by id, when
+   *  it isn't this Mac (remote.ts, S44). */
+  machineOf: Record<string, string>;
+  /** Each other machine's connection, by name (hubs.ts). */
+  hubs: Record<string, HubLink>;
+  /** The list's machine filter: "here" (this Mac), a machine's name, or
+   *  null for every machine (remembered). */
+  machineFilter: string | null;
 }
 
 function loadFanOuts(): Record<string, FanOut> {
@@ -155,6 +164,15 @@ function loadFanOuts(): Record<string, FanOut> {
 
 const SELECTION_KEY = "observatory.selection";
 const SETTINGS_TAB_KEY = "observatory.settingsTab";
+const MACHINE_FILTER_KEY = "observatory.sidebar.machine";
+
+function loadMachineFilter(): string | null {
+  try {
+    return localStorage.getItem(MACHINE_FILTER_KEY) || null;
+  } catch {
+    return null;
+  }
+}
 
 function loadSettingsTab(): string {
   try {
@@ -212,6 +230,9 @@ let state: State = {
   queueOpened: null,
   settingsTab: loadSettingsTab(),
   settingsRow: null,
+  machineOf: {},
+  hubs: {},
+  machineFilter: loadMachineFilter(),
   theme: "default",
   prefs: {},
   mode: "dark",
@@ -255,10 +276,28 @@ export function daemonName(p: Project): string {
 
 export function setState(patch: Partial<State> | ((s: State) => Partial<State>)) {
   const next = typeof patch === "function" ? patch(state) : patch;
+  const was = state;
   state = { ...state, ...next };
   // New aliases rename the projects already here.
   if ("prefs" in next && !("projects" in next)) {
     state = { ...state, projects: Object.fromEntries(Object.entries(state.projects).map(([id, p]) => [id, aliased(p, state.prefs)])) };
+  }
+  // Opening another machine's thread opens the project it's listed under.
+  if (state.selectedProject && projectTwins(state).has(state.selectedProject)) {
+    state = { ...state, selectedProject: listedProject(state, state.selectedProject) };
+  }
+  // A thread opened from elsewhere (Waiting, ⌘K) that the machine filter
+  // hides brings every machine back into the list.
+  const sel = "selectedSession" in next ? state.selectedSession : null;
+  if (sel && "Agent" in sel && sel.Agent in state.agents && !onMachine(machineFilterOf(state), state.machineOf[sel.Agent] ?? null)) {
+    state = { ...state, machineFilter: null };
+  }
+  if (state.machineFilter !== was.machineFilter) {
+    try {
+      localStorage.setItem(MACHINE_FILTER_KEY, state.machineFilter ?? "");
+    } catch {
+      // The filter is a convenience.
+    }
   }
   if ("selectedProject" in next || "selectedSession" in next) {
     try {
@@ -389,10 +428,34 @@ export function withoutWorktree(s: State, id: string): Partial<State> {
 
 // ---- derived views ----
 
+const NO_TWINS = new Map<string, string>();
+let twinsFor: { projects: State["projects"]; machineOf: State["machineOf"]; twins: Map<string, string> } | null = null;
+
+/** Another machine's projects this Mac has too, to this Mac's (remote.ts):
+ *  the list shows them as one. */
+export function projectTwins(s: Pick<State, "projects" | "machineOf">): Map<string, string> {
+  // A state with no other machine (or a test's, without the field) has none.
+  if (!s.machineOf || !Object.keys(s.machineOf).length) return NO_TWINS;
+  if (!twinsFor || twinsFor.projects !== s.projects || twinsFor.machineOf !== s.machineOf)
+    twinsFor = { projects: s.projects, machineOf: s.machineOf, twins: twins(s) };
+  return twinsFor.twins;
+}
+
+/** The project a thread's row is listed under: its own, or this Mac's twin
+ *  of it. */
+export const listedProject = (s: Pick<State, "projects" | "machineOf">, projectId: string): string =>
+  projectTwins(s).get(projectId) ?? projectId;
+
 /** Projects by priority, and within one, in the order dragged into
- *  (prefs.projectOrder), the rest after them in the daemon's order. */
+ *  (prefs.projectOrder), the rest after them in the daemon's order. Another
+ *  machine's project this Mac has too is listed once, as this Mac's. */
 export function sortedProjects(s: State): Project[] {
-  const daemon = Object.values(s.projects).sort(
+  const joined = projectTwins(s);
+  const filter = machineFilterOf(s);
+  // A machine's projects are its own, and this Mac's it has a twin of.
+  const on = new Set(filter && filter !== HERE ? [...joined].filter(([r]) => s.machineOf[r] === filter).map(([, here]) => here) : []);
+  const shown = (p: Project) => onMachine(filter, s.machineOf?.[p.id] ?? null) || on.has(p.id);
+  const daemon = Object.values(s.projects).filter((p) => !joined.has(p.id) && shown(p)).sort(
     (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
   );
   const ordered = pinnedFirst(daemon, s.prefs.projectOrder, (p) => p.repo_path);
@@ -408,11 +471,26 @@ export function pinnedFirst<T>(items: T[], order: string[] | undefined, key: (t:
   return [...pinned, ...items.filter((t) => !rank.has(key(t)))];
 }
 
+/** The machine filter in force: one for a machine no longer set up is none. */
+export function machineFilterOf(s: Pick<State, "machineFilter" | "hubs">): string | null {
+  const f = s.machineFilter;
+  return f && (f === HERE || (s.hubs && f in s.hubs)) ? f : null;
+}
+
+/** Whether a checkout is listed under a project: its own or its twin's, on
+ *  the machine the list is filtered to. */
+function listedUnder(s: State, w: Worktree, projectId: string): boolean {
+  if (w.project_id !== projectId && projectTwins(s).get(w.project_id) !== projectId) return false;
+  return onMachine(machineFilterOf(s), s.machineOf?.[w.id] ?? null);
+}
+
+/** A project's checkouts, and its twins' on other machines after them. */
 export function projectWorktrees(s: State, projectId: string): Worktree[] {
   return Object.values(s.worktrees)
-    .filter((w) => w.project_id === projectId)
+    .filter((w) => listedUnder(s, w, projectId))
     .sort(
       (a, b) =>
+        Number(!!s.machineOf?.[a.id]) - Number(!!s.machineOf?.[b.id]) ||
         Number(b.is_main) - Number(a.is_main) ||
         a.sort_order - b.sort_order ||
         a.branch.localeCompare(b.branch),
@@ -461,7 +539,7 @@ export function worktreeTerminals(s: State, worktreeId: string): TerminalTab[] {
 export function projectAgents(s: State, projectId: string): Agent[] {
   const wts = new Set(
     Object.values(s.worktrees)
-      .filter((w) => w.project_id === projectId)
+      .filter((w) => listedUnder(s, w, projectId))
       .map((w) => w.id),
   );
   return threadAgents(s).filter((a) => !a.archived && wts.has(a.worktree_id));

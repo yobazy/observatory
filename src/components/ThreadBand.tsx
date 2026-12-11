@@ -31,6 +31,7 @@ import { startViewDrag } from "./cardDrag";
 import { openView, splitAt, showing } from "../nebula/splitsStore";
 import type { Edge } from "../nebula/splits";
 import { BandMore, LivePlates } from "./TopBand";
+import { MachineTag } from "./MachineTag";
 
 export function ThreadBand({
   agent,
@@ -121,6 +122,7 @@ export function ThreadBand({
             </span>
           )}
           {!agent && <span>Shell</span>}
+          <MachineTag id={session.id} />
           {agent && harnessLabel(agent) !== usualHarness(Object.values(state.agents)) && (
             <span className="band-wide">{harnessLabel(agent)}</span>
           )}

@@ -8,6 +8,7 @@ import { useVisits } from "../nebula/recent";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { chipProjects, LIST_CHIPS, parseChip, RECENT_SHOWN, type ListChip } from "../nebula/listChips";
 import { SideThreadRow } from "./SideThreadRow";
+import { HubNotices, MachineChips } from "./MachineTag";
 
 const NEEDS_KEY = "observatory.sidebar.needsOnly";
 const CHIP_KEY = "observatory.sidebar.listChip";
@@ -76,7 +77,18 @@ const TITLE: Record<ListChip, string> = {
   active: "Projects with threads you marked active (⇧⌘A), and those threads under each",
 };
 
-export function ListChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
+/** The chips, then the machine filter and any lost machine's line (S44). */
+export function ListChips(props: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
+  return (
+    <>
+      <OnlyChips {...props} />
+      <MachineChips />
+      <HubNotices />
+    </>
+  );
+}
+
+function OnlyChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
   return (
     <div className="list-chips" role="group" aria-label="Show only">
       {LIST_CHIPS.map((c) => {

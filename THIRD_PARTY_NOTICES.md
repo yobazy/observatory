@@ -128,6 +128,11 @@ Adapted elsewhere:
 - `src/components/Palette.tsx`: the key-hint footer, live status and short ages on thread rows,
   and highlighted matches (`src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx`,
   `src/renderer/src/components/cmd-j/palette-live-status.tsx`, `src/renderer/src/components/cmd-j/palette-session-age.ts`).
+- `src/nebula/machineHealth.ts` and `src-tauri/src/machine_window.rs`: a machine's connection
+  states, with only a verdict of down getting the warning look
+  (`src/renderer/src/runtime/hosts/connections/runtime-host-connection-state.ts`), and
+  `src/components/StatusMachines.tsx`: the status-bar segment with a row and a reconnect per host
+  (`src/renderer/src/components/status-bar/host-connections/SshStatusSegment.tsx`).
 - `src/nebula/settingsSearch.ts` and `src/nebula/settingsTarget.ts`: ranking settings by where the
   query lands, and opening Settings at one row, waiting for it to mount and tinting it
   (`src/renderer/src/components/settings/search/settings-search.ts`,
@@ -138,6 +143,11 @@ Adapted elsewhere:
   an inbox row's layout, its face, title with kind and age, one line of what it says and a muted
   line of where it lives, its actions over the age on hover
   (`src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx`).
+- `src/nebula/remote.ts` and `src/components/MachineTag.tsx`: one list across machines, where a
+  project on both is one project with its threads tagged by machine, and a lost machine's rows
+  stay from what was last seen (`src/shared/sidebar-list/hosts/host-section-rows.ts`,
+  `src/renderer/src/components/sidebar/worktree-list/rows/project-header-host-context.ts`,
+  `docs/site/content/docs/model/worktrees.mdx`).
 - `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
   with its title above it and hairlines between rows, its body set a pixel under the card's
   border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).
