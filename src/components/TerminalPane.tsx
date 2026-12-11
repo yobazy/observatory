@@ -82,7 +82,7 @@ export const terminalTheme = (mode: string) => {
   return well ? on(well) : THEME;
 };
 
-export function TerminalPane({ onNewTask, treeShown }: { onNewTask: () => void; treeShown: boolean }) {
+export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
   const state = useAppState();
   const session = state.selectedSession;
   const agent = session && "Agent" in session ? state.agents[session.Agent] : undefined;
@@ -368,7 +368,6 @@ export function TerminalPane({ onNewTask, treeShown }: { onNewTask: () => void; 
         tab={tab}
         canRead={canRead}
         reading={reading}
-        treeShown={treeShown}
         onRead={() => setMode("read")}
         onTerminal={toTerminal}
       />
