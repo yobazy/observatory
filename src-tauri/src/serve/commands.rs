@@ -170,6 +170,35 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "gh_pr_merge" => {
             res(gh::gh_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?).await)
         }
+        "gh_pr_auto_merge" => res(gh::review::gh_pr_auto_merge(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "number")?,
+            arg(a, "id")?,
+            arg(a, "head")?,
+            arg(a, "queue")?,
+        )
+        .await),
+        "gh_pr_enqueue" => res(gh::review::gh_pr_enqueue(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "id")?,
+            arg(a, "head")?,
+        )
+        .await),
+        "gh_pr_cancel_merge" => res(gh::review::gh_pr_cancel_merge(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "number")?,
+            arg(a, "queued")?,
+        )
+        .await),
+        "gh_pr_resolve_threads" => {
+            res(
+                gh::review::gh_pr_resolve_threads(arg(a, "path")?, arg(a, "url")?, arg(a, "ids")?)
+                    .await,
+            )
+        }
         "gh_issue_find" => res(gh::issues::gh_issue_find(arg(a, "path")?, arg(a, "query")?).await),
         "gh_issue_detail" => {
             res(gh::issues::gh_issue_detail(arg(a, "path")?, arg(a, "url")?, arg(a, "kind")?).await)
