@@ -1,0 +1,407 @@
+use super::*;
+use crate::serve::webpush::tests::{browser_keys, decrypt};
+use nebula_core::{AgentId, ProjectId, WorktreeId};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("obs-push-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn agent(id: &str, name: &str, status: &str, archived: bool, worktree: &str) -> Agent {
+    serde_json::from_value(json!({
+        "id": id, "worktree_id": worktree, "name": name, "status": status, "archived": archived, "session_id": null, "sort_order": 0, "alive": true,
+    }))
+    .unwrap()
+}
+
+/// demo-api's main checkout and its `fix-login` branch, with three threads.
+fn snapshot() -> ServerEvent {
+    let project = Project {
+        id: ProjectId("p1".into()),
+        name: "demo-api".into(),
+        repo_path: "/src/demo-api".into(),
+        sort_order: 0,
+    };
+    let wt = |id: &str, branch: &str, is_main| Worktree {
+        id: WorktreeId(id.into()),
+        project_id: ProjectId("p1".into()),
+        path: format!("/src/{branch}").into(),
+        branch: branch.into(),
+        is_main,
+        sort_order: 0,
+    };
+    ServerEvent::Snapshot {
+        projects: vec![project],
+        worktrees: vec![wt("w1", "main", true), wt("w2", "fix-login", false)],
+        agents: vec![
+            agent("a1", "agent-1", "running", false, "w1"),
+            agent("a2", "agent-2", "running", false, "w2"),
+            agent("a3", "agent-3", "running", true, "w1"),
+        ],
+        terminals: vec![],
+        links: vec![],
+        pr_seen: vec![],
+        ui_state: None,
+    }
+}
+
+fn status(id: &str, status: AgentStatus) -> ServerEvent {
+    ServerEvent::StatusChanged {
+        agent: AgentId(id.into()),
+        status,
+        changed_at: 1,
+        unseen: false,
+    }
+}
+
+fn threads() -> Threads {
+    let mut t = Threads::default();
+    assert_eq!(t.apply(snapshot(), false), None);
+    t
+}
+
+#[test]
+fn a_thread_waiting_on_you_says_its_name_and_project() {
+    let mut t = threads();
+    assert_eq!(
+        t.apply(status("a1", AgentStatus::NeedsFeedback), false),
+        Some(Note {
+            title: "agent-1 is waiting on you".into(),
+            body: "demo-api".into(),
+            thread: Some("a1".into()),
+            waiting: 1,
+        })
+    );
+    // On a branch, the body names it.
+    let note = t
+        .apply(status("a2", AgentStatus::Terminated), false)
+        .unwrap();
+    assert_eq!(note.title, "agent-2 stopped with an error");
+    assert_eq!(note.body, "demo-api on fix-login");
+}
+
+#[test]
+fn only_the_mac_apps_changes_buzz() {
+    let mut t = threads();
+    assert_eq!(
+        t.apply(status("a1", AgentStatus::Finished), false)
+            .unwrap()
+            .title,
+        "agent-1 finished"
+    );
+    // Finished from waiting (answered elsewhere), not from running: no banner.
+    t.apply(status("a2", AgentStatus::NeedsFeedback), false);
+    assert_eq!(t.apply(status("a2", AgentStatus::Finished), false), None);
+    assert_eq!(t.apply(status("a1", AgentStatus::Running), false), None);
+    // The same status again is no change.
+    assert!(t
+        .apply(status("a1", AgentStatus::NeedsFeedback), false)
+        .is_some());
+    assert_eq!(
+        t.apply(status("a1", AgentStatus::NeedsFeedback), false),
+        None
+    );
+    // A thread the snapshot didn't have.
+    assert_eq!(
+        t.apply(status("zz", AgentStatus::NeedsFeedback), false),
+        None
+    );
+}
+
+#[test]
+fn an_archived_thread_or_quiet_hours_send_nothing() {
+    let mut t = threads();
+    assert_eq!(
+        t.apply(status("a3", AgentStatus::NeedsFeedback), false),
+        None
+    );
+    assert_eq!(
+        t.apply(status("a1", AgentStatus::NeedsFeedback), true),
+        None
+    );
+    // Archived after the snapshot, by an upsert.
+    t.apply(
+        ServerEvent::EntityUpserted {
+            entity: Entity::Agent(agent("a2", "agent-2", "running", true, "w2")),
+        },
+        false,
+    );
+    assert_eq!(
+        t.apply(status("a2", AgentStatus::NeedsFeedback), false),
+        None
+    );
+}
+
+#[test]
+fn quiet_hours_read_as_the_mac_app_reads_them() {
+    let prefs = json!({ "quietFrom": "22:00", "quietTo": "8:00" });
+    assert!(quiet(&prefs, 23 * 60));
+    assert!(quiet(&prefs, 7 * 60 + 59));
+    assert!(!quiet(&prefs, 8 * 60));
+    assert!(!quiet(&prefs, 12 * 60));
+    let day = json!({ "quietFrom": "09:30", "quietTo": "17:00" });
+    assert!(quiet(&day, 9 * 60 + 30));
+    assert!(!quiet(&day, 17 * 60));
+    assert!(!quiet(&json!({}), 0));
+    assert!(!quiet(
+        &json!({ "quietFrom": "22:00", "quietTo": "22:00" }),
+        22 * 60
+    ));
+    assert!(!quiet(
+        &json!({ "quietFrom": "22h", "quietTo": "8:00" }),
+        23 * 60
+    ));
+}
+
+/// A push service on 127.0.0.1 that answers every request with `code`, and
+/// hands each one's headers and body over.
+fn fake_push_service(code: u16) -> (String, std::sync::mpsc::Receiver<(String, Vec<u8>)>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/push/abc123", listener.local_addr().unwrap());
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { break };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut head = String::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                head.push_str(&line);
+            }
+            let len = head
+                .lines()
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap())
+                })
+                .unwrap_or(0);
+            let mut body = vec![0; len];
+            reader.read_exact(&mut body).unwrap();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {code} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n"
+            );
+            let _ = tx.send((head, body));
+        }
+    });
+    (url, rx)
+}
+
+/// A store in a temp folder with one subscription at `endpoint`, the way a
+/// browser made it.
+fn store_with(
+    name: &str,
+    endpoint: &str,
+) -> (Arc<Store>, agreement::EphemeralPrivateKey, Vec<u8>, Vec<u8>) {
+    let (private, p256dh, auth, auth_bytes) = browser_keys();
+    let store = Store::open(&temp_dir(name)).unwrap();
+    // Not through `add`, which takes only https.
+    let sub = Subscription {
+        endpoint: endpoint.into(),
+        keys: Keys {
+            p256dh: p256dh.clone(),
+            auth,
+        },
+    };
+    store
+        .change(|s| {
+            s.push(sub);
+            true
+        })
+        .unwrap();
+    (
+        Arc::new(store),
+        private,
+        B64URL.decode(p256dh).unwrap(),
+        auth_bytes,
+    )
+}
+
+use ring::agreement;
+
+#[tokio::test]
+async fn a_thread_going_to_waiting_sends_one_push_its_phone_can_read() {
+    let (url, rx) = fake_push_service(201);
+    let (store, private, public, auth) = store_with("sent", &url);
+    let mut t = threads();
+    let note = t
+        .apply(status("a1", AgentStatus::NeedsFeedback), false)
+        .unwrap();
+    send_all(store.clone(), note).await;
+    let (head, body) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    assert!(head.starts_with("POST /push/abc123 "), "{head}");
+    let lower = head.to_ascii_lowercase();
+    assert!(lower.contains("content-encoding: aes128gcm"));
+    assert!(lower.contains("authorization: vapid t="));
+    assert!(lower.contains(&format!(", k={}", store.public_key().to_ascii_lowercase())));
+    assert!(lower.contains("topic: a1"));
+    let said: Value = serde_json::from_slice(&decrypt(private, &public, &auth, &body)).unwrap();
+    assert_eq!(
+        said,
+        json!({ "title": "agent-1 is waiting on you", "body": "demo-api", "thread": "a1", "waiting": 1 })
+    );
+    // Just the one.
+    assert!(rx
+        .recv_timeout(std::time::Duration::from_millis(300))
+        .is_err());
+    assert_eq!(store.list().len(), 1);
+}
+
+#[tokio::test]
+async fn a_subscription_the_push_service_says_is_gone_is_dropped() {
+    let (url, rx) = fake_push_service(410);
+    let (store, ..) = store_with("gone", &url);
+    let note = Note {
+        title: "t".into(),
+        body: "b".into(),
+        thread: None,
+        waiting: 0,
+    };
+    send_all(store.clone(), note).await;
+    rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+    assert!(store.list().is_empty());
+    // And from the file, so a restart doesn't bring it back.
+    assert!(Store::open(&store.dir).unwrap().list().is_empty());
+}
+
+#[test]
+fn the_key_is_made_once_and_kept_private() {
+    let dir = temp_dir("key");
+    let first = Store::open(&dir).unwrap().public_key();
+    assert_eq!(Store::open(&dir).unwrap().public_key(), first);
+    use std::os::unix::fs::PermissionsExt;
+    let mode = std::fs::metadata(dir.join(KEY_FILE))
+        .unwrap()
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
+
+#[test]
+fn only_an_https_subscription_with_real_keys_is_kept() {
+    let store = Store::open(&temp_dir("add")).unwrap();
+    let (_, p256dh, auth, _) = browser_keys();
+    let sub = |endpoint: &str| Subscription {
+        endpoint: endpoint.into(),
+        keys: Keys {
+            p256dh: p256dh.clone(),
+            auth: auth.clone(),
+        },
+    };
+    assert!(store.add(sub("http://evil.example/x")).is_err());
+    assert!(store.add(sub("file:///etc/passwd")).is_err());
+    let bad_keys = Subscription {
+        keys: Keys {
+            p256dh: "AAAA".into(),
+            auth: auth.clone(),
+        },
+        ..sub("https://web.push.apple.com/x")
+    };
+    assert!(store.add(bad_keys).is_err());
+    store.add(sub("https://web.push.apple.com/x")).unwrap();
+    store.add(sub("https://web.push.apple.com/x")).unwrap();
+    assert_eq!(store.list().len(), 1);
+    assert!(store.remove("https://web.push.apple.com/x").unwrap());
+    assert!(store.list().is_empty());
+}
+
+/// `POST /push/subscribe` as the server routes it, with `headers`.
+async fn subscribe(app: &super::super::App, headers: &[(&str, &str)]) -> StatusCode {
+    let (_, p256dh, auth, _) = browser_keys();
+    let body = json!({ "endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": { "p256dh": p256dh, "auth": auth } });
+    let mut req = Request::builder().method("POST").uri("/push/subscribe");
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let req = req.body(Body::from(body.to_string())).unwrap();
+    super::super::handle(axum::extract::State(app.clone()), req)
+        .await
+        .status()
+}
+
+#[tokio::test]
+async fn subscribing_takes_the_owner_on_this_servers_own_page() {
+    let store = Arc::new(Store::open(&temp_dir("route")).unwrap());
+    let app = super::super::App {
+        web: Arc::new(temp_dir("route-web")),
+        owner: Arc::new("me@example.com".into()),
+        push: Some(store.clone()),
+    };
+    let login = ("tailscale-user-login", "me@example.com");
+    let host = ("host", "pc.example.ts.net:7443");
+    let page = ("origin", "https://pc.example.ts.net:7443");
+    assert_eq!(subscribe(&app, &[host, page]).await, StatusCode::FORBIDDEN);
+    assert_eq!(
+        subscribe(
+            &app,
+            &[("tailscale-user-login", "friend@example.com"), host, page]
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        subscribe(&app, &[login, host, ("origin", "https://evil.example")]).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(subscribe(&app, &[login, host]).await, StatusCode::FORBIDDEN);
+    assert!(store.list().is_empty());
+    assert_eq!(subscribe(&app, &[login, host, page]).await, StatusCode::OK);
+    assert_eq!(store.list().len(), 1);
+}
+
+/// A nebula daemon on a socket in `dir` that greets one client, sends the
+/// snapshot, then agent-1 going to waiting, then agent-3 (archived) too.
+async fn fake_daemon(dir: &Path) {
+    use nebula_core::codec::{read_frame, write_frame};
+    use nebula_core::{ClientRequest, PROTOCOL_VERSION};
+    let listener = tokio::net::UnixListener::bind(dir.join("daemon.sock")).unwrap();
+    tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let hello: Option<ClientRequest> = read_frame(&mut stream).await.unwrap();
+        assert!(matches!(hello, Some(ClientRequest::Hello { .. })));
+        let ok = ServerEvent::HelloOk {
+            protocol_version: PROTOCOL_VERSION,
+            daemon_pid: 1,
+        };
+        write_frame(&mut stream, &ok).await.unwrap();
+        let sub: Option<ClientRequest> = read_frame(&mut stream).await.unwrap();
+        assert!(matches!(sub, Some(ClientRequest::Subscribe)));
+        for event in [
+            snapshot(),
+            status("a3", AgentStatus::NeedsFeedback),
+            status("a1", AgentStatus::NeedsFeedback),
+        ] {
+            write_frame(&mut stream, &event).await.unwrap();
+        }
+        // Stay connected, as the daemon does.
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    });
+}
+
+#[tokio::test]
+async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
+    let dir = temp_dir("daemon");
+    // Only this test connects to a daemon, so moving the socket is safe here.
+    std::env::set_var("NEBULA_RUNTIME_DIR", &dir);
+    fake_daemon(&dir).await;
+    let (url, rx) = fake_push_service(201);
+    let (store, private, public, auth) = store_with("watch", &url);
+    let watcher = tokio::spawn(watch_with(store, || json!({})));
+    let (_, body) =
+        tokio::task::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(10)))
+            .await
+            .unwrap()
+            .unwrap();
+    watcher.abort();
+    let said: Value = serde_json::from_slice(&decrypt(private, &public, &auth, &body)).unwrap();
+    // The archived thread's change came first and sent nothing.
+    assert_eq!(said["title"], "agent-1 is waiting on you");
+}

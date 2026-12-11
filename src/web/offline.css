@@ -1,0 +1,40 @@
+/* The offline bar (OfflineBar.tsx): slim, over the top of the page, clear of
+   the notch, and the whole of it a button that retries. */
+.offline-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 16px 6px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: var(--shadow-float);
+  animation: offline-in var(--dur-enter) var(--ease-enter);
+}
+.offline-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-waiting);
+}
+@keyframes offline-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offline-bar {
+    animation: none;
+  }
+}

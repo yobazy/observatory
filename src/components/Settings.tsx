@@ -48,7 +48,7 @@ import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
-import { AgentCliUpdates, Drafting, Handoffs, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { AgentCliUpdates, Drafting, Handoffs, MachinesSetting, PhoneNotifications, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 import { QuickCommandsSettings } from "./SettingsQuick";
 
 const TABS = SETTINGS_TABS;
@@ -173,7 +173,7 @@ export function SettingsView() {
     ) : t === "Notifications" ? (
       <>
         <Sounds />
-        <MenuBar />
+        <PhoneNotifications or={<MenuBar />} />
         <Group title="Terminal app" note="only the TUI plays these">
           {rows(TUI_SOUNDS)}
         </Group>

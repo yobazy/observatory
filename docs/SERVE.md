@@ -41,6 +41,12 @@ It talks to the nebula daemon at the usual socket (`NEBULA_RUNTIME_DIR` and `NEB
 it, as they do for the app and `scripts/sandbox.sh`), and keeps its own `desktop.json` in this
 machine's config folder.
 
+- `--whisper` (or `OBSERVATORY_WHISPER_URL`): an OpenAI-compatible Whisper server, such as
+  `https://pc.<tailnet>.ts.net:9000`, for dictating replies (S50). Without it the reply box has no
+  mic, and the phone keyboard's own dictation still works.
+- `--whisper-model` (or `OBSERVATORY_WHISPER_MODEL`): the model it's asked for. Default
+  `deepdml/faster-whisper-large-v3-turbo-ct2`.
+
 ### As a systemd user service
 
 `~/.config/systemd/user/observatory-serve.service`:
@@ -138,6 +144,46 @@ reply, as a file dropped on the Mac app's Read view does. Pictures and videos in
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
 Mac app.
 
+On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
+task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
+each with the question on its screen; the tab's badge counts them), Usage and Settings. The bar
+hides while a thread is open and while the keyboard is up. Pull down on Threads or Waiting to
+connect to the daemon afresh. The status bar and the sidebar's foot icons don't show at this width.
+
+Menus open as bottom sheets at that width (S52): a long press on a thread or a project, or a "…",
+raises a sheet with a grabber, rows big enough for a thumb, anything destructive in red at the
+bottom, and Cancel. A tap above it or a swipe down closes it.
+
+An open thread has ⋯ at the right of its name there (S53): its quick commands (sent to it), its
+changes (Review, the file list over the diff), its files (the tree full screen), its pull request,
+the Read view or the terminal, Copy link (`/?thread=<id>`), Restart, Archive, and Stop while it
+works.
+
+The page keeps its app shell in a service worker (`sw.js`), so a reopen paints at once, even with
+the hub out of reach; a new build shows on the open after the one that fetched it. While the hub
+can't be reached, a bar at the top says so and retries (a tap retries at once).
+
+Notifications: Settings › Notifications › This phone turns them on for the device (on iPhone, add
+the app to the Home Screen and open it from there first; iOS lets only home-screen apps notify).
+The server keeps its own connection to the daemon and sends a Web Push when a thread is waiting
+on you, finishes after running, or stops with an error, page open or not; never for an archived
+thread or in the quiet hours set in the Mac app's Settings. Tapping one opens the thread. Its
+VAPID key (`push-vapid.json`) and the devices (`push-subscriptions.json`) are kept beside its
+`desktop.json`, readable only by you; the pushes go out through `curl`, so it needs to be on the
+PATH. Delete both files to start over (every device then turns notifications on again).
+
+A link to a thread, `/?thread=<id>`, opens it (the Read view on a phone); a thread's menu has Copy
+link for one.
+
+With `--whisper`, the reply box also has a mic beside the +: tap to record, tap again to stop, and
+the words go in where the cursor was, unsent. The recording goes to `POST /transcribe` (same-origin
+only, up to 25 MB), which passes it to the Whisper server through curl, with 60 s to answer; it's
+never saved. The Whisper server is reached from this machine, so the phone needs no other address.
+
+On a phone, a row of keys sits under the terminal: Esc, Tab, ⇧Tab, the arrows, ^C, ^D, a sticky
+Ctrl (the next letter typed goes as its control code) and ⏎, with A− / A+ for the terminal's text
+size on that device (S49).
+
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
 and the commands answer "… is not available on the web."
@@ -149,7 +195,6 @@ Not yet (later stories):
   own daemon. S43 moves it onto the hub.
 - Queues, tags, active marks, decisions and lead cards are kept per device. S42 moves them onto the
   hub.
-- Notifications on the phone: S45.
 
 ## Trying it without tailscale serve
 

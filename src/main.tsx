@@ -33,6 +33,9 @@ import { startLinks } from "./nebula/links";
 
 import { MiniBoard } from "./components/MiniBoard";
 import { startAnimationClock } from "./nebula/animationClock";
+import { IS_WEB } from "./web/platform";
+import { OfflineBar } from "./web/OfflineBar";
+import { registerServiceWorker } from "./web/sw";
 
 // The pop-out mini board (miniBoard.ts) is this page in its own window: just
 // the board, fed by the main window, with nothing else started.
@@ -42,6 +45,7 @@ const board = new URLSearchParams(location.search).get("view") === "board";
 startAnimationClock();
 
 if (!board) {
+  registerServiceWorker();
   startUseLog();
   startMoments();
   startLinks();
@@ -53,5 +57,6 @@ if (!board) {
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary>{board ? <MiniBoard /> : <App />}</ErrorBoundary>
+    {IS_WEB && <OfflineBar />}
   </React.StrictMode>,
 );

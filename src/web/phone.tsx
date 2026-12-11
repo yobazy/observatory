@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { getState, setState, subscribe } from "../nebula/store";
 import { getSidebarPrefs, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { IS_WEB } from "./platform";
+import { useThreadLink } from "./threadLink";
 import "./phone.css";
 
 export const PHONE_WIDTH = 700;
@@ -19,6 +20,11 @@ function watchNarrow(cb: () => void) {
 }
 
 export type PhonePane = "list" | "thread";
+
+/** Whether this is the phone layout: the web build at phone width. */
+export function useIsPhone(): boolean {
+  return useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
+}
 
 /** How far the keyboard covers the page, as `--kb`: a home-screen app's
  *  page keeps its height when the keyboard comes up, so sheets and the reply
@@ -63,7 +69,7 @@ function useEdgeSwipe(active: boolean, back: () => void) {
       const t = e.touches[0];
       // Not under a sheet, over another view, or while a selection is dragged.
       const busy =
-        document.querySelector(".scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
+        document.querySelector(".scrim, .sheet-scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
       from = !busy && e.touches.length === 1 && t.clientX < EDGE_PX ? { x: t.clientX, y: t.clientY } : null;
     };
     const move = (e: TouchEvent) => {
@@ -160,7 +166,7 @@ const SWIPE_SLOP_PX = 40;
 const SLIDE_MS = 320;
 
 export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; back: () => void } {
-  const on = useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
+  const on = useIsPhone();
   // The one-column sidebar holds the threads; the two-column layout's tasks
   // column has no room here.
   useEffect(() => {
@@ -209,6 +215,12 @@ export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; bac
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [on, open]);
+
+  // So does a link to one (`/?thread=<id>`, S48), on the phone.
+  const openLinked = useCallback(() => {
+    if (window.matchMedia(QUERY).matches) open();
+  }, [open]);
+  useThreadLink(openLinked);
 
   // So does opening one from a view over the list (Decisions, the inbox):
   // the thread is picked, then the view closes.
@@ -259,17 +271,5 @@ export function PhoneBack({ onBack }: { onBack: () => void }) {
         </svg>
       </button>
     </div>
-  );
-}
-
-/** Under the thread list: start a task, in whichever project you pick. */
-export function PhoneNewTask({ onNewTask }: { onNewTask: () => void }) {
-  return (
-    <button type="button" className="btn btn-primary phone-fab" onClick={onNewTask} aria-label="New task">
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-        <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-      New task
-    </button>
   );
 }

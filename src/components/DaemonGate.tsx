@@ -13,6 +13,9 @@ import {
 import { useAppState } from "../nebula/store";
 import { openLink } from "./Run";
 import { Telescope } from "./Welcome";
+import { IS_WEB } from "../web/platform";
+import { retryNow, socketUp } from "../web/socket";
+import { hubName } from "../web/OfflineBar";
 
 const RELEASES = "https://github.com/yobazy/observatory/releases";
 
@@ -235,6 +238,13 @@ export function DaemonGate() {
     body = <p>{reason}</p>;
     action = null;
   }
+  // On the web, the hub itself may be out of reach: nothing here to start.
+  const hubDown = IS_WEB && socketUp() === false;
+  if (hubDown) {
+    title = `Can’t reach ${hubName()}`;
+    body = <p>Observatory on {hubName()} isn’t answering. This page connects on its own once it’s back.</p>;
+    action = null;
+  }
 
   return (
     <div className={`gate${found ? " gate-found" : ""}`} data-tauri-drag-region>
@@ -246,7 +256,7 @@ export function DaemonGate() {
         />
         <h1>{title}</h1>
         {body}
-        {error && (
+        {error && !hubDown && (
           <p className="dialog-error" role="alert">
             {error}
           </p>
@@ -257,6 +267,7 @@ export function DaemonGate() {
             <button
               className="btn"
               onClick={() => {
+                if (hubDown) retryNow();
                 reconnectNow();
                 void staleDaemon().then(setStale).catch(() => {});
               }}

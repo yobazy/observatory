@@ -26,6 +26,18 @@ const PING_EVERY_MS = 20_000;
 const PING_DEADLINE_MS = 8_000;
 const MAX_BACKOFF_MS = 10_000;
 
+/** Whether the socket to the hub is open, said on this page's own event:
+ *  `nebula://link` is about the daemon behind the hub, and comes over it. */
+export const SOCKET_EVENT = "web://socket";
+/** Null until the first try has opened or failed. */
+let up: boolean | null = null;
+export const socketUp = () => up;
+function setUp(now: boolean) {
+  if (up === now) return;
+  up = now;
+  dispatch(SOCKET_EVENT, { up });
+}
+
 function url(): string {
   return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 }
@@ -56,6 +68,7 @@ function connect() {
   socket.onopen = () => {
     if (ws !== socket) return;
     backoff = 500;
+    setUp(true);
     const out = queued;
     queued = [];
     out.forEach((m) => socket.send(m));
@@ -95,6 +108,7 @@ function lost(socket: WebSocket, reason: string) {
   for (const p of pending.values()) p.reject(reason);
   pending.clear();
   queued = [];
+  setUp(false);
   dispatch("nebula://link", { state: "disconnected", reason });
   reconnect = setTimeout(connect, backoff);
   backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
@@ -112,6 +126,12 @@ function ping(socket: WebSocket) {
  *  the network returns: a phone drops the socket while it's locked. */
 function wake() {
   if (!ws && reconnect) connect();
+}
+
+/** Try the hub now, not after the backoff (the offline bar's tap). */
+export function retryNow() {
+  backoff = 500;
+  wake();
 }
 
 let started = false;

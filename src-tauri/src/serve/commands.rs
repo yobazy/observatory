@@ -87,6 +87,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "app_version" => ok(env!("CARGO_PKG_VERSION")),
         // The other machines' pages, for the machine switch (machines.rs).
         "machines" => ok(super::machines::get()),
+        // Whether the reply box offers the mic (transcribe.rs).
+        "dictation" => ok(super::transcribe::available()),
         "home_dir" => res(dirs::home_dir().ok_or("no home folder")),
 
         // The daemon connection: one per web client, as each app window has one.

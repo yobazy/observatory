@@ -1662,8 +1662,11 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   font-weight: 550;
   transition: color var(--dur-quick), background var(--dur-quick);
 }
-.band-tab:hover {
-  color: var(--text);
+/* Only where there's a pointer: a tap leaves :hover stuck on a phone. */
+@media (hover: hover) {
+  .band-tab:hover {
+    color: var(--text);
+  }
 }
 .band-tab.is-on {
   background: var(--raised);
