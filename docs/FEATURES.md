@@ -13,6 +13,19 @@ update** appears at the bottom of the sidebar. Your agents keep running while it
 Click **What's new** beside it for the release notes. Settings › Updates shows the version you're
 on and can check right away.
 
+**Agent CLI updates**: about 15 seconds after launch, and then daily, it compares the Claude Code,
+Codex, Pi and OpenCode you have installed (only those) with their newest release on npm. When one
+is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
+2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
+-g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
+upgrade`). The card follows its output while it runs. Running threads keep the version they
+started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
+command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
+installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
+Closing the card hides that release until a newer one. Settings › Agents › Agent CLI updates turns
+the check off, or checks right away with **Check now** and lists what it found. This is apart from
+the app's own updates.
+
 If you upgrade nebula past the version the app was built for, the start screen says so and offers
 to start a nebula that still speaks this app's protocol, or to update nebula to match.
 
@@ -96,8 +109,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Web addresses and file paths it prints are links. `⌘G` shows up to four terminals in a grid.
 - **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
   archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
-  priority, tags, a color (a swatch before its name), and **Move to project…**, which starts a
-  new thread in another project with a brief of this one.
+  priority, tags, a color (a swatch before its name), **Move to project…**, which starts a
+  new thread in another project with a brief of this one, and **Continue with…** (below).
+- **Continue with…**: when a thread stops at a usage limit or is flagged stuck, a line under its
+  band offers to hand it to an agent from another CLI (another session of the same CLI shares
+  its usage limit, so it isn't offered, and a CLI with a thread at its limit right now is greyed
+  out). One click starts it in the same worktree with the last turns, the whole transcript's
+  path, and a request to check `git status` and say where things stopped before carrying on.
+  It's also in the thread's right-click menu and on stuck rows in the triage queue. The two
+  threads then link to each other: "Continued in …" on the old one, "Continued from …" on the new.
 - **Hide either column** with `⌘B` (the list; the rail stays, and its Threads or Inbox brings the
   list back) and `⌥⌘B` (tasks), or drag them to resize.
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
@@ -111,6 +131,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
+- **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
+  Claude Code and Codex conversations on this Mac said, not just thread titles: your prompts and
+  the agents' replies, never tool output. `Tab` then moves between **This thread**, **This
+  project** and **Everything**. Each match shows the thread, its project, the day and the line
+  with the words marked. `↵` on a thread Observatory runs opens its Read view at that turn, with
+  Find open on the words. A conversation Observatory didn't start shows its first prompt, with
+  **Copy first prompt** and **Copy session id**; opening it as a thread needs nebula to adopt it.
+  It reads the logs where they are (a 4-second limit, 60 matches), and stores nothing.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.
@@ -147,6 +175,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue next** holds a message until the agent's turn ends. You can edit it or take it back
   before it goes.
+- **Quick commands**: prompts and terminal text you send often, saved once and sent to the thread
+  you're on in one click. **Quick** beside the reply box and in the terminal's top corner lists
+  them, the project's own first, then the ones for every project (`1`–`9` or `↵` sends one), and
+  `⌘K` has each as "Quick: <name>". A prompt sent mid-turn is queued until the turn ends; one
+  starting with `!` runs as a shell command in a Claude Code thread. Terminal text is typed in,
+  with Enter pressed or not; left unsent, it waits in the reply box when the Read view is up. A
+  plain shell is offered only terminal text. Add, edit, reorder and delete them in Settings ›
+  Quick commands, for every project or one. It starts with two examples you can delete.
 
 ## Previews
 
@@ -277,7 +313,7 @@ follows them. The terminal's font is picked by seeing each one set the same text
 size it from anywhere.
 
 Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &
-previews, Dispatch & automations, Agents, Leads), Projects (Project commands), Machines, and System
+previews, Dispatch & automations, Agents, Quick commands, Leads), Projects (Project commands), Machines, and System
 (Updates, Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own
 card. In a narrow window, or on the phone, the list becomes a menu above the settings.
 

@@ -11,6 +11,8 @@ import { KIND_LABEL } from "../nebula/status";
 import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { badPeers } from "../nebula/machines";
+import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
+export { AgentCliUpdates } from "./SettingsAgentCli";
 
 export const DRAFT_DEFAULT = "claude -p --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob";
 
@@ -342,6 +344,41 @@ export function MachinesSetting() {
           placeholder="pc=https://pc.example.ts.net:7443"
           onCommit={(v) => void savePrefs({ ...prefs, machines: v || undefined })}
         />
+      </Setting>
+    </Group>
+  );
+}
+
+/** How an agent hands a task to another project: the lines to give it. */
+export function Handoffs() {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Group title="Handing tasks between projects">
+      <Setting id="handoff" stack>
+        <div className="setting-text">
+          <span className="setting-label">Let agents start tasks in other projects</span>
+          <span className="setting-hint">
+            Put this in your global <code>~/.claude/CLAUDE.md</code> or <code>AGENTS.md</code>. An agent that finds work for
+            another project opens a link, and it shows here as a New task for you to check and start.
+          </span>
+        </div>
+        <pre className="handoff-text">{HANDOFF_INSTRUCTION}</pre>
+        <div>
+          <button
+            className="btn btn-sm"
+            onClick={() =>
+              void navigator.clipboard
+                .writeText(HANDOFF_INSTRUCTION)
+                .then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1800);
+                })
+                .catch(() => flash("Couldn't copy it; select the text instead."))
+            }
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
       </Setting>
     </Group>
   );
