@@ -7,7 +7,8 @@ import { flash, getState, openSettings, projectOfWorktree, setState, useAppState
 import { LABEL_TEXT, ackState, acknowledge, useTriage, type QueueRow } from "../nebula/triage";
 import { useReviews } from "../nebula/review";
 import { queueOf, triageNow, useTriageStatus } from "../nebula/triageRunner";
-import { putDownStuck, useStuck } from "../nebula/stuck";
+import { loadStuck, putDownStuck, stuckNeed, useStuck } from "../nebula/stuck";
+import { ContinueButton } from "./Continue";
 import type { Agent } from "../nebula/types";
 import { look, type Look } from "../nebula/statusShape";
 import { StatusDot } from "./StatusDot";
@@ -52,7 +53,7 @@ function useTriageHint() {
       Triage now
     </button>
   ) : (
-    <button className="link-btn" onClick={() => openSettings({ tab: "General", row: "triage-on" })} title="Settings › General › Dispatch › Triage queue">
+    <button className="link-btn" onClick={() => openSettings({ tab: "Dispatch & automations", row: "triage-on" })} title="Settings › Dispatch & automations › Triage queue">
       Turn on in Settings
     </button>
   );
@@ -222,6 +223,7 @@ function StuckActions({ agent, onOpen }: { agent: Agent; onOpen: () => void }) {
       <button className="btn btn-sm" onClick={onOpen} title={`Open ${agent.name}`}>
         Open
       </button>
+      <ContinueButton agent={agent} why="stuck" reason={stuckNeed(loadStuck(), agent.id)} />
       {agent.status === "running" && (
         <button className="btn btn-sm" onClick={() => void stop()} title="Stop the turn under way, as Esc in its terminal">
           Stop

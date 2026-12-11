@@ -119,7 +119,7 @@ export function PreviewPane() {
         }
       }}
     >
-      <header className="fpv-head" data-tauri-drag-region>
+      <header className="fpv-head top-band" data-tauri-drag-region>
         <div className="fpv-tabs" role="tablist" data-tauri-drag-region>
           {preview.files.map((f, i) => (
             <div
@@ -255,7 +255,7 @@ export async function openFileIn(path: string, what: "app" | "editor" | "finder"
     else if (what === "app") await opener.openPath(path);
     else {
       const app = currentEditor();
-      if (!app) return flashSetting("No code editor found. Pick one in Settings › Appearance.", { tab: "Appearance", row: "code-editor" });
+      if (!app) return flashSetting("No code editor found. Pick one in Settings › Sessions.", { tab: "Sessions", row: "code-editor" });
       await invoke("open_in_editor", { path, app });
     }
   } catch (e) {

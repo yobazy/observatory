@@ -1,0 +1,141 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { changedCounts, changedRows, isChanged, resetFor, settingDefaults } from '../src/nebula/settingsChanged.ts';
+import { HAND_ROWS, SETTINGS_NAV, SETTINGS_TABS, settingsTabOf } from '../src/nebula/settingsRows.ts';
+
+// The data rows tested here are written out, shaped as settings.ts declares them.
+const ROWS = [
+  { type: 'bool', key: 'prewarm_agents', label: 'Warm spare agent', hint: '', def: true },
+  { type: 'bool', key: 'hide_card_marks', label: 'Card marks', hint: '', def: false, invert: true, tui: true },
+  { type: 'choice', key: 'session_idle_timeout', label: 'Idle session timeout', hint: '', def: '5m', options: ['off', '1m', '5m'] },
+  { type: 'text', key: 'claude_model', label: 'Model', hint: '', def: 'default' },
+  { type: 'text', key: 'worktree_base_branch', label: 'Worktree base branch', hint: '', def: '' },
+];
+const D = settingDefaults(ROWS);
+const ctx = (over = {}) => ({ prefs: {}, settings: {}, layout: 'river', ...over });
+const changed = (id, over) => isChanged(D, id, ctx(over));
+
+test('a switch is changed only when it reads other than its default, however it was saved', () => {
+  // On unless turned off, saved as the value itself.
+  assert.equal(changed('sidebar-cat', {}), false);
+  assert.equal(changed('sidebar-cat', { prefs: { pet: false } }), true);
+  assert.equal(changed('sidebar-cat', { prefs: { pet: true } }), false);
+  // Off unless turned on, saved as `on || undefined`.
+  assert.equal(changed('triage-on', { prefs: { triageOn: true } }), true);
+  assert.equal(changed('triage-on', { prefs: { triageOn: false } }), false);
+  assert.deepEqual(resetFor(D, 'sidebar-cat', ctx({ prefs: { pet: false } })), { kind: 'prefs', prefs: { pet: undefined } });
+});
+
+test('a typed command, a picked number and a segmented choice each compare with their own default', () => {
+  assert.equal(changed('router', { prefs: { routerCommand: 'codex exec' } }), true);
+  assert.equal(changed('router', { prefs: { routerCommand: '' } }), false);
+  assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 3 } }), false);
+  assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 7 } }), true);
+  assert.equal(changed('task-budget', { prefs: { taskBudget: 25 } }), true);
+  // The cap is read as the app reads it: nonsense is the default, 4.
+  assert.equal(changed('dispatch-cap', { prefs: { dispatchCap: 4 } }), false);
+  assert.equal(changed('dispatch-cap', { prefs: { dispatchCap: 0 } }), false);
+  assert.equal(changed('dispatch-cap', { prefs: { dispatchCap: 8 } }), true);
+  assert.equal(changed('app-mode', { prefs: { mode: 'system' } }), false);
+  assert.equal(changed('app-mode', { prefs: { mode: 'dark' } }), true);
+  assert.equal(changed('reader-width', { prefs: { readerWidth: 'wide' } }), true);
+  assert.equal(changed('automation-labels', { prefs: { automationLabels: ['com.example.'] } }), true);
+  assert.equal(changed('automation-labels', { prefs: { automationLabels: [] } }), false);
+  assert.deepEqual(resetFor(D, 'triage-stale', ctx()), { kind: 'prefs', prefs: { triageStaleDays: undefined } });
+});
+
+test('the terminal size is changed by its clamped value, so 13 written out is still the default', () => {
+  assert.equal(changed('terminal-size', { prefs: { terminalFontSize: 13 } }), false);
+  assert.equal(changed('terminal-size', { prefs: { terminalFontSize: 15 } }), true);
+  assert.equal(changed('terminal-font', { prefs: { terminalFont: 'plex' } }), false);
+  assert.equal(changed('terminal-font', { prefs: { terminalFont: 'no-such-face' } }), false);
+  assert.equal(changed('terminal-font', { prefs: { terminalFont: 'menlo' } }), true);
+});
+
+test('a row made of two values is changed by either, and its reset clears both', () => {
+  assert.equal(changed('sounds', { prefs: { soundVolume: 0.5, sounds: true } }), false);
+  assert.equal(changed('sounds', { prefs: { soundVolume: 0.8 } }), true);
+  assert.equal(changed('sounds', { prefs: { sounds: false } }), true);
+  assert.deepEqual(resetFor(D, 'sounds', ctx()), { kind: 'prefs', prefs: { sounds: undefined, soundVolume: undefined } });
+  assert.equal(changed('quiet-hours', { prefs: { quietTo: '07:00' } }), true);
+  assert.deepEqual(resetFor(D, 'quiet-hours', ctx()), { kind: 'prefs', prefs: { quietFrom: undefined, quietTo: undefined } });
+});
+
+test("nebula's data rows compare with their def, inverted switches by what's stored, and reset writes the def", () => {
+  assert.equal(changed('prewarm_agents', {}), false);
+  assert.equal(changed('prewarm_agents', { settings: { prewarm_agents: false } }), true);
+  // Shown as "Card marks" on, stored as hide_card_marks false.
+  assert.equal(changed('hide_card_marks', { settings: { hide_card_marks: false } }), false);
+  assert.equal(changed('hide_card_marks', { settings: { hide_card_marks: true } }), true);
+  assert.equal(changed('session_idle_timeout', { settings: { session_idle_timeout: '1m' } }), true);
+  assert.equal(changed('claude_model', { settings: { claude_model: 'default' } }), false);
+  assert.equal(changed('claude_model', { settings: { claude_model: 'opus' } }), true);
+  assert.equal(changed('worktree_base_branch', { settings: { worktree_base_branch: 'develop' } }), true);
+  assert.deepEqual(resetFor(D, 'hide_card_marks', ctx()), { kind: 'setting', key: 'hide_card_marks', value: false });
+  assert.deepEqual(resetFor(D, 'claude_model', ctx()), { kind: 'setting', key: 'claude_model', value: 'default' });
+});
+
+test("the color theme is nebula's theme setting, and the sidebar layout is its own record", () => {
+  assert.equal(changed('color-theme', { settings: { theme: 'Default' } }), false);
+  assert.equal(changed('color-theme', { settings: { theme: 'ocean' } }), true);
+  assert.deepEqual(resetFor(D, 'color-theme', ctx()), { kind: 'setting', key: 'theme', value: 'default' });
+  assert.equal(changed('one-column-sidebar', { layout: 'columns' }), true);
+  assert.deepEqual(resetFor(D, 'one-column-sidebar', ctx()), { kind: 'layout', layout: 'river' });
+});
+
+test("a project's commands are changed for the project shown, and reset clears that project's", () => {
+  const settings = { projects: { '/repos/demo': { run_command: 'npm run dev' } } };
+  assert.equal(changed('project-run', { settings, repo: '/repos/demo' }), true);
+  assert.equal(changed('project-open', { settings, repo: '/repos/demo' }), false);
+  assert.equal(changed('project-run', { settings, repo: '/repos/other' }), false);
+  assert.equal(changed('project-run', { settings }), false);
+  assert.deepEqual(resetFor(D, 'project-run', ctx({ settings, repo: '/repos/demo' })), { kind: 'project', repo: '/repos/demo', field: 'run_command' });
+});
+
+test("cleanup's rules count as changed only while cleanup is on, and resetting one asks for the list again", () => {
+  const off = ctx({ prefs: { cleanup: { merged: false, idleDays: 14 } } });
+  assert.deepEqual([...changedRows(D, HAND_ROWS, off)], []);
+  const on = ctx({ prefs: { cleanup: { on: true, merged: false, idleDays: 14, confirmed: true } } });
+  assert.deepEqual([...changedRows(D, HAND_ROWS, on)].sort(), ['cleanup', 'cleanup-idle', 'cleanup-merged']);
+  assert.deepEqual(resetFor(D, 'cleanup-merged', on), {
+    kind: 'prefs',
+    prefs: { cleanup: { on: true, merged: undefined, idleDays: 14, confirmed: false } },
+  });
+});
+
+test('each section counts its own changed rows', () => {
+  const c = ctx({ prefs: { pet: false, triageOn: true, routerCommand: 'codex exec', keepUseLog: true } });
+  const rows = changedRows(D, HAND_ROWS, c);
+  assert.deepEqual(changedCounts(HAND_ROWS, rows), { Appearance: 1, 'Dispatch & automations': 2, Privacy: 1 });
+});
+
+test('every hand-written row that holds a value has a default; the rest are actions and lists', () => {
+  const without = HAND_ROWS.filter((e) => resetFor(D, e.id, ctx()) === null).map((e) => e.id);
+  assert.deepEqual(without, [
+    'cleanup-list',
+    'launch-table',
+    'agent-cli-check-now',
+    'status-hooks-remove',
+    'handoff',
+    'quick-commands',
+    'project-leads',
+    'top-lead',
+    'lead-answers',
+    'ask-line',
+    'project',
+    'updates',
+    'use-log-file',
+    'moments',
+  ]);
+  for (const id of without) assert.equal(changed(id, { prefs: { pet: false } }), false);
+});
+
+test('every section is listed once in the nav, and a tab saved before the sections opens where its rows went', () => {
+  const listed = SETTINGS_NAV.flatMap((g) => g.tabs);
+  assert.deepEqual([...listed].sort(), [...SETTINGS_TABS].sort());
+  assert.equal(new Set(listed).size, listed.length);
+  assert.equal(settingsTabOf('Agents'), 'Agents');
+  assert.equal(settingsTabOf('General'), 'Sessions');
+  assert.equal(settingsTabOf('Project'), 'Project commands');
+  assert.equal(settingsTabOf('Nonsense'), 'Appearance');
+});

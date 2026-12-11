@@ -277,7 +277,7 @@ export function ActivityView() {
 
   return (
     <section className="usage activity" aria-labelledby="activity-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="activity-title">Activity</h1>
           <p className="usage-sub">

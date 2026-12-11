@@ -88,7 +88,7 @@ export function MachinesItem() {
             className="btn btn-sm"
             onClick={() => {
               close();
-              openSettings({ tab: "General", row: "machines" });
+              openSettings({ tab: "Machines", row: "machines" });
             }}
           >
             Manage machines…

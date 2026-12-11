@@ -12,7 +12,7 @@ import { checkMachine, editingAfterRemove, machineList, NAME_MAX, normalizeAddre
 import { explain, isTrouble, offersRetry, stateLabel, type Probe } from "../nebula/machineHealth";
 import { checkNow, look, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
-import { Group, TextSetting } from "./Settings";
+import { Group, Setting, TextSetting } from "./SettingsKit";
 
 export function MachinesSetting() {
   const { prefs } = useAppState();
@@ -35,7 +35,7 @@ export function MachinesSetting() {
   return (
     <div id="settings-machines">
       <Group title="Machines">
-        <div className="setting" data-setting="machine-name">
+        <Setting id="machine-name">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-machine-name">
               {"This machine's name"}
@@ -51,8 +51,8 @@ export function MachinesSetting() {
             placeholder={IS_WEB ? (machines?.here ?? "") : "This Mac"}
             onCommit={(v) => void savePrefs({ ...prefs, machineName: v.slice(0, NAME_MAX).trim() || undefined })}
           />
-        </div>
-        <div className="setting setting-stack" data-setting="machines">
+        </Setting>
+        <Setting id="machines" stack>
           <div className="setting-text">
             <span className="setting-label">Other machines</span>
             <span className="setting-hint">
@@ -100,7 +100,7 @@ export function MachinesSetting() {
                 </button>
               </div>
             ))}
-        </div>
+        </Setting>
       </Group>
     </div>
   );

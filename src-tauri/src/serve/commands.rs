@@ -125,6 +125,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &shared.subagents,
         )
         .await),
+        "thread_log_path" => ok(crate::thread_edits::thread_log_path(
+            arg(a, "session")?,
+            arg(a, "kind")?,
+        )),
         "thread_turn" => {
             res(crate::turns::thread_turn(arg(a, "session")?, arg(a, "kind")?, &shared.turns).await)
         }
@@ -170,6 +174,40 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "gh_pr_merge" => {
             res(gh::gh_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?).await)
         }
+        "gh_pr_auto_merge" => res(gh::review::gh_pr_auto_merge(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "number")?,
+            arg(a, "id")?,
+            arg(a, "head")?,
+            arg(a, "queue")?,
+        )
+        .await),
+        "gh_pr_enqueue" => res(gh::review::gh_pr_enqueue(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "id")?,
+            arg(a, "head")?,
+        )
+        .await),
+        "gh_pr_cancel_merge" => res(gh::review::gh_pr_cancel_merge(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "number")?,
+            arg(a, "queued")?,
+        )
+        .await),
+        "gh_pr_resolve_threads" => {
+            res(
+                gh::review::gh_pr_resolve_threads(arg(a, "path")?, arg(a, "url")?, arg(a, "ids")?)
+                    .await,
+            )
+        }
+        "gh_issue_find" => res(gh::issues::gh_issue_find(arg(a, "path")?, arg(a, "query")?).await),
+        "gh_issue_detail" => {
+            res(gh::issues::gh_issue_detail(arg(a, "path")?, arg(a, "url")?, arg(a, "kind")?).await)
+        }
+        "gh_repo_slug" => ok(gh::issues::gh_repo_slug(arg(a, "path")?).await),
 
         // Settings: nebula's, and this server's own desktop.json.
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
@@ -222,6 +260,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "query")?,
             arg(a, "regex")?,
             arg(a, "case")?,
+            arg(a, "limit")?,
+        )
+        .await),
+        "search_conversations" => res(crate::convo_search::search_conversations(
+            arg(a, "query")?,
+            arg(a, "scope")?,
             arg(a, "limit")?,
         )
         .await),

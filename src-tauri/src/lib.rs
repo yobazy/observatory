@@ -1,4 +1,5 @@
 mod activity;
+mod agent_cli;
 mod app_dirs;
 mod automations;
 mod awake;
@@ -8,6 +9,7 @@ mod cards;
 mod cleanup;
 mod codex_log;
 mod control;
+mod convo_search;
 mod daemon;
 mod dock;
 mod drafting;
@@ -171,6 +173,8 @@ pub fn run() {
             router::tag_threads,
             router::triage_threads,
             router::suggest_next,
+            agent_cli::agent_cli_versions,
+            agent_cli::agent_cli_update,
             review::review_state,
             review::run_checks,
             review::review_task,
@@ -184,6 +188,13 @@ pub fn run() {
             gh::gh_pr_merge,
             gh::gh_pr_ready,
             gh::gh_pr_states,
+            gh::review::gh_pr_auto_merge,
+            gh::review::gh_pr_cancel_merge,
+            gh::review::gh_pr_enqueue,
+            gh::review::gh_pr_resolve_threads,
+            gh::issues::gh_issue_find,
+            gh::issues::gh_issue_detail,
+            gh::issues::gh_repo_slug,
             state_commands::usage_report,
             state_commands::usage_since,
             uselog::append_use_log,
@@ -205,6 +216,7 @@ pub fn run() {
             state_commands::thread_edits,
             state_commands::thread_turn,
             state_commands::thread_transcript,
+            state_commands::thread_log_path,
             state_commands::subagent_transcript,
             reader_extras::reader_files,
             reader_extras::reader_skills,
@@ -239,6 +251,7 @@ pub fn run() {
             state_commands::quick_open,
             state_commands::all_files,
             files::search_files,
+            convo_search::search_conversations,
             files::list_dir,
             files::file_statuses,
             files::watch_files,

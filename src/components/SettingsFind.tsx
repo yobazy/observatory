@@ -4,20 +4,34 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { escapeStep, filterSettings, markWords, rankSettings, searchWords } from "../nebula/settingsSearch";
 import { settingEntry, settingPlace, settingsEntries } from "../nebula/settingsIndex";
-import { SETTINGS_TABS, type SettingEntry, type SettingsTab } from "../nebula/settingsRows";
+import { SETTINGS_TABS, settingsTabOf, type SettingEntry, type SettingsTab } from "../nebula/settingsRows";
 import { goToRow } from "../nebula/settingsTarget";
 import { openSettings, setState, useAppState } from "../nebula/store";
 
 /** Matches listed under the box at most; the pane shows them all. */
 const LISTED = 40;
 
-/** What's open over Settings and owns Escape: a menu, a dialog, a popover. */
+/** What's open over Settings and owns Escape: a menu, a dialog, a popover.
+ *  One left open in the view under Settings (inert there) doesn't count. */
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+const overlayOpen = () => [...document.querySelectorAll(OVERLAY)].some((el) => !el.closest("[inert]"));
 
-export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDivElement | null>; body: RefObject<HTMLDivElement | null>; ready: boolean }) {
+export function useSettingsFind({
+  pane,
+  body,
+  ready,
+  changed,
+}: {
+  pane: RefObject<HTMLDivElement | null>;
+  body: RefObject<HTMLDivElement | null>;
+  ready: boolean;
+  /** The rows changed from their defaults, for Show changed only. */
+  changed: Set<string>;
+}) {
   const { settingsTab, settingsRow } = useAppState();
-  const tab: SettingsTab = (SETTINGS_TABS as readonly string[]).includes(settingsTab) ? (settingsTab as SettingsTab) : "Appearance";
+  const tab = settingsTabOf(settingsTab);
   const [query, setQuery] = useState("");
+  const [changedOnly, setChangedOnly] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [active, setActive] = useState(0);
   /** The tab clicked while searching: only its matches show. */
@@ -26,23 +40,31 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
   const box = useRef<HTMLInputElement>(null);
   const words = searchWords(query);
   const searching = words.length > 0;
+  /** Every section on screen at once, narrowed by the search, Show changed only, or both. */
+  const filtering = searching || changedOnly;
   const wordsKey = words.join(" ");
+  const only = changedOnly ? changed : null;
+  const onlyKey = only ? [...only].sort().join(" ") : "";
 
   const matched = useMemo(() => (searching ? rankSettings(query, settingsEntries()) : []), [wordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const listed = useMemo(() => (scope ? matched.filter((e) => e.tab === scope) : matched).slice(0, LISTED), [matched, scope]);
+  const listed = useMemo(
+    () => (scope ? matched.filter((e) => e.tab === scope) : matched).filter((e) => !only || only.has(e.id)).slice(0, LISTED),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [matched, scope, onlyKey],
+  );
 
-  // Every tab is on screen while searching; hide what doesn't match, and again
+  // Every tab is on screen while filtering; hide what doesn't match, and again
   // when a section's own content changes (a lead starting, a version loading).
   useLayoutEffect(() => {
     const root = pane.current;
-    if (!root || !searching || !ready) {
+    if (!root || !filtering || !ready) {
       markWords(root ?? document.body, []);
       setFound(null);
       return;
     }
     const ids = new Set(matched.map((e) => e.id));
     const run = () => {
-      const counts = filterSettings(root, words, ids);
+      const counts = filterSettings(root, words, ids, only ?? undefined);
       markWords(root, words);
       setFound((was) => (was && SETTINGS_TABS.every((t) => was[t] === counts[t]) ? was : counts));
     };
@@ -51,25 +73,26 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
     watch.observe(root, { childList: true, subtree: true, characterData: true });
     return () => watch.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wordsKey, ready]);
+  }, [wordsKey, ready, filtering, onlyKey]);
   useEffect(() => () => markWords(document.body, []), []);
 
-  // Taken to a row: out of the search first (its rows are about to be
-  // replaced by the tab's), onto its tab (the store set it), and there once
-  // it's on screen.
+  // Taken to a row: out of the search and the filter first (its rows are
+  // about to be replaced by the tab's), onto its tab (the store set it), and
+  // there once it's on screen.
   const going = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!settingsRow || !pane.current) return;
     setListOpen(false);
-    if (searching) {
+    if (filtering) {
       setQuery("");
       setScope(null);
+      setChangedOnly(false);
       return;
     }
     setState({ settingsRow: null });
     going.current?.();
     going.current = goToRow(pane.current, settingsRow.id, settingEntry(settingsRow.id)?.parent);
-  }, [settingsRow, searching, pane]);
+  }, [settingsRow, filtering, pane]);
   useEffect(() => () => going.current?.(), []);
 
   const openRow = (e: SettingEntry | undefined) => e && openSettings({ tab: e.tab, row: e.id });
@@ -90,7 +113,7 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const t = e.target;
       const inField = t !== box.current && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement);
-      const step = escapeStep({ overlay: !!document.querySelector(OVERLAY), inField, ...state.current });
+      const step = escapeStep({ overlay: overlayOpen(), inField, ...state.current });
       if (step === "ignore") return;
       e.preventDefault();
       if (step === "close-list") setListOpen(false);
@@ -105,8 +128,8 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
 
   const openTab = (t: SettingsTab) => {
     setState({ settingsTab: t });
-    if (!searching) return;
-    // Searching, a tab narrows the matches to its own; clicked again, every tab's.
+    if (!filtering) return;
+    // Filtering, a tab narrows the matches to its own; clicked again, every tab's.
     setScope((s) => (s === t ? null : t));
     setActive(0);
   };
@@ -123,7 +146,7 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
         setQuery(q);
         setActive(0);
         setListOpen(true);
-        if (!searchWords(q).length) setScope(null);
+        if (!searchWords(q).length && !changedOnly) setScope(null);
       }}
       onActive={setActive}
       onOpenList={() => setListOpen(true)}
@@ -131,7 +154,11 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
       onPick={openRow}
     />
   );
-  return { tab, query, searching, found, scope, openTab, field, showAll: () => setScope(null) };
+  const toggleChangedOnly = () => {
+    if (changedOnly && !searching) setScope(null);
+    setChangedOnly(!changedOnly);
+  };
+  return { tab, query, searching, filtering, changedOnly, toggleChangedOnly, found, scope, openTab, field, showAll: () => setScope(null) };
 }
 
 function SearchBox(p: {

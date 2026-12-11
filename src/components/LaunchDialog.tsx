@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPresets, readSettings, request } from "../nebula/client";
-import { createAgent, defaultKind, HARNESSES } from "../nebula/actions";
+import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, projectWorktrees, setState, sortedProjects, useAppState } from "../nebula/store";
 import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
@@ -12,10 +12,12 @@ import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
 import { CARE_LEVELS, careOf, withCareLine, type CareLevel } from "../nebula/care";
 import { setThreadCare } from "../nebula/organize";
-import { KIND_LABEL, settingsStem } from "../nebula/status";
+import { KIND_LABEL } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
 import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
+import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
+import { issueBranch, issuePrompt } from "../nebula/issues";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -88,6 +90,13 @@ export function LaunchDialog({
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
   const [error, setError] = useState<string | null>(null);
   const taskBox = useRef<HTMLTextAreaElement>(null);
+  // A pasted issue link, #123 or #words: picking one fills the task from it.
+  const issue = useIssuePicker(task, project?.repo_path ?? null, (d) => {
+    setTask(issuePrompt(d));
+    setBranchTouched(false);
+    setWhere((w) => (w === FAN_OUT ? w : NEW_WORKTREE));
+    taskBox.current?.focus();
+  });
 
   useEffect(() => {
     void readSettings()
@@ -110,13 +119,9 @@ export function LaunchDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onClose]);
 
-  const enabled = HARNESSES.filter((k) =>
-    k === "claude"
-      ? settings.claude_enabled !== false
-      : settings[`${settingsStem(k)}_enabled`] === true,
-  );
+  const enabled = enabledKinds(settings);
   const chosenPreset = presets.find((p) => p.name === preset);
-  const effectiveBranch = branchTouched ? branch : suggestBranch(task);
+  const effectiveBranch = branchTouched ? branch : issue.linked ? issueBranch(issue.linked) : suggestBranch(task);
   const fanning = where === FAN_OUT;
   const attempts = fanning ? attemptBranches(effectiveBranch.trim() || "attempt", kinds, copies) : [];
   // Every slot taken: a plain task can wait in Dispatch's line instead, and
@@ -125,8 +130,8 @@ export function LaunchDialog({
   const working = workingNow(batches.flatMap((b) => b.tasks), state.agents);
   const full = capNote(working, globalCap(state.prefs.dispatchCap));
   // A care level belongs to the thread, which a queued task doesn't have yet,
-  // so one set here starts now.
-  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !!task.trim();
+  // so one set here starts now. So does a linked issue.
+  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !issue.linked && !!task.trim();
 
   function wait() {
     if (!projectId || busy || unpicked) return;
@@ -170,6 +175,7 @@ export function LaunchDialog({
           copies,
           baseBranch: typeof baseBranch === "string" && baseBranch ? baseBranch : null,
           settings,
+          issueUrl: issue.linked?.url ?? null,
         });
         if (failed.length && !group.worktrees.length) throw new Error(failed.join("; "));
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
@@ -187,7 +193,15 @@ export function LaunchDialog({
 
       // A task with a lead to ask is told to ask it before asking you.
       const prompt = task.trim() ? withAskLine(withCareLine(task, care), askLineNow(projectId)) : task;
-      const agent = await createAgent({ worktree, kind, settings, prompt, preset: chosenPreset, origin: moving?.origin });
+      const agent = await createAgent({
+        worktree,
+        kind,
+        settings,
+        prompt,
+        preset: chosenPreset,
+        origin: moving?.origin,
+        issueUrl: issue.linked?.url ?? null,
+      });
       if (care && agent) await setThreadCare(agent, care);
       onStarted?.(agent);
       if (moving) {
@@ -262,6 +276,7 @@ export function LaunchDialog({
           value={task}
           onChange={(e) => setTask(e.target.value)}
           onKeyDown={(e) => {
+            if (issue.onKeyDown(e)) return;
             if (e.key === "Enter" && e.metaKey) {
               e.preventDefault();
               if (canWait) wait();
@@ -271,11 +286,14 @@ export function LaunchDialog({
           placeholder={
             chosenPreset?.skip_task
               ? `“${chosenPreset.name}” needs no task. Add one if you like.`
-              : "What should the agent do? Leave empty to start it idle."
+              : "What should the agent do? Paste an issue link or type # to start from GitHub. Leave empty to start it idle."
           }
           rows={5}
           aria-label="Task"
+          aria-controls={issue.active ? "issue-results" : undefined}
         />
+        <IssueResults picker={issue} />
+        <IssueLinked picker={issue} />
         {(onDispatch || (onSaveIdea && pickedProject)) && (
           <p className="dialog-note">
             {onDispatch && (

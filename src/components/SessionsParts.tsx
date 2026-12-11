@@ -63,7 +63,7 @@ export function ProjectPlate({ projectId, seed }: { projectId: string; seed: str
       seed={seed}
       work={agents.reduce((n, a) => n + a.recent_prompts.length, 0)}
       tone="sand"
-      size={64}
+      size={20}
       drift={agents.some((a) => a.status === "running")}
     />
   );
