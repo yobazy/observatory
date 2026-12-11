@@ -449,11 +449,14 @@ pub fn run_streaming(
     let mut raw: Vec<u8> = Vec::new();
     let mut shown = String::new();
     let mut timed_out = false;
+    let mut exited = false;
     loop {
         match rx.recv_timeout(Duration::from_millis(200)) {
             Ok(chunk) => {
-                if raw.len() < MAX_OUTPUT * 4 {
-                    raw.extend_from_slice(&chunk);
+                // Keep the end: that's where a failure says why.
+                raw.extend_from_slice(&chunk);
+                if raw.len() > MAX_OUTPUT * 4 {
+                    raw.drain(..raw.len() - MAX_OUTPUT * 4);
                 }
                 let plain = plain_output(&String::from_utf8_lossy(&raw));
                 let last = plain.lines().next_back().unwrap_or("").to_string();
@@ -463,7 +466,15 @@ pub fn run_streaming(
                 }
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            // It has exited and gone quiet, but something it started still
+            // holds its output open: that isn't worth waiting for.
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let gone = matches!(child.try_wait(), Ok(Some(_)));
+                if gone && exited {
+                    break;
+                }
+                exited = gone;
+            }
         }
         if Instant::now() >= deadline {
             let _ = child.kill();
@@ -488,7 +499,8 @@ pub fn run_streaming(
 
 /// Update one CLI the way it was installed, then read its version again: a
 /// command that exits cleanly but leaves the version where it was hasn't
-/// updated it.
+/// updated it, unless it was already on the newest release (Claude Code
+/// updates itself in the background, so it can be by the time you click).
 pub fn update(id: &str, path: &str, on_line: impl FnMut(&str)) -> Result<CliUpdated, String> {
     let cli = cli_by_id(id).ok_or_else(|| format!("No agent CLI called {id}"))?;
     let (before, plan) =
@@ -499,7 +511,12 @@ pub fn update(id: &str, path: &str, on_line: impl FnMut(&str)) -> Result<CliUpda
     }
     let (ran, mut output) = run_streaming(&plan.words, path, UPDATE_TIMEOUT, on_line);
     let version = installed(cli, path).map(|(v, _)| v);
-    let moved = version.as_deref().is_some_and(|v| is_newer(v, &before));
+    let newest = |v: &str| {
+        latest_release(package_for(cli, v), path).is_ok_and(|latest| !is_newer(&latest, v))
+    };
+    let moved = version
+        .as_deref()
+        .is_some_and(|v| is_newer(v, &before) || (ran && newest(v)));
     if ran && !moved {
         let now = version.as_deref().unwrap_or("no version");
         output = format!("{output}\n\n{} still reports {now} afterwards.", cli.name)

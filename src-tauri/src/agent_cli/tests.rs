@@ -287,6 +287,61 @@ fn an_update_that_hangs_is_stopped() {
 }
 
 #[test]
+fn long_output_keeps_its_end_where_the_failure_is() {
+    let bin = Bin::new("loud");
+    bin.script(
+        "loud",
+        "[ -n \"$1\" ] && exit 0; i=0; while [ $i -lt 3000 ]; do echo \"line $i of a long build log that goes on\"; i=$((i+1)); done; echo 'npm error the real reason'; exit 1",
+    );
+    let words = vec!["loud".to_string()];
+    let mut last = String::new();
+    let (ok, output) = run_streaming(&words, &bin.path(), Duration::from_secs(30), |l| {
+        last = l.to_string()
+    });
+    assert!(!ok);
+    assert!(output.starts_with('…'), "{}", &output[..40]);
+    assert!(
+        output.ends_with("line 2999 of a long build log that goes on\nnpm error the real reason")
+    );
+    assert_eq!(last, "npm error the real reason");
+}
+
+#[test]
+fn a_finished_update_isnt_held_up_by_something_it_left_running() {
+    let bin = Bin::new("lingers");
+    // The background sleep keeps the script's output open after it exits.
+    bin.script(
+        "lingers",
+        "[ -n \"$1\" ] && exit 0; /bin/sleep 4 & echo started; exit 0",
+    );
+    let words = vec!["lingers".to_string()];
+    let began = Instant::now();
+    let (ok, output) = run_streaming(&words, &bin.path(), Duration::from_secs(3), |_| {});
+    assert!(ok, "{output}");
+    assert_eq!(output, "started");
+    assert!(began.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn an_update_that_finds_the_newest_release_already_installed_hasnt_failed() {
+    // Claude Code updates itself in the background: by the click it can
+    // already be on the release the card offered.
+    let bin = Bin::new("current");
+    fake_claude(&bin, "echo 'Claude Code is up to date'; exit 0");
+    std::fs::write(bin.0.join("updated"), "").unwrap();
+    let done = update("claude", &bin.path(), |_| {}).unwrap();
+    assert_eq!(
+        done,
+        CliUpdated {
+            ok: true,
+            command: "claude update".into(),
+            output: "Claude Code is up to date".into(),
+            version: Some("2.1.341".into()),
+        }
+    );
+}
+
+#[test]
 fn a_cli_that_isnt_installed_or_cant_be_run_by_the_app_isnt_updated() {
     let bin = Bin::new("none");
     assert_eq!(
