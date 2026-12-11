@@ -220,9 +220,11 @@ p {
 
 /* ---------- layout ---------- */
 
+/* The app rail, the list, the tasks column (two-column layout only), then
+   the threads. */
 .app {
   display: grid;
-  grid-template-columns: var(--w-sidebar, 252px) var(--w-sessions, 340px) minmax(0, 1fr);
+  grid-template-columns: var(--w-rail, 40px) var(--w-sidebar, 252px) var(--w-sessions, 340px) minmax(0, 1fr);
   height: 100%;
 }
 .column {
@@ -236,8 +238,11 @@ p {
   flex: 1;
   min-height: 0;
 }
-.column-sessions {
+.column-sidebar {
   grid-area: 1 / 2;
+}
+.column-sessions {
+  grid-area: 1 / 3;
 }
 /* Something folding open or shut (Fold.tsx): its row eases from no height
    to its content's, and the content fades and settles as it comes. */
@@ -293,7 +298,7 @@ p {
   }
 }
 .column-terminal {
-  grid-area: 1 / 3;
+  grid-area: 1 / 4;
 }
 /* The usage view covers both; they stay mounted underneath, hidden. */
 .app.is-overlay .column-sessions,
@@ -576,8 +581,9 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  /* Clear the macOS traffic lights of the overlay title bar. */
-  padding: 14px 16px 10px 84px;
+  /* Clear the macOS traffic lights of the overlay title bar, which reach
+     past the app rail to its left. */
+  padding: 14px 16px 10px 44px;
   height: 46px;
 }
 
@@ -602,86 +608,6 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--st-waiting);
 }
 
-/* Waiting on you, While you were away and Follow up: calm cards, one
-   neutral fill, told apart by a thin line of their color down the left
-   edge. */
-.side-card {
-  --k: var(--accent);
-  position: relative;
-  margin: 0 10px 10px;
-  padding: 4px;
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--raised) 70%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent);
-}
-.side-card::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 12px;
-  bottom: 12px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--k);
-}
-.side-card.waiting {
-  --k: var(--st-waiting);
-}
-.side-card.away {
-  --k: var(--st-done);
-}
-.side-card-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 8px 4px;
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.side-card-title {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.side-card-head > svg {
-  color: var(--k);
-  flex: none;
-}
-.side-card-count {
-  flex: none;
-  padding: 1px 6px;
-  border-radius: var(--r-pill);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--k);
-  background: color-mix(in srgb, var(--k) 14%, transparent);
-}
-.side-card-close {
-  flex: none;
-  margin-left: auto;
-  width: 20px;
-  height: 20px;
-  color: var(--faint);
-}
-/* Which end of the list comes first: quiet until you want it. */
-.side-card-sort {
-  flex: none;
-  margin-left: auto;
-  padding: 1px 4px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: none;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--faint);
-}
-.side-card-sort:hover {
-  color: var(--text);
-}
-.side-card li {
-  position: relative;
-}
 /* Name and age on one line, what it did (or where it lives) under it. */
 .side-row {
   display: grid;
@@ -746,16 +672,6 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.side-card-more {
-  display: block;
-  margin: 2px 8px 4px;
-  font-size: 12px;
-  font-weight: 600;
-}
-.side-card-more-note {
-  color: var(--faint);
-  font-weight: 400;
 }
 
 .project-search {
@@ -984,15 +900,6 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .side-row.is-active-thread {
   box-shadow: inset 2px 0 0 var(--active-mark);
   border-radius: 0 var(--r-md) var(--r-md) 0;
-}
-.side-card.active {
-  --k: var(--active-mark);
-}
-.side-card-bar {
-  width: 3px;
-  height: 12px;
-  border-radius: 2px;
-  background: var(--active-mark);
 }
 .pd-field {
   display: grid;
@@ -2816,52 +2723,6 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   font-variant-numeric: tabular-nums;
 }
 
-.sidebar-foot {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 10px 12px;
-  border-top: 1px solid var(--line);
-}
-.foot-gear {
-  flex: none;
-  width: 28px;
-  height: 32px;
-}
-.foot-gear.is-on {
-  background: var(--raised);
-  color: var(--text);
-}
-.usage-chip {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: auto auto;
-  column-gap: 8px;
-  text-align: left;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: var(--r-md);
-  background: none;
-}
-.usage-chip:hover,
-.usage-chip.is-on {
-  background: var(--raised);
-}
-.usage-chip-label {
-  font-weight: 600;
-  color: var(--text);
-}
-.usage-chip-value {
-  grid-row: 2;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
 
 /* Activity (Activity.tsx): one row per project, opened to its processes
    by checkout. Rows slide when the order changes (useFlip). */
@@ -3101,7 +2962,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .usage,
 .activity,
 .settings {
-  grid-area: 1 / 2 / 2 / -1;
+  grid-area: 1 / 3 / 2 / -1;
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -4729,7 +4590,7 @@ td.task-last {
 /* ---------- review ---------- */
 
 .review {
-  grid-area: 1 / 2 / 2 / -1;
+  grid-area: 1 / 3 / 2 / -1;
   z-index: 3;
   display: flex;
   flex-direction: column;
@@ -5119,37 +4980,6 @@ td.task-last {
 
 /* ---------- answering from the waiting list ---------- */
 
-.waiting li {
-  position: relative;
-}
-/* Answer takes the age's place on hover, as Follow up's ✓ does. */
-.waiting-answer {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  border: 1px solid color-mix(in srgb, var(--st-waiting) 35%, transparent);
-  background: var(--panel);
-  color: var(--st-waiting);
-  border-radius: var(--r-sm);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 1px 7px;
-  opacity: 0;
-}
-.waiting li:hover .waiting-answer,
-.waiting-answer:focus-visible,
-.waiting-answer.is-on {
-  opacity: 1;
-}
-.waiting li:hover .side-row-age,
-.waiting .is-answering .side-row-age,
-.waiting li:has(.waiting-answer:focus-visible) .side-row-age {
-  visibility: hidden;
-}
-.waiting li:hover .side-row-name,
-.waiting .is-answering .side-row-name {
-  padding-right: 34px;
-}
 .qa {
   margin: 0 8px 8px;
   display: flex;
@@ -7835,29 +7665,6 @@ body.is-reordering * {
   width: min(360px, calc(100vw - 32px));
 }
 
-/* Follow up's ✓ takes the age's place on hover. */
-.followup-clear {
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  background: var(--panel);
-  color: var(--accent);
-  border-radius: var(--r-sm);
-  opacity: 0;
-}
-.followups li:hover .followup-clear,
-.followup-clear:focus-visible {
-  opacity: 1;
-}
-.followups li:hover .side-row-age,
-.followups li:has(.followup-clear:focus-visible) .side-row-age {
-  visibility: hidden;
-}
 .menu-keys {
   float: right;
   margin-left: 20px;
@@ -8201,12 +8008,6 @@ button.attempt-status:hover span:nth-child(2) {
   max-height: 160px;
   overflow: hidden;
 }
-.waiting-flag {
-  display: inline-grid;
-  margin-left: 6px;
-  vertical-align: -1px;
-  color: var(--accent);
-}
 
 /* ---------- budgets and costs ---------- */
 
@@ -8270,25 +8071,6 @@ button.attempt-status:hover span:nth-child(2) {
 .budget-bar.is-over .budget-bar-label {
   color: var(--st-waiting);
   font-weight: 600;
-}
-.usage-chip.is-near .usage-chip-value {
-  color: var(--st-running);
-  font-weight: 600;
-}
-.usage-chip.is-over .usage-chip-value {
-  color: var(--st-waiting);
-  font-weight: 600;
-}
-/* Over a budget, Dispatch holds pending tasks: say so, and where it went. */
-.usage-chip-hold {
-  grid-row: 3;
-  grid-column: 1 / -1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 .budget-bar-top {
   color: var(--muted);
@@ -10094,11 +9876,6 @@ button.board-main:hover .board-title {
 
 /* ---------- ideas (Ideas.tsx): things to start later ---------- */
 /* Uncommitted, Ideas and Decisions: a row of counts, each a way in. */
-.side-entries {
-  display: flex;
-  gap: 6px;
-  margin: 0 10px 12px;
-}
 .side-stat {
   flex: 1 1 auto;
   display: flex;
@@ -10148,9 +9925,6 @@ button.board-main:hover .board-title {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.side-entries:empty {
-  display: none;
 }
 .sessions-ideas {
   margin-top: 4px;
@@ -10352,17 +10126,6 @@ button.board-main:hover .board-title {
 }
 .auto-dot.is-red {
   background: var(--st-error);
-}
-.auto-btn {
-  position: relative;
-}
-.auto-btn-dot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
-  box-shadow: 0 0 0 2px var(--panel);
 }
 .auto-list {
   display: flex;
@@ -15019,51 +14782,7 @@ button.status-row:focus-visible {
 
 /* ---------- river sidebar (Sidebar.tsx, SidebarRiver.tsx) ----------
    One column: each project folds open in place to its tasks (the tasks
-   column's list, compact), a switch groups it by status instead, and ⌘B
-   shrinks it to a rail of icons whose tasks fly out on hover. */
-.group-toggle {
-  position: relative;
-  display: flex;
-  gap: 2px;
-  margin: 0 10px 10px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--night);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-/* The pill under the picked side slides across to the other. */
-.group-toggle::before {
-  content: "";
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  width: calc(50% - 3px);
-  border-radius: 6px;
-  background: var(--raised);
-  transition: transform var(--fold-ms) var(--fold-ease);
-}
-.group-toggle:has(button:last-child.is-on)::before {
-  transform: translateX(calc(100% + 2px));
-}
-.group-toggle button {
-  position: relative;
-  transition: color 160ms;
-  flex: 1;
-  height: 22px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--faint);
-  font-size: 11.5px;
-}
-.group-toggle button:hover {
-  color: var(--text);
-}
-.group-toggle button.is-on {
-  color: var(--text);
-  font-weight: 550;
-}
+   column's list, compact). */
 .river-item {
   position: relative;
   border-radius: var(--r-md);
@@ -15153,186 +14872,10 @@ button.status-row:focus-visible {
 .sessions.is-compact .thread-chips {
   padding: 2px 10px 6px;
 }
-/* By status: the cards are the list. */
-.status-lanes {
-  padding-bottom: 12px;
-}
-.side-card.working {
-  --k: var(--st-running);
-}
-.side-card-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--st-running);
-  animation: breathe 2.4s ease-in-out infinite;
-}
-.lanes-quiet {
-  margin: 8px 18px;
-  color: var(--faint);
-  font-size: 12px;
-}
-
-/* The rail: icons only. */
-.rail-wrap {
-  position: relative;
-  display: flex;
-  height: 100%;
-}
-.rail {
-  width: 56px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 38px 0 10px;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
-}
-.rail-projects {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  align-self: stretch;
-  overflow-y: auto;
-  scrollbar-width: none;
-  padding: 3px 0;
-}
-.rail-icon {
-  position: relative;
-  flex: none;
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 11px;
-  background: none;
-  color: var(--muted);
-}
-/* Its sessions as a ring around it, most urgent first. */
-.rail-icon[style*="--ring"]::before {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border-radius: 50%;
-  background: var(--ring);
-  -webkit-mask: radial-gradient(circle, transparent 15.5px, #000 16px);
-  mask: radial-gradient(circle, transparent 15.5px, #000 16px);
-}
-.rail-icon:hover,
-.rail-icon.is-hot {
-  background: var(--shade-hover);
-  color: var(--text);
-}
-.rail-icon.is-current {
-  background: var(--shade-selected);
-}
-.rail-icon.is-current::after {
-  content: "";
-  position: absolute;
-  left: -9px;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
-}
-.rail-badge {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  box-shadow: 0 0 0 2px var(--panel);
-  background: var(--st-waiting);
-  color: var(--accent-ink);
-  font: 600 10px/16px var(--ui);
-  text-align: center;
-}
-.rail-sep {
-  width: 26px;
-  height: 1px;
-  margin: 2px 0;
-  background: var(--line);
-}
-.rail-flyout {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 56px;
-  z-index: 20;
-  width: 320px;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  border-right: 1px solid var(--line);
-  box-shadow: var(--shadow-pop);
-  animation: rail-fly 160ms var(--ease-enter);
-}
-@keyframes rail-fly {
-  from {
-    opacity: 0;
-    transform: translateX(-8px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rail-flyout {
-    animation: none;
-  }
-}
-.rail-flyout-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 36px 10px 8px 14px;
-}
-.rail-flyout-name {
-  flex: 1;
-  min-width: 0;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.rail-flyout-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-.rail-flyout-body .sessions.is-compact {
-  background: none;
-  border-right: 0;
-  box-shadow: none;
-}
-/* Hovering from one rail icon to the next swaps the flyout's list softly. */
-.rail-flyout-body {
-  animation: side-in 180ms var(--fold-ease);
-}
-.rail-badge {
-  animation: badge-pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
-}
-.rail-icon {
-  transition:
-    background-color var(--dur-quick),
-    color var(--dur-quick);
-}
-@keyframes badge-pop {
-  from {
-    transform: scale(0.4);
-    opacity: 0;
-  }
-}
-/* A card turning up (something starts waiting, By status picked) eases in,
-   and so does a row joining one. */
+/* A page of the list turning up (Threads or Inbox picked) eases in, and so
+   does a row joining the Inbox. */
 .app.is-river .sidebar-scroll > *,
-.status-lanes > *,
-.app.is-river .side-card > ul > li {
+.feed-item {
   animation: side-in 220ms var(--fold-ease) both;
 }
 @keyframes side-in {
@@ -15342,14 +14885,11 @@ button.status-row:focus-visible {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rail-flyout-body,
-  .rail-badge,
   .app.is-river .sidebar-scroll > *,
-  .status-lanes > *,
-  .app.is-river .side-card > ul > li {
+  .feed-item,
+  .rail-count {
     animation: none;
   }
-  .group-toggle::before,
   .river-item,
   .river-chev,
   .folder-chev,
@@ -15357,6 +14897,313 @@ button.status-row:focus-visible {
   .river-item > .project-row .project-meta {
     transition: none;
   }
+}
+
+/* ---------- app rail (AppRail.tsx, RailButton.tsx) ----------
+   40px of icons down the window's left edge, starting under the traffic
+   lights: the app's pages, Settings at the foot. The page showing is filled
+   and marked on the window's edge. */
+.app-rail {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 0;
+  padding: calc(var(--band-h) + 6px) 0 10px;
+  background: var(--grain), var(--night);
+  border-right: 1px solid var(--line);
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+}
+/* A short window: the top group scrolls rather than pushing Settings off.
+   It spans the rail, so scrolling doesn't clip a button's count or the mark
+   on the window's edge. */
+.app-rail:not(.is-bar) > .rail-group:first-child {
+  align-self: stretch;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding-bottom: 6px;
+}
+.rail-sep {
+  flex: none;
+  width: 16px;
+  height: 1px;
+  margin: 4px 0;
+  background: var(--line);
+}
+.rail-btn {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--faint);
+  transition:
+    background-color var(--dur-quick),
+    color var(--dur-quick);
+}
+.rail-btn > svg {
+  width: 16px;
+  height: 16px;
+}
+.rail-btn:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.rail-btn.is-on {
+  background: var(--shade-selected);
+  color: var(--text);
+}
+.rail-btn.is-on::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+.rail-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+}
+.rail-count {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 2px var(--night);
+  background: var(--st-waiting);
+  color: var(--accent-ink);
+  font: 650 9.5px/15px var(--ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  animation: badge-pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes badge-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.rail-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--night);
+}
+.rail-dot.is-hot {
+  background: var(--st-waiting);
+}
+.rail-dot.is-warn {
+  background: var(--amber);
+}
+.rail-dot.is-bad {
+  background: var(--st-error);
+}
+/* ---------- the Inbox (InboxFeed.tsx) ----------
+   One feed: a row per thread, its face, then its name, kind and age, what
+   it's asking or did, and where it lives. Actions take the kind and age's
+   place on hover. */
+.feed {
+  padding: 0 6px 12px;
+}
+.feed-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 10px 8px;
+}
+.feed-head h2 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.feed-head-note {
+  color: var(--st-waiting);
+  font-size: 11.5px;
+}
+.feed-clear {
+  margin-left: auto;
+  font-size: 11.5px;
+}
+.feed-empty {
+  margin: 6px 10px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.feed-list {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.feed-item {
+  position: relative;
+}
+.feed-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  column-gap: 9px;
+  align-items: start;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.feed-row:hover {
+  background: var(--shade-hover);
+}
+.feed-row.is-selected {
+  background: var(--shade-selected);
+}
+.feed-row:focus-visible {
+  outline: none;
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
+}
+.feed-row > .sdot {
+  margin-top: 1px;
+}
+.feed-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.feed-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.feed-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 450;
+}
+.feed-row.is-unseen .feed-name {
+  font-weight: 650;
+}
+/* Follow up in plain text color: the accent can be as warm as Waiting's. */
+.feed-kind {
+  --k: var(--muted);
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k) 40%, transparent);
+  color: var(--k);
+  font-size: 10.5px;
+  line-height: 15px;
+}
+.feed-kind.is-waiting {
+  --k: var(--st-waiting);
+}
+.feed-kind.is-finished {
+  --k: var(--st-done);
+}
+.feed-kind.is-failed {
+  --k: var(--st-error);
+}
+.feed-age {
+  flex: none;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.feed-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.feed-text.is-error {
+  color: var(--st-error);
+}
+.feed-where {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.feed-where > .project-dot {
+  margin-right: 0;
+}
+.feed-where-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.feed-actions {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: flex;
+  gap: 3px;
+  visibility: hidden;
+}
+.feed-item:hover > .feed-actions,
+.feed-item:focus-within > .feed-actions,
+.feed-item.is-answering > .feed-actions {
+  visibility: visible;
+}
+.feed-item:is(:hover, :focus-within, .is-answering) .feed-top > :is(.feed-kind, .feed-age) {
+  visibility: hidden;
+}
+.feed-act {
+  height: 21px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+}
+.feed-act:hover {
+  background: var(--raised);
+}
+.feed-item.is-waiting .feed-act {
+  border-color: color-mix(in srgb, var(--st-waiting) 35%, transparent);
+  color: var(--st-waiting);
+}
+.feed-act.is-icon {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  padding: 0;
+  color: var(--accent);
 }
 
 /* Uncommitted, Ideas and Decisions in the status bar, as plain counts. */
