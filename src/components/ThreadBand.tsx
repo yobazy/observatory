@@ -159,7 +159,7 @@ export function ThreadBand({
         {agent && (
           <AgentServerLink
             agentId={agent.id}
-            tab={browsing && showing("browser")}
+            tab={browsing}
             onOpen={() => {
               // "Beside" in Settings: a lone card splits for it, as the preview used to.
               if (state.prefs.previewPlacement === "beside" && onSplit && !showing("browser") && splitAt(null, "right", { view: "browser" })) return;

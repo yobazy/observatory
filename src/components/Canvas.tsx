@@ -79,6 +79,8 @@ export function Canvas(p: CanvasProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || getState().view !== "sessions") return;
+      // Not behind a dialog, the palette or a menu.
+      if (document.querySelector(".scrim, [role='dialog'], [role='menu']")) return;
       const k = keys.current;
       if (e.code === "KeyD" && !e.altKey && k.onSplit) {
         e.preventDefault();
@@ -110,7 +112,7 @@ export function Canvas(p: CanvasProps) {
   }, [count, p.scope]);
 
   const drag = useViewDrag();
-  const target = useDropTarget(root, drag, p.onDrop ? cards.length : 0);
+  const target = useDropTarget(root, drag, p.onDrop ? cards.length : 0, p.narrow);
   useEffect(() => {
     if (!p.onDrop) return;
     onViewDrop((d) => {
@@ -139,7 +141,7 @@ export function Canvas(p: CanvasProps) {
             onFocusCapture={() => card.id !== shown.focus && p.onFocus(card.id)}
           >
             {!lone && (
-              <header className="card-head" onDoubleClick={() => p.onClose && cards.length > 1 && p.onClose(card.id)}>
+              <header className="card-head">
                 {p.menu ? (
                   <button
                     className="card-title"
@@ -295,13 +297,14 @@ function dropAt(root: HTMLElement | null, d: ViewDrag, narrow: boolean): DropTar
   return null;
 }
 
-function useDropTarget(root: React.RefObject<HTMLDivElement | null>, drag: ViewDrag | null, cards: number): DropTarget | null {
+/** Where a drag would land now: in the middle only, with four cards or one at a time. */
+function useDropTarget(root: React.RefObject<HTMLDivElement | null>, drag: ViewDrag | null, cards: number, narrow: boolean): DropTarget | null {
   const [t, setT] = useState<DropTarget | null>(null);
   useLayoutEffect(() => {
     if (!drag || !cards) return setT(null);
-    const found = dropAt(root.current, drag, false);
+    const found = dropAt(root.current, drag, narrow);
     setT(found && cards >= 4 && found.zone !== "center" ? { ...found, zone: "center" } : found);
-  }, [drag, cards, root]);
+  }, [drag, cards, root, narrow]);
   return t;
 }
 

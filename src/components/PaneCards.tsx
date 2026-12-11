@@ -81,12 +81,15 @@ export function PaneCanvas({
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".self-term .xterm-helper-textarea")?.focus());
   };
 
+  // A card turned to Browser opens the thread's dev server, if it has one.
+  const browse = (view: CardView) => {
+    if (view !== "browser" || !agent || getState().preview) return;
+    const url = getState().agentUrls[agent.id]?.[0]?.url;
+    if (url) openDevServer(url, agent.id);
+  };
   const pick = (id: string, view: CardView, thread?: string) => {
     showIn(id, view, thread);
-    if (view === "browser" && agent && !getState().preview) {
-      const url = getState().agentUrls[agent.id]?.[0]?.url;
-      if (url) openDevServer(url, agent.id);
-    }
+    browse(view);
   };
 
   const body = (card: Card, focused: boolean): ReactNode => {
@@ -103,6 +106,7 @@ export function PaneCanvas({
       case "read":
         if (card.id === where.term) return null;
         if (card.id === where.read && agent) return <Reader key={`${agent.id}:${agent.session_id}`} agent={agent} root={root} onTerminal={toTerminal} question={question} onPick={onPick} />;
+        if (card.view === "read" && !canRead) return <CardNote text="This thread has no conversation to read." action="Terminal" run={() => pick(card.id, "terminal")} />;
         return <p className="card-note">{card.view === "read" ? "Read" : "The terminal"} is in another card.</p>;
       case "browser":
       case "preview":
@@ -116,10 +120,13 @@ export function PaneCanvas({
 
   const title = (card: Card): ReactNode => {
     const them = other(card);
+    // The preview's card says what it holds now: a page, or files.
+    const open = state.preview?.files[state.preview.active];
+    const view = (card.view === "browser" || card.view === "preview") && open ? (open.kind === "web" ? "browser" : "preview") : card.view;
     return (
       <>
         {them && <AgentDot agent={them} />}
-        <span>{VIEW_LABEL[card.view === "empty" ? "empty" : card.view]}</span>
+        <span>{VIEW_LABEL[view]}</span>
         {them && <span className="card-thread">{them.name}</span>}
       </>
     );
@@ -162,7 +169,10 @@ export function PaneCanvas({
       onFocus={focusCardById}
       onClose={closeCardById}
       onResize={resizeAt}
-      onDrop={dropView}
+      onDrop={(view, target, zone) => {
+        dropView(view, target, zone);
+        browse(view);
+      }}
       onSplit={(edge) => splitAt(null, edge)}
       onMove={focusToward}
     />

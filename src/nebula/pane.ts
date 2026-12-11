@@ -15,10 +15,13 @@ const watch = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
+let mode: PaneMode | null = null;
+
 /** Terminal or reader, remembered on this device: what a worktree with no
  *  arrangement of its own opens on (splitsStore.ts). A phone (the web build)
  *  starts in the reader; the Mac app in the terminal. */
 export function paneMode(): PaneMode {
+  if (mode) return mode;
   const first: PaneMode = IS_WEB ? "read" : "terminal";
   try {
     const saved = localStorage.getItem(MODE_KEY);
@@ -28,7 +31,6 @@ export function paneMode(): PaneMode {
   }
 }
 
-let mode: PaneMode | null = null;
 const requests = new Set<(m: PaneMode) => void>();
 
 /** Show the open thread as `m` (the cards open it, splitsStore.ts), and
@@ -40,7 +42,6 @@ export function setPaneMode(m: PaneMode) {
   } catch {
     // Remembering it is a nicety.
   }
-  notify();
   requests.forEach((f) => f(m));
 }
 
@@ -48,11 +49,6 @@ export function setPaneMode(m: PaneMode) {
 export function onPaneRequest(fn: (m: PaneMode) => void): () => void {
   requests.add(fn);
   return () => void requests.delete(fn);
-}
-
-export function usePaneMode(): [PaneMode, (m: PaneMode) => void] {
-  const m = useSyncExternalStore(watch, () => (mode ??= paneMode()));
-  return [m, setPaneMode];
 }
 
 const standIns = new Map<string, Transcript>();
