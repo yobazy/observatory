@@ -17,6 +17,8 @@ import { exitTaps, inputTaps, ptyTaps } from "./taps";
 import type { CardSources } from "./cards";
 import { disconnectedAgents } from "./sessionStatus";
 import { held } from "./holds";
+import { IS_WEB } from "../web/platform";
+export { IS_WEB };
 // Where TerminalPane and the Inbox (screen.ts) have always found it.
 export { promptAnswered } from "./holds";
 
@@ -35,7 +37,8 @@ let mockSend:
   | ((variant: string, body?: Record<string, unknown>) => EntityId | { error: string } | null | void)
   | null = null;
 
-const PREVIEW = !("__TAURI_INTERNALS__" in window);
+/** The web build has no Tauri either, but a real hub behind it (src/web/). */
+const PREVIEW = !("__TAURI_INTERNALS__" in window) && !IS_WEB;
 
 /** The browser preview (`npm run dev` outside Tauri), with demo data. */
 export function isPreview(): boolean {
@@ -238,21 +241,22 @@ export function runTriage(prompt: string, previewReply: () => string): Promise<s
 
 /** The check before "done" (review.ts, review.rs): a checkout's git state,
  *  its card's checks run there, and one read-only reviewer call there. The
- *  last two are refused unless `reviewOn`. The preview has no checkout, so
+ *  last two are refused unless `reviewOn`, or `agent` is marked Careful
+ *  (care.ts). The preview has no checkout, so
  *  its state never changes, its checks pass and `previewReply` reviews. */
 export function reviewState(path: string): Promise<string> {
   if (isPreview()) return Promise.resolve(`preview|${path}`);
   return invoke("review_state", { path });
 }
 
-export function runChecks(path: string, checks: string[]): Promise<{ command: string; code: number | null; output: string }[]> {
+export function runChecks(path: string, checks: string[], agent: string): Promise<{ command: string; code: number | null; output: string }[]> {
   if (isPreview()) return new Promise((r) => setTimeout(() => r(checks.map((command) => ({ command, code: 0, output: "ok" }))), 600));
-  return invoke("run_checks", { path, checks });
+  return invoke("run_checks", { path, checks, agent });
 }
 
-export function runReviewer(path: string, prompt: string, previewReply: () => string): Promise<string> {
+export function runReviewer(path: string, prompt: string, agent: string, previewReply: () => string): Promise<string> {
   if (isPreview()) return new Promise((r) => setTimeout(() => r(previewReply()), 900));
-  return invoke("review_task", { path, prompt });
+  return invoke("review_task", { path, prompt, agent });
 }
 
 /** The next-prompt suggestions prompt (nextprompts.ts) to the

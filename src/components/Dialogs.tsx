@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Scrim } from "./Scrim";
 
 export type TextDialogSpec = {
   kind: "text";
@@ -59,7 +60,7 @@ export function TextDialog({ d, onClose }: { d: TextDialogSpec; onClose: () => v
   };
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <form
         className="dialog dialog-narrow"
         role="dialog"
@@ -117,7 +118,7 @@ export function TextDialog({ d, onClose }: { d: TextDialogSpec; onClose: () => v
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 
@@ -133,7 +134,7 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
   }, [d, busy]);
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="dialog dialog-narrow" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
         <h2 id="confirm-title">{d.title}</h2>
         <p id="confirm-body" className="dialog-body">
@@ -171,6 +172,6 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
           </button>
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }

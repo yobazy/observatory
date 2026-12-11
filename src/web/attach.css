@@ -1,0 +1,53 @@
+/* + in the reply box's bottom-left corner (ReaderAttach.tsx), the way Send
+   sits in its right one. */
+.rd-attach {
+  position: absolute;
+  left: 36px;
+  bottom: 26px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+  cursor: pointer;
+}
+.rd-attach:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.rd-attach:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rd-attach.is-sending svg {
+  animation: rd-attach-spin 900ms linear infinite;
+}
+@keyframes rd-attach-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+.rd-compose:has(> .rd-attach) textarea {
+  padding-left: 52px;
+}
+.rd-attached video {
+  display: block;
+  height: 64px;
+  width: auto;
+  max-width: 160px;
+  object-fit: cover;
+  border-radius: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-attach.is-sending svg {
+    animation: none;
+  }
+  .rd-attach.is-sending {
+    opacity: 0.5;
+  }
+}

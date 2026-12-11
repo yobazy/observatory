@@ -31,6 +31,8 @@ import { AgentDot } from "./StatusDot";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { LiveStrip } from "./LiveStrip";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
+import { CareButton } from "./Care";
+import { RenameableTitle } from "./RenameableTitle";
 
 const THEME = {
   // The eyepiece well's color (styles.css .pane-body::before): --term, darkened.
@@ -405,6 +407,7 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
               {!agent && <span>Shell</span>}
               {agent && <AgentServerLink agentId={agent.id} />}
               {agent && harnessLabel(agent) !== usualHarness(Object.values(state.agents)) && <span>{harnessLabel(agent)}</span>}
+              {agent && <CareButton agent={agent} />}
               {project && (
                 <span>
                   {project.name}
@@ -606,42 +609,5 @@ function QueueStrip({ agent, queued }: { agent: Agent; queued: { id: string; tex
         ))}
       </ol>
     </div>
-  );
-}
-
-function RenameableTitle({
-  name,
-  onRename,
-}: {
-  name: string;
-  onRename: (name: string) => Promise<unknown>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(name);
-  if (!editing) {
-    return (
-      <h2 className="pane-name" onDoubleClick={() => (setDraft(name), setEditing(true))} title="Double-click to rename">
-        {name}
-      </h2>
-    );
-  }
-  const commit = () => {
-    setEditing(false);
-    const next = draft.trim();
-    if (next && next !== name) void onRename(next).catch((e) => console.warn(e));
-  };
-  return (
-    <input
-      className="pane-name-input"
-      autoFocus
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit();
-        if (e.key === "Escape") setEditing(false);
-      }}
-      aria-label="Session name"
-    />
   );
 }

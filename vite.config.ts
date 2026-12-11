@@ -8,13 +8,13 @@ const host = process.env.TAURI_DEV_HOST;
 
 /** What pdf.js fetches at run time (nebula/pdf.ts). `vite dev` serves these
  *  from node_modules; a build needs its own copy. */
-function pdfjsAssets() {
+function pdfjsAssets(out: string) {
   return {
     name: "pdfjs-assets",
     apply: "build" as const,
     closeBundle() {
       for (const dir of ["wasm", "standard_fonts", "cmaps", "iccs"]) {
-        cpSync(`node_modules/pdfjs-dist/${dir}`, `dist/pdfjs/${dir}`, {
+        cpSync(`node_modules/pdfjs-dist/${dir}`, `${out}/pdfjs/${dir}`, {
           recursive: true,
           // Runs a PDF's scripts, which are off here.
           filter: (src: string) => !src.includes("quickjs"),
@@ -24,9 +24,42 @@ function pdfjsAssets() {
   };
 }
 
+/** The web build (`npm run build:web`, S41): the same app for a browser or a
+ *  phone, served by `observatory serve`. Tauri's modules become shims over
+ *  its WebSocket (src/web/), and the page can be added to a home screen. */
+const WEB = "web";
+const tauriShims = [
+  { find: /^@tauri-apps\/api\/(core|event|window|webview|app|path)$/, replacement: "/src/web/tauri.ts" },
+  { find: /^@tauri-apps\/plugin-[a-z-]+$/, replacement: "/src/web/plugins.ts" },
+];
+
+function homeScreen() {
+  return {
+    name: "home-screen",
+    transformIndexHtml(html: string) {
+      return html
+        .replace('content="width=device-width, initial-scale=1.0"', 'content="width=device-width, initial-scale=1.0, viewport-fit=cover"')
+        .replace(
+          "</head>",
+          `    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#131a2a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Observatory" />
+  </head>`,
+        );
+    },
+  };
+}
+
 // https://vite.dev/config/
-export default defineConfig(() => ({
-  plugins: [react(), pdfjsAssets()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), pdfjsAssets(mode === WEB ? "dist-web" : "dist"), ...(mode === WEB ? [homeScreen()] : [])],
+  ...(mode === WEB
+    ? { resolve: { alias: tauriShims }, publicDir: "web/public", build: { outDir: "dist-web" } }
+    : {}),
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

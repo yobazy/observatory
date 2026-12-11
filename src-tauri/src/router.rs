@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
 
 /// Plain `claude -p`, minus what a router call doesn't need: no session
 /// saved to history or usage scans, and no tools, since it only reads the
@@ -108,8 +107,8 @@ fn resolve(program: &str, path: &str) -> Option<PathBuf> {
 }
 
 /// A command pref from desktop.json, when it's set.
-pub(crate) fn configured(app: &AppHandle, key: &str) -> Option<String> {
-    crate::settings::read_desktop_prefs(app.clone())
+pub(crate) fn configured(key: &str) -> Option<String> {
+    crate::settings::read_desktop_prefs()
         .get(key)
         .and_then(Value::as_str)
         .map(str::trim)
@@ -220,8 +219,8 @@ pub(crate) fn run(
 /// Route a to-do list: the router prompt (router.ts) to the configured CLI,
 /// its reply back as text.
 #[tauri::command]
-pub async fn route_list(app: AppHandle, prompt: String) -> Result<String, String> {
-    let words = router_words(configured(&app, "routerCommand").as_deref())?;
+pub async fn route_list(prompt: String) -> Result<String, String> {
+    let words = router_words(configured("routerCommand").as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &neutral_dir(), login_path(), TIMEOUT)
     })
@@ -247,8 +246,8 @@ fn tag_words(command: Option<&str>) -> Result<Vec<String>, String> {
 /// Tag threads: the tagging prompt (tagging.ts) to the `tagCommand` CLI,
 /// its reply back as text.
 #[tauri::command]
-pub async fn tag_threads(app: AppHandle, prompt: String) -> Result<String, String> {
-    let words = tag_words(configured(&app, "tagCommand").as_deref())?;
+pub async fn tag_threads(prompt: String) -> Result<String, String> {
+    let words = tag_words(configured("tagCommand").as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &neutral_dir(), login_path(), TIMEOUT)
     })
@@ -272,12 +271,12 @@ fn suggest_words(on: bool, command: Option<&str>) -> Result<Vec<String>, String>
 /// Suggest next prompts: the suggestions prompt (nextprompts.ts) to the
 /// `suggestCommand` CLI, its reply back as text.
 #[tauri::command]
-pub async fn suggest_next(app: AppHandle, prompt: String) -> Result<String, String> {
-    let on = crate::settings::read_desktop_prefs(app.clone())
+pub async fn suggest_next(prompt: String) -> Result<String, String> {
+    let on = crate::settings::read_desktop_prefs()
         .get("suggestNext")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let words = suggest_words(on, configured(&app, "suggestCommand").as_deref())?;
+    let words = suggest_words(on, configured("suggestCommand").as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         run(
             &words,
@@ -303,12 +302,12 @@ fn triage_words(on: bool, command: Option<&str>) -> Result<Vec<String>, String> 
 /// Triage threads: the triage prompt (triage.ts) to the `triageCommand` CLI,
 /// its reply back as text.
 #[tauri::command]
-pub async fn triage_threads(app: AppHandle, prompt: String) -> Result<String, String> {
-    let on = crate::settings::read_desktop_prefs(app.clone())
+pub async fn triage_threads(prompt: String) -> Result<String, String> {
+    let on = crate::settings::read_desktop_prefs()
         .get("triageOn")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let words = triage_words(on, configured(&app, "triageCommand").as_deref())?;
+    let words = triage_words(on, configured("triageCommand").as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &neutral_dir(), login_path(), TIMEOUT)
     })

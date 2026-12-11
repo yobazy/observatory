@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface MenuItem {
   label: string;
@@ -68,7 +69,8 @@ export function ContextMenu({
     items[i].run();
   };
 
-  return (
+  // On the body, like a dialog's scrim, so the sidebar can't crop it.
+  return createPortal(
     <div
       ref={menu}
       className="menu"
@@ -111,6 +113,7 @@ export function ContextMenu({
           </button>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }

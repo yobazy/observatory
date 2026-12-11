@@ -11,7 +11,6 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri::State;
 
 use crate::usage::{logs_root, parse_time};
 
@@ -166,10 +165,9 @@ fn read_new(path: &Path, offsets: &mut HashMap<PathBuf, u64>, files: &mut HashMa
 
 /// The files each of `sessions` (Claude Code session ids) changed, by session.
 /// A session with no log on this machine is left out.
-#[tauri::command]
 pub async fn thread_edits(
     sessions: Vec<String>,
-    state: State<'_, EditsState>,
+    state: &EditsState,
 ) -> Result<HashMap<String, Vec<Edit>>, String> {
     let scan = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {

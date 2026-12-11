@@ -10,9 +10,12 @@ import { newWorktree } from "../nebula/worktrees";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
+import { CARE_LEVELS, careOf, withCareLine, type CareLevel } from "../nebula/care";
+import { setThreadCare } from "../nebula/organize";
 import { KIND_LABEL, settingsStem } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
 import type { Origin } from "../nebula/lineage";
+import { Scrim } from "./Scrim";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -81,6 +84,8 @@ export function LaunchDialog({
   const [task, setTask] = useState(seed?.task ?? handoff?.prompt ?? initial?.task ?? "");
   const [busy, setBusy] = useState(false);
   const [keepOld, setKeepOld] = useState(false);
+  // A moved thread keeps its care level.
+  const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
   const [error, setError] = useState<string | null>(null);
   const taskBox = useRef<HTMLTextAreaElement>(null);
 
@@ -119,7 +124,9 @@ export function LaunchDialog({
   const batches = useBatches();
   const working = workingNow(batches.flatMap((b) => b.tasks), state.agents);
   const full = capNote(working, globalCap(state.prefs.dispatchCap));
-  const canWait = !!full && !fanning && !chosenPreset && !moving && !!task.trim();
+  // A care level belongs to the thread, which a queued task doesn't have yet,
+  // so one set here starts now.
+  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !!task.trim();
 
   function wait() {
     if (!projectId || busy || unpicked) return;
@@ -179,8 +186,9 @@ export function LaunchDialog({
       }
 
       // A task with a lead to ask is told to ask it before asking you.
-      const prompt = task.trim() ? withAskLine(task, askLineNow(projectId)) : task;
+      const prompt = task.trim() ? withAskLine(withCareLine(task, care), askLineNow(projectId)) : task;
       const agent = await createAgent({ worktree, kind, settings, prompt, preset: chosenPreset, origin: moving?.origin });
+      if (care && agent) await setThreadCare(agent, care);
       onStarted?.(agent);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);
@@ -207,7 +215,7 @@ export function LaunchDialog({
   if (!project) return null;
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <form
         className="dialog"
         role="dialog"
@@ -415,6 +423,29 @@ export function LaunchDialog({
           </div>
         )}
 
+        {!fanning && (
+          <div className="field">
+            <span className="field-label" id="launch-care">
+              Care
+            </span>
+            <div className="segmented" role="radiogroup" aria-labelledby="launch-care">
+              {CARE_LEVELS.map((c) => (
+                <button
+                  type="button"
+                  key={c.label}
+                  role="radio"
+                  aria-checked={care === c.id}
+                  className={care === c.id ? "is-on" : ""}
+                  onClick={() => setCare(c.id)}
+                  title={c.note}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {moving && (
           <label className="field-check" title={`Off: ${moving.name} is archived once this starts. Its conversation stays there either way.`}>
             <input type="checkbox" checked={keepOld} onChange={(e) => setKeepOld(e.target.checked)} />
@@ -482,6 +513,6 @@ export function LaunchDialog({
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }

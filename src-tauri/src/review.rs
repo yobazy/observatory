@@ -3,7 +3,8 @@
 //! `reviewCommand` pref) reads the result there, and the checkout's git
 //! state is read around both so the app can tell whether either changed it.
 //! Running checks and the reviewer are both refused unless `reviewOn` is
-//! true, since a review is a model call and the checks can take minutes.
+//! true, or the thread asking is marked Careful (`careLevels`, care.ts),
+//! since a review is a model call and the checks can take minutes.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -14,7 +15,6 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use tauri::AppHandle;
 
 use crate::git::git;
 use crate::router::{configured, login_path, run, split_command, tail};
@@ -32,11 +32,25 @@ const CHECK_OUTPUT: usize = 8000;
 const MAX_CHECK_READ: u64 = 4 * 1024 * 1024;
 const OFF: &str = "The check before done is off";
 
-fn review_on(app: &AppHandle) -> bool {
-    crate::settings::read_desktop_prefs(app.clone())
+fn review_on(agent: Option<&str>) -> bool {
+    allowed(&crate::settings::read_desktop_prefs(), agent)
+}
+
+/// Whether the prefs let a review run for `agent`: `reviewOn`, or that
+/// thread marked Careful.
+fn allowed(prefs: &Value, agent: Option<&str>) -> bool {
+    let on = prefs
         .get("reviewOn")
         .and_then(Value::as_bool)
-        .unwrap_or(false)
+        .unwrap_or(false);
+    let careful = agent.is_some_and(|id| {
+        prefs
+            .get("careLevels")
+            .and_then(|c| c.get(id))
+            .and_then(Value::as_str)
+            == Some("careful")
+    });
+    on || careful
 }
 
 /// The reviewer command as words: Err unless reviews are turned on; Claude
@@ -177,11 +191,11 @@ fn run_check(command: &str, dir: &Path, path: &str, timeout: Duration) -> CheckR
 /// Run the card's checks in the checkout at `path`, one after another.
 #[tauri::command]
 pub async fn run_checks(
-    app: AppHandle,
     path: PathBuf,
     checks: Vec<String>,
+    agent: Option<String>,
 ) -> Result<Vec<CheckResult>, String> {
-    if !review_on(&app) {
+    if !review_on(agent.as_deref()) {
         return Err(OFF.into());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -197,10 +211,14 @@ pub async fn run_checks(
 /// One reviewer call: the review prompt (review.ts) to the `reviewCommand`
 /// CLI, run in the checkout so it can read the files; its reply as text.
 #[tauri::command]
-pub async fn review_task(app: AppHandle, path: PathBuf, prompt: String) -> Result<String, String> {
+pub async fn review_task(
+    path: PathBuf,
+    prompt: String,
+    agent: Option<String>,
+) -> Result<String, String> {
     let words = review_words(
-        review_on(&app),
-        configured(&app, "reviewCommand").as_deref(),
+        review_on(agent.as_deref()),
+        configured("reviewCommand").as_deref(),
     )?;
     tauri::async_runtime::spawn_blocking(move || {
         run(&words, prompt, &path, login_path(), REVIEW_TIMEOUT)
@@ -248,6 +266,18 @@ mod tests {
             review_words(true, Some("codex exec --sandbox read-only")).unwrap(),
             ["codex", "exec", "--sandbox", "read-only"]
         );
+    }
+
+    #[test]
+    fn a_careful_thread_is_reviewed_with_the_check_off() {
+        let off = serde_json::json!({ "careLevels": { "A": "careful", "B": "quick" } });
+        assert!(allowed(&off, Some("A")));
+        assert!(!allowed(&off, Some("B")));
+        assert!(!allowed(&off, Some("C")));
+        assert!(!allowed(&off, None));
+        let on = serde_json::json!({ "reviewOn": true });
+        assert!(allowed(&on, None));
+        assert!(allowed(&on, Some("C")));
     }
 
     #[test]

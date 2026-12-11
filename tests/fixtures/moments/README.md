@@ -47,7 +47,7 @@ don't invent one: leave it out and say so in the PR.
 | `reads` | Runs | `input` | `expect` |
 |---|---|---|---|
 | `card` | `readCard` | `text`: a reply | `asks`: `[{ n, letters, labels?, labelsStart? }]`, `verdict`: tone or `null` |
-| `screen` | `findQuestion` | `screen`: terminal rows | `choices`: labels, `promptEnds?`, `selected?` |
+| `screen` | `findQuestion`, `checkWait` | `screen`: terminal rows | `choices`: labels, `promptEnds?`, `selected?`; always reads as waiting on you |
 | `landed` | `readCard` + `landedNote` | `text`, `states`: `{ "136": "merged" }` | `landed`: the note |
 | `queue` | `queuegate.ts` | `agent`, `sends`, `onScreen`, `now`, `turnEndedAt?` | `hold`, `canSendNow`, `held` |
 | `reports` | `isReport` | `data`: what the terminal wrote | `report` |

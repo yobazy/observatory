@@ -1,5 +1,5 @@
-// Hands Run free's projects to the Rust side (permissions.rs) whenever the
-// cards or the project list change, which also puts its hook in your Claude
+// Hands Run free's and Reviewer approves' projects to the Rust side (permissions.rs) whenever the
+// cards or the project list change, which also puts their hooks in your Claude
 // settings or takes it out.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -26,7 +26,7 @@ export function usePermissionsSync() {
     last = text;
     invoke("permissions_sync", { ...sync }).catch((e) => {
       last = "";
-      flash(`Couldn't set up Run free: ${e instanceof Error ? e.message : String(e)}`);
+      flash(`Couldn't set up permissions: ${e instanceof Error ? e.message : String(e)}`);
     });
   }, [cards, projects, top, ready]);
 }

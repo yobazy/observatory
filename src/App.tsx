@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
+import { Rail } from "./components/SidebarRiver";
+import { getSidebarPrefs, setSidebarPrefs } from "./nebula/sidebarLayout";
 import { TerminalPane } from "./components/TerminalPane";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { DispatchDialog } from "./components/DispatchDialog";
@@ -19,10 +21,7 @@ import { pickFolder, start } from "./nebula/client";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
-import { usePushAfterTurn } from "./nebula/pushRunner";
-import { usePermissionsSync } from "./nebula/permissionsRunner";
-import { useScopesSync } from "./nebula/scopesRunner";
-import { fitColumns, Resizer, SESSIONS, SIDEBAR, startSlide, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
+import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
 import { ActivityView } from "./components/Activity";
@@ -36,12 +35,11 @@ import { SettingsView } from "./components/Settings";
 import { useUsagePolling } from "./nebula/usage";
 import { useAutomationsPolling } from "./nebula/automationsLoad";
 import { savePrefs, useTheme } from "./nebula/theme";
-import { useAutoClose } from "./nebula/autocloseRunner";
-import { useCheckInRunner } from "./nebula/checkinRunner";
 import { termFont, zoomed } from "./nebula/termfont";
 import { useRunWatch, useServingWatch } from "./nebula/runs";
 import { useLimitWatch } from "./nebula/limits";
 import { useStallWatch } from "./nebula/stallWatch";
+import { useWaitWatch } from "./nebula/waitWatch";
 import { useKeepAwake } from "./nebula/awake";
 import { StatusBar } from "./components/StatusBar";
 import { useProgramStatusWatch } from "./nebula/programStatusWatch";
@@ -54,17 +52,12 @@ import { useProjectLogos } from "./nebula/icons";
 import { flash, getState, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
-import { useBatchRunner } from "./nebula/batchRunner";
-import { useTaggingRunner } from "./nebula/taggingRunner";
-import { queueOf, useTriageRunner } from "./nebula/triageRunner";
-import { useStuckWatch } from "./nebula/stuckRunner";
-import { useLeadRunner } from "./nebula/leadRunner";
-import { useChatLead, useLeadCallRunner } from "./nebula/leadCalls";
+import { queueOf } from "./nebula/triageRunner";
+import { useChatLead } from "./nebula/leadCalls";
+import { useBrain } from "./brain";
+import { PhoneBack, PhoneNewTask, usePhone } from "./web/phone";
+import { MachineSwitch } from "./web/machines";
 import { ProjectChat } from "./components/ProjectChat";
-import { useThreadIndexRunner } from "./nebula/threadIndexRunner";
-import { useLineageRunner } from "./nebula/lineageRunner";
-import { useParkRunner } from "./nebula/parkRunner";
-import { useReviewRunner } from "./nebula/reviewRunner";
 import { ParkConfirm } from "./components/Park";
 import { nextInQueue } from "./nebula/triage";
 import { openQueued } from "./components/TriageQueue";
@@ -91,7 +84,6 @@ import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
 import { followClock } from "./nebula/sky";
-import { useDockIcon } from "./components/dockIcon";
 
 export default function App() {
   const [launch, setLaunch] = useState<{
@@ -206,9 +198,6 @@ export default function App() {
     watchAway();
   }, []);
   useGitPolling();
-  usePushAfterTurn();
-  usePermissionsSync();
-  useScopesSync();
   usePrPolling();
   useDelight();
   useBudgetWatch();
@@ -219,25 +208,15 @@ export default function App() {
   usePreviewEvents();
   useShelf();
   useQueueRunner();
-  useBatchRunner();
-  useTaggingRunner();
-  useTriageRunner();
-  useStuckWatch();
-  useLeadRunner();
-  useLeadCallRunner();
-  useThreadIndexRunner();
-  useLineageRunner();
-  useParkRunner();
-  useReviewRunner();
+  useBrain();
   useUsagePolling();
   useAutomationsPolling();
   useActivityPolling();
   useTheme();
-  useAutoClose();
-  useCheckInRunner();
   useRunWatch();
   useLimitWatch();
   useStallWatch();
+  useWaitWatch();
   useKeepAwake();
   useProgramStatusWatch();
   useStatusHooks();
@@ -249,13 +228,15 @@ export default function App() {
   useProjectLogos();
   useMinuteClock();
   useSky();
-  useDockIcon();
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
-  const [sidebarW, setSidebarW] = useColumnWidth(SIDEBAR);
+  // A phone shows one column at a time (web/phone.tsx), never the rail.
+  const phone = usePhone();
+  const { river, rail: railPref, sidebarW, setSidebarW } = useSidebarWidth();
+  const rail = railPref && !phone.on;
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
@@ -275,13 +256,15 @@ export default function App() {
     },
     [setHideTasksNow],
   );
-  const sidebarShown = useMountedFor(hideProjects);
-  const tasksShown = useMountedFor(hideTasks);
-  const [sidebarCol, sessionsW] = fitColumns(
-    hideProjects ? null : sidebarW,
-    hideTasks ? null : sessionsPref,
-    useWindowWidth(),
-  );
+  const toggleRail = useCallback(() => {
+    startSlide(app.current);
+    setSidebarPrefs((p) => ({ rail: !p.rail }));
+  }, []);
+  const sidebarShown = useMountedFor(hideProjects && !phone.on);
+  // The river shows each project's tasks under it, so no tasks column.
+  const tasksShown = useMountedFor(hideTasks || river) && !river;
+  const fitted = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth());
+  const [sidebarCol, sessionsW] = rail && !hideProjects ? [RAIL_WIDTH, 0] : fitted;
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
   const [palette, setPalette] = useState(false);
@@ -309,9 +292,9 @@ export default function App() {
 
   const reveal = [
     hideProjects && { label: "Show projects (⌘B)", run: () => setHideProjects(false) },
-    hideTasks && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
+    hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
   ].filter(Boolean) as { label: string; run: () => void }[];
-  const revealLeft = hideProjects && hideTasks ? 80 : 10;
+  const revealLeft = hideProjects && (hideTasks || river) ? 80 : 10;
 
   // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
@@ -344,8 +327,17 @@ export default function App() {
         else flash("Add a project first (⌘O).");
       } else if (e.code === "KeyB") {
         e.preventDefault();
-        if (e.altKey) setHideTasks((h) => !h);
+        const p = getSidebarPrefs();
+        // In the river ⌘B shrinks the sidebar to icons and back.
+        if (p.layout === "river" && !e.altKey) {
+          startSlide(app.current);
+          setSidebarPrefs({ rail: !p.rail });
+          setHideProjectsNow(false);
+        } else if (e.altKey) setHideTasks((h) => !h);
         else setHideProjects((h) => !h);
+      } else if (e.code === "KeyS" && e.shiftKey && !e.altKey && getSidebarPrefs().layout === "river") {
+        e.preventDefault();
+        setSidebarPrefs((p) => ({ groupBy: p.groupBy === "status" ? "project" : "status", rail: false }));
       } else if (e.key === ",") {
         e.preventDefault();
         setState((s) => ({ view: s.view === "settings" ? "sessions" : "settings" }));
@@ -399,12 +391,12 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap]);
+  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideProjectsNow, setHideTasks, setGrid, toggleMap]);
 
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
       style={
         {
           "--w-sidebar": `${sidebarCol}px`,
@@ -418,8 +410,27 @@ export default function App() {
       <div className="column column-sidebar" hidden={!sidebarShown}>
         {sidebarShown && (
           <>
-            <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onDispatch={() => openDispatch()} />
-            <Resizer spec={SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+            {rail ? (
+              <Rail onExpand={toggleRail} onNewTask={openLaunch} />
+            ) : (
+              <>
+                <Sidebar
+                  onAddProject={openAddProject}
+                  onHide={river ? toggleRail : () => setHideProjects(true)}
+                  onDispatch={() => openDispatch()}
+                  onNewTask={openLaunch}
+                />
+                {phone.on ? (
+                  <div className="phone-dock">
+                    <MachineSwitch />
+                    <PhoneNewTask onNewTask={openCapture} />
+                  </div>
+                ) : (
+                  <MachineSwitch />
+                )}
+                <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+              </>
+            )}
           </>
         )}
       </div>
@@ -437,7 +448,8 @@ export default function App() {
         className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && columnMode === "single" ? " has-tree" : ""}`}
         inert={view !== "sessions"}
       >
-        {reveal.length > 0 && (
+        {phone.on && <PhoneBack onBack={phone.back} />}
+        {reveal.length > 0 && !phone.on && (
           <div className="reveal" style={{ left: revealLeft }}>
             {reveal.map((r) => (
               <button key={r.label} className="icon-btn" onClick={r.run} title={r.label} aria-label={r.label}>

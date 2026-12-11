@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { filterSettings, markWords, searchWords } from "../nebula/settingsSearch";
-import { flash, getState, setState, useAppState } from "../nebula/store";
+import { flash, getState, setState, sortedProjects, useAppState } from "../nebula/store";
 import { DEFAULT_STALE_DAYS, DEFAULT_TRIAGE_COMMAND } from "../nebula/triage";
 import { DEFAULT_TASK_BUDGET } from "../nebula/stuck";
 import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
@@ -25,7 +25,6 @@ import {
 import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/theme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
-import { sortedProjects } from "../nebula/store";
 import { openLeadChat } from "../nebula/leadCalls";
 import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/desktop";
 import { play } from "../nebula/delight";
@@ -48,7 +47,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { Drafting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { Drafting, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 
 const TABS = ["Appearance", "General", "Sessions", "Agents", "Leads", "Project", "Shortcuts", "Experimental"] as const;
 type Tab = (typeof TABS)[number];
@@ -137,6 +136,7 @@ export function SettingsView() {
         <Drafting />
         <DispatchSettings />
         <AutomationsSettings />
+        <MachinesSetting />
         <Updates />
         <UsageLog />
       </>
@@ -1344,12 +1344,11 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             <label className="setting-label" htmlFor="set-status-bar">
               Status bar
             </label>
-            <span className="setting-hint">
-              A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.
-            </span>
+            <span className="setting-hint">A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.</span>
           </div>
           <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
         </div>
+        <SidebarLayoutSetting />
         <div className="setting">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-menubar">

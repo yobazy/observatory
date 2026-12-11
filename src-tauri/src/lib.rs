@@ -17,10 +17,15 @@ mod gh;
 mod git;
 mod icons;
 mod link_preview;
+mod machine_window;
 mod markup;
 mod moments;
 mod nebula_setup;
 mod notes;
+mod permission_claude;
+mod permission_hooks;
+mod permission_judge;
+mod permission_log;
 mod permissions;
 mod pick_shot;
 mod preview;
@@ -29,15 +34,18 @@ mod relocate;
 mod review;
 mod router;
 mod scope_guard;
+mod serve;
 mod serving;
 mod settings;
 mod spawns;
 mod stale;
+mod state_commands;
 mod status_hooks;
 mod thread_edits;
 mod title;
 mod traffic;
 mod transcript;
+mod transcript_tasks;
 mod tray;
 mod trust;
 mod turns;
@@ -91,6 +99,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(status_hooks::FLAG) {
         std::process::exit(status_hooks::run_cli(&args[1..]));
     }
+    // The app without a window, for a browser or a phone (serve/).
+    if args.first().map(String::as_str) == Some(serve::FLAG) {
+        std::process::exit(serve::run_cli(&args[1..]));
+    }
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));
@@ -131,7 +143,8 @@ pub fn run() {
             scope_guard::scopes_sync,
             traffic::traffic_read,
             traffic::traffic_write,
-            permissions::permissions_sync,
+            permission_hooks::permissions_sync,
+            permission_log::permission_log,
             trust::trust_folder,
             status_hooks::status_hooks_sync,
             status_hooks::status_hook_events,
@@ -140,6 +153,8 @@ pub fn run() {
             drafting::draft_text,
             pick_shot::pick_shot,
             board::open_board,
+            machine_window::machine_alive,
+            machine_window::open_machine,
             workspace_hooks::workspace_hook,
             daemon::connect,
             daemon::send,
@@ -169,8 +184,8 @@ pub fn run() {
             gh::gh_pr_merge,
             gh::gh_pr_ready,
             gh::gh_pr_states,
-            usage::usage_report,
-            usage::usage_since,
+            state_commands::usage_report,
+            state_commands::usage_since,
             uselog::append_use_log,
             uselog::use_log_path,
             uselog::clear_use_log,
@@ -181,16 +196,16 @@ pub fn run() {
             notes::save_note,
             serving::local_ports_open,
             awake::keep_awake,
-            activity::activity_report,
-            activity::stop_process,
+            state_commands::activity_report,
+            state_commands::stop_process,
             automations::automations_report,
             automations::automations_kickstart,
             automations::automations_status,
             automations::automations_log_preview,
-            thread_edits::thread_edits,
-            turns::thread_turn,
-            transcript::thread_transcript,
-            transcript::subagent_transcript,
+            state_commands::thread_edits,
+            state_commands::thread_turn,
+            state_commands::thread_transcript,
+            state_commands::subagent_transcript,
             reader_extras::reader_files,
             reader_extras::reader_skills,
             link_preview::link_preview,
@@ -204,8 +219,8 @@ pub fn run() {
             nebula_setup::install_nebula,
             relocate::missing_dirs,
             preview::resolve_paths,
-            preview::open_preview,
-            preview::read_preview_text,
+            state_commands::open_preview,
+            state_commands::read_preview_text,
             preview::read_preview_bytes,
             preview::preview_modified,
             browser::browser_open,
@@ -221,8 +236,8 @@ pub fn run() {
             browser::browser_comment,
             browser::snapshot,
             markup::save_markup,
-            files::quick_open,
-            files::all_files,
+            state_commands::quick_open,
+            state_commands::all_files,
             files::search_files,
             files::list_dir,
             files::file_statuses,

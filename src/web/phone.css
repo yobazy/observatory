@@ -1,0 +1,304 @@
+/* The phone layout (phone.tsx): one column at a time, full width, clear of
+   the notch and the home bar when it runs from the home screen. */
+.app.is-phone {
+  grid-template-columns: minmax(0, 1fr);
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.app.is-phone > .column,
+.app.is-phone > .usage,
+.app.is-phone > .activity,
+.app.is-phone > .settings,
+.app.is-phone > .review {
+  grid-area: 1 / 1;
+}
+.app.is-phone .resizer {
+  display: none;
+}
+.app.is-phone.phone-list .column-terminal,
+.app.is-phone .column-sessions,
+.app.is-phone.phone-thread .column-sidebar {
+  display: none;
+}
+.app.is-phone.phone-thread .column-terminal {
+  display: flex;
+}
+
+/* Back to the list: a chevron beside the thread's name, not a bar of its own. */
+.phone-back {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+}
+.phone-back-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+}
+.app.is-phone .column-terminal > .phone-back + * {
+  flex: 1;
+  min-height: 0;
+}
+/* Room for it on whatever heads the column: a thread, a lead's chat, the map. */
+.app.is-phone .column-terminal > .phone-back + * > header:first-child {
+  padding-left: 44px;
+}
+/* iOS zooms into any text field under 16px; keep them all at 16. */
+html.is-phone textarea,
+html.is-phone input,
+html.is-phone select {
+  font-size: 16px;
+}
+
+/* A thread's header: its name on one line, its buttons on the next,
+   scrolling sideways when they don't fit. */
+.app.is-phone .column-terminal .pane-head {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.app.is-phone .column-terminal .pane-title {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.app.is-phone .column-terminal .pane-actions {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Room for focus rings, which the scroller would clip. */
+  padding-block: 3px;
+  margin-block: -3px;
+}
+
+/* A reply's verdict over its buttons, not squeezed beside them. */
+.app.is-phone .rd-verdict-row {
+  flex-wrap: wrap;
+}
+.app.is-phone .rd-verdict-row .rd-verdict {
+  flex: 1 1 100%;
+}
+
+/* What only the Mac's window uses, or that a phone has no room for: the
+   sidebar's shrink button, the row of live threads over a thread (the list
+   is a tap away), and all of the status bar but what's working and waiting. */
+.app.is-phone .sidebar-actions .icon-btn,
+.app.is-phone .live-strip,
+.app.is-phone .status-slot:not([data-item="threads"]),
+.app.is-phone.phone-thread .status-bar,
+.app.is-phone .ts-ago {
+  display: none;
+}
+/* No status bar under an open thread: its row goes too. */
+.app.is-phone.phone-thread {
+  grid-template-rows: minmax(0, 1fr);
+}
+/* The sidebar's foot icons, big enough to tap. */
+.app.is-phone .foot-gear {
+  min-width: 44px;
+  min-height: 44px;
+}
+/* A thread's buttons scroll sideways; the fade says there's more. */
+.app.is-phone .column-terminal .pane-actions {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  padding-right: 24px;
+}
+/* The wordmark clears no window buttons here. */
+.app.is-phone .sidebar-top {
+  padding-left: 16px;
+}
+/* A turn's summary on one line, cut short, beside its Review button. */
+.app.is-phone .ts-line {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.app.is-phone .ts-parts {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.app.is-phone .ts-part {
+  display: inline;
+}
+
+/* The Read view: the reply's card nearly edge to edge, so a decision's
+   options get the width. */
+.app.is-phone .rd-col {
+  margin: 0;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.app.is-phone .rd-card {
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.app.is-phone .rd-needs {
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+/* Under the list: the machine chips, and New task at the right of them. */
+.phone-dock {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.phone-dock > .machine-switch {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0;
+  border: 0;
+}
+.phone-fab {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 16px;
+  border-radius: var(--r-lg);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Dialogs rise from the bottom as sheets, full width, within thumb reach. */
+html.is-phone .scrim:not(.scrim-palette, .scrim-markup) {
+  place-items: end stretch;
+  padding: 0 0 var(--kb, 0px);
+}
+/* The palette and Quick Open stay at the top, clear of the keyboard. */
+html.is-phone .scrim-palette {
+  padding-top: calc(env(safe-area-inset-top) + 8px);
+}
+html.is-phone .scrim-palette > * {
+  width: calc(100vw - 16px);
+}
+html.is-phone .scrim:not(.scrim-palette, .scrim-markup) > .dialog {
+  width: auto;
+  max-height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 24px);
+  overflow-y: auto;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  border-bottom: 0;
+  /* The home bar's room, unless the keyboard already covers it. */
+  padding: 20px 16px calc(16px + max(0px, env(safe-area-inset-bottom) - var(--kb, 0px)));
+  animation: phone-sheet 280ms var(--fold-ease, ease-out);
+}
+html.is-phone .dialog .field {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+html.is-phone .dialog .field > * {
+  min-width: 0;
+  max-width: 100%;
+}
+html.is-phone .dialog .hint:has(kbd) {
+  display: none;
+}
+html.is-phone .dialog .card-indent {
+  margin-left: 0;
+}
+html.is-phone .dialog-foot {
+  gap: 10px;
+}
+html.is-phone .dialog-foot .btn {
+  flex: 1;
+  min-height: 44px;
+}
+
+/* Touch: no grey flash on a tap, no wait for a double tap, and a press you
+   can feel on buttons and rows. */
+html.is-phone {
+  -webkit-tap-highlight-color: transparent;
+}
+html.is-phone button,
+html.is-phone [data-agent] {
+  touch-action: manipulation;
+}
+/* `scale`, not `transform`, so it adds to a button's own translate, and it
+   only ever runs on press, not on the button's own transitions. */
+html.is-phone button:not(:disabled):active {
+  scale: 0.96;
+}
+html.is-phone [data-agent]:active {
+  scale: 0.985;
+  opacity: 0.85;
+}
+
+/* Moving between the list and a thread: the thread slides in from the
+   right, the list comes back from a little to the left. */
+@media (prefers-reduced-motion: no-preference) {
+  .app.is-phone.phone-moving.phone-thread .column-terminal {
+    animation: phone-push 300ms var(--fold-ease, ease-out);
+  }
+  .app.is-phone.phone-moving.phone-list .column-sidebar {
+    animation: phone-pop 240ms var(--fold-ease, ease-out);
+  }
+}
+@keyframes phone-push {
+  from {
+    transform: translateX(28%);
+    opacity: 0;
+  }
+}
+@keyframes phone-pop {
+  from {
+    transform: translateX(-8%);
+    opacity: 0.4;
+  }
+}
+@keyframes phone-sheet {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.is-phone .scrim:not(.scrim-palette, .scrim-markup) > .dialog {
+    animation: none;
+  }
+  html.is-phone button:active,
+  html.is-phone [data-agent]:active {
+    scale: none;
+  }
+}
+
+/* The keyboard up: the page ends where it begins, so the reply box and its
+   Send stay in view. */
+.app.is-phone {
+  padding-bottom: max(env(safe-area-inset-bottom), var(--kb, 0px));
+}
+
+/* A long press opens a row's menu (phone.tsx), not iOS's text selection or
+   its link callout. Fields in the list still take text. */
+.app.is-phone .column-sidebar {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.app.is-phone .column-sidebar :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A row held long enough to drag (useReorder.ts) lifts off the list. */
+html.is-phone .is-lifted {
+  scale: 1.02;
+  box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.4));
+  transition:
+    scale 160ms var(--fold-ease, ease-out),
+    box-shadow 160ms ease-out;
+}

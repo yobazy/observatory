@@ -22,12 +22,17 @@ import {
 } from "../nebula/statusBar";
 import { setState, threadAgents, useAppState, type State } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
+import { IS_WEB } from "../web/platform";
 import { restartToUpdate, useUpdateState } from "../nebula/updates";
 import { compact, money, summarize } from "../nebula/usageData";
 import { useAwakeHeld } from "../nebula/awake";
 import { resetRows } from "../nebula/resets";
 import { ContextMenu } from "./Menu";
 import { selectAgent } from "./Sidebar";
+import { useSidebarPrefs } from "../nebula/sidebarLayout";
+import { UncommittedEntry } from "./Uncommitted";
+import { IdeasEntry } from "./Ideas";
+import { InboxEntry } from "./Inbox";
 import type { Agent } from "../nebula/types";
 
 export function StatusBar() {
@@ -35,6 +40,7 @@ export function StatusBar() {
   const [open, setOpen] = useState<StatusItem | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const shown = new Set(shownItems(state.prefs));
+  const river = useSidebarPrefs().layout === "river";
   const items: { id: StatusItem; node: ReactNode }[] = [
     { id: "usage", node: <UsageItem state={state} /> },
     { id: "threads", node: <ThreadsItem state={state} /> },
@@ -54,13 +60,21 @@ export function StatusBar() {
     >
       <div className="status-strip">
         {items
-          .filter((i) => shown.has(i.id))
+          .filter((i) => shown.has(i.id) && !(IS_WEB && i.id === "awake"))
           .map((i) => (
             <Slot key={i.id} id={i.id} open={open === i.id} onOpen={setOpen}>
               {i.node}
             </Slot>
           ))}
       </div>
+      {/* The river sidebar has no room for the count tiles: they live here. */}
+      {river && (
+        <div className="status-stats">
+          <UncommittedEntry />
+          <IdeasEntry />
+          <InboxEntry />
+        </div>
+      )}
       <Attention state={state} />
       {menu && (
         <ContextMenu
@@ -87,7 +101,7 @@ export function StatusBar() {
 function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; onOpen: (id: StatusItem | null) => void; children: ReactNode }) {
   const at = useRef<HTMLDivElement>(null);
   return (
-    <div className="status-slot" ref={at} data-open={open || undefined}>
+    <div className="status-slot" ref={at} data-item={id} data-open={open || undefined}>
       <ItemContext.Provider value={{ open, toggle: () => onOpen(open ? null : id), close: () => onOpen(null), anchor: at }}>
         {children}
       </ItemContext.Provider>

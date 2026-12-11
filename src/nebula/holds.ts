@@ -1,5 +1,6 @@
 // The statuses the app shows over an agent row from the daemon until the
-// daemon has news of its own: a prompt you answered (working), a usage
+// daemon has news of its own: a prompt you answered (working), a wait on
+// you its screen hasn't shown yet (working, waitCheck.ts), a usage
 // limit (waiting on you), a stalled turn (finished), and a status a CLI's
 // own report took over with (programStatusWatch.ts). client.ts runs every
 // row it gets through held().
@@ -12,6 +13,23 @@ import type { Agent } from "./types";
 // allowed ends or the next one starts, so a long command would leave the
 // agent "waiting on you" all the while it runs.
 const answered = new Map<string, number>();
+
+// Claude threads nebula says wait on you, by agent: since when, and whether
+// their screen or hooks have shown the wait yet (waitWatch.ts). Until they
+// have, the thread shows as working: nothing is flagged, notified or told
+// to its lead.
+const waits = new Map<string, { since: number; seen: boolean }>();
+
+/** The waits still to be shown: agent id and since when. */
+export function unseenWaits(): { id: string; since: number }[] {
+  return [...waits].filter(([, w]) => !w.seen).map(([id, w]) => ({ id, since: w.since }));
+}
+
+/** The wait on you nebula reported for `id` at `since` is real: show it. */
+export function waitSeen(id: string, since: number) {
+  const w = waits.get(id);
+  if (w?.since === since) w.seen = true;
+}
 
 /** You answered the prompt `a` is waiting on: it shows as working until
  *  the daemon has status news of its own. */
@@ -33,7 +51,8 @@ export function promptAnswered(a: Agent) {
 
 /** An agent row from the daemon, kept waiting on you while limits.ts holds
  *  it at a usage limit, finished while stallWatch.ts holds it stopped at
- *  its prompt, or working once you've answered its prompt: until
+ *  its prompt, or working once you've answered its prompt or while its
+ *  wait on you hasn't shown on its screen: until
  *  the daemon has status news of its own. */
 export function held(a: Agent): Agent {
   // A status shown over these (programStatusWatch.ts) was set against the
@@ -60,6 +79,11 @@ function holds(a: Agent): Agent {
     if (a.status === "needs_feedback" && a.status_changed_at === since) a = { ...a, status: "running" };
     else answered.delete(a.id);
   }
+  if (a.kind === "claude" && a.status === "needs_feedback") {
+    let w = waits.get(a.id);
+    if (w?.since !== a.status_changed_at) waits.set(a.id, (w = { since: a.status_changed_at, seen: false }));
+    if (!w.seen) a = { ...a, status: "running" };
+  } else waits.delete(a.id);
   const stall = getState().stalls[a.id];
   if (stall) {
     if (a.status === "running" && a.status_changed_at === stall.since) return { ...a, status: "finished" };

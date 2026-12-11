@@ -146,6 +146,10 @@ test('tailText keeps the end of the transcript', () => {
   assert.ok(t.length <= TAIL_CHARS);
   assert.ok(t.endsWith('Shall I merge?'));
   assert.equal(tailText(entries.slice(0, 2), () => 'Ran npm test'), 'You: first\n[Ran npm test]');
+  assert.equal(
+    tailText([{ kind: 'summary', text: 'This session is being continued' }, { kind: 'stopped', text: '' }], () => ''),
+    '[Earlier conversation summarized]\n[Stopped by you]',
+  );
 });
 
 test('parseTriage gives each session one of five labels and a need of at most 100 characters', () => {

@@ -1,15 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
-import { keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
+import { askingNow, keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { CATCH_UP, answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
+import { stalePicks } from "../nebula/askVersions";
 import { relativeTime, statusReason } from "../nebula/status";
 import { reasonText } from "../nebula/programStatus";
 import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
-import { AskText, CardReply, Md, Where, toHtml } from "./Reader";
+import { CardReply, Md, Where, toHtml } from "./Reader";
+import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
-import { NO_ANSWER, backLines, firstQuestion, outgoing, pickedWords, recommendedFor, type Answer } from "../nebula/inboxAnswers";
+import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
 
 const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
 
@@ -71,10 +73,13 @@ export function InboxView() {
   const [, bump] = useState(0);
   const list = all.filter((w) => !later.has(keyOf(w)));
   const putOff = all.filter((w) => later.has(keyOf(w)));
-  // Each card's picks and typing, by card, so moving away keeps them.
+  // Each thread's picks and typing, so moving away keeps them. Kept by
+  // thread rather than by card: a newer reply landing under your picks
+  // shows them as changed instead of dropping them unseen.
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
-  const answerOf = (w: Waiting) => answers[keyOf(w)] ?? NO_ANSWER;
+  const answerOf = (w: Waiting) => answers[w.agent.id] ?? NO_ANSWER;
   const setAnswer = (k: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [k]: f(s[k] ?? NO_ANSWER) }));
+  const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
   // The card keys go to: the one you moved to, or whichever took the place
   // of one that just left.
   const [focusKey, setFocusKey] = useState<string | null>(null);
@@ -110,7 +115,8 @@ export function InboxView() {
   // off with Later: that's what Later is for.
   const ready = list.flatMap((w) => {
     if (leaving.some((l) => keyOf(l.w) === keyOf(w)) || inFlight.current.has(keyOf(w))) return [];
-    const text = w.prompt ? "" : outgoing(w.earlier, answerOf(w));
+    // Not one with a pick made on a version of its card that's gone.
+    const text = w.prompt || staleIn(w.card, w.n, answerOf(w)).length ? "" : outgoing(w.earlier, answerOf(w));
     return text ? [{ w, text }] : [];
   });
   // The ones whose reply recommends something you haven't started on.
@@ -119,13 +125,28 @@ export function InboxView() {
   );
   const pickRecommended = () => {
     for (const w of recommendable)
-      setAnswer(keyOf(w), (a) => {
+      setAnswer(w.agent.id, (a) => {
         const rec = recommendedFor(w.card!, a);
-        return Object.keys(rec).length ? { ...a, picks: rec } : a;
+        return Object.keys(rec).length ? withPicks(a, w.card!, w.n, rec) : a;
       });
     flash(recommendable.length === 1 ? "Picked what 1 thread recommends" : `Picked what ${recommendable.length} threads recommend`);
   };
   const [sendingAll, setSendingAll] = useState(false);
+  // An answer goes only to the version of each decision you picked on: the
+  // thread is read again just before, since a reply can land (or be
+  // replaced) without the list hearing of it yet.
+  const changedSince = async (w: Waiting, a: Answer): Promise<number[]> => {
+    const now = await askingNow(w.agent);
+    // Can't read it: what's on screen is the best there is.
+    if (now === undefined) return staleIn(w.card, w.n, a);
+    return stalePicks(a.picks, a.seen, now?.n ?? -1, now?.card ?? null);
+  };
+  // Held back: the picks it changed under go, and the card shows what's
+  // there now, marked, for picking again.
+  const heldBack = (w: Waiting, stale: number[]) => {
+    setAnswer(w.agent.id, (a) => dropStale(a, stale));
+    recheck([w.agent.id]);
+  };
   const sendAll = async () => {
     if (sendingAll) return;
     const go = ready.filter(({ w }) => claim(keyOf(w)));
@@ -133,27 +154,36 @@ export function InboxView() {
     setSendingAll(true);
     const got = await Promise.all(
       go.map(({ w, text }) =>
-        enqueue(w.agent, text, { stay: true })
-          .then(
-            (how) => {
-              answered(w.agent, how === "queued");
-              return keyOf(w);
-            },
-            () => null,
-          )
+        changedSince(w, answerOf(w))
+          .then((stale) => {
+            if (stale.length) {
+              heldBack(w, stale);
+              return "held" as const;
+            }
+            return enqueue(w.agent, text, { stay: true }).then(
+              (how) => {
+                answered(w.agent, how === "queued");
+                forget(w);
+                return keyOf(w);
+              },
+              () => null,
+            );
+          })
           .finally(() => release(keyOf(w))),
       ),
     );
     setSendingAll(false);
-    const ok = got.filter((k): k is string => !!k);
+    const ok = got.filter((k): k is string => !!k && k !== "held");
+    const held = got.filter((k) => k === "held").length;
     setSent((s) => new Set([...s, ...ok]));
-    const failed = go.length - ok.length;
+    const failed = go.length - ok.length - held;
     const left = `${failed === 1 ? "its answer is" : "their answers are"} still here`;
+    const changed = held ? `. ${held === 1 ? "1 card" : `${held} cards`} changed before ${held === 1 ? "its answer" : "their answers"} went: pick again there` : "";
     flash(
-      !ok.length
+      !ok.length && !held
         ? `Couldn't send ${failed === 1 ? "the answer" : `any of the ${failed} answers`}; ${left}`
-        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
-      failed ? 6000 : undefined,
+        : `Sent ${ok.length === 1 ? "1 answer" : `${ok.length} answers`}${changed}${failed ? `. ${failed} couldn't go; ${left}` : ""}`,
+      failed || held ? 6000 : undefined,
     );
   };
   useEffect(() => {
@@ -293,16 +323,23 @@ export function InboxView() {
                 root={wt?.path ?? ""}
                 leaving={isLeaving}
                 answer={answerOf(w)}
-                onAnswer={(f) => setAnswer(k, f)}
+                onAnswer={(f) => setAnswer(w.agent.id, f)}
+                checkFresh={(a) => changedSince(w, a)}
+                onHeldBack={(stale) => heldBack(w, stale)}
                 claim={() => claim(k)}
                 release={() => release(k)}
                 onSendAll={() => void sendAll()}
                 onSent={(animate) => {
                   const idx = all.findIndex((x) => keyOf(x) === k);
                   if (animate) setLeaving((ls) => [...ls, { w, at: idx }]);
-                  else setSent((s) => new Set(s).add(k));
+                  else {
+                    setSent((s) => new Set(s).add(k));
+                    forget(w);
+                  }
                 }}
                 onGone={() => {
+                  // What you picked and typed went with it.
+                  forget(w);
                   setSent((s) => new Set(s).add(k));
                   setLeaving((ls) => ls.filter((l) => keyOf(l.w) !== k));
                 }}
@@ -345,7 +382,7 @@ function RailRow({
 }) {
   const { agent, card, prompt } = waiting;
   const q = firstQuestion(card);
-  const said = prompt ? "" : pickedWords(card, answer);
+  const said = prompt ? "" : pickedWords(card, dropStale(answer, staleIn(card, waiting.n, answer)));
   const asks = card?.asks.length ?? 0;
   const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
   const line = prompt
@@ -394,6 +431,8 @@ function InboxItem({
   leaving,
   answer,
   onAnswer,
+  checkFresh,
+  onHeldBack,
   claim,
   release,
   onSendAll,
@@ -411,6 +450,10 @@ function InboxItem({
   /** What you've picked and typed on it, kept by the list. */
   answer: Answer;
   onAnswer: (f: (a: Answer) => Answer) => void;
+  /** The decisions picked on a version that's no longer the thread's, read fresh. */
+  checkFresh: (a: Answer) => Promise<number[]>;
+  /** Those picks didn't go: drop them, and show the card as it is now. */
+  onHeldBack: (stale: number[]) => void;
   /** Marks it on its way, false when it already is; `release` once it's gone or failed. */
   claim: () => boolean;
   release: () => void;
@@ -422,19 +465,24 @@ function InboxItem({
   onGone: () => void;
 }) {
   const { agent, card, asked } = waiting;
-  const { picks, draft, back } = answer;
+  const { draft, back } = answer;
+  // Picks made on a version of a decision that isn't up now don't count,
+  // and their decisions are marked to pick again.
+  const stale = staleIn(card, waiting.n, answer);
+  const picks = stale.length ? dropStale(answer, stale).picks : answer.picks;
+  const changed = [...new Set([...answer.changed, ...stale])];
+  const [flashKey, setFlashKey] = useState(0);
   const setDraft = (draft: string) => onAnswer((a) => ({ ...a, draft }));
-  const setPicks = (picks: Record<number, string>) => onAnswer((a) => ({ ...a, picks }));
+  const setPicks = (picks: Record<number, string>) => onAnswer((a) => withPicks(a, card, waiting.n, picks));
   const setBack = (f: (b: Answer["back"]) => Answer["back"]) => onAnswer((a) => ({ ...a, back: f(a.back) }));
   const [away, setAway] = useState<Set<number>>(new Set());
   const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
-  const earlierCount = earlier.reduce((k, d) => k + d.asks.length, 0);
   const typed = typedAnswers(card, draft);
   const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
   const recommended = useMemo(() => suggested(card), [card]);
   const backSaid = backLines(earlier, answer);
   // Answers to earlier replies keep a paragraph of their own, as in the Read view.
-  const text = outgoing(earlier, answer);
+  const text = outgoing(earlier, { ...answer, picks });
   // Answering only earlier replies sends the thread off with its latest
   // decisions unsaid, and it won't wait here for them again.
   const latestLeft = backSaid.length > 0 && card.asks.some((a) => a.options.length) && !answerText(picks, draft);
@@ -450,9 +498,19 @@ function InboxItem({
     if (el && animate) el.style.setProperty("--h", `${el.offsetHeight}px`);
     onSent(animate);
   };
+  // Held back: the card flashes and says which changed.
+  const holdBack = (stale: number[]) => {
+    onHeldBack(stale);
+    setFlashKey((k) => k + 1);
+    const which = stale.length === 1 ? `Decision ${stale[0]}` : `Decisions ${stale.join(", ")}`;
+    flash(`${which} changed before your answer went. Here's the new version: pick again.`, 6000);
+  };
   const send = async () => {
+    if (stale.length) return holdBack(stale);
     if (!text || leaving || !claim()) return;
     try {
+      const changedNow = await checkFresh(answer);
+      if (changedNow.length) return holdBack(changedNow);
       const how = await enqueue(agent, text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
       answered(agent, how === "queued");
@@ -466,7 +524,7 @@ function InboxItem({
   const pick = (n: number, letter: string) => {
     const fromBox = Object.keys(typed.picks).length > 0;
     const base = fromBox ? { ...typed.picks, ...picks } : picks;
-    onAnswer((a) => ({ ...a, draft: fromBox ? typed.rest : a.draft, picks: { ...base, [n]: base[n] === letter ? "" : letter } }));
+    onAnswer((a) => withPicks({ ...a, draft: fromBox ? typed.rest : a.draft }, card, waiting.n, { ...base, [n]: base[n] === letter ? "" : letter }));
   };
   // A number, then a letter, picks that option: "2" "b". With one question
   // the letter alone does.
@@ -478,11 +536,18 @@ function InboxItem({
   if (keys.focused)
     keys.handler.current = (e) => {
       const k = e.key;
+      const asks = card.asks.filter((a) => a.options.length);
       if (k === "Enter") {
-        void send();
+        // After a decision's number, Enter takes that decision's default;
+        // on a card not started yet, every default. Else it sends.
+        const ask = chord !== null ? asks.find((a) => a.n === chord) : undefined;
+        setChord(null);
+        if (ask) {
+          if (recommended[ask.n] && picks[ask.n] !== recommended[ask.n]) pick(ask.n, recommended[ask.n]);
+        } else if (!text && Object.keys(recommendedFor(card, { ...answer, picks })).length) setPicks(recommendedFor(card, { ...answer, picks }));
+        else void send();
         return true;
       }
-      const asks = card.asks.filter((a) => a.options.length);
       if (/^[1-9]$/.test(k) && asks.some((a) => a.n === Number(k))) {
         setChord(Number(k));
         return true;
@@ -520,77 +585,26 @@ function InboxItem({
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
-        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} />
+        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} changed={changed} flashKey={flashKey} />
       </Where.Provider>
       {earlier.length > 0 && (
-        // Folded while the latest reply asks its own; open when it's all there is.
-        <details className="inbox-earlier" open={!asksYou(card)}>
-          <summary>
-            {earlierCount === 1 ? "1 decision left open earlier" : `${earlierCount} decisions left open earlier`}
-            {backSaid.length > 0 && (
-              <span className="inbox-earlier-picked"> · {backSaid.length === 1 ? "answering 1 reply" : `answering ${backSaid.length} replies`}</span>
-            )}
-          </summary>
-          {earlier.map((d) => (
-            <div key={d.entry} className="inbox-earlier-reply">
-              <div className="inbox-earlier-head">
-                <span className="rd-quote">“{d.quote}”</span>
-                <button
-                  className="link-btn"
-                  onClick={() => {
-                    keepPutAway(agent.id, d.entry);
-                    setAway((x) => new Set(x).add(d.entry));
-                    // That was all it waited on: nothing left to answer here.
-                    if (earlier.length === 1 && !asksYou(card)) leave();
-                    setBack(({ [d.entry]: _, ...rest }) => rest);
-                  }}
-                  title="These don't matter any more: don't list them again"
-                >
-                  Put away
-                </button>
-              </div>
-              {d.asks.map((a) => (
-                <div key={a.n} className="rd-q">
-                  <AskText n={a.n} text={a.text} />
-                  <span className="rd-opts">
-                    {a.options.map((o) => {
-                      const on = back[d.entry]?.[a.n] === o.letter;
-                      return (
-                        <button
-                          key={o.letter}
-                          className={`rd-opt${on ? " is-on" : ""}`}
-                          aria-pressed={on}
-                          onClick={() => setBack((b) => ({ ...b, [d.entry]: { ...b[d.entry], [a.n]: on ? "" : o.letter } }))}
-                        >
-                          <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
-                        </button>
-                      );
-                    })}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ))}
-          <p className="inbox-earlier-foot">
-            Not sure these still matter?{" "}
-            <button
-              className="link-btn"
-              disabled={leaving}
-              onClick={() => {
-                void enqueue(agent, CATCH_UP, { stay: true }).then(
-                  () => {
-                    flash(`Asked ${agent.name} to catch you up`);
-                    leave();
-                  },
-                  () => flash(`Couldn't ask ${agent.name} to catch you up`, 6000),
-                );
-              }}
-              title="Ask for a fresh card: where it stands, and every decision still open"
-            >
-              Catch me up
-            </button>
-          </p>
-        </details>
+        <EarlierDecisions
+          agent={agent}
+          earlier={earlier}
+          open={!asksYou(card)}
+          answering={backSaid.length}
+          back={back}
+          setBack={setBack}
+          leaving={leaving}
+          leave={leave}
+          onPutAway={(entry) => {
+            keepPutAway(agent.id, entry);
+            setAway((x) => new Set(x).add(entry));
+            // That was all it waited on: nothing left to answer here.
+            if (earlier.length === 1 && !asksYou(card)) leave();
+            setBack(({ [entry]: _, ...rest }) => rest);
+          }}
+        />
       )}
       {latestLeft && (
         <p className="inbox-hint" role="status">
@@ -777,31 +791,6 @@ function Moving({ waiting }: { waiting: Waiting[] | null }) {
         Clear
       </button>
     </div>
-  );
-}
-
-/** What you said that set this turn off: one line, all of it on a click. */
-function Asked({ text }: { text: string }) {
-  const [full, setFull] = useState(false);
-  const [clamped, setClamped] = useState(false);
-  const line = useRef<HTMLSpanElement>(null);
-  const said = text.trim() === CATCH_UP ? "Catch me up" : text.trim();
-  useLayoutEffect(() => {
-    const el = line.current;
-    if (el && !full) setClamped(el.scrollWidth > el.clientWidth || said.includes("\n"));
-  }, [said, full]);
-  return (
-    <p className={`inbox-asked${full ? " is-full" : ""}`}>
-      <span className="inbox-asked-label">You asked</span>
-      <span className="inbox-asked-text" ref={line}>
-        {said}
-      </span>
-      {(clamped || full) && (
-        <button className="link-btn" onClick={() => setFull(!full)} aria-expanded={full}>
-          {full ? "Less" : "All of it"}
-        </button>
-      )}
-    </p>
   );
 }
 

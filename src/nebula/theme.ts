@@ -9,6 +9,7 @@ import { getState, setState, subscribe } from "./store";
 import type { FolderPrefs } from "./folders";
 import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
+import type { CarePrefs } from "./care";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
@@ -40,13 +41,16 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
 
 /** The terminal's face, size and line spacing come from `TermFontPrefs`
  *  (termfont.ts). */
-export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs {
+export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
   /** Closing the window keeps the app in the menu bar (desktop.ts); on
    *  unless turned off. */
   keepInMenuBar?: boolean;
+  /** Other machines' Observatory pages for the machine switch, as
+   *  `name=https://host:port` lines (machines.ts). */
+  machines?: string;
   /** The system-wide quick-capture hotkey, in the global-shortcut plugin's
    *  syntax, or "off". Unset is QUICK_CAPTURE_DEFAULT. */
   quickCapture?: string;

@@ -1,13 +1,15 @@
 // Runs the check before "done" (review.ts) when a thread's turn ends while
 // the app is watching: the thread was seen running, and now isn't. Threads
 // already finished when the app started, or opened to read, are never
-// reviewed. Off unless `reviewOn`. Each review runs its card's checks in
+// reviewed. Off unless `reviewOn`, or the thread is marked Careful, and
+// never for one marked Quick (care.ts). Each review runs its card's checks in
 // the checkout and makes one reviewer call; one review at a time.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, readCardSources, reviewState, runChecks, runReviewer } from "./client";
 import { allBatches } from "./batch";
 import { allCards, cardFor, draftChecks } from "./cards";
+import { careOf, reviewWanted } from "./care";
 import { leadIds } from "./lead";
 import { baseBranch, loadDiff } from "./diff";
 import { refreshGit } from "./git";
@@ -76,11 +78,17 @@ function taskText(agentId: string): string | null {
   return null;
 }
 
+/** Whether this thread's turns are checked: its care level, else `reviewOn`. */
+function wanted(agentId: string): boolean {
+  const { prefs } = getState();
+  return reviewWanted(prefs.reviewOn, careOf(prefs, agentId));
+}
+
 async function review(agentId: string) {
   let s = getState();
   const a0 = s.agents[agentId];
   // A project's lead, or the top lead, isn't reviewed: nothing is triaged or checked for it.
-  if (!a0 || s.prefs.reviewOn !== true || leadIds(allCards(), getState().prefs.topLead).has(agentId)) return;
+  if (!a0 || !wanted(a0.id) || leadIds(allCards(), getState().prefs.topLead).has(agentId)) return;
   const wt = s.worktrees[a0.worktree_id];
   const project = projectOfWorktree(s, a0.worktree_id);
   if (!wt || !project) return;
@@ -104,7 +112,8 @@ async function review(agentId: string) {
   if (!promptedTurn(a.recent_prompts, start?.at)) return;
   const changed = hasChanges(g, start?.head);
   const lead = leadIds(allCards(), getState().prefs.topLead).has(a.id);
-  if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead })) return;
+  const careful = careOf(s.prefs, a.id) === "careful";
+  if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful })) return;
   setChecking(a.id, true);
   try {
     await reviewPass({
@@ -124,8 +133,8 @@ async function review(agentId: string) {
         };
       },
       snapshot: () => reviewState(wt.path),
-      runChecks: (c) => runChecks(wt.path, c),
-      runReviewer: (prompt) => runReviewer(wt.path, prompt, () => previewReviewReply(prompt)),
+      runChecks: (c) => runChecks(wt.path, c, a.id),
+      runReviewer: (prompt) => runReviewer(wt.path, prompt, a.id, () => previewReviewReply(prompt)),
       busy: () => getState().agents[a.id]?.status === "running",
       send: (text) => enqueue(getState().agents[a.id] ?? a, text, { stay: true }),
       save: (r) => saveReview(a.id, r),
@@ -161,7 +170,7 @@ function changed(agent: Agent, from: Agent["status"]) {
     const t = waiting.get(agent.id);
     if (t) clearTimeout(t);
     waiting.delete(agent.id);
-  } else if (from === "running" && getState().prefs.reviewOn === true) schedule(agent.id);
+  } else if (from === "running" && wanted(agent.id)) schedule(agent.id);
 }
 
 /** Mount once. Watches the store's statuses rather than the daemon's

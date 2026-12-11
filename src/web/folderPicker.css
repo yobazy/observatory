@@ -1,0 +1,76 @@
+/* The web build's folder picker (folderPicker.ts), in the app's colors. */
+.fp-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom);
+  background: rgb(0 0 0 / 0.35);
+}
+.fp {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(520px, 100%);
+  max-height: min(640px, 90vh);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--night, var(--bg));
+  color: var(--text);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
+}
+.fp-title {
+  font-weight: 600;
+}
+.fp-sub,
+.fp-note,
+.fp-empty {
+  color: var(--faint);
+  font-size: 13px;
+}
+.fp-note:empty {
+  display: none;
+}
+.fp-path {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.fp-list {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.fp-row {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.fp-up {
+  color: var(--accent, inherit);
+}
+.fp-empty {
+  padding: 12px 4px;
+}
+.fp-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

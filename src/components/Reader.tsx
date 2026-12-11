@@ -2,13 +2,15 @@ import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMem
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { isPreview, runSuggester, sendInput } from "../nebula/client";
+import { IS_WEB, isPreview, runSuggester, sendInput } from "../nebula/client";
 import { buildSuggestPrompt, freshReply, previewSuggestions, readSuggestions, suggestCommand } from "../nebula/nextprompts";
 import { flash, getState, projectOfWorktree, setState, subscribe, useAppState } from "../nebula/store";
 import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
+import { breakPath } from "./breakPath";
 import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
+import { Fold } from "./ReaderFold";
 import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
@@ -44,11 +46,13 @@ import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
 import { untilText } from "../nebula/checkin";
 import { useLanded } from "../nebula/prwatch";
-import { CATCH_UP, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, withBefore, type Card, type Chip } from "../nebula/replycard";
+import { CATCH_UP, DECLINE, answersSaid, answerText, beforeAfter, isCard, noteFor, openDecisions, turnsOf, passageText, suggested, pointerText, readCard, replyQuote, typedAnswers, type Card, type Chip } from "../nebula/replycard";
+import { revisions, seenOf, stalePicks, withBefore, withRevisions, type Seen } from "../nebula/askVersions";
+import { markReasons } from "../nebula/needsYouWhy";
 import { saveMoment } from "../nebula/moments";
 import { useStandIn } from "../nebula/pane";
 import { shipKind } from "../nebula/git";
-import { SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
+import { SHIP_LABEL, shipPrompt, shipWhat, stopOnCtrlC } from "../nebula/actions";
 import { highlightWhenSeen } from "../nebula/highlight";
 import { INERT_HEAD, isHtmlBlock, languageLabel } from "../nebula/codeBlocks";
 import { commandIn, commandOf, stepOf } from "../nebula/command";
@@ -64,9 +68,12 @@ import type { Agent } from "../nebula/types";
 import type { Choice, Question } from "../nebula/screen";
 import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
+import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
 import { WorkCat } from "./Pet";
+import { AskRow, AskText, SupersededAsk } from "./CardAsks";
+import { EarlierTurns, useUnfold } from "./useUnfold";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -211,18 +218,6 @@ async function runIn(agentId: string, command: string, turnEndedAt: number | nul
   } catch {
     flash(`Couldn't send that to ${agent.name}. Copy it instead.`, 6000);
   }
-}
-
-/** A question, with any command fenced under it as its own block. */
-export function AskText({ n, text }: { n: number; text: string }) {
-  const at = text.search(/^(```|~~~)/m);
-  const lead = at < 0 ? text : text.slice(0, at);
-  return (
-    <>
-      <span className="rd-q-text" dangerouslySetInnerHTML={{ __html: toHtml(`${n}. ${lead}`, true) }} />
-      {at >= 0 && <Md className="rd-q-more" text={text.slice(at)} />}
-    </>
-  );
 }
 
 /** Puts a fenced block that names its language in a box under a 30px
@@ -380,6 +375,9 @@ export function Md({ text, className = "" }: { text: string; className?: string 
     if (!root) return;
     let live = true;
     const spans = [...root.querySelectorAll<HTMLElement>("code")].filter((c) => !c.closest("pre") && pathInCode(c.textContent ?? ""));
+    // A long path wraps between its folders, not inside a name, and keeps
+    // its file name whole; copying it still copies all of it.
+    spans.forEach(breakPath);
     void resolve(
       spans.map((c) => pathInCode(c.textContent ?? "")!),
       where.root || null,
@@ -391,20 +389,6 @@ export function Md({ text, className = "" }: { text: string; className?: string 
         c.dataset.path = abs[i]!;
         c.dataset.from = where.from;
         c.title = `Open ${abs[i]}`;
-        // A long path leads with its file name; its folders give way first.
-        const text = c.textContent ?? "";
-        const cut = text.lastIndexOf("/");
-        if (text.length > 32 && cut > 0 && cut < text.length - 1 && !c.querySelector(".rd-path-base")) {
-          const dir = document.createElement("span");
-          dir.className = "rd-path-dir";
-          dir.append(document.createElement("bdi"));
-          dir.firstChild!.textContent = text.slice(0, cut + 1);
-          const base = document.createElement("span");
-          base.className = "rd-path-base";
-          base.textContent = text.slice(cut + 1);
-          c.replaceChildren(dir, base);
-          c.classList.add("is-long");
-        }
       });
     });
     if (where.prUrl) {
@@ -435,22 +419,6 @@ export function Md({ text, className = "" }: { text: string; className?: string 
     };
   }, [html, where.root, where.prUrl]);
   return <div ref={el} className={`md-doc rd-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} onClick={openLink} />;
-}
-
-/** Those of `paths` that are there to show: the preview serves a file
- *  once it's been described. */
-function useShowable(paths: string[]): string[] {
-  const [ready, setReady] = useState<string[]>([]);
-  useEffect(() => {
-    let live = true;
-    void Promise.all(paths.map((p) => describe(p).then(() => p, () => null))).then((got) => {
-      if (live) setReady(got.filter((p): p is string => !!p));
-    });
-    return () => {
-      live = false;
-    };
-  }, [paths.join("\n")]);
-  return ready;
 }
 
 /** Open `front` in the preview with the rest of `all` beside it, in order;
@@ -492,29 +460,6 @@ function Pictures({ paths, from, pair = null }: { paths: string[]; from: string;
         <button key={p} className="rd-pic" onClick={() => open(p)} title={`Open ${p}`}>
           <img src={previewUrl(p)} alt="" onError={(e) => (e.currentTarget.closest(".rd-pic") as HTMLElement).remove()} />
         </button>
-      ))}
-    </div>
-  );
-}
-
-/** The pictures your reply names, shown over the box as attached: a drop
- *  or the Files list puts their paths in it. × takes one out. */
-function Attached({ draft, from, onRemove }: { draft: string; from: string; onRemove: (token: string) => void }) {
-  const named = picturesIn(draft);
-  const ready = useShowable(named.map((p) => p.path));
-  const pics = named.filter((p) => ready.includes(p.path));
-  if (!pics.length) return null;
-  return (
-    <div className="rd-attached" aria-label="Attached pictures">
-      {pics.map((p) => (
-        <span key={p.path} className="rd-attached-pic">
-          <button className="rd-pic" onClick={() => void openPreview(pics.map((x) => x.path), from, p.path)} title={`Open ${p.path}`}>
-            <img src={previewUrl(p.path)} alt={baseName(p.path)} />
-          </button>
-          <button className="rd-attached-x" onClick={() => onRemove(p.token)} aria-label={`Take ${baseName(p.path)} out of the reply`}>
-            ×
-          </button>
-        </span>
       ))}
     </div>
   );
@@ -662,7 +607,7 @@ function VerdictLine({
           Close thread
         </button>
       )}
-      {checkIn && verdict.tone === "wait" && <CheckInButton view={checkIn} />}
+      {checkIn && verdict.tone === "wait" && !IS_WEB && <CheckInButton view={checkIn} />}
       {ship && verdict.tone !== "done" && (
         <button className="btn btn-sm" onClick={ship.run} title={ship.title}>
           {ship.label}
@@ -703,47 +648,6 @@ function CheckInButton({ view }: { view: CheckInView }) {
   );
 }
 
-/** "Other…" after a decision's options: an answer of your own, written in. */
-function OtherAnswer({ value, live, sent, onSet }: { value: string; live: boolean; sent: boolean; onSet: (v: string) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(value);
-  if (editing)
-    return (
-      <input
-        className="rd-other"
-        autoFocus
-        value={text}
-        placeholder="Your answer"
-        aria-label="Your own answer"
-        onChange={(e) => setText(e.target.value)}
-        onBlur={() => {
-          setEditing(false);
-          if (text.trim() !== value) onSet(text.trim() || value);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          else if (e.key === "Escape") {
-            setText(value);
-            setEditing(false);
-          }
-        }}
-      />
-    );
-  return (
-    <button
-      className={`rd-opt${value ? (sent ? " is-on is-sent" : " is-on") : ""}`}
-      disabled={!live}
-      aria-pressed={!!value}
-      onClick={() => {
-        setText(value);
-        setEditing(true);
-      }}
-    >
-      {value || "Other…"}
-    </button>
-  );
-}
-
 /** A reply written as a card: headline, status, pictures, decisions to tap,
  *  and details folded away. Decisions only take taps on the latest reply. */
 export function CardReply({
@@ -759,6 +663,8 @@ export function CardReply({
   onClose,
   landed,
   checkIn,
+  changed,
+  flashKey,
 }: {
   card: Card;
   /** Its two pictures as before and after, when it says which is which. */
@@ -779,8 +685,14 @@ export function CardReply({
   landed?: string | null;
   /** The latest reply's check-ins, while its verdict keeps the thread open. */
   checkIn?: CheckInView | null;
+  /** Decisions that changed after you picked: your pick didn't go. */
+  changed?: number[];
+  /** Bumped to play the changed mark again. */
+  flashKey?: number;
 }) {
   const headline = useMemo(() => (card.headline ? toHtml(card.headline, true) : ""), [card.headline]);
+  // The option each decision's reply marks as its pick, offered first.
+  const defaults = useMemo(() => suggested(card), [card]);
   return (
     <article className="rd-card">
       {headline && <h3 className="rd-head" dangerouslySetInnerHTML={{ __html: headline }} onClick={openLink} />}
@@ -797,41 +709,18 @@ export function CardReply({
       {!compact && <Videos paths={card.videos} from={from} />}
       {!compact && card.body && <Md text={card.body} />}
       {compact && <More card={card} from={from} pair={pair} />}
-      {/* Needs you without numbered decisions still says what you're to do:
-          a command to run, a file to look at. */}
+      {/* Needs you without numbered decisions still says what to do: a command to run, a file to look at. */}
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
           <h4>Needs you</h4>
-          {card.asks.map((a) => (
-            <div key={a.n} className="rd-q">
-              <AskText n={a.n} text={a.text} />
-              {a.before && (
-                <p className="rd-q-before">
-                  <span>When first asked:</span> <span dangerouslySetInnerHTML={{ __html: toHtml(a.before, true) }} />
-                </p>
-              )}
-              {a.options.length > 0 && (
-                <span className="rd-opts">
-                  {a.options.map((o) => (
-                    <button
-                      key={o.letter}
-                      className={`rd-opt${picks[a.n] === o.letter ? (sent ? " is-on is-sent" : " is-on") : ""}`}
-                      disabled={!live}
-                      aria-pressed={picks[a.n] === o.letter}
-                      title={sent && picks[a.n] === o.letter ? "You answered this" : undefined}
-                      onClick={() => onPick(a.n, o.letter)}
-                    >
-                      <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
-                    </button>
-                  ))}
-                  {(live || (picks[a.n] ?? "").length > 1) && (
-                    <OtherAnswer value={(picks[a.n] ?? "").length > 1 ? picks[a.n] : ""} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />
-                  )}
-                </span>
-              )}
-            </div>
-          ))}
-          {card.asksNote && <Md text={card.asksNote} />}
+          {card.asks.map((a) =>
+            a.superseded ? (
+              <SupersededAsk key={a.n} ask={a} said={sent ? (picks[a.n] ?? "") : ""} />
+            ) : (
+              <AskRow key={changed?.includes(a.n) ? `${a.n}:${flashKey ?? 0}` : a.n} ask={a} def={defaults[a.n]} changed={!!changed?.includes(a.n)} live={live} sent={sent} pick={picks[a.n] ?? ""} onPick={onPick} />
+            ),
+          )}
+          {card.asksNote && <Md text={markReasons(card.asksNote)} />}
         </section>
       )}
       {!compact && card.details && (
@@ -928,11 +817,15 @@ export function Reply(props: {
   thread?: { n: number; entries: Entry[] };
   /** Classes for a prose reply's text, which isn't a card. */
   prose?: string;
+  /** Its decisions a later reply asks again, or that it asks again. */
+  marks?: Record<number, "revised" | "superseded">;
+  changed?: number[];
+  flashKey?: number;
 }) {
-  const { thread, prose, ...rest } = props;
+  const { thread, prose, marks, ...rest } = props;
   const card = useMemo(
-    () => (thread ? withBefore(readCard(props.text), thread.entries, thread.n) : readCard(props.text)),
-    [props.text, thread],
+    () => withRevisions(thread ? withBefore(readCard(props.text), thread.entries, thread.n) : readCard(props.text), marks),
+    [props.text, thread, marks],
   );
   const pair = useMemo(() => beforeAfter(card.images, props.text), [card.images, props.text]);
   return isCard(card) ? <CardReply card={card} pair={pair} {...rest} /> : <Md className={prose} text={props.text} />;
@@ -1140,25 +1033,19 @@ function TurnRail({
   );
 }
 
-/** What Claude thought before a reply or a run of steps: "Thought for 12s",
- *  opening to the thinking in a box that scrolls past 20rem.
- *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
- *  src/renderer/src/components/native-chat/messages/reasoning/NativeChatReasoningRow.tsx */
-function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rd-thought">
-      <button className={`rd-thought-line${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {thoughtLine(thought.secs)}
-      </button>
-      {open && (
-        <div className="rd-thought-body" tabIndex={0}>
-          <Md text={thought.text} />
-        </div>
-      )}
-    </div>
-  );
-}
+/** What Claude thought before a reply or a run of steps: "Thought for 12s". */
+const Thought = ({ thought }: { thought: NonNullable<Entry["thought"]> }) => (
+  <Fold line={thoughtLine(thought.secs)}>
+    <Md text={thought.text} />
+  </Fold>
+);
+
+/** The CLI's recap from compacting the conversation, folded until you open it. */
+const Compacted = ({ entry }: { entry: Entry }) => (
+  <Fold line="Earlier conversation summarized">
+    <Md text={entry.text} />
+  </Fold>
+);
 
 /** How a link's card is fetched: by link_preview.rs, or made up in the
  *  browser preview. */
@@ -1404,6 +1291,8 @@ function Elapsed({ since }: { since: number }) {
 
 type Undecided = ReturnType<typeof openDecisions>[number];
 
+const NO_TAPS = { entry: -1, picks: {}, seen: {} };
+
 /** Decisions left open on earlier replies, folded to a line above the box.
  *  An option puts its answer in the box, said against that reply. */
 function OpenDecisions({
@@ -1445,6 +1334,9 @@ function OpenDecisions({
                     <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
                   </button>
                 ))}
+                <button className="rd-opt rd-decline" onClick={() => onAnswer(d, a.n, DECLINE)} title={`Answer "${a.n}: ${DECLINE}": none of these`}>
+                  Decline
+                </button>
               </span>
             </div>
           ))}
@@ -1815,6 +1707,8 @@ function SubagentSheet({
                       agents={agents}
                       onOpenAgent={onOpen}
                     />
+                  ) : e.kind === "summary" ? (
+                    <Compacted entry={e} />
                   ) : (
                     <p className="rd-note">Stopped</p>
                   )}
@@ -1889,7 +1783,7 @@ export function Reader({
   // opened: a line where the new part starts, earlier turns folded away.
   const plan = useRef<ReturnType<typeof readPlan> | null>(null);
   if (t && !plan.current) plan.current = readPlan(t.entries, readTo(agent.id));
-  const [unfolded, setUnfolded] = useState(false);
+  const [unfolded, unfold, setUnfolded] = useUnfold(scroller, stick, lastTop);
   const foldTo = unfolded ? null : (plan.current?.foldTo ?? null);
   const seenAll = () => lastN.current !== null && markRead(agent.id, lastN.current);
   // Something arrived below while you were scrolled up.
@@ -1920,8 +1814,10 @@ export function Reader({
   // A glide down to the latest is under way; resizes leave it be.
   const gliding = useRef(false);
   const waiting = agent.status === "needs_feedback";
-  // Answers tapped on the latest reply, until you send them or it moves on.
-  const [tapped, setTapped] = useState<{ entry: number; picks: Record<number, string> }>({ entry: -1, picks: {} });
+  // Answers tapped on the latest reply, until you send them, with the
+  // version of each decision they were tapped on: one tapped on a version
+  // that's no longer up doesn't go (see `stale`).
+  const [tapped, setTapped] = useState<{ entry: number; picks: Record<number, string>; seen: Record<number, Seen> }>(NO_TAPS);
   const latest = useMemo(() => {
     const all = t?.entries ?? [];
     const last = [...all].reverse().find((e) => e.kind === "claude");
@@ -1934,7 +1830,9 @@ export function Reader({
     text: "",
     how: "sent",
   });
-  const picks = tapped.entry === latest ? tapped.picks : {};
+  // Decisions whose answer was held back because the card changed under it,
+  // marked until you pick on them again; `flash` plays the mark again.
+  const [changed, setChanged] = useState<{ entry: number; ns: number[]; flash: number }>({ entry: -1, ns: [], flash: 0 });
   // Catch me up was asked after this entry, at this time; the button stays
   // busy until a reply follows your ask, or the agent stops after it went
   // out. A queued ask (`queued` is its id in the queue) goes out when the
@@ -2005,6 +1903,25 @@ export function Reader({
     const e = t?.entries.find((x) => x.n === latest);
     return e ? readCard(e.text) : null;
   }, [t?.entries, latest]);
+  // Taps made on a version of a decision that isn't the one up now: the
+  // reply was replaced, a newer one came, or it asks differently.
+  const stale = useMemo(() => stalePicks(tapped.picks, tapped.seen, latest, latestCard), [tapped, latest, latestCard]);
+  const picks = useMemo(
+    () => (stale.length ? Object.fromEntries(Object.entries(tapped.picks).filter(([n]) => !stale.includes(Number(n)))) : tapped.picks),
+    [tapped.picks, stale],
+  );
+  const changedNow = [...new Set([...(changed.entry === latest ? changed.ns : []), ...stale])];
+  // Taps, each kept with the version of its decision on the card now.
+  const tap = (next: Record<number, string>) => {
+    const seen: Record<number, Seen> = {};
+    for (const [n, l] of Object.entries(next)) {
+      const at = l && latestCard ? seenOf(latestCard, latest, Number(n)) : null;
+      if (at) seen[Number(n)] = at;
+    }
+    setTapped({ entry: latest, picks: next, seen });
+    const left = changed.ns.filter((n) => !next[n]);
+    if (left.length !== changed.ns.length) setChanged((c) => ({ ...c, ns: left }));
+  };
   const latestThread = useMemo(() => (t && latest >= 0 ? { n: latest, entries: t.entries } : undefined), [t?.entries, latest]);
   // The PRs the latest reply's verdict waits on, once they've all landed.
   const prsLanded = useLanded(state.worktrees[agent.worktree_id]?.path, latestCard?.verdict ?? null);
@@ -2019,7 +1936,7 @@ export function Reader({
     // Tapping takes over the typed answers, so they aren't said twice.
     const base = Object.keys(typed.picks).length ? { ...typed.picks, ...picks } : picks;
     if (Object.keys(typed.picks).length) setDraft(typed.rest);
-    setTapped({ entry: latest, picks: { ...base, [n]: base[n] === letter ? "" : letter } });
+    tap({ ...base, [n]: base[n] === letter ? "" : letter });
   };
   // Opening the Read view from its switch puts you in the thread, so ⌘F and
   // ⌘↑ work at once; a box you're typing in keeps its focus.
@@ -2033,15 +1950,15 @@ export function Reader({
     const at = document.activeElement;
     if (!at || at === document.body || at.closest("[role=radiogroup]")) scroller.current?.focus({ preventScroll: true });
   }, []);
-  // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your
-  // messages to the one before or after, ⇧⌘↑/⇧⌘↓ to either end.
+  // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
+  // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.
   const [finding, setFinding] = useState(false);
   const readerEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const inside = readerEl.current?.contains(document.activeElement);
       // Under a subagent's sheet the thread is out of reach, keys and all.
-      if (!e.metaKey || e.altKey || e.ctrlKey || !inside || sheetAgent) return;
+      if (!inside || sheetAgent || stopOnCtrlC(e, agent) || !e.metaKey || e.altKey || e.ctrlKey) return;
       if (e.key === "f") {
         e.preventDefault();
         setUnfolded(true);
@@ -2078,7 +1995,7 @@ export function Reader({
       if (next) {
         stick.current = false;
         el.scrollTop += next.getBoundingClientRect().top - top - 16;
-      } else if (up && foldTo !== null) setUnfolded(true);
+      } else if (up && foldTo !== null) unfold();
       else if (!up) toBottom("auto");
     };
     window.addEventListener("keydown", onKey);
@@ -2095,6 +2012,8 @@ export function Reader({
     [t?.entries, latest, dismissed],
   );
   const turns = useMemo(() => turnsOf(t?.entries ?? []), [t?.entries]);
+  // Decisions a later reply asks again, and the newest asking of each.
+  const revs = useMemo(() => revisions(t?.entries ?? []), [t?.entries]);
   // The latest todo list, over the reply box while some of it is left.
   const plans = useMemo(() => replayPlans(t?.entries ?? []), [t?.entries]);
   const docked = useMemo(() => openTodos(t?.entries ?? [], plans), [t?.entries, plans]);
@@ -2419,13 +2338,33 @@ export function Reader({
   const send = async (thenNext = false) => {
     const text = outgoing;
     if (sending.current) return;
+    // A decision changed after you tapped it: its answer doesn't go, and
+    // nothing else does either until you've picked on what's up now. (Once
+    // you've spoken since the reply, there's nothing up to answer.)
+    if (stale.length && latest >= 0) {
+      setTapped((was) => ({
+        ...was,
+        picks: Object.fromEntries(Object.entries(was.picks).filter(([n]) => !stale.includes(Number(n)))),
+        seen: Object.fromEntries(Object.entries(was.seen).filter(([n]) => !stale.includes(Number(n)))),
+      }));
+      setChanged((c) => ({ entry: latest, ns: [...new Set([...(c.entry === latest ? c.ns : []), ...stale])], flash: c.flash + 1 }));
+      if (latest >= 0) showReply(latest);
+      const which = stale.length === 1 ? `Decision ${stale[0]} changed` : `Decisions ${stale.join(", ")} changed`;
+      flash(
+        latestCard?.asks.length
+          ? `${which} before your answer went. Here's the new version: pick again.`
+          : "The reply you were answering changed before your answer went. Nothing was sent.",
+        6000,
+      );
+      return;
+    }
     // Nothing to send skips to the next, unless you'd pointed at something.
     if (thenNext && !text) return pointed ? undefined : goNext();
     if (!text || waiting) return;
     sending.current = true;
     const was = { draft, tapped, pointed };
     setDraft("");
-    setTapped({ entry: -1, picks: {} });
+    setTapped(NO_TAPS);
     setPointed(null);
     stick.current = true;
     const after = t?.entries.length ? t.entries[t.entries.length - 1].n : -1;
@@ -2525,11 +2464,7 @@ export function Reader({
             ) : (
               <>
                 {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
-                {foldTo !== null && (
-                  <button className="rd-earlier" onClick={() => setUnfolded(true)}>
-                    {plan.current!.turns === 1 ? "1 earlier turn" : `${plan.current!.turns} earlier turns`}
-                  </button>
-                )}
+                {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
                 {t.entries.filter((e) => (foldTo === null || e.n >= foldTo) && !folded.has(e.n)).flatMap((e) => [
                   ...(e.n === plan.current?.unread
                     ? [
@@ -2577,6 +2512,9 @@ export function Reader({
                             : null
                         }
                         thread={e.n === latest ? latestThread : undefined}
+                        marks={revs.get(e.n)}
+                        changed={e.n === latest ? changedNow : undefined}
+                        flashKey={changed.flash}
                       />
                       <div className="rd-tools">
                         <Stamp at={e.at} />
@@ -2617,6 +2555,8 @@ export function Reader({
                       agents={agents}
                       onOpenAgent={agent.kind === "codex" ? undefined : openAgent}
                     />
+                  ) : e.kind === "summary" ? (
+                    <Compacted key={e.n} entry={e} />
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you
@@ -2644,9 +2584,9 @@ export function Reader({
                     {q.text}
                     <span className="rd-queued-bar">
                       <span>
-                        {atPrompt
+                        {atPrompt && q.afterAgents
                           ? "Queued, sent when its agents finish"
-                          : isIdle(agent)
+                          : atPrompt || isIdle(agent)
                             ? "Queued. Its turn is over, so it goes in a moment"
                             : "Queued, sent when its turn ends"}
                       </span>
@@ -2766,7 +2706,7 @@ export function Reader({
             open={undecided}
             onShow={showReply}
             onAnswer={(d, n, letter) => {
-              const line = `About your reply that starts "${d.quote}": ${n} ${letter}`;
+              const line = `About your reply that starts "${d.quote}": ${answerText({ [n]: letter }, "")}`;
               setDraft(draft.trim() ? `${draft.trimEnd()}\n${line}` : line);
               box.current?.focus();
             }}
@@ -2807,7 +2747,7 @@ export function Reader({
               {answerText(picks, "") && (
                 <span className="rd-picked" title={answerText(picks, "")}>
                   <span className="rd-picked-text">{answerText(picks, "")}</span>
-                  <button className="link-btn" onClick={() => setTapped({ entry: -1, picks: {} })} aria-label="Clear the answers">
+                  <button className="link-btn" onClick={() => setTapped(NO_TAPS)} aria-label="Clear the answers">
                     ×
                   </button>
                 </span>
@@ -2838,7 +2778,7 @@ export function Reader({
                       ? `Reply to ${agent.name}`
                       : canSend
                         ? `Reply to ${agent.name}. Its agents keep working`
-                        : `Queue a reply for when ${agent.name} is done`
+                        : `Queue a reply for when ${agent.name} is done${agent.status === "running" ? ", or ⌃C to stop it" : ""}`
                 }
                 aria-label="Reply"
                 aria-autocomplete="list"
@@ -2872,7 +2812,7 @@ export function Reader({
                   }
                   if (e.key === "Tab" && !e.shiftKey && ghost) {
                     e.preventDefault();
-                    setTapped({ entry: latest, picks: recommended });
+                    tap(recommended);
                   } else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     // Enter sends, like the terminal; Shift-Enter starts a new line;
                     // ⌘-Enter sends and opens the next thread waiting on you.

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { inspectFolder, pickFolder, request } from "../nebula/client";
 import { clearNotice, flash, getState, setState, useAppState } from "../nebula/store";
+import { Scrim } from "./Scrim";
 
 /** What the add-project flow stopped to ask about, or the daemon's refusal. */
 export type AddStep =
@@ -104,7 +105,7 @@ export function AddProjectDialog({
   }, [busy, onDone]);
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && !busy && onDone(null)}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onDone(null)}>
       <form
         className="dialog dialog-narrow"
         role="alertdialog"
@@ -140,7 +141,7 @@ export function AddProjectDialog({
           )}
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 

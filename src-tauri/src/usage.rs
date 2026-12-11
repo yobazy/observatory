@@ -13,7 +13,6 @@ use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::State;
 
 #[path = "usage_sources.rs"]
 mod sources;
@@ -380,8 +379,7 @@ fn compact_buckets(report: &mut UsageReport) {
 }
 
 /// Usage over the last `days` days, in hourly buckets.
-#[tauri::command]
-pub async fn usage_report(days: u32, state: State<'_, UsageState>) -> Result<UsageReport, String> {
+pub async fn usage_report(days: u32, state: &UsageState) -> Result<UsageReport, String> {
     let root = logs_root().ok_or("no home directory")?;
     let shared = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -454,11 +452,7 @@ fn spend_since(state: &Scan, from: &[SpendFrom]) -> Vec<Spend> {
 /// Claude Code sessions' tokens since each one's start point, from the
 /// responses the last usage scan read (one per API response, with its own
 /// time), so a turn's spend isn't blurred into its hour. No new scan.
-#[tauri::command]
-pub async fn usage_since(
-    from: Vec<SpendFrom>,
-    state: State<'_, UsageState>,
-) -> Result<Vec<Spend>, String> {
+pub async fn usage_since(from: Vec<SpendFrom>, state: &UsageState) -> Result<Vec<Spend>, String> {
     let shared = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let scan_state = shared.lock().map_err(|_| "usage scan poisoned")?;

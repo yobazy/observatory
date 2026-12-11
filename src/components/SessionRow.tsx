@@ -14,7 +14,7 @@ import { cyclePriority, isActive, isFollowUp, isPinned, toggleActive, toggleFlag
 import { useVerdict } from "../nebula/verdicts";
 import { warmth } from "../nebula/warmth";
 import { AgentServerMark } from "./Run";
-import { FlagGlyph, PinGlyph, PriorityMark, TagMarks, useTaskColorStyle } from "./Organize";
+import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } from "./Organize";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import type { useRowMenu } from "./RowMenu";
@@ -100,7 +100,7 @@ export function AgentRow({
         </span>
         <span className="row-age">
           <AgentServerMark agentId={agent.id} />
-          <TagMarks agent={agent} />
+          <ThreadMarks agent={agent} />
           {safe && (
             <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
               ✓

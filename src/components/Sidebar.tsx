@@ -1,27 +1,22 @@
-import { useMemo, useRef, useState, useEffect, useLayoutEffect } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import {
   STATUS_ORDER,
   daemonName,
   getState,
   projectAgents,
-  projectOfWorktree,
   setState,
   sortedProjects,
   useAppState,
-  waitingAgents,
 } from "../nebula/store";
-import { lastPrompt, relativeTime } from "../nebula/status";
 import type { Agent, Project } from "../nebula/types";
 import { UsageChip } from "./Usage";
 import { AutomationsButton } from "./Automations";
 import { ActivityGlyph, LoadMeter } from "./Activity";
 import { Pet } from "./Pet";
 import { LooseRows } from "./LooseSand";
-import { restartToUpdate, useUpdateState } from "../nebula/updates";
-import { QuickAnswer } from "./QuickAnswer";
 import { AwayDigest } from "./AwayDigest";
 import { ProjectIcon, useProjectColorStyle, useProjectMenu } from "./ProjectIcon";
-import { FlagGlyph, FollowUps, PriorityMark } from "./Organize";
+import { FollowUps, PriorityMark } from "./Organize";
 import { UncommittedEntry } from "./Uncommitted";
 import { IdeasEntry } from "./Ideas";
 import { ParkNotice } from "./Park";
@@ -38,8 +33,14 @@ import { openLeadChat, useLeadCalls, useLeads } from "../nebula/leadCalls";
 import { petLabel, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
 import { LeadAvatar } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
-import { useRecentCount, useVisits } from "../nebula/recent";
-import { RECENT_COUNTS, recentProjects, type RecentCount } from "../nebula/recentList";
+import { StatusLanes, WaitingCard } from "./SidebarLanes";
+import { Fold } from "./Fold";
+import { GroupToggle, RiverActions } from "./SidebarRiver";
+import { Sessions } from "./Sessions";
+import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
+import { BoardGlyph, GearGlyph, ListGlyph, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
+import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
+export { PanelGlyph, ProjectDot } from "./SidebarParts";
 
 /** The drop group (useReorder's `data-drop-into`) of the projects in no
  *  folder; a folder's is its id. */
@@ -51,39 +52,36 @@ const fileInto = (own: string): DropInto => ({
   onDrop: (repo, into) => void moveToFolder(repo, into === LOOSE ? null : into),
 });
 
-export function selectAgent(agent: Agent) {
-  setState((s) => ({
-    selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject,
-    selectedSession: { Agent: agent.id },
-  }));
-}
+import { selectAgent } from "./selectAgent";
+export { selectAgent };
 
 export function Sidebar({
   onAddProject,
   onHide,
   onDispatch,
+  onNewTask,
 }: {
   onAddProject: () => void;
   onHide: () => void;
   onDispatch: () => void;
+  onNewTask: (worktree?: string) => void;
 }) {
   const state = useAppState();
+  const side = useSidebarPrefs();
+  const river = side.layout === "river";
+  const byStatus = river && side.groupBy === "status";
+  // In the river the count tiles live in the status bar, while it's shown.
+  const tilesInBar = river && state.prefs.statusBar !== false;
   const boardOn = useBatches().some((b) => !b.dismissed) || state.view === "dispatch";
   const [query, setQuery] = useState("");
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
-  // Waiting rows opened to answer from here, by agent id.
-  const [answering, setAnswering] = useState<Set<string>>(() => new Set());
-  const toggleAnswer = (id: string) =>
-    setAnswering((open) => {
-      const next = new Set(open);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const [chip, setChip] = useListChip();
   const search = useRef<HTMLInputElement>(null);
   const projectMenu = useProjectMenu();
   // Dragging reorders the whole list, so not while it's filtered.
-  const filtered = !!query || needsOnly;
+  const filtered = !!query || needsOnly || !!chip;
   const projects = useMemo(() => sortedProjects(state), [state]);
+  const chips = useChipProjects(projects, chip);
   // Unfiltered, the list is folders first, then the projects in none.
   const grouped = useMemo(() => layout(projects, state.prefs), [projects, state.prefs]);
   const looseRepos = grouped.loose.map((p) => p.repo_path);
@@ -108,26 +106,36 @@ export function Sidebar({
   }, [state.tagFilter]);
   // Hiding the sidebar drops its filter, so no chip comes on out of sight.
   useEffect(() => () => setState({ tagFilter: null }), []);
-  const waiting = useMemo(() => waitingAgents(state), [state]);
   const shown = useMemo(() => {
-    if (query.trim()) return projects.filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
+    // A chip narrows the list first; the filter and Needs you look within it.
+    const pool = chips.shown ?? projects;
+    if (query.trim()) return pool.filter((p) => matches(p, daemonName(p), state.prefs, query, threadTags[p.repo_path]));
     // Needs you: what's waiting, working or unread, and the project you're in.
     if (needsOnly)
-      return projects.filter(
+      return pool.filter(
         (p) =>
           p.id === state.selectedProject ||
           state.missingProjects[p.id] ||
           projectAgents(state, p.id).some((a) => a.status === "needs_feedback" || a.status === "running" || a.unseen),
       );
-    return projects;
-  }, [projects, query, needsOnly, state, threadTags]);
-  const hiddenCount = projects.length - shown.length;
+    return pool;
+  }, [projects, chips.shown, query, needsOnly, state, threadTags]);
+  const hiddenCount = (chips.shown ?? projects).length - shown.length;
   // The order on screen, which ⌘1–9 count in: a folded folder's projects aren't.
   const onScreen = filtered ? shown : [...grouped.folders.flatMap((g) => (g.folder.collapsed ? [] : g.projects)), ...grouped.loose];
   const keyOf = (p: Project) => (filtered ? null : onScreen.indexOf(p));
 
-  const row = (p: Project, i: number, count: number, move: (to: number) => void) => (
+  const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
+    // Active shows each project's active threads in place of its tasks.
+    const open = river && chip !== "active" && isOpen(side, p.id, state.selectedProject);
+    return (
+    <div className={river ? `river-item${open ? " is-open" : ""}` : undefined}>
     <ProjectRow
+      open={river ? open : undefined}
+      onPick={() => {
+        if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
+        setState({ selectedProject: p.id });
+      }}
       project={p}
       index={keyOf(p)}
       agents={projectAgents(state, p.id)}
@@ -138,7 +146,17 @@ export function Sidebar({
       onMenu={projectMenu.openFor}
       onKeyDown={(e) => !filtered && reorderKey(e, i, count, move)}
     />
-  );
+    {river && <RiverActions project={p} onNewTask={onNewTask} />}
+    {river && (
+      // A press on a task mustn't start dragging the project.
+      <Fold open={open} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
+        <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => setSidebarPrefs({ folded: p.id })} />
+      </Fold>
+    )}
+    {chip === "active" && <ActiveThreads projectId={p.id} />}
+    </div>
+    );
+  };
 
   const [folderMenu, setFolderMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
   const [folderDialog, setFolderDialog] = useState<TextDialogSpec | ConfirmDialogSpec | null>(null);
@@ -192,6 +210,7 @@ export function Sidebar({
         const p = onScreen[Number(e.key) - 1];
         if (p) {
           e.preventDefault();
+          setSidebarPrefs({ folded: null });
           setState({ selectedProject: p.id });
         }
       }
@@ -216,77 +235,38 @@ export function Sidebar({
         </span>
         <span className="sidebar-actions">
           <LinkDot />
-          <button className="icon-btn" title="Hide the sidebar (⌘B)" aria-label="Hide the sidebar" onClick={onHide}>
+          <button
+            className="icon-btn"
+            title={river ? "Shrink the sidebar to icons (⌘B)" : "Hide the sidebar (⌘B)"}
+            aria-label={river ? "Shrink the sidebar to icons" : "Hide the sidebar"}
+            onClick={onHide}
+          >
             <PanelGlyph />
           </button>
         </span>
       </div>
+      {river && <GroupToggle />}
 
       {/* The cards and the projects scroll as one, so a long list of what
           finished never leaves the projects out of reach. */}
       <div className="sidebar-scroll">
-        {waiting.length > 0 && (
-          <section className="side-card waiting" aria-label="Sessions waiting on you">
-            <h2
-              className="side-card-head"
-              title="Sessions stopped until you answer them: a question, a permission prompt or a menu. Click one to open it, or Answer to reply from here."
-            >
-              <AskGlyph />
-              <span className="side-card-title">Waiting on you</span> <span className="side-card-count">{waiting.length}</span>
-            </h2>
-            <ul>
-              {waiting.map((a) => {
-                const open = answering.has(a.id);
-                const project = projectOfWorktree(state, a.worktree_id);
-                return (
-                  <li key={a.id} className={open ? "is-answering" : undefined}>
-                    <button
-                      className="side-row"
-                      onClick={() => selectAgent(a)}
-                      title={`${a.name}, in ${project?.name ?? "its project"}, is waiting on you.${lastPrompt(a) ? `\nYou asked: ${lastPrompt(a)}` : ""}\nClick to open it.`}
-                    >
-                      <span className="side-row-name">
-                        {a.name}
-                        <PriorityMark priority={state.prefs.taskPriorities?.[a.id]} />
-                        {state.prefs.followUps?.[a.id] !== undefined && (
-                          <span className="waiting-flag" role="img" aria-label="Flagged for follow-up" title="Flagged for follow-up">
-                            <FlagGlyph />
-                          </span>
-                        )}
-                      </span>
-                      <span className="side-row-age">{relativeTime(a.status_changed_at)}</span>
-                      <span className="side-row-sub">
-                        <ProjectDot project={project} />
-                        <span className="side-row-text">{project?.name}</span>
-                      </span>
-                    </button>
-                    <button
-                      className={`waiting-answer${open ? " is-on" : ""}`}
-                      onClick={() => toggleAnswer(a.id)}
-                      aria-expanded={open}
-                      aria-label={`${open ? "Hide" : "Answer"} ${a.name} here`}
-                      title={open ? "Hide" : "Answer without opening it"}
-                    >
-                      {open ? "Hide" : "Answer"}
-                    </button>
-                    {open && <QuickAnswer agent={a} onOpen={() => selectAgent(a)} />}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
+        {byStatus ? (
+          <StatusLanes />
+        ) : (
+          <>
+        <WaitingCard />
         <AwayDigest onOpen={selectAgent} />
         <ParkNotice />
         <FollowUps />
-        <div className="side-entries">
-          <UncommittedEntry />
-          <IdeasEntry />
-          <InboxEntry />
-        </div>
+        {!tilesInBar && (
+          <div className="side-entries">
+            <UncommittedEntry />
+            <IdeasEntry />
+            <InboxEntry />
+          </div>
+        )}
 
-        <RecentPanel projects={projects} onMenu={projectMenu.openFor} />
+        {!river && <RecentPanel projects={projects} onMenu={projectMenu.openFor} />}
 
         <div className="projects-head">
           <h2 title="Every project nebula knows. Right-click one for folders, a name of your own, tags, its icon and color.">
@@ -347,6 +327,7 @@ export function Sidebar({
             Needs you
           </button>
         </div>
+        <ListChips chip={chip} onChip={setChip} counts={{ pinned: chips.all.pinned.length, recent: 0, active: chips.activeThreads }} />
 
         {tags.length > 0 && (
           <div className="tag-filter" aria-label="Filter by tag">
@@ -408,7 +389,9 @@ export function Sidebar({
           )}
           {shown.length === 0 && state.loaded && !needsOnly && (
             <li className="project-empty">
-              {query ? (
+              {chip && !query ? (
+                CHIP_EMPTY[chip]
+              ) : query ? (
                 `No project matches “${query}”.`
               ) : (
                 <>
@@ -421,6 +404,8 @@ export function Sidebar({
             </li>
           )}
         </ul>
+          </>
+        )}
       </div>
 
       {projectMenu.element}
@@ -470,150 +455,6 @@ export function Sidebar({
   );
 }
 
-const NEEDS_KEY = "observatory.sidebar.needsOnly";
-
-/** Whether the project list shows only what needs you; remembered per Mac. */
-function useNeedsOnly(): [boolean, (on: boolean) => void] {
-  const [on, setOn] = useState(() => {
-    try {
-      return localStorage.getItem(NEEDS_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  return [
-    on,
-    (next) => {
-      setOn(next);
-      try {
-        localStorage.setItem(NEEDS_KEY, next ? "1" : "0");
-      } catch {
-        // Remembering it is a nicety.
-      }
-    },
-  ];
-}
-
-/** Slides the rows of `list` from where they were to where they are now
- *  whenever `order` changes, and fades in rows that just joined, so a
- *  reorder reads as the rows moving rather than the labels swapping. Rows
- *  carry their key in `data-flip`. */
-function useFlip(list: React.RefObject<HTMLElement | null>, order: string) {
-  const before = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    const rows = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-flip]") ?? []);
-    const was = before.current;
-    // From the list's top, so scrolling the sidebar or a card above growing
-    // between reorders doesn't read as every row having moved.
-    const base = list.current?.getBoundingClientRect().top ?? 0;
-    const now = new Map(rows.map((row) => [row.dataset.flip!, row.getBoundingClientRect().top - base]));
-    before.current = now;
-    if (was.size === 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    for (const row of rows) {
-      const from = was.get(row.dataset.flip!);
-      const to = now.get(row.dataset.flip!)!;
-      if (from === undefined) {
-        row.animate({ opacity: [0, 1], transform: ["translateY(-4px)", "none"] }, { duration: 200, easing: "ease-out" });
-      } else if (from !== to) {
-        row.animate({ transform: [`translateY(${from - to}px)`, "none"] }, { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" });
-      }
-    }
-  }, [list, order]);
-}
-
-/** The last few projects you were in, this one marked among them, above
- *  the full list so switching back never takes a scroll or a search. */
-function RecentPanel({ projects, onMenu }: { projects: Project[]; onMenu: (e: React.MouseEvent, project: Project) => void }) {
-  const state = useAppState();
-  const visits = useVisits();
-  const [count, setCount] = useRecentCount();
-  const current = state.selectedProject ? state.projects[state.selectedProject] : undefined;
-  const recent = useMemo(() => recentProjects(visits, projects, current, count), [visits, projects, current, count]);
-  const list = useRef<HTMLUListElement>(null);
-  useFlip(list, recent.map((r) => r.project.id).join(" "));
-  // Only you being here isn't a list yet.
-  if (recent.length < 2) return null;
-  return (
-    <section className="recent" aria-label="Recent projects">
-      <div className="recent-head">
-        <h2 title="The projects you were in last, newest first, with the one you're in highlighted.">Recent</h2>
-        <select
-          className="recent-count"
-          value={count}
-          onChange={(e) => setCount(Number(e.target.value) as RecentCount)}
-          aria-label="How many recent projects to show"
-          title="How many recent projects to show"
-        >
-          {RECENT_COUNTS.map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </select>
-      </div>
-      <ul ref={list}>
-        {recent.map(({ project, at, here }) => {
-          const agents = projectAgents(state, project.id);
-          const needs = agents.filter((a) => a.status === "needs_feedback").length;
-          const running = agents.filter((a) => a.status === "running").length;
-          return (
-            <li key={project.id} data-flip={project.id}>
-              <button
-                className={`recent-row${here ? " is-selected" : ""}`}
-                aria-current={here ? "page" : undefined}
-                onClick={() => setState({ selectedProject: project.id })}
-                onContextMenu={(e) => onMenu(e, project)}
-                title={here ? `${project.name}\n${project.repo_path}\nYou're here` : `${project.name}\n${project.repo_path}\nLast opened: ${relativeTime(at)}`}
-              >
-                <ProjectIcon project={project} />
-                <span className="project-name">{project.name}</span>
-                <span className="project-meta">
-                  <StatusPips needs={needs} running={running} />
-                  <span className="recent-age">{here ? "here" : relativeTime(at)}</span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}
-
-/** Once a new version is installed: restart into it, and what's in it. */
-function UpdateReady() {
-  const update = useUpdateState();
-  const [open, setOpen] = useState(false);
-  if (update.kind !== "ready") return null;
-  return (
-    <div className="update-ready">
-      {open && (
-        <ul className="update-notes" id="update-notes">
-          {update.notes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      )}
-      <button
-        className="btn btn-primary"
-        onClick={() => void restartToUpdate()}
-        title="Your agents keep running while the app restarts."
-      >
-        Restart to update to {update.version}
-      </button>
-      {update.notes.length > 0 && (
-        <button
-          className="update-whats-new"
-          aria-expanded={open}
-          aria-controls="update-notes"
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? "Hide what's new" : "What's new"}
-        </button>
-      )}
-    </div>
-  );
-}
 
 /** A folder of projects: its header folds it away, keeping what's inside
  *  waiting, working or unread in sight, and drags it among the folders. Its
@@ -653,9 +494,7 @@ function FolderGroup({
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         title={`${folder.name}: ${projects.length} ${projects.length === 1 ? "project" : "projects"}. Click to ${open ? "fold it away" : "open it"}; drag to move it; right-click to rename or delete it. Drag a project onto it to put it in.`}
       >
-        <span className="folder-chev" aria-hidden>
-          {open ? "▾" : "▸"}
-        </span>
+        <span className="folder-chev" aria-hidden>▸</span>
         <FolderGlyph open={open} />
         <span className="folder-name">{folder.name}</span>
         <span className="folder-count">{projects.length}</span>
@@ -665,7 +504,7 @@ function FolderGroup({
           </span>
         )}
       </button>
-      {open && (
+      <Fold open={open}>
         <ul className="project-list in-folder" ref={reorder.list}>
           {projects.map((p, i) => (
             <li key={p.id} {...reorder.item(p.repo_path)}>
@@ -674,7 +513,7 @@ function FolderGroup({
           ))}
           {projects.length === 0 && <li className="folder-empty">Empty. Drag a project here, or right-click one and pick Move to folder.</li>}
         </ul>
-      )}
+      </Fold>
     </section>
   );
 }
@@ -685,9 +524,13 @@ function ProjectRow({
   agents,
   selected,
   live,
+  open,
+  onPick,
   onMenu,
   onKeyDown,
 }: {
+  open?: boolean;
+  onPick: () => void;
   project: Project;
   index: number | null;
   agents: Agent[];
@@ -718,9 +561,10 @@ function ProjectRow({
     <button
       className={`project-row${selected ? " is-selected" : ""}${colorStyle ? " has-color" : ""}${missing ? " is-missing" : ""}`}
       style={colorStyle}
-      onClick={() => setState({ selectedProject: project.id })}
+      onClick={onPick}
       onContextMenu={(e) => onMenu(e, project)}
       onKeyDown={onKeyDown}
+      aria-expanded={open}
       aria-keyshortcuts={index !== null ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
       aria-current={selected ? "page" : undefined}
       title={
@@ -730,6 +574,7 @@ function ProjectRow({
       }
     >
       <span className="project-line">
+        {open !== undefined && <span className="river-chev" aria-hidden>▸</span>}
         <ProjectIcon project={project} />
         <span className="project-name">{project.name}</span>
         <PriorityMark priority={prefs.projectPriorities?.[project.repo_path]} />
@@ -749,8 +594,9 @@ function ProjectRow({
         </span>
       </span>
       {tags.length > 0 && <span className="project-tags">{tags.map((t) => `#${t}`).join("  ")}</span>}
-      {/* One segment per live session, ordered by urgency. */}
-      <span
+      {/* One segment per live session, ordered by urgency; an open project
+          in the river shows the sessions themselves instead. */}
+      {!open && <span
         className="spectrum"
         aria-label={summary || `${agents.length} sessions`}
         title={`${summary || `${agents.length} ${agents.length === 1 ? "session" : "sessions"}`}\nOne segment per session, most urgent first: coral is waiting on you, blue working, green finished and unread, grey finished, pink stopped with an error.`}
@@ -762,7 +608,7 @@ function ProjectRow({
             <span key={a.id} className={`seg seg-${a.status}${a.unseen ? " is-unseen" : ""}`} />
           ))
         )}
-      </span>
+      </span>}
     </button>
   );
 }
@@ -815,95 +661,4 @@ function LinkDot() {
         ? "Connecting to daemon"
         : "Daemon not connected";
   return <span className={`link-dot link-${link.state}`} title={label} aria-label={label} />;
-}
-
-function GearGlyph() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8Zm5.3 3.3.9.7-1.1 2-1.1-.3a4.8 4.8 0 0 1-1.3.8l-.2 1.1H7.5l-.2-1.1a4.8 4.8 0 0 1-1.3-.8l-1.1.3-1.1-2 .9-.7a4.9 4.9 0 0 1 0-1.8l-.9-.7 1.1-2 1.1.3c.4-.3.8-.6 1.3-.8l.2-1.1h2.2l.2 1.1c.5.2.9.5 1.3.8l1.1-.3 1.1 2-.9.7a4.9 4.9 0 0 1 0 1.8Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** Three columns of cards: the Dispatch board. */
-function BoardGlyph() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
-      <path d="M2.5 2.75h3v10.5h-3zM6.5 2.75h3v6.5h-3zM10.5 2.75h3v8.5h-3z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-/** A checklist: Dispatch's to-do list. */
-function ListGlyph() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
-      <path d="m2 4 1.2 1.2L5.4 3M2 10l1.2 1.2L5.4 9M7.5 4.2h6.5M7.5 10.2h6.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-/** A speech bubble: a session asking you something. */
-function AskGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-/** A window with its left panel marked: hide or show a column. */
-export function PanelGlyph() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
-      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M6 3v10" stroke="currentColor" strokeWidth="1.3" />
-    </svg>
-  );
-}
-
-/** A small dot in the project's color, when it has one. */
-export function ProjectDot({ project }: { project: Project | undefined }) {
-  const style = useProjectColorStyle(project);
-  return style ? <span className="project-dot" style={style} aria-hidden /> : null;
-}
-
-/** What a project's threads are doing, as one dot each: waiting on you first,
- *  then working, then finished and unread. Past five it says how many more. */
-function StatusPips({ needs, running, unseen = 0 }: { needs: number; running: number; unseen?: number }) {
-  const total = needs + running + unseen;
-  if (total === 0) return null;
-  const dots = [
-    ...Array<string>(needs).fill("needs_feedback"),
-    ...Array<string>(running).fill("running"),
-    ...Array<string>(unseen).fill("finished"),
-  ];
-  const label = [needs && `${needs} waiting on you`, running && `${running} in progress`, unseen && `${unseen} finished, unread`]
-    .filter(Boolean)
-    .join(", ");
-  return (
-    <span className="pips" title={label}>
-      <span className="sr-only">{label}</span>
-      {dots.slice(0, 5).map((tone, i) => (
-        <span key={i} className={`pip pip-${tone}`} aria-hidden />
-      ))}
-      {total > 5 && (
-        <span className="pip-more" aria-hidden>
-          +{total - 5}
-        </span>
-      )}
-    </span>
-  );
 }

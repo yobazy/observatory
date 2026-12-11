@@ -12,7 +12,6 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use tauri::State;
 
 use crate::codex_log;
 use crate::thread_edits::{find_log, plain_id};
@@ -77,16 +76,16 @@ pub struct Step {
     at: i64,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
 struct Line {
     #[serde(rename = "type")]
     kind: Option<String>,
     timestamp: Option<String>,
-    #[serde(default)]
     is_meta: bool,
-    #[serde(default)]
     is_sidechain: bool,
+    /// The CLI's recap of what came before, from compacting the conversation.
+    is_compact_summary: bool,
     message: Option<Message>,
 }
 
@@ -257,7 +256,7 @@ impl Reading {
         };
         let at = l.timestamp.as_deref().and_then(parse_time).unwrap_or(0);
         match l.kind.as_deref() {
-            Some("user") => self.user(&content, l.is_meta, at),
+            Some("user") => self.user(&content, l.is_meta || l.is_compact_summary, at),
             Some("assistant") => self.assistant(&content, at),
             _ => {}
         }
@@ -412,11 +411,10 @@ impl Reading {
 /// The latest turn of `session` (a Claude Code session id, or a Codex one
 /// when `kind` is "codex"), or none when it has no log on this machine or no
 /// prompt yet.
-#[tauri::command]
 pub async fn thread_turn(
     session: String,
     kind: Option<String>,
-    state: State<'_, TurnsState>,
+    state: &TurnsState,
 ) -> Result<Option<Turn>, String> {
     let readings = state.0.clone();
     tauri::async_runtime::spawn_blocking(move || {

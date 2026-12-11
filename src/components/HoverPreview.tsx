@@ -28,6 +28,8 @@ export function useHoverPreview() {
   }, []);
 
   const onMouseOver = useCallback((e: React.MouseEvent) => {
+    // A touch screen fires mouseover on a tap, and nothing takes it away.
+    if (!window.matchMedia("(hover: hover)").matches) return;
     const row = (e.target as HTMLElement).closest<HTMLElement>("[data-agent]");
     const id = row?.dataset.agent ?? null;
     if (id === current.current) return;

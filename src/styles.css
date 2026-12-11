@@ -68,6 +68,10 @@
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --dur-fold: 180ms;
   --ease-fold: cubic-bezier(0.16, 1, 0.3, 1);
+  /* A list folding open to its height (Fold.tsx, whose timer matches) and
+     the sidebar's chevrons and switch, which move with it. */
+  --fold-ms: 240ms;
+  --fold-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* A panel, dialog or notice coming up: a short fade as it rises 8px. */
   --dur-panel: 180ms;
   --ease-panel: ease-out;
@@ -231,6 +235,38 @@ p {
 }
 .column-sessions {
   grid-area: 1 / 2;
+}
+/* Something folding open or shut (Fold.tsx): its row eases from no height
+   to its content's, and the content fades and settles as it comes. */
+.fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--fold-ms) var(--fold-ease);
+}
+.fold.is-shown {
+  grid-template-rows: 1fr;
+}
+.fold-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 180ms ease-out,
+    transform var(--fold-ms) var(--fold-ease);
+}
+.fold.is-shown > .fold-inner {
+  opacity: 1;
+  transform: none;
+}
+.fold.is-settled > .fold-inner {
+  overflow: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold,
+  .fold-inner {
+    transition: none;
+  }
 }
 /* A column sliding shut or open (startSlide in Resizer.tsx): the columns
    animate, and the moving one keeps its full width inside, clipped, so it
@@ -801,6 +837,10 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   width: 9px;
   font-size: 9px;
   color: var(--faint);
+  transition: transform var(--fold-ms) var(--fold-ease);
+}
+.folder.is-open > .folder-head .folder-chev {
+  transform: rotate(90deg);
 }
 .folder-name {
   min-width: 0;
@@ -835,7 +875,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
   color: var(--text);
 }
-.folder.is-drop-into > .project-list.in-folder {
+.folder.is-drop-into .project-list.in-folder {
   border-left-color: var(--accent);
 }
 .project-list.is-loose.is-drop-into {
@@ -878,6 +918,45 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--text);
+}
+/* Pinned, Recent and Active under the project filter: one on at a time. */
+.list-chips {
+  display: flex;
+  gap: 4px;
+  margin: 0 10px 8px;
+}
+.list-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.list-chip-count {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+.list-chip.is-active.is-on {
+  border-color: color-mix(in srgb, var(--active-mark) 60%, var(--line));
+  background: color-mix(in srgb, var(--active-mark) 14%, transparent);
+}
+/* A project's active threads, under it while Active is on. */
+.active-threads {
+  margin: 0 0 4px 22px;
+  padding: 0;
+  list-style: none;
+}
+.side-row.is-active-thread {
+  box-shadow: inset 2px 0 0 var(--active-mark);
+  border-radius: 0 var(--r-md) var(--r-md) 0;
+}
+.side-card.active {
+  --k: var(--active-mark);
+}
+.side-card-bar {
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--active-mark);
 }
 .pd-field {
   display: grid;
@@ -5109,6 +5188,11 @@ td.task-last {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+/* Why only you can do it, after the action: quieter, so the action reads
+   first. */
+.rd-why {
+  color: var(--muted);
+}
 /* What an earlier reply said about a decision asked again: quieter than
    the question, so it reads as background. */
 .rd-q-before {
@@ -5199,6 +5283,97 @@ td.task-last {
 .rd-opt.is-sent::after {
   content: "✓";
   color: var(--accent);
+}
+/* The reply's own pick: the primary button among its options, until you
+   pick something (then yours is the one filled). */
+.rd-opt.is-default:not(.is-on) {
+  border-color: var(--accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.rd-opt.is-default:not(.is-on) b {
+  color: var(--accent);
+}
+/* Decline: the app's own answer to any decision, kept quiet. */
+.rd-opt.rd-decline:not(.is-on) {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--faint);
+}
+.rd-opt.rd-decline:not(.is-on):hover:not(:disabled) {
+  color: var(--text);
+}
+/* A decision that takes Enter for its default shows where the keys are. */
+.rd-q[tabindex]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 6px;
+  border-radius: var(--r-sm);
+}
+.rd-q-line > .rd-q-text {
+  display: inline;
+}
+/* "revised", "superseded": small and quiet after the question. */
+.rd-q-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--faint);
+  vertical-align: 1px;
+}
+.rd-q-tag.is-revised {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+/* Asked again in a later reply: folded and greyed, with no buttons. */
+.rd-q.is-superseded {
+  display: block;
+  opacity: 0.55;
+}
+.rd-q.is-superseded > summary {
+  list-style: none;
+  cursor: default;
+}
+.rd-q.is-superseded > summary::-webkit-details-marker {
+  display: none;
+}
+.rd-q-said {
+  font-size: 12px;
+  color: var(--faint);
+}
+.rd-q-old {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* The card changed under your pick: it flashes, and says to pick again. */
+.rd-q.is-changed {
+  border-radius: var(--r-sm);
+  animation: rd-changed 1.6s ease-out;
+}
+@keyframes rd-changed {
+  0%,
+  30% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--st-waiting) 30%, transparent);
+    background: color-mix(in srgb, var(--st-waiting) 12%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 6px transparent;
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-q.is-changed {
+    animation: none;
+  }
+}
+.rd-q-changed {
+  margin: -2px 0 0;
+  font-size: 13px;
+  color: var(--st-waiting);
 }
 .rd-fold > summary {
   width: fit-content;
@@ -6565,6 +6740,47 @@ button.rd-sub:focus-visible .rd-sub-open {
 }
 .dialog-note.card-indent {
   margin-left: 102px;
+}
+/* Reviewer approves' recent decisions (PermissionLog.tsx). */
+.perm-log {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.perm-log-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.perm-log-verdict {
+  font-weight: 600;
+}
+.perm-log-row.is-allow .perm-log-verdict {
+  color: var(--st-done);
+}
+.perm-log-row.is-deny .perm-log-verdict {
+  color: var(--st-error);
+}
+.perm-log-call {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.perm-log-when,
+.perm-log-why {
+  color: var(--muted);
+}
+.perm-log-when {
+  grid-column: 3;
+  grid-row: 1;
+  white-space: nowrap;
+}
+.perm-log-why {
+  grid-column: 2 / 4;
+  grid-row: 2;
 }
 /* The card's three parts: what lives here, how tasks run, Home. */
 .card-sec {
@@ -9555,29 +9771,23 @@ button.board-main:hover .board-title {
   text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent);
   text-underline-offset: 3px;
 }
-/* A long path keeps its file name whole and lets the folders give way,
-   cut from the front, so it stays on one line. Copying it still copies
-   all of it. */
-.rd-md code.rd-path.is-long {
-  display: inline-flex;
-  max-width: 100%;
-  vertical-align: bottom;
-  white-space: nowrap;
-  text-decoration: none;
+/* A long path wraps between its folders, never inside a name, and keeps
+   its file name whole and brighter than the folders before it. */
+.rd-md code.is-long {
+  overflow-wrap: normal;
+  word-break: normal;
 }
 .rd-path-dir {
-  min-width: 3ch;
-  max-width: 28ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  direction: rtl;
   color: var(--faint);
 }
-.rd-path-dir > bdi {
-  direction: ltr;
-}
+.rd-path-dir > span,
 .rd-path-base {
-  flex: none;
+  white-space: nowrap;
+}
+.rd-md code.rd-path.is-long {
+  text-decoration: none;
+}
+.rd-md code.rd-path.is-long .rd-path-base {
   text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent);
   text-underline-offset: 3px;
 }
@@ -10716,6 +10926,36 @@ button.board-main:hover .board-title {
 }
 .priority-choice .prio-urgent {
   color: var(--amber);
+}
+.care-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+.care-row .priority-choice {
+  padding: 9px 4px;
+}
+
+/* A thread's care level, said quietly on its row and header when it isn't
+   Default (care.ts). */
+.care-mark {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--faint);
+}
+.care-mark.care-careful {
+  color: var(--muted);
+}
+button.care-mark {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+button.care-mark:hover {
+  color: var(--text);
+  background: var(--raised);
 }
 
 /* ---------- Night watch ---------- */
@@ -12569,6 +12809,84 @@ button.board-main:hover .board-title {
   color: var(--text);
   white-space: nowrap;
 }
+/* The card for the star under the pointer (MapView HoverCard). */
+.map-card {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  padding: 9px 12px 10px;
+  border-radius: var(--r-lg);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  color: var(--text);
+  pointer-events: none;
+  animation: map-card-in 0.12s ease-out;
+}
+@keyframes map-card-in {
+  from { opacity: 0; transform: translateY(3px); }
+}
+.map-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.map-card-head > strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.map-card-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 8px var(--c);
+}
+.map-card.is-placeholder .map-card-dot {
+  background: transparent;
+  border: 1.5px dashed var(--st-idle);
+  box-shadow: none;
+}
+.map-card-state {
+  flex: none;
+  color: var(--c);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.map-card-where,
+.map-card-who {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-card-line {
+  margin: 7px 0 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.map-card-line > span {
+  color: var(--faint);
+  font: 10.5px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.map-card-who {
+  margin-top: 6px;
+}
 /* The window behind another: the map holds still. */
 .map-view.is-asleep .map-pulse,
 .map-view.is-asleep .map-ring {
@@ -12576,7 +12894,8 @@ button.board-main:hover .board-title {
 }
 @media (prefers-reduced-motion: reduce) {
   .map-pulse,
-  .map-ring {
+  .map-ring,
+  .map-card {
     animation: none;
   }
 }
@@ -13966,4 +14285,399 @@ button.status-row:focus-visible {
 .md-diagram-error {
   color: var(--amber);
   font-size: 12px;
+}
+
+/* ---------- river sidebar (Sidebar.tsx, SidebarRiver.tsx) ----------
+   One column: each project folds open in place to its tasks (the tasks
+   column's list, compact), a switch groups it by status instead, and ⌘B
+   shrinks it to a rail of icons whose tasks fly out on hover. */
+.group-toggle {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  margin: 0 10px 10px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--night);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* The pill under the picked side slides across to the other. */
+.group-toggle::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 3px);
+  border-radius: 6px;
+  background: var(--raised);
+  transition: transform var(--fold-ms) var(--fold-ease);
+}
+.group-toggle:has(button:last-child.is-on)::before {
+  transform: translateX(calc(100% + 2px));
+}
+.group-toggle button {
+  position: relative;
+  transition: color 160ms;
+  flex: 1;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.group-toggle button:hover {
+  color: var(--text);
+}
+.group-toggle button.is-on {
+  color: var(--text);
+  font-weight: 550;
+}
+.river-item {
+  position: relative;
+  border-radius: var(--r-md);
+  transition:
+    margin var(--fold-ms) var(--fold-ease),
+    background-color var(--fold-ms) var(--fold-ease);
+}
+.river-item.is-open {
+  margin: 2px 0 6px;
+  background: color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+.river-chev {
+  width: 9px;
+  flex: none;
+  margin-right: -3px;
+  color: var(--faint);
+  font-size: 10px;
+  transition: transform var(--fold-ms) var(--fold-ease);
+}
+.river-item.is-open > .project-row .river-chev {
+  transform: rotate(90deg);
+}
+/* New task and keep open, over the row's dots while it's hovered. */
+.river-actions {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+  padding-left: 6px;
+  background: inherit;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms,
+    visibility 0s 120ms;
+}
+.river-actions .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.river-item:hover > .river-actions,
+.river-item:focus-within > .river-actions {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 120ms;
+}
+.river-item > .project-row .project-meta {
+  transition: opacity 120ms;
+}
+.river-item:hover > .project-row .project-meta,
+.river-item:focus-within > .project-row .project-meta {
+  opacity: 0;
+}
+.river-pin.is-on {
+  display: inline-flex;
+  color: var(--amber);
+}
+.river-item > .river-actions:has(.river-pin.is-on) {
+  opacity: 1;
+  visibility: visible;
+}
+.river-item > .river-actions:has(.river-pin.is-on) > :first-child {
+  visibility: hidden;
+}
+.river-item:hover > .river-actions:has(.river-pin.is-on) > :first-child {
+  visibility: visible;
+}
+/* The project's list, compact, under its row. */
+.river-tasks .sessions.is-compact {
+  background: none;
+  border-right: 0;
+  box-shadow: none;
+}
+.river-tasks .sessions.is-compact .bands {
+  padding: 0 0 6px;
+  overflow: visible;
+}
+.sessions.is-compact .thread-chips {
+  padding: 2px 10px 6px;
+}
+/* By status: the cards are the list. */
+.status-lanes {
+  padding-bottom: 12px;
+}
+.side-card.working {
+  --k: var(--st-running);
+}
+.side-card-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--st-running);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+.lanes-quiet {
+  margin: 8px 18px;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* The rail: icons only. */
+.rail-wrap {
+  position: relative;
+  display: flex;
+  height: 100%;
+}
+.rail {
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 38px 0 10px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+.rail-projects {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  align-self: stretch;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 3px 0;
+}
+.rail-icon {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  color: var(--muted);
+}
+/* Its sessions as a ring around it, most urgent first. */
+.rail-icon[style*="--ring"]::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--ring);
+  -webkit-mask: radial-gradient(circle, transparent 15.5px, #000 16px);
+  mask: radial-gradient(circle, transparent 15.5px, #000 16px);
+}
+.rail-icon:hover,
+.rail-icon.is-hot {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.rail-icon.is-current {
+  background: var(--shade-selected);
+}
+.rail-icon.is-current::after {
+  content: "";
+  position: absolute;
+  left: -9px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+}
+.rail-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px var(--panel);
+  background: var(--st-waiting);
+  color: var(--accent-ink);
+  font: 600 10px/16px var(--ui);
+  text-align: center;
+}
+.rail-sep {
+  width: 26px;
+  height: 1px;
+  margin: 2px 0;
+  background: var(--line);
+}
+.rail-flyout {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 56px;
+  z-index: 20;
+  width: 320px;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  animation: rail-fly 160ms var(--ease-enter);
+}
+@keyframes rail-fly {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-flyout {
+    animation: none;
+  }
+}
+.rail-flyout-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 36px 10px 8px 14px;
+}
+.rail-flyout-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-flyout-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.rail-flyout-body .sessions.is-compact {
+  background: none;
+  border-right: 0;
+  box-shadow: none;
+}
+/* Hovering from one rail icon to the next swaps the flyout's list softly. */
+.rail-flyout-body {
+  animation: side-in 180ms var(--fold-ease);
+}
+.rail-badge {
+  animation: badge-pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.rail-icon {
+  transition:
+    background-color var(--dur-quick),
+    color var(--dur-quick);
+}
+@keyframes badge-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+/* A card turning up (something starts waiting, By status picked) eases in,
+   and so does a row joining one. */
+.app.is-river .sidebar-scroll > *,
+.status-lanes > *,
+.app.is-river .side-card > ul > li {
+  animation: side-in 220ms var(--fold-ease) both;
+}
+@keyframes side-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail-flyout-body,
+  .rail-badge,
+  .app.is-river .sidebar-scroll > *,
+  .status-lanes > *,
+  .app.is-river .side-card > ul > li {
+    animation: none;
+  }
+  .group-toggle::before,
+  .river-item,
+  .river-chev,
+  .folder-chev,
+  .river-actions,
+  .river-item > .project-row .project-meta {
+    transition: none;
+  }
+}
+
+/* Uncommitted, Ideas and Decisions in the status bar, as plain counts. */
+.status-stats {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.status-stats .side-stat {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--faint);
+  font-size: 11px;
+}
+.status-stats .side-stat:hover,
+.status-stats .side-stat.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.status-stats .side-stat-top {
+  align-self: auto;
+  gap: 3px;
+}
+.status-stats .side-stat-value {
+  margin: 0;
+  font: 600 11px/1 var(--ui);
+  color: var(--text);
+}
+.status-stats .side-stat-label {
+  font-size: 11px;
+  color: inherit;
+}
+/* A branch's buttons sit over the end of its row in the narrow list, shown
+   on hover, rather than pushing the row wider than the sidebar. */
+.sessions.is-compact .band-head {
+  position: relative;
+}
+.sessions.is-compact .band-actions {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  transform: translateY(-50%);
+  padding-left: 8px;
+  border-radius: var(--r-sm);
+  visibility: hidden;
+}
+.sessions.is-compact .band:hover .band-actions,
+.sessions.is-compact .band:focus-within .band-actions {
+  visibility: visible;
+  background: var(--raised);
+}
+.river-item .sidebar-scroll,
+.app.is-river .sidebar-scroll {
+  overflow-x: hidden;
 }

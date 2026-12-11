@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { isPreview, request } from "../nebula/client";
+import { IS_WEB, isPreview, request } from "../nebula/client";
 import {
   colorOf,
   findProjectImages,
@@ -17,12 +17,14 @@ import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { ColorRow, PriorityDialog, TagListDialog } from "./Organize";
 import { moveToFolder, resetProjectOrder, setProjectPriority } from "../nebula/organize";
 import { priorityLabel } from "../nebula/priority";
+import { getSidebarPrefs, togglePinned } from "../nebula/sidebarLayout";
 import { FolderDialog, ProjectDetailsDialog } from "./ProjectOrganize";
 import { locateProject } from "../nebula/relocate";
 import { useCards } from "../nebula/cards";
 import { CardDialog, type CardTarget } from "./CardDialog";
 import { openLeadSettings } from "./LeadDialog";
 import { Plate } from "./Plate";
+import { Scrim } from "./Scrim";
 
 /** A project's icon: the emoji or image picked for it, its repo's logo, or
  *  else its sigil, a still sand plate drawn from its folder, the same figure
@@ -98,7 +100,7 @@ export function IconPicker({ project, onClose }: { project: Project; onClose: ()
     void setProjectIcon(project.repo_path, value).catch((e) => flash(`Couldn't save the icon: ${e}`));
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialog} className="dialog dialog-narrow icon-picker" role="dialog" aria-modal="true" aria-labelledby="icon-title">
         <header className="icon-picker-head">
           <ProjectIcon project={project} size={40} />
@@ -203,7 +205,7 @@ export function IconPicker({ project, onClose }: { project: Project; onClose: ()
           </button>
         </footer>
       </div>
-    </div>
+    </Scrim>
   );
 }
 
@@ -236,6 +238,8 @@ export function useProjectMenu() {
       label: "Lead…",
       run: () => openLeadSettings(project.id),
     });
+    const pinned = getSidebarPrefs().pinned.includes(project.id);
+    items.push({ label: pinned ? "Unpin" : "Pin", run: () => togglePinned(project.id), separated: true });
     items.push({ label: "Name and tags…", run: () => setDetails(project) });
     items.push({ label: "Thread tags…", run: () => setTagging(project) });
     items.push({ label: "Icon & color…", run: () => setPicking(project) });
@@ -261,15 +265,18 @@ export function useProjectMenu() {
         run: () => void resetProjectOrder().catch((err) => flash(String(err))),
       });
     }
-    items.push({
-      label: "Show in Finder",
-      separated: true,
-      run: async () => {
-        if (isPreview()) return flash(`Showed ${project.repo_path}`);
-        const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-        await revealItemInDir(project.repo_path).catch((err) => flash(String(err)));
-      },
-    });
+    // The web app runs on another machine than the one holding the folder.
+    if (!IS_WEB) {
+      items.push({
+        label: "Show in Finder",
+        separated: true,
+        run: async () => {
+          if (isPreview()) return flash(`Showed ${project.repo_path}`);
+          const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
+          await revealItemInDir(project.repo_path).catch((err) => flash(String(err)));
+        },
+      });
+    }
     items.push({
       label: "Remove from list…",
       destructive: true,

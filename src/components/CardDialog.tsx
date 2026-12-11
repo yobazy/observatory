@@ -19,6 +19,8 @@ import { flash, getState, useAppState } from "../nebula/store";
 import { leadState } from "../nebula/lead";
 import { Switch } from "./Settings";
 import { LeadStateMark, onLeadDialogLeave, openLeadSettings } from "./LeadDialog";
+import { PermissionLog } from "./PermissionLog";
+import { Scrim } from "./Scrim";
 
 /** Which card to edit: a project's (keyed by its id), or a plain folder's
  *  Home card (`folder:<path>`). `makeHome` opens it flagged as Home. */
@@ -146,7 +148,7 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
   }
 
   return (
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
         className="dialog card-dialog"
         role="dialog"
@@ -315,7 +317,7 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
                 <div className="card-stack">
                   <div className="card-row">
                     <div className="segmented" role="radiogroup" aria-labelledby="card-perms">
-                      {(["ask", "free"] as const).map((p) => {
+                      {(["ask", "review", "free"] as const).map((p) => {
                         const on = (card.permissions ?? "ask") === p;
                         return (
                           <button
@@ -324,9 +326,9 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
                             role="radio"
                             aria-checked={on}
                             className={on ? "is-on" : ""}
-                            onClick={() => setCard({ ...card, permissions: p === "free" ? "free" : undefined })}
+                            onClick={() => setCard({ ...card, permissions: p === "ask" ? undefined : p })}
                           >
-                            {p === "ask" ? "Ask me" : "Run free"}
+                            {p === "ask" ? "Ask me" : p === "review" ? "Reviewer approves" : "Run free"}
                           </button>
                         );
                       })}
@@ -335,8 +337,11 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
                   <span className="dialog-note">
                     {card.permissions === "free"
                       ? "Claude threads here run commands and edit the checkout without asking. Still off limits: ~/Library, your keys and sign-ins, deleting outside the checkout, force-pushing main. Anything else outside the project asks as usual."
-                      : "Claude asks before commands and edits, as set in your Claude settings."}
+                      : card.permissions === "review"
+                        ? "When a Claude thread here would ask you, Claude Opus 5.5 decides first: it allows reading, edits in the project, builds and tests, and notes written to Claude's memory, your Obsidian vault, Observatory's settings or the scratchpad. It passes you anything destructive, elsewhere outside the project, touching secrets or changing things online. When it's unsure, slow or fails, you're asked as usual. Each call costs about a cent and takes a few seconds."
+                        : "Claude asks before commands and edits, as set in your Claude settings."}
                   </span>
+                  {card.permissions === "review" && saved?.permissions === "review" && <PermissionLog root={folder} />}
                 </div>
               </div>
 
@@ -472,7 +477,7 @@ export function CardDialog({ target, onClose }: { target: CardTarget; onClose: (
           </button>
         </footer>
       </form>
-    </div>
+    </Scrim>
   );
 }
 

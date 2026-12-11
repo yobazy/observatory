@@ -12,6 +12,7 @@ import { landedNote } from '../src/nebula/prwatch.ts';
 import { canSendQueued, holdNext, readyForNext, reads } from '../src/nebula/queuegate.ts';
 import { heldAtPrompt } from '../src/nebula/transcript.ts';
 import { isReport } from '../src/nebula/typed.ts';
+import { checkWait } from '../src/nebula/waitCheck.ts';
 
 const dir = new URL('./fixtures/moments/', import.meta.url);
 const fixtures = readdirSync(dir)
@@ -44,6 +45,8 @@ const checks = {
     if (expect.promptEnds) assert.ok(q.prompt.endsWith(expect.promptEnds), `the prompt: ${q.prompt}`);
     assert.deepEqual(q.choices.map((c) => c.label), expect.choices);
     if (expect.selected) assert.equal(q.choices.find((c) => c.selected)?.label, expect.selected);
+    // A question up on screen is a real wait on you, whatever else the screen shows.
+    assert.equal(checkWait({ since: 0, screen }), 'waiting', 'it reads as waiting on you');
   },
 
   landed({ text, states }, expect) {
@@ -56,7 +59,10 @@ const checks = {
     const now = ms(input.now);
     const ended = input.turnEndedAt === undefined ? null : ms(input.turnEndedAt);
     if ('held' in expect) assert.equal(heldAtPrompt(agent, ended, sends.lastSent, now), expect.held, 'held at its prompt');
-    if ('hold' in expect) assert.equal(holdNext(agent, sends, input.onScreen, now), expect.hold, "the queue runner's hold");
+    // A batch's next step (afterAgents) is held without the log's turn ending,
+    // a reply you queued with it.
+    if ('hold' in expect) assert.equal(holdNext(agent, sends, input.onScreen, now), expect.hold, "the queue runner's hold on a batch step");
+    if ('holdReply' in expect) assert.equal(holdNext(agent, sends, input.onScreen, now, ended), expect.holdReply, "the queue runner's hold on a reply");
     if ('canSendNow' in expect) {
       assert.equal(canSendQueued(agent, ended, sends, now), expect.canSendNow, 'Send now');
       // A reply from the box goes straight in rather than queueing.

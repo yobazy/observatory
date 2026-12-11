@@ -99,10 +99,7 @@ impl FilesState {
 }
 
 /// The listing, walked off the async threads when it isn't fresh.
-async fn listing(
-    state: &State<'_, FilesState>,
-    root: PathBuf,
-) -> Result<std::sync::Arc<Vec<String>>, String> {
+async fn listing(state: &FilesState, root: PathBuf) -> Result<std::sync::Arc<Vec<String>>, String> {
     if let Some((at, files)) = state.listings.lock().unwrap().get(&root) {
         if at.elapsed() < FRESH {
             return Ok(files.clone());
@@ -206,25 +203,23 @@ fn rank(files: &[String], recent: &[String], query: &str, limit: usize) -> Vec<M
 }
 
 /// ⌘P: the files in `root` matching `query`.
-#[tauri::command]
 pub async fn quick_open(
     root: String,
     query: String,
     recent: Vec<String>,
     limit: Option<usize>,
-    state: State<'_, FilesState>,
+    state: &FilesState,
 ) -> Result<Vec<Match>, String> {
     let root = checkout(&root)?;
-    let files = listing(&state, root).await?;
+    let files = listing(state, root).await?;
     Ok(rank(&files, &recent, &query, limit.unwrap_or(60)))
 }
 
 /// Every file in `root` (the tree's filter, @ mentions): what quick open
 /// ranks, unranked.
-#[tauri::command]
-pub async fn all_files(root: String, state: State<'_, FilesState>) -> Result<Vec<String>, String> {
+pub async fn all_files(root: String, state: &FilesState) -> Result<Vec<String>, String> {
     let root = checkout(&root)?;
-    Ok(listing(&state, root).await?.as_ref().clone())
+    Ok(listing(state, root).await?.as_ref().clone())
 }
 
 #[derive(Serialize, Debug)]
