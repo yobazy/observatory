@@ -98,14 +98,16 @@ export function hubSocket(url: string, opts: SocketOptions): HubSocket {
       else p.resolve(msg.ok);
     };
     socket.onclose = () => lost(socket, `Lost the connection to Observatory on ${opts.name}.`);
-    socket.onerror = () => {};
+    // Browsers follow a failed connect's error with a close; Node's
+    // WebSocket may not, so the error counts as the loss too.
+    socket.onerror = () => lost(socket, `Lost the connection to Observatory on ${opts.name}.`);
   }
 
   /** The socket is gone: fail what was waiting, say so, and come back. */
   function lost(socket: WebSocket, reason: string) {
     if (ws !== socket) return;
     ws = null;
-    socket.onopen = socket.onmessage = socket.onclose = null;
+    socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
     try {
       socket.close();
     } catch {
@@ -178,7 +180,7 @@ export function hubSocket(url: string, opts: SocketOptions): HubSocket {
     const socket = ws;
     ws = null;
     if (socket) {
-      socket.onopen = socket.onmessage = socket.onclose = null;
+      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
       try {
         socket.close();
       } catch {
