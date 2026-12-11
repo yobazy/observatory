@@ -101,7 +101,7 @@ export function useWatch(peers: Peer[]) {
 }
 
 /** This machine's name and the others. In the Mac app they come from its
- *  prefs (moving the old text pref into the list the first time); a web
+ *  prefs (copying the old text pref into the list the first time); a web
  *  page asks its server, whose `--peer` flags name them. */
 export function useMachines(): Machines | null {
   const { prefs } = useAppState();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMachine, editingAfterRemove, machineList, migrateMachines, normalizeAddress, parsePeer, parsePeers } from '../src/nebula/machines.ts';
+import { checkMachine, editingAfterRemove, machineList, migrateMachines, normalizeAddress, parsePeer, parsePeers, peersText } from '../src/nebula/machines.ts';
 
 test('a peer is a name and an http(s) address, trailing slash dropped', () => {
   assert.deepEqual(parsePeer('pc=https://pc.example.ts.net:7443/'), { name: 'pc', url: 'https://pc.example.ts.net:7443' });
@@ -25,20 +25,30 @@ test('the old text pref takes one per line or comma and skips the bad ones', () 
   assert.deepEqual(parsePeers(undefined), []);
 });
 
-test('the old text pref moves into the list once, and is removed', () => {
-  const prefs = { machines: 'pc=https://pc.example.ts.net:7443, bad' };
-  assert.deepEqual(migrateMachines(prefs), {
-    machineList: [{ name: 'pc', url: 'https://pc.example.ts.net:7443' }],
-    machines: undefined,
-  });
-  // Until it's saved, the chips read the old text.
+test('the old text pref is copied into the list once, and kept for older builds', () => {
+  const prefs = { machines: 'pc=https://pc.example.ts.net:7443' };
+  assert.deepEqual(migrateMachines(prefs), { machineList: [{ name: 'pc', url: 'https://pc.example.ts.net:7443' }] });
   assert.deepEqual(machineList(prefs), [{ name: 'pc', url: 'https://pc.example.ts.net:7443' }]);
-  // A list already there wins, and the text still goes.
+  // Once the list exists it wins, and nothing moves again.
   const both = { machines: 'pc=https://old.example.ts.net', machineList: [{ name: 'studio', url: 'https://studio.example.ts.net' }] };
-  assert.deepEqual(migrateMachines(both), { machineList: both.machineList, machines: undefined });
+  assert.equal(migrateMachines(both), null);
   assert.deepEqual(machineList(both).map((p) => p.name), ['studio']);
   assert.equal(migrateMachines({ machineList: [] }), null);
   assert.equal(migrateMachines({}), null);
+});
+
+test('the list is written back as the old text, which reads as the same list', () => {
+  const list = [{ name: 'pc', url: 'https://pc.example.ts.net:7443' }, { name: 'studio', url: 'http://100.1.2.3:7420' }];
+  assert.equal(peersText(list), 'pc=https://pc.example.ts.net:7443\nstudio=http://100.1.2.3:7420');
+  assert.deepEqual(parsePeers(peersText(list)), list);
+  assert.equal(peersText([]), '');
+});
+
+test('a hand-edited list with entries that are not machines skips them instead of throwing', () => {
+  const machineList_ = [null, 'pc', 7, [], { name: 'a' }, { name: 'b', url: 42 }, { name: 3, url: 'https://n.example.ts.net' }, { name: 'pc', url: 'https://pc.example.ts.net' }];
+  assert.deepEqual(machineList({ machineList: machineList_ }), [{ name: 'pc', url: 'https://pc.example.ts.net' }]);
+  // Not a list at all: fall back to the old text.
+  assert.deepEqual(machineList({ machineList: { pc: 'x' }, machines: 'pc=https://pc.example.ts.net' }).map((p) => p.name), ['pc']);
 });
 
 test('a list entry that is not a bare http(s) address is never shown', () => {
