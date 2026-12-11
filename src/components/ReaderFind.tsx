@@ -34,6 +34,10 @@ export function useLanding(
   return start;
 }
 
+/** The newest landing find has started from: each starts it once, so ⌘F
+ *  later opens find empty. */
+let landed = 0;
+
 /** The entry a match is in, from the reader's `data-n`. */
 const entryOf = (r: Range) => Number(r.startContainer.parentElement?.closest("[data-n]")?.getAttribute("data-n") ?? -1);
 
@@ -75,16 +79,18 @@ export function ReaderFind({
   start?: FindStart | null;
   onClose: () => void;
 }) {
-  const [query, setQuery] = useState(start?.query ?? "");
+  const fresh = start && start.key > landed ? start : null;
+  const [query, setQuery] = useState(fresh?.query ?? "");
   const [ranges, setRanges] = useState<Range[]>([]);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const landing = useRef<FindStart | null>(null);
   useEffect(() => {
-    if (!start) return;
-    landing.current = start;
-    setQuery(start.query);
-  }, [start?.key]);
+    if (!fresh) return;
+    landed = fresh.key;
+    landing.current = fresh;
+    setQuery(fresh.query);
+  }, [fresh?.key]);
 
   useEffect(() => {
     // After the replies' own effects (code coloring, PR links) have changed
@@ -96,8 +102,8 @@ export function ReaderFind({
       const land = landing.current;
       if (!land || land.query !== query) return;
       landing.current = null;
-      // The first match from its turn on; with none (formatting split the
-      // words, or the turn is past what the reader kept), the turn itself.
+      // The first match from its turn on, else the last before it; with no
+      // match at all (formatting split the words), the turn itself.
       const i = found.findIndex((r) => entryOf(r) >= land.n);
       if (found.length) setAt(i >= 0 ? i : found.length - 1);
       else scroller.current?.querySelector(`[data-n="${land.n}"]`)?.scrollIntoView({ block: "start" });
