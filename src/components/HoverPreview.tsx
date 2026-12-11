@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { agentSpec, relativeTime, statusLabel } from "../nebula/status";
@@ -12,6 +12,8 @@ import { homeShort, startedAt } from "../nebula/rowLine";
 const DELAY_MS = 600;
 const POLL_MS = 2_000;
 const WIDTH = 380;
+/** The card's height before it's measured. */
+const HEIGHT = 330;
 
 /** Hover a task row (anything marked `data-agent`) inside the returned
  *  container for a moment to see where it's at: its branch, worktree, agent,
@@ -107,6 +109,15 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, agent?.alive]);
 
+  // Its own height, which grows with its facts and once its screen is read,
+  // so a row low in the window doesn't push its end off the bottom.
+  const card = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(HEIGHT);
+  useLayoutEffect(() => {
+    const h = card.current?.offsetHeight;
+    if (h && h !== height) setHeight(h);
+  });
+
   if (!agent) return null;
   const wt = state.worktrees[agent.worktree_id];
   const project = projectOfWorktree(state, agent.worktree_id);
@@ -119,10 +130,10 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
 
   // Beside the row, on whichever side has room, kept inside the window.
   const left = rect.right + 10 + WIDTH < window.innerWidth ? rect.right + 10 : Math.max(8, rect.left - WIDTH - 10);
-  const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - 330));
+  const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - height - 8));
 
   return createPortal(
-    <div className="preview" style={{ left, top, width: WIDTH }} role="tooltip">
+    <div className="preview" ref={card} style={{ left, top, width: WIDTH }} role="tooltip">
       <header className="preview-head">
         <AgentDot agent={agent} />
         <span className="preview-name">{agent.name}</span>
