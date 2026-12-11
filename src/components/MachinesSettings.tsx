@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
-import { checkMachine, editingAfterRemove, machineList, NAME_MAX, normalizeAddress, type MachineError, type Peer } from "../nebula/machines";
+import { checkMachine, editingAfterRemove, machineList, NAME_MAX, normalizeAddress, peersText, type MachineError, type Peer } from "../nebula/machines";
 import { explain, isTrouble, offersRetry, stateLabel, type Probe } from "../nebula/machineHealth";
 import { checkNow, look, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
@@ -25,7 +25,7 @@ export function MachinesSetting() {
   // The index being edited, "new" for Add machine, or null.
   const [editing, setEditing] = useState<number | "new" | null>(null);
 
-  const save = (next: Peer[]) => void savePrefs({ ...prefs, machineList: next, machines: undefined });
+  const save = (next: Peer[]) => void savePrefs({ ...prefs, machineList: next, machines: peersText(next) });
   const remove = (i: number) => {
     save(list.filter((_, j) => j !== i));
     // Keep an open form on the machine it was opened for.

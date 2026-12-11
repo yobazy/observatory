@@ -2,9 +2,9 @@
 // `observatory serve` behind its own tailnet address. Settings › General ›
 // Machines keeps them as a list (`machineList`); before that they were one
 // line of text, `pc=https://pc.example.ts.net:7443`, comma between them
-// (`machines`), which is read until it's moved into the list. The rules match
-// serve/machines.rs `parse_peer`: http(s) and a host only, so a chip can
-// never be made to open anything else.
+// (`machines`), which is copied into the list once and still written beside it
+// for older builds. The rules match serve/machines.rs `parse_peer`: http(s)
+// and a host only, so a chip can never be made to open anything else.
 
 export type Peer = { name: string; url: string };
 
@@ -47,16 +47,27 @@ export function parsePeers(text: string | undefined): Peer[] {
     .filter((p): p is Peer => p !== null);
 }
 
-/** The machines to show: the list, else what the old text names. */
+/** The machines to show: the list, else what the old text names. Entries
+ *  that aren't a name and an address (a hand-edited desktop.json) are left out. */
 export function machineList(prefs: MachinePrefs): Peer[] {
-  return (prefs.machineList ?? parsePeers(prefs.machines)).filter((p) => p.name && isAddress(p.url));
+  const list: unknown[] = Array.isArray(prefs.machineList) ? prefs.machineList : parsePeers(prefs.machines);
+  return list.filter((p): p is Peer => {
+    const { name, url } = (p && typeof p === "object" ? p : {}) as Partial<Record<keyof Peer, unknown>>;
+    return typeof name === "string" && !!name && typeof url === "string" && isAddress(url);
+  });
 }
 
-/** The prefs change that moves the old text into the list, or null when
- *  there's nothing to move. */
-export function migrateMachines(prefs: MachinePrefs): Pick<MachinePrefs, "machineList" | "machines"> | null {
-  if (prefs.machines === undefined) return null;
-  return { machineList: prefs.machineList ?? parsePeers(prefs.machines), machines: undefined };
+/** The old text form of a list, which is written alongside it so an older
+ *  build still sees the machines. */
+export function peersText(list: Peer[]): string {
+  return list.map((p) => `${p.name}=${p.url}`).join("\n");
+}
+
+/** The prefs change that copies the old text into the list, or null when
+ *  there's nothing to copy. The old text stays, for older builds. */
+export function migrateMachines(prefs: MachinePrefs): Pick<MachinePrefs, "machineList"> | null {
+  if (prefs.machines === undefined || Array.isArray(prefs.machineList)) return null;
+  return { machineList: parsePeers(prefs.machines) };
 }
 
 /** An address as typed, made whole: `https://` when no scheme is given,
