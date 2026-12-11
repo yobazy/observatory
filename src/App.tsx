@@ -55,7 +55,8 @@ import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
 import { useChatLead } from "./nebula/leadCalls";
 import { useBrain } from "./brain";
-import { PhoneBack, PhoneNewTask, usePhone } from "./web/phone";
+import { PhoneBack, usePhone } from "./web/phone";
+import { PhoneTabs } from "./web/PhoneTabs";
 import { MachineSwitch } from "./web/machines";
 import { ProjectChat } from "./components/ProjectChat";
 import { ParkConfirm } from "./components/Park";
@@ -428,7 +429,6 @@ export default function App() {
                 {phone.on ? (
                   <div className="phone-dock">
                     <MachineSwitch />
-                    <PhoneNewTask onNewTask={openCapture} />
                   </div>
                 ) : (
                   <MachineSwitch />
@@ -522,6 +522,7 @@ export default function App() {
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
       {barOn && <StatusBar />}
+      {phone.on && <PhoneTabs pane={phone.pane} onNewTask={openCapture} />}
       <AgentCliUpdateCard />
       <HoverCard />
       <MarkupHost />

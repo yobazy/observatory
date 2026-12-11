@@ -261,15 +261,3 @@ export function PhoneBack({ onBack }: { onBack: () => void }) {
     </div>
   );
 }
-
-/** Under the thread list: start a task, in whichever project you pick. */
-export function PhoneNewTask({ onNewTask }: { onNewTask: () => void }) {
-  return (
-    <button type="button" className="btn btn-primary phone-fab" onClick={onNewTask} aria-label="New task">
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-        <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-      New task
-    </button>
-  );
-}

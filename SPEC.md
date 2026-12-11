@@ -693,7 +693,7 @@ Acceptance criteria:
 - Given two waiting threads, then the Waiting tab's badge says 2 (Playwright, sandbox).
 - Given a desktop-width page or the Mac app, then no bar (Playwright, code review).
 
-Status: planned.
+Status: built (phone round). `src/web/PhoneTabs.tsx` and `tabs.css`, mounted from App.tsx. Checked in Chromium with iPhone 15 emulation against the sandbox: four tabs with Threads lit; Waiting lists the two needs_feedback threads made for it (agent-16 and agent-17 in demo-api, each typed "menu …" into the fake agent) with badge 2 and each one's question; a tap opens the thread and back returns to Waiting; Usage and Settings show their views (their Done is hidden here); a pull on Waiting shows the spinner and connects afresh. The status bar and the sidebar foot are gone at this width, and New task floats over Threads. Not checked: a real iPhone (safe-area padding, the keyboard hiding the bar, the rubber band under a pull), and the Mac app (code review: only mounted when `usePhone().on`, which is web-only).
 
 ### S52: Menus open as sheets on the phone
 As a user, I want a long-press menu to open as a sheet from the bottom of the screen, with big rows, so that I can hit the right action with a thumb.

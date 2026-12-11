@@ -161,7 +161,7 @@ html.is-phone select {
   padding-right: 12px;
 }
 
-/* Under the list: the machine chips, and New task at the right of them. */
+/* Under the list: the machine chips, when there are other machines. */
 .phone-dock {
   flex: 0 0 auto;
   display: flex;
@@ -178,18 +178,6 @@ html.is-phone select {
   scrollbar-width: none;
   padding: 0;
   border: 0;
-}
-.phone-fab {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  margin-left: auto;
-  padding: 0 16px;
-  border-radius: var(--r-lg);
-  font-size: 16px;
-  font-weight: 600;
 }
 
 /* Dialogs rise from the bottom as sheets, full width, within thumb reach. */
