@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAREFUL_LINE, careDefaultOf, careLabel, checkedEvenWhenOff, careOf, effectiveCare, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
+import { CAREFUL_LINE, careDefaultOf, carefulChecked, careLabel, checkedEvenWhenOff, careOf, effectiveCare, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
 import { pruned } from '../src/nebula/prune.ts';
 
 test('Careful is always checked, Quick never, and Default follows the setting', () => {
@@ -28,6 +28,16 @@ test("Careful from the app's default leaves a project's checks off; Careful from
   assert.equal(checkedEvenWhenOff(effectiveCare(undefined, 'careful', undefined)), true);
   assert.equal(checkedEvenWhenOff(effectiveCare(undefined, undefined, 'careful')), false);
   assert.equal(checkedEvenWhenOff(effectiveCare(undefined, 'standard', 'careful')), false);
+});
+
+test("Careful from the app's default is still checked in a project with no check commands, and only a project's checks being off stops it", () => {
+  const app = effectiveCare(undefined, undefined, 'careful');
+  assert.equal(carefulChecked(app, false), true);
+  assert.equal(carefulChecked(app, true), false);
+  assert.equal(carefulChecked(effectiveCare(undefined, 'careful', undefined), true), true);
+  assert.equal(carefulChecked(effectiveCare('careful', undefined, undefined), true), true);
+  assert.equal(carefulChecked(effectiveCare(undefined, 'standard', 'careful'), false), false);
+  assert.equal(carefulChecked(effectiveCare('quick', 'careful', 'careful'), false), false);
 });
 
 test('Standard from a default follows the setting, as a thread with no level always did', () => {

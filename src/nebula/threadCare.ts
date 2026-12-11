@@ -2,7 +2,7 @@
 // store and the cards handed to the pure resolvers (care.ts effectiveCare,
 // cards.ts projectPermissions), so the review runner, New task, the row
 // menu and the chips all agree.
-import { careOf, effectiveCare, type CareDefault, type CareSource } from "./care";
+import { carefulChecked, careOf, effectiveCare, type CareDefault, type CareSource } from "./care";
 import { allCards, projectCare, projectPermissions, type Cards, type PermissionLevel } from "./cards";
 import { leadIds } from "./lead";
 import { projectOfWorktree, type State } from "./store";
@@ -24,6 +24,15 @@ export function threadCare(s: State, agentId: string, cards: Cards = allCards())
 /** The care a new thread in `projectId` starts with when you pick none. */
 export function newThreadCare(s: State, projectId: string | null | undefined, cards: Cards = allCards()) {
   return projectCare(projectId ? cards[projectId] : null, s.prefs.careDefault);
+}
+
+/** The level whose line that thread's first prompt gets (care.ts
+ *  withCareLine): Careful only where it will be checked (carefulChecked), so
+ *  a thread isn't left holding its PR draft for a review that never comes. */
+export function newThreadCareLine(s: State, projectId: string | null | undefined, cards: Cards = allCards()): CareDefault {
+  const care = newThreadCare(s, projectId, cards);
+  const off = !!projectId && cards[projectId]?.reviewOff === true;
+  return care.level === "careful" && !carefulChecked(care, off) ? "standard" : care.level;
 }
 
 /** How a project's threads get their tool calls approved, and from where. */

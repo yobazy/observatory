@@ -11,7 +11,7 @@ import { preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
 import type { Agent, AgentKind, AgentPreset } from "./types";
 import { withCareLine, type CareDefault } from "./care";
-import { newThreadCare } from "./threadCare";
+import { newThreadCareLine } from "./threadCare";
 
 type Settings = Record<string, unknown>;
 
@@ -67,7 +67,7 @@ export async function createAgent(opts: {
   await preflightTrust(kind, worktree);
   // A lead is never checked, so it isn't told to wait for the check.
   const s = getState();
-  const care = preset?.name === "Lead" ? undefined : (opts.care ?? newThreadCare(s, s.worktrees[worktree]?.project_id).level);
+  const care = preset?.name === "Lead" ? undefined : (opts.care ?? newThreadCareLine(s, s.worktrees[worktree]?.project_id));
   const composed = [preset?.prefix ?? "", withCareLine(opts.prompt ?? "", care), preset?.postfix ?? ""]
     .map((s) => s.trim())
     .filter(Boolean)

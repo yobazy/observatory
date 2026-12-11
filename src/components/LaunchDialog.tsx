@@ -205,8 +205,8 @@ export function LaunchDialog({
         preset: chosenPreset,
         origin: moving?.origin,
         issueUrl: issue.linked?.url ?? null,
-        // Default takes the project's care, else the app's: Careful asks for draft PRs.
-        care: care ?? inherited.level,
+        // Default (unset) takes the project's care, else the app's: Careful asks for draft PRs.
+        care: care ?? undefined,
       });
       if (care && agent) await setThreadCare(agent, care);
       onStarted?.(agent);

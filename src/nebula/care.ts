@@ -78,6 +78,15 @@ export function checkedEvenWhenOff(care: { level: CareDefault; from: CareSource 
   return care.level === "careful" && care.from !== "global";
 }
 
+/** Whether a thread is checked whatever its project's card says, as Careful
+ *  promises: with no check commands the reviewer still reads it, and with the
+ *  project's checks off it's still checked, unless it's only Careful by the
+ *  app's default (checkedEvenWhenOff). False there, so nothing tells such a
+ *  thread a reviewer is coming. */
+export function carefulChecked(care: { level: CareDefault; from: CareSource }, checksOff: boolean): boolean {
+  return care.level === "careful" && (!checksOff || checkedEvenWhenOff(care));
+}
+
 /** Whether a thread's finished turns get the check before "done": its
  *  level (effectiveCare), with Standard (or none) following the setting. */
 export function reviewWanted(reviewOn: boolean | undefined, care: CareDefault | undefined): boolean {
