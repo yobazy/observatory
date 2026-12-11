@@ -1,0 +1,108 @@
+/* New task's Run on picker (RunOnField.tsx). */
+.run-on button {
+  white-space: nowrap;
+}
+.run-on .run-on-state {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.run-on button:disabled .run-on-state {
+  color: var(--amber);
+}
+.run-on-line,
+.run-on-push {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 102px;
+}
+.run-on-line {
+  color: var(--amber);
+}
+.run-on-line > span,
+.run-on-push > span {
+  min-width: 0;
+  flex: 1;
+}
+.run-on-line .hub-retry {
+  margin-left: 0;
+}
+.run-on-push .btn {
+  flex: none;
+}
+
+/* "Not set up on pc", and its two ways in. */
+.run-on-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 102px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+}
+.run-on-setup .dialog-note {
+  margin: 0;
+}
+.run-on-setup-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.run-on-setup-head strong {
+  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+}
+.run-on-setup-head > span {
+  display: flex;
+  gap: 6px;
+}
+.run-on-setup-head .btn.is-on {
+  border-color: var(--accent);
+}
+.run-on-command,
+.run-on-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.run-on-command code {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: nowrap;
+  user-select: all;
+}
+.run-on-folder input {
+  flex: 1;
+  min-width: 0;
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 6px 10px;
+  outline: none;
+  user-select: text;
+}
+.run-on-folder input:focus {
+  border-color: var(--accent);
+}
+
+/* The dialog is one column on a phone: no label column to line up with. */
+@media (max-width: 700px) {
+  .run-on-line,
+  .run-on-push,
+  .run-on-setup {
+    margin-left: 0;
+  }
+  .run-on {
+    flex-wrap: wrap;
+  }
+}

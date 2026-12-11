@@ -82,3 +82,18 @@ export function retryMockHub(name: string) {
   setState((s) => ({ hubs: { ...s.hubs, [name]: { ...h, state: "connecting" } } }));
   setTimeout(() => setState((s) => ({ hubs: { ...s.hubs, [name]: { ...h, state: "connected", since: null, reason: null } } })), 900);
 }
+
+let added = 0;
+
+/** Add a folder as a project on the made-up machine, with its main checkout,
+ *  as its daemon's upserts would. */
+export function addMockProject(machine: string, path: string): string {
+  const id = `pc-added-${++added}`;
+  const name = path.replace(/\/+$/, "").split("/").pop() || path;
+  handle({ EntityUpserted: { entity: { Project: { id, name, repo_path: path, sort_order: 9 } } } }, machine);
+  handle(
+    { EntityUpserted: { entity: { Worktree: { id: `${id}-w`, project_id: id, path, branch: "main", is_main: true, sort_order: 0 } } } },
+    machine,
+  );
+  return id;
+}

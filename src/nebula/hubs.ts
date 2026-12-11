@@ -12,7 +12,8 @@
 import { hubSocket, socketUrl, type HubSocket } from "../web/socket";
 import { IS_WEB } from "../web/platform";
 import { getState, setState, subscribe } from "./store";
-import { handle, isPreview, ptyIn } from "./client";
+import { handle, isPreview, ptyIn, request } from "./client";
+import { invoke } from "@tauri-apps/api/core";
 import { machineList, type Peer } from "./machines";
 import { placeSnapshot, type HubLink } from "./remote";
 import { routeIndex, routeOf, type RouteIndex } from "./remoteRoute";
@@ -129,20 +130,56 @@ export function retryHub(name: string) {
 }
 
 let index: { from: unknown[]; index: RouteIndex } | null = null;
+/** The machine viaMachine() is sending to, while its `fn` runs. */
+let pinned: string | null = null;
+
+function toHub(machine: string, cmd: string, args: unknown): Promise<unknown> {
+  const hub = hubs.get(machine);
+  if (!hub) return Promise.reject(`${machine} isn't in Settings › Machines any more.`);
+  const link = getState().hubs[machine];
+  if (link && link.state !== "connected") return Promise.reject(`${machine} is unreachable, so this can't reach it. Retry once it's back.`);
+  return hub.socket.invoke(cmd, args as Record<string, unknown>);
+}
 
 /** Where each command goes, from what the store knows now. */
 function route(cmd: string, args: unknown): Promise<unknown> | null {
+  if (pinned) return toHub(pinned, cmd, args);
   const s = getState();
   const from = [s.machineOf, s.projects, s.worktrees, s.agents];
   if (!index || index.from.some((x, i) => x !== from[i])) index = { from, index: routeIndex(s) };
   const r = routeOf(cmd, args as Record<string, unknown> | undefined, index.index);
   if (!r) return null;
   if ("refuse" in r) return Promise.reject(r.refuse);
-  const hub = hubs.get(r.machine);
-  if (!hub) return Promise.reject(`${r.machine} isn't in Settings › Machines any more.`);
-  const link = s.hubs[r.machine];
-  if (link && link.state !== "connected") return Promise.reject(`${r.machine} is unreachable, so this can't reach it. Retry once it's back.`);
-  return hub.socket.invoke(cmd, args as Record<string, unknown>);
+  return toHub(r.machine, cmd, args);
+}
+
+/** Run `fn`, sending the commands it makes before its first wait to
+ *  `machine` (null: this Mac, as usual): for asking another machine about
+ *  something none of its things name yet, such as a folder to add there. */
+function viaMachine<T>(machine: string | null, fn: () => Promise<T>): Promise<T> {
+  const was = pinned;
+  pinned = machine;
+  try {
+    return fn();
+  } finally {
+    pinned = was;
+  }
+}
+
+/** Add the folder at `path` on `machine` as a project there (nebula's own
+ *  AddProject, over that machine's connection). Resolves with its id. */
+export async function addProjectOn(machine: string | null, path: string): Promise<string> {
+  if (isPreview() && machine) return (await import("./mockRemote")).addMockProject(machine, path);
+  const created = await viaMachine(machine, () => request("AddProject", { path, name: null, create_missing: false }));
+  if (!created || !("Project" in created)) throw new Error(`${machine ?? "This Mac"} didn't say which project it added.`);
+  return created.Project;
+}
+
+/** `machine`'s home folder, or null when it can't be asked. */
+export async function homeFolderOn(machine: string | null): Promise<string | null> {
+  if (isPreview()) return machine ? "/home/dev" : "/Users/dev";
+  if (!machine) return import("@tauri-apps/api/path").then((p) => p.homeDir()).catch(() => null);
+  return viaMachine(machine, () => invoke<string>("home_dir")).catch(() => null);
 }
 
 let started = false;
