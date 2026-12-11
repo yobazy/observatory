@@ -37,6 +37,7 @@ import { StatusLanes, WaitingCard } from "./SidebarLanes";
 import { Fold } from "./Fold";
 import { GroupToggle, RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
+import { PreviewArea } from "./HoverPreview";
 import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { BoardGlyph, GearGlyph, ListGlyph, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
 import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
@@ -249,7 +250,7 @@ export function Sidebar({
 
       {/* The cards and the projects scroll as one, so a long list of what
           finished never leaves the projects out of reach. */}
-      <div className="sidebar-scroll">
+      <PreviewArea className="sidebar-scroll">
         {byStatus ? (
           <StatusLanes />
         ) : (
@@ -406,7 +407,7 @@ export function Sidebar({
         </ul>
           </>
         )}
-      </div>
+      </PreviewArea>
 
       {projectMenu.element}
       {folderMenu && <ContextMenu {...folderMenu} onClose={() => setFolderMenu(null)} />}
@@ -454,7 +455,6 @@ export function Sidebar({
     </nav>
   );
 }
-
 
 /** A folder of projects: its header folds it away, keeping what's inside
  *  waiting, working or unread in sight, and drags it among the folders. Its

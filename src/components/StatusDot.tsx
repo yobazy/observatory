@@ -7,7 +7,7 @@ import { markedOnPlate, statusLook, type Look } from "../nebula/statusShape";
 import type { Agent } from "../nebula/types";
 
 /** A thread's status dot, its shape read from its status and why it stopped. */
-export function AgentDot({ agent, ...rest }: { agent: Agent; label?: string; plate?: ReactNode; className?: string }) {
+export function AgentDot({ agent, ...rest }: { agent: Agent; label?: string; plate?: ReactNode; unmarked?: boolean; className?: string }) {
   return <StatusDot look={statusLook(agent, statusReason(agent))} {...rest} />;
 }
 
@@ -15,6 +15,7 @@ export function StatusDot({
   look,
   label,
   plate,
+  unmarked,
   className,
 }: {
   look: Look;
@@ -22,6 +23,8 @@ export function StatusDot({
   label?: string;
   /** The thread's plate, drawn under the shape's mark. */
   plate?: ReactNode;
+  /** The plate without the mark, where the row draws the shape elsewhere. */
+  unmarked?: boolean;
   className?: string;
 }) {
   const cls = `sdot shape-${look.shape} tone-${look.tone}${plate ? " has-plate" : ""}${className ? ` ${className}` : ""}`;
@@ -29,7 +32,7 @@ export function StatusDot({
   return (
     <span className={cls} {...named}>
       {plate}
-      {plate && markedOnPlate(look.shape) && (
+      {plate && !unmarked && markedOnPlate(look.shape) && (
         <span className="sdot-mark" aria-hidden>
           <span className={`sdot shape-${look.shape} tone-${look.tone}`} />
         </span>

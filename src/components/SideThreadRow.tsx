@@ -1,0 +1,71 @@
+// A thread's row in the sidebar's cards (Waiting on you, Active, Working,
+// While you were away, Follow up), in the same two calm lines as a project's
+// thread rows: its name and age, then its status shape, agent, project and
+// what it's doing. Only the open thread is shaded; one marked active has the
+// cyan edge. Its `data-agent` lets the hover card (HoverPreview.tsx) find it.
+import type { ReactNode } from "react";
+import { projectOfWorktree, useAppState } from "../nebula/store";
+import { harnessLabel, relativeTime, statusLabel } from "../nebula/status";
+import { isActive } from "../nebula/organize";
+import { sameSession, type Agent } from "../nebula/types";
+import { AgentDot } from "./StatusDot";
+import { ProjectDot } from "./SidebarParts";
+import { selectAgent } from "./selectAgent";
+
+export function SideThreadRow({
+  agent,
+  at,
+  ageTitle,
+  text,
+  error,
+  inProject,
+  onOpen,
+  children,
+}: {
+  agent: Agent;
+  /** Listed under its own project, so its project goes without saying. */
+  inProject?: boolean;
+  /** The time its age counts from; when its status last changed, unset. */
+  at?: number;
+  ageTitle?: string;
+  /** What it did or is doing, after its project. */
+  text?: string | null;
+  /** The second line in the error color: it stopped with an error. */
+  error?: boolean;
+  onOpen?: () => void;
+  /** Marks after its name (priority, a flag). */
+  children?: ReactNode;
+}) {
+  const state = useAppState();
+  const project = inProject ? undefined : projectOfWorktree(state, agent.worktree_id);
+  const selected = sameSession(state.selectedSession, { Agent: agent.id });
+  const active = !agent.archived && isActive(state, agent);
+  return (
+    <button
+      className={`side-row${selected ? " is-selected" : ""}${active ? " is-active-thread" : ""}`}
+      data-agent={agent.id}
+      aria-current={selected ? "true" : undefined}
+      onClick={onOpen ?? (() => selectAgent(agent))}
+    >
+      <span className="side-row-name">
+        {agent.name}
+        {children}
+      </span>
+      <span className="side-row-age" title={ageTitle}>
+        {relativeTime(at ?? agent.status_changed_at)}
+      </span>
+      <span className={`side-row-sub${error ? " is-error" : ""}`}>
+        <AgentDot agent={agent} label={statusLabel(agent)} />
+        <span className="side-row-agent">{harnessLabel(agent)}</span>
+        {(project || text) && (
+          <span className="row-detail-separator" aria-hidden>
+            ·
+          </span>
+        )}
+        <ProjectDot project={project} />
+        <span className="side-row-text">{[project?.name, text].filter(Boolean).join(" · ")}</span>
+      </span>
+      {active && <span className="sr-only">, marked active</span>}
+    </button>
+  );
+}

@@ -2,16 +2,17 @@
 // groupings, and in By status the whole list as lanes (waiting, active, working,
 // finished while you were away, follow up), each row naming its project.
 import { useMemo, useState } from "react";
-import { projectOfWorktree, threadAgents, useAppState, waitingAgents } from "../nebula/store";
-import { lastPrompt, relativeTime } from "../nebula/status";
+import { threadAgents, useAppState, waitingAgents } from "../nebula/store";
+import { lastPrompt } from "../nebula/status";
 import type { Agent } from "../nebula/types";
 import { QuickAnswer } from "./QuickAnswer";
 import { AwayDigest } from "./AwayDigest";
 import { FlagGlyph, FollowUps, PriorityMark } from "./Organize";
 import { ParkNotice } from "./Park";
-import { AskGlyph, ProjectDot } from "./SidebarParts";
+import { AskGlyph } from "./SidebarParts";
 import { selectAgent } from "./selectAgent";
 import { ActiveCard } from "./SidebarChips";
+import { SideThreadRow } from "./SideThreadRow";
 
 /** Sessions stopped until you answer them, from every project; each can be
  *  answered from here. */
@@ -39,29 +40,16 @@ export function WaitingCard() {
       <ul>
         {waiting.map((a) => {
           const open = answering.has(a.id);
-          const project = projectOfWorktree(state, a.worktree_id);
           return (
             <li key={a.id} className={open ? "is-answering" : undefined}>
-              <button
-                className="side-row"
-                onClick={() => selectAgent(a)}
-                title={`${a.name}, in ${project?.name ?? "its project"}, is waiting on you.${lastPrompt(a) ? `\nYou asked: ${lastPrompt(a)}` : ""}\nClick to open it.`}
-              >
-                <span className="side-row-name">
-                  {a.name}
-                  <PriorityMark priority={state.prefs.taskPriorities?.[a.id]} />
-                  {state.prefs.followUps?.[a.id] !== undefined && (
-                    <span className="waiting-flag" role="img" aria-label="Flagged for follow-up" title="Flagged for follow-up">
-                      <FlagGlyph />
-                    </span>
-                  )}
-                </span>
-                <span className="side-row-age">{relativeTime(a.status_changed_at)}</span>
-                <span className="side-row-sub">
-                  <ProjectDot project={project} />
-                  <span className="side-row-text">{project?.name}</span>
-                </span>
-              </button>
+              <SideThreadRow agent={a}>
+                <PriorityMark priority={state.prefs.taskPriorities?.[a.id]} />
+                {state.prefs.followUps?.[a.id] !== undefined && (
+                  <span className="waiting-flag" role="img" aria-label="Flagged for follow-up" title="Flagged for follow-up">
+                    <FlagGlyph />
+                  </span>
+                )}
+              </SideThreadRow>
               <button
                 className={`waiting-answer${open ? " is-on" : ""}`}
                 onClick={() => toggleAnswer(a.id)}
@@ -112,21 +100,9 @@ function WorkingCard() {
 }
 
 function WorkingRow({ agent }: { agent: Agent }) {
-  const state = useAppState();
-  const project = projectOfWorktree(state, agent.worktree_id);
   return (
     <li>
-      <button className="side-row" onClick={() => selectAgent(agent)} title={`${agent.name}, in ${project?.name ?? "its project"}, is working.\nClick to open it.`}>
-        <span className="side-row-name">{agent.name}</span>
-        <span className="side-row-age">{relativeTime(agent.status_changed_at)}</span>
-        <span className="side-row-sub">
-          <ProjectDot project={project} />
-          <span className="side-row-text">
-            {project?.name}
-            {lastPrompt(agent) ? ` · ${lastPrompt(agent)}` : ""}
-          </span>
-        </span>
-      </button>
+      <SideThreadRow agent={agent} text={lastPrompt(agent)} />
     </li>
   );
 }

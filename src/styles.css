@@ -496,7 +496,7 @@ li:has(> .dot-action) {
   --act: var(--st-done);
   position: absolute;
   left: 10px;
-  top: 8px;
+  top: 7px;
   display: grid;
   place-items: center;
   width: 18px;
@@ -517,7 +517,6 @@ li:has(> .dot-action) {
 .dot-action:hover {
   background: color-mix(in srgb, var(--act) 34%, var(--panel));
 }
-li:hover > .dot-action,
 li:has(> .row:focus-visible) > .dot-action,
 .dot-action:focus-visible {
   opacity: 1;
@@ -527,10 +526,21 @@ li:has(> .row:focus-visible) > .dot-action,
 .row > .sdot {
   transition: opacity var(--dur-quick);
 }
-li:has(> .dot-action):hover > .row > .sdot,
 li:has(> .dot-action):has(> .row:focus-visible) > .row > .sdot,
 li:has(> .dot-action:focus-visible) > .row > .sdot {
   opacity: 0;
+}
+/* Under a mouse only: a tap on a touch screen leaves its hover behind, and
+   the action would sit over the plate until the next tap somewhere else. */
+@media (hover: hover) {
+  li:hover > .dot-action {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity var(--dur-quick) var(--ease-enter);
+  }
+  li:has(> .dot-action):hover > .row > .sdot {
+    opacity: 0;
+  }
 }
 /* Dragging rows about is no time to offer an action. */
 .is-reordering .dot-action {
@@ -681,8 +691,20 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: none;
   text-align: left;
 }
+/* As a project's thread rows: the open thread is the one fill. */
 .side-row:hover {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  background: var(--shade-hover);
+}
+.side-row.is-selected {
+  background: var(--shade-selected);
+}
+.side-row:focus-visible {
+  outline: none;
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
+}
+.side-row.is-active-thread:focus-visible {
+  box-shadow: inset 2px 0 0 var(--active-mark), var(--ring-cursor);
 }
 .side-row-name {
   font-weight: 550;
@@ -699,9 +721,20 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
+  gap: 5px;
   min-width: 0;
   font-size: 12px;
   color: var(--muted);
+}
+.side-row-sub > .sdot {
+  margin-right: 1px;
+}
+.side-row-agent {
+  flex: none;
+  white-space: nowrap;
+}
+.side-row-sub > .project-dot {
+  margin-right: 0;
 }
 .side-row-sub.is-error {
   color: var(--st-error);
@@ -1333,7 +1366,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 .row {
   display: grid;
-  grid-template-columns: 8px 1fr auto;
+  grid-template-columns: 8px minmax(0, 1fr);
   align-items: start;
   column-gap: 11px;
   width: 100%;
@@ -1341,36 +1374,33 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: none;
   border: 0;
   border-radius: var(--r-md);
-  padding: 8px 10px;
+  padding: 7px 10px;
 }
 /* The row's own dot, not the mark on its plate's edge. */
 .row > .sdot,
 .row-glyph {
   margin-top: 5px;
 }
-/* Three states, each a step stronger: the mouse passing over, the row
-   that's open (with its accent bar), and the keyboard's cursor. The other
-   lists (projects, recent, the file tree, status pops) shade the same way. */
+/* One fill, for the row that's open: everything else a row says (active,
+   unread, waiting long, pinned, flagged, picked) is an edge, a weight or a
+   mark, so the open one is the only filled row in the list. Three steps,
+   each stronger: the mouse passing over, the open row, the keyboard's
+   cursor. The other lists (projects, recent, the file tree, status pops)
+   shade the same way. */
 .row:hover {
   background: var(--shade-hover);
 }
 .row.is-selected {
   background: var(--shade-selected);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .row:focus-visible {
   outline: none;
   background: var(--shade-cursor);
   box-shadow: var(--ring-cursor);
 }
-.row.is-selected:focus-visible {
-  box-shadow: inset 2px 0 0 var(--accent), var(--ring-cursor);
-}
+/* Picked with ⌘- or ⇧-click: a ring, so the open row keeps the only fill. */
 .row.is-picked {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.row.is-picked:hover {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 /* Picked tasks' actions, pinned under the list. */
 .pick-bar {
@@ -1394,6 +1424,21 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   min-width: 0;
   gap: 2px;
 }
+/* Line one: the name, then its marks and age at the right. */
+.row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.row-top > .row-name {
+  flex: 1;
+  min-width: 0;
+}
+.row-top > .row-age {
+  flex: none;
+  margin-top: 0;
+}
 .row-name {
   font-weight: 500;
   color: var(--text);
@@ -1405,13 +1450,17 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .row-needs_feedback .row-name {
   font-weight: 650;
 }
+/* Line two, muted: the status shape, the agent, then the latest line. */
 .row-detail {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   min-width: 0;
   color: var(--muted);
   font-size: 12px;
+}
+.row-detail > .sdot {
+  margin-right: 1px;
 }
 .row-agent {
   flex: 0 0 auto;
@@ -7385,6 +7434,28 @@ button.attempt-status:hover span:nth-child(2) {
   font-weight: 600;
   margin-bottom: 1px;
 }
+/* Where it lives and what it is, label beside value. */
+.preview-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+}
+.preview-facts dt {
+  color: var(--faint);
+}
+.preview-facts dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-facts .preview-path {
+  font-family: var(--mono);
+  font-size: 11px;
+}
 .preview-prompt,
 .preview-question {
   line-height: 1.45;
@@ -11069,7 +11140,7 @@ button.care-mark:hover {
   display: block;
 }
 .row {
-  grid-template-columns: 18px 1fr auto;
+  grid-template-columns: 18px minmax(0, 1fr);
 }
 .row .sdot.has-plate {
   margin-top: 0;
@@ -11357,15 +11428,25 @@ button.care-mark:hover {
   }
 }
 
-/* ---------- a picked color fills the row ---------- */
+/* ---------- a picked color ---------- */
 
-/* A project (Icon & color) or task (Color…) in a color of yours is a solid
-   row of it, known at a glance without reading its name. The row redefines
-   the text tokens for what's on it, so names, details, times and meters
-   read on the fill in either theme. Kept last: it outranks the plain
-   rows' selected and hover surfaces. */
-.project-row.has-color,
-.row.has-color {
+/* A project in a color of yours (Icon & color) is a solid row of it, known
+   at a glance without reading its name. The row redefines the text tokens
+   for what's on it, so names, details, times and meters read on the fill in
+   either theme. Kept last: it outranks the plain rows' selected and hover
+   surfaces. A thread's color (Color…) is a swatch before its name instead,
+   so the open thread stays the one filled row in its list. */
+.row.has-color .row-name::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--pc-ink);
+  vertical-align: 0;
+}
+.project-row.has-color {
   --fill: hsl(var(--pc) 44% 25%);
   --fill-hover: hsl(var(--pc) 46% 28%);
   --fill-on: hsl(var(--pc) 50% 30%);
@@ -11381,8 +11462,7 @@ button.care-mark:hover {
   background: var(--fill);
   color: var(--muted);
 }
-:root[data-mode="light"] .project-row.has-color,
-:root[data-mode="light"] .row.has-color {
+:root[data-mode="light"] .project-row.has-color {
   --fill: hsl(var(--pc) 78% 83%);
   --fill-hover: hsl(var(--pc) 74% 78%);
   --fill-on: hsl(var(--pc) 70% 73%);
@@ -11393,27 +11473,22 @@ button.care-mark:hover {
   --faint: hsl(var(--pc) 28% 32%);
   --line: hsl(var(--pc) 45% 68%);
 }
-:root .project-row.has-color:hover,
-:root .row.has-color:hover {
+:root .project-row.has-color:hover {
   background: var(--fill-hover);
   color: var(--text);
 }
 /* Selected: a deeper shade and a ring in a light (or, in light mode, dark)
    tone of its hue. */
-:root .project-row.has-color.is-selected,
-:root .row.has-color.is-selected {
+:root .project-row.has-color.is-selected {
   background: var(--fill-on);
   box-shadow: inset 0 0 0 2px var(--fill-ring);
   color: var(--text);
 }
-:root .row.has-color.is-picked {
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
 /* Held in a drag, it keeps its color; the rows it passes keep theirs. */
-.is-reordering > .is-dragging > .has-color {
+.is-reordering > .is-dragging > .project-row.has-color {
   background: var(--fill-hover);
 }
-.is-reordering > :not(.is-dragging) > .has-color:hover:not(.is-selected) {
+.is-reordering > :not(.is-dragging) > .project-row.has-color:hover:not(.is-selected) {
   background: var(--fill);
 }
 /* What sits on the fill: badges and segments get an edge, and the marks
@@ -11428,19 +11503,12 @@ button.care-mark:hover {
 .has-color .live-dot {
   box-shadow: 0 0 0 2px var(--badge-ring);
 }
-.row.has-color .mark-flag,
-.row.has-color .mark-safe,
-.row-needs_feedback.has-color .row-age {
-  color: var(--on-fill);
-}
-.row-needs_feedback.has-color .row-age {
-  font-weight: 650;
-}
 
 /* ---------- Night watch, round 2 ---------- */
 
 /* Waiting gets warmer: the ring around a waiting thread's plate starts
-   faint and grows, and after an hour the whole row warms (warmth.ts). */
+   faint and grows into a glow after an hour (warmth.ts). The row itself
+   stays unfilled: only the open row has a fill. */
 .row[class*="warm-"] .sdot.has-plate {
   position: relative;
 }
@@ -11465,12 +11533,6 @@ button.care-mark:hover {
 }
 .row.warm-4 .sdot.has-plate::after {
   box-shadow: 0 0 0 2px var(--st-waiting), 0 0 20px color-mix(in srgb, var(--st-waiting) 65%, transparent);
-}
-.row.warm-3:not(.is-selected) {
-  background: color-mix(in srgb, var(--st-waiting) 5%, transparent);
-}
-.row.warm-4:not(.is-selected) {
-  background: color-mix(in srgb, var(--st-waiting) 10%, transparent);
 }
 @keyframes warm-breathe {
   50% {
@@ -12534,9 +12596,9 @@ button.care-mark:hover {
 /* ---------- a thread marked active ---------- */
 
 /* Threads you're still working on (A, or Mark active from the menu) carry a
-   cyan tint and a bar down their left edge: a hue no status, selection or
-   pick uses, so they stand out while you hop between threads. Kept after
-   the colored rows so a colored thread shows its bar too. */
+   thin bar down their left edge, in a hue no status, selection or pick
+   uses, so they stand out while you hop between threads without filling the
+   row: the open row keeps the only fill. */
 :root {
   --active-mark: hsl(188 66% 62%);
 }
@@ -12544,35 +12606,14 @@ button.care-mark:hover {
   --active-mark: hsl(188 80% 32%);
 }
 .row.is-active {
-  background: color-mix(in srgb, var(--active-mark) 13%, transparent);
-  box-shadow: inset 3px 0 0 var(--active-mark);
-}
-.row.is-active:hover {
-  background: color-mix(in srgb, var(--active-mark) 19%, transparent);
-}
-.row.is-active.is-selected,
-:root[data-mode="light"] .row.is-active.is-selected {
-  background: color-mix(in srgb, var(--active-mark) 24%, var(--raised));
-  box-shadow: inset 3px 0 0 var(--active-mark);
+  box-shadow: inset 2px 0 0 var(--active-mark);
 }
 .row.is-active.is-picked {
-  box-shadow: inset 3px 0 0 var(--active-mark), inset 0 0 0 2px var(--accent);
+  box-shadow: inset 2px 0 0 var(--active-mark), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
 }
-:root .row.has-color.is-active {
-  background: var(--fill);
-  box-shadow: inset 4px 0 0 var(--active-mark);
+.row.is-active:focus-visible {
+  box-shadow: inset 2px 0 0 var(--active-mark), var(--ring-cursor);
 }
-:root .row.has-color.is-active:hover {
-  background: var(--fill-hover);
-}
-:root .row.has-color.is-active.is-selected {
-  background: var(--fill-on);
-  box-shadow: inset 4px 0 0 var(--active-mark), inset 0 0 0 2px var(--fill-ring);
-}
-/* A row that paints its own fill or bar (marked active, or given a color)
-   covers the keyboard cursor's shading and ring, so it keeps the outline. */
-.row.is-active:focus-visible,
-.row.has-color:focus-visible,
 .project-row.has-color:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -14444,6 +14485,14 @@ button.status-row:focus-visible {
 }
 .river-item.is-open > .project-row .river-chev {
   transform: rotate(90deg);
+}
+/* In the one column the open thread under it is the selection: the project
+   you're in reads by its weight, not a second fill. */
+.river-item > .project-row.is-selected:not(.has-color):not(:hover):not(:focus-visible) {
+  background: none;
+}
+.river-item > .project-row.is-selected .project-name {
+  font-weight: 650;
 }
 /* New task and keep open, over the row's dots while it's hovered. */
 .river-actions {
