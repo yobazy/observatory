@@ -129,6 +129,11 @@ Adapted elsewhere:
   (`src/renderer/src/components/settings/search/settings-search.ts`,
   `src/renderer/src/components/settings/navigation/settings-deep-link-target-watcher.ts`,
   `src/renderer/src/components/settings/section-layout/settings-target-highlight.ts`).
+- `src/components/AppRail.tsx`: a 40px rail of the app's pages at the window's edge
+  (`src/renderer/src/components/app-rail/app-rail-layout.ts`), and `src/components/InboxFeed.tsx`:
+  an inbox row's layout, its face, title with kind and age, one line of what it says and a muted
+  line of where it lives, its actions over the age on hover
+  (`src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx`).
 - `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
   with its title above it and hairlines between rows, its body set a pixel under the card's
   border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).

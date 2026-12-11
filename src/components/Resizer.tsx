@@ -13,8 +13,8 @@ export interface ColumnSpec {
 export const SIDEBAR: ColumnSpec = { key: "sidebar", label: "Resize projects sidebar", initial: 252, min: 190, max: 420 };
 /** The one-column sidebar, projects folding open to their tasks. */
 export const RIVER: ColumnSpec = { key: "river", label: "Resize sidebar", initial: 320, min: 260, max: 560 };
-/** The river shrunk to icons. */
-export const RAIL_WIDTH = 56;
+/** The app rail at the window's left edge (AppRail.tsx), beside the list. */
+export const RAIL_WIDTH = 40;
 export const SESSIONS: ColumnSpec = { key: "sessions", label: "Resize tasks column", initial: 340, min: 280, max: 640 };
 /** Not a column: the height of a turn's details above the terminal. */
 export const TURN_STRIP: ColumnSpec = { key: "turnStrip", label: "Resize the turn's details", initial: 260, min: 96, max: 1200 };
@@ -201,13 +201,11 @@ export function useMountedFor(hidden: boolean): boolean {
   return mounted || !hidden;
 }
 
-/** The left column's width for the layout in use: the projects sidebar, the
- *  river (each saved on its own), or the rail of icons. */
+/** The list column's width for the layout in use: the projects sidebar or
+ *  the river, each saved on its own. */
 export function useSidebarWidth() {
-  const side = useSidebarPrefs();
-  const river = side.layout === "river";
-  const rail = river && side.rail;
+  const river = useSidebarPrefs().layout === "river";
   const [columnsW, setColumnsW] = useColumnWidth(SIDEBAR);
   const [riverW, setRiverW] = useColumnWidth(RIVER);
-  return { river, rail, sidebarW: rail ? RAIL_WIDTH : river ? riverW : columnsW, setSidebarW: river ? setRiverW : setColumnsW };
+  return { river, sidebarW: river ? riverW : columnsW, setSidebarW: river ? setRiverW : setColumnsW };
 }

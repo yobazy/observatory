@@ -162,21 +162,6 @@ export function ListGlyph() {
   );
 }
 
-/** A speech bubble: a session asking you something. */
-export function AskGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 /** A window with its left panel marked: hide or show a column. */
 export function PanelGlyph() {
   return (

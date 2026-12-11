@@ -105,7 +105,7 @@ export function SettingsView() {
     if (!r) return;
     if (r.kind === "prefs") void savePrefs({ ...getState().prefs, ...r.prefs });
     else if (r.kind === "setting") void save(r.key, r.value);
-    else if (r.kind === "layout") setSidebarPrefs({ layout: r.layout, rail: false });
+    else if (r.kind === "layout") setSidebarPrefs({ layout: r.layout });
     else
       void writeProjectSetting(r.repo, r.field, "")
         .then(reload)

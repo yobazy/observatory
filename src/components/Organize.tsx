@@ -1,26 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { PROJECT_COLORS } from "../nebula/icons";
 import { cleanTag } from "../nebula/folders";
-import {
-  addThreadTag,
-  deleteThreadTag,
-  flipFollowUpOrder,
-  followUpAgents,
-  isAutoFollowUp,
-  renameThreadTag,
-  setTaskColor,
-  setThreadTagColor,
-  tagPicked,
-  toggleFlag,
-} from "../nebula/organize";
+import { addThreadTag, deleteThreadTag, renameThreadTag, setTaskColor, setThreadTagColor, tagPicked } from "../nebula/organize";
 import { PRIORITIES, priorityLabel, type Priority } from "../nebula/priority";
 import { tagColor, tagCounts, tagList, tagShare, threadTagsOf } from "../nebula/threadtags";
 import type { DesktopPrefs } from "../nebula/theme";
-import { relativeTime } from "../nebula/status";
 import { flash, getState, projectOfWorktree, projectWorktrees, threadAgents, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { useEscape } from "./Dialogs";
-import { SideThreadRow } from "./SideThreadRow";
 import { CareMark } from "./Care";
 import { Scrim } from "./Scrim";
 
@@ -469,86 +456,6 @@ export function PriorityMark({ priority }: { priority: string | undefined }) {
     <span className="priority-mark" role="img" title={`${label} priority (P to change)`} aria-label={`${label} priority`}>
       <PriorityGlyph priority={priority} />
     </span>
-  );
-}
-
-/** How many flagged tasks show before "N more". */
-const FOLLOW_UP_ROWS = 2;
-
-/** Tasks flagged to come back to, across projects: those you flagged, and
- *  those whose turn ended while you were away, until you act on them.
- *  Those waiting on you are left to the list above, which already shows
- *  them. */
-export function FollowUps() {
-  const state = useAppState();
-  const [all, setAll] = useState(false);
-  const flagged = followUpAgents(state).filter(({ agent }) => agent.status !== "needs_feedback" || agent.archived);
-  if (flagged.length === 0) return null;
-  const shown = all ? flagged : flagged.slice(0, FOLLOW_UP_ROWS);
-  const order = state.prefs.followUpOrder ?? "newest";
-  const other = order === "newest" ? "oldest" : "newest";
-  return (
-    <section className="side-card followups" aria-label="Flagged for follow-up">
-      <h2
-        className="side-card-head"
-        title="Tasks to come back to: those you flagged, and those that finished while you weren't looking. ✓ clears one; replying or archiving clears it too."
-      >
-        <FlagGlyph />
-        <span className="side-card-title">Follow up</span> <span className="side-card-count">{flagged.length}</span>
-        {flagged.length > 1 && (
-          <button
-            className="side-card-sort"
-            onClick={() => void flipFollowUpOrder()}
-            aria-label={`Sorted ${order} first. Sort ${other} first`}
-            title={`Sorted ${order} first. Click for ${other} first.`}
-          >
-            {order === "newest" ? "Newest" : "Oldest"}
-            <span aria-hidden> {order === "newest" ? "↓" : "↑"}</span>
-          </button>
-        )}
-      </h2>
-      <ul>
-        {shown.map(({ agent, at }) => {
-          return (
-            <li key={agent.id}>
-              <SideThreadRow
-                agent={agent}
-                at={at}
-                ageTitle={`${isAutoFollowUp(state, agent.id) ? "Finished while you were away," : "Flagged"} ${new Date(at).toLocaleString()}`}
-                text={agent.archived ? "archived" : null}
-              />
-              <button
-                className="followup-clear"
-                onClick={() => void toggleFlag(agent)}
-                aria-label={`Clear the flag on ${agent.name}`}
-                title="Done: clear the flag"
-              >
-                <CheckGlyph />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {flagged.length > FOLLOW_UP_ROWS && (
-        <button
-          className="link-btn side-card-more"
-          onClick={() => setAll((v) => !v)}
-          title={all ? `Back to the two ${order}` : "Every task flagged to come back to"}
-        >
-          {all ? (
-            "Show fewer"
-          ) : (
-            <>
-              {flagged.length - FOLLOW_UP_ROWS} more
-              <span className="side-card-more-note">
-                {" "}
-                · {other} {relativeTime(flagged[flagged.length - 1].at)}
-              </span>
-            </>
-          )}
-        </button>
-      )}
-    </section>
   );
 }
 

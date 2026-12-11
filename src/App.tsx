@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
-import { Rail } from "./components/SidebarRiver";
-import { getSidebarPrefs, setSidebarPrefs } from "./nebula/sidebarLayout";
+import { AppRail } from "./components/AppRail";
+import { getSidebarPrefs, setSidebarPrefs, type ListPage } from "./nebula/sidebarLayout";
 import { TerminalPane } from "./components/TerminalPane";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { DispatchDialog } from "./components/DispatchDialog";
@@ -236,10 +236,11 @@ export default function App() {
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
   const previewBeside = !!preview && prefs.previewPlacement === "beside";
-  // A phone shows one column at a time (web/phone.tsx), never the rail.
+  // A phone shows one column at a time (web/phone.tsx), and the rail's pages
+  // as a row under the list.
   const phone = usePhone();
-  const { river, rail: railPref, sidebarW, setSidebarW } = useSidebarWidth();
-  const rail = railPref && !phone.on;
+  const { river, sidebarW, setSidebarW } = useSidebarWidth();
+  const railW = phone.on ? 0 : RAIL_WIDTH;
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
@@ -259,15 +260,25 @@ export default function App() {
     },
     [setHideTasksNow],
   );
-  const toggleRail = useCallback(() => {
-    startSlide(app.current);
-    setSidebarPrefs((p) => ({ rail: !p.rail }));
-  }, []);
+  // The rail's Threads and Inbox: the list shows that page, sliding back if
+  // ⌘B hid it. Picking the page already showing closes a page over the threads.
+  const showPage = useCallback(
+    (page: ListPage) => {
+      if (getSidebarPrefs().page === page && !hideProjects && getState().view !== "sessions") setState({ view: "sessions" });
+      setSidebarPrefs({ page });
+      if (hideProjects) setHideProjects(false);
+    },
+    [hideProjects, setHideProjects],
+  );
+  const openMap = useCallback(() => {
+    if (getState().view === "sessions") return toggleMap();
+    setState({ view: "sessions" });
+    setColumnMode("map");
+  }, [toggleMap, setColumnMode]);
   const sidebarShown = useMountedFor(hideProjects && !phone.on);
   // The river shows each project's tasks under it, so no tasks column.
   const tasksShown = useMountedFor(hideTasks || river) && !river;
-  const fitted = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth());
-  const [sidebarCol, sessionsW] = rail && !hideProjects ? [RAIL_WIDTH, 0] : fitted;
+  const [sidebarCol, sessionsW] = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth() - railW);
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
   const [palette, setPalette] = useState(false);
@@ -293,11 +304,14 @@ export default function App() {
     [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap],
   );
 
-  const reveal = [
-    hideProjects && { label: "Show projects (⌘B)", run: () => setHideProjects(false) },
-    hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
-  ].filter(Boolean) as { label: string; run: () => void }[];
-  const revealLeft = hideProjects && (hideTasks || river) ? 80 : 10;
+  // The list comes back from the rail (or ⌘B); the tasks column from here.
+  const reveal = [hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) }].filter(Boolean) as {
+    label: string;
+    run: () => void;
+  }[];
+  // The threads beside the rail: clear of the traffic lights that reach past it.
+  const atRail = hideProjects && (hideTasks || river) && !phone.on;
+  const revealLeft = atRail ? 40 : 10;
 
   // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
@@ -329,18 +343,13 @@ export default function App() {
         if (Object.keys(getState().projects).length) openLaunch();
         else flash("Add a project first (⌘O).");
       } else if (e.code === "KeyB") {
+        // ⌘B hides the list beside the rail and brings it back; the rail stays.
         e.preventDefault();
-        const p = getSidebarPrefs();
-        // In the river ⌘B shrinks the sidebar to icons and back.
-        if (p.layout === "river" && !e.altKey) {
-          startSlide(app.current);
-          setSidebarPrefs({ rail: !p.rail });
-          setHideProjectsNow(false);
-        } else if (e.altKey) setHideTasks((h) => !h);
+        if (e.altKey) setHideTasks((h) => !h);
         else setHideProjects((h) => !h);
-      } else if (e.code === "KeyS" && e.shiftKey && !e.altKey && getSidebarPrefs().layout === "river") {
+      } else if (e.code === "KeyS" && e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setSidebarPrefs((p) => ({ groupBy: p.groupBy === "status" ? "project" : "status", rail: false }));
+        showPage(getSidebarPrefs().page === "inbox" ? "threads" : "inbox");
       } else if (e.key === ",") {
         e.preventDefault();
         setState((s) => ({ view: s.view === "settings" ? "sessions" : "settings" }));
@@ -394,48 +403,43 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideProjectsNow, setHideTasks, setGrid, toggleMap]);
+  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, showPage]);
 
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
       style={
         {
+          "--w-rail": `${railW}px`,
           "--w-sidebar": `${sidebarCol}px`,
           "--w-sessions": `${sessionsW}px`,
           "--w-sidebar-full": `${sidebarW}px`,
           "--w-sessions-full": `${sessionsPref}px`,
-          "--reveal-pad": reveal.length ? `${revealLeft + reveal.length * 30}px` : "0px",
-          // The tasks column or an overlay at the window's left edge: clear of the traffic lights.
-          "--lights-pad": hideProjects && !phone.on ? "70px" : "0px",
+          "--reveal-pad": reveal.length ? `${revealLeft + reveal.length * 30}px` : atRail ? "30px" : "0px",
+          // The tasks column or an overlay beside the rail: clear of the
+          // traffic lights, which reach past the rail's 40px.
+          "--lights-pad": hideProjects && !phone.on ? "30px" : "0px",
         } as React.CSSProperties
       }
     >
+      {!phone.on && <AppRail listShown={!hideProjects} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
       <div className="column column-sidebar" hidden={!sidebarShown}>
         {sidebarShown && (
           <>
-            {rail ? (
-              <Rail onExpand={toggleRail} onNewTask={openLaunch} />
-            ) : (
+            <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onNewTask={openLaunch} />
+            {phone.on ? (
               <>
-                <Sidebar
-                  onAddProject={openAddProject}
-                  onHide={river ? toggleRail : () => setHideProjects(true)}
-                  onDispatch={() => openDispatch()}
-                  onNewTask={openLaunch}
-                />
-                {phone.on ? (
-                  <div className="phone-dock">
-                    <MachineSwitch />
-                    <PhoneNewTask onNewTask={openCapture} />
-                  </div>
-                ) : (
+                <AppRail bar listShown onPage={showPage} mapOn={false} onMap={openMap} onDispatch={() => openDispatch()} />
+                <div className="phone-dock">
                   <MachineSwitch />
-                )}
-                <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+                  <PhoneNewTask onNewTask={openCapture} />
+                </div>
               </>
+            ) : (
+              <MachineSwitch />
             )}
+            <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
           </>
         )}
       </div>
