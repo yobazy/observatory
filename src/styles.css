@@ -7628,6 +7628,138 @@ button.rd-sub:focus-visible .rd-sub-open {
   padding: 14px 10px;
 }
 
+/* Search conversations (⌘K, then ? or Tab): scopes, then where it was said. */
+.convo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.convo-status {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.convo-status.is-busy {
+  opacity: 0.6;
+}
+.convo-item {
+  align-items: flex-start;
+}
+.convo-item > .sdot,
+.convo-item > .palette-dot {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+/* A conversation Observatory didn't start: a ring, not a thread's status. */
+.convo-outside {
+  height: 8px;
+  border: 1px solid var(--faint);
+  border-radius: 50%;
+}
+.convo-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.convo-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.convo-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.convo-where {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.convo-tag {
+  flex: none;
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.convo-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.convo-who {
+  margin-right: 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.convo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+.convo-card mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 650;
+}
+.convo-card-line {
+  display: block;
+  margin: 0;
+  user-select: text;
+}
+.convo-card-label {
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+.convo-card-prompt {
+  max-height: 9.5em;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.convo-card-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.convo-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.convo-card-gap {
+  flex: 1;
+}
+
 /* ---------- arranging: drag to reorder, task colors, follow-up ---------- */
 
 /* A press becomes a drag after a few pixels (useReorder.ts): the held row
@@ -15274,4 +15406,143 @@ button.status-row:focus-visible {
 .river-item .sidebar-scroll,
 .app.is-river .sidebar-scroll {
   overflow-x: hidden;
+}
+
+/* ---------- agent CLI updates (AgentCliUpdate.tsx) ---------- */
+
+.cli-update {
+  position: fixed;
+  right: 14px;
+  bottom: 36px;
+  z-index: 15;
+  width: min(360px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  animation: rise var(--dur-panel) var(--ease-panel);
+}
+:root[data-mode="light"] .cli-update {
+  box-shadow: var(--shadow-float);
+}
+.cli-update-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+}
+.cli-update-close:hover {
+  color: var(--text);
+  background: var(--shade-hover);
+}
+.cli-update-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 22px;
+}
+.cli-update-row + .cli-update-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.cli-update-line {
+  color: var(--text);
+  line-height: 1.4;
+}
+.cli-update-line .fail-chip {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.cli-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cli-update-how {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+}
+.cli-update-how code,
+.cli-update-out,
+.cli-fail-dialog code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.cli-update-out {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.cli-update-spin {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border: 1.5px solid var(--st-running);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: status-spin 0.9s linear infinite;
+}
+.cli-update-ok {
+  margin-right: 6px;
+  color: var(--st-done);
+  font-weight: 700;
+}
+.cli-update-note {
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+/* The red "failed" chip: the output is long, so it opens a dialog. */
+.fail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--st-error) 45%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--st-error) 12%, transparent);
+  color: var(--st-error);
+  font-size: 11px;
+  font-weight: 600;
+}
+.fail-chip:hover {
+  background: color-mix(in srgb, var(--st-error) 20%, transparent);
+}
+.fail-chip > span {
+  font-weight: 800;
+}
+.cli-fail-dialog {
+  width: min(640px, calc(100vw - 32px));
+}
+.cli-fail-output {
+  max-height: min(320px, 45vh);
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--term);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font: 11.5px/1.5 var(--mono);
+  color: var(--muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+.cli-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 12px;
 }

@@ -29,18 +29,7 @@ import {
   type Todo,
   type TodoStatus,
 } from "../nebula/readerTodos";
-import {
-  isSubagentStep,
-  stateLine,
-  subagentClock,
-  subagentOf,
-  subagentsRunning,
-  tokensLine,
-  turnStart,
-  waitingFrom,
-  type Subagent,
-  type SubagentState,
-} from "../nebula/subagents";
+import { isSubagentStep, stateLine, subagentClock, subagentOf, subagentsRunning, tokensLine, turnStart, waitingFrom, type Subagent, type SubagentState } from "../nebula/subagents";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
@@ -69,11 +58,12 @@ import type { Choice, Question } from "../nebula/screen";
 import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
 import { Attached, useShowable } from "./ReaderAttach";
-import { ReaderFind } from "./ReaderFind";
+import { ReaderFind, useLanding } from "./ReaderFind";
 import { MachineTag } from "./MachineTag";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
+import { QuickButton } from "./QuickMenu";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -1934,7 +1924,7 @@ export function Reader({
   }, []);
   // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
   // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState(false), landing = useLanding(agent.id, t?.entries, foldTo, setUnfolded, setFinding);
   const readerEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2400,7 +2390,7 @@ export function Reader({
         {finding && (
           <ReaderFind
             scroller={scroller}
-            version={t?.entries}
+            version={t?.entries} start={landing}
             onClose={() => {
               setFinding(false);
               scroller.current?.focus();
@@ -2743,6 +2733,7 @@ export function Reader({
                 }}
               />
               {picking && token && <PickerMenu kind={token.kind} picks={offered} at={pickAt} onChoose={pickIt} onHover={setPickAt} />}
+              <QuickButton session={{ Agent: agent.id }} reading className="rd-quick" />
               <textarea
                 ref={box}
                 rows={2}
