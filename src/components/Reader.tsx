@@ -59,6 +59,7 @@ import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind, useLanding } from "./ReaderFind";
+import { MachineTag } from "./MachineTag";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
@@ -80,9 +81,8 @@ const justSent = new Map<string, number>();
  *  of what it said; its plate, name and status are in the band above. */
 function ReaderWhere({ agent }: { agent: Agent }) {
   const state = useAppState();
-  const branch = state.worktrees[agent.worktree_id]?.branch;
-  const project = projectOfWorktree(state, agent.worktree_id)?.name;
-  return <p className="rd-where">{[project, branch, harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")}</p>;
+  const where = [projectOfWorktree(state, agent.worktree_id)?.name, state.worktrees[agent.worktree_id]?.branch, harnessLabel(agent), relativeTime(agent.status_changed_at)];
+  return <p className="rd-where">{where.filter(Boolean).join(" · ")}<MachineTag id={agent.id} retry /></p>;
 }
 
 /** The thread's conversation, read again as it moves. */

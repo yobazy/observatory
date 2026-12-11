@@ -210,8 +210,14 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-home", label: "Use as Home", hint: "Errands and scheduling run here.", keywords: ["errands"] },
     { id: "project-scheduling", label: "Scheduling", hint: "How Home books time for tasks that are yours.", parent: "project-home", keywords: ["calendar"] },
   ]),
-  ...rows("Machines", "Other machines", [
-    { id: "machines", label: "Machines to switch to", hint: "Each one running observatory serve, as name=address, comma between them.", keywords: ["remote", "server", "pc"] },
+  ...rows("Machines", "Machines", [
+    { id: "machine-name", label: "This machine's name", hint: "What the machine chips and the status bar call this machine.", keywords: ["hostname", "rename"] },
+    {
+      id: "machines",
+      label: "Other machines",
+      hint: "Each one running observatory serve behind its own tailnet address: add, test, edit or remove one. Their threads join this list.",
+      keywords: ["add machine", "remote", "server", "pc", "tailnet", "retry", "asleep"],
+    },
   ]),
   ...rows("Updates", "Updates", [
     { id: "updates", label: "Check for updates", hint: "The version you're on, and whether a newer one is ready.", keywords: ["version", "upgrade", "release"] },
@@ -241,7 +247,8 @@ export const SHORTCUTS: [string, string][] = [
   ["⌘O", "Add a project"],
   ["⌘P", "Open a file in the selected project, by name"],
   ["⇧⌘F", "Search the selected project's files for text"],
-  ["⇧⌘E", "Show or hide the file tree"],
+  ["⇧⌘E", "Show or hide the file tree, in the inspector"],
+  ["⌥⌘I", "Show or hide the inspector: changes, files, PR and servers"],
   ["⌥⌘P", "Filter projects"],
   ["⌘1 – ⌘9", "Jump to a project"],
   ["⌘J", "Next in the triage queue, or the next session waiting on you"],

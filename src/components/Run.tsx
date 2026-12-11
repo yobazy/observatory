@@ -13,15 +13,15 @@ export const openLink = openExternal;
 
 /** A dev server's address: in the app's browser, or with ⌥ in the system
  *  browser. */
-function openServer(e: React.MouseEvent, url: string, from?: string) {
+export function openServer(e: React.MouseEvent, url: string, from?: string) {
   if (e.altKey) void openExternal(url);
   else openDevServer(url, from);
 }
 
-const pretty = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+export const pretty = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 /** Start a worktree's run command, asking how to when there isn't one. */
-function useStart(worktree: Worktree) {
+export function useStart(worktree: Worktree) {
   const [busy, setBusy] = useState(false);
   const [setup, setSetup] = useState(false);
   const start = async () => {
@@ -280,7 +280,7 @@ export function PlayGlyph() {
   );
 }
 
-function StopGlyph() {
+export function StopGlyph() {
   return (
     <svg width="10" height="10" viewBox="0 0 16 16" aria-hidden>
       <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" />

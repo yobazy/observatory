@@ -32,7 +32,7 @@ import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { PreviewArea } from "./HoverPreview";
 import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
-import { PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
+import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
 import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
 
@@ -519,7 +519,7 @@ function ProjectRow({
       <span className="project-line">
         {open !== undefined && <span className="river-chev" aria-hidden>▸</span>}
         <ProjectIcon project={project} />
-        <span className="project-name">{project.name}</span>
+        <span className="project-name">{project.name}</span><MachineTag id={project.id} />
         <PriorityMark priority={prefs.projectPriorities?.[project.repo_path]} />
         <LeadMark projectId={project.id} />
         {live && <span className="live-dot" title="Dev server running" aria-label="Dev server running" />}

@@ -72,21 +72,25 @@ export function Resizer({
   width,
   onWidth,
   rows = false,
+  edge = "right",
   measure,
 }: {
   spec: ColumnSpec;
   width: number;
   onWidth: (w: number) => void;
   rows?: boolean;
+  /** On a panel's left edge (the inspector), dragging left widens it. */
+  edge?: "left" | "right";
   /** The size as laid out, when that can be less than `width`. */
   measure?: () => number | undefined;
 }) {
   const [dragging, setDragging] = useState(false);
   const busy = rows ? "is-resizing-rows" : "is-resizing";
+  const dir = edge === "left" ? -1 : 1;
 
   return (
     <div
-      className={`resizer${rows ? " is-rows" : ""}${dragging ? " is-dragging" : ""}`}
+      className={`resizer${rows ? " is-rows" : ""}${edge === "left" ? " is-left" : ""}${dragging ? " is-dragging" : ""}`}
       role="separator"
       aria-orientation={rows ? "horizontal" : "vertical"}
       aria-label={spec.label}
@@ -111,7 +115,7 @@ export function Resizer({
         setDragging(true);
         // On the window, so a drag that outruns the 8px handle — or crosses
         // the terminal's canvas — stays attached.
-        const move = (ev: PointerEvent) => onWidth(startW + at(ev) - start);
+        const move = (ev: PointerEvent) => onWidth(startW + dir * (at(ev) - start));
         const up = () => {
           setDragging(false);
           document.body.classList.remove(busy);
@@ -126,8 +130,8 @@ export function Resizer({
       onDoubleClick={() => onWidth(spec.initial)}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 40 : 10;
-        if (e.key === (rows ? "ArrowUp" : "ArrowLeft")) onWidth(width - step);
-        else if (e.key === (rows ? "ArrowDown" : "ArrowRight")) onWidth(width + step);
+        if (e.key === (rows ? "ArrowUp" : "ArrowLeft")) onWidth(width - dir * step);
+        else if (e.key === (rows ? "ArrowDown" : "ArrowRight")) onWidth(width + dir * step);
         else if (e.key === "Home") onWidth(spec.min);
         else if (e.key === "End") onWidth(spec.max);
         else return;

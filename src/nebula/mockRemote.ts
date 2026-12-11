@@ -1,0 +1,84 @@
+// The browser preview's other machine (S44): made-up threads on the first
+// machine in Settings › Machines, joined to the demo list as a connection
+// would join them, so the one list, its tags and the machine filter can be
+// seen without a tailnet. `?hub=down` shows it lost ("unreachable since").
+// Never loaded in the app.
+import { getState, setState } from "./store";
+import { handle } from "./client";
+import { machineList } from "./machines";
+import type { Agent, AgentStatus, Project, Worktree } from "./types";
+import type { HubLink } from "./remote";
+
+const now = Date.now();
+const min = 60_000;
+const HOME = "/home/dev/code";
+
+const projects: Project[] = [
+  // The demo's storefront, cloned on pc too: one project in the list.
+  { id: "pc-p0", name: "storefront", repo_path: `${HOME}/storefront`, sort_order: 0 },
+  { id: "pc-p1", name: "render-farm", repo_path: `${HOME}/render-farm`, sort_order: 1 },
+];
+
+const worktrees: Worktree[] = [
+  { id: "pc-w0", project_id: "pc-p0", path: `${HOME}/storefront-worktrees/nightly-reindex`, branch: "nightly-reindex", is_main: false, sort_order: 1 },
+  { id: "pc-w1", project_id: "pc-p1", path: `${HOME}/render-farm`, branch: "main", is_main: true, sort_order: 0 },
+];
+
+function agent(id: string, worktree_id: string, name: string, status: AgentStatus, ago: number, prompt: string, extra: Partial<Agent> = {}): Agent {
+  return {
+    id,
+    worktree_id,
+    name,
+    status,
+    archived: false,
+    archived_at: 0,
+    unseen: false,
+    status_changed_at: now - ago * min,
+    kind: "claude",
+    custom_harness: null,
+    model: "opus",
+    effort: null,
+    session_id: `s-${id}`,
+    cloud_session_id: null,
+    issue_url: null,
+    role: "worker",
+    sort_order: 0,
+    alive: true,
+    recent_prompts: [{ text: prompt, submitted_at: now - ago * min }],
+    ...extra,
+  };
+}
+
+const agents: Agent[] = [
+  agent("pc-a1", "pc-w0", "Nightly Search Reindex", "running", 3, "rebuild the search index overnight without locking the catalog"),
+  agent("pc-a2", "pc-w1", "GPU Thumbnails", "needs_feedback", 6, "render product thumbnails on the GPU queue", { kind: "codex", model: "gpt-5.5" }),
+  agent("pc-a3", "pc-w1", "Frame Cache", "finished", 40, "cache rendered frames between runs", { unseen: true }),
+];
+
+function link(url: string, state: HubLink["state"], since: number | null, reason: string | null): HubLink {
+  return { url, state, since, reason, loaded: state === "connected" || since !== null };
+}
+
+/** Join the made-up machine's threads, and say how each machine is. */
+export function startMockHubs() {
+  const peers = machineList(getState().prefs);
+  if (!peers.length) return;
+  const down = new URLSearchParams(location.search).get("hub") === "down";
+  const [first, ...rest] = peers;
+  handle({ Snapshot: { projects, worktrees, agents, terminals: [] } }, first.name);
+  const hubs: Record<string, HubLink> = {
+    [first.name]: down
+      ? link(first.url, "unreachable", now - 23 * min, `Lost the connection to Observatory on ${first.name}.`)
+      : link(first.url, "connected", null, null),
+  };
+  for (const p of rest) hubs[p.name] = link(p.url, "unreachable", now - 5 * min, "No answer in 5 seconds.");
+  setState({ hubs });
+}
+
+/** Retry in the preview: it looks for a moment, and the made-up machine is back. */
+export function retryMockHub(name: string) {
+  const h = getState().hubs[name];
+  if (!h) return;
+  setState((s) => ({ hubs: { ...s.hubs, [name]: { ...h, state: "connecting" } } }));
+  setTimeout(() => setState((s) => ({ hubs: { ...s.hubs, [name]: { ...h, state: "connected", since: null, reason: null } } })), 900);
+}

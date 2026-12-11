@@ -26,7 +26,7 @@ import { fanOutOf, openCompare } from "../nebula/fanout";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
 import { EditorButton } from "./Editor";
-import { openReview } from "../nebula/diff";
+import { showChanges } from "./Inspector";
 import { setArchived, useRowMenu, type Seed } from "./RowMenu";
 import { PanelGlyph } from "./SidebarParts";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
@@ -718,8 +718,8 @@ function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
     parts.push(
       <button
         className="link-btn git-review"
-        onClick={() => openReview(worktree.id)}
-        title={files > 0 ? "Review the uncommitted changes" : "Review what this branch changed"}
+        onClick={() => showChanges(worktree.id)}
+        title={files > 0 ? "Show the uncommitted changes in the inspector" : "Show what this branch changed in the inspector"}
       >
         Review
       </button>,

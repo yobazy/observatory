@@ -10,7 +10,6 @@ import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
 import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
-import { badPeers } from "../nebula/machines";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 export { AgentCliUpdates } from "./SettingsAgentCli";
 
@@ -320,34 +319,8 @@ export function SidebarLayoutSetting() {
   );
 }
 
-/** The machine switch under the thread list (machines.tsx): the other
- *  machines whose Observatory pages it offers. */
-export function MachinesSetting() {
-  const { prefs } = useAppState();
-  const bad = badPeers(prefs.machines);
-  return (
-    <Group title="Other machines">
-      <Setting id="machines">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-machines">
-            Machines to switch to
-          </label>
-          <span className="setting-hint">
-            Each one running <code>observatory serve</code>, as name=address, comma between them. They show as chips
-            under the thread list beside This Mac, and a click opens that machine&apos;s threads in their own window.
-            {bad.length > 0 && ` Not understood: ${bad.join(", ")}. Write it as pc=https://pc.example.ts.net:7443.`}
-          </span>
-        </div>
-        <TextSetting
-          id="set-machines"
-          value={prefs.machines ?? ""}
-          placeholder="pc=https://pc.example.ts.net:7443"
-          onCommit={(v) => void savePrefs({ ...prefs, machines: v || undefined })}
-        />
-      </Setting>
-    </Group>
-  );
-}
+/** Settings › Machines lives in its own file. */
+export { MachinesSetting } from "./MachinesSettings";
 
 /** How an agent hands a task to another project: the lines to give it. */
 export function Handoffs() {

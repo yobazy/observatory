@@ -71,9 +71,25 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   finished ones settle. A project's plate is its emblem in its top band.
 - **Top band**: every page starts with one slim row, level with the window's traffic lights and
   draggable like a title bar. A thread's holds its plate, name and status, its views (**Read**,
-  **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree, `⇧⌘E`),
-  then **Follow up**, **Restart** and **Archive** (in **…** when the window is narrow). Hover the
-  plate for the project, branch, agent and how long it's been as it is.
+  **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
+  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
+  narrow), and at its right end the inspector's toggle. Hover the plate for the project, branch,
+  agent and how long it's been as it is.
+- **Inspector** (`⌥⌘I`, or the toggle at the top band's right end): a panel on the right of the
+  conversation with the open thread's work, so you can read its reply and its diff side by side.
+  **Changes** lists the files its branch changed since it left the main branch (or only what isn't
+  committed yet) with lines added and removed; click one for its diff, colored by language.
+  **Review…** opens the full review to comment on lines, and **Commit & push** is there too.
+  **Files** is the checkout's file tree. **PR** shows the branch's pull request: its number, title,
+  state, checks (naming the failing ones) and review, **Open in browser**, and the band's own
+  actions (Mark ready, Merge when ready, Address review). **Servers** has the run command with
+  **Start** and **Stop**, and the dev servers the thread started. Drag its left edge to resize it
+  (240px up to half the window; the conversation always keeps 360px). Each window remembers
+  whether it's open, its width and its tab. Closed, it doesn't pop open when a turn changes files:
+  its toggle shows how many changed instead. In a window under 1000px wide it lies over the
+  conversation (`Esc` in it closes it), and on the phone it's a sheet from the bottom, opened from
+  the same toggle. Lying over the conversation or as the sheet, it closes when you open a file
+  from **Files**, so the file isn't hidden behind it.
 - **Live strip**: at the top band's right end, a small plate per working, waiting or unread
   thread across all projects. Click one to open it. When they don't all fit, **+N** shows them
   all.
@@ -206,7 +222,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
-- **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines
+- **Review** on a band's "N files changed" line opens the inspector on **Changes** for a thread on
+  that branch. **Review changes** opens a branch's diff, or the uncommitted work a turn left, as a
+  full page (from a thread's menu, the turn summary, ⌘K or the inspector's **Review…**). Comment on lines
   and send the comments back to the thread that made them. **Uncommitted** on the rail lists
   uncommitted work across every project.
 
@@ -214,6 +232,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 - **Start** runs the project's run command (the Project setting, or `run` in `.nebula.json`) in the
   worktree's run terminal. Once the dev server prints its address, the band shows it as a link.
+  The inspector's **Servers** tab has the same Start and Stop for the open thread's checkout.
 - No run command yet? Type one, or ask an agent to work it out and write `.nebula.json`.
 - **An agent started the server itself?** Its thread gets a **Browser** tab in the top band that
   opens the address it printed, and the port shows on its row, so it's one click away. Running
@@ -282,6 +301,48 @@ Service tiers, long-context premiums, and other provider charges can differ.
 Cursor, Muse, Grok, and custom-agent usage is not collected yet. Their status is explicitly
 shown in the window, alongside missing histories and read errors, so missing usage isn't
 presented as measured zero usage.
+
+## Other machines
+
+When another machine (such as an always-on PC) runs `observatory serve` ([SERVE.md](SERVE.md)), the
+Mac app lists its projects and threads in its own sidebar, beside the Mac's, over a connection to
+that machine (S44):
+
+- Each project or thread that isn't on this Mac carries a small machine tag ("pc"), on its row, in
+  the Waiting and While you were away cards, and in the Read view's header. A branch on pc shows
+  its tag where Open in editor would be.
+- A project cloned on both machines (the same repo folder name) is one project: pc's branches sit
+  under the Mac's, each thread tagged.
+- **All · This Mac · pc** chips under Pinned, Recent and Active filter the list to one machine.
+  Opening a thread the filter hides (from Waiting, ⌘K) shows every machine again.
+- Everything you do to a pc thread goes to pc: replies and answers, follow-ups, restart, archive,
+  the terminal, the Read view's transcript, its git and pull request state. What only works on this
+  Mac (Show in Finder, Open worktree, Open in editor) is hidden for pc's things, and refused with the
+  reason if reached another way.
+- If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
+  since 14:02" with **Retry**; the Read view's header says the same. It reconnects on its own too.
+
+A row of chips under the thread list shows this machine and the others. Click one to filter the
+list to it (click again for every machine); right-click it for **Open pc's own window**, pc's own
+page in a window of its own. Each chip shows the machine's state: checking, connected,
+reconnecting (it was connected and just missed a check), asleep (nothing answered: asleep or off
+the tailnet), or server off (something answered, but not a working Observatory). Asleep and
+server off turn amber and get a **Retry** that checks at once. Hover a chip to see the state in
+plain words and what the last check saw. Machines are checked every 30 seconds and when the
+window comes back into view.
+
+The status bar's **Machines** item shows the same states. Its popover has a row per machine with
+Retry, or Show (filter the list to it) and Window (its own window), and **Manage machines…** opens
+Settings. Right-click the bar to hide it.
+
+**Settings › Machines**: this machine's name (the chips use it, and so does this
+machine's own `observatory serve` when it's started without `--name`), and the list of other
+machines with Edit and Remove. **Add machine** takes a name and an address
+(`https://pc.example.ts.net:7443`; `https://` is added if you leave it off). **Test** asks that
+machine's `/alive` and shows the answer inline: its version and the name it uses, or why it
+didn't answer. A new machine with no name yet takes the name it gives. You can't add the same
+name or address twice. The old one-line setting (`pc=https://…`) moves into the list the first
+time the app opens.
 
 ## Settings
 

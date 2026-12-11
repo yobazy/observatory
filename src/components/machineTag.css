@@ -1,0 +1,117 @@
+/* Where a thread runs (MachineTag.tsx, S44): a small outlined tag after a
+   row's name, the machine filter's chips, and the lost connection's line. A
+   lost machine's rows stay, greyed. */
+.machine-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  max-width: 9em;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--muted) 45%, transparent);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: 1px;
+}
+.machine-tag.is-offline {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+}
+
+/* A lost machine's rows: still there, still clickable, greyed. Its tag
+   says it's lost, so the row it's in greys with it. */
+.row:has(.machine-tag.is-offline),
+.side-row:has(.machine-tag.is-offline),
+.project-row:has(> .project-line > .machine-tag.is-offline),
+.band-head:has(.machine-tag.is-offline) {
+  opacity: 0.55;
+  filter: saturate(0.4);
+}
+
+.hub-notices {
+  display: grid;
+  gap: 4px;
+  margin: 4px 10px 6px;
+}
+.hub-notice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 5px 6px 5px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--amber) 9%, transparent);
+  color: var(--amber);
+  font-size: 12px;
+}
+.hub-notice .machine-dot {
+  background: none;
+  border: 1.5px solid currentColor;
+  opacity: 1;
+}
+.hub-lost {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.hub-lost-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machine-tag + .hub-lost {
+  margin-left: 8px;
+  flex: none;
+  color: var(--amber);
+  font-size: 12px;
+}
+.hub-retry {
+  flex: none;
+  margin-left: auto;
+  min-height: 22px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hub-retry:hover {
+  background: color-mix(in srgb, var(--amber) 26%, transparent);
+}
+.hub-retry:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Sentence case wherever they sit (the Read view's header line is set in
+   capitals). */
+.machine-tag,
+.hub-lost,
+.hub-retry {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.machine-chips {
+  margin-top: 2px;
+}
+.machine-chip {
+  white-space: nowrap;
+}
+.machine-chip.is-offline:not(.is-on) {
+  color: var(--amber);
+}

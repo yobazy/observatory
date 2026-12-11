@@ -17,6 +17,7 @@ import { DEFAULT_STALE_DAYS } from "./triage.ts";
 import { DEFAULT_TASK_BUDGET } from "./stuck.ts";
 import { DEFAULT_PARK_DAYS } from "./park.ts";
 import { QUICK_CAPTURE_DEFAULT } from "./quickCapture.ts";
+import { machineList } from "./machines.ts";
 
 /** Everything a row's value is read from. */
 export interface ChangeCtx {
@@ -151,7 +152,13 @@ const HAND: Record<string, Default> = {
   "project-checks": cardField((c) => c.reviewOff, false, { reviewOff: undefined }),
   "project-budget": cardField((c) => c.dailyBudget, null, { dailyBudget: undefined }),
   // Machines
-  machines: pref("machines", ""),
+  "machine-name": pref("machineName", ""),
+  // The list (and the old one-line text it replaced): putting it back leaves no other machines.
+  machines: {
+    read: (c) => machineList(c.prefs).map((m) => `${m.name}=${m.url}`).join(","),
+    def: "",
+    reset: () => ({ kind: "prefs", prefs: { machineList: undefined, machines: undefined } }),
+  },
   // Notifications
   sounds: {
     read: (c) => [c.prefs.sounds ?? true, c.prefs.soundVolume ?? 0.5],
