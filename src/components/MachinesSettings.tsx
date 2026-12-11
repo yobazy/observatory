@@ -12,6 +12,7 @@ import { checkMachine, editingAfterRemove, machineList, NAME_MAX, normalizeAddre
 import { explain, isTrouble, offersRetry, stateLabel, type Probe } from "../nebula/machineHealth";
 import { checkNow, look, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
+import { HERE } from "../nebula/remote";
 import { Group, Setting, TextSetting } from "./SettingsKit";
 
 export function MachinesSetting() {
@@ -101,6 +102,37 @@ export function MachinesSetting() {
               </div>
             ))}
         </Setting>
+        {!IS_WEB && (
+          <Setting id="new-tasks-run-on">
+            <div className="setting-text">
+              <label className="setting-label" htmlFor="set-new-tasks-run-on">
+                New tasks run on
+              </label>
+              <span className="setting-hint">
+                Where a project&apos;s first task starts. After that, New task starts where the project&apos;s last task ran.
+                A machine that can&apos;t be reached, or doesn&apos;t have the project, is passed over.
+              </span>
+            </div>
+            <select
+              id="set-new-tasks-run-on"
+              className="setting-input"
+              value={prefs.newTasksRunOn ?? ""}
+              onChange={(e) => void savePrefs({ ...prefs, newTasksRunOn: e.target.value || undefined })}
+            >
+              <option value="">{list[0] ? `${list[0].name}, when it's connected` : "The first other machine"}</option>
+              <option value={HERE}>This Mac</option>
+              {list.slice(1).map((p) => (
+                <option key={p.url} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+              {/* A machine since taken out of the list stays readable until changed. */}
+              {prefs.newTasksRunOn && prefs.newTasksRunOn !== HERE && !list.some((p) => p.name === prefs.newTasksRunOn) && (
+                <option value={prefs.newTasksRunOn}>{prefs.newTasksRunOn} (not in the list)</option>
+              )}
+            </select>
+          </Setting>
+        )}
       </Group>
     </div>
   );
