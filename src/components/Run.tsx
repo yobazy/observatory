@@ -114,7 +114,18 @@ export function BandRunLine({ worktree }: { worktree: Worktree }) {
 /** In a thread's top band: the dev servers it started itself, as its Browser
  *  tab (the newest; on while the browser shows) and the rest in a menu,
  *  greyed once nothing answers there. */
-export function AgentServerLink({ agentId, tab }: { agentId: string; tab: boolean }) {
+export function AgentServerLink({
+  agentId,
+  tab,
+  onOpen,
+  onPointerDown,
+}: {
+  agentId: string;
+  tab: boolean;
+  /** Before it opens in the app (not ⌥-click): where it should show. */
+  onOpen?: () => void;
+  onPointerDown?: (e: React.PointerEvent) => void;
+}) {
   const rows = useAppState().agentUrls[agentId] ?? [];
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   if (!rows.length) return null;
@@ -124,7 +135,11 @@ export function AgentServerLink({ agentId, tab }: { agentId: string; tab: boolea
       <button
         className={`band-tab agent-server${first.live ? "" : " is-down"}${tab ? " is-on" : ""}`}
         aria-pressed={tab}
-        onClick={(e) => openServer(e, first.url, agentId)}
+        onClick={(e) => {
+          if (!e.altKey) onOpen?.();
+          openServer(e, first.url, agentId);
+        }}
+        onPointerDown={onPointerDown}
         title={
           first.live
             ? `Open ${pretty(first.url)}, where this task's dev server is, in the browser (⌥-click: in your own browser)`

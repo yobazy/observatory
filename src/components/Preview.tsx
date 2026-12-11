@@ -85,7 +85,7 @@ export function PreviewPane() {
   const close = () => {
     closePreview();
     // Back to the agent, with the keyboard where it was.
-    document.querySelector<HTMLElement>(".column-terminal .xterm-helper-textarea")?.focus();
+    document.querySelector<HTMLElement>(".self-term .xterm-helper-textarea")?.focus();
   };
 
   return (

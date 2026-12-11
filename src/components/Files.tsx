@@ -7,7 +7,8 @@ import { flash, getState, useAppState } from "../nebula/store";
 import { sendInput } from "../nebula/client";
 import { shellQuote } from "../nebula/dropfiles";
 import { addToDraft, fileTarget, withPath } from "../nebula/drafts";
-import { paneMode, setPaneMode } from "../nebula/pane";
+import { setPaneMode } from "../nebula/pane";
+import { showing } from "../nebula/splitsStore";
 import { editQueued } from "../nebula/queue";
 import { relativeTime } from "../nebula/status";
 import { summarize } from "../nebula/turnsummary";
@@ -61,7 +62,7 @@ export async function sendFile(agent: Agent, path: string) {
   const waiting = agent.status === "needs_feedback";
   const queued = getState().queue[agent.id] ?? [];
   const on = { queued: queued.length, alive: agent.alive, waiting, canRead };
-  let to = fileTarget({ ...on, reading: canRead && paneMode() === "read" });
+  let to = fileTarget({ ...on, reading: canRead && showing("read") });
   const text = shellQuote(path);
   if (to === "queue") {
     const last = queued[queued.length - 1];
@@ -84,14 +85,14 @@ export async function sendFile(agent: Agent, path: string) {
   }
   if (to === "draft") {
     addToDraft(agent.id, text);
-    if (paneMode() !== "read") setPaneMode("read");
+    if (!showing("read")) setPaneMode("read");
     flash(waiting ? `Added ${name} to your reply, for once you've answered ${agent.name}` : `Added ${name} to your reply`);
   } else {
     try {
       // A bracketed paste, as a file dropped on the terminal is: the CLI
       // takes it as pasted text, and nothing goes until you press Enter.
       await sendInput({ Agent: agent.id }, `\x1b[200~${text} \x1b[201~`);
-      document.querySelector<HTMLElement>(".column-terminal .xterm-helper-textarea")?.focus();
+      document.querySelector<HTMLElement>(".self-term .xterm-helper-textarea")?.focus();
       flash(`Added ${name} to ${agent.name}'s prompt`);
     } catch (e) {
       flash(`Couldn't send ${name}: ${e instanceof Error ? e.message : String(e)}`);

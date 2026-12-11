@@ -1,4 +1,4 @@
-// How a thread shows (its terminal, or read as a conversation), and threads
+// How a thread starts out (its terminal, or read as a conversation), and threads
 // whose conversation is stood in for: `scripts/drive replay` puts a marked
 // moment's thread on a sandbox thread, so the reader shows what you saw.
 import { useSyncExternalStore } from "react";
@@ -15,7 +15,8 @@ const watch = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** Terminal or reader, remembered on this device. A phone (the web build)
+/** Terminal or reader, remembered on this device: what a worktree with no
+ *  arrangement of its own opens on (splitsStore.ts). A phone (the web build)
  *  starts in the reader; the Mac app in the terminal. */
 export function paneMode(): PaneMode {
   const first: PaneMode = IS_WEB ? "read" : "terminal";
@@ -28,7 +29,10 @@ export function paneMode(): PaneMode {
 }
 
 let mode: PaneMode | null = null;
+const requests = new Set<(m: PaneMode) => void>();
 
+/** Show the open thread as `m` (the cards open it, splitsStore.ts), and
+ *  start new worktrees on it. */
 export function setPaneMode(m: PaneMode) {
   mode = m;
   try {
@@ -37,6 +41,13 @@ export function setPaneMode(m: PaneMode) {
     // Remembering it is a nicety.
   }
   notify();
+  requests.forEach((f) => f(m));
+}
+
+/** Called whenever something asks for the open thread as `m`. */
+export function onPaneRequest(fn: (m: PaneMode) => void): () => void {
+  requests.add(fn);
+  return () => void requests.delete(fn);
 }
 
 export function usePaneMode(): [PaneMode, (m: PaneMode) => void] {

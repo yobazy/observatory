@@ -1930,7 +1930,7 @@ export function Reader({
       if (box.current) return void requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
     }
     const at = document.activeElement;
-    if (!at || at === document.body || at.closest("[role=radiogroup]")) scroller.current?.focus({ preventScroll: true });
+    if (!at || at === document.body || at.closest(".band-tabs")) scroller.current?.focus({ preventScroll: true });
   }, []);
   // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
   // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.

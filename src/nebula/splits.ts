@@ -15,7 +15,7 @@ export const VIEW_LABEL: Record<CardView, string> = {
   browser: "Browser",
   preview: "Preview",
   files: "Files",
-  empty: "Empty",
+  empty: "New card",
 };
 
 export interface Card {
