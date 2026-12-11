@@ -29,18 +29,7 @@ import {
   type Todo,
   type TodoStatus,
 } from "../nebula/readerTodos";
-import {
-  isSubagentStep,
-  stateLine,
-  subagentClock,
-  subagentOf,
-  subagentsRunning,
-  tokensLine,
-  turnStart,
-  waitingFrom,
-  type Subagent,
-  type SubagentState,
-} from "../nebula/subagents";
+import { isSubagentStep, stateLine, subagentClock, subagentOf, subagentsRunning, tokensLine, turnStart, waitingFrom, type Subagent, type SubagentState } from "../nebula/subagents";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
@@ -74,6 +63,7 @@ import { MachineTag } from "./MachineTag";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
+import { QuickButton } from "./QuickMenu";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -2743,6 +2733,7 @@ export function Reader({
                 }}
               />
               {picking && token && <PickerMenu kind={token.kind} picks={offered} at={pickAt} onChoose={pickIt} onHover={setPickAt} />}
+              <QuickButton session={{ Agent: agent.id }} reading className="rd-quick" />
               <textarea
                 ref={box}
                 rows={2}
