@@ -1,6 +1,5 @@
-// A thread's row in the sidebar's cards (Waiting on you, Active, Working,
-// While you were away, Follow up), in the same two calm lines as a project's
-// thread rows: its name and age, then its status shape, agent, project and
+// A thread's row under the Active chip, in the same two calm lines as a
+// project's thread rows: its name and age, then its status shape, agent, project and
 // what it's doing. Only the open thread is shaded; one marked active has the
 // cyan edge. Its `data-agent` lets the hover card (HoverPreview.tsx) find it.
 import type { ReactNode } from "react";

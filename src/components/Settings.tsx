@@ -107,7 +107,7 @@ export function SettingsView() {
     if (!r) return;
     if (r.kind === "prefs") void savePrefs({ ...getState().prefs, ...r.prefs });
     else if (r.kind === "setting") void save(r.key, r.value);
-    else if (r.kind === "layout") setSidebarPrefs({ layout: r.layout, rail: false });
+    else if (r.kind === "layout") setSidebarPrefs({ layout: r.layout });
     else if (r.kind === "card") {
       const key = pageKeyNow.current;
       const card = key ? cardFor(key) : null;

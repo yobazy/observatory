@@ -38,7 +38,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 ![Sessions in the night-blue look: projects on the left with what's waiting on you and what finished while you were away, a project's branches and threads in the middle, and on the right the selected thread's terminal under the Live strip of sand plates, with its permission prompt as buttons](screenshots/sessions.jpg)
 
-- **Projects sidebar**: filter it with `⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
+- **App rail**: a thin column of icons down the window's left edge holds the app's pages:
+  **Threads**, **Inbox**, **Decisions**, **Map**, **Dispatch** (and its board once you've
+  dispatched), **Ideas**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
+  **Settings** at the foot. Hover one for its name and shortcut. Threads and Inbox pick what the
+  list beside the rail shows (`⇧⌘S` flips between them); the rest open their page, and a second
+  click closes it. On the phone the same pages, all but Map, sit in a row under the list.
+- **Inbox**: one feed, waiting first and then newest first, of every thread waiting on you,
+  finished while you were away, or flagged to follow up, across projects. Each row has the
+  thread's plate and name (bold while unread), what kind it is, its age, what it's asking or what
+  it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
+  feed, ✓ clears a flag and **Archive** archives it (with Undo). The rail's Inbox shows how many
+  are waiting on you.
+- **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
   **Recent**. `⌘O` adds a project from a folder, with the TUI's checks (already a project, missing
@@ -71,7 +83,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   line (or its branch). Only the thread you have open is shaded. One marked active (`A`, or
   `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their marks.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
-  did and the end of its screen. The By status lanes and the phone's list read the same way. In
+  did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
 - **Turn summary**: a line above each terminal says what the latest turn did, for Claude Code and
   Codex threads. Open it for the commands it ran, folded into one line.
@@ -90,7 +102,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   path, and a request to check `git status` and say where things stopped before carrying on.
   It's also in the thread's right-click menu and on stuck rows in the triage queue. The two
   threads then link to each other: "Continued in …" on the old one, "Continued from …" on the new.
-- **Hide either column** with `⌘B` (projects) and `⌥⌘B` (tasks), or drag them to resize.
+- **Hide either column** with `⌘B` (the list; the rail stays, and its Threads or Inbox brings the
+  list back) and `⌥⌘B` (tasks), or drag them to resize.
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
   the task), with your choice of agent and preset. Pick several agents to try the same task on
   separate worktrees, then compare the attempts side by side and keep the best.
@@ -194,7 +207,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
 - **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines
-  and send the comments back to the thread that made them. **Uncommitted** in the sidebar lists
+  and send the comments back to the thread that made them. **Uncommitted** on the rail lists
   uncommitted work across every project.
 
 ## Running the project
@@ -209,7 +222,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
   they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
   there.
-- **Automations** (from the sidebar footer) lists your launchd jobs with their last run, schedule,
+- **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. A job that starts failing
   puts up a banner; in quiet hours it waits until they end, and skips it if the job has recovered.
 
@@ -249,8 +262,8 @@ Open it with `⌘U`.
 ![Agent usage: recent activity, today and the last 7 days, cost and tokens by agent, budgets, and spend by project and per day](screenshots/usage.jpg)
 
 Usage across Claude Code, Codex, Pi, and OpenCode: today, 7 or 30 days, by agent, project,
-task, and day. Click an agent to filter or a task to open it. The sidebar shows today's known
-cost across agents. Recent activity covers the current hour and the previous four hours;
+task, and day. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
 it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
 
 The collectors read local histories without modifying them:

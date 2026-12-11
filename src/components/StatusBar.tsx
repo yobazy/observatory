@@ -29,7 +29,6 @@ import { useAwakeHeld } from "../nebula/awake";
 import { resetRows } from "../nebula/resets";
 import { ContextMenu } from "./Menu";
 import { selectAgent } from "./Sidebar";
-import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { UncommittedEntry } from "./Uncommitted";
 import { IdeasEntry } from "./Ideas";
 import { InboxEntry } from "./Inbox";
@@ -40,7 +39,6 @@ export function StatusBar() {
   const [open, setOpen] = useState<StatusItem | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const shown = new Set(shownItems(state.prefs));
-  const river = useSidebarPrefs().layout === "river";
   const items: { id: StatusItem; node: ReactNode }[] = [
     { id: "usage", node: <UsageItem state={state} /> },
     { id: "threads", node: <ThreadsItem state={state} /> },
@@ -67,14 +65,12 @@ export function StatusBar() {
             </Slot>
           ))}
       </div>
-      {/* The river sidebar has no room for the count tiles: they live here. */}
-      {river && (
-        <div className="status-stats">
-          <UncommittedEntry />
-          <IdeasEntry />
-          <InboxEntry />
-        </div>
-      )}
+      {/* Their counts; the rail has their pages. */}
+      <div className="status-stats">
+        <UncommittedEntry />
+        <IdeasEntry />
+        <InboxEntry />
+      </div>
       <Attention state={state} />
       {menu && (
         <ContextMenu

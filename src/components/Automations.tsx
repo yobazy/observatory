@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IS_WEB } from "../web/platform";
 import { useOverlayKeys } from "./Overlay";
+import { RailButton } from "./RailButton";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { flash, openSettings, setState, sortedProjects, useAppState } from "../nebula/store";
 import { ago, jobList, runAction, toneOf, until, worstHealth, type Job, type RestartConfirm } from "../nebula/automations";
@@ -326,8 +327,8 @@ export function AutomationsView() {
   );
 }
 
-/** The sidebar footer's way in, with one dot for the worst job's health. */
-export function AutomationsButton() {
+/** Automations on the app rail, with one dot for the worst job's health. */
+export function AutomationsRailButton() {
   // Automations are the Mac's launchd jobs; the web app has none to show.
   // IS_WEB is fixed at build time, so the hooks below run the same each render.
   if (IS_WEB) return null;
@@ -346,22 +347,21 @@ function AutomationsButtonOnMac() {
       ? "all healthy"
       : `${bad.length} ${tone === "red" ? "failing" : "need a look"}: ${bad.map((j) => j.name).join(", ")}`;
   return (
-    <button
-      className={`icon-btn foot-gear auto-btn${on ? " is-on" : ""}`}
+    <RailButton
+      label="Automations"
+      detail={`Your background jobs and their health${summary ? ` (${summary})` : ""}`}
+      on={on}
       onClick={() => setState({ view: on ? "sessions" : "automations" })}
-      aria-pressed={on}
-      aria-label={`Automations${summary ? `, ${summary}` : ""}`}
-      title={`Automations: your background jobs and their health${summary ? ` (${summary})` : ""}`}
+      dot={tone === "red" ? "bad" : tone === "orange" ? "warn" : null}
     >
       <AutomationsGlyph />
-      {tone && <span className={`auto-dot auto-btn-dot is-${tone}`} aria-hidden />}
-    </button>
+    </RailButton>
   );
 }
 
 function AutomationsGlyph() {
   return (
-    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
       <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
       <path d="M8 4.8V8l2.2 1.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
