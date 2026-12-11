@@ -642,6 +642,82 @@ Status: planned.
 
 ### S45: Phone notifications when a thread needs you
 As a user, I want my phone to buzz when a thread needs me, so that I don't have to keep the page open.
-Notes: Web Push from the hub; iOS allows it for web apps added to the home screen. Uses the same "needs you" signal the Mac app notifies on.
+Notes: Web Push from the hub; iOS allows it for web apps added to the home screen. Uses the same "needs you" signal the Mac app notifies on. Built in the phone round (below) with S48 and S54: `observatory serve` keeps one daemon connection of its own that watches status changes whether or not a page is open (`src-tauri/src/serve/push.rs`), and sends a push to every subscribed device on the same rules as `src/nebula/notify.ts` (waiting on you, hit its usage limit, finished after running, stopped with an error; archived threads and the quiet hours pref stay silent). VAPID keys are made once and kept beside the server's `desktop.json`; subscriptions live in a file there too, and a subscription the push service answers 404 or 410 for is dropped. Settings › Notifications on the web: "Notify this phone" asks permission and subscribes (`POST /push/subscribe`, same-origin, owner check), "Send a test", and a note that iOS needs the app added to the home screen first. A tap on the banner opens the thread (S48). The app badge counts threads waiting on you (`navigator.setAppBadge`).
+Acceptance criteria:
+- Given a subscription and a thread going running → needs_feedback, then one push is sent to it with the thread's name and project; given the thread archived, or quiet hours, then none (Rust test with a fake push endpoint).
+- Given the push service answering 410, then the subscription is removed (Rust test).
+- Given `POST /push/subscribe` from another origin or without the owner's login, then it's refused (Rust test).
+- Given the web build, then a service worker is registered that shows the push and opens `/?thread=<id>` on tap (build check, Playwright).
+
+Status: planned (phone round).
+
+## Phone round (S48 to S54)
+
+Problem: the phone web app (S41) shows the same React app squeezed into one column. It reads and answers threads, but it doesn't feel like an app: nothing buzzes, the terminal is hard to drive without Esc, Tab or arrows, there's no way to talk a reply, and moving between the list, what's waiting, usage and settings means hunting through the desktop's menus.
+
+The user asked on 2026-12-11 for a feature-heavy phone app by Sunday 2026-12-13, drawing on Orca's mobile companion (pc:/data/ref/orca/docs/site/content/docs/mobile.mdx, pc:/data/ref/orca/mobile/). It stays the web app added to the home screen (2A, 2026-12-02); no native app. From Orca: push notifications (S45), a terminal key row and text size (S49), dictation (S50), a home with tabs and badges (S51), menus as bottom sheets (S52), quick commands from the thread (S53), an app shell that opens at once and says when the hub is out of reach (S54). None of them changes nebula's protocol, so `types.ts` stays the same.
+
+### S48: A link opens a thread
+As a user, I want a link to a thread to open it on the phone, so that a notification's tap lands on the thread that needs me.
+Notes: `/?thread=<agent id>` picks that thread and opens it in the phone layout (the Read view), then drops the query from the address so back goes to the list. An unknown id opens the list with a short "That thread isn't on this machine" flash. The thread's menu on the web gains "Copy link".
+Acceptance criteria:
+- Given `/?thread=<id of a sandbox thread>` at 390×844, then that thread's Read view shows and ‹ goes to the list (Playwright, sandbox).
+- Given an unknown id, then the list shows with the flash (Playwright, sandbox).
+
+Status: planned.
+
+### S49: Keys the phone keyboard doesn't have, over the terminal
+As a user, I want Esc, Tab, Shift-Tab, the arrows, Ctrl-C and Enter a tap away when the terminal is open on my phone, so that I can drive an agent's menus without a hardware keyboard.
+Notes: on the phone, when the terminal pane shows, a scrollable row of keys sits above the keyboard (or at the bottom with the keyboard down): Esc, Tab, ⇧Tab, ↑ ↓ ← →, ^C, ^D, Ctrl (sticky: the next letter typed is sent as its control code), ⏎. Each sends its bytes with `send_input` as Orca's row does (`\x1b`, `\t`, `\x1b[Z`, `\x1b[A`…, `\x03`, `\r`). Text size − / + beside them, kept per device, 70% to 160%. Pure byte table in `src/web/termKeys.ts` (unit tested), the row in `src/web/TermKeys.tsx`.
+Acceptance criteria:
+- Given each key, then its bytes are the table's (unit test); given Ctrl armed and "c" typed, then `\x03` is sent and Ctrl disarms (unit test).
+- Given the terminal pane on a 390×844 page, then the row shows; on the Read view, or on a desktop-width page, it doesn't (Playwright, sandbox).
+
+Status: planned.
+
+### S50: Dictate a reply
+As a user, I want to tap a mic in the reply box and talk, so that I can answer an agent while walking.
+Notes: the web reply box gains a mic beside the + (S41's attach). Tap to record (MediaRecorder), tap again to stop; the audio goes to `POST /transcribe` (same-origin, owner check, up to 25 MB), which the server forwards to the Whisper server it's told about (`--whisper URL` / `OBSERVATORY_WHISPER_URL`, an OpenAI-compatible `/v1/audio/transcriptions`; on pc, the speaches one in the global notes, model `deepdml/faster-whisper-large-v3-turbo-ct2`). The text lands at the cursor; nothing is sent until the user taps send. No Whisper configured, or it doesn't answer in 60 s: the mic says so and the keyboard's own dictation still works. A pulsing dot and the seconds while recording; Cancel throws it away.
+Acceptance criteria:
+- Given no Whisper URL, then `/transcribe` answers 503 "Dictation isn't set up on this machine" and the mic is hidden (Rust test, code review).
+- Given a fake Whisper answering `{"text":"run the tests"}`, then the reply box gets "run the tests" (Rust test for the forward; Playwright with a fake media stream).
+- Given a request from another origin or without the owner's login, then it's refused (Rust test).
+
+Status: planned.
+
+### S51: A home with tabs
+As a user, I want the phone app to open on a home with tabs for Threads, Waiting, Usage and Settings, so that what needs me is one tap away and I'm not digging through desktop menus.
+Notes: a bottom tab bar on the phone, clear of the home indicator (safe-area inset): Threads (the one-column list and the machine chips, as today), Waiting (only the threads waiting on you, across projects, newest first, each with its question; count as a badge on the tab), Usage (the usage view), Settings. The New task button stays over Threads. The bar hides while a thread is open, and when the keyboard is up. Pull down on Threads or Waiting to reconnect and refresh. Tabs live in `src/web/PhoneTabs.tsx`; App.tsx only mounts it (App.tsx is near the line cap).
+Acceptance criteria:
+- Given 390×844, then the bar shows four tabs and Threads is lit; tapping Waiting lists only needs_feedback threads; tapping one opens it, and back returns to Waiting (Playwright, sandbox).
+- Given two waiting threads, then the Waiting tab's badge says 2 (Playwright, sandbox).
+- Given a desktop-width page or the Mac app, then no bar (Playwright, code review).
+
+Status: planned.
+
+### S52: Menus open as sheets on the phone
+As a user, I want a long-press menu to open as a sheet from the bottom of the screen, with big rows, so that I can hit the right action with a thumb.
+Notes: on the phone, the app's context menus (`Menu.tsx`, a thread's row menu, a project's) render as a bottom sheet with a grabber, rows 48 px tall, destructive rows in red at the bottom, and Cancel; a tap on the scrim or a swipe down closes it. The desktop keeps its popover menus. Styles in `src/web/sheet.css`.
+Acceptance criteria:
+- Given 390×844, when a thread row is long-pressed, then a sheet rises with its actions and Cancel; Cancel closes it (Playwright, sandbox).
+- Given a desktop width, then the same menu is the popover as before (Playwright).
+
+Status: planned.
+
+### S53: A thread's actions in its top bar
+As a user, I want a ⋯ button on an open thread on my phone, with quick commands, changes, files, the PR and stop, so that I can act on a thread without going back to the list.
+Notes: in the phone's thread top bar, beside the name: ⋯ opens a sheet (S52) with Quick commands (the saved list from #294, sent to this thread), Changes (the review view of its checkout), Files, Pull request (when it has one), Read view ⇄ Terminal, Copy link (S48), and Stop. It reuses what the desktop already does for each; nothing new on the server.
+Acceptance criteria:
+- Given an open sandbox thread at 390×844, then ⋯ shows the sheet; Quick commands lists the saved commands and tapping one sends it to the thread (Playwright, sandbox).
+- Given Changes, then the review view opens for that thread's checkout (Playwright, sandbox).
+
+Status: planned.
+
+### S54: The app opens at once, and says when the hub is out of reach
+As a user, I want the home-screen app to open instantly and tell me plainly when pc can't be reached, so that I'm not staring at a blank page.
+Notes: a service worker (`web/public/sw.js`, the same one S45 uses for pushes) keeps the app shell (index.html, the hashed assets) so a reopen paints at once; the socket then connects as today. A new build is picked up on the next open (the worker checks for an update on load and swaps at the next navigation). While the socket is down for more than 3 s, a slim bar at the top says "Can't reach pc · Retrying" (the machine's `--name`), and taps retry at once. Never caches `/ws`, `/upload`, `/transcribe`, `/preview` or `/push`.
+Acceptance criteria:
+- Given the page loaded once, when the server stops and the page reloads, then the shell paints and the bar says it can't reach the machine (Playwright, sandbox).
+- Given the server back, then the bar goes and the list loads without a reload (Playwright, sandbox).
 
 Status: planned.
