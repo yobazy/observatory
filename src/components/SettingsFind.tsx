@@ -1,0 +1,215 @@
+// Settings' search box and the list of matching rows under it, Escape's
+// order, and taking Settings to one row (openSettings). Kept out of
+// Settings.tsx so that file doesn't grow.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { escapeStep, filterSettings, markWords, rankSettings, searchWords } from "../nebula/settingsSearch";
+import { settingEntry, settingPlace, settingsEntries } from "../nebula/settingsIndex";
+import { SETTINGS_TABS, type SettingEntry, type SettingsTab } from "../nebula/settingsRows";
+import { goToRow } from "../nebula/settingsTarget";
+import { openSettings, setState, useAppState } from "../nebula/store";
+
+/** Matches listed under the box at most; the pane shows them all. */
+const LISTED = 40;
+
+/** What's open over Settings and owns Escape: a menu, a dialog, a popover. */
+const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+
+export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDivElement | null>; body: RefObject<HTMLDivElement | null>; ready: boolean }) {
+  const { settingsTab, settingsRow } = useAppState();
+  const tab: SettingsTab = (SETTINGS_TABS as readonly string[]).includes(settingsTab) ? (settingsTab as SettingsTab) : "Appearance";
+  const [query, setQuery] = useState("");
+  const [listOpen, setListOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  /** The tab clicked while searching: only its matches show. */
+  const [scope, setScope] = useState<SettingsTab | null>(null);
+  const [found, setFound] = useState<Record<string, number> | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const words = searchWords(query);
+  const searching = words.length > 0;
+  const wordsKey = words.join(" ");
+
+  const matched = useMemo(() => (searching ? rankSettings(query, settingsEntries()) : []), [wordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listed = useMemo(() => (scope ? matched.filter((e) => e.tab === scope) : matched).slice(0, LISTED), [matched, scope]);
+
+  // Every tab is on screen while searching; hide what doesn't match, and again
+  // when a section's own content changes (a lead starting, a version loading).
+  useLayoutEffect(() => {
+    const root = pane.current;
+    if (!root || !searching || !ready) {
+      markWords(root ?? document.body, []);
+      setFound(null);
+      return;
+    }
+    const ids = new Set(matched.map((e) => e.id));
+    const run = () => {
+      const counts = filterSettings(root, words, ids);
+      markWords(root, words);
+      setFound((was) => (was && SETTINGS_TABS.every((t) => was[t] === counts[t]) ? was : counts));
+    };
+    run();
+    const watch = new MutationObserver(run);
+    watch.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => watch.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wordsKey, ready]);
+  useEffect(() => () => markWords(document.body, []), []);
+
+  // Taken to a row: out of the search, onto its tab (the store set it), and
+  // there once it's on screen.
+  const going = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!settingsRow || !pane.current) return;
+    setState({ settingsRow: null });
+    setQuery("");
+    setScope(null);
+    setListOpen(false);
+    going.current?.();
+    going.current = goToRow(pane.current, settingsRow.id, settingEntry(settingsRow.id)?.parent);
+  }, [settingsRow, pane]);
+  useEffect(() => () => going.current?.(), []);
+
+  const openRow = (e: SettingEntry | undefined) => e && openSettings({ tab: e.tab, row: e.id });
+
+  // Focus starts in the box, so typing searches and no key reaches a terminal.
+  useEffect(() => box.current?.focus(), []);
+
+  const shown = listOpen && searching && listed.length > 0;
+  const state = useRef({ listOpen: shown, query });
+  state.current = { listOpen: shown, query };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey && !e.altKey && !e.ctrlKey && e.key === "f") {
+        e.preventDefault();
+        box.current?.select();
+        return;
+      }
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      const t = e.target;
+      const inField = t !== box.current && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement);
+      const step = escapeStep({ overlay: !!document.querySelector(OVERLAY), inField, ...state.current });
+      if (step === "ignore") return;
+      e.preventDefault();
+      if (step === "close-list") setListOpen(false);
+      else if (step === "clear") {
+        setQuery("");
+        setScope(null);
+      } else setState({ view: "sessions" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const openTab = (t: SettingsTab) => {
+    setState({ settingsTab: t });
+    if (!searching) return;
+    // Searching, a tab narrows the matches to its own; clicked again, every tab's.
+    setScope((s) => (s === t ? null : t));
+    setActive(0);
+  };
+
+  const field = (
+    <SearchBox
+      box={box}
+      body={body}
+      query={query}
+      listed={listed}
+      open={shown}
+      active={Math.min(active, Math.max(0, listed.length - 1))}
+      onQuery={(q) => {
+        setQuery(q);
+        setActive(0);
+        setListOpen(true);
+        if (!searchWords(q).length) setScope(null);
+      }}
+      onActive={setActive}
+      onOpenList={() => setListOpen(true)}
+      onCloseList={() => setListOpen(false)}
+      onPick={openRow}
+    />
+  );
+  return { tab, query, searching, found, scope, openTab, field, showAll: () => setScope(null) };
+}
+
+function SearchBox(p: {
+  box: RefObject<HTMLInputElement | null>;
+  body: RefObject<HTMLDivElement | null>;
+  query: string;
+  listed: SettingEntry[];
+  open: boolean;
+  active: number;
+  onQuery: (q: string) => void;
+  onActive: (i: number) => void;
+  onOpenList: () => void;
+  onCloseList: () => void;
+  onPick: (e: SettingEntry | undefined) => void;
+}) {
+  const { box, body, listed, open, active } = p;
+  const list = useRef<HTMLUListElement>(null);
+  const [at, setAt] = useState({ top: 0, left: 0 });
+  // Under the box, over the tabs and the pane: the nav scrolls, so the list
+  // hangs off the body instead of being cropped inside it.
+  useLayoutEffect(() => {
+    if (!open || !box.current || !body.current) return;
+    const r = box.current.getBoundingClientRect();
+    const b = body.current.getBoundingClientRect();
+    setAt({ top: r.bottom - b.top + 4, left: r.left - b.left });
+  }, [open, box, body]);
+  useEffect(() => {
+    list.current?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+  const optId = (e: SettingEntry) => `settings-hit-${e.id}`;
+  return (
+    <>
+      <input
+        ref={box}
+        type="search"
+        className="setting-input settings-search"
+        placeholder="Search settings"
+        aria-label="Search settings"
+        title="Search every tab (⌘F)"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls="settings-hits"
+        aria-autocomplete="list"
+        aria-activedescendant={open && listed[active] ? optId(listed[active]) : undefined}
+        value={p.query}
+        spellCheck={false}
+        onChange={(e) => p.onQuery(e.target.value)}
+        onBlur={p.onCloseList}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (!listed.length) return;
+            e.preventDefault();
+            if (!open) return p.onOpenList();
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            p.onActive((active + step + listed.length) % listed.length);
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            p.onPick(listed[active]);
+          }
+        }}
+      />
+      {open && listed.length > 0 && (
+        <ul ref={list} id="settings-hits" className="settings-hits" role="listbox" aria-label="Matching settings" style={at}>
+          {listed.map((e, i) => (
+            <li
+              key={e.id}
+              id={optId(e)}
+              role="option"
+              aria-selected={i === active}
+              className={`settings-hit${i === active ? " is-active" : ""}`}
+              // Keep the focus in the box: a click picks, it doesn't blur.
+              onMouseDown={(ev) => ev.preventDefault()}
+              onMouseMove={() => i !== active && p.onActive(i)}
+              onClick={() => p.onPick(e)}
+            >
+              <span className="settings-hit-label">{e.label}</span>
+              <span className="settings-hit-place">{settingPlace(e)}</span>
+              {e.shortcut && e.keywords?.[0] && <kbd>{e.keywords[0]}</kbd>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

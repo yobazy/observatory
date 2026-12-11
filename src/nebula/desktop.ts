@@ -6,7 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPreview } from "./client";
-import { flash, getState, projectOfWorktree, subscribe, threadAgents, waitingAgents } from "./store";
+import { flashSetting, getState, projectOfWorktree, subscribe, threadAgents, waitingAgents } from "./store";
 
 export const QUICK_CAPTURE_DEFAULT = "Control+Alt+N";
 
@@ -90,7 +90,7 @@ export function useDesktopShell(onCapture: () => void, onOpenAgent: (id: string)
       });
     }).catch((e) => {
       const label = QUICK_CAPTURE_CHOICES.find((c) => c.value === key)?.label ?? key;
-      flash(`Couldn't set the quick-capture hotkey ${label}; another app may have it. Pick another in Settings.`);
+      flashSetting(`Couldn't set the quick-capture hotkey ${label}; another app may have it. Pick another in Settings.`, { tab: "Appearance", row: "quick-capture" });
       console.warn("[nebula] quick-capture hotkey", key, e);
     });
     return () => void hotkeys((gs) => gs.unregister(key)).catch(() => {});

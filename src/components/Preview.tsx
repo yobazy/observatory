@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { isPreview } from "../nebula/client";
-import { flash, useAppState } from "../nebula/store";
+import { flash, flashSetting, useAppState } from "../nebula/store";
 import {
   baseName,
   cardPointer,
@@ -255,7 +255,7 @@ export async function openFileIn(path: string, what: "app" | "editor" | "finder"
     else if (what === "app") await opener.openPath(path);
     else {
       const app = currentEditor();
-      if (!app) return flash("No code editor found. Pick one in Settings › General.");
+      if (!app) return flashSetting("No code editor found. Pick one in Settings › Appearance.", { tab: "Appearance", row: "code-editor" });
       await invoke("open_in_editor", { path, app });
     }
   } catch (e) {
