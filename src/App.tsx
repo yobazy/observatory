@@ -479,7 +479,7 @@ export default function App() {
         {columnMode === "map" ? (
           <MapView onExit={() => setColumnMode("single")} onGrid={() => setColumnMode("grid")} />
         ) : columnMode === "grid" ? (
-          <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} narrow={narrow} />
+          <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
         {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
         <PreviewHost />

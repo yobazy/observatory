@@ -28,7 +28,7 @@ const agentOf = (cardId: string) => cardId.slice("grid:".length);
 /** Up to four agents' terminals at once, as cards in a square (splits.ts).
  *  Each is its own attachment; typing goes to the card you clicked, which
  *  opens its thread. */
-export function GridView({ onExit: leave, onMap, narrow }: { onExit: () => void; onMap: () => void; narrow: boolean }) {
+export function GridView({ onExit: leave, onMap }: { onExit: () => void; onMap: () => void }) {
   const state = useAppState();
   const ids = gridAgents(state).map((a) => a.id);
   // Keep the cards in place while they exist, so a status change doesn't
@@ -87,7 +87,9 @@ export function GridView({ onExit: leave, onMap, narrow }: { onExit: () => void;
       ) : (
         <Canvas
           arr={arr}
-          narrow={narrow}
+          // All of them at any width, as the grid always was: one at a time
+          // would leave no way to the others.
+          narrow={false}
           label="Task grid"
           body={(card, focused) => {
             const a = state.agents[agentOf(card.id)];

@@ -55,6 +55,18 @@ test('the snapshot names what was on screen', () => {
   });
 });
 
+test("the snapshot's pane is what the cards show, not the choice new worktrees start on", async () => {
+  const pane = await import('../src/nebula/pane.ts');
+  const s = { view: 'sessions', link: { state: 'connected' }, loaded: true, projects: {}, worktrees: {}, agents: {}, terminals: {}, selectedProject: null, selectedSession: null, preview: null, notice: null, mode: 'dark' };
+  pane.rememberPaneMode('read');
+  assert.equal(snapshot(s).pane, 'read');
+  pane.tellShown(() => 'terminal');
+  assert.equal(snapshot(s).pane, 'terminal');
+  pane.rememberPaneMode('terminal');
+  pane.tellShown(() => 'read');
+  assert.equal(snapshot(s).pane, 'read');
+});
+
 test('a task started from a moment points the agent at it', () => {
   const { momentPrompt } = mod;
   const p = momentPrompt('/m/2026-10-22T19-52-43-529Z', '  copying from the reader is hard ');

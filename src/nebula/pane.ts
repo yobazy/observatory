@@ -33,17 +33,32 @@ export function paneMode(): PaneMode {
 
 const requests = new Set<(m: PaneMode) => void>();
 
-/** Show the open thread as `m` (the cards open it, splitsStore.ts), and
- *  start new worktrees on it. */
-export function setPaneMode(m: PaneMode) {
+/** Remember `m` as this device's choice: what worktrees with no
+ *  arrangement of their own start on. */
+export function rememberPaneMode(m: PaneMode) {
   mode = m;
   try {
     localStorage.setItem(MODE_KEY, m);
   } catch {
     // Remembering it is a nicety.
   }
+}
+
+/** Show the open thread as `m` (the cards open it, splitsStore.ts), and
+ *  start new worktrees on it. */
+export function setPaneMode(m: PaneMode) {
+  rememberPaneMode(m);
   requests.forEach((f) => f(m));
 }
+
+let onScreen: (() => PaneMode) | null = null;
+/** The cards say what the open thread shows now (splitsStore.ts). */
+export const tellShown = (fn: () => PaneMode) => {
+  onScreen = fn;
+};
+/** What the open thread shows now: Read when a card has its conversation
+ *  (a marked moment records it). */
+export const shownMode = (): PaneMode => onScreen?.() ?? paneMode();
 
 /** Called whenever something asks for the open thread as `m`. */
 export function onPaneRequest(fn: (m: PaneMode) => void): () => void {

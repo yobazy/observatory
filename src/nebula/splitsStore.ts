@@ -5,7 +5,7 @@
 // band, the keys and the cards ask of it.
 import { useSyncExternalStore } from "react";
 import { getState, subscribe as subscribeApp, type State } from "./store";
-import { onPaneRequest, paneMode } from "./pane";
+import { onPaneRequest, paneMode, rememberPaneMode, tellShown } from "./pane";
 import {
   arrangementFor,
   cardById,
@@ -143,11 +143,14 @@ export function showIn(id: string, view: CardView, thread?: string) {
 }
 
 /** The band's views: open `view` in the focused card, or focus the card
- *  already showing it. */
+ *  already showing it. Read or Terminal is this device's choice from now on. */
 export function openView(view: CardView) {
+  if (view === "read" || view === "terminal") rememberPaneMode(view);
   const s = getState();
   const arr = arrangementOf(current());
-  const there = narrow ? undefined : cardShowing(arr, view, null, selfOf(s).agent);
+  // One card at a time (narrow) too: focusing the card brings it up, and
+  // the cards out of sight keep their places for when the window widens.
+  const there = cardShowing(arr, view, null, selfOf(s).agent);
   if (there) return updateArrangement(current(), (a) => focusCard(a, there.id));
   showIn(focusedCard(arr).id, view);
 }
@@ -207,3 +210,4 @@ export function previewClosed() {
 // replayed, a file sent to the reply): show it, once a thread picked in the
 // same breath is open, so it lands in that thread's cards.
 onPaneRequest((m) => queueMicrotask(() => openView(m)));
+tellShown(() => (showing("read") ? "read" : "terminal"));
