@@ -53,7 +53,7 @@ function useTriageHint() {
       Triage now
     </button>
   ) : (
-    <button className="link-btn" onClick={() => openSettings({ tab: "General", row: "triage-on" })} title="Settings › General › Dispatch › Triage queue">
+    <button className="link-btn" onClick={() => openSettings({ tab: "Dispatch & automations", row: "triage-on" })} title="Settings › Dispatch & automations › Triage queue">
       Turn on in Settings
     </button>
   );

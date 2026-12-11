@@ -116,6 +116,9 @@ Adapted elsewhere:
   (`src/renderer/src/components/settings/search/settings-search.ts`,
   `src/renderer/src/components/settings/navigation/settings-deep-link-target-watcher.ts`,
   `src/renderer/src/components/settings/section-layout/settings-target-highlight.ts`).
+- `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
+  with its title above it and hairlines between rows, its body set a pixel under the card's
+  border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).
 
 ```
 MIT License

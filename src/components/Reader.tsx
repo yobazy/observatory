@@ -2125,7 +2125,7 @@ export function Reader({
   // A reply kept as a note, in the folder picked in Settings.
   const saveNote = async (text: string) => {
     if (!state.prefs.notesFolder) {
-      flashSetting("Pick a notes folder first, in Settings › General › Read view", { tab: "General", row: "notes-folder" });
+      flashSetting("Pick a notes folder first, in Settings › Reading & previews", { tab: "Reading & previews", row: "notes-folder" });
       return;
     }
     const project = state.projects[state.worktrees[agent.worktree_id]?.project_id ?? ""]?.name ?? "";

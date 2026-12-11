@@ -55,7 +55,9 @@ export function foldReview(pr: Record<string, unknown>): PrReviewState {
         .filter((t) => t.isResolved !== true)
         .map((t) => ({
           id: str(t.id),
-          path: str(t.path),
+          // One line: a file's name is its author's to choose, and a line
+          // break in one would put text in the prompt outside the quotes.
+          path: str(t.path).replace(/\s+/g, " ").trim(),
           line: typeof t.line === "number" ? t.line : typeof t.originalLine === "number" ? t.originalLine : null,
           outdated: t.isOutdated === true,
           comments: nodes(t.comments)
