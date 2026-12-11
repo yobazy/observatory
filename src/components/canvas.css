@@ -7,14 +7,14 @@
   --card-bg: var(--term);
   --canvas-bg: color-mix(in srgb, var(--term) 58%, #000);
   --card-edge: var(--line);
-  --card-edge-on: color-mix(in srgb, var(--text) 30%, var(--line));
+  --card-edge-on: color-mix(in srgb, var(--text) 42%, var(--line));
   --card-well: color-mix(in srgb, var(--term) 70%, #000);
   position: absolute;
   inset: 0;
 }
 :root[data-mode="light"] .canvas {
   --canvas-bg: var(--night);
-  --card-edge-on: color-mix(in srgb, var(--text) 34%, var(--line));
+  --card-edge-on: color-mix(in srgb, var(--text) 40%, var(--line));
   --card-well: var(--term);
 }
 :root[data-mode="black"] .canvas {
