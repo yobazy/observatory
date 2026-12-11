@@ -49,7 +49,8 @@ import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
+import { flash, getState, setState, useAppState, waitingAgents } from "./nebula/store";
+import { useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
@@ -80,7 +81,8 @@ import { useShelf } from "./nebula/shelf";
 import { previousThread, trackRecent } from "./nebula/recentThreads";
 import { HoverCard, PreviewPane } from "./components/Preview";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
-import { FileTree, useTreeShown } from "./components/FileTree";
+import { InspectorHost, useInspectorBeside } from "./components/Inspector";
+import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
 import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
@@ -278,12 +280,15 @@ export default function App() {
   const sidebarShown = useMountedFor(hideProjects && !phone.on);
   // The river shows each project's tasks under it, so no tasks column.
   const tasksShown = useMountedFor(hideTasks || river) && !river;
-  const [sidebarCol, sessionsW] = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth() - railW);
+  const windowW = useWindowWidth();
+  const [sidebarCol, sessionsW] = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, windowW - railW);
+  // The inspector sits beside the conversation when there's room (inspector.ts).
+  const paneW = windowW - railW - sidebarCol - sessionsW;
+  const inspectorBeside = useInspectorBeside(paneW, windowW, columnMode === "single" && !chatLead && !phone.on);
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
   const [palette, setPalette] = useState(false);
   const [quickOpen, setQuickOpen] = useState<"files" | "search" | null>(null);
-  const [treeShown, setTreeShown] = useTreeShown();
   const [textDialog, setTextDialog] = useState<TextDialogSpec | null>(null);
   const [newIdea, setNewIdea] = useState(false);
   const paletteCtx = useMemo<PaletteContext>(
@@ -313,7 +318,7 @@ export default function App() {
   const atRail = hideProjects && (hideTasks || river) && !phone.on;
   const revealLeft = atRail ? 40 : 10;
 
-  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -325,7 +330,10 @@ export default function App() {
         setQuickOpen((q) => (q === "files" ? null : "files"));
       } else if (e.code === "KeyE" && e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setTreeShown((t) => !t);
+        toggleInspectorTab("files");
+      } else if (e.code === "KeyI" && e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        toggleInspector();
       } else if (e.code === "KeyF" && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setQuickOpen((q) => (q === "search" ? null : "search"));
@@ -454,7 +462,7 @@ export default function App() {
         )}
       </div>
       <div
-        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && columnMode === "single" ? " has-tree" : ""}`}
+        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${inspectorBeside ? " has-inspector" : ""}`}
         inert={view !== "sessions"}
       >
         {phone.on && <PhoneBack onBack={phone.back} />}
@@ -471,8 +479,8 @@ export default function App() {
           <MapView onExit={() => setColumnMode("single")} onGrid={() => setColumnMode("grid")} />
         ) : columnMode === "grid" ? (
           <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
-        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} treeShown={treeShown && columnMode === "single"} />}
-        {treeShown && columnMode === "single" && <FileTree onClose={() => setTreeShown(false)} />}
+        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
+        {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
         <PreviewPane />
       </div>
       {view === "usage" && <UsageView />}
@@ -566,31 +574,4 @@ function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) => Colu
 function useSky() {
   const { mode } = useAppState();
   useEffect(() => (mode === "dark" ? followClock() : undefined), [mode]);
-}
-
-/** Keeps `state.minute` current, for views that expire with the clock. */
-function useMinuteClock() {
-  useEffect(() => {
-    const t = setInterval(() => {
-      const minute = Math.floor(Date.now() / 60_000);
-      if (minute !== getState().minute) setState({ minute });
-    }, 10_000);
-    return () => clearInterval(t);
-  }, []);
-}
-
-/** Picking a project or session anywhere (the sidebar, ⌘J, a new task, a
- *  notification) means you want to see it: leave usage or settings. */
-function useLeaveUsageOnSelect() {
-  useEffect(() => {
-    let { selectedProject, selectedSession } = getState();
-    return subscribe(() => {
-      const s = getState();
-      if (s.selectedProject !== selectedProject || s.selectedSession !== selectedSession) {
-        selectedProject = s.selectedProject;
-        selectedSession = s.selectedSession;
-        if (s.view !== "sessions") setState({ view: "sessions" });
-      }
-    });
-  }, []);
 }
