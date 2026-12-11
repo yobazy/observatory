@@ -135,12 +135,41 @@ fn probe(url: &str) -> Result<MachineCheck, String> {
         .map_err(|e| format!("Couldn't run curl: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let (body, status) = stdout.rsplit_once('\n').unwrap_or(("", &stdout));
+    let exit = out.status.code().unwrap_or(-1);
+    let mut err = String::from_utf8_lossy(&out.stderr).into_owned();
+    // curl's 7 is both "refused" (awake, nothing listening) and "no route"
+    // (asleep), and some builds word both "Couldn't connect to server".
+    if exit == 7 && refused(url) {
+        err = "Connection refused".into();
+    }
     Ok(classify(
-        out.status.code().unwrap_or(-1),
+        exit,
         status.trim().parse().unwrap_or(0),
         body,
-        &String::from_utf8_lossy(&out.stderr),
+        &err,
     ))
+}
+
+/// Whether the machine behind `url` turns a connection away at once.
+fn refused(url: &str) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    let Ok(parsed) = Url::parse(url) else {
+        return false;
+    };
+    let (Some(host), Some(port)) = (parsed.host_str(), parsed.port_or_known_default()) else {
+        return false;
+    };
+    let Some(addr) = (host, port)
+        .to_socket_addrs()
+        .ok()
+        .and_then(|mut a| a.next())
+    else {
+        return false;
+    };
+    matches!(
+        TcpStream::connect_timeout(&addr, std::time::Duration::from_secs(2)),
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused
+    )
 }
 
 /// The window label for a machine: its name, letters and digits only.
