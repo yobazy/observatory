@@ -53,6 +53,8 @@ export function firstChoice(choices: ContinueChoice[], preferred: AgentKind | nu
 export const EXCERPT_CHARS = 6000;
 export const YOU_CHARS = 800;
 export const SAID_CHARS = 1500;
+/** The most changed files the prompt lists. */
+export const MAX_FILES = 40;
 /** The most lines of a terminal quoted when there's no transcript. */
 export const SCREEN_LINES = 60;
 
@@ -119,9 +121,10 @@ export function excerpt(entries: Entry[]): { text: string; cut: boolean } {
   for (; i >= 0; i--) {
     const t = entryText(entries[i]);
     if (t === null) continue;
-    if (kept.length && size + t.length + 1 > EXCERPT_CHARS) break;
+    // Two more for the blank line it's joined with.
+    if (kept.length && size + t.length + 2 > EXCERPT_CHARS) break;
     kept.unshift(kept.length ? t : clip(t, EXCERPT_CHARS));
-    size += t.length + 1;
+    size += t.length + (kept.length > 1 ? 2 : 0);
   }
   const cut = entries.slice(0, i + 1).some((e) => entryText(e) !== null);
   return { text: kept.join("\n\n"), cut };
@@ -152,7 +155,10 @@ export function continuationPrompt(from: ContinueFrom): string {
   if (ex.text) {
     parts.push(`Its last turns, oldest first${ex.cut ? " (earlier ones are left out)" : ""}:\n${fenced(ex.text)}`);
     const files = changedFiles(entries, from.path);
-    if (files.length) parts.push(`Files it changed:\n${files.map((f) => `- ${f}`).join("\n")}`);
+    if (files.length) {
+      const more = files.length - MAX_FILES;
+      parts.push(`Files it changed:\n${[...files.slice(0, MAX_FILES).map((f) => `- ${f}`), ...(more > 0 ? [`- and ${more} more`] : [])].join("\n")}`);
+    }
   } else {
     const asks = from.prompts.map((p) => p.trim()).filter(Boolean).slice(-6);
     if (asks.length) parts.push(`What it was asked, oldest first:\n${fenced(asks.map((a) => `You: ${clip(tidy(a), YOU_CHARS)}`).join("\n\n"))}`);

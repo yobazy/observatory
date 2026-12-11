@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   EXCERPT_CHARS,
   LIMITED_TOO,
+  MAX_FILES,
   continuationPrompt,
   continueChoices,
   continuedFrom,
@@ -99,6 +100,21 @@ test('the excerpt keeps the latest turns within its bound, and says earlier ones
   assert.match(ex.text, /turn 39 x+$/);
   assert.doesNotMatch(ex.text, /turn 30 /);
   assert.match(continuationPrompt({ ...from, entries }), /Its last turns, oldest first \(earlier ones are left out\):/);
+});
+
+test('many short turns stay within the bound too, blank lines between them counted', () => {
+  const entries = Array.from({ length: 2000 }, (_, i) => e(i, i % 2 ? 'claude' : 'you', 'ok'));
+  const ex = excerpt(entries);
+  assert.ok(ex.text.length <= EXCERPT_CHARS, `excerpt is ${ex.text.length} chars`);
+  assert.ok(ex.text.length > EXCERPT_CHARS - 20, `excerpt is only ${ex.text.length} chars`);
+  assert.equal(ex.cut, true);
+});
+
+test('a long list of changed files is cut short, with how many more', () => {
+  const steps = Array.from({ length: MAX_FILES + 5 }, (_, i) => ({ tool: 'Edit', target: `${from.path}/src/f${i}.ts`, ok: true }));
+  const prompt = continuationPrompt({ ...from, entries: [e(0, 'steps', '', steps), e(1, 'claude', 'Done.')] });
+  assert.ok(prompt.includes(`- src/f${MAX_FILES - 1}.ts\n- and 5 more\n\n`));
+  assert.doesNotMatch(prompt, new RegExp(`src/f${MAX_FILES}\\.ts`));
 });
 
 test('one very long last reply is still quoted, clipped', () => {
