@@ -14699,8 +14699,11 @@ button.status-row:focus-visible {
   gap: 4px;
   min-height: 0;
 }
-/* A short window: the top group scrolls rather than pushing Settings off. */
+/* A short window: the top group scrolls rather than pushing Settings off.
+   It spans the rail, so scrolling doesn't clip a button's count or the mark
+   on the window's edge. */
 .app-rail:not(.is-bar) > .rail-group:first-child {
+  align-self: stretch;
   overflow-y: auto;
   scrollbar-width: none;
   padding-bottom: 6px;
@@ -14742,7 +14745,7 @@ button.status-row:focus-visible {
 .rail-btn.is-on::before {
   content: "";
   position: absolute;
-  left: -5px;
+  left: -4px;
   top: 8px;
   bottom: 8px;
   width: 2px;
