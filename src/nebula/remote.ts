@@ -62,6 +62,11 @@ export function placed(machineOf: Record<string, string>, id: string, machine: s
 export const machineOf = (s: Pick<Tables, "machineOf">, id: string | null | undefined): string | null =>
   (id && s.machineOf[id]) || null;
 
+/** The rows that are this Mac's own: what its disk, Finder and folder
+ *  checks can speak for. */
+export const onThisMac = <T extends { id: string }>(rows: T[], s: Pick<Tables, "machineOf">): T[] =>
+  rows.filter((r) => !s.machineOf[r.id]);
+
 /** The folder name a project's repo has, which twins share: a project cloned
  *  on both machines is the same one to the list. */
 export function repoKey(path: string): string {

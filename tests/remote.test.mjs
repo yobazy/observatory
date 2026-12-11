@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERE, offline, onMachine, placed, placeSnapshot, repoKey, twins, unreachableText } from '../src/nebula/remote.ts';
+import { HERE, offline, onMachine, onThisMac, placed, placeSnapshot, repoKey, twins, unreachableText } from '../src/nebula/remote.ts';
 import { machineOfPath, routeIndex, routeOf } from '../src/nebula/remoteRoute.ts';
 
 const project = (id, repo_path) => ({ id, name: repo_path.split('/').pop(), repo_path, sort_order: 0 });
@@ -42,6 +42,11 @@ test("the Mac's own Snapshot (a reconnect) keeps pc's things, and pc's replaces 
   const gone = placeSnapshot(both, 'pc', { projects: [], worktrees: [], agents: [], terminals: [] });
   assert.deepEqual(Object.keys(gone.projects), ['p1']);
   assert.deepEqual(gone.machineOf, {});
+});
+
+test("only this Mac's projects are checked against this Mac's disk: pc's folders aren't here to find", () => {
+  const s = placeSnapshot(placeSnapshot(empty, null, macSnap), 'pc', pcSnap);
+  assert.deepEqual(onThisMac(Object.values(s.projects), s).map((p) => p.id), ['p1']);
 });
 
 test('placing one thing keeps the map when nothing changes', () => {
