@@ -79,8 +79,8 @@ export function ThreadBand({
   const more: MenuItem[] = live
     ? [
         ...(canRead && summaryHidden ? [{ label: "Show the turn summary", run: () => setTurnLineHidden(false) }] : []),
-        { label: "Restart", run: restart },
-        { label: "Archive", run: archive, separated: canRead && summaryHidden },
+        { label: "Restart", run: restart, separated: canRead && summaryHidden },
+        { label: "Archive", run: archive },
       ]
     : [];
 
