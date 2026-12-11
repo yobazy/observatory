@@ -28,7 +28,6 @@ import {
 } from "../nebula/settings";
 import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/theme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
-import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 import { openLeadChat } from "../nebula/leadCalls";
 import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/quickCapture";
 import { play } from "../nebula/delight";
@@ -40,7 +39,7 @@ import { clearUseLog, useLogPath } from "../nebula/uselog";
 import { momentsDir } from "../nebula/moments";
 import { leadState } from "../nebula/lead";
 import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
-import { answerCounts, defaultTopFolder, openAnswersLog, removeTopLead, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
+import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
 import { petOf } from "../nebula/leadChat";
 import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
 import { LeadAvatar } from "./LeadAvatar";
@@ -49,8 +48,8 @@ import { ContextMenu } from "./Menu";
 import { cardFor, saveCard, useCards } from "../nebula/cards";
 import { ProjectsNav, ProjectsSection, projectsView } from "./SettingsProjects";
 import { levelOf } from "../nebula/leadLevel";
-import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { Drafting, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { AgentCliUpdates, Drafting, Handoffs, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { QuickCommandsSettings } from "./SettingsQuick";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -155,6 +154,7 @@ export function SettingsView() {
       <>
         <Group title="New tasks">{rows(AGENTS_HEAD)}</Group>
         <StartingAgents />
+        <AgentCliUpdates />
         <StatusHooks />
         <Handoffs />
         {harnessRows().map((h) => (
@@ -163,6 +163,8 @@ export function SettingsView() {
           </Group>
         ))}
       </>
+    ) : t === "Quick commands" ? (
+      <QuickCommandsSettings />
     ) : t === "Leads" ? (
       <LeadsSettings />
     ) : t === "Projects" ? (
@@ -278,41 +280,6 @@ const PLACEMENTS = [
   { id: "over", label: "Over the terminal" },
   { id: "beside", label: "Beside it" },
 ] as const;
-
-/** How an agent hands a task to another project: the lines to give it. */
-function Handoffs() {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Group title="Handing tasks between projects">
-      <Setting id="handoff" stack>
-        <div className="setting-text">
-          <span className="setting-label">Let agents start tasks in other projects</span>
-          <span className="setting-hint">
-            Put this in your global <code>~/.claude/CLAUDE.md</code> or <code>AGENTS.md</code>. An agent that finds work for
-            another project opens a link, and it shows here as a New task for you to check and start.
-          </span>
-        </div>
-        <pre className="handoff-text">{HANDOFF_INSTRUCTION}</pre>
-        <div>
-          <button
-            className="btn btn-sm"
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(HANDOFF_INSTRUCTION)
-                .then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1800);
-                })
-                .catch(() => flash("Couldn't copy it; select the text instead."))
-            }
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-      </Setting>
-    </Group>
-  );
-}
 
 const READER_TEXT = [
   { id: "small", label: "Small" },

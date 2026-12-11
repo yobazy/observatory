@@ -132,6 +132,7 @@ const HAND: Record<string, Default> = {
   // Agents
   "trust-preflight": pref("trustPreflight", false),
   "status-hooks": pref("statusHooks", true),
+  "agent-cli-check": pref("agentCliCheck", true),
   // Projects: the defaults page, then the shown project's
   "permissions-default": pref("permissionsDefault", PERMISSIONS_DEFAULT),
   "care-default": pref("careDefault", "standard"),

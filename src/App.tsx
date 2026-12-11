@@ -71,6 +71,8 @@ import { useBudgetWatch } from "./nebula/budget";
 import { useFileDrop } from "./nebula/dropfiles";
 import { useFanOutPrune } from "./nebula/fanout";
 import { useUpdateCheck } from "./nebula/updates";
+import { useAgentCliCheck } from "./nebula/agentCli";
+import { AgentCliUpdateCard } from "./components/AgentCliUpdate";
 import { useFolderWatch } from "./nebula/relocate";
 import { usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
@@ -197,6 +199,7 @@ export default function App() {
   useFileDrop();
   useFanOutPrune();
   useUpdateCheck();
+  useAgentCliCheck();
   useFolderWatch();
   usePreviewEvents();
   useShelf();
@@ -511,6 +514,7 @@ export default function App() {
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
       {barOn && <StatusBar />}
+      <AgentCliUpdateCard />
       <HoverCard />
       <MarkupHost />
       <Notice />

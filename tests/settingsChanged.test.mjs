@@ -114,8 +114,10 @@ test('every hand-written row that holds a value has a default; the rest are acti
   assert.deepEqual(without, [
     'cleanup-list',
     'launch-table',
+    'agent-cli-check-now',
     'status-hooks-remove',
     'handoff',
+    'quick-commands',
     'project-leads',
     'top-lead',
     'lead-answers',
