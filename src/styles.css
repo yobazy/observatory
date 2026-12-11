@@ -15318,12 +15318,12 @@ button.status-row:focus-visible {
   border-top: 1px solid var(--line);
 }
 .cli-update-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
   color: var(--text);
   line-height: 1.4;
+}
+.cli-update-line .fail-chip {
+  margin-left: 6px;
+  vertical-align: 1px;
 }
 .cli-update-actions {
   display: flex;
@@ -15351,15 +15351,17 @@ button.status-row:focus-visible {
   color: var(--muted);
 }
 .cli-update-spin {
+  display: inline-block;
   width: 10px;
   height: 10px;
-  flex: none;
+  margin-right: 7px;
   border: 1.5px solid var(--st-running);
   border-right-color: transparent;
   border-radius: 50%;
   animation: status-spin 0.9s linear infinite;
 }
 .cli-update-ok {
+  margin-right: 6px;
   color: var(--st-done);
   font-weight: 700;
 }

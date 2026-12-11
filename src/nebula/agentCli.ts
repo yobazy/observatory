@@ -143,7 +143,8 @@ export function useAgentCliCheck() {
     const mock = isPreview() ? new URLSearchParams(location.search).get("clis") : null;
     if (mock) return mockState(mock);
     if (!on || isPreview() || IS_WEB) {
-      set({ clis: [], runs: {} });
+      // An update already running carries on; the card shows nothing until the next check.
+      set({ clis: [] });
       return;
     }
     const first = setTimeout(() => void checkAgentClis(), FIRST_CHECK_MS);

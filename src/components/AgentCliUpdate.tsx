@@ -12,11 +12,22 @@ import { flash } from "../nebula/store";
 import { cardRows, howLabel, offerLine, type CliRun, type CliVersion } from "../nebula/agentCliCheck";
 import { dismissAgentCliCard, openAgentCliFailure, updateAgentCli, useAgentCli } from "../nebula/agentCli";
 
+/** A card with nothing left but finished updates closes on its own. */
+const DONE_HIDE_MS = 6000;
+
 export function AgentCliUpdateCard() {
   const { clis, runs, dismissed, failure } = useAgentCli();
   const rows = cardRows(clis, runs, dismissed);
   const failed = failure ? clis.find((c) => c.id === failure) : undefined;
   const failedRun = failure ? runs[failure] : undefined;
+  const allDone = rows.length > 0 && rows.every((c) => runs[c.id]?.kind === "done");
+  useEffect(() => {
+    if (!allDone) return;
+    const t = setTimeout(() => dismissAgentCliCard(rows), DONE_HIDE_MS);
+    return () => clearTimeout(t);
+    // The rows as they were when the last update finished.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allDone]);
   return (
     <>
       {rows.length > 0 && (
@@ -53,7 +64,7 @@ function CliRow({ cli, run }: { cli: CliVersion; run: CliRun | undefined }) {
           <span className="cli-update-ok" aria-hidden>
             ✓
           </span>
-          {cli.name} is on {run.version}. New threads will use it.
+          {cli.name} is on {run.version}.
         </p>
       </div>
     );
