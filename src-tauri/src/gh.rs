@@ -4,8 +4,10 @@
 //! remote is an ordinary "couldn't ask", not an error to flash.
 
 pub mod issues;
+pub mod review;
 
 use crate::git::rebased_head;
+use review::review_state;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -107,12 +109,12 @@ fn lookup(dir: &Path) -> PrLookup {
             "pr",
             "view",
             "--json",
-            "number,url,title,state,isDraft,mergeable,statusCheckRollup,reviewDecision,headRefName,headRefOid,baseRefName",
+            "number,url,title,state,isDraft,mergeable,statusCheckRollup,reviewDecision,headRefName,headRefOid,baseRefName,autoMergeRequest",
         ],
     ) {
         Ok(out) => match serde_json::from_str(&out) {
             Ok(pr) => PrLookup::Found {
-                pr: with_rebased_head(dir, pr),
+                pr: with_review(dir, with_rebased_head(dir, pr)),
             },
             Err(e) => PrLookup::Unavailable { reason: e.to_string() },
         },
@@ -128,6 +130,19 @@ fn with_rebased_head(dir: &Path, mut pr: serde_json::Value) -> serde_json::Value
     if field("state") == "MERGED" {
         if let Some(head) = rebased_head(dir, &field("baseRefName"), &field("headRefOid")) {
             pr["rebasedHead"] = head.into();
+        }
+    }
+    pr
+}
+
+/// An open PR's review threads and merge settings (gh/review.rs), as
+/// `review`; a merged or closed one has nothing left to review or merge.
+fn with_review(dir: &Path, mut pr: serde_json::Value) -> serde_json::Value {
+    if pr["state"].as_str() == Some("OPEN") {
+        let url = pr["url"].as_str().unwrap_or_default().to_string();
+        let number = pr["number"].as_u64().unwrap_or(0);
+        if let Some(review) = review_state(dir, &url, number) {
+            pr["review"] = review;
         }
     }
     pr
@@ -228,6 +243,21 @@ fn merge_flag(repo: &serde_json::Value) -> Option<&'static str> {
     .map(|(_, flag)| flag)
 }
 
+/// The merge flag for the repo the checkout at `path` belongs to.
+pub(crate) fn merge_method(path: &Path) -> Result<&'static str, String> {
+    let repo = gh(
+        path,
+        &[
+            "repo",
+            "view",
+            "--json",
+            "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
+        ],
+    )?;
+    let repo: serde_json::Value = serde_json::from_str(&repo).map_err(|e| e.to_string())?;
+    merge_flag(&repo).ok_or_else(|| "This repository doesn't allow any kind of merge".into())
+}
+
 /// Merge pull request `number` the way its repo allows, but only while its
 /// branch on GitHub is still at `head`: a commit pushed since you looked
 /// stops it. The branches are left alone; Clean up handles the local ones.
@@ -235,17 +265,7 @@ fn merge_flag(repo: &serde_json::Value) -> Option<&'static str> {
 #[tauri::command]
 pub async fn gh_pr_merge(path: PathBuf, number: u64, head: String) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let repo = gh(
-            &path,
-            &[
-                "repo",
-                "view",
-                "--json",
-                "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
-            ],
-        )?;
-        let repo: serde_json::Value = serde_json::from_str(&repo).map_err(|e| e.to_string())?;
-        let flag = merge_flag(&repo).ok_or("This repository doesn't allow any kind of merge")?;
+        let flag = merge_method(&path)?;
         let number = number.to_string();
         gh(
             &path,

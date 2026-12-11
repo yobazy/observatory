@@ -89,6 +89,12 @@ Adapted elsewhere:
   on what they point at (`src/renderer/src/components/browser-pane/annotate/capture/markup-screenshot-compose.ts`).
 - `src/nebula/mermaid.ts`: the sanitizer settings for Mermaid's SVG
   (`src/renderer/src/components/editor/diagrams/mermaid-sanitize.ts`).
+- `src-tauri/src/gh/review.rs` and `src/nebula/prReview.ts`: the review threads query, resolving a
+  thread, and auto-merge's path through a merge queue in a repo with auto-merge off
+  (`src/main/github/client/fetch/pr-review-threads-query.ts`,
+  `src/main/github/client/fetch/pr-conversation-response.ts`,
+  `src/main/github/client/update/resolve-review-thread.ts`,
+  `src/main/github/client/merge/pr-auto-merge.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
 - `src/styles.css`: the motion timings and the hover, selected and keyboard-cursor shading

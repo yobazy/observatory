@@ -147,7 +147,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts one. It waits while an agent there is still mid-turn, so nothing gets committed half-done.
 - **Pull requests** (through `gh`): each branch shows its PR's state, checks and review. **Open PR**,
   **Fix CI** (hands the failing checks to an agent), **Merge** once it's green, then **Clean up**
-  removes the checkout. Once a PR has merged the commit checked out, nothing is uncommitted, and
+  removes the checkout. It counts the review threads still unresolved ("3 unresolved"), and
+  **Address review** sends them (file, line and the comments, quoted as data) to the agent on that
+  branch. Once that agent has pushed, **Mark resolved…** lets you tick the threads it addressed;
+  nothing is resolved on its own. While checks are running, **Merge when ready** has GitHub merge
+  it once they pass ("will merge when checks pass", with **Cancel**). A repo with auto-merge turned
+  off says so instead, and a base branch with a merge queue gets **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
 - **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines
