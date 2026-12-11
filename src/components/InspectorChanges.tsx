@@ -158,9 +158,12 @@ function FileLines({ file }: { file: DiffFile }) {
     <div className="insp-diff" role="table" aria-label={`Changes in ${file.path}`}>
       {file.hunks.map((h, hi) => (
         <Fragment key={hi}>
-          <div className="idl idl-hunk" role="row">
-            <span role="cell">{h.header.replace(/^@@[^@]*@@\s?/, "") || "⋯"}</span>
-          </div>
+          {/* Between hunks, and over one that names where it is. */}
+          {(hi > 0 || /^@@[^@]*@@\s*\S/.test(h.header)) && (
+            <div className="idl idl-hunk" role="row">
+              <span role="cell">{h.header.replace(/^@@[^@]*@@\s?/, "") || "⋯"}</span>
+            </div>
+          )}
           {h.lines.map((l, li) => (
             <div key={li} className={`idl idl-${l.kind}`} role="row">
               <span role="cell" className="idl-no">

@@ -107,11 +107,12 @@ export function InspectorServers({ worktree, agent }: { worktree: Worktree; agen
             </button>
           ) : (
             <button className="btn btn-sm" onClick={() => void start()} disabled={busy} title={`Run the project's start command on ${worktree.branch}`}>
-              <PlayGlyph /> {busy ? "Starting…" : "Run"}
+              <PlayGlyph /> {busy ? "Starting…" : "Start"}
             </button>
           )}
         </p>
         {term?.run_command && <code className="insp-cmd">{term.run_command}</code>}
+        {!live && <span className="git-muted">Not running. Start runs the project's run command in this checkout.</span>}
         {live &&
           (url ? (
             <button className="link-btn insp-url" onClick={(e) => openServer(e, url)} title={`Open ${url} here (⌥-click: in your browser)`}>
