@@ -68,8 +68,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Web addresses and file paths it prints are links. `⌘G` shows up to four terminals in a grid.
 - **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
   archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
-  priority, tags, a color (a swatch before its name), and **Move to project…**, which starts a
-  new thread in another project with a brief of this one.
+  priority, tags, a color (a swatch before its name), **Move to project…**, which starts a
+  new thread in another project with a brief of this one, and **Continue with…** (below).
+- **Continue with…**: when a thread stops at a usage limit or is flagged stuck, a line under its
+  band offers to hand it to an agent from another CLI (another session of the same CLI shares
+  its usage limit, so it isn't offered, and a CLI with a thread at its limit right now is greyed
+  out). One click starts it in the same worktree with the last turns, the whole transcript's
+  path, and a request to check `git status` and say where things stopped before carrying on.
+  It's also in the thread's right-click menu and on stuck rows in the triage queue. The two
+  threads then link to each other: "Continued in …" on the old one, "Continued from …" on the new.
 - **Hide either column** with `⌘B` (projects) and `⌥⌘B` (tasks), or drag them to resize.
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
   the task), with your choice of agent and preset. Pick several agents to try the same task on
