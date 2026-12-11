@@ -16,6 +16,7 @@ mod commands;
 mod files;
 mod folders;
 pub mod machines;
+mod transcribe;
 mod uploads;
 
 use crate::daemon::{DaemonState, Sink};
@@ -36,6 +37,7 @@ const DEFAULT_PORT: u16 = 7420;
 
 const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LOGIN]
                           [--name NAME] [--peer NAME=URL]...
+                          [--whisper URL] [--whisper-model MODEL]
 
   --port   the port on 127.0.0.1 (OBSERVATORY_SERVE_PORT; default 7420)
   --web    the web build, dist-web/ (OBSERVATORY_WEB_DIR; default: the
@@ -47,6 +49,11 @@ const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LO
   --peer   another machine's Observatory page, to switch to, such as
            mac=https://mac.example.ts.net:7443 (repeatable;
            OBSERVATORY_PEERS, comma-separated)
+  --whisper  an OpenAI-compatible Whisper server, such as
+           https://pc.example.ts.net:9000, for dictating replies
+           (OBSERVATORY_WHISPER_URL; default: none, and no mic)
+  --whisper-model  the model it uses (OBSERVATORY_WHISPER_MODEL; default
+           deepdml/faster-whisper-large-v3-turbo-ct2)
 
 Reach it through `tailscale serve`; see docs/SERVE.md.";
 
@@ -139,6 +146,10 @@ fn options(args: &[String]) -> Result<Options, String> {
         here: flag(args, "--name", "OBSERVATORY_NAME").unwrap_or_else(machines::here_default),
         peers: machines::peers(args)?,
     });
+    transcribe::set(transcribe::parse(
+        flag(args, "--whisper", "OBSERVATORY_WHISPER_URL"),
+        flag(args, "--whisper-model", "OBSERVATORY_WHISPER_MODEL"),
+    )?);
     Ok(Options { port, web, owner })
 }
 
@@ -195,10 +206,11 @@ fn refuse(status: StatusCode, message: String) -> Response {
 
 async fn handle(State(app): State<App>, req: Request) -> Response {
     let websocket = req.uri().path() == "/ws";
-    // An upload writes to disk, so like the socket it must come from this
-    // server's own page.
+    // An upload writes to disk, and dictation sends a recording on to
+    // Whisper, so like the socket they must come from this server's own page.
     let upload = req.uri().path() == "/upload";
-    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket || upload) {
+    let dictation = req.uri().path() == "/transcribe";
+    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket || upload || dictation) {
         return refuse(StatusCode::FORBIDDEN, refusal.message());
     }
     if req.uri().path() == "/alive" {
@@ -216,6 +228,9 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
     }
     if upload && req.method() == axum::http::Method::POST {
         return uploads::upload(req).await;
+    }
+    if dictation && req.method() == axum::http::Method::POST {
+        return transcribe::transcribe(req).await;
     }
     if req.method() != axum::http::Method::GET && req.method() != axum::http::Method::HEAD {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only GET".into());
@@ -321,6 +336,49 @@ mod tests {
             Some("8123")
         );
         assert_eq!(flag(&args, "--owner", "OBSERVATORY_TEST_UNSET_VAR"), None);
+    }
+
+    #[tokio::test]
+    async fn dictation_from_another_origin_or_user_is_refused() {
+        let app = App {
+            web: Arc::new(PathBuf::from("/nonexistent")),
+            owner: Arc::new("me@example.com".into()),
+        };
+        let post = |pairs: &[(&str, &str)]| {
+            let mut req = Request::builder().method("POST").uri("/transcribe");
+            for (k, v) in pairs {
+                req = req.header(*k, *v);
+            }
+            req.body(Body::from(vec![1u8, 2, 3])).unwrap()
+        };
+        let host = ("host", "pc.example.ts.net:7443");
+        let page = ("origin", "https://pc.example.ts.net:7443");
+        for (pairs, why) in [
+            (vec![host, page], "no tailnet login"),
+            (
+                vec![(auth::LOGIN, "friend@example.com"), host, page],
+                "another user",
+            ),
+            (vec![(auth::LOGIN, "me@example.com"), host], "no origin"),
+            (
+                vec![
+                    (auth::LOGIN, "me@example.com"),
+                    host,
+                    ("origin", "https://evil.example"),
+                ],
+                "another site's page",
+            ),
+        ] {
+            let res = handle(State(app.clone()), post(&pairs)).await;
+            assert_eq!(res.status(), StatusCode::FORBIDDEN, "{why}");
+        }
+        // The owner, from the page: on to the dictation itself.
+        let res = handle(
+            State(app.clone()),
+            post(&[(auth::LOGIN, "me@example.com"), host, page]),
+        )
+        .await;
+        assert_ne!(res.status(), StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
