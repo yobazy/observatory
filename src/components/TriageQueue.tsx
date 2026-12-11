@@ -3,7 +3,7 @@ import { selectAgent } from "./Sidebar";
 import { followUp, stopTurn } from "../nebula/actions";
 import { request } from "../nebula/client";
 import { relativeTime } from "../nebula/status";
-import { flash, getState, projectOfWorktree, setState, useAppState } from "../nebula/store";
+import { flash, getState, openSettings, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { LABEL_TEXT, ackState, acknowledge, useTriage, type QueueRow } from "../nebula/triage";
 import { useReviews } from "../nebula/review";
 import { queueOf, triageNow, useTriageStatus } from "../nebula/triageRunner";
@@ -52,7 +52,7 @@ function useTriageHint() {
       Triage now
     </button>
   ) : (
-    <button className="link-btn" onClick={() => setState({ view: "settings" })} title="Settings › Dispatch › Triage queue">
+    <button className="link-btn" onClick={() => openSettings({ tab: "General", row: "triage-on" })} title="Settings › General › Dispatch › Triage queue">
       Turn on in Settings
     </button>
   );

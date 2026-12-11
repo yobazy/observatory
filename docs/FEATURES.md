@@ -231,6 +231,16 @@ shared with the TUI; System, Dark, Black and Light are for the desktop app, and 
 follows them. The terminal's font is picked by seeing each one set the same text, and `⌘+`/`⌘−`
 size it from anywhere.
 
+Settings opens on the tab you had open last. **Search** (`⌘F` in Settings) lists the matching
+settings under the box, best first: a match on the tab's name, then the setting's name, its group,
+its description, then other words it goes by. `↑`/`↓` and `↵`, or a click, open one: its tab,
+scrolled to it and tinted for a moment. The tabs count their matches; clicking one while
+searching shows only its matches, and clicking it again shows every tab's. `Esc` closes an open
+menu or dialog first, then the list, then clears the search, then closes Settings. **`⌘K`** finds
+settings too ("Setting: Done sound · Sessions") and opens the same way, and links and notices
+elsewhere in the app that point at a setting (the triage queue's "Turn on in Settings", a missing
+code editor or notes folder) open its row.
+
 ## Usage log and marked moments
 
 **Usage log** (Settings › General, off unless you turn it on): notes what you click, the views

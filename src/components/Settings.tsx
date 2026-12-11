@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useOverlayKeys } from "./Overlay";
-import { filterSettings, markWords, searchWords } from "../nebula/settingsSearch";
+import { useEffect, useRef, useState } from "react";
+import { SETTINGS_TABS, SHORTCUTS, shortcutId, type SettingsTab } from "../nebula/settingsRows";
+import { useSettingsFind } from "./SettingsFind";
 import { flash, getState, setState, sortedProjects, useAppState } from "../nebula/store";
 import { DEFAULT_STALE_DAYS, DEFAULT_TRIAGE_COMMAND } from "../nebula/triage";
 import { DEFAULT_TASK_BUDGET } from "../nebula/stuck";
@@ -49,68 +49,23 @@ import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { Drafting, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 
-const TABS = ["Appearance", "General", "Sessions", "Agents", "Leads", "Project", "Shortcuts", "Experimental"] as const;
-type Tab = (typeof TABS)[number];
+const TABS = SETTINGS_TABS;
+type Tab = SettingsTab;
 
 /** nebula's settings, tab for tab as the TUI lays them out, plus the desktop
  *  app's own look. Every change saves as it's made, to the same files the
- *  TUI reads, so the two apps never disagree. */
+ *  TUI reads, so the two apps never disagree. Every row carries its id
+ *  (`data-setting`, settingsRows.ts), which search, ⌘K and links open it by. */
 export function SettingsView() {
-  const [tab, setTab] = useState<Tab>("Appearance");
   const [settings, setSettings] = useState<Settings | null>(null);
 
   useEffect(() => {
     void loadSettings().then(setSettings);
   }, []);
 
-  const tabList = useRef<HTMLElement>(null);
-  useOverlayKeys(tabList);
-
-  const [query, setQuery] = useState("");
-  const words = searchWords(query);
-  const searching = words.length > 0;
-  const [found, setFound] = useState<Record<string, number> | null>(null);
   const pane = useRef<HTMLDivElement>(null);
-  const searchBox = useRef<HTMLInputElement>(null);
-  const wordsKey = words.join(" ");
-
-  // Every tab is on screen while searching; hide what doesn't match, and again
-  // when a section's own content changes (a lead starting, a version loading).
-  useLayoutEffect(() => {
-    const root = pane.current;
-    if (!root || !searching || !settings) {
-      markWords(root ?? document.body, []);
-      setFound(null);
-      return;
-    }
-    const run = () => {
-      const counts = filterSettings(root, words);
-      markWords(root, words);
-      setFound((was) => (was && TABS.every((t) => was[t] === counts[t]) ? was : counts));
-    };
-    run();
-    const watch = new MutationObserver(run);
-    watch.observe(root, { childList: true, subtree: true, characterData: true });
-    return () => watch.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wordsKey, settings]);
-  useEffect(() => () => markWords(document.body, []), []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey && !e.altKey && !e.ctrlKey && e.key === "f") {
-        e.preventDefault();
-        searchBox.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const openTab = (t: Tab) => {
-    setQuery("");
-    setTab(t);
-  };
+  const body = useRef<HTMLDivElement>(null);
+  const { tab, query, searching, found, scope, openTab, field, showAll } = useSettingsFind({ pane, body, ready: !!settings });
 
   const save = async (key: string, v: unknown) => {
     setSettings((s) => ({ ...s, [key]: v }));
@@ -179,32 +134,18 @@ export function SettingsView() {
           </button>
         </div>
       </header>
-      <div className="settings-body">
-        <nav className="settings-tabs" aria-label="Settings sections" ref={tabList}>
-          <input
-            ref={searchBox}
-            type="search"
-            className="setting-input settings-search"
-            placeholder="Search settings"
-            aria-label="Search settings"
-            title="Search every tab (⌘F)"
-            value={query}
-            spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.preventDefault();
-              if (query) setQuery("");
-              else setState({ view: "sessions" });
-            }}
-          />
+      <div className="settings-body" ref={body}>
+        <nav className="settings-tabs" aria-label="Settings sections">
+          {field}
           {TABS.map((t) => {
             const n = searching ? (found?.[t] ?? 0) : null;
+            const on = searching ? scope === t : tab === t;
             return (
               <button
                 key={t}
-                className={`settings-tab${!searching && tab === t ? " is-on" : ""}${n === 0 ? " is-empty" : ""}`}
-                aria-current={!searching && tab === t ? "page" : undefined}
+                className={`settings-tab${on ? " is-on" : ""}${n === 0 ? " is-empty" : ""}`}
+                aria-current={on ? "page" : undefined}
+                title={searching ? (on ? "Show every tab's matches" : `Show only ${t}'s matches`) : undefined}
                 onClick={() => openTab(t)}
               >
                 {t}
@@ -218,18 +159,28 @@ export function SettingsView() {
             <p className="usage-empty">Reading settings…</p>
           ) : searching ? (
             <>
+              {scope && (
+                <p className="settings-scope">
+                  Matches in {scope}.{" "}
+                  <button className="link-btn" onClick={showAll}>
+                    Show every tab
+                  </button>
+                </p>
+              )}
               {TABS.map((t) => (
-                <section key={t} className="settings-found" data-settings-tab={t}>
+                <section key={t} className="settings-found" data-settings-tab={t} hidden={!!scope && scope !== t}>
                   <h2 className="settings-found-tab">
-                    <button className="link-btn" onClick={() => openTab(t)} title={`Open the ${t} tab`}>
+                    <button className="link-btn" onClick={() => openTab(t)} title={`Show only ${t}'s matches`}>
                       {t}
                     </button>
                   </h2>
                   {tabContent(t)}
                 </section>
               ))}
-              {found && Object.values(found).every((n) => n === 0) && (
-                <p className="usage-empty">No settings match “{query.trim()}”.</p>
+              {found && (scope ? found[scope] === 0 : Object.values(found).every((n) => n === 0)) && (
+                <p className="usage-empty">
+                  No settings {scope ? `in ${scope} ` : ""}match “{query.trim()}”.
+                </p>
               )}
             </>
           ) : (
@@ -251,7 +202,7 @@ function Handoffs() {
   const [copied, setCopied] = useState(false);
   return (
     <Group title="Handing tasks between projects">
-      <div className="setting setting-stack">
+      <div className="setting setting-stack" data-setting="handoff">
         <div className="setting-text">
           <span className="setting-label">Let agents start tasks in other projects</span>
           <span className="setting-hint">
@@ -297,7 +248,7 @@ function ClosingThreads() {
   const { prefs } = useAppState();
   return (
     <Group title="Finished threads">
-      <div className="setting">
+      <div className="setting" data-setting="auto-close">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-auto-close">
             Close safe threads after a day
@@ -322,7 +273,7 @@ function ReadView() {
   const { prefs } = useAppState();
   return (
     <Group title="Read view">
-      <div className="setting">
+      <div className="setting" data-setting="reader-text-size">
         <div className="setting-text">
           <span className="setting-label" id="reader-text-label">
             Text size
@@ -343,7 +294,7 @@ function ReadView() {
           ))}
         </div>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="reader-width">
         <div className="setting-text">
           <span className="setting-label" id="reader-width-label">
             Width
@@ -364,7 +315,7 @@ function ReadView() {
           ))}
         </div>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="notes-folder">
         <div className="setting-text">
           <span className="setting-label">Notes folder</span>
           <span className="setting-hint">
@@ -406,7 +357,7 @@ function Previews() {
   const placement = prefs.previewPlacement ?? "over";
   return (
     <Group title="Previews">
-      <div className="setting">
+      <div className="setting" data-setting="preview-placement">
         <div className="setting-text">
           <span className="setting-label" id="preview-place-label">
             Open previews
@@ -429,7 +380,7 @@ function Previews() {
           ))}
         </div>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="preview-hover">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-preview-hover">
             Preview on hover
@@ -442,7 +393,7 @@ function Previews() {
           onChange={(on) => void savePrefs({ ...prefs, previewOnHover: on })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="preview-shown-files">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-preview-shown">
             Open files agents show
@@ -457,7 +408,7 @@ function Previews() {
           onChange={(on) => void savePrefs({ ...prefs, previewShownFiles: on })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="dev-servers">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-dev-in-app">
             Open dev servers here
@@ -486,7 +437,7 @@ function DispatchSettings() {
   const { prefs } = useAppState();
   return (
     <Group title="Dispatch">
-      <div className="setting">
+      <div className="setting" data-setting="router">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-router">
             Router
@@ -508,7 +459,7 @@ function DispatchSettings() {
           onCommit={(v) => void savePrefs({ ...prefs, routerCommand: v || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="tagger">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-tagger">
             Thread tagging
@@ -526,7 +477,7 @@ function DispatchSettings() {
           onCommit={(v) => void savePrefs({ ...prefs, tagCommand: v || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="triage-on">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-triage-on">
             Triage queue
@@ -544,7 +495,7 @@ function DispatchSettings() {
           onChange={(on) => void savePrefs({ ...prefs, triageOn: on || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="triage-command">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-triage">
             Triage command
@@ -561,7 +512,7 @@ function DispatchSettings() {
           onCommit={(v) => void savePrefs({ ...prefs, triageCommand: v || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="triage-stale">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-triage-stale">
             Stale after
@@ -587,7 +538,7 @@ function DispatchSettings() {
           ))}
         </select>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="task-budget">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-task-budget">
             Task budget
@@ -619,7 +570,7 @@ function DispatchSettings() {
           />
         </span>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="review-on">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-review-on">
             Check before done
@@ -636,7 +587,7 @@ function DispatchSettings() {
           onChange={(on) => void savePrefs({ ...prefs, reviewOn: on || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="review-command">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-review">
             Review command
@@ -654,7 +605,7 @@ function DispatchSettings() {
           onCommit={(v) => void savePrefs({ ...prefs, reviewCommand: v || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="park-on">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-park-on">
             Park idle threads in Ideas
@@ -672,7 +623,7 @@ function DispatchSettings() {
           onChange={(on) => void savePrefs({ ...prefs, parkOn: on || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="park-days">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-park-days">
             Park after
@@ -696,7 +647,7 @@ function DispatchSettings() {
           ))}
         </select>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="suggest-on">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-suggest-on">
             Next-prompt suggestions
@@ -712,7 +663,7 @@ function DispatchSettings() {
           onChange={(on) => void savePrefs({ ...prefs, suggestNext: on || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="suggest-command">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-suggest">
             Suggestions command
@@ -729,7 +680,7 @@ function DispatchSettings() {
           onCommit={(v) => void savePrefs({ ...prefs, suggestCommand: v || undefined })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="dispatch-cap">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-dispatch-cap">
             Sessions at once
@@ -774,6 +725,7 @@ function ProjectLeadsList() {
   return (
     <div
       className="setting setting-stack"
+      data-setting="project-leads"
       data-search={`personality instructions pet looks like ${rows.map((r) => r.name).join(" ")}`}
     >
       <div className="setting-text">
@@ -889,7 +841,7 @@ function LeadsSettings() {
         <ProjectLeadsList />
       </Group>
       <Group title="Top lead">
-        <div className="setting setting-stack">
+        <div className="setting setting-stack" data-setting="top-lead">
           <div className="setting-text">
             <span className="setting-label">
               Over every project{" "}
@@ -993,7 +945,7 @@ function LeadsSettings() {
         </div>
       </Group>
       <Group title="How tasks ask a lead">
-        <div className="setting">
+        <div className="setting" data-setting="lead-answers">
           <div className="setting-text">
             <span className="setting-label">Answers</span>
             <span className="setting-hint">
@@ -1008,7 +960,7 @@ function LeadsSettings() {
             Open the log
           </button>
         </div>
-        <div className="setting setting-stack">
+        <div className="setting setting-stack" data-setting="ask-line">
           <div className="setting-text">
             <span className="setting-label">Ask a lead first</span>
             <span className="setting-hint">
@@ -1045,7 +997,7 @@ function AutomationsSettings() {
   const defaults = defaultPrefixes(automations?.jobs.map((j) => j.label) ?? []);
   return (
     <Group title="Automations">
-      <div className="setting">
+      <div className="setting" data-setting="automation-labels">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-automation-labels">
             Jobs to list
@@ -1091,7 +1043,7 @@ function Updates() {
               : "Checked soon after launch and every few hours.";
   return (
     <Group title="Updates">
-      <div className="setting">
+      <div className="setting" data-setting="updates">
         <div className="setting-text">
           <span className="setting-label">Observatory {version ?? ""}</span>
           <span className="setting-hint">{status}</span>
@@ -1147,7 +1099,7 @@ function UsageLog() {
       .catch((e) => flash(`Couldn't delete the log: ${errText(e)}`));
   return (
     <Group title="Usage log">
-      <div className="setting">
+      <div className="setting" data-setting="use-log">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-use-log">
             Keep a usage log
@@ -1159,7 +1111,7 @@ function UsageLog() {
         </div>
         <Switch id="set-use-log" on={prefs.keepUseLog === true} onChange={(on) => void savePrefs({ ...prefs, keepUseLog: on })} />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="use-log-file">
         <div className="setting-text">
           <span className="setting-label">The log</span>
           <span className="setting-hint">One JSON line per event, in usage-log.jsonl.</span>
@@ -1173,7 +1125,7 @@ function UsageLog() {
           </button>
         </div>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="moments">
         <div className="setting-text">
           <span className="setting-label">Marked moments</span>
           <span className="setting-hint">
@@ -1218,7 +1170,7 @@ function TerminalType() {
   const face = TERM_FONTS.find((f) => f.family === font.family) ?? TERM_FONTS[0];
   return (
     <Group title="Terminal text">
-      <div className="setting">
+      <div className="setting" data-setting="terminal-size">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-term-size">
             Size
@@ -1247,7 +1199,7 @@ function TerminalType() {
           </button>
         </div>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="terminal-line-spacing">
         <div className="setting-text">
           <span className="setting-label" id="term-line-label">
             Line spacing
@@ -1267,7 +1219,7 @@ function TerminalType() {
           ))}
         </div>
       </div>
-      <div className="setting setting-stack">
+      <div className="setting setting-stack" data-setting="terminal-font">
         <div className="setting-text">
           <span className="setting-label" id="term-font-label">
             Font
@@ -1309,7 +1261,7 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
   return (
     <>
       <Group title="Desktop app">
-        <div className="setting" data-search="dark light mode">
+        <div className="setting" data-setting="app-mode" data-search="dark light mode">
           <div className="setting-text">
             <span className="setting-label" id="mode-label">
               Appearance
@@ -1330,7 +1282,7 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             ))}
           </div>
         </div>
-        <div className="setting">
+        <div className="setting" data-setting="sidebar-cat">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-pet">
               Sidebar cat
@@ -1339,7 +1291,7 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
           </div>
           <Switch id="set-pet" on={prefs.pet !== false} onChange={(on) => void savePrefs({ ...prefs, pet: on })} />
         </div>
-        <div className="setting">
+        <div className="setting" data-setting="status-bar">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-status-bar">
               Status bar
@@ -1349,7 +1301,7 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
           <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
         </div>
         <SidebarLayoutSetting />
-        <div className="setting">
+        <div className="setting" data-setting="menu-bar">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-menubar">
               Keep running in the menu bar
@@ -1364,7 +1316,7 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             onChange={(on) => void savePrefs({ ...prefs, keepInMenuBar: on })}
           />
         </div>
-        <div className="setting">
+        <div className="setting" data-setting="quick-capture">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-capture">
               Quick capture hotkey
@@ -1384,7 +1336,7 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             ))}
           </select>
         </div>
-        <div className="setting setting-stack">
+        <div className="setting setting-stack" data-setting="color-theme">
           <div className="setting-text">
             <span className="setting-label" id="accent-label">
               Color theme
@@ -1423,7 +1375,7 @@ function SoundsAndEditor() {
   const editor = chosenEditor(editors);
   return (
     <Group title="Sounds and focus">
-      <div className="setting">
+      <div className="setting" data-setting="sounds">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-sounds">
             Sounds
@@ -1450,7 +1402,7 @@ function SoundsAndEditor() {
           <Switch id="set-sounds" on={prefs.sounds !== false} onChange={(on) => void savePrefs({ ...prefs, sounds: on })} />
         </div>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="sand-sound">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-sand-sound">
             Sand when a thread finishes
@@ -1468,7 +1420,7 @@ function SoundsAndEditor() {
           onChange={(on) => void savePrefs({ ...prefs, sandSound: on })}
         />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="quiet-hours">
         <div className="setting-text">
           <span className="setting-label" id="quiet-label">
             Quiet hours
@@ -1495,7 +1447,7 @@ function SoundsAndEditor() {
           />
         </div>
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="code-editor">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-editor">
             Code editor
@@ -1536,7 +1488,7 @@ function Rows({ rows, settings, save }: { rows: Row[]; settings: Settings; save:
 function SettingRow({ row, v, save }: { row: Row; v: unknown; save: (k: string, v: unknown) => void }) {
   const id = `set-${row.key}`;
   return (
-    <div className="setting">
+    <div className="setting" data-setting={row.key}>
       <div className="setting-text">
         <label className="setting-label" htmlFor={id}>
           {row.label}
@@ -1644,7 +1596,7 @@ function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () =
   };
   return (
     <>
-      <div className="setting">
+      <div className="setting" data-setting="project">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-project">
             Project
@@ -1659,7 +1611,7 @@ function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () =
         </select>
       </div>
       <div className="settings-rows">
-        <div className="setting">
+        <div className="setting" data-setting="project-run">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-run">
               Run command
@@ -1670,7 +1622,7 @@ function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () =
           </div>
           <TextSetting key={`run-${pid}`} id="set-run" value={projectSetting(settings, repo, "run_command")} placeholder=".nebula.json" onCommit={(v) => commit("run_command", v)} />
         </div>
-        <div className="setting">
+        <div className="setting" data-setting="project-open">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-open">
               Open command
@@ -1687,35 +1639,12 @@ function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () =
   );
 }
 
-const SHORTCUTS: [string, string][] = [
-  ["⌘K", "Command palette: jump to anything, run any action"],
-  ["⌘N", "New task in the selected project"],
-  ["⌘O", "Add a project"],
-  ["⌘P", "Open a file in the selected project, by name"],
-  ["⇧⌘F", "Search the selected project's files for text"],
-  ["⇧⌘E", "Show or hide the file tree"],
-  ["⌥⌘P", "Filter projects"],
-  ["⌘1 – ⌘9", "Jump to a project"],
-  ["⌘J", "Next in the triage queue, or the next session waiting on you"],
-  ["⌘I", "Write an idea down for later"],
-  ["⇧⌘I", "Ideas: everything written down to start later"],
-  ["⌘U", "Agent usage"],
-  ["⌘,", "Settings"],
-  ["⌘+ ⌘− ⌘0", "Terminal text: larger, smaller, back to normal"],
-  ["⌘B", "Hide or show the projects sidebar"],
-  ["⌥⌘B", "Hide or show the tasks column"],
-  ["⌘G", "Watch up to four tasks in a grid"],
-  ["⇧⌘G", "The map: every agent as a star, and who's talking to whom"],
-  ["⇧↵", "Newline in a Claude Code prompt"],
-  ["⇧⌘M", "Mark this moment: save what the app was doing, and copy where"],
-];
-
 function Shortcuts() {
   return (
     <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
       <dl className="shortcuts">
         {SHORTCUTS.map(([k, what]) => (
-          <div key={k} className="shortcut">
+          <div key={k} className="shortcut" data-setting={shortcutId(k)}>
             <dt>
               <kbd>{k}</kbd>
             </dt>

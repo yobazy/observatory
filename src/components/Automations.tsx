@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IS_WEB } from "../web/platform";
 import { useOverlayKeys } from "./Overlay";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
-import { flash, setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, openSettings, setState, sortedProjects, useAppState } from "../nebula/store";
 import { ago, jobList, runAction, toneOf, until, worstHealth, type Job, type RestartConfirm } from "../nebula/automations";
 import { fixJob, fixProject, logForPreview, readStatus, refreshAutomations, runJob } from "../nebula/automationsLoad";
 import { baseName, openPreview } from "../nebula/preview";
@@ -164,7 +164,11 @@ export function AutomationsView() {
         )}
         {list && !jobs.length && (
           <p className="usage-empty">
-            No launchd agents match the label prefixes in Settings › Automations.
+            No launchd agents match the label prefixes in{" "}
+            <button className="link-btn" onClick={() => openSettings({ tab: "General", row: "automation-labels" })}>
+              Settings › General › Automations
+            </button>
+            .
           </p>
         )}
         {jobs.length > 0 && (

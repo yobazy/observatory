@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   flash,
   getState,
+  openSettings,
   projectOfWorktree,
   setState,
   sortedProjects,
@@ -34,6 +35,9 @@ import { openMiniBoard } from "../nebula/miniBoardBridge";
 import { isActive, toggleActive } from "../nebula/organize";
 import { carriedTags, threadAnswersTag, threadTagsOf } from "../nebula/threadtags";
 import { Scrim } from "./Scrim";
+import { settingPlace, settingsEntries } from "../nebula/settingsIndex";
+import { scoreSetting } from "../nebula/settingsSearch";
+import type { SettingEntry } from "../nebula/settingsRows";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -54,8 +58,12 @@ export interface PaletteContext {
 
 interface Item {
   id: string;
-  group: "Recent" | "Actions" | "Tags" | "Tasks" | "Projects";
+  group: "Recent" | "Actions" | "Tags" | "Tasks" | "Projects" | "Settings";
   label: string;
+  /** Said before the label, unmatched: "Setting:". */
+  kind?: string;
+  /** A setting's entry, for what its label and place don't say (its hint, other words). */
+  setting?: SettingEntry;
   detail?: string;
   keys?: string;
   /** A task's thread, or a tag looked for across projects: what "#tag" finds. */
@@ -164,7 +172,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("new-idea", "New idea: write one down for later", ctx.newIdea, "⌘I");
   act("ideas", "Ideas: what you've written down to start later", () => setState({ view: "ideas" }), "⇧⌘I");
   act("inbox", "Decisions: every thread waiting on you to decide something", () => setState({ view: "inbox" }), "⌥⌘J");
-  act("settings", "Settings", () => setState({ view: "settings" }), "⌘,");
+  act("settings", "Settings", () => openSettings(), "⌘,");
   act("add", "Add a project", ctx.addProject, "⌘O");
   act("projects", "Hide or show projects", ctx.toggleProjects, "⌘B");
   act("tasks", "Hide or show tasks", ctx.toggleTasks, "⌥⌘B");
@@ -208,7 +216,30 @@ function build(s: State, ctx: PaletteContext): Item[] {
       run: () => setState({ selectedProject: p.id, view: "sessions" }),
     }),
   );
+
+  // Every setting, found once you type: the same entries Settings' own search ranks.
+  for (const e of settingsEntries()) {
+    if (e.shortcut) continue;
+    items.push({
+      id: `setting:${e.id}`,
+      group: "Settings",
+      kind: "Setting:",
+      label: e.label,
+      detail: settingPlace(e).replace(" › ", " · "),
+      setting: e,
+      run: () => openSettings({ tab: e.tab, row: e.id }),
+    });
+  }
   return items;
+}
+
+/** A setting is found the way Settings' search finds it, by words that start
+ *  words (not scattered letters, or every short query would list dozens);
+ *  then placed among the rest by how its label and place match, and below
+ *  them when only its hint or other words did. */
+function settingMatch(q: string, e: SettingEntry): ReturnType<typeof rowMatch> {
+  if (!scoreSetting(q, e)) return null;
+  return rowMatch(q, e.label, settingPlace(e).replace(" › ", " · ")) ?? { score: 1, label: [], detail: [] };
 }
 
 function taskItem(s: State, a: Agent): Item {
@@ -242,7 +273,9 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
     const q = query.trim();
     if (!q) {
       let tasks = 0;
-      return all.filter((i) => i.group !== "Tags" && (i.group !== "Tasks" || tasks++ < 40)).map((item) => ({ item }));
+      return all
+        .filter((i) => i.group !== "Tags" && i.group !== "Settings" && (i.group !== "Tasks" || tasks++ < 40))
+        .map((item) => ({ item }));
     }
     // "#tag": the tags that start so, then every project's threads carrying one.
     if (q.startsWith("#")) {
@@ -256,7 +289,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
     // Typing searches every task once; the recent ones are among them.
     return all
       .filter((i) => i.group !== "Recent")
-      .map((item) => ({ item, m: rowMatch(q, item.label, item.detail) }))
+      .map((item) => ({ item, m: item.setting ? settingMatch(q, item.setting) : rowMatch(q, item.label, item.detail) }))
       .filter((r) => r.m)
       .sort((a, b) => b.m!.score - a.m!.score)
       .slice(0, 60)
@@ -325,6 +358,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
                 >
                   {item.look ? <StatusDot look={item.look} /> : <span className="palette-dot" aria-hidden />}
                   <span className="palette-label">
+                    {item.kind && <span className="palette-kind">{item.kind} </span>}
                     <Marked parts={hitSegments(item.label, label ?? [])} />
                   </span>
                   {item.detail && (
