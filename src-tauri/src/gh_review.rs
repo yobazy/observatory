@@ -1,0 +1,247 @@
+//! What GitHub knows about an open pull request beyond `gh pr view`: its
+//! review threads (the unresolved ones go to an agent, prReview.ts), whether
+//! its repo allows auto-merge, and whether it merges through a queue. Plus the
+//! writes that go with them: merge when checks pass, cancel that, and mark
+//! threads resolved. All through `gh api graphql` on the PR's own host and
+//! repo, read from its URL, so a fork checkout asks about the right one.
+
+use crate::gh::{gh, merge_method};
+use std::path::{Path, PathBuf};
+
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/main/github/client/fetch/pr-review-threads-query.ts
+/// Threads and merge settings in one round trip. A thread's first comments
+/// are what it asks; later replies are the conversation under it.
+const REVIEW_QUERY: &str = "query($owner: String!, $repo: String!, $pr: Int!) {
+  repository(owner: $owner, name: $repo) {
+    autoMergeAllowed
+    pullRequest(number: $pr) {
+      id isInMergeQueue isMergeQueueEnabled
+      reviewThreads(first: 100) {
+        totalCount
+        nodes {
+          id isResolved isOutdated path line originalLine
+          comments(first: 20) { nodes { author { login } body url } }
+        }
+      }
+    }
+  }
+}";
+
+/// The host, owner and repo of a pull request's URL
+/// (`https://github.com/acme/shop/pull/12`).
+fn pr_repo(url: &str) -> Option<(String, String, String)> {
+    let rest = url.strip_prefix("https://")?;
+    let mut parts = rest.split('/');
+    let (host, owner, repo, pull) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    if pull != "pull" || [host, owner, repo].iter().any(|p| p.is_empty()) {
+        return None;
+    }
+    Some((host.into(), owner.into(), repo.into()))
+}
+
+/// `gh api graphql` against the host `url` is on, with string variables
+/// and number ones.
+fn graphql(
+    dir: &Path,
+    url: &str,
+    query: &str,
+    strings: &[(&str, &str)],
+    ints: &[(&str, u64)],
+) -> Result<serde_json::Value, String> {
+    let (host, _, _) =
+        pr_repo(url).ok_or("That pull request's address isn't one gh can ask about")?;
+    let query = format!("query={query}");
+    let strings: Vec<String> = strings.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let ints: Vec<String> = ints.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    let mut args = vec!["api", "graphql", "--hostname", &host, "-f", &query];
+    // `-f` sends a plain string, so nothing in one is read as a file; `-F`
+    // is for the numbers GraphQL wants as an Int.
+    args.extend(strings.iter().flat_map(|p| ["-f", p.as_str()]));
+    args.extend(ints.iter().flat_map(|p| ["-F", p.as_str()]));
+    let out = gh(dir, &args)?;
+    serde_json::from_str(&out).map_err(|e| e.to_string())
+}
+
+/// The `repository` object REVIEW_QUERY answers with, for prReview.ts to
+/// fold; None when the answer holds an error or no pull request.
+fn repository_of(answer: &serde_json::Value) -> Option<serde_json::Value> {
+    if answer.get("errors").is_some_and(|e| !e.is_null()) {
+        return None;
+    }
+    let repo = answer.pointer("/data/repository")?;
+    repo.get("pullRequest")?.as_object()?;
+    Some(repo.clone())
+}
+
+/// Review threads and merge settings for open PR `number` at `url`, or
+/// None when GitHub can't say (an older GitHub Enterprise, a token without
+/// the scope): the PR line then goes on without them.
+pub(crate) fn review_state(dir: &Path, url: &str, number: u64) -> Option<serde_json::Value> {
+    let (_, owner, repo) = pr_repo(url)?;
+    let answer = graphql(
+        dir,
+        url,
+        REVIEW_QUERY,
+        &[("owner", &owner), ("repo", &repo)],
+        &[("pr", number)],
+    )
+    .ok()?;
+    repository_of(&answer)
+}
+
+/// Merge pull request `number` once its required checks pass (and reviews,
+/// where the repo asks for them), or add it to the merge queue where its
+/// base branch has one; only while its branch on GitHub is still at `head`.
+/// gh merges at once if nothing is left to wait for. Resolves with the method.
+#[tauri::command]
+pub async fn gh_pr_auto_merge(path: PathBuf, number: u64, head: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let flag = merge_method(&path)?;
+        let number = number.to_string();
+        gh(
+            &path,
+            &[
+                "pr",
+                "merge",
+                &number,
+                flag,
+                "--auto",
+                "--match-head-commit",
+                &head,
+            ],
+        )?;
+        Ok(flag.trim_start_matches('-').to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+const DEQUEUE: &str =
+    "mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { mergeQueueEntry { id } } }";
+
+/// Stop pull request `number` merging on its own: take it out of the merge
+/// queue when `queued` (its node id) says it's in one, else turn off
+/// auto-merge.
+#[tauri::command]
+pub async fn gh_pr_cancel_merge(
+    path: PathBuf,
+    url: String,
+    number: u64,
+    queued: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || match queued {
+        Some(id) => graphql(&path, &url, DEQUEUE, &[("id", &id)], &[]).map(|_| ()),
+        None => gh(
+            &path,
+            &["pr", "merge", &number.to_string(), "--disable-auto"],
+        )
+        .map(|_| ()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/main/github/client/update/resolve-review-thread.ts
+/// One mutation resolving every thread in `count`, each its own aliased
+/// field taking its id as `$t0`, `$t1`…
+fn resolve_mutation(count: usize) -> String {
+    let vars: Vec<String> = (0..count).map(|i| format!("$t{i}: ID!")).collect();
+    let fields: Vec<String> = (0..count)
+        .map(|i| format!("t{i}: resolveReviewThread(input: {{ threadId: $t{i} }}) {{ thread {{ isResolved }} }}"))
+        .collect();
+    format!("mutation({}) {{ {} }}", vars.join(", "), fields.join(" "))
+}
+
+/// How many threads the mutation's answer says are now resolved.
+fn resolved_count(answer: &serde_json::Value) -> usize {
+    answer["data"]
+        .as_object()
+        .map(|d| {
+            d.values()
+                .filter(|v| v.pointer("/thread/isResolved").and_then(|b| b.as_bool()) == Some(true))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+/// Mark these review threads resolved on the pull request at `url`. Only
+/// ever from a click (Pr.tsx): which ones an agent addressed is yours to
+/// say. Resolves with how many GitHub now shows resolved.
+#[tauri::command]
+pub async fn gh_pr_resolve_threads(
+    path: PathBuf,
+    url: String,
+    ids: Vec<String>,
+) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let names: Vec<String> = (0..ids.len()).map(|i| format!("t{i}")).collect();
+        let vars: Vec<(&str, &str)> = names
+            .iter()
+            .map(String::as_str)
+            .zip(ids.iter().map(String::as_str))
+            .collect();
+        let answer = graphql(&path, &url, &resolve_mutation(ids.len()), &vars, &[])?;
+        Ok(resolved_count(&answer))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_pr_url_gives_its_host_owner_and_repo() {
+        assert_eq!(
+            pr_repo("https://github.com/acme/shop/pull/12"),
+            Some(("github.com".into(), "acme".into(), "shop".into()))
+        );
+        assert_eq!(
+            pr_repo("https://git.example.com/team/app/pull/3"),
+            Some(("git.example.com".into(), "team".into(), "app".into()))
+        );
+        assert_eq!(pr_repo("https://github.com/acme/shop/issues/12"), None);
+        assert_eq!(pr_repo("http://github.com/acme/shop/pull/12"), None);
+        assert_eq!(pr_repo("https://github.com//shop/pull/12"), None);
+        assert_eq!(pr_repo(""), None);
+    }
+
+    #[test]
+    fn the_review_answer_is_its_repository_unless_it_errored() {
+        let ok = json!({"data": {"repository": {"autoMergeAllowed": true, "pullRequest": {"id": "PR_1"}}}});
+        assert_eq!(
+            repository_of(&ok),
+            Some(json!({"autoMergeAllowed": true, "pullRequest": {"id": "PR_1"}}))
+        );
+        let errored = json!({"data": {"repository": {"pullRequest": {"id": "PR_1"}}}, "errors": [{"message": "Field 'isInMergeQueue' doesn't exist"}]});
+        assert_eq!(repository_of(&errored), None);
+        let no_pr =
+            json!({"data": {"repository": {"autoMergeAllowed": true, "pullRequest": null}}});
+        assert_eq!(repository_of(&no_pr), None);
+        assert_eq!(repository_of(&json!({})), None);
+    }
+
+    #[test]
+    fn resolving_asks_for_each_thread_by_its_own_variable() {
+        assert_eq!(
+            resolve_mutation(2),
+            "mutation($t0: ID!, $t1: ID!) { t0: resolveReviewThread(input: { threadId: $t0 }) { thread { isResolved } } t1: resolveReviewThread(input: { threadId: $t1 }) { thread { isResolved } } }"
+        );
+    }
+
+    #[test]
+    fn only_threads_github_shows_resolved_are_counted() {
+        let answer = json!({"data": {
+            "t0": {"thread": {"isResolved": true}},
+            "t1": {"thread": {"isResolved": false}},
+            "t2": null,
+        }});
+        assert_eq!(resolved_count(&answer), 1);
+        assert_eq!(resolved_count(&json!({"errors": []})), 0);
+    }
+}
