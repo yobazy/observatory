@@ -8,6 +8,7 @@ mod cards;
 mod cleanup;
 mod codex_log;
 mod control;
+mod convo_search;
 mod daemon;
 mod dock;
 mod drafting;
@@ -247,6 +248,7 @@ pub fn run() {
             state_commands::quick_open,
             state_commands::all_files,
             files::search_files,
+            convo_search::search_conversations,
             files::list_dir,
             files::file_statuses,
             files::watch_files,
