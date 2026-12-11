@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explain, finished, isTrouble, probeWeb, readAlive, started, stateLabel } from '../src/nebula/machineHealth.ts';
+import { explain, finished, isTrouble, offersRetry, probeWeb, readAlive, started, stateLabel } from '../src/nebula/machineHealth.ts';
 
 const asleep = { state: 'asleep', detail: 'no answer in 5 seconds' };
 const off = { state: 'server_off', detail: 'tailscale serve answered (502), but nothing is running behind it' };
@@ -21,6 +21,15 @@ test('a connected machine that stops answering is reconnecting, then down after 
   assert.deepEqual(finished(second.health, up), { health: { state: 'connected', probe: up, busy: false }, again: false });
   // Never connected: straight to what the look found.
   assert.equal(finished(undefined, asleep).health.state, 'asleep');
+});
+
+test('a down machine offers Retry, and keeps it while its Retry looks', () => {
+  assert.equal(offersRetry({ state: 'asleep', probe: asleep, busy: false }), true);
+  assert.equal(offersRetry({ state: 'checking', probe: off, busy: true }), true);
+  assert.equal(offersRetry({ state: 'checking', probe: up, busy: true }), false);
+  assert.equal(offersRetry({ state: 'checking', busy: true }), false);
+  assert.equal(offersRetry({ state: 'reconnecting', probe: asleep, busy: false }), false);
+  assert.equal(offersRetry(undefined), false);
 });
 
 test('only asleep and server off are trouble', () => {

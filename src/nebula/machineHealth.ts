@@ -35,6 +35,13 @@ export const RECONNECT_MS = 5000;
 
 export const isTrouble = (s: MachineState) => s === "asleep" || s === "server_off";
 
+/** Whether a machine offers Retry rather than Open: it's down, or a Retry
+ *  of one that was down is still looking. */
+export function offersRetry(h: Health | undefined): boolean {
+  if (!h) return false;
+  return isTrouble(h.state) || (h.state === "checking" && !!h.probe && h.probe.state !== "connected");
+}
+
 /** The state while a look runs. A Retry, or the very first look, shows
  *  checking; a routine recheck keeps what's shown so chips don't flicker. */
 export function started(h: Health | undefined, byHand: boolean): Health {

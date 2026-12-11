@@ -5,7 +5,7 @@
 // Only there when Settings › Machines lists another machine.
 import { useContext } from "react";
 import { setState } from "../nebula/store";
-import { explain, isTrouble, stateLabel, type MachineState } from "../nebula/machineHealth";
+import { explain, isTrouble, offersRetry, stateLabel, type MachineState } from "../nebula/machineHealth";
 import { checkNow, openMachine, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
 import { Item, ItemContext, PopHead } from "./StatusBar";
@@ -69,9 +69,9 @@ export function MachinesItem() {
               <i className={`machine-dot is-${s}`} aria-hidden />
               <span className="status-row-name">{p.name}</span>
               <span className="status-row-meta">{stateLabel(s) || (version ? `v${version}` : "connected")}</span>
-              {isTrouble(s) ? (
+              {offersRetry(h) ? (
                 <button className="btn btn-sm" disabled={h?.busy} onClick={() => void checkNow(p.url, true)} aria-label={`Retry ${p.name}`}>
-                  Retry
+                  {h?.busy ? "Checking…" : "Retry"}
                 </button>
               ) : (
                 <button

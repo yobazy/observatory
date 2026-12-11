@@ -10,7 +10,7 @@
 // Machines gives it): the other machines come from its prefs, Rust asks
 // whether each answers (no CORS from the app's own origin), and a click
 // opens that machine's page in a window of its own (machine_window.rs).
-import { explain, isTrouble, stateLabel } from "../nebula/machineHealth";
+import { explain, isTrouble, offersRetry, stateLabel } from "../nebula/machineHealth";
 import { checkNow, openMachine, useHealth, useMachines, useWatch } from "./machineWatch";
 import "./machines.css";
 
@@ -32,10 +32,12 @@ export function MachineSwitch() {
         const state = h?.state ?? "checking";
         const label = stateLabel(state);
         const tip = explain(p.name, h);
-        return isTrouble(state) ? (
-          <span key={p.url} className="machine is-trouble" title={tip}>
+        return offersRetry(h) ? (
+          <span key={p.url} className={`machine${isTrouble(state) ? " is-trouble" : ""}`} title={tip}>
             <i className={`machine-dot is-${state}`} />
-            {p.name} · {label}
+            <span className="machine-label">
+              {p.name} · {label}
+            </span>
             <button
               type="button"
               className="machine-retry"
@@ -44,7 +46,7 @@ export function MachineSwitch() {
               aria-label={`Retry ${p.name}`}
               title={`${tip} Look again now.`}
             >
-              Retry
+              {h?.busy ? "Checking…" : "Retry"}
             </button>
           </span>
         ) : (

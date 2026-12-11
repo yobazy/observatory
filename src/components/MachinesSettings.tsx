@@ -9,7 +9,7 @@ import { useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { checkMachine, machineList, NAME_MAX, normalizeAddress, type MachineError, type Peer } from "../nebula/machines";
-import { explain, isTrouble, stateLabel, type Probe } from "../nebula/machineHealth";
+import { explain, isTrouble, offersRetry, stateLabel, type Probe } from "../nebula/machineHealth";
 import { checkNow, look, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
 import { Group, TextSetting } from "./Settings";
@@ -130,9 +130,9 @@ function MachineRow({
       <span className={`machine-row-state${isTrouble(state) ? " is-trouble" : ""}`}>
         {stateLabel(state) || (version ? `connected · v${version}` : "connected")}
       </span>
-      {isTrouble(state) && (
+      {offersRetry(h) && (
         <button className="btn btn-sm" disabled={h?.busy} onClick={() => void checkNow(p.url, true)}>
-          Retry
+          {h?.busy ? "Checking…" : "Retry"}
         </button>
       )}
       {!readOnly && (
