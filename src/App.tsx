@@ -50,7 +50,6 @@ import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
 import { flash, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
-import { useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
@@ -79,7 +78,10 @@ import { useFolderWatch } from "./nebula/relocate";
 import { usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread, trackRecent } from "./nebula/recentThreads";
-import { HoverCard, PreviewPane } from "./components/Preview";
+import { HoverCard } from "./components/Preview";
+import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
+import { NARROW_BELOW } from "./components/Canvas";
+import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useSky } from "./appHooks";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
 import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
@@ -87,7 +89,6 @@ import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
-import { followClock } from "./nebula/sky";
 
 export default function App() {
   const [launch, setLaunch] = useState<{
@@ -232,7 +233,8 @@ export default function App() {
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
-  const previewBeside = !!preview && prefs.previewPlacement === "beside";
+  // A card showing the preview has it; otherwise it lies over or beside.
+  const previewBeside = !!preview && prefs.previewPlacement === "beside" && !usePreviewSlot();
   // A phone shows one column at a time (web/phone.tsx), and the rail's pages
   // as a row under the list.
   const phone = usePhone();
@@ -276,6 +278,8 @@ export default function App() {
   // The river shows each project's tasks under it, so no tasks column.
   const tasksShown = useMountedFor(hideTasks || river) && !river;
   const windowW = useWindowWidth();
+  // One card at a time in a narrow window or on the phone (Canvas.tsx).
+  const narrow = phone.on || windowW < NARROW_BELOW;
   const [sidebarCol, sessionsW] = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, windowW - railW);
   // The inspector sits beside the conversation when there's room (inspector.ts).
   const paneW = windowW - railW - sidebarCol - sessionsW;
@@ -474,9 +478,9 @@ export default function App() {
           <MapView onExit={() => setColumnMode("single")} onGrid={() => setColumnMode("grid")} />
         ) : columnMode === "grid" ? (
           <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
-        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
+        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
         {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
-        <PreviewPane />
+        <PreviewHost />
       </div>
       {view === "usage" && <UsageView />}
       {view === "activity" && <ActivityView />}
@@ -537,35 +541,4 @@ export default function App() {
       <Welcome />
     </div>
   );
-}
-
-type ColumnMode = "single" | "grid" | "map";
-
-/** What the terminal column shows: one terminal, the grid (⌘G) or the map
- *  (⇧⌘G), remembered across launches. The grid and the map are each other's
- *  off switch. */
-function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) => ColumnMode)) => void] {
-  const [mode, setMode] = useState<ColumnMode>(() => {
-    try {
-      if (localStorage.getItem("observatory.mapMode") === "1") return "map";
-      return localStorage.getItem("observatory.grid") === "1" ? "grid" : "single";
-    } catch {
-      return "single";
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("observatory.grid", mode === "grid" ? "1" : "0");
-      localStorage.setItem("observatory.mapMode", mode === "map" ? "1" : "0");
-    } catch {
-      // A convenience: it resets to one terminal next launch.
-    }
-  }, [mode]);
-  return [mode, setMode];
-}
-
-/** In the default dark mode the night blue follows the time of day (sky.ts). */
-function useSky() {
-  const { mode } = useAppState();
-  useEffect(() => (mode === "dark" ? followClock() : undefined), [mode]);
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
@@ -10,18 +10,20 @@ import { sessionKey, type Agent, type SessionRef } from "../nebula/types";
 import { noteTyped, unqueue } from "../nebula/queue";
 import { findQuestion, noteSize, sendChoice, type Choice, type Question } from "../nebula/screen";
 import { hasLog, TurnStrip } from "./TurnStrip";
-import { Reader } from "./Reader";
 import { AskStrip } from "./AskStrip";
 import { ShelfStrip } from "./Files";
 import { termFont, whenLoaded } from "../nebula/termfont";
 import { linkPaths, osc8Links } from "../nebula/termpaths";
 import { watchForFiles, type FileWatch } from "../nebula/shelf";
 import { isSliding } from "./Resizer";
-import { usePaneMode, useStandIn } from "../nebula/pane";
+import { useStandIn } from "../nebula/pane";
+import { cardsOf, focusedCard } from "../nebula/splits";
+import { openView, splitAt, useArrangement } from "../nebula/splitsStore";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { ThreadBand } from "./ThreadBand";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
+import { PaneCanvas, selfCards } from "./PaneCards";
 
 const THEME = {
   // The eyepiece well's color (styles.css .pane-body::before): --term, darkened.
@@ -84,14 +86,24 @@ export const terminalTheme = (mode: string) => {
   return well ? on(well) : THEME;
 };
 
-export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
+/** The open thread: its band and strips over its cards (PaneCards.tsx), and
+ *  its one terminal, laid over whichever card shows it. */
+export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; narrow: boolean }) {
   const state = useAppState();
   const session = state.selectedSession;
   const agent = session && "Agent" in session ? state.agents[session.Agent] : undefined;
   const tab = session && "Terminal" in session ? state.terminals[session.Terminal] : undefined;
   const exists = !!(agent || tab);
 
-  const host = useRef<HTMLDivElement>(null);
+  // The xterm's element, made once and moved into whichever card shows the
+  // terminal (XtermSlot), so the cards can change around it.
+  const [hostEl] = useState(() => {
+    const d = document.createElement("div");
+    d.className = "xterm-host";
+    return d;
+  });
+  const host = useRef(hostEl);
+  hostEl.classList.toggle("is-hidden", !exists);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
   const current = useRef<SessionRef | null>(null);
@@ -104,6 +116,7 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
   const cwd = useRef<string | null>(null);
   const refit = useRef<() => void>(() => {});
   const files = useRef<FileWatch | null>(null);
+  const termFocused = useRef(true);
   cwd.current = agent || tab ? (state.worktrees[(agent ?? tab)!.worktree_id]?.path ?? null) : null;
 
   // Follow the type picked in Settings, or ⌘+/⌘−; the new cell size can
@@ -320,7 +333,8 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
     void send("Attach", { session: ref, from_seq: null, cols: t.cols, rows: t.rows });
     if ("Agent" in ref) noteSize(ref.Agent, t.cols, t.rows);
     if ("Agent" in ref) void send("MarkAgentSeen", { id: ref.Agent });
-    t.focus();
+    // The keyboard comes here when the focused card is the terminal.
+    if (termFocused.current) t.focus();
 
     return () => {
       clearTimeout(scan);
@@ -337,12 +351,14 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
     if (agent?.unseen && document.hasFocus()) void send("MarkAgentSeen", { id: agent.id });
   }, [agent?.unseen, agent?.id]);
 
-  const [mode, setMode] = usePaneMode();
   const standIn = useStandIn(agent?.id);
   const canRead = !!agent && (hasLog(agent) || !!standIn);
-  const reading = canRead && mode === "read";
+  const { arr } = useArrangement();
+  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead);
+  termFocused.current = where.termFocused;
+  const reading = !!where.read;
   const toTerminal = () => {
-    setMode("terminal");
+    openView("terminal");
     requestAnimationFrame(() => term.current?.focus());
   };
 
@@ -363,15 +379,50 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
 
   const wt = agent || tab ? state.worktrees[(agent ?? tab)!.worktree_id] : undefined;
 
+  const termNode = (
+    <>
+      <XtermSlot el={hostEl} />
+      {exists && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
+      {exists && scrolledUp && (
+        <button
+          className="btn pane-latest"
+          title="⌘↑ and ⌘↓ go a page at a time. Hold ⌥ while you scroll to go five times faster."
+          onClick={() => {
+            term.current?.scrollToBottom();
+            term.current?.focus();
+          }}
+        >
+          Jump to latest <kbd>⇧⌘↓</kbd>
+        </button>
+      )}
+      {exists && exited !== undefined && (
+        <div className="pane-exit">
+          <span>{exited === 0 || exited === null ? "This session has ended." : `This session exited with code ${exited}.`}</span>
+          {agent && (
+            <button className="btn" onClick={() => request("RestartAgent", { id: agent.id })}>
+              Resume session
+            </button>
+          )}
+        </div>
+      )}
+      {exists && !connected && (
+        <div className="pane-exit">
+          <span>Reconnecting to the daemon…</span>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <section className="pane" aria-label="Terminal">
       <ThreadBand
         agent={agent}
         tab={tab}
         canRead={canRead}
-        reading={reading}
-        onRead={() => setMode("read")}
+        shown={{ read: reading, terminal: !!where.term && where.term !== where.read }}
+        onRead={() => openView("read")}
         onTerminal={toTerminal}
+        onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
       />
 
       {agent && <TurnStrip key={agent.id} agent={agent} worktree={wt} />}
@@ -380,51 +431,31 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
       <div className="pane-body" data-drop-session={key ?? undefined}>
-        <div ref={host} className={`xterm-host${exists ? "" : " is-hidden"}`} />
-        {exists && !reading && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
-        {reading && agent && <Reader key={`${agent.id}:${agent.session_id}`} agent={agent} root={wt?.path ?? ""} onTerminal={toTerminal} question={asking} onPick={answer} />}
-        {exists && scrolledUp && !reading && (
-          <button
-            className="btn pane-latest"
-            title="⌘↑ and ⌘↓ go a page at a time. Hold ⌥ while you scroll to go five times faster."
-            onClick={() => {
-              term.current?.scrollToBottom();
-              term.current?.focus();
-            }}
-          >
-            Jump to latest <kbd>⇧⌘↓</kbd>
-          </button>
-        )}
-        {!exists && (
-          <div className="pane-empty">
-            <p>Open a session from the list, or start something new.</p>
-            <button className="btn btn-primary" onClick={onNewTask}>
-              New task
-            </button>
-          </div>
-        )}
-        {exists && exited !== undefined && (
-          <div className="pane-exit">
-            <span>
-              {exited === 0 || exited === null
-                ? "This session has ended."
-                : `This session exited with code ${exited}.`}
-            </span>
-            {agent && (
-              <button className="btn" onClick={() => request("RestartAgent", { id: agent.id })}>
-                Resume session
+        {exists ? (
+          <PaneCanvas agent={agent} tab={tab} canRead={canRead} narrow={narrow} term={termNode} question={asking} onPick={answer} root={wt?.path ?? ""} />
+        ) : (
+          <>
+            <div className="self-term is-hidden">{termNode}</div>
+            <div className="pane-empty">
+              <p>Open a session from the list, or start something new.</p>
+              <button className="btn btn-primary" onClick={onNewTask}>
+                New task
               </button>
-            )}
-          </div>
-        )}
-        {exists && !connected && (
-          <div className="pane-exit">
-            <span>Reconnecting to the daemon…</span>
-          </div>
+            </div>
+          </>
         )}
       </div>
     </section>
   );
+}
+
+/** Where the terminal's element goes: it moves here rather than remounting. */
+function XtermSlot({ el }: { el: HTMLElement }) {
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (slot.current && el.parentElement !== slot.current) slot.current.appendChild(el);
+  });
+  return <div ref={slot} className="xterm-slot" />;
 }
 
 /** Prompts lined up for this agent's next turns, each removable. */

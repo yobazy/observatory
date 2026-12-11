@@ -123,7 +123,18 @@ export function BandRunLine({ worktree }: { worktree: Worktree }) {
 /** In a thread's top band: the dev servers it started itself, as its Browser
  *  tab (the newest; on while the browser shows) and the rest in a menu,
  *  greyed once nothing answers there. */
-export function AgentServerLink({ agentId, tab }: { agentId: string; tab: boolean }) {
+export function AgentServerLink({
+  agentId,
+  tab,
+  onOpen,
+  onPointerDown,
+}: {
+  agentId: string;
+  tab: boolean;
+  /** Before it opens in the app (not ⌥-click): where it should show. */
+  onOpen?: () => void;
+  onPointerDown?: (e: React.PointerEvent) => void;
+}) {
   const state = useAppState();
   const rows = state.agentUrls[agentId] ?? [];
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -138,8 +149,10 @@ export function AgentServerLink({ agentId, tab }: { agentId: string; tab: boolea
         onClick={(e) => {
           // It may still answer (a proxy on pc, say): say why if it doesn't.
           if (localOn) flash(localOnlyNote(localOn), 8000);
+          if (!e.altKey) onOpen?.();
           openServer(e, first.url, agentId);
         }}
+        onPointerDown={onPointerDown}
         title={
           localOn
             ? localOnlyNote(localOn)

@@ -1,4 +1,4 @@
-// How a thread shows (its terminal, or read as a conversation), and threads
+// How a thread starts out (its terminal, or read as a conversation), and threads
 // whose conversation is stood in for: `scripts/drive replay` puts a marked
 // moment's thread on a sandbox thread, so the reader shows what you saw.
 import { useSyncExternalStore } from "react";
@@ -15,9 +15,13 @@ const watch = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** Terminal or reader, remembered on this device. A phone (the web build)
+let mode: PaneMode | null = null;
+
+/** Terminal or reader, remembered on this device: what a worktree with no
+ *  arrangement of its own opens on (splitsStore.ts). A phone (the web build)
  *  starts in the reader; the Mac app in the terminal. */
 export function paneMode(): PaneMode {
+  if (mode) return mode;
   const first: PaneMode = IS_WEB ? "read" : "terminal";
   try {
     const saved = localStorage.getItem(MODE_KEY);
@@ -27,21 +31,39 @@ export function paneMode(): PaneMode {
   }
 }
 
-let mode: PaneMode | null = null;
+const requests = new Set<(m: PaneMode) => void>();
 
-export function setPaneMode(m: PaneMode) {
+/** Remember `m` as this device's choice: what worktrees with no
+ *  arrangement of their own start on. */
+export function rememberPaneMode(m: PaneMode) {
   mode = m;
   try {
     localStorage.setItem(MODE_KEY, m);
   } catch {
     // Remembering it is a nicety.
   }
-  notify();
 }
 
-export function usePaneMode(): [PaneMode, (m: PaneMode) => void] {
-  const m = useSyncExternalStore(watch, () => (mode ??= paneMode()));
-  return [m, setPaneMode];
+/** Show the open thread as `m` (the cards open it, splitsStore.ts), and
+ *  start new worktrees on it. */
+export function setPaneMode(m: PaneMode) {
+  rememberPaneMode(m);
+  requests.forEach((f) => f(m));
+}
+
+let onScreen: (() => PaneMode) | null = null;
+/** The cards say what the open thread shows now (splitsStore.ts). */
+export const tellShown = (fn: () => PaneMode) => {
+  onScreen = fn;
+};
+/** What the open thread shows now: Read when a card has its conversation
+ *  (a marked moment records it). */
+export const shownMode = (): PaneMode => onScreen?.() ?? paneMode();
+
+/** Called whenever something asks for the open thread as `m`. */
+export function onPaneRequest(fn: (m: PaneMode) => void): () => void {
+  requests.add(fn);
+  return () => void requests.delete(fn);
 }
 
 const standIns = new Map<string, Transcript>();

@@ -110,6 +110,10 @@ Adapted elsewhere:
   (`src/renderer/src/components/right-sidebar/ai-vault/search/AiVaultSearchEvidence.tsx`).
 - `src/styles.css`: the motion timings and the hover, selected and keyboard-cursor shading
   (`src/renderer/src/assets/main.css`).
+- `src/components/Canvas.tsx` and `src/components/canvas.css`: panes as hairline rounded cards
+  with gaps between them, only the focused card's border brightened and a lone card's hidden
+  (`src/renderer/src/assets/terminal.css`), and the empty split pane's short list of what to open
+  in it (`src/renderer/src/components/tab-group/landing/SplitPaneLanding.tsx`).
 - `src/nebula/animationClock.ts`: one clock for looping status animations, and stopping them out
   of sight (`src/renderer/src/components/ui/shared-animation-clock.ts`, `src/renderer/src/assets/main.css`).
 - `src/nebula/statusShape.ts` and `src/components/StatusDot.tsx`: a shape for each status as well

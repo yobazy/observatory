@@ -73,8 +73,24 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   draggable like a title bar. A thread's holds its plate, name and status, its views (**Read**,
   **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
   inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
-  narrow), and at its right end the inspector's toggle. Hover the plate for the project, branch,
-  agent and how long it's been as it is.
+  narrow), and at its right end the split button and the inspector's toggle. **Read**,
+  **Terminal** and **Browser** open in the focused card (or light up the card already showing
+  them), and drag onto a card to put them there. Hover the plate for the project, branch, agent and
+  how long it's been as it is.
+- **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
+  **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
+  terminal or conversation. `⌘D` splits the focused card to the right and `⇧⌘D` downward (also in
+  each card's header menu and the band's split button); a new card offers Read, Terminal, Browser
+  and Files (`R`, `T`, `B`, `F`). Drag a band tab to a card's edge to put it beside that card, or
+  to its middle to show it there instead; a view already on screen moves rather than showing twice.
+  Drag the gaps between cards to resize them (or focus a gap and use the arrows). `⌥⌘←`/`→`/`↑`/`↓`
+  moves to the next card that way, and its terminal, picker or conversation takes the keyboard.
+  The focused card's edge is lit; × in a card's header (or **Close card** in its menu) closes it and
+  its neighbour takes the space. Each worktree remembers its cards, their sizes and which one has
+  focus, across thread switches and relaunches; one with none starts as a single card. One card
+  alone looks as the pane always did, with no header or edge. In a window under 900px wide, and on
+  the phone, the pane shows one card at a time and the band's tabs switch it. The inspector stays
+  its own panel on the right.
 - **Inspector** (`⌥⌘I`, or the toggle at the top band's right end): a panel on the right of the
   conversation with the open thread's work, so you can read its reply and its diff side by side.
   **Changes** lists the files its branch changed since it left the main branch (or only what isn't
@@ -106,7 +122,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Terminal**: attach to any agent or shell. Shift+Enter inserts a newline in Claude Code.
   `⌘↑`/`⌘↓` page through the scrollback and `⇧⌘↑`/`⇧⌘↓` jump to either end; hold `⌥` while
   scrolling to go five times faster. Scrolled up, a **Jump to latest** button takes you back.
-  Web addresses and file paths it prints are links. `⌘G` shows up to four terminals in a grid.
+  Web addresses and file paths it prints are links. `⌘G` shows up to four of the project's
+  terminals as cards in a square, the most urgent first; click one (or `⌥⌘` and an arrow) to type
+  into it and open its thread, and drag the gaps to resize them.
 - **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
   archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
   priority, tags, a color (a swatch before its name), **Move to project…**, which starts a

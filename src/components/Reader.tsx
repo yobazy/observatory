@@ -1910,8 +1910,8 @@ export function Reader({
     if (Object.keys(typed.picks).length) setDraft(typed.rest);
     tap({ ...base, [n]: base[n] === letter ? "" : letter });
   };
-  // Opening the Read view from its switch puts you in the thread, so ⌘F and
-  // ⌘↑ work at once; a box you're typing in keeps its focus.
+  // Opening the Read view from its switch puts you in the thread, so ⌘F and ⌘↑ work at once; a box
+  // you're typing in keeps its focus, and so does the focused card when this one opens beside it.
   useEffect(() => {
     // Come here with Send & next: straight into the reply box.
     if (focusBoxNext) {
@@ -1920,7 +1920,7 @@ export function Reader({
       if (box.current) return void requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
     }
     const at = document.activeElement;
-    if (!at || at === document.body || at.closest("[role=radiogroup]")) scroller.current?.focus({ preventScroll: true });
+    if ((!at || at === document.body || at.closest(".band-tabs")) && !scroller.current?.closest(".canvas:not(.is-lone) .card:not(.is-focused)")) scroller.current?.focus({ preventScroll: true });
   }, []);
   // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
   // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.
