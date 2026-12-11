@@ -58,7 +58,7 @@ import type { Choice, Question } from "../nebula/screen";
 import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
 import { Attached, useShowable } from "./ReaderAttach";
-import { ReaderFind } from "./ReaderFind";
+import { ReaderFind, useLanding } from "./ReaderFind";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
@@ -1924,7 +1924,7 @@ export function Reader({
   }, []);
   // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
   // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState(false), landing = useLanding(agent.id, t?.entries, foldTo, setUnfolded, setFinding);
   const readerEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2390,7 +2390,7 @@ export function Reader({
         {finding && (
           <ReaderFind
             scroller={scroller}
-            version={t?.entries}
+            version={t?.entries} start={landing}
             onClose={() => {
               setFinding(false);
               scroller.current?.focus();

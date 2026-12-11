@@ -7628,6 +7628,138 @@ button.rd-sub:focus-visible .rd-sub-open {
   padding: 14px 10px;
 }
 
+/* Search conversations (⌘K, then ? or Tab): scopes, then where it was said. */
+.convo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.convo-status {
+  margin-left: auto;
+  min-width: 0;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.convo-status.is-busy {
+  opacity: 0.6;
+}
+.convo-item {
+  align-items: flex-start;
+}
+.convo-item > .sdot,
+.convo-item > .palette-dot {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+/* A conversation Observatory didn't start: a ring, not a thread's status. */
+.convo-outside {
+  height: 8px;
+  border: 1px solid var(--faint);
+  border-radius: 50%;
+}
+.convo-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.convo-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.convo-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.convo-where {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.convo-tag {
+  flex: none;
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.convo-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.convo-who {
+  margin-right: 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.convo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  overflow-y: auto;
+}
+.convo-card mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 650;
+}
+.convo-card-line {
+  display: block;
+  margin: 0;
+  user-select: text;
+}
+.convo-card-label {
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+.convo-card-prompt {
+  max-height: 9.5em;
+  margin: 0;
+  padding: 8px 10px;
+  overflow-y: auto;
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.convo-card-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.convo-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.convo-card-gap {
+  flex: 1;
+}
+
 /* ---------- arranging: drag to reorder, task colors, follow-up ---------- */
 
 /* A press becomes a drag after a few pixels (useReorder.ts): the held row

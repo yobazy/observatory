@@ -102,6 +102,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
+- **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
+  Claude Code and Codex conversations on this Mac said, not just thread titles: your prompts and
+  the agents' replies, never tool output. `Tab` then moves between **This thread**, **This
+  project** and **Everything**. Each match shows the thread, its project, the day and the line
+  with the words marked. `↵` on a thread Observatory runs opens its Read view at that turn, with
+  Find open on the words. A conversation Observatory didn't start shows its first prompt, with
+  **Copy first prompt** and **Copy session id**; opening it as a thread needs nebula to adopt it.
+  It reads the logs where they are (a 4-second limit, 60 matches), and stores nothing.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.
