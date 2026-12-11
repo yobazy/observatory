@@ -116,6 +116,7 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'launch-table',
     'status-hooks-remove',
     'handoff',
+    'quick-commands',
     'project-leads',
     'top-lead',
     'lead-answers',

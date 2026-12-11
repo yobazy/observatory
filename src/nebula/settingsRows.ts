@@ -12,6 +12,7 @@ export const SETTINGS_TABS = [
   "Reading & previews",
   "Dispatch & automations",
   "Agents",
+  "Quick commands",
   "Leads",
   "Project commands",
   "Machines",
@@ -26,7 +27,7 @@ export type SettingsTab = (typeof SETTINGS_TABS)[number];
 /** The sections under the headings the list groups them by. */
 export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
   { title: "Look", tabs: ["Appearance"] },
-  { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Leads"] },
+  { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Quick commands", "Leads"] },
   { title: "Projects", tabs: ["Project commands"] },
   { title: "Machines", tabs: ["Machines"] },
   { title: "System", tabs: ["Updates", "Notifications", "Privacy", "Shortcuts", "Experimental"] },
@@ -138,6 +139,9 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Agents", "Handing tasks between projects", [
     { id: "handoff", label: "Let agents start tasks in other projects", hint: "Put this in your global CLAUDE.md or AGENTS.md.", keywords: ["handoff"] },
+  ]),
+  ...rows("Quick commands", "Commands", [
+    { id: "quick-commands", label: "Quick commands", hint: "Prompts and terminal text you send to the thread you're on, from the palette or the Quick button.", keywords: ["snippets", "saved prompts", "macros", "shell"] },
   ]),
   ...rows("Leads", "Project leads", [
     { id: "project-leads", label: "Project leads", hint: "One thread per project that hears of its tasks and answers their questions.", keywords: ["level", "personality", "instructions", "pet"] },

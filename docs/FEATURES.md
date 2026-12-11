@@ -125,6 +125,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue next** holds a message until the agent's turn ends. You can edit it or take it back
   before it goes.
+- **Quick commands**: prompts and terminal text you send often, saved once and sent to the thread
+  you're on in one click. **Quick** beside the reply box and in the terminal's top corner lists
+  them, the project's own first, then the ones for every project (`1`–`9` or `↵` sends one), and
+  `⌘K` has each as "Quick: <name>". A prompt sent mid-turn is queued until the turn ends; one
+  starting with `!` runs as a shell command in a Claude Code thread. Terminal text is typed in,
+  with Enter pressed or not; left unsent, it waits in the reply box when the Read view is up. A
+  plain shell is offered only terminal text. Add, edit, reorder and delete them in Settings ›
+  Quick commands, for every project or one. It starts with two examples you can delete.
 
 ## Previews
 
@@ -252,7 +260,7 @@ follows them. The terminal's font is picked by seeing each one set the same text
 size it from anywhere.
 
 Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &
-previews, Dispatch & automations, Agents, Leads), Projects (Project commands), Machines, and System
+previews, Dispatch & automations, Agents, Quick commands, Leads), Projects (Project commands), Machines, and System
 (Updates, Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own
 card. In a narrow window, or on the phone, the list becomes a menu above the settings.
 
