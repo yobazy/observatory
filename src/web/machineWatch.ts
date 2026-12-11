@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB } from "./platform";
 import { useAppState } from "../nebula/store";
+import { isPreview } from "../nebula/client";
 import { savePrefs } from "../nebula/theme";
 import { machineList, migrateMachines, type Peer } from "../nebula/machines";
 import { finished, probeWeb, RECHECK_MS, RECONNECT_MS, started, type Health, type Probe } from "../nebula/machineHealth";
@@ -24,9 +25,22 @@ function put(url: string, h: Health) {
   listeners.forEach((l) => l());
 }
 
+/** The browser preview's made-up machines: pc answers, studio's server is
+ *  off, anything else is asleep. */
+function previewLook(url: string): Promise<Probe> {
+  const host = url.replace(/^https?:\/\//, "");
+  const p: Probe = host.startsWith("pc.")
+    ? { state: "connected", name: "pc", version: "0.21.0" }
+    : host.startsWith("studio.")
+      ? { state: "server_off", detail: "tailscale serve answered (502), but nothing is running behind it" }
+      : { state: "asleep", detail: "no answer in 5 seconds" };
+  return new Promise((r) => setTimeout(() => r(p), 600));
+}
+
 /** One look at a machine, without keeping the answer (Settings' Test). */
 export function look(url: string): Promise<Probe> {
   if (IS_WEB) return probeWeb(url);
+  if (isPreview()) return previewLook(url);
   return invoke<Probe>("machine_check", { url }).catch((e) => ({ state: "asleep", detail: String(e) }) as Probe);
 }
 
@@ -126,5 +140,5 @@ export function useMachines(): Machines | null {
 /** Open a machine's threads: its page here on the web, its own window in the app. */
 export function openMachine(p: Peer) {
   if (IS_WEB) location.assign(`${p.url}/`);
-  else void invoke("open_machine", { name: p.name, url: p.url }).catch(() => undefined);
+  else if (!isPreview()) void invoke("open_machine", { name: p.name, url: p.url }).catch(() => undefined);
 }

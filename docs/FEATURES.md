@@ -204,6 +204,29 @@ Cursor, Muse, Grok, and custom-agent usage is not collected yet. Their status is
 shown in the window, alongside missing histories and read errors, so missing usage isn't
 presented as measured zero usage.
 
+## Other machines
+
+When another machine (such as an always-on PC) runs `observatory serve` ([SERVE.md](SERVE.md)), a
+row of chips under the thread list shows this machine and the others. Click one to open its
+threads in their own window. Each chip shows the machine's state: checking, connected,
+reconnecting (it was connected and just missed a check), asleep (nothing answered: asleep or off
+the tailnet), or server off (something answered, but not a working Observatory). Asleep and
+server off turn amber and get a **Retry** that checks at once. Hover a chip to see the state in
+plain words and what the last check saw. Machines are checked every 30 seconds and when the
+window comes back into view.
+
+The status bar's **Machines** item shows the same states. Its popover has a row per machine with
+Retry or Open, and **Manage machines…** opens Settings. Right-click the bar to hide it.
+
+**Settings › General › Machines**: this machine's name (the chips use it, and so does this
+machine's own `observatory serve` when it's started without `--name`), and the list of other
+machines with Edit and Remove. **Add machine** takes a name and an address
+(`https://pc.example.ts.net:7443`; `https://` is added if you leave it off). **Test** asks that
+machine's `/alive` and shows the answer inline: its version and the name it uses, or why it
+didn't answer. A new machine with no name yet takes the name it gives. You can't add the same
+name or address twice. The old one-line setting (`pc=https://…`) moves into the list the first
+time the app opens.
+
 ## Settings
 
 Open it with `⌘,`.
