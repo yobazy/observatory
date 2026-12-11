@@ -212,6 +212,7 @@ pub fn run() {
             state_commands::thread_edits,
             state_commands::thread_turn,
             state_commands::thread_transcript,
+            state_commands::thread_log_path,
             state_commands::subagent_transcript,
             reader_extras::reader_files,
             reader_extras::reader_skills,

@@ -34,9 +34,14 @@ function relative(path: string, root: string): string {
   return r && path.startsWith(`${r}/`) ? path.slice(r.length + 1) : tilde(path);
 }
 
-function clip(text: string, max: number): string {
+export function clip(text: string, max: number): string {
   const t = text.trim();
   return t.length > max ? `${t.slice(0, max).trimEnd()}…` : t;
+}
+
+/** The files a thread's edits touched, relative to its checkout, each once. */
+export function changedFiles(entries: Entry[], root: string): string[] {
+  return [...new Set(entries.flatMap((e) => e.steps.filter((s) => EDITS.has(s.tool) && s.target).map((s) => relative(s.target, root))))];
 }
 
 /** The new thread's first prompt. */
@@ -45,9 +50,7 @@ export function moveBrief(from: MoveFrom): string {
   const asked = entries.length ? entries.filter((e) => e.kind === "you").map((e) => e.text) : from.prompts;
   const asks = asked.map((a) => a.trim()).filter(Boolean);
   const lastSaid = [...entries].reverse().find((e) => e.kind === "claude" && e.text.trim())?.text ?? null;
-  const files = [
-    ...new Set(entries.flatMap((e) => e.steps.filter((s) => EDITS.has(s.tool) && s.target).map((s) => relative(s.target, from.path)))),
-  ];
+  const files = changedFiles(entries, from.path);
 
   const parts = [
     `This continues “${from.thread}”, a thread in ${from.project} (branch ${from.branch}, ${tilde(from.path)}), ${from.why ?? "moved here because the work belongs in this project"}. That thread still has the whole conversation.`,

@@ -10,6 +10,7 @@ import type { FolderPrefs } from "./folders";
 import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
 import type { CarePrefs } from "./care";
+import type { ContinuePrefs } from "./continuation";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
@@ -45,7 +46,8 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
  *  (termfont.ts). */
 /** The other machines, and this one's name, live in `MachinePrefs`
  *  (machines.ts); where new tasks run, in `RunOnPrefs` (runOn.ts). */
-export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, MachinePrefs, RunOnPrefs {
+export interface DesktopPrefs
+  extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, ContinuePrefs, MachinePrefs, RunOnPrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
