@@ -1,4 +1,4 @@
-// Settings › General › Machines: what this machine is called, and the other
+// Settings › Machines: what this machine is called, and the other
 // machines the switch offers (machines.tsx), each with its state, Edit and
 // Remove, and a form that adds one and can Test it first. Learned from
 // Orca's SSH target form and its "Add a target" steps (fill it in, Test,
@@ -62,8 +62,8 @@ export function MachinesSetting() {
                 </>
               ) : (
                 <>
-                  Each one running <code>observatory serve</code> behind its own tailnet address. They show as chips under
-                  the thread list beside this machine, and a click opens that machine&apos;s threads in their own window.
+                  Each one running <code>observatory serve</code> behind its own tailnet address. Their projects and threads
+                  join this list, tagged with the machine&apos;s name, and a chip under the thread list filters to one.
                 </>
               )}
             </span>

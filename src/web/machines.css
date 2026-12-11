@@ -112,7 +112,7 @@
   color: var(--amber);
 }
 
-/* Settings › General › Machines (MachinesSettings.tsx). */
+/* Settings › Machines (MachinesSettings.tsx). */
 .machine-list {
   display: flex;
   flex-direction: column;
@@ -200,4 +200,14 @@
   .machine-form-error {
     grid-column: 1;
   }
+}
+
+/* In the Mac app a chip filters the one list to its machine (S44). */
+button.machine.is-here {
+  cursor: pointer;
+  font-weight: 600;
+}
+.machine.is-on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }

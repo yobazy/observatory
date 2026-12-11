@@ -93,7 +93,7 @@ observatory serve --name mac --peer pc=https://pc.<tailnet>.ts.net:7443
 ```
 
 `--name` (or `OBSERVATORY_NAME`) is what the chip says. Without it, the server uses the name set
-in Settings › General › Machines (`machineName` in this machine's `desktop.json`, read each time, so
+in Settings › Machines (`machineName` in this machine's `desktop.json`, read each time, so
 a rename shows without a restart), else the short host name.
 `--peer NAME=URL` repeats, or `OBSERVATORY_PEERS=mac=https://…,pc=https://…`. The address is just
 `https://host[:port]`, written exactly as the page's address bar shows it, since the switch also
@@ -103,8 +103,26 @@ answer. A machine that doesn't answer in 5 s shows as asleep; one that answers w
 (tailscale serve's 502 with nothing behind it, a refused connection, the owner check's 403) shows as
 server off. Both get a Retry.
 
-The Mac app keeps its own list in Settings › General › Machines (Add machine, with a Test that
+The Mac app keeps its own list in Settings › Machines (Add machine, with a Test that
 reads `/alive`) and asks each machine from Rust, so its peers don't need to list it with `--peer`.
+
+### One list in the Mac app
+
+The Mac app also opens each listed machine's `/ws` itself, beside its own daemon, and lists that
+machine's projects and threads in its own sidebar, tagged with the machine's name (story S44 in
+[SPEC.md](../SPEC.md)). It speaks the same commands a web page does, so nothing changes in nebula's
+protocol: the server connects to its own daemon for it, and every action on one of its threads
+(a reply, archive, the terminal, the transcript, git status) goes back over that socket
+(`src/nebula/hubs.ts`, `routedCore.ts`, `remoteRoute.ts`).
+
+The socket check above lets in one other page besides the server's own: the Observatory app's
+webview, whose origin is exactly `tauri://localhost`. No web page can send that origin (Tauri's
+Windows origin, `http://tauri.localhost`, is left out because a browser can), so another site open in
+a browser still can't open the socket, and the owner check comes first as for any request. So the
+machine you list needs a server from a build that has this; an older one refuses the socket, and
+the Mac app shows that machine as unreachable (its own window still works). A development build of
+the app (`npm run tauri dev`) loads its page from Vite's `http://localhost:1420`, which the server
+refuses, so try the one list with a release build.
 
 On the Mac the server is the same binary as the app (`Observatory.app/Contents/MacOS/observatory
 serve`, once a release has it, or a release build from a clone), with `--web` pointing at a

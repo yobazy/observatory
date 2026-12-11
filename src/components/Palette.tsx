@@ -155,7 +155,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
         void runOnWorktree(wt.id, shipPrompt(kind, git), shipWhat(kind, git.branch ?? wt.branch)).catch((e) => flash(errText(e))),
       );
     const editor = currentEditor();
-    if (editor) act("editor", `Open ${wt.branch} in ${editor}`, () => void openInEditor(wt, editor));
+    if (editor && !s.machineOf[wt.id]) act("editor", `Open ${wt.branch} in ${editor}`, () => void openInEditor(wt, editor));
     const running = runTerminal(s, wt.id)?.alive;
     act(
       "run",

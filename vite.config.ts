@@ -33,6 +33,21 @@ const tauriShims = [
   { find: /^@tauri-apps\/plugin-[a-z-]+$/, replacement: "/src/web/plugins.ts" },
 ];
 
+/** The Mac app's `@tauri-apps/api/core` is src/nebula/routedCore.ts, which
+ *  sends a command about another machine's thread over that machine's
+ *  connection (S44). Only routedCore.ts itself gets Tauri's own. */
+const ROUTED_CORE = "/src/nebula/routedCore.ts";
+function routedCore() {
+  return {
+    name: "routed-core",
+    enforce: "pre" as const,
+    resolveId(this: { resolve: (id: string, importer?: string, o?: { skipSelf: boolean }) => Promise<unknown> }, source: string, importer?: string) {
+      if (source !== "@tauri-apps/api/core" || !importer || importer.includes(ROUTED_CORE)) return null;
+      return this.resolve(ROUTED_CORE, importer, { skipSelf: true });
+    },
+  };
+}
+
 function homeScreen() {
   return {
     name: "home-screen",
@@ -56,7 +71,7 @@ function homeScreen() {
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), pdfjsAssets(mode === WEB ? "dist-web" : "dist"), ...(mode === WEB ? [homeScreen()] : [])],
+  plugins: [react(), pdfjsAssets(mode === WEB ? "dist-web" : "dist"), ...(mode === WEB ? [homeScreen()] : [routedCore()])],
   ...(mode === WEB
     ? { resolve: { alias: tauriShims }, publicDir: "web/public", build: { outDir: "dist-web" } }
     : {}),

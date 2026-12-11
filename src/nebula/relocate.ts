@@ -10,6 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { inspectFolder, isPreview, pickFolder, request } from "./client";
 import { flash, getState, setState, subscribe } from "./store";
 import { savePrefs } from "./theme";
+import { onThisMac } from "./remote";
 import type { Project } from "./types";
 
 const CHECK_EVERY_MS = 20_000;
@@ -31,7 +32,9 @@ export function useFolderWatch() {
       if (busy) return;
       busy = true;
       try {
-        const projects = Object.values(getState().projects);
+        // Only this Mac's folders are on this Mac's disk: another machine's
+        // project (S44) would always look moved from here.
+        const projects = onThisMac(Object.values(getState().projects), getState());
         const gone = new Set(await invoke<string[]>("missing_dirs", { paths: projects.map((p) => p.repo_path) }));
         const missing = Object.fromEntries(
           projects.filter((p) => gone.has(p.repo_path)).map((p) => [p.id, true] as const),

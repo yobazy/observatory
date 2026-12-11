@@ -10,6 +10,7 @@ import { sameSession, type Agent } from "../nebula/types";
 import { AgentDot } from "./StatusDot";
 import { ProjectDot } from "./SidebarParts";
 import { selectAgent } from "./selectAgent";
+import { MachineTag } from "./MachineTag";
 
 export function SideThreadRow({
   agent,
@@ -48,6 +49,7 @@ export function SideThreadRow({
     >
       <span className="side-row-name">
         {agent.name}
+        <MachineTag id={agent.id} />
         {children}
       </span>
       <span className="side-row-age" title={ageTitle}>

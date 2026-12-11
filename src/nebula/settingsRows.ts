@@ -167,7 +167,7 @@ export const HAND_ROWS: SettingEntry[] = [
     {
       id: "machines",
       label: "Other machines",
-      hint: "Each one running observatory serve behind its own tailnet address: add, test, edit or remove one.",
+      hint: "Each one running observatory serve behind its own tailnet address: add, test, edit or remove one. Their threads join this list.",
       keywords: ["add machine", "remote", "server", "pc", "tailnet", "retry", "asleep"],
     },
   ]),

@@ -139,6 +139,11 @@ Adapted elsewhere:
   an inbox row's layout, its face, title with kind and age, one line of what it says and a muted
   line of where it lives, its actions over the age on hover
   (`src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx`).
+- `src/nebula/remote.ts` and `src/components/MachineTag.tsx`: one list across machines, where a
+  project on both is one project with its threads tagged by machine, and a lost machine's rows
+  stay from what was last seen (`src/shared/sidebar-list/hosts/host-section-rows.ts`,
+  `src/renderer/src/components/sidebar/worktree-list/rows/project-header-host-context.ts`,
+  `docs/site/content/docs/model/worktrees.mdx`).
 - `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
   with its title above it and hairlines between rows, its body set a pixel under the card's
   border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).

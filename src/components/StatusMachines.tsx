@@ -6,7 +6,7 @@
 import { useContext } from "react";
 import { openSettings } from "../nebula/store";
 import { explain, isTrouble, offersRetry, stateLabel, type MachineState } from "../nebula/machineHealth";
-import { checkNow, openMachine, useHealth, useMachines, useWatch } from "../web/machineWatch";
+import { checkNow, openMachine, openMachineWindow, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
 import { Item, ItemContext, PopHead } from "./StatusBar";
 
@@ -59,17 +59,34 @@ export function MachinesItem() {
                   {h?.busy ? "Checking…" : "Retry"}
                 </button>
               ) : (
-                <button
-                  className="btn btn-sm"
-                  disabled={s !== "connected"}
-                  onClick={() => {
-                    close();
-                    openMachine(p);
-                  }}
-                  aria-label={`Open ${p.name}`}
-                >
-                  Open
-                </button>
+                <>
+                  <button
+                    className="btn btn-sm"
+                    disabled={s !== "connected"}
+                    onClick={() => {
+                      close();
+                      openMachine(p);
+                    }}
+                    aria-label={IS_WEB ? `Open ${p.name}` : `Show only ${p.name}'s threads`}
+                    title={IS_WEB ? undefined : `Filter the list to ${p.name}'s threads`}
+                  >
+                    {IS_WEB ? "Open" : "Show"}
+                  </button>
+                  {!IS_WEB && (
+                    <button
+                      className="btn btn-sm"
+                      disabled={s !== "connected"}
+                      onClick={() => {
+                        close();
+                        openMachineWindow(p);
+                      }}
+                      title={`Open ${p.name}'s own window`}
+                      aria-label={`Open ${p.name}'s own window`}
+                    >
+                      Window
+                    </button>
+                  )}
+                </>
               )}
             </li>
           );

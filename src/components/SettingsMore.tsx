@@ -319,7 +319,7 @@ export function SidebarLayoutSetting() {
   );
 }
 
-/** Settings › General › Machines lives in its own file. */
+/** Settings › Machines lives in its own file. */
 export { MachinesSetting } from "./MachinesSettings";
 
 /** How an agent hands a task to another project: the lines to give it. */

@@ -265,8 +265,9 @@ export function useProjectMenu() {
         run: () => void resetProjectOrder().catch((err) => flash(String(err))),
       });
     }
-    // The web app runs on another machine than the one holding the folder.
-    if (!IS_WEB) {
+    // The web app runs on another machine than the one holding the folder, as
+    // does a project on pc listed in the Mac app (S44).
+    if (!IS_WEB && !getState().machineOf[project.id]) {
       items.push({
         label: "Show in Finder",
         separated: true,

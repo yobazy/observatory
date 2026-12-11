@@ -8,32 +8,63 @@
 //
 // The Mac app shows it too (S47), lit on This Mac (or the name Settings ›
 // Machines gives it): the other machines come from its prefs, Rust asks
-// whether each answers (no CORS from the app's own origin), and a click
-// opens that machine's page in a window of its own (machine_window.rs).
+// whether each answers (no CORS from the app's own origin). Its list holds
+// every machine's threads (S44, hubs.ts), so a click filters the list to that
+// machine, and a second shows them all again; right-click still opens the
+// machine's own page in a window of its own (machine_window.rs).
 import { explain, isTrouble, offersRetry, stateLabel } from "../nebula/machineHealth";
-import { checkNow, openMachine, useHealth, useMachines, useWatch } from "./machineWatch";
+import { checkNow, openMachine, openMachineWindow, useHealth, useMachines, useWatch } from "./machineWatch";
+import { useState } from "react";
+import { setState, useAppState } from "../nebula/store";
+import { HERE } from "../nebula/remote";
+import type { Peer } from "../nebula/machines";
+import { ContextMenu } from "../components/Menu";
+import { IS_WEB } from "./platform";
 import "./machines.css";
 
 export function MachineSwitch() {
   const machines = useMachines();
   const health = useHealth();
+  const { machineFilter } = useAppState();
+  const [menu, setMenu] = useState<{ peer: Peer; x: number; y: number } | null>(null);
   const peers = machines?.peers ?? [];
   useWatch(peers);
 
   if (!peers.length || !machines) return null;
+  // The Mac app lists every machine's threads (S44): a chip filters the list
+  // to its machine, and a second click shows them all again.
+  const lit = (name: string | null) => (IS_WEB ? name === null : machineFilter === (name ?? HERE));
+  const onMenu = (e: React.MouseEvent, peer: Peer) => {
+    if (IS_WEB) return;
+    e.preventDefault();
+    setMenu({ peer, x: e.clientX, y: e.clientY });
+  };
   return (
     <nav className="machine-switch" aria-label="Machines">
-      <span className="machine is-here" aria-current="page">
-        <i className="machine-dot is-connected" />
-        {machines.here}
-      </span>
+      {IS_WEB ? (
+        <span className="machine is-here" aria-current="page">
+          <i className="machine-dot is-connected" />
+          {machines.here}
+        </span>
+      ) : (
+        <button
+          type="button"
+          className={`machine is-here${lit(null) ? " is-on" : ""}`}
+          aria-pressed={lit(null)}
+          title={lit(null) ? "Show every machine's threads again" : `Show only ${machines.here}'s own threads`}
+          onClick={() => setState((s) => ({ view: "sessions", machineFilter: s.machineFilter === HERE ? null : HERE }))}
+        >
+          <i className="machine-dot is-connected" />
+          {machines.here}
+        </button>
+      )}
       {peers.map((p) => {
         const h = health[p.url];
         const state = h?.state ?? "checking";
         const label = stateLabel(state);
         const tip = explain(p.name, h);
         return offersRetry(h) ? (
-          <span key={p.url} className={`machine${isTrouble(state) ? " is-trouble" : ""}`} title={tip}>
+          <span key={p.url} className={`machine${isTrouble(state) ? " is-trouble" : ""}`} title={tip} onContextMenu={(e) => onMenu(e, p)}>
             <i className={`machine-dot is-${state}`} />
             <span className="machine-label">
               {p.name} · {label}
@@ -51,12 +82,32 @@ export function MachineSwitch() {
           </span>
         ) : (
           // A button, not a link: the app opens links in a new tab.
-          <button key={p.url} type="button" className="machine" title={`${tip} Open ${p.name}'s threads.`} onClick={() => openMachine(p)}>
+          <button
+            key={p.url}
+            type="button"
+            className={`machine${lit(p.name) ? " is-on" : ""}`}
+            aria-pressed={IS_WEB ? undefined : lit(p.name)}
+            title={IS_WEB ? `${tip} Open ${p.name}'s threads.` : lit(p.name) ? "Show every machine's threads again" : `${tip} Show only ${p.name}'s threads; right-click for its own window.`}
+            onClick={() => openMachine(p, true)}
+            onContextMenu={(e) => onMenu(e, p)}
+          >
             <i className={`machine-dot is-${state}`} />
             {label ? `${p.name} · ${label}` : p.name}
           </button>
         );
       })}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={`${menu.peer.name} actions`}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: `Show only ${menu.peer.name}'s threads`, run: () => openMachine(menu.peer) },
+            { label: `Open ${menu.peer.name}'s own window`, run: () => openMachineWindow(menu.peer) },
+          ]}
+        />
+      )}
     </nav>
   );
 }

@@ -12,3 +12,11 @@ test('pruned() drops the active mark of a deleted thread', () => {
   const next = pruned(s, { activeThreads: { A: 1, gone: 2 } });
   assert.deepEqual(next.activeThreads, { A: 1 });
 });
+
+test("pruned() keeps another machine's thread prefs until that machine's threads have landed", () => {
+  const s = { loaded: true, agents: { A: {} }, worktrees: {}, projects: {}, hubs: { pc: { loaded: false } } };
+  const prefs = { activeThreads: { A: 1, onPc: 2 } };
+  assert.equal(pruned(s, prefs), prefs);
+  const landed = pruned({ ...s, hubs: { pc: { loaded: true } } }, prefs);
+  assert.deepEqual(landed.activeThreads, { A: 1 });
+});

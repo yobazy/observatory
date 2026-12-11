@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB } from "./platform";
-import { useAppState } from "../nebula/store";
+import { setState, useAppState } from "../nebula/store";
 import { isPreview } from "../nebula/client";
 import { savePrefs } from "../nebula/theme";
 import { machineList, migrateMachines, type Peer } from "../nebula/machines";
@@ -137,8 +137,16 @@ export function useMachines(): Machines | null {
   );
 }
 
-/** Open a machine's threads: its page here on the web, its own window in the app. */
-export function openMachine(p: Peer) {
+/** Show a machine's threads: its page here on the web; in the Mac app, which
+ *  lists every machine's threads (S44), the list filtered to it. `toggle`
+ *  (its chip) shows every machine again when it's already filtered to it. */
+export function openMachine(p: Peer, toggle = false) {
   if (IS_WEB) location.assign(`${p.url}/`);
-  else if (!isPreview()) void invoke("open_machine", { name: p.name, url: p.url }).catch(() => undefined);
+  else setState((s) => ({ view: "sessions", machineFilter: toggle && s.machineFilter === p.name ? null : p.name }));
+}
+
+/** A machine's own page in a window of its own (S47): the Mac app's menu
+ *  item "Open pc's own window", for what its list doesn't show yet. */
+export function openMachineWindow(p: Peer) {
+  if (!IS_WEB && !isPreview()) void invoke("open_machine", { name: p.name, url: p.url }).catch(() => undefined);
 }

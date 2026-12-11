@@ -18,6 +18,7 @@ import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
 import { AddProjectDialog, Notice, addProject, type AddStep } from "./components/AddProject";
 import { pickFolder, start } from "./nebula/client";
+import { startHubs } from "./nebula/hubs";
 import { watchAway } from "./nebula/away";
 import { homeCard, homeKeyFor, isFolderKey } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
@@ -199,6 +200,7 @@ export default function App() {
 
   useEffect(() => {
     void start();
+    startHubs();
     watchAway();
   }, []);
   useGitPolling();
