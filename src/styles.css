@@ -1763,6 +1763,24 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .band-narrow {
     display: contents;
   }
+  /* With its where-line gone, a thread's name gives way (to an ellipsis)
+     rather than its status chip being cut mid-word. */
+  .thread-band .pane-meta {
+    flex: none;
+  }
+}
+/* Narrower still, the thread's name outlasts its status chip (the plate's
+   mark says the same), then the live plates. The phone's band keeps the
+   chip: its name has a row of its own. */
+@container band (max-width: 640px) {
+  .app:not(.is-phone) .thread-band .pane-meta > .pill {
+    display: none;
+  }
+}
+@container band (max-width: 480px) {
+  .band-live {
+    display: none;
+  }
 }
 @container band (max-width: 560px) {
   .band-tab {
@@ -5439,9 +5457,6 @@ td.task-last {
 }
 
 /* ---------- reader ---------- */
-.pane-mode {
-  margin-right: 6px;
-}
 .reader {
   /* One width for everything you read and write here: replies, open
      decisions and the reply box share their edges. */
