@@ -148,6 +148,11 @@ Menus open as bottom sheets at that width (S52): a long press on a thread or a p
 raises a sheet with a grabber, rows big enough for a thumb, anything destructive in red at the
 bottom, and Cancel. A tap above it or a swipe down closes it.
 
+An open thread has ⋯ at the right of its name there (S53): its quick commands (sent to it), its
+changes (Review, the file list over the diff), its files (the tree full screen), its pull request,
+the Read view or the terminal, Copy link (`/?thread=<id>`), Restart, Archive, and Stop while it
+works.
+
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
 and the commands answer "… is not available on the web."

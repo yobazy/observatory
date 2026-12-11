@@ -102,11 +102,14 @@ export function SheetRow({
   destructive,
   checked,
   detail,
+  sub,
   chevron,
   disabled,
   children,
 }: {
   onPick: () => void;
+  /** A quieter line under the label. */
+  sub?: string;
   destructive?: boolean;
   checked?: boolean;
   /** A second, quieter part at the right. */
@@ -130,7 +133,14 @@ export function SheetRow({
           {checked ? "✓" : ""}
         </span>
       )}
-      <span className="sheet-row-label">{children}</span>
+      {sub ? (
+        <span className="sheet-row-label">
+          {children}
+          <span className="sheet-row-sub">{sub}</span>
+        </span>
+      ) : (
+        <span className="sheet-row-label">{children}</span>
+      )}
       {detail !== undefined && <span className="sheet-row-detail">{detail}</span>}
       {chevron && (
         <svg className="sheet-chevron" width="8" height="14" viewBox="0 0 8 14" aria-hidden>

@@ -108,6 +108,18 @@ html.is-phone .sheet-row:not(:disabled):active {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.sheet-row-sub {
+  display: block;
+  margin: 1px 0 8px;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sheet-row:has(.sheet-row-sub) .sheet-row-label {
+  padding-top: 8px;
+}
 .sheet-row-detail {
   flex: none;
   max-width: 45%;

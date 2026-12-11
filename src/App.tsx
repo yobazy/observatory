@@ -57,6 +57,7 @@ import { useChatLead } from "./nebula/leadCalls";
 import { useBrain } from "./brain";
 import { PhoneBack, usePhone } from "./web/phone";
 import { PhoneTabs } from "./web/PhoneTabs";
+import { ThreadMore } from "./web/ThreadSheet";
 import { MachineSwitch } from "./web/machines";
 import { ProjectChat } from "./components/ProjectChat";
 import { ParkConfirm } from "./components/Park";
@@ -470,6 +471,7 @@ export default function App() {
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} treeShown={treeShown && columnMode === "single"} />}
         {treeShown && columnMode === "single" && <FileTree onClose={() => setTreeShown(false)} />}
         <PreviewPane />
+        {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
       {view === "usage" && <UsageView />}
       {view === "activity" && <ActivityView />}
