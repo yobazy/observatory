@@ -2,7 +2,7 @@
 // whole branch, or what's not committed yet), file by file with +/−
 // counts. A file opens to its diff, unified and colored by language.
 // Commenting on lines stays in the full review (Review.tsx).
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useState } from "react";
 import { useAppState } from "../nebula/store";
 import { changedFiles } from "../nebula/git";
 import { baseBranch, loadDiff, openReview, type Diff, type DiffFile } from "../nebula/diff";
@@ -133,7 +133,11 @@ function FileRow({ file, open, onToggle }: { file: DiffFile; open: boolean; onTo
       </span>
       <span className="insp-file-name">
         <span className="insp-file-base">{file.path.slice(cut + 1)}</span>
-        {cut > 0 && <span className="insp-file-dir">{file.path.slice(0, cut)}</span>}
+        {cut > 0 && (
+          <span className="insp-file-dir">
+            <bdi>{file.path.slice(0, cut)}</bdi>
+          </span>
+        )}
       </span>
       <span className="review-stat">
         {file.insertions > 0 && <span className="git-add">+{file.insertions}</span>}
@@ -143,7 +147,9 @@ function FileRow({ file, open, onToggle }: { file: DiffFile; open: boolean; onTo
   );
 }
 
-function FileLines({ file }: { file: DiffFile }) {
+// Memoized: the panel redraws on every store write, and coloring each line
+// again each time would keep an open diff busy while nothing in it changed.
+const FileLines = memo(function FileLines({ file }: { file: DiffFile }) {
   const count = file.hunks.reduce((n, h) => n + h.lines.length, 0);
   const [shown, setShown] = useState(count <= FOLD_LINES);
   const lang = languageOf(file.path);
@@ -183,4 +189,4 @@ function FileLines({ file }: { file: DiffFile }) {
       ))}
     </div>
   );
-}
+});
