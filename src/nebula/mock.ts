@@ -15,6 +15,7 @@ import { leadActs, updateLeadActs } from "./leadActions";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
 import { longThread } from "./mockThread";
+import { withMockReview } from "./mockReview";
 
 const now = Date.now();
 const min = 60_000;
@@ -905,7 +906,7 @@ export function mockPr(worktreeId: string) {
     case "w1":
       return {
         kind: "found" as const,
-        pr: {
+        pr: withMockReview({
           ...base,
           number: 128,
           url: base.url + 128,
@@ -916,10 +917,8 @@ export function mockPr(worktreeId: string) {
             { name: "build", status: "COMPLETED", conclusion: "SUCCESS" },
             { name: "e2e", status: "COMPLETED", conclusion: "FAILURE" },
           ],
-        },
+        }),
       };
-    case "w2":
-      return { kind: "none" as const };
     case "w3":
       return {
         kind: "found" as const,

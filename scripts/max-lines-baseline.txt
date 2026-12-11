@@ -24,6 +24,6 @@ src/components/TerminalPane.tsx	613
 src/nebula/batch.ts	677
 src/nebula/leadActions.ts	610
 src/nebula/leadRunner.ts	735
-src/nebula/mock.ts	1129
+src/nebula/mock.ts	1128
 src/nebula/replycard.ts	703
 src/nebula/router.ts	622

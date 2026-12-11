@@ -9,10 +9,12 @@ import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
 import type { Worktree } from "./types";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy";
+import { handToBranch } from "./queue";
+import { foldReview, queueBy, readHandoffs, reviewPrompt, writeHandoff, type PrReviewState, type ReviewHandoff, type ReviewThread } from "./prReview";
 
 export type Checks = "none" | "passing" | "pending" | "failing";
 
-export interface PullRequest {
+export interface PullRequest extends PrReviewState {
   number: number;
   url: string;
   /** The commit the PR's branch pointed at on GitHub. */
@@ -76,6 +78,7 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
     conflicts: str(v.mergeable) === "CONFLICTING",
     review:
       decision === "APPROVED" ? "approved" : decision === "CHANGES_REQUESTED" ? "changes" : decision === "REVIEW_REQUIRED" ? "required" : null,
+    ...foldReview(v),
   };
 }
 
@@ -214,6 +217,63 @@ export async function readyPr(wt: Worktree, pr: PullRequest): Promise<void> {
   }
   await invoke("gh_pr_ready", { path: wt.path, number: pr.number });
   await refreshPrs([wt.id]);
+}
+
+/** In the preview, put a changed copy of the PR in place of a GitHub call. */
+function previewPr(wt: Worktree, pr: PullRequest, change: Partial<PullRequest>) {
+  setState((s) => ({ prs: { ...s.prs, [wt.id]: { kind: "found", pr: { ...pr, ...change }, at: Date.now() } } }));
+}
+
+/** Have GitHub merge the PR once its checks pass (or add it to the merge
+ *  queue), as long as its branch is still at the commit this app last saw.
+ *  gh merges at once if nothing's left to wait for. Resolves with the method. */
+export async function autoMergePr(wt: Worktree, pr: PullRequest): Promise<string> {
+  if (isPreview()) {
+    previewPr(wt, pr, pr.mergeQueue ? { queued: true } : { autoMerge: true });
+    return "squash";
+  }
+  const how =
+    queueBy(pr) === "enqueue"
+      ? await invoke<string>("gh_pr_enqueue", { path: wt.path, url: pr.url, id: pr.nodeId, head: pr.headOid })
+      : await invoke<string>("gh_pr_auto_merge", { path: wt.path, number: pr.number, head: pr.headOid });
+  await refreshPrs([wt.id]);
+  return how;
+}
+
+/** Stop the PR merging on its own: out of the merge queue, or auto-merge off. */
+export async function cancelAutoMerge(wt: Worktree, pr: PullRequest): Promise<void> {
+  if (isPreview()) return previewPr(wt, pr, { autoMerge: false, queued: false });
+  await invoke("gh_pr_cancel_merge", { path: wt.path, url: pr.url, number: pr.number, queued: pr.queued ? pr.nodeId : null });
+  await refreshPrs([wt.id]);
+}
+
+/** The last Address review on this worktree, if it's still remembered. */
+export function reviewHandoff(worktreeId: string): ReviewHandoff | undefined {
+  return readHandoffs(localStorage)[worktreeId];
+}
+
+/** Hand the PR's open review threads to the agent on its branch, and
+ *  remember which went and where the branch was, for Mark resolved. */
+export async function addressReview(wt: Worktree, pr: PullRequest, branch: string): Promise<string> {
+  const threads = pr.threads ?? [];
+  const said = await handToBranch(wt.id, reviewPrompt(pr, branch, threads), `address the review on #${pr.number}`);
+  writeHandoff(localStorage, wt.id, { pr: pr.number, head: pr.headOid, threads: threads.map((t) => t.id), at: Date.now() });
+  return said;
+}
+
+/** Mark these threads resolved on GitHub; the handoff they came from is
+ *  done with either way. Resolves with how many GitHub now shows resolved. */
+export async function resolveThreads(wt: Worktree, pr: PullRequest, threads: ReviewThread[]): Promise<number> {
+  writeHandoff(localStorage, wt.id, null);
+  if (!threads.length) return 0;
+  if (isPreview()) {
+    const gone = new Set(threads.map((t) => t.id));
+    previewPr(wt, pr, { threads: pr.threads?.filter((t) => !gone.has(t.id)) ?? null });
+    return threads.length;
+  }
+  const n = await invoke<number>("gh_pr_resolve_threads", { path: wt.path, url: pr.url, ids: threads.map((t) => t.id) });
+  await refreshPrs([wt.id]);
+  return n;
 }
 
 /** Remove the worktree and its local branch. `landed` (the PR merged at

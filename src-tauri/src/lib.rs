@@ -187,6 +187,7 @@ pub fn run() {
             gh::gh_pr_states,
             gh_review::gh_pr_auto_merge,
             gh_review::gh_pr_cancel_merge,
+            gh_review::gh_pr_enqueue,
             gh_review::gh_pr_resolve_threads,
             state_commands::usage_report,
             state_commands::usage_since,

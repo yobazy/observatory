@@ -116,6 +116,28 @@ pub async fn gh_pr_auto_merge(path: PathBuf, number: u64, head: String) -> Resul
     .map_err(|e| e.to_string())?
 }
 
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/main/github/client/merge/pr-auto-merge.ts
+/// Adds a PR to its merge queue as it stands at `$head`.
+const ENQUEUE: &str = "mutation($id: ID!, $head: GitObjectID) { enqueuePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head }) { mergeQueueEntry { id } } }";
+
+/// Add pull request `id` (its node id) to its base branch's merge queue,
+/// only while its branch is still at `head`. For a repo with auto-merge
+/// turned off, where `gh pr merge` can't: it asks for auto-merge to queue.
+#[tauri::command]
+pub async fn gh_pr_enqueue(
+    path: PathBuf,
+    url: String,
+    id: String,
+    head: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        graphql(&path, &url, ENQUEUE, &[("id", &id), ("head", &head)], &[])
+            .map(|_| "queue".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 const DEQUEUE: &str =
     "mutation($id: ID!) { dequeuePullRequest(input: { id: $id }) { mergeQueueEntry { id } } }";
 
