@@ -142,6 +142,15 @@ The page keeps its app shell in a service worker (`sw.js`), so a reopen paints a
 the hub out of reach; a new build shows on the open after the one that fetched it. While the hub
 can't be reached, a bar at the top says so and retries (a tap retries at once).
 
+Notifications: Settings › Notifications › This phone turns them on for the device (on iPhone, add
+the app to the Home Screen and open it from there first; iOS lets only home-screen apps notify).
+The server keeps its own connection to the daemon and sends a Web Push when a thread is waiting
+on you, finishes after running, or stops with an error, page open or not; never for an archived
+thread or in the quiet hours set in the Mac app's Settings. Tapping one opens the thread. Its
+VAPID key (`push-vapid.json`) and the devices (`push-subscriptions.json`) are kept beside its
+`desktop.json`, readable only by you; the pushes go out through `curl`, so it needs to be on the
+PATH. Delete both files to start over (every device then turns notifications on again).
+
 A link to a thread, `/?thread=<id>`, opens it (the Read view on a phone); a thread's menu has Copy
 link for one.
 
@@ -156,7 +165,6 @@ Not yet (later stories):
   own daemon. S43 moves it onto the hub.
 - Queues, tags, active marks, decisions and lead cards are kept per device. S42 moves them onto the
   hub.
-- Notifications on the phone: S45.
 
 ## Trying it without tailscale serve
 

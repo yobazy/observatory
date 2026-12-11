@@ -16,7 +16,9 @@ mod commands;
 mod files;
 mod folders;
 pub mod machines;
+mod push;
 mod uploads;
+mod webpush;
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;
@@ -166,6 +168,8 @@ pub fn run_cli(args: &[String]) -> i32 {
 struct App {
     web: Arc<PathBuf>,
     owner: Arc<String>,
+    /// Notifications (push.rs); none when its files couldn't be made.
+    push: Option<Arc<push::Store>>,
 }
 
 async fn serve(opts: Options) -> Result<(), String> {
@@ -179,9 +183,21 @@ async fn serve(opts: Options) -> Result<(), String> {
         opts.web.display(),
         nebula_core::paths::socket_path().display()
     );
+    let push = match push::Store::open_default() {
+        Ok(store) => {
+            let store = Arc::new(store);
+            tokio::spawn(push::watch(store.clone()));
+            Some(store)
+        }
+        Err(e) => {
+            eprintln!("observatory serve: no notifications: {e}");
+            None
+        }
+    };
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),
+        push,
     };
     let router = Router::new().fallback(handle).with_state(app);
     axum::serve(listener, router)
@@ -198,8 +214,19 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
     // An upload writes to disk, so like the socket it must come from this
     // server's own page.
     let upload = req.uri().path() == "/upload";
-    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket || upload) {
+    // So does subscribing a device to notifications, or buzzing it.
+    let push = req.uri().path().starts_with("/push/");
+    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket || upload || push) {
         return refuse(StatusCode::FORBIDDEN, refusal.message());
+    }
+    if push {
+        return match app.push.clone() {
+            Some(store) => push::route(req, store, machines::get().here).await,
+            None => refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Notifications aren't set up on this machine.".into(),
+            ),
+        };
     }
     if req.uri().path() == "/alive" {
         return alive(req.headers());

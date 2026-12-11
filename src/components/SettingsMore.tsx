@@ -13,6 +13,7 @@ import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { badPeers } from "../nebula/machines";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 export { AgentCliUpdates } from "./SettingsAgentCli";
+export { PhoneNotifications } from "../web/PhoneNotifications";
 
 export const DRAFT_DEFAULT = "claude -p --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob";
 

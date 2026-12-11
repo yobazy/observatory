@@ -1,6 +1,6 @@
 // Observatory's service worker, for the web build only (src/web/sw.ts
 // registers it). It keeps the app shell so the home-screen app paints at once,
-// even when the hub is out of reach (S54).
+// even when the hub is out of reach (S54), and shows the hub's pushes (S45).
 //
 // The page (index.html) comes from the copy kept here, and is fetched again
 // behind it: a new build shows at the next open. Hashed assets never change
@@ -95,4 +95,50 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== location.origin || isLive(url.pathname) || url.pathname === "/sw.js") return;
   if (req.mode === "navigate") return event.respondWith(page(event));
   event.respondWith(url.pathname.startsWith("/assets/") ? asset(req) : other(req));
+});
+
+// Pushes from the hub (S45, serve/push.rs): {title, body, thread, waiting}.
+// Each one shows a banner (iOS insists), one per thread, and sets the badge
+// to the threads waiting on you.
+self.addEventListener("push", (event) => {
+  let note = {};
+  try {
+    note = event.data ? event.data.json() : {};
+  } catch {
+    note = { title: event.data ? event.data.text() : "" };
+  }
+  const shown = self.registration.showNotification(note.title || "Observatory", {
+    body: note.body || "",
+    tag: note.thread || "observatory",
+    data: { thread: note.thread || null },
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+  });
+  const badge =
+    typeof note.waiting === "number" && "setAppBadge" in self.navigator
+      ? note.waiting > 0
+        ? self.navigator.setAppBadge(note.waiting)
+        : self.navigator.clearAppBadge()
+      : Promise.resolve();
+  event.waitUntil(Promise.all([shown, badge.catch(() => {})]));
+});
+
+/** A tap on a banner opens its thread (S48): in the app if it's open. */
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const thread = event.notification.data && event.notification.data.thread;
+  const url = thread ? `/?thread=${encodeURIComponent(thread)}` : "/";
+  event.waitUntil(
+    (async () => {
+      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const client = open.find((c) => new URL(c.url).origin === location.origin);
+      // The page opens it without a reload (threadLink.ts).
+      if (client) {
+        if (thread) client.postMessage({ type: "open-thread", thread });
+        await client.focus().catch(() => {});
+        return;
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
 });

@@ -28,17 +28,17 @@ function forget() {
 
 /** Once the first Snapshot is in, pick the linked thread the way a tap on its
  *  row does, and `open` it (the phone's thread pane). An id this machine
- *  doesn't have leaves the list, and says so. */
+ *  doesn't have leaves the list, and says so. A tap on a notification while
+ *  the app is open sends the id here too (sw.js), with no reload. */
 export function useThreadLink(open: () => void) {
   useEffect(() => {
     if (!IS_WEB) return;
-    const id = linkedThread(location.search);
-    if (!id) return;
-    let done = false;
+    let wanted = linkedThread(location.search);
     const land = () => {
       const s = getState();
-      if (done || !s.loaded) return;
-      done = true;
+      if (!wanted || !s.loaded) return;
+      const id = wanted;
+      wanted = null;
       forget();
       const agent = s.agents[id];
       if (!agent) {
@@ -49,11 +49,21 @@ export function useThreadLink(open: () => void) {
       selectAgent(agent);
       open();
     };
+    const onMessage = (e: MessageEvent) => {
+      const msg = e.data as { type?: string; thread?: unknown } | null;
+      if (msg?.type !== "open-thread" || typeof msg.thread !== "string") return;
+      wanted = msg.thread;
+      land();
+    };
+    const sw = "serviceWorker" in navigator ? navigator.serviceWorker : null;
+    sw?.addEventListener("message", onMessage);
+    sw?.startMessages();
     const off = subscribe(land);
     land();
     return () => {
-      done = true;
+      wanted = null;
       off();
+      sw?.removeEventListener("message", onMessage);
     };
   }, [open]);
 }

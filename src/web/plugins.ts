@@ -1,7 +1,8 @@
 // The Tauri plugins as the web build sees them (vite.config.ts aliases each
 // `@tauri-apps/plugin-*` here). A link opens in a new tab; what needs the Mac
 // (a file in Finder, a system-wide hotkey, updates) says it
-// isn't on the web. Notifications wait for S45 (Web Push from the hub).
+// isn't on the web. The page puts up no notifications of its own: the hub
+// pushes them, page open or not (S45, push.ts and sw.js).
 
 import { pickFolderOnHub } from "./folderPicker";
 

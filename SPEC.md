@@ -649,7 +649,7 @@ Acceptance criteria:
 - Given `POST /push/subscribe` from another origin or without the owner's login, then it's refused (Rust test).
 - Given the web build, then a service worker is registered that shows the push and opens `/?thread=<id>` on tap (build check, Playwright).
 
-Status: planned (phone round).
+Status: built 2026-12-11 (`serve/push.rs`, `serve/webpush.rs` with `ring` for VAPID and aes128gcm, sent with curl; `src/web/push.ts`, `src/web/PhoneNotifications.tsx`, push handlers in `web/public/sw.js`). Rust tests: the RFC 8291 example encrypts byte for byte; a running → needs_feedback change sends one push a browser key decrypts to the thread's name and project; archived and quiet hours send none; a 410 drops the subscription from the file; `/push/subscribe` refuses no login, another user, another origin and no origin; the watcher pushes from a fake daemon socket with no page open. Playwright (Chromium, phone size, sandbox): Settings › Notifications › This phone subscribes through Chromium's real push service (FCM), Send a test arrived back through FCM and showed, a push shows a banner, and a tap opens that thread in the open app (or `/?thread=<id>` in a new window). Not verified: delivery to a real iPhone (Apple's push service, the home-screen app), the iOS note in Safari (by code only), the badge on a real home screen. The server can't tell "hit its usage limit" from "waiting on you" (the Mac reads that off the screen), so it always says waiting; Dispatch batches aren't grouped as the Mac does.
 
 ## Phone round (S48 to S54)
 

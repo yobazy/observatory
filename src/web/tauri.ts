@@ -46,10 +46,18 @@ function absent(label: string): unknown {
         if (prop === "isFocused") return () => Promise.resolve(document.hasFocus());
         if (prop === "isVisible") return () => Promise.resolve(document.visibilityState === "visible");
         if (prop === "scaleFactor") return () => Promise.resolve(window.devicePixelRatio);
+        // The home-screen app's badge: threads waiting on you (notify.ts).
+        if (prop === "setBadgeCount") return (n?: number) => setAppBadge(n);
         return () => Promise.resolve(undefined);
       },
     },
   );
+}
+
+function setAppBadge(n?: number): Promise<void> {
+  const nav = navigator as { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  const set = n ? nav.setAppBadge?.(n) : nav.clearAppBadge?.();
+  return (set ?? Promise.resolve()).catch(() => {});
 }
 
 export function getCurrentWindow() {
