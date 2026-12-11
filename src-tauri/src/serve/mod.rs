@@ -366,4 +366,22 @@ mod tests {
             json!({ "id": 9, "err": "Not connected to the nebula daemon." })
         );
     }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn another_machine_hears_a_loopback_only_dev_server_is_up_here() {
+        let session = Session {
+            daemon: DaemonState::default(),
+            sink: Arc::new(SocketSink(mpsc::unbounded_channel().0)),
+        };
+        let server = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let request = json!({ "id": 3, "cmd": "ports_reach", "args": { "ports": [port] } });
+        let reply: Value =
+            serde_json::from_str(&answer(&request.to_string(), &session).await).unwrap();
+        assert_eq!(
+            reply,
+            json!({ "id": 3, "ok": [{ "port": port, "open": true, "loopback_only": true }] })
+        );
+    }
 }

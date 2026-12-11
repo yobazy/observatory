@@ -242,22 +242,24 @@ export function runTriage(prompt: string, previewReply: () => string): Promise<s
 
 /** The check before "done" (review.ts, review.rs): a checkout's git state,
  *  its card's checks run there, and one read-only reviewer call there. The
- *  last two are refused unless `reviewOn`, or `agent` is marked Careful
- *  (care.ts). The preview has no checkout, so
- *  its state never changes, its checks pass and `previewReply` reviews. */
+ *  last two are refused unless `reviewOn`, or `agent` is Careful: marked so
+ *  itself, or `careful` from its project's or the app's default (care.ts
+ *  effectiveCare, which reads the cards Rust can't). The preview has no
+ *  checkout, so its state never changes, its checks pass and `previewReply`
+ *  reviews. */
 export function reviewState(path: string): Promise<string> {
   if (isPreview()) return Promise.resolve(`preview|${path}`);
   return invoke("review_state", { path });
 }
 
-export function runChecks(path: string, checks: string[], agent: string): Promise<{ command: string; code: number | null; output: string }[]> {
+export function runChecks(path: string, checks: string[], agent: string, careful: boolean): Promise<{ command: string; code: number | null; output: string }[]> {
   if (isPreview()) return new Promise((r) => setTimeout(() => r(checks.map((command) => ({ command, code: 0, output: "ok" }))), 600));
-  return invoke("run_checks", { path, checks, agent });
+  return invoke("run_checks", { path, checks, agent, careful });
 }
 
-export function runReviewer(path: string, prompt: string, agent: string, previewReply: () => string): Promise<string> {
+export function runReviewer(path: string, prompt: string, agent: string, careful: boolean, previewReply: () => string): Promise<string> {
   if (isPreview()) return new Promise((r) => setTimeout(() => r(previewReply()), 900));
-  return invoke("review_task", { path, prompt, agent });
+  return invoke("review_task", { path, prompt, agent, careful });
 }
 
 /** The next-prompt suggestions prompt (nextprompts.ts) to the

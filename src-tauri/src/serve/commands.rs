@@ -286,6 +286,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
         "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
         "local_ports_open" => ok(serving::local_ports_open(arg(a, "ports")?).await),
+        // Another machine's app asking about a dev server here (runs.ts).
+        "ports_reach" => ok(serving::ports_reach(arg(a, "ports")?).await),
         "project_logo" => ok(icons::project_logo(arg(a, "repo")?)),
         "project_images" => ok(icons::project_images(arg(a, "repo")?).await),
         "read_icon" => res(icons::read_icon(arg(a, "path")?)),

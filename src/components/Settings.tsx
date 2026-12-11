@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SETTINGS_TABS, SHORTCUTS, shortcutId, type SettingsTab } from "../nebula/settingsRows";
+import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS, SETTINGS_TABS, SHORTCUTS, shortcutId, type SettingsTab } from "../nebula/settingsRows";
 import { settingsEntries } from "../nebula/settingsIndex";
 import { changedCounts, changedRows, resetFor, settingDefaults, type ChangeCtx } from "../nebula/settingsChanged";
 import { useSettingsFind } from "./SettingsFind";
 import { SettingsNav } from "./SettingsNav";
-import { ChangedRows, Group, Rows, Setting, Switch, TextSetting } from "./SettingsKit";
-import { flash, getState, setState, sortedProjects, useAppState } from "../nebula/store";
+import { ChangedRows, Group, Rows, Setting, Switch } from "./SettingsKit";
+import { flash, getState, setState, useAppState } from "../nebula/store";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { AutomationsSettings, DispatchSettings } from "./SettingsDispatch";
 import {
@@ -15,7 +15,6 @@ import {
   harnessRows,
   loadSettings,
   MACHINE_ROWS,
-  projectSetting,
   SESSIONS,
   THEMES,
   TUI_APPEARANCE,
@@ -46,7 +45,8 @@ import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
 import { LeadAvatar } from "./LeadAvatar";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
-import { useCards } from "../nebula/cards";
+import { cardFor, saveCard, useCards } from "../nebula/cards";
+import { ProjectsNav, ProjectsSection, projectsView } from "./SettingsProjects";
 import { levelOf } from "../nebula/leadLevel";
 import { AgentCliUpdates, Drafting, Handoffs, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 import { QuickCommandsSettings } from "./SettingsQuick";
@@ -69,20 +69,22 @@ export function SettingsView() {
 
   useEffect(reload, []);
 
-  // The project Project commands shows: picked there, else the one you're in.
-  const [pickedProject, setPickedProject] = useState<string | null>(null);
-  const projects = sortedProjects(app);
-  const pid = [pickedProject, app.selectedProject].find((id) => id && app.projects[id]) ?? projects[0]?.id ?? "";
+  // The page Projects shows: a project's (or Home's folder's), or the defaults.
+  const cards = useCards();
+  const { list: projectList, page, pageKey, target, changeCtx } = projectsView(app, cards);
 
-  const ctx: ChangeCtx = { prefs: app.prefs, settings: settings ?? {}, layout: sidebar.layout, repo: app.projects[pid]?.repo_path };
+  const ctx: ChangeCtx = { prefs: app.prefs, settings: settings ?? {}, layout: sidebar.layout, ...changeCtx };
   const now = useRef(ctx);
   now.current = ctx;
+  const pageKeyNow = useRef(target?.key);
+  pageKeyNow.current = target?.key;
   const changedList = settings ? [...changedRows(DEFAULTS, settingsEntries(), ctx)] : [];
   const changedKey = changedList.join(" ");
   // The same set while nothing in it moves, so the rows don't all redraw on every store change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const changed = useMemo(() => new Set(changedList), [changedKey]);
   const counts = useMemo(() => changedCounts(settingsEntries(), changed), [changed]);
+  const defaultsChanged = PROJECT_DEFAULT_ROWS.filter((id) => changed.has(id)).length;
 
   const pane = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -106,7 +108,11 @@ export function SettingsView() {
     if (r.kind === "prefs") void savePrefs({ ...getState().prefs, ...r.prefs });
     else if (r.kind === "setting") void save(r.key, r.value);
     else if (r.kind === "layout") setSidebarPrefs({ layout: r.layout });
-    else
+    else if (r.kind === "card") {
+      const key = pageKeyNow.current;
+      const card = key ? cardFor(key) : null;
+      if (key && card) saveCard(key, { ...card, ...r.patch });
+    } else
       void writeProjectSetting(r.repo, r.field, "")
         .then(reload)
         .catch((e) => flash(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`));
@@ -161,8 +167,8 @@ export function SettingsView() {
       <QuickCommandsSettings />
     ) : t === "Leads" ? (
       <LeadsSettings />
-    ) : t === "Project commands" ? (
-      <ProjectTab settings={settings} pid={pid} onPick={setPickedProject} onChange={reload} />
+    ) : t === "Projects" ? (
+      <ProjectsSection page={page} target={target} cards={cards} settings={settings} filtering={filtering} onCommands={reload} />
     ) : t === "Machines" ? (
       <>
         <MachinesSetting />
@@ -215,6 +221,16 @@ export function SettingsView() {
             onChangedOnly={find.toggleChangedOnly}
             onOpen={openTab}
             onShowAll={showAll}
+            projects={
+              <ProjectsNav
+                list={projectList}
+                page={pageKey ?? DEFAULTS_PAGE}
+                onTab={tab === "Projects"}
+                changed={{ defaults: defaultsChanged, page: (counts.Projects ?? 0) - defaultsChanged }}
+              />
+            }
+            projectList={projectList}
+            page={pageKey ?? DEFAULTS_PAGE}
           />
           <div className="settings-pane" ref={pane}>
             {!settings ? (
@@ -1204,66 +1220,6 @@ function CodeEditor() {
         ))}
       </select>
     </Setting>
-  );
-}
-
-/** Per-project commands, kept under the project's entry in `projects`. */
-function ProjectTab({ settings, pid, onPick, onChange }: { settings: Settings; pid: string; onPick: (id: string) => void; onChange: () => void }) {
-  const state = useAppState();
-  const projects = sortedProjects(state);
-  const project = state.projects[pid];
-  if (!project) return <p className="usage-empty">Add a project first.</p>;
-  const repo = project.repo_path;
-  const commit = async (field: string, v: string) => {
-    try {
-      await writeProjectSetting(repo, field, v);
-      onChange();
-    } catch (e) {
-      flash(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
-  return (
-    <Group title="Commands">
-      <Setting id="project">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-project">
-            Project
-          </label>
-        </div>
-        <select id="set-project" className="setting-input" value={pid} onChange={(e) => onPick(e.target.value)}>
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-      </Setting>
-      <div className="settings-rows">
-        <Setting id="project-run">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-run">
-              Run command
-            </label>
-            <span className="setting-hint">
-              What Start runs in a worktree, e.g. npm run dev. Empty uses the checkout's .nebula.json "run".
-            </span>
-          </div>
-          <TextSetting key={`run-${pid}`} id="set-run" value={projectSetting(settings, repo, "run_command")} placeholder=".nebula.json" onCommit={(v) => commit("run_command", v)} />
-        </Setting>
-        <Setting id="project-open">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-open">
-              Open command
-              <span className="setting-tag">TUI</span>
-            </label>
-            <span className="setting-hint">
-              What the TUI's ⇧O runs to open a worktree, e.g. open http://localhost:3000. Empty uses the checkout's .nebula.json "open".
-            </span>
-          </div>
-          <TextSetting key={`open-${pid}`} id="set-open" value={projectSetting(settings, repo, "open_command")} placeholder=".nebula.json" onCommit={(v) => commit("open_command", v)} />
-        </Setting>
-      </div>
-    </Group>
   );
 }
 

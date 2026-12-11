@@ -41,7 +41,7 @@ import { reorderKey, useReorder } from "./useReorder";
 import { Plate } from "./Plate";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BranchGlyph, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
+import { BranchGlyph, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -224,13 +224,12 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
             <ProjectIcon project={project} size={18} onlyPicked />
             <span className="sessions-name">{project.name}</span>
           </h1>
-          <p className="sessions-path" title={project.repo_path}>
-            {project.repo_path.replace(/^\/Users\/[^/]+/, "~")}
-          </p>
+          <p className="sessions-path" title={project.repo_path}>{project.repo_path.replace(/^\/Users\/[^/]+/, "~")}</p>
           <ProjectIdeas repo={project.repo_path} />
         </div>
         <div className="sessions-actions">
           <ProjectLeadPet projectId={project.id} />
+          <ProjectHeadMenu project={project} />
           <button className="icon-btn" title="Hide tasks (⌥⌘B)" aria-label="Hide tasks" onClick={onHide}>
             <PanelGlyph />
           </button>

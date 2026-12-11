@@ -272,8 +272,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   first; a thread finishing, waiting on you or being read doesn't move it.
 - **Care** (Quick, Default, Careful) per thread, set in New task or from the thread's menu.
   Careful always gets the reviewer's check before it counts as done, even with the check off, and
-  is asked to keep its PRs draft until the check passes. Quick skips the check. Default follows
-  Settings and the project. Quick or Careful shows on the thread's row and in its top band.
+  is asked to keep its PRs draft until the check passes. Quick skips the check. Default takes the
+  project's care, else the default for every project (both in Settings › Projects); Standard there
+  checks when Check before done is on. New task and the thread's menu say what Default gives
+  ("Default (Careful)"). Quick or Careful shows on the thread's row and in its top band, dashed when
+  it comes from a default.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
@@ -336,6 +339,25 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the Read view's header says the same. It reconnects on its own too.
+- **Run on** in New task (`⌘N`) picks **This Mac** or **pc** before the worktree, and the worktrees
+  listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
+  Dispatch's queue are all made on the machine picked. The default is where the project's last
+  task ran, else **Settings › Machines › New tasks run on**, which starts as pc whenever pc is
+  connected and has the project. Opened from a row's **+**, it starts on that checkout's machine,
+  in that row's project. A machine that can't be reached shows greyed with its state
+  (unreachable, asleep, server off) and a **Retry**; when that's where the project usually runs,
+  the line says so.
+- **pc's dev servers.** A pc thread's dev server, or pc's run command, shows as running when pc
+  says its port is listening, and opens at pc's address on the tailnet (the host in Settings ›
+  Machines, with the server's port), in the in-app browser or with ⌥ in your own. Links a pc
+  thread prints for `localhost` open there too, and a page's own new-window links stay in the
+  app. A server that listens on 127.0.0.1 alone on pc gets an amber dot and a line saying so,
+  with the fix: start it with `--host`, or bind it to 0.0.0.0.
+- A project pc doesn't have shows **pc · not set up**. Picking it offers **Clone on pc**, the
+  `gh repo clone …` command to run in a terminal on pc with **Copy** (Observatory can't run a clone
+  there by itself), and **Add existing folder…**, a path on pc that becomes a project there.
+- For a project on both machines, New task offers once to turn on **push after turn** for both
+  copies, so each machine's commits reach the other.
 
 A row of chips under the thread list shows this machine and the others. Click one to filter the
 list to it (click again for every machine); right-click it for **Open pc's own window**, pc's own
@@ -357,7 +379,8 @@ machines with Edit and Remove. **Add machine** takes a name and an address
 machine's `/alive` and shows the answer inline: its version and the name it uses, or why it
 didn't answer. A new machine with no name yet takes the name it gives. You can't add the same
 name or address twice. The old one-line setting (`pc=https://…`) moves into the list the first
-time the app opens.
+time the app opens. **New tasks run on** says where a project's first task starts: the first
+other machine when it's connected (the default), This Mac, or another machine by name.
 
 ## Settings
 
@@ -373,9 +396,21 @@ follows them. The terminal's font is picked by seeing each one set the same text
 size it from anywhere.
 
 Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &
-previews, Dispatch & automations, Agents, Quick commands, Leads), Projects (Project commands), Machines, and System
-(Updates, Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own
-card. In a narrow window, or on the phone, the list becomes a menu above the settings.
+previews, Dispatch & automations, Agents, Quick commands, Leads), Projects, Machines, and System (Updates,
+Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own card. In a
+narrow window, or on the phone, the list becomes a menu above the settings.
+
+**Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
+folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
+commands, where tasks run, push after every turn, worktree scripts, Permissions (ask me, reviewer
+approves, run free), Care, keeping threads to the project, its checks, a daily budget, its lead and
+its level, and Home. Each saves as you change it; a project without settings yet shows the ones drafted
+from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
+every project that doesn't pick its own, and lists the ones that do. On a project's page those
+pickers start with **Use global (Ask me)** and say **Global default: Ask me** under it, with a link
+there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
+in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
+whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. Each section counts its changed

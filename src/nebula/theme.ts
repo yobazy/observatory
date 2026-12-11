@@ -9,13 +9,15 @@ import { getState, setState, subscribe } from "./store";
 import type { FolderPrefs } from "./folders";
 import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
-import type { CarePrefs } from "./care";
+import type { CareDefault, CarePrefs } from "./care";
+import type { PermissionLevel } from "./cards";
 import type { ContinuePrefs } from "./continuation";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
 import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
+import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
 
 export type Mode = "system" | "dark" | "black" | "light";
@@ -45,8 +47,17 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
 /** The terminal's face, size and line spacing come from `TermFontPrefs`
  *  (termfont.ts). */
 /** The other machines, and this one's name, live in `MachinePrefs`
- *  (machines.ts). */
-export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, ContinuePrefs, QuickPrefs, MachinePrefs {
+ *  (machines.ts); where new tasks run, in `RunOnPrefs` (runOn.ts). */
+export interface DesktopPrefs
+  extends TermFontPrefs,
+    FolderPrefs,
+    PriorityPrefs,
+    StatusBarPrefs,
+    CarePrefs,
+    ContinuePrefs,
+    MachinePrefs,
+    RunOnPrefs,
+    QuickPrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
@@ -147,6 +158,12 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs,
   /** The reviewer CLI, run headless in the checkout (review.rs); unset is
    *  Claude in plan mode (DEFAULT_REVIEW_COMMAND). */
   reviewCommand?: string;
+  /** How threads in a project without a level of its own get their tool
+   *  calls approved (cards.ts projectPermissions); Ask when unset. */
+  permissionsDefault?: PermissionLevel;
+  /** The care a thread gets when neither it nor its project has a level
+   *  (care.ts effectiveCare); Standard when unset. */
+  careDefault?: CareDefault;
   /** Sessions working at once, however they were started; Dispatch's tasks
    *  and New task's queue wait past it (batch.ts); 4 when unset. */
   dispatchCap?: number;

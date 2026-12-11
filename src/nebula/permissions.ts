@@ -1,9 +1,9 @@
 // Run free and Reviewer approves (permissions.rs, permission_judge.rs): which
 // projects' threads skip permission prompts or have a judge answer them, as
-// the Rust side wants them, from the project cards. It has no value imports
-// beyond lead.ts, so the tests load it in Node; permissionsRunner.ts hands the
-// result over whenever it changes.
-import type { Cards } from "./cards";
+// the Rust side wants them, from the project cards and the app's default. Its
+// value imports (cards.ts, lead.ts) are app-free, so the tests load it in
+// Node; permissionsRunner.ts hands the result over whenever it changes.
+import { projectPermissions, type Cards } from "./cards.ts";
 import { leadIds } from "./lead.ts";
 import type { Project } from "./types";
 
@@ -22,13 +22,21 @@ export interface PermissionSync {
   skip: string[];
 }
 
-/** The projects on Run free or Reviewer approves and the leads to leave
+/** The projects on Run free or Reviewer approves, each by its own card or
+ *  else the app's default (`global`, Settings), and the leads to leave
  *  alone, sorted so the same cards always give the same answer (and nothing
  *  is rewritten for nothing). */
-export function permissionSync(cards: Cards, projects: Record<string, Pick<Project, "repo_path">>, top?: { agentId: string } | null): PermissionSync {
+export function permissionSync(
+  cards: Cards,
+  projects: Record<string, Pick<Project, "repo_path">>,
+  top?: { agentId: string } | null,
+  global?: unknown,
+): PermissionSync {
   const levels = new Map<string, PermissionRule["level"]>();
-  for (const [key, card] of Object.entries(cards)) {
-    const level = card.permissions;
+  // Every project, with a card or not, and Home's plain folder.
+  const keys = new Set([...Object.keys(projects), ...Object.keys(cards).filter((k) => k.startsWith(FOLDER))]);
+  for (const key of keys) {
+    const { level } = projectPermissions(cards[key], global);
     if (level !== "free" && level !== "review") continue;
     const root = key.startsWith(FOLDER) ? key.slice(FOLDER.length) : projects[key]?.repo_path;
     // Two cards on one folder: the stricter level wins.

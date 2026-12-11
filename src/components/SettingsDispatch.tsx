@@ -191,9 +191,10 @@ export function DispatchSettings() {
               Check before done
             </label>
             <span className="setting-hint">
-              When a thread's turn ends with changes in its checkout, the app runs the project card's checks there and a
-              read-only reviewer checks the work against the task. A pass shows it as done and checked; a fail goes back to
-              the thread once. Each review is a model call. Only turns that end while the app is open are checked.
+              When a thread's turn ends with changes in its checkout, the app runs the project's checks there (its page under
+              Projects) and a read-only reviewer checks the work against the task. A pass shows it as done and checked; a fail
+              goes back to the thread once. Each review is a model call. Only turns that end while the app is open are checked.
+              Careful threads are always checked and Quick ones never; set the default under Projects.
             </span>
           </div>
           <Switch

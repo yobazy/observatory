@@ -100,6 +100,10 @@ Adapted elsewhere:
   `src/main/github/client/fetch/pr-conversation-response.ts`,
   `src/main/github/client/update/resolve-review-thread.ts`,
   `src/main/github/client/merge/pr-auto-merge.ts`).
+- `src/components/ProjectPageRows.tsx`: a project setting that follows the app-wide default,
+  shown as "Use global (…)" first in its picker with the default named under it
+  (`src/renderer/src/components/settings/repository/worktrees/RepositoryWorktreeDefaultsSection.tsx`,
+  `src/renderer/src/components/settings/page/setting-ownership.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
 - `src-tauri/src/convo_search_said.rs`: a search hit's lead-in, trimmed to a word's start
@@ -148,6 +152,12 @@ Adapted elsewhere:
   stay from what was last seen (`src/shared/sidebar-list/hosts/host-section-rows.ts`,
   `src/renderer/src/components/sidebar/worktree-list/rows/project-header-host-context.ts`,
   `docs/site/content/docs/model/worktrees.mdx`).
+- `src/nebula/runOn.ts` and `src/components/RunOnField.tsx`: New task's Run on picker, where a
+  machine that can't run yet keeps its place with its state and a Retry, and a project a machine
+  lacks offers to be cloned there or pointed at a folder that's there
+  (`src/renderer/src/components/new-workspace/run-target/RunTargetCombobox.tsx`,
+  `src/renderer/src/components/new-workspace/run-target/RunTargetRowActions.tsx`,
+  `src/renderer/src/components/new-workspace/project-location/SetProjectLocationDialog.tsx`).
 - `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
   with its title above it and hairlines between rows, its body set a pixel under the card's
   border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).
