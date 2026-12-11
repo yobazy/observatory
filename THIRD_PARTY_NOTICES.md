@@ -95,6 +95,10 @@ Adapted elsewhere:
   `src/main/github/client/fetch/pr-conversation-response.ts`,
   `src/main/github/client/update/resolve-review-thread.ts`,
   `src/main/github/client/merge/pr-auto-merge.ts`).
+- `src/components/ProjectPageRows.tsx`: a project setting that follows the app-wide default,
+  shown as "Use global (…)" first in its picker with the default named under it
+  (`src/renderer/src/components/settings/repository/worktrees/RepositoryWorktreeDefaultsSection.tsx`,
+  `src/renderer/src/components/settings/page/setting-ownership.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
 - `src/styles.css`: the motion timings and the hover, selected and keyboard-cursor shading
