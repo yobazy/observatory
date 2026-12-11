@@ -76,13 +76,17 @@ export function ThreadBand({
     void request("ArchiveAgent", { id: agent.id });
     setState(afterClosing);
   };
-  const more: MenuItem[] = live
-    ? [
-        ...(canRead && summaryHidden ? [{ label: "Show the turn summary", run: () => setTurnLineHidden(false) }] : []),
-        { label: "Restart", run: restart, separated: canRead && summaryHidden },
-        { label: "Archive", run: archive },
-      ]
-    : [];
+  // An archived thread keeps its turn summary, so it keeps the way to show it.
+  const summaryOff = canRead && summaryHidden;
+  const more: MenuItem[] = [
+    ...(summaryOff ? [{ label: "Show the turn summary", run: () => setTurnLineHidden(false) }] : []),
+    ...(live
+      ? [
+          { label: "Restart", run: restart, separated: summaryOff },
+          { label: "Archive", run: archive },
+        ]
+      : []),
+  ];
 
   return (
     <header className="pane-head top-band" data-tauri-drag-region>
@@ -146,7 +150,7 @@ export function ThreadBand({
             Chat
           </button>
         )}
-        {canRead && summaryHidden && live && (
+        {summaryOff && (
           <button className="btn btn-sm btn-rare band-wide" onClick={() => setTurnLineHidden(false)} title="Show what the latest turn did, above the terminal">
             Summary
           </button>
@@ -183,9 +187,6 @@ export function ThreadBand({
             <button className="btn btn-sm btn-rare band-wide" onClick={archive}>
               Archive
             </button>
-            <span className="band-narrow">
-              <BandMore items={more} />
-            </span>
           </>
         )}
         {agent?.archived && (
@@ -204,6 +205,9 @@ export function ThreadBand({
             Close shell
           </button>
         )}
+        <span className="band-narrow">
+          <BandMore items={more} />
+        </span>
       </div>
       <LivePlates current={agent?.id} />
       {dialog && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
