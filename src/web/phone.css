@@ -89,6 +89,13 @@ html.is-phone select {
   min-height: 44px;
   padding-block: 4px;
 }
+/* A page's controls wrap under its title when there are more than fit. */
+.app.is-phone .top-band .usage-controls {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  row-gap: 4px;
+}
 
 /* A reply's verdict over its buttons, not squeezed beside them. */
 .app.is-phone .rd-verdict-row {

@@ -97,8 +97,8 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
 
   // Merging is the last step on GitHub; cleaning up the checkout is the
   // next one here, so it's offered straight after when nothing would be lost.
-  // Merge when ready asks GitHub to merge once checks pass; gh merges at
-  // once if they already have, so what happened is read back from GitHub.
+  // Merge when ready asks GitHub to merge once checks pass, and a queue
+  // may merge it quickly, so what happened is read back from GitHub.
   const confirmMerge = (p: PullRequest, whenReady = false) =>
     setDialog({
       kind: "confirm",
@@ -111,10 +111,12 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
       confirm: p.mergeQueue ? "Add to queue" : whenReady ? "Merge when ready" : "Merge",
       safe: true,
       onConfirm: async () => {
-        const how = whenReady || p.mergeQueue ? await autoMergePr(worktree, p) : await mergePr(worktree, p);
+        const auto = whenReady || p.mergeQueue;
+        const how = auto ? await autoMergePr(worktree, p) : await mergePr(worktree, p);
         const now = getState().prs[worktree.id];
         const after = now?.kind === "found" ? now.pr : null;
-        if (after?.state !== "merged") {
+        // A plain Merge has merged, whatever the line read back says.
+        if (auto && after?.state !== "merged") {
           flash(
             after?.queued
               ? `Added #${p.number} to the merge queue`
@@ -292,7 +294,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
             className="btn btn-sm btn-ship"
             disabled={busy}
             onClick={() => confirmMerge(p, true)}
-            title={`Have GitHub ${p.mergeQueue ? "add it to the merge queue" : "merge it"} on its own once its checks pass${p.review === "required" ? " and it's approved" : ""} (gh pr merge --auto)`}
+            title={`Have GitHub ${p.mergeQueue ? "add it to the merge queue" : "merge it"} on its own once its checks pass${p.review === "required" ? " and it's approved" : ""}`}
           >
             Merge when ready
           </button>
