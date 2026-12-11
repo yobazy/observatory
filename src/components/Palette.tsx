@@ -32,6 +32,7 @@ import { homeCard } from "../nebula/cards";
 import { afterClosing, recentThreads } from "../nebula/recentThreads";
 import { cleanTag } from "../nebula/folders";
 import { openMiniBoard } from "../nebula/miniBoardBridge";
+import { toggleInspector } from "../nebula/inspectorStore";
 import { isActive, toggleActive } from "../nebula/organize";
 import { carriedTags, threadAnswersTag, threadTagsOf } from "../nebula/threadtags";
 import { Scrim } from "./Scrim";
@@ -180,6 +181,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("add", "Add a project", ctx.addProject, "⌘O");
   act("projects", "Hide or show projects", ctx.toggleProjects, "⌘B");
   act("tasks", "Hide or show tasks", ctx.toggleTasks, "⌥⌘B");
+  act("inspector", "Hide or show the inspector: changes, files, PR and servers", toggleInspector, "⌥⌘I");
 
   // The open thread's quick commands, its project's first: "Quick: Run the tests".
   const quick = quickTarget(s, sel);
