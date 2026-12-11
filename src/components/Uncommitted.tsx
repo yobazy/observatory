@@ -5,6 +5,7 @@ import { followUp } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
 import { getState, setState, useAppState } from "../nebula/store";
 import { relativeTime, statusLabel } from "../nebula/status";
+import { AgentDot } from "./StatusDot";
 import { commitPrompt, dirtyWorktrees, loadUncommitted, type BranchWork } from "../nebula/uncommitted";
 
 /** Every uncommitted file across the checkouts, under the thread that left
@@ -40,7 +41,7 @@ export function UncommittedView() {
 
   return (
     <section className="usage uncommitted" aria-labelledby="uncommitted-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="uncommitted-title">Uncommitted work</h1>
           <p className="usage-sub">
@@ -90,7 +91,7 @@ export function UncommittedView() {
                 return (
                   <article key={g.agentId ?? "none"} className="uc-thread">
                     <div className="uc-thread-head">
-                      <span className={agent ? `sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}` : "uc-none"} aria-hidden />
+                      {agent ? <AgentDot agent={agent} /> : <span className="uc-none" aria-hidden />}
                       <h3>{agent ? agent.name : "Not from a thread"}</h3>
                       <span className="uc-muted">
                         {agent
@@ -181,7 +182,7 @@ export function UncommittedEntry() {
 }
 
 /** A branch forking off: Uncommitted. */
-function BranchGlyph() {
+export function BranchGlyph() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
       <path d="M5 4.5v7M11 4.5v1.5a3 3 0 0 1-3 3H5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />

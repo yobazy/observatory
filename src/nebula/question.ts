@@ -243,12 +243,20 @@ function previewed(screen: string[]): Question | null {
 }
 
 /** A mark before one of several short choices spaced apart on one row, as
- *  an MCP server's "❯ Accept    Decline" draws. */
-const ROW = /^(?:[❯›▶]\s*)?\S+(?: \S+){0,3}(?:\s{3,}(?:[❯›▶]\s*)?\S+(?: \S+){0,3})+$/;
+ *  an MCP server's "❯ Accept    Decline" draws. The mark takes two of the
+ *  spaces between choices, so a marked later choice sits two spaces after
+ *  the one before it: "Accept  ❯ Decline". */
+const ROW = /^(?:[❯›▶]\s*)?\S+(?: \S+){0,3}(?:(?:\s{3,}|\s{2,}(?=[❯›▶]))(?:[❯›▶]\s*)?\S+(?: \S+){0,3})+$/;
 const MARK = /^[❯›▶]\s*/;
+const GAP = /\s{3,}|\s{2,}(?=[❯›▶])/;
+/** A field's row in an MCP server's form: "Run it*:   not set". */
+const FIELD = /^\S[^:]*:(?:\s|$)/;
+const ASKS = /^MCP server .+ requests your input$/;
 
 /** Choices drawn side by side on one row, under the question: Claude Code's
- *  MCP input prompt. ← and → move the mark along the row, Enter picks. */
+ *  MCP input prompt. ← and → move the mark along the row, Enter picks. When
+ *  the server asks for fields too, they sit above the row, and the mark may
+ *  be on one of them instead: ↓ steps through the fields to the choices. */
 function inRow(screen: string[]): Question | null {
   const lines = upToText(screen);
   const rows = lines.map((l) => l.replace(EDGE, ""));
@@ -259,20 +267,45 @@ function inRow(screen: string[]): Question | null {
     skipped++;
   }
   if (end < 0 || !ROW.test(rows[end])) return null;
-  const parts = rows[end].trim().split(/\s{3,}/);
-  const at = parts.findIndex((p) => MARK.test(p));
-  if (at < 0 || parts.filter((p) => MARK.test(p)).length !== 1) return null;
-  const choices: Choice[] = parts.map((p, n) => {
-    const step = n > at ? "\x1b[C" : "\x1b[D";
-    return {
+  const parts = rows[end].trim().split(GAP);
+  const marks = parts.filter((p) => MARK.test(p)).length;
+  if (marks > 1) return null;
+  const form = formAbove(lines, rows, end);
+  let choices: Choice[];
+  if (marks) {
+    const at = parts.findIndex((p) => MARK.test(p));
+    choices = parts.map((p, n) => {
+      const step = n > at ? "\x1b[C" : "\x1b[D";
+      return {
+        key: String(n + 1),
+        label: p.replace(MARK, ""),
+        selected: n === at,
+        keys: [...Array<string>(Math.abs(n - at)).fill(step), "\r"],
+      };
+    });
+  } else {
+    // No choice marked: the mark must be on a field, and ↓ past the fields
+    // under it reaches the first choice, then the next.
+    if (form.at < 0) return null;
+    const down = form.fields.length - form.at;
+    choices = parts.map((p, n) => ({
       key: String(n + 1),
-      label: p.replace(MARK, ""),
-      selected: n === at,
-      keys: [...Array<string>(Math.abs(n - at)).fill(step), "\r"],
-    };
-  });
+      label: p,
+      selected: false,
+      keys: [...Array<string>(down + n).fill("\x1b[B"), "\r"],
+    }));
+  }
+  // Under Claude Code's "MCP server “x” requests your input", the whole
+  // message is the question, however many paragraphs it runs to.
+  let from = form.top;
+  while (from >= 0 && form.top - from <= 20 && !ASKS.test(rows[from].trim())) from--;
+  if (from >= 0 && ASKS.test(rows[from].trim())) {
+    const prompt = rows.slice(from + 1, form.top + 1).map((r) => r.trim()).filter(Boolean).join(" ");
+    const detail = [rows[from].trim(), ...(form.fields.length ? ["", ...form.fields] : [])];
+    return { prompt, detail, choices };
+  }
   const above: string[] = [];
-  let j = end - 1;
+  let j = form.top;
   for (; j >= 0 && above.length < 6; j--) {
     const t = rows[j].trim();
     if (!t) {
@@ -290,7 +323,39 @@ function inRow(screen: string[]): Question | null {
     }
     title.unshift(t);
   }
-  return title.length ? { prompt: above.join(" "), detail: title, choices } : { prompt: above.join(" "), choices };
+  // The fields and what they're set to, so you can see what Accept sends.
+  const detail = [...title, ...(form.fields.length ? ["", ...form.fields] : [])];
+  return detail.length ? { prompt: above.join(" "), detail, choices } : { prompt: above.join(" "), choices };
+}
+
+/** The fields of an MCP server's form, above its row of choices at `end`:
+ *  rows that start where the choices do (a field's description or error is
+ *  indented further, the server's message less). `at` is the field the mark
+ *  is on, or -1, and `top` the row above the first field. */
+function formAbove(lines: string[], rows: string[], end: number): { fields: string[]; at: number; top: number } {
+  const col = (l: string) => {
+    const raw = l.replace(/^[│┃|]/, "");
+    const m = raw.match(/^(\s*)([❯›▶]\s*)?/)!;
+    return m[0].length;
+  };
+  const at = col(lines[end]);
+  const fields: string[] = [];
+  let mark = -1;
+  let top = end - 1;
+  for (let j = end - 1; j >= 0 && end - j <= 30; j--) {
+    const t = rows[j].trim();
+    if (!t) continue;
+    const c = col(lines[j]);
+    if (c > at) continue;
+    const label = t.replace(MARK, "");
+    if (c < at || !FIELD.test(label)) break;
+    fields.unshift(label.replace(/:\s+/, ": "));
+    if (MARK.test(t)) mark = fields.length;
+    top = j - 1;
+  }
+  if (!fields.length) return { fields, at: -1, top: end - 1 };
+  // `mark` counted from the bottom while walking up.
+  return { fields, at: mark < 0 ? -1 : fields.length - mark, top };
 }
 
 /** The footer under a picker whose rows have no numbers. */
@@ -376,7 +441,7 @@ export function looksLikePicker(lines: string[]): boolean {
   return (
     rows.some((l) => /^[❯›▶>]\s*\d{1,2}[.)]\s/.test(l)) ||
     rows.filter((l) => /^\d{1,2}[.)]\s/.test(l)).length >= 2 ||
-    rows.some((l) => /^[❯›▶]\s*\S+(?: \S+)?\s{3,}\S/.test(l) || /\S\s{3,}[❯›▶]\s*\S/.test(l)) ||
+    rows.some((l) => /^[❯›▶]\s*\S+(?: \S+)?\s{3,}\S/.test(l) || /\S\s{2,}[❯›▶]\s*\S/.test(l)) ||
     rows.some((l) => CHAT_ROW.test(l.trim()))
   );
 }

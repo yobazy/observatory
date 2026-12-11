@@ -1,0 +1,283 @@
+// Every Settings row written by hand in Settings.tsx and SettingsMore.tsx,
+// by the id it carries as `data-setting`, so search, ⌘K and links elsewhere
+// in the app can open it. Rows declared as data (settings.ts) get theirs from
+// their key (settingsIndex.ts). tests/settingsIndex.test.mjs checks every
+// rendered row has an id listed here, and its label is the row's.
+
+/** Settings' sections, in the order the list down its side shows them. A
+ *  section's name is its id: what `tab` holds here and in openSettings. */
+export const SETTINGS_TABS = [
+  "Appearance",
+  "Sessions",
+  "Reading & previews",
+  "Dispatch & automations",
+  "Agents",
+  "Quick commands",
+  "Leads",
+  "Projects",
+  "Machines",
+  "Updates",
+  "Notifications",
+  "Privacy",
+  "Shortcuts",
+  "Experimental",
+] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+/** The sections under the headings the list groups them by. */
+export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
+  { title: "Look", tabs: ["Appearance"] },
+  { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Quick commands", "Leads"] },
+  { title: "Projects", tabs: ["Projects"] },
+  { title: "Machines", tabs: ["Machines"] },
+  { title: "System", tabs: ["Updates", "Notifications", "Privacy", "Shortcuts", "Experimental"] },
+];
+
+/** Where a tab saved before the sections came opens now. */
+const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Projects", "Project commands": "Projects" };
+
+/** The Projects section's page of defaults for every project, as
+ *  `settingsProject` holds it; any other value is a card key (a project's
+ *  id, or `folder:<path>` for Home's plain folder), and null is the project
+ *  you're in. */
+export const DEFAULTS_PAGE = "defaults";
+
+/** The rows on that page; every other Projects row is on a project's page. */
+export const PROJECT_DEFAULT_ROWS = ["permissions-default", "care-default"];
+
+/** The rows Home's plain folder page has (ProjectPage.tsx): no commands,
+ *  worktrees, care, scope, checks, budget or lead, since it isn't a project. */
+export const FOLDER_PAGE_ROWS = [
+  "project-description",
+  "project-skills",
+  "project-task-kinds",
+  "project-where",
+  "project-permissions",
+  "project-home",
+  "project-scheduling",
+];
+
+/** The section to open for a remembered tab: itself, where it went, or the first. */
+export function settingsTabOf(saved: string): SettingsTab {
+  if ((SETTINGS_TABS as readonly string[]).includes(saved)) return saved as SettingsTab;
+  return RENAMED[saved] ?? SETTINGS_TABS[0];
+}
+
+export interface SettingEntry {
+  id: string;
+  tab: SettingsTab;
+  /** The group it's under in its tab, if any. */
+  group?: string;
+  label: string;
+  hint?: string;
+  /** Other words people look for it by. */
+  keywords?: string[];
+  /** The row that shows this one: a link to it lands there while it's folded away. */
+  parent?: string;
+  /** A shortcut in the Shortcuts tab: found in Settings, not offered in ⌘K. */
+  shortcut?: boolean;
+}
+
+type Hand = Omit<SettingEntry, "tab" | "group">;
+
+const rows = (tab: SettingsTab, group: string | undefined, list: Hand[]): SettingEntry[] => list.map((r) => ({ ...r, tab, group }));
+
+export const HAND_ROWS: SettingEntry[] = [
+  ...rows("Appearance", "Desktop app", [
+    { id: "app-mode", label: "Appearance", hint: "System follows macOS. Black is pure black, for OLED screens.", keywords: ["dark", "light", "black", "mode", "theme"] },
+    { id: "color-theme", label: "Color theme", hint: "The accent color, shared with the TUI's theme.", keywords: ["accent", "colour"] },
+    { id: "sidebar-cat", label: "Sidebar cat", hint: "A pixel cat that plays at the bottom of the sidebar, and one that keeps a working thread company in the Read view.", keywords: ["pet"] },
+    { id: "status-bar", label: "Status bar", hint: "A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon." },
+    { id: "one-column-sidebar", label: "One-column sidebar", hint: "Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.", keywords: ["layout", "river", "rail"] },
+  ]),
+  ...rows("Appearance", "Terminal text", [
+    { id: "terminal-size", label: "Size", hint: "⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
+    { id: "terminal-line-spacing", label: "Line spacing", keywords: ["line height"] },
+    { id: "terminal-font", label: "Font", hint: "Each is set in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
+  ]),
+  ...rows("Sessions", "Finished threads", [
+    { id: "auto-close", label: "Close safe threads after a day", hint: "A thread whose last reply ends Safe to close is archived once it has sat finished for 24 hours.", keywords: ["archive"] },
+  ]),
+  ...rows("Sessions", "Worktrees", [
+    { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
+  ]),
+  ...rows("Sessions", "Old worktrees", [
+    { id: "cleanup", label: "Clean up old worktrees on their own", hint: "Removes a worktree and its branch once it's done with. You see the list and OK it before the first one goes.", keywords: ["delete", "remove"] },
+    { id: "cleanup-merged", label: "When its PR merged", hint: "At the commit checked out, so nothing after the merge is lost.", parent: "cleanup" },
+    { id: "cleanup-idle", label: "When nobody has touched it for", hint: "Days since a thread there last moved or its last commit.", parent: "cleanup", keywords: ["days", "idle"] },
+    { id: "cleanup-keep", label: "Keep one that has", hint: "Files git ignores are things like a .env; build output and node_modules don't count.", parent: "cleanup" },
+    { id: "cleanup-list", label: "What it would remove now", hint: "Nothing goes until you OK this list.", parent: "cleanup" },
+  ]),
+  ...rows("Sessions", "Drafting messages", [
+    { id: "draft-command", label: "Draft command", hint: "Draft beside Commit & push and Open PR runs this in the worktree with the diff on its input.", keywords: ["commit message", "pull request"] },
+  ]),
+  ...rows("Reading & previews", "Read view", [
+    { id: "reader-text-size", label: "Text size", hint: "How large replies read when a thread is shown as Read.", keywords: ["font"] },
+    { id: "reader-width", label: "Width", hint: "A column kept to a comfortable line length, or the whole pane." },
+    { id: "notes-folder", label: "Notes folder", hint: "Where Save as note on a reply writes it, as Markdown: an Obsidian vault, or any folder.", keywords: ["obsidian", "vault"] },
+  ]),
+  ...rows("Reading & previews", "Previews", [
+    { id: "preview-placement", label: "Open previews", hint: "Clicking a path in a terminal opens the file: an HTML mockup, a Markdown doc, an image.", keywords: ["over", "beside"] },
+    { id: "preview-hover", label: "Preview on hover", hint: "Resting the pointer on a path shows a small preview of the file." },
+    { id: "preview-shown-files", label: "Open files agents show", hint: "When an agent runs nebula open on a file, it opens in the preview." },
+    { id: "dev-servers", label: "Open dev servers here", hint: "A dev server's address opens in the preview. Off, it opens in your browser.", keywords: ["browser", "localhost"] },
+  ]),
+  ...rows("Dispatch & automations", "Dispatch", [
+    { id: "router", label: "Router", hint: "The agent CLI that turns a pasted list into a plan, run headless with the prompt on stdin." },
+    { id: "dispatch-cap", label: "Sessions at once", hint: "How many sessions work at the same time, however they were started.", keywords: ["limit", "concurrency", "parallel"] },
+    { id: "task-budget", label: "Task budget", hint: "What one thread may spend since your last message to it, in the dollars the usage view shows.", keywords: ["cost", "money", "spend"] },
+  ]),
+  ...rows("Dispatch & automations", "Triage queue", [
+    { id: "triage-on", label: "Triage queue", hint: "A cheap model reads the end of each open thread that changed and says in one line what it needs from you.", keywords: ["⌘J"] },
+    { id: "triage-command", label: "Triage command", hint: "The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools." },
+    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is labelled stale without a model call." },
+  ]),
+  ...rows("Dispatch & automations", "Thread tagging", [
+    { id: "tagger", label: "Thread tagging", hint: "The agent CLI that tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
+  ]),
+  ...rows("Dispatch & automations", "Check before done", [
+    { id: "review-on", label: "Check before done", hint: "When a thread's turn ends with changes, the app runs the project's checks and a read-only reviewer.", keywords: ["review"] },
+    { id: "review-command", label: "Review command", hint: "The reviewer CLI, run headless in the checkout with the prompt on stdin." },
+  ]),
+  ...rows("Dispatch & automations", "Idle threads", [
+    { id: "park-on", label: "Park idle threads in Ideas", hint: "A thread that finished and sat unchanged becomes an idea in its project, and its session is archived." },
+    { id: "park-days", label: "Park after", hint: "How long a thread sits unchanged before it's parked." },
+  ]),
+  ...rows("Dispatch & automations", "Next-prompt suggestions", [
+    { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. Each one is a model call." },
+    { id: "suggest-command", label: "Suggestions command", hint: "The agent CLI the suggestions come from. Empty uses Haiku." },
+  ]),
+  ...rows("Dispatch & automations", "Automations", [
+    { id: "automation-labels", label: "Jobs to list", hint: "Label prefixes of the launchd agents the Automations view shows.", keywords: ["launchd"] },
+  ]),
+  ...rows("Agents", "Starting agents", [
+    { id: "trust-preflight", label: "Trust new worktrees for the agent", hint: "Mark a new worktree as trusted the way its CLI would, so the task's prompt isn't held up." },
+    { id: "launch-table", label: "What each agent gets at launch", hint: "nebula passes the model and effort today.", keywords: ["plan mode", "flags"] },
+  ]),
+  ...rows("Agents", "Agent CLI updates", [
+    { id: "agent-cli-check", label: "Tell me when an agent CLI has an update", hint: "Compares the Claude Code, Codex, Pi and OpenCode you have installed with their newest release, after launch and daily.", keywords: ["upgrade", "version", "npm", "homebrew", "claude update"] },
+    { id: "agent-cli-check-now", label: "Check agent CLIs now", hint: "Looks for agent CLI updates right away.", keywords: ["upgrade", "version"] },
+  ]),
+  ...rows("Agents", "Status hooks", [
+    { id: "status-hooks", label: "Hear more from Claude Code", hint: "Observatory writes five hook entries into .claude/settings.local.json in every nebula worktree." },
+    { id: "status-hooks-remove", label: "Remove Observatory's status hooks", hint: "Takes Observatory's five entries out of every worktree's .claude/settings.local.json." },
+  ]),
+  ...rows("Agents", "Handing tasks between projects", [
+    { id: "handoff", label: "Let agents start tasks in other projects", hint: "Put this in your global CLAUDE.md or AGENTS.md.", keywords: ["handoff"] },
+  ]),
+  ...rows("Quick commands", "Commands", [
+    { id: "quick-commands", label: "Quick commands", hint: "Prompts and terminal text you send to the thread you're on, from the palette or the Quick button.", keywords: ["snippets", "saved prompts", "macros", "shell"] },
+  ]),
+  ...rows("Leads", "Project leads", [
+    { id: "project-leads", label: "Project leads", hint: "One thread per project that hears of its tasks and answers their questions.", keywords: ["level", "personality", "instructions", "pet"] },
+  ]),
+  ...rows("Leads", "Top lead", [
+    { id: "top-lead", label: "Top lead", hint: "One thread over every project. Tasks ask it about other projects.", keywords: ["folder", "model", "notes"] },
+  ]),
+  ...rows("Leads", "How tasks ask a lead", [
+    { id: "lead-answers", label: "Answers", hint: "Every lead writes one line per answer to answers.log beside its notes." },
+    { id: "ask-line", label: "Ask a lead first", hint: "Dispatch's tasks and Start task get this line when a lead is running." },
+  ]),
+  ...rows("Projects", "Defaults for every project", [
+    { id: "permissions-default", label: "Permissions", hint: "How threads get their tool calls approved in a project that doesn't set its own.", keywords: ["run free", "reviewer approves", "ask me", "global"] },
+    { id: "care-default", label: "Care", hint: "The care a thread gets when neither it nor its project picks one.", keywords: ["quick", "standard", "careful", "global"] },
+  ]),
+  ...rows("Projects", "What lives here", [
+    { id: "project-description", label: "Description", hint: "What lives in the project, so Dispatch knows which tasks belong.", keywords: ["card", "router"] },
+    { id: "project-skills", label: "Skills", hint: "The skills its agents have, from .claude/skills." },
+    { id: "project-task-kinds", label: "Task kinds", hint: "Kinds of task that belong here, e.g. job applications." },
+  ]),
+  ...rows("Projects", "Commands", [
+    { id: "project-run", label: "Run command", hint: "What Start runs in a worktree, e.g. npm run dev.", keywords: ["dev server", "nebula.json"] },
+    { id: "project-open", label: "Open command", hint: "What the TUI's ⇧O runs to open a worktree.", keywords: ["nebula.json"] },
+  ]),
+  ...rows("Projects", "How tasks run", [
+    { id: "project-where", label: "Where tasks run", hint: "Each task in its own worktree, or side by side in the main checkout.", keywords: ["policy", "worktree", "shared", "isolated", "concurrency"] },
+    { id: "project-push", label: "Push after every turn", hint: "Push the branch each time a thread's turn ends. Fast-forward only.", keywords: ["git"] },
+    { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
+  ]),
+  ...rows("Projects", "Permissions and checks", [
+    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me"] },
+    { id: "project-care", label: "Care", hint: "The care its threads get when they don't pick one.", keywords: ["quick", "standard", "careful"] },
+    { id: "project-scope", label: "Keep threads to this project", hint: "Threads ask before they edit elsewhere or reach outside the project.", keywords: ["scope"] },
+    { id: "project-checks", label: "Checks", hint: "Check finished work before it shows as done, with these commands.", keywords: ["review", "tests"] },
+    { id: "project-budget", label: "Daily budget", hint: "Past this today, its Dispatch tasks wait.", keywords: ["cost", "money", "spend"] },
+  ]),
+  ...rows("Projects", "Lead", [
+    { id: "project-lead", label: "Lead", hint: "The thread that hears of this project's tasks and answers their questions.", keywords: ["level", "pet"] },
+  ]),
+  ...rows("Projects", "Home", [
+    { id: "project-home", label: "Use as Home", hint: "Errands and scheduling run here.", keywords: ["errands"] },
+    { id: "project-scheduling", label: "Scheduling", hint: "How Home books time for tasks that are yours.", parent: "project-home", keywords: ["calendar"] },
+  ]),
+  ...rows("Machines", "Machines", [
+    { id: "machine-name", label: "This machine's name", hint: "What the machine chips and the status bar call this machine.", keywords: ["hostname", "rename"] },
+    {
+      id: "machines",
+      label: "Other machines",
+      hint: "Each one running observatory serve behind its own tailnet address: add, test, edit or remove one. Their threads join this list.",
+      keywords: ["add machine", "remote", "server", "pc", "tailnet", "retry", "asleep"],
+    },
+    {
+      id: "new-tasks-run-on",
+      label: "New tasks run on",
+      hint: "Where a project's first task starts, This Mac or another machine. After that, where its last one ran.",
+      keywords: ["run on", "default machine", "pc", "new task", "where"],
+    },
+  ]),
+  ...rows("Updates", "Updates", [
+    { id: "updates", label: "Check for updates", hint: "The version you're on, and whether a newer one is ready.", keywords: ["version", "upgrade", "release"] },
+  ]),
+  ...rows("Notifications", "Sounds", [
+    { id: "sounds", label: "Sounds", hint: "A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it.", keywords: ["volume", "chime", "notification sound"] },
+    { id: "sand-sound", label: "Sand when a thread finishes", hint: "A soft hiss of settling sand instead of the chime, only while the app is in the background.", keywords: ["sound"] },
+    { id: "quiet-hours", label: "Quiet hours", hint: "No chimes or banners between these times.", keywords: ["do not disturb", "notifications", "night"] },
+  ]),
+  ...rows("Notifications", "Menu bar", [
+    { id: "menu-bar", label: "Keep running in the menu bar", hint: "Closing the window hides it. The menu bar icon counts tasks waiting on you.", keywords: ["badge", "count"] },
+  ]),
+  ...rows("Privacy", "Usage log", [
+    { id: "use-log", label: "Keep a usage log", hint: "Notes what you click, the views and dialogs you open, the shortcuts you press and the errors you hit." },
+    { id: "use-log-file", label: "The log", hint: "One JSON line per event, in usage-log.jsonl." },
+    { id: "moments", label: "Marked moments", hint: "⇧⌘M saves the last minute of this log, what's on screen and a screenshot to a folder." },
+  ]),
+  ...rows("Shortcuts", "From any app", [
+    { id: "quick-capture", label: "Quick capture hotkey", hint: "Starts a new task from any app: pick the project, type, done.", keywords: ["shortcut", "global"] },
+  ]),
+];
+
+/** The desktop app's shortcuts, as the Shortcuts tab lists them. */
+export const SHORTCUTS: [string, string][] = [
+  ["⌘K", "Command palette: jump to anything, run any action"],
+  ["⌘N", "New task in the selected project"],
+  ["⌘O", "Add a project"],
+  ["⌘P", "Open a file in the selected project, by name"],
+  ["⇧⌘F", "Search the selected project's files for text"],
+  ["⇧⌘E", "Show or hide the file tree, in the inspector"],
+  ["⌥⌘I", "Show or hide the inspector: changes, files, PR and servers"],
+  ["⌥⌘P", "Filter projects"],
+  ["⌘1 – ⌘9", "Jump to a project"],
+  ["⌘J", "Next in the triage queue, or the next session waiting on you"],
+  ["⌘I", "Write an idea down for later"],
+  ["⇧⌘I", "Ideas: everything written down to start later"],
+  ["⌘U", "Agent usage"],
+  ["⌘,", "Settings"],
+  ["⌘+ ⌘− ⌘0", "Terminal text: larger, smaller, back to normal"],
+  ["⌘B", "Hide or show the projects sidebar"],
+  ["⌥⌘B", "Hide or show the tasks column"],
+  ["⌘G", "Watch up to four tasks in a grid"],
+  ["⇧⌘G", "The map: every agent as a star, and who's talking to whom"],
+  ["⇧↵", "Newline in a Claude Code prompt"],
+  ["⇧⌘M", "Mark this moment: save what the app was doing, and copy where"],
+];
+
+export const shortcutId = (keys: string) => `shortcut:${keys}`;
+
+export const SHORTCUT_ROWS: SettingEntry[] = SHORTCUTS.map(([keys, what]) => ({
+  id: shortcutId(keys),
+  tab: "Shortcuts",
+  group: "Desktop app",
+  label: what,
+  keywords: [keys],
+  shortcut: true,
+}));

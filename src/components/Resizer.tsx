@@ -13,8 +13,8 @@ export interface ColumnSpec {
 export const SIDEBAR: ColumnSpec = { key: "sidebar", label: "Resize projects sidebar", initial: 252, min: 190, max: 420 };
 /** The one-column sidebar, projects folding open to their tasks. */
 export const RIVER: ColumnSpec = { key: "river", label: "Resize sidebar", initial: 320, min: 260, max: 560 };
-/** The river shrunk to icons. */
-export const RAIL_WIDTH = 56;
+/** The app rail at the window's left edge (AppRail.tsx), beside the list. */
+export const RAIL_WIDTH = 40;
 export const SESSIONS: ColumnSpec = { key: "sessions", label: "Resize tasks column", initial: 340, min: 280, max: 640 };
 /** Not a column: the height of a turn's details above the terminal. */
 export const TURN_STRIP: ColumnSpec = { key: "turnStrip", label: "Resize the turn's details", initial: 260, min: 96, max: 1200 };
@@ -72,21 +72,25 @@ export function Resizer({
   width,
   onWidth,
   rows = false,
+  edge = "right",
   measure,
 }: {
   spec: ColumnSpec;
   width: number;
   onWidth: (w: number) => void;
   rows?: boolean;
+  /** On a panel's left edge (the inspector), dragging left widens it. */
+  edge?: "left" | "right";
   /** The size as laid out, when that can be less than `width`. */
   measure?: () => number | undefined;
 }) {
   const [dragging, setDragging] = useState(false);
   const busy = rows ? "is-resizing-rows" : "is-resizing";
+  const dir = edge === "left" ? -1 : 1;
 
   return (
     <div
-      className={`resizer${rows ? " is-rows" : ""}${dragging ? " is-dragging" : ""}`}
+      className={`resizer${rows ? " is-rows" : ""}${edge === "left" ? " is-left" : ""}${dragging ? " is-dragging" : ""}`}
       role="separator"
       aria-orientation={rows ? "horizontal" : "vertical"}
       aria-label={spec.label}
@@ -111,7 +115,7 @@ export function Resizer({
         setDragging(true);
         // On the window, so a drag that outruns the 8px handle — or crosses
         // the terminal's canvas — stays attached.
-        const move = (ev: PointerEvent) => onWidth(startW + at(ev) - start);
+        const move = (ev: PointerEvent) => onWidth(startW + dir * (at(ev) - start));
         const up = () => {
           setDragging(false);
           document.body.classList.remove(busy);
@@ -126,8 +130,8 @@ export function Resizer({
       onDoubleClick={() => onWidth(spec.initial)}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 40 : 10;
-        if (e.key === (rows ? "ArrowUp" : "ArrowLeft")) onWidth(width - step);
-        else if (e.key === (rows ? "ArrowDown" : "ArrowRight")) onWidth(width + step);
+        if (e.key === (rows ? "ArrowUp" : "ArrowLeft")) onWidth(width - dir * step);
+        else if (e.key === (rows ? "ArrowDown" : "ArrowRight")) onWidth(width + dir * step);
         else if (e.key === "Home") onWidth(spec.min);
         else if (e.key === "End") onWidth(spec.max);
         else return;
@@ -160,8 +164,8 @@ export function useHidden(key: string): [boolean, (v: boolean | ((v: boolean) =>
 // ---- sliding a column shut or open ----
 
 /** How long a column takes to slide, ms; `.app.is-sliding` in the CSS
- *  matches it. */
-export const SLIDE_MS = 220;
+ *  matches it (`--dur-enter`). */
+export const SLIDE_MS = 240;
 let slidingUntil = 0;
 let slideTimer: number | undefined;
 
@@ -201,13 +205,11 @@ export function useMountedFor(hidden: boolean): boolean {
   return mounted || !hidden;
 }
 
-/** The left column's width for the layout in use: the projects sidebar, the
- *  river (each saved on its own), or the rail of icons. */
+/** The list column's width for the layout in use: the projects sidebar or
+ *  the river, each saved on its own. */
 export function useSidebarWidth() {
-  const side = useSidebarPrefs();
-  const river = side.layout === "river";
-  const rail = river && side.rail;
+  const river = useSidebarPrefs().layout === "river";
   const [columnsW, setColumnsW] = useColumnWidth(SIDEBAR);
   const [riverW, setRiverW] = useColumnWidth(RIVER);
-  return { river, rail, sidebarW: rail ? RAIL_WIDTH : river ? riverW : columnsW, setSidebarW: river ? setRiverW : setColumnsW };
+  return { river, sidebarW: river ? riverW : columnsW, setSidebarW: river ? setRiverW : setColumnsW };
 }

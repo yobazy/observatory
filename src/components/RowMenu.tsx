@@ -6,7 +6,7 @@ import { enqueue, isIdle } from "../nebula/queue";
 import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
 import { NoRunCommand, runTerminal, startRun, stopRun } from "../nebula/runs";
-import { flash, getState, setState } from "../nebula/store";
+import { flash, flashSetting, getState, setState } from "../nebula/store";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
@@ -14,10 +14,14 @@ import { openReview } from "../nebula/diff";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { isActive, isFollowUp, isPinned, moveTask, setTaskPriority, toggleActive, toggleFlag, unpinAll, unpinTask } from "../nebula/organize";
 import { priorityLabel } from "../nebula/priority";
-import { careLabel, careOf } from "../nebula/care";
+import { careDefaultLabel, careLabel, careOf } from "../nebula/care";
+import { threadCare } from "../nebula/threadCare";
 import { PriorityDialog, TaskColorDialog, ThreadTagsDialog } from "./Organize";
 import { CareDialog } from "./Care";
 import { moveThread } from "../nebula/moveThread";
+import { continueReason } from "../nebula/continueThread";
+import { loadStuck } from "../nebula/stuck";
+import { ContinueDialog, type ContinueAsk } from "./Continue";
 
 export type Seed = { task: string; kind: AgentKind };
 
@@ -28,7 +32,8 @@ type Dialog =
   | { kind: "task-color"; agent: Agent }
   | { kind: "thread-tags"; agents: Agent[] }
   | { kind: "priority"; agent: Agent }
-  | { kind: "care"; agent: Agent };
+  | { kind: "care"; agent: Agent }
+  | ({ kind: "continue" } & ContinueAsk);
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -88,7 +93,7 @@ async function openWorktree(wt: Worktree) {
   if (!ran) {
     const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
     await revealItemInDir(wt.path);
-    flash("No Open command set, so it's shown in Finder. Set one in Settings → Project.");
+    flashSetting("No Open command set, so it's shown in Finder. Set one in the project's settings.", { tab: "Projects", row: "project-open", project: wt.project_id });
   }
 }
 
@@ -163,7 +168,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       { label: "Color…", run: () => setDialog({ kind: "task-color", agent: a }) },
       { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
       priority,
-      { label: `Care: ${careLabel(careOf(s.prefs, a.id))}…`, run: () => setDialog({ kind: "care", agent: a }) },
+      { label: `Care: ${careOf(s.prefs, a.id) ? careLabel(careOf(s.prefs, a.id)) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`}…`, run: () => setDialog({ kind: "care", agent: a }) },
     ];
     const issue: MenuItem[] = a.issue_url ? [{ label: "Open issue", run: () => void openLink(a.issue_url!) }] : [];
 
@@ -223,6 +228,10 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       { label: "Restart", run: () => void attempt(request("RestartAgent", { id: a.id })) },
       duplicate,
       { label: "Move to project…", run: () => void attempt(moveThread(a)) },
+      {
+        label: "Continue with…",
+        run: () => setDialog({ kind: "continue", agent: a, ...(continueReason(s, loadStuck(), a) ?? { why: "asked" }) }),
+      },
       rename,
       autoName,
       ...arrange,
@@ -242,7 +251,8 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
                   e instanceof NoRunCommand ? setDialog({ kind: "run-setup", worktree: wt }) : flash(errText(e)),
                 )),
         },
-        ...(IS_WEB ? [] : [{ label: "Open", run: () => void attempt(openWorktree(wt)) }]),
+        // Finder and the Open command are this Mac's: not for a checkout on pc (S44).
+        ...(IS_WEB || s.machineOf[wt.id] ? [] : [{ label: "Open", run: () => void attempt(openWorktree(wt)) }]),
         ...issue,
       );
       if (!wt.is_main) {
@@ -321,7 +331,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
    *  opened or deleted. */
   const worktreeItems = (wt: Worktree): MenuItem[] => {
     const items: MenuItem[] = [
-      ...(IS_WEB ? [] : [{ label: "Open worktree", run: () => void attempt(openWorktree(wt)) }]),
+      ...(IS_WEB || getState().machineOf[wt.id] ? [] : [{ label: "Open worktree", run: () => void attempt(openWorktree(wt)) }]),
       { label: "Review changes", run: () => openReview(wt.id) },
     ];
     if (!wt.is_main)
@@ -374,6 +384,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         />
       )}
       {dialog?.kind === "care" && <CareDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "continue" && <ContinueDialog {...dialog} onClose={() => setDialog(null)} />}
       {dialog?.kind === "run-setup" && (
         <RunSetupDialog
           worktree={dialog.worktree}

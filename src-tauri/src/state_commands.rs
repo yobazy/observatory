@@ -34,6 +34,15 @@ pub async fn subagent_transcript(
     transcript::subagent_transcript(session, call, agent, from, &state).await
 }
 
+/// Where a thread's own log is, for "Continue with…" to name it.
+#[tauri::command]
+pub async fn thread_log_path(session: String, kind: Option<String>) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || thread_edits::thread_log_path(session, kind))
+        .await
+        .ok()
+        .flatten()
+}
+
 #[tauri::command]
 pub async fn thread_turn(
     session: String,

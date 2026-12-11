@@ -52,13 +52,14 @@ reply() { # $1 = a prompt, typed or given at start
       # Answered: the panel goes, as Claude Code clears it.
       read -rs -n1 _
       printf '\r\e[8A\e[J  ⎿  Running gh pr checks 114 --watch…\n'; sleep 20; echo "checks passed."; hook Stop ;;
-    # An MCP server asking for input, as Claude Code draws it: Accept and
-    # Decline on one row, ← and → to move between them, Enter to pick.
+    # An MCP server asking for input, as Claude Code 2.1.340 draws it: Accept
+    # and Decline on one row with Decline marked, ← and → to move between
+    # them, Enter to pick.
     mcp*)
       hook UserPromptSubmit "$line"
-      printf '────────────────────────────────\n  MCP server “sandbox db” requests your input\n\n  This SQL includes destructive operations (DROP, DELETE, TRUNCATE or UPDATE without WHERE).\n  Run it on project sandbox?\n\n  ❯ Accept    Decline\n\n  Esc to cancel · ↑/↓ to navigate\n'
+      printf '────────────────────────────────\n  MCP server “sandbox db” requests your input\n\n  This SQL includes destructive operations (DROP, DELETE, TRUNCATE or UPDATE without WHERE).\n  Run it on project sandbox?\n\n    Accept  ❯ Decline\n\n  ↑/↓ to navigate · Esc to cancel\n'
       hook PermissionRequest
-      pick=Accept
+      pick=Decline
       while IFS= read -rsn1 k; do
         [ -z "$k" ] && break
         [ "$k" = $'\e' ] && read -rsn2 k && case "$k" in '[C'|'[D') [ $pick = Accept ] && pick=Decline || pick=Accept ;; esac

@@ -10,8 +10,21 @@ at the exact version the app is built for, and starts it.
 
 After that it keeps itself up to date: a new version downloads in the background, and **Restart to
 update** appears at the bottom of the sidebar. Your agents keep running while it restarts.
-Click **What's new** beside it for the release notes. Settings → General shows the version you're
+Click **What's new** beside it for the release notes. Settings › Updates shows the version you're
 on and can check right away.
+
+**Agent CLI updates**: about 15 seconds after launch, and then daily, it compares the Claude Code,
+Codex, Pi and OpenCode you have installed (only those) with their newest release on npm. When one
+is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
+2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
+-g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
+upgrade`). The card follows its output while it runs. Running threads keep the version they
+started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
+command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
+installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
+Closing the card hides that release until a newer one. Settings › Agents › Agent CLI updates turns
+the check off, or checks right away with **Check now** and lists what it found. This is apart from
+the app's own updates.
 
 If you upgrade nebula past the version the app was built for, the start screen says so and offers
 to start a nebula that still speaks this app's protocol, or to update nebula to match.
@@ -25,7 +38,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 ![Sessions in the night-blue look: projects on the left with what's waiting on you and what finished while you were away, a project's branches and threads in the middle, and on the right the selected thread's terminal under the Live strip of sand plates, with its permission prompt as buttons](screenshots/sessions.jpg)
 
-- **Projects sidebar**: filter it with `⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
+- **App rail**: a thin column of icons down the window's left edge holds the app's pages:
+  **Threads**, **Inbox**, **Decisions**, **Map**, **Dispatch** (and its board once you've
+  dispatched), **Ideas**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
+  **Settings** at the foot. Hover one for its name and shortcut. Threads and Inbox pick what the
+  list beside the rail shows (`⇧⌘S` flips between them); the rest open their page, and a second
+  click closes it. On the phone the same pages, all but Map, sit in a row under the list.
+- **Inbox**: one feed, waiting first and then newest first, of every thread waiting on you,
+  finished while you were away, or flagged to follow up, across projects. Each row has the
+  thread's plate and name (bold while unread), what kind it is, its age, what it's asking or what
+  it did, and its project and branch. Click one to open it. On hover, **Answer** replies from the
+  feed, ✓ clears a flag and **Archive** archives it (with Undo). The rail's Inbox shows how many
+  are waiting on you.
+- **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
   **Recent**. `⌘O` adds a project from a folder, with the TUI's checks (already a project, missing
@@ -43,27 +68,95 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   archive it or tick it off.
 - **Sand plates**: each thread's status dot is a Chladni plate. Every prompt or tool step moves
   the sand to a new figure, so working threads keep shifting, waiting ones hold and pulse, and
-  finished ones settle. A project's plate is its emblem in the header.
-- **Live strip**: a row of plates under the pane header, one per working, waiting or unread
-  thread across all projects. Click one to open it.
+  finished ones settle. A project's plate is its emblem in its top band.
+- **Top band**: every page starts with one slim row, level with the window's traffic lights and
+  draggable like a title bar. A thread's holds its plate, name and status, its views (**Read**,
+  **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
+  inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
+  narrow), and at its right end the split button and the inspector's toggle. **Read**,
+  **Terminal** and **Browser** open in the focused card (or light up the card already showing
+  them), and drag onto a card to put them there. Hover the plate for the project, branch, agent and
+  how long it's been as it is.
+- **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
+  **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
+  terminal or conversation. `⌘D` splits the focused card to the right and `⇧⌘D` downward (also in
+  each card's header menu and the band's split button); a new card offers Read, Terminal, Browser
+  and Files (`R`, `T`, `B`, `F`). Drag a band tab to a card's edge to put it beside that card, or
+  to its middle to show it there instead; a view already on screen moves rather than showing twice.
+  Drag the gaps between cards to resize them (or focus a gap and use the arrows). `⌥⌘←`/`→`/`↑`/`↓`
+  moves to the next card that way, and its terminal, picker or conversation takes the keyboard.
+  The focused card's edge is lit; × in a card's header (or **Close card** in its menu) closes it and
+  its neighbour takes the space. Each worktree remembers its cards, their sizes and which one has
+  focus, across thread switches and relaunches; one with none starts as a single card. One card
+  alone looks as the pane always did, with no header or edge. In a window under 900px wide, and on
+  the phone, the pane shows one card at a time and the band's tabs switch it. The inspector stays
+  its own panel on the right.
+- **Inspector** (`⌥⌘I`, or the toggle at the top band's right end): a panel on the right of the
+  conversation with the open thread's work, so you can read its reply and its diff side by side.
+  **Changes** lists the files its branch changed since it left the main branch (or only what isn't
+  committed yet) with lines added and removed; click one for its diff, colored by language.
+  **Review…** opens the full review to comment on lines, and **Commit & push** is there too.
+  **Files** is the checkout's file tree. **PR** shows the branch's pull request: its number, title,
+  state, checks (naming the failing ones) and review, **Open in browser**, and the band's own
+  actions (Mark ready, Merge when ready, Address review). **Servers** has the run command with
+  **Start** and **Stop**, and the dev servers the thread started. Drag its left edge to resize it
+  (240px up to half the window; the conversation always keeps 360px). Each window remembers
+  whether it's open, its width and its tab. Closed, it doesn't pop open when a turn changes files:
+  its toggle shows how many changed instead. In a window under 1000px wide it lies over the
+  conversation (`Esc` in it closes it), and on the phone it's a sheet from the bottom, opened from
+  the same toggle. Lying over the conversation or as the sheet, it closes when you open a file
+  from **Files**, so the file isn't hidden behind it.
+- **Live strip**: at the top band's right end, a small plate per working, waiting or unread
+  thread across all projects. Click one to open it. When they don't all fit, **+N** shows them
+  all.
 - **Worktree bands**: sessions grouped by branch, with the ones that need you first. Switching
   projects brings back the session you last had open there.
+- **Thread rows**: two lines each, the name and its age, then its status shape, agent and latest
+  line (or its branch). Only the thread you have open is shaded. One marked active (`A`, or
+  `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their marks.
+  Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
+  did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
+  the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
 - **Turn summary**: a line above each terminal says what the latest turn did, for Claude Code and
   Codex threads. Open it for the commands it ran, folded into one line.
 - **Terminal**: attach to any agent or shell. Shift+Enter inserts a newline in Claude Code.
   `⌘↑`/`⌘↓` page through the scrollback and `⇧⌘↑`/`⇧⌘↓` jump to either end; hold `⌥` while
   scrolling to go five times faster. Scrolled up, a **Jump to latest** button takes you back.
-  Web addresses and file paths it prints are links. `⌘G` shows up to four terminals in a grid.
+  Web addresses and file paths it prints are links. `⌘G` shows up to four of the project's
+  terminals as cards in a square, the most urgent first; click one (or `⌥⌘` and an arrow) to type
+  into it and open its thread, and drag the gaps to resize them.
 - **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
   archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
-  priority, tags, a color, and **Move to project…**, which starts a new thread in another project
-  with a brief of this one.
-- **Hide either column** with `⌘B` (projects) and `⌥⌘B` (tasks), or drag them to resize.
+  priority, tags, a color (a swatch before its name), **Move to project…**, which starts a
+  new thread in another project with a brief of this one, and **Continue with…** (below).
+- **Continue with…**: when a thread stops at a usage limit or is flagged stuck, a line under its
+  band offers to hand it to an agent from another CLI (another session of the same CLI shares
+  its usage limit, so it isn't offered, and a CLI with a thread at its limit right now is greyed
+  out). One click starts it in the same worktree with the last turns, the whole transcript's
+  path, and a request to check `git status` and say where things stopped before carrying on.
+  It's also in the thread's right-click menu and on stuck rows in the triage queue. The two
+  threads then link to each other: "Continued in …" on the old one, "Continued from …" on the new.
+- **Hide either column** with `⌘B` (the list; the rail stays, and its Threads or Inbox brings the
+  list back) and `⌥⌘B` (tasks), or drag them to resize.
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
   the task), with your choice of agent and preset. Pick several agents to try the same task on
   separate worktrees, then compare the attempts side by side and keep the best.
+- **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
+  words (`#` alone lists the latest), and the project's matching open issues and pull requests show
+  under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
+  title, body and last few comments, quoted as data rather than instructions, suggests a branch
+  (`123-short-title`) on a new worktree, and links the thread to it: **Open issue** in its menu, and
+  a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
+- **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
+  Claude Code and Codex conversations on this Mac said, not just thread titles: your prompts and
+  the agents' replies, never tool output. `Tab` then moves between **This thread**, **This
+  project** and **Everything**. Each match shows the thread, its project, the day and the line
+  with the words marked. `↵` on a thread Observatory runs opens its Read view at that turn, with
+  Find open on the words. A conversation Observatory didn't start shows its first prompt, with
+  **Copy first prompt** and **Copy session id**; opening it as a thread needs nebula to adopt it.
+  It reads the logs where they are (a 4-second limit, 60 matches), and stores nothing.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.
@@ -72,9 +165,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 ![The Read view: an agent's reply shown as a card with a headline, status chips, a Needs you list with lettered options as buttons, and a close verdict](screenshots/read.jpg)
 
-- **Read** beside **Terminal** shows a Claude Code or Codex thread as a conversation, with a reply
-  box below it. It opens at what's new since you last looked, and earlier turns fold away. `⌘F`
-  finds in the thread, and an outline down the side has one dot per turn.
+- **Read**, the first of a thread's tabs in the top band, shows a Claude Code or Codex thread as a
+  conversation, starting right under the band, with a reply box below it. A small line at the top
+  says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
+  `⌘F` finds in the thread, and an outline down the side has one dot per turn.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
@@ -94,11 +188,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   to resize.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
-  header instead.
+  top band instead.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue next** holds a message until the agent's turn ends. You can edit it or take it back
   before it goes.
+- **Quick commands**: prompts and terminal text you send often, saved once and sent to the thread
+  you're on in one click. **Quick** beside the reply box and in the terminal's top corner lists
+  them, the project's own first, then the ones for every project (`1`–`9` or `↵` sends one), and
+  `⌘K` has each as "Quick: <name>". A prompt sent mid-turn is queued until the turn ends; one
+  starting with `!` runs as a shell command in a Claude Code thread. Terminal text is typed in,
+  with Enter pressed or not; left unsent, it waits in the reply box when the Read view is up. A
+  plain shell is offered only terminal text. Add, edit, reorder and delete them in Settings ›
+  Quick commands, for every project or one. It starts with two examples you can delete.
 
 ## Previews
 
@@ -106,7 +208,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Markdown doc, an image, a PDF, a video) for a preview card, and click to open it. Paths are
   absolute, `~/`, or relative to the task's checkout, and a long path the agent's CLI broke across
   lines still counts, spaces and all.
-- **The preview opens over the terminal, or beside it** (Settings › General › Previews). HTML
+- **The preview opens over the terminal, or beside it** (Settings › Reading & previews). HTML
   mockups render with their own CSS, images and scripts, at phone, tablet or full width; Markdown
   reads as a document. When the agent edits the file, the preview updates on its own. **Open**
   sends any file to its own app, your editor or Finder.
@@ -128,25 +230,36 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts one. It waits while an agent there is still mid-turn, so nothing gets committed half-done.
 - **Pull requests** (through `gh`): each branch shows its PR's state, checks and review. **Open PR**,
   **Fix CI** (hands the failing checks to an agent), **Merge** once it's green, then **Clean up**
-  removes the checkout. Once a PR has merged the commit checked out, nothing is uncommitted, and
+  removes the checkout. It counts the review threads still unresolved ("3 unresolved"), and
+  **Address review** sends them (file, line and the comments, quoted as data) to the agent on that
+  branch. Once that agent has pushed, **Mark resolved…** lets you tick the threads it addressed;
+  nothing is resolved on its own. While checks are running, **Merge when ready** has GitHub merge
+  it once they pass ("will merge when checks pass", with **Cancel**). It never merges early: where
+  the base branch doesn't require those checks, GitHub has nothing to wait for and the app says so.
+  A repo with auto-merge turned off says so instead, and a base branch with a merge queue gets
+  **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
-- **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines
-  and send the comments back to the thread that made them. **Uncommitted** in the sidebar lists
+- **Review** on a band's "N files changed" line opens the inspector on **Changes** for a thread on
+  that branch. **Review changes** opens a branch's diff, or the uncommitted work a turn left, as a
+  full page (from a thread's menu, the turn summary, ⌘K or the inspector's **Review…**). Comment on lines
+  and send the comments back to the thread that made them. **Uncommitted** on the rail lists
   uncommitted work across every project.
 
 ## Running the project
 
 - **Start** runs the project's run command (the Project setting, or `run` in `.nebula.json`) in the
   worktree's run terminal. Once the dev server prints its address, the band shows it as a link.
+  The inspector's **Servers** tab has the same Start and Stop for the open thread's checkout.
 - No run command yet? Type one, or ask an agent to work it out and write `.nebula.json`.
-- **An agent started the server itself?** The address it printed shows above its terminal and as
-  the port on its row, so it's one click away. Running more than one? **+N** lists them all. Only
-  addresses that answer show, and one turns grey once its server stops.
+- **An agent started the server itself?** Its thread gets a **Browser** tab in the top band that
+  opens the address it printed, and the port shows on its row, so it's one click away. Running
+  more than one? **+N** beside the tab lists them all. Only addresses that answer show, and the tab
+  turns grey once its server stops.
 - **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
   they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
   there.
-- **Automations** (from the sidebar footer) lists your launchd jobs with their last run, schedule,
+- **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. A job that starts failing
   puts up a banner; in quiet hours it waits until they end, and skips it if the job has recovered.
 
@@ -159,8 +272,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   first; a thread finishing, waiting on you or being read doesn't move it.
 - **Care** (Quick, Default, Careful) per thread, set in New task or from the thread's menu.
   Careful always gets the reviewer's check before it counts as done, even with the check off, and
-  is asked to keep its PRs draft until the check passes. Quick skips the check. Default follows
-  Settings and the project. Quick or Careful shows on the thread's row and header.
+  is asked to keep its PRs draft until the check passes. Quick skips the check. Default takes the
+  project's care, else the default for every project (both in Settings › Projects); Standard there
+  checks when Check before done is on. New task and the thread's menu say what Default gives
+  ("Default (Careful)"). Quick or Careful shows on the thread's row and in its top band, dashed when
+  it comes from a default.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
@@ -183,8 +299,8 @@ Open it with `⌘U`.
 ![Agent usage: recent activity, today and the last 7 days, cost and tokens by agent, budgets, and spend by project and per day](screenshots/usage.jpg)
 
 Usage across Claude Code, Codex, Pi, and OpenCode: today, 7 or 30 days, by agent, project,
-task, and day. Click an agent to filter or a task to open it. The sidebar shows today's known
-cost across agents. Recent activity covers the current hour and the previous four hours;
+task, and day. Click an agent to filter or a task to open it. Hovering Usage on the rail shows
+today's known cost across agents, and a dot there means a budget is near or over. Recent activity covers the current hour and the previous four hours;
 it is not a provider's quota window. Set a daily or weekly budget to see how close you are.
 
 The collectors read local histories without modifying them:
@@ -204,6 +320,68 @@ Cursor, Muse, Grok, and custom-agent usage is not collected yet. Their status is
 shown in the window, alongside missing histories and read errors, so missing usage isn't
 presented as measured zero usage.
 
+## Other machines
+
+When another machine (such as an always-on PC) runs `observatory serve` ([SERVE.md](SERVE.md)), the
+Mac app lists its projects and threads in its own sidebar, beside the Mac's, over a connection to
+that machine (S44):
+
+- Each project or thread that isn't on this Mac carries a small machine tag ("pc"), on its row, in
+  the Waiting and While you were away cards, and in the Read view's header. A branch on pc shows
+  its tag where Open in editor would be.
+- A project cloned on both machines (the same repo folder name) is one project: pc's branches sit
+  under the Mac's, each thread tagged.
+- **All · This Mac · pc** chips under Pinned, Recent and Active filter the list to one machine.
+  Opening a thread the filter hides (from Waiting, ⌘K) shows every machine again.
+- Everything you do to a pc thread goes to pc: replies and answers, follow-ups, restart, archive,
+  the terminal, the Read view's transcript, its git and pull request state. What only works on this
+  Mac (Show in Finder, Open worktree, Open in editor) is hidden for pc's things, and refused with the
+  reason if reached another way.
+- If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
+  since 14:02" with **Retry**; the Read view's header says the same. It reconnects on its own too.
+- **Run on** in New task (`⌘N`) picks **This Mac** or **pc** before the worktree, and the worktrees
+  listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
+  Dispatch's queue are all made on the machine picked. The default is where the project's last
+  task ran, else **Settings › Machines › New tasks run on**, which starts as pc whenever pc is
+  connected and has the project. Opened from a row's **+**, it starts on that checkout's machine,
+  in that row's project. A machine that can't be reached shows greyed with its state
+  (unreachable, asleep, server off) and a **Retry**; when that's where the project usually runs,
+  the line says so.
+- **pc's dev servers.** A pc thread's dev server, or pc's run command, shows as running when pc
+  says its port is listening, and opens at pc's address on the tailnet (the host in Settings ›
+  Machines, with the server's port), in the in-app browser or with ⌥ in your own. Links a pc
+  thread prints for `localhost` open there too, and a page's own new-window links stay in the
+  app. A server that listens on 127.0.0.1 alone on pc gets an amber dot and a line saying so,
+  with the fix: start it with `--host`, or bind it to 0.0.0.0.
+- A project pc doesn't have shows **pc · not set up**. Picking it offers **Clone on pc**, the
+  `gh repo clone …` command to run in a terminal on pc with **Copy** (Observatory can't run a clone
+  there by itself), and **Add existing folder…**, a path on pc that becomes a project there.
+- For a project on both machines, New task offers once to turn on **push after turn** for both
+  copies, so each machine's commits reach the other.
+
+A row of chips under the thread list shows this machine and the others. Click one to filter the
+list to it (click again for every machine); right-click it for **Open pc's own window**, pc's own
+page in a window of its own. Each chip shows the machine's state: checking, connected,
+reconnecting (it was connected and just missed a check), asleep (nothing answered: asleep or off
+the tailnet), or server off (something answered, but not a working Observatory). Asleep and
+server off turn amber and get a **Retry** that checks at once. Hover a chip to see the state in
+plain words and what the last check saw. Machines are checked every 30 seconds and when the
+window comes back into view.
+
+The status bar's **Machines** item shows the same states. Its popover has a row per machine with
+Retry, or Show (filter the list to it) and Window (its own window), and **Manage machines…** opens
+Settings. Right-click the bar to hide it.
+
+**Settings › Machines**: this machine's name (the chips use it, and so does this
+machine's own `observatory serve` when it's started without `--name`), and the list of other
+machines with Edit and Remove. **Add machine** takes a name and an address
+(`https://pc.example.ts.net:7443`; `https://` is added if you leave it off). **Test** asks that
+machine's `/alive` and shows the answer inline: its version and the name it uses, or why it
+didn't answer. A new machine with no name yet takes the name it gives. You can't add the same
+name or address twice. The old one-line setting (`pc=https://…`) moves into the list the first
+time the app opens. **New tasks run on** says where a project's first task starts: the first
+other machine when it's connected (the default), This Mac, or another machine by name.
+
 ## Settings
 
 Open it with `⌘,`.
@@ -211,15 +389,46 @@ Open it with `⌘,`.
 ![Settings in light mode with the Forest theme](screenshots/settings.jpg)
 
 Night-blue surfaces with ivory text by default, and the same design by day in Light (ivory pages,
-ink-blue text). Every tab of the TUI's settings, written to the same files the same way, so a change in either
+ink-blue text). Every one of the TUI's settings, written to the same files the same way, so a change in either
 app shows up in the other. Rows that only affect the TUI's look are tagged. The color theme is
 shared with the TUI; System, Dark, Black and Light are for the desktop app, and the terminal
 follows them. The terminal's font is picked by seeing each one set the same text, and `⌘+`/`⌘−`
 size it from anywhere.
 
+Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &
+previews, Dispatch & automations, Agents, Quick commands, Leads), Projects, Machines, and System (Updates,
+Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own card. In a
+narrow window, or on the phone, the list becomes a menu above the settings.
+
+**Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
+folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
+commands, where tasks run, push after every turn, worktree scripts, Permissions (ask me, reviewer
+approves, run free), Care, keeping threads to the project, its checks, a daily budget, its lead and
+its level, and Home. Each saves as you change it; a project without settings yet shows the ones drafted
+from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
+every project that doesn't pick its own, and lists the ones that do. On a project's page those
+pickers start with **Use global (Ask me)** and say **Global default: Ask me** under it, with a link
+there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
+in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
+whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
+
+**Changed settings** show it: a setting you've changed from its default has a dot by its name, and
+**↺** beside it (on hover, or when you're on it) puts it back. Each section counts its changed
+settings, and **Show changed only**, beside the search box, shows just those, in every section.
+
+Settings opens on the section you had open last. **Search** (`⌘F` in Settings) lists the matching
+settings under the box, best first: a match on the section's name, then the setting's name, its group,
+its description, then other words it goes by. `↑`/`↓` and `↵`, or a click, open one: its section,
+scrolled to it and tinted for a moment. The sections count their matches; clicking one while
+searching shows only its matches, and clicking it again shows every section's. `Esc` closes an open
+menu or dialog first, then the list, then clears the search, then closes Settings. **`⌘K`** finds
+settings too ("Setting: Sounds · Notifications") and opens the same way, and links and notices
+elsewhere in the app that point at a setting (the triage queue's "Turn on in Settings", a missing
+code editor or notes folder) open its row.
+
 ## Usage log and marked moments
 
-**Usage log** (Settings › General, off unless you turn it on): notes what you click, the views
+**Usage log** (Settings › Privacy, off unless you turn it on): notes what you click, the views
 and dialogs you open and how long they stay up, the ⌘ shortcuts you press and the errors you hit,
 one JSON line each in `~/Library/Application Support/dev.bazil.observatory/usage-log.jsonl`. Never what you
 type, and nothing is sent anywhere. It's there to show where the app gets in your way. A dev build

@@ -1,6 +1,8 @@
-/** Search in Settings: which rows a query keeps. The view renders every tab
- *  while searching and this hides the rows that don't match, so a setting
- *  written by hand in Settings.tsx is found without being listed anywhere. */
+/** Search in Settings: which rows a query keeps, and the ranked list of rows
+ *  to jump to. The view renders every tab while searching and this hides the
+ *  rows that don't match, by their own text or by their entry in the index
+ *  (settingsRows.ts), which also ranks them for the list and ⌘K. */
+import type { SettingEntry } from "./settingsRows.ts";
 
 /** Words people type for the keys the Shortcuts tab writes as symbols. */
 const KEY_WORDS: Record<string, string> = {
@@ -46,6 +48,10 @@ const startsWord = (w: string) => WORD_CHAR.test(w[0]);
 
 const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/** Whether `phrase` starts a word in `text` (a symbol, anywhere). */
+const startsWordAt = (text: string, phrase: string) =>
+  startsWord(phrase) ? new RegExp(`(^|[^\\p{L}\\p{N}])${escape(phrase)}`, "u").test(text) : text.includes(phrase);
+
 /** Whether every word starts a word somewhere in the text ("tag" finds
  *  tagging, not "stage"); a key combo or symbol is found anywhere. A key name
  *  on its own ("cmd") finds its symbol as well as the word. */
@@ -64,8 +70,9 @@ const HIDE = "data-search-hidden";
 /** Hides the rows under `root` that don't match, and the groups and tabs left
  *  empty, then counts what's left in each tab (`[data-settings-tab]`). A row
  *  is a `.setting` or `.shortcut`, read with its group's and tab's names and
- *  any `data-search` words, so "dispatch router" finds Router. */
-export function filterSettings(root: HTMLElement, words: string[]): Record<string, number> {
+ *  any `data-search` words, so "dispatch router" finds Router. Given `only`
+ *  (Show changed only), a row outside it is hidden whatever it says. */
+export function filterSettings(root: HTMLElement, words: string[], alsoIds: Set<string> = new Set(), only?: Set<string>): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const section of root.querySelectorAll<HTMLElement>("[data-settings-tab]")) {
     const tab = section.dataset.settingsTab ?? "";
@@ -73,7 +80,8 @@ export function filterSettings(root: HTMLElement, words: string[]): Record<strin
     for (const row of section.querySelectorAll<HTMLElement>(".setting, .shortcut")) {
       const group = row.closest(".settings-group")?.querySelector("h2")?.textContent ?? "";
       const own = row.querySelector(".setting-text")?.textContent ?? row.textContent ?? "";
-      const hit = matches(`${tab} ${group} ${own} ${row.dataset.search ?? ""}`, words);
+      const id = row.dataset.setting ?? "";
+      const hit = (matches(`${tab} ${group} ${own} ${row.dataset.search ?? ""}`, words) || alsoIds.has(id)) && (!only || only.has(id));
       row.toggleAttribute(HIDE, !hit);
       if (hit) shown++;
     }
@@ -114,4 +122,63 @@ export function markWords(root: HTMLElement, words: string[]) {
     }
   }
   reg.set("settings-search", new Hl(...ranges));
+}
+
+// ---- ranking ----
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): components/settings/search/settings-search.ts
+
+/** Where the query landed, best first: the tab's name, the row's label, its
+ *  group's name, its hint, then the words it's also known by. Within each:
+ *  the whole field, its start, a word in it, then all the words somewhere. */
+const FIELD_SCORE = { tab: 900, label: 700, group: 600, hint: 500, keywords: 300 } as const;
+/** Every word is in the row, but no one field has them all. */
+const SPREAD_SCORE = 100;
+
+function fieldScore(value: string | undefined, phrase: string, words: string[], base: number): number {
+  if (!value) return 0;
+  const v = value.toLowerCase();
+  if (v === phrase) return base;
+  if (v.startsWith(phrase)) return base - 50;
+  if (startsWordAt(v, phrase)) return base - 100;
+  if (matches(v, words)) return base - 150;
+  return 0;
+}
+
+/** How well `query` finds `entry`; 0 when it doesn't. */
+export function scoreSetting(query: string, entry: SettingEntry): number {
+  const words = searchWords(query);
+  if (!words.length) return 0;
+  const keywords = entry.keywords ?? [];
+  if (!matches([entry.tab, entry.group, entry.label, entry.hint, ...keywords].join(" "), words)) return 0;
+  const phrase = words.join(" ");
+  return Math.max(
+    fieldScore(entry.tab, phrase, words, FIELD_SCORE.tab),
+    fieldScore(entry.label, phrase, words, FIELD_SCORE.label),
+    fieldScore(entry.group, phrase, words, FIELD_SCORE.group),
+    fieldScore(entry.hint, phrase, words, FIELD_SCORE.hint),
+    ...keywords.map((k) => fieldScore(k, phrase, words, FIELD_SCORE.keywords)),
+    SPREAD_SCORE,
+  );
+}
+
+/** The entries `query` finds, best first; ties keep their order in Settings. */
+export function rankSettings<T extends SettingEntry>(query: string, entries: readonly T[]): T[] {
+  return entries
+    .map((entry, i) => ({ entry, i, score: scoreSetting(query, entry) }))
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map((r) => r.entry);
+}
+
+// ---- Escape ----
+
+/** What Escape does in Settings, nearest thing first: a menu, dialog or
+ *  picker open over it keeps it, and so does a row's own field (it puts its
+ *  text back); then the list of matches closes, then the search clears, then
+ *  Settings closes. */
+export function escapeStep(s: { overlay: boolean; inField: boolean; listOpen: boolean; query: string }): "ignore" | "close-list" | "clear" | "close" {
+  if (s.overlay || s.inField) return "ignore";
+  if (s.listOpen) return "close-list";
+  if (s.query.trim()) return "clear";
+  return "close";
 }

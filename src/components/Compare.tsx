@@ -7,6 +7,7 @@ import { forget, keepAttempt } from "../nebula/fanout";
 import { openReview } from "../nebula/diff";
 import { selectAgent } from "./Sidebar";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
+import { AgentDot } from "./StatusDot";
 
 /** A fanned-out task's attempts side by side: who's done, how much each
  *  changed, and one click to keep the best and drop the rest. */
@@ -21,7 +22,7 @@ export function CompareView() {
     // columns underneath covered by nothing.
     return (
       <section className="review compare" aria-labelledby="compare-title">
-        <header className="usage-head" data-tauri-drag-region>
+        <header className="usage-head top-band" data-tauri-drag-region>
           <h1 id="compare-title">Compare attempts</h1>
           <div className="usage-controls" ref={controls}>
             <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })}>
@@ -63,7 +64,7 @@ export function CompareView() {
 
   return (
     <section className="review compare" aria-labelledby="compare-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="compare-title">Compare attempts</h1>
           <p className="usage-sub compare-prompt" title={group.prompt}>
@@ -107,7 +108,7 @@ export function CompareView() {
                 </header>
                 {agent ? (
                   <button className="attempt-status" onClick={() => selectAgent(agent)} title="Open this attempt's terminal">
-                    <span className={`sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`} aria-hidden />
+                    <AgentDot agent={agent} />
                     <span>{statusLabel(agent)}</span>
                     <span className="git-muted">{relativeTime(agent.status_changed_at)}</span>
                   </button>

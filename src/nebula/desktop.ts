@@ -6,18 +6,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPreview } from "./client";
-import { flash, getState, projectOfWorktree, subscribe, threadAgents, waitingAgents } from "./store";
+import { flashSetting, getState, projectOfWorktree, subscribe, threadAgents, waitingAgents } from "./store";
+import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "./quickCapture";
 
-export const QUICK_CAPTURE_DEFAULT = "Control+Alt+N";
-
-/** The hotkeys offered in Settings, in the plugin's syntax and as macOS writes them. */
-export const QUICK_CAPTURE_CHOICES: { value: string; label: string }[] = [
-  { value: "Control+Alt+N", label: "⌃⌥N" },
-  { value: "Control+Alt+Space", label: "⌃⌥Space" },
-  { value: "Alt+Command+N", label: "⌥⌘N" },
-  { value: "Control+Shift+Space", label: "⌃⇧Space" },
-  { value: "off", label: "Off" },
-];
+export { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT };
 
 export function quickCaptureKey(): string {
   return getState().prefs.quickCapture ?? QUICK_CAPTURE_DEFAULT;
@@ -90,7 +82,7 @@ export function useDesktopShell(onCapture: () => void, onOpenAgent: (id: string)
       });
     }).catch((e) => {
       const label = QUICK_CAPTURE_CHOICES.find((c) => c.value === key)?.label ?? key;
-      flash(`Couldn't set the quick-capture hotkey ${label}; another app may have it. Pick another in Settings.`);
+      flashSetting(`Couldn't set the quick-capture hotkey ${label}; another app may have it. Pick another in Settings.`, { tab: "Shortcuts", row: "quick-capture" });
       console.warn("[nebula] quick-capture hotkey", key, e);
     });
     return () => void hotkeys((gs) => gs.unregister(key)).catch(() => {});

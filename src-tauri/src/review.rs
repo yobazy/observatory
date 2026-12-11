@@ -3,8 +3,10 @@
 //! `reviewCommand` pref) reads the result there, and the checkout's git
 //! state is read around both so the app can tell whether either changed it.
 //! Running checks and the reviewer are both refused unless `reviewOn` is
-//! true, or the thread asking is marked Careful (`careLevels`, care.ts),
-//! since a review is a model call and the checks can take minutes.
+//! true, or the thread asking is Careful: marked so itself (`careLevels`,
+//! care.ts), or by its project's or the app's default, which the app
+//! resolves from the project cards this side can't read and passes as
+//! `careful`. A review is a model call and the checks can take minutes.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -32,8 +34,8 @@ const CHECK_OUTPUT: usize = 8000;
 const MAX_CHECK_READ: u64 = 4 * 1024 * 1024;
 const OFF: &str = "The check before done is off";
 
-fn review_on(agent: Option<&str>) -> bool {
-    allowed(&crate::settings::read_desktop_prefs(), agent)
+fn review_on(agent: Option<&str>, careful: bool) -> bool {
+    careful || allowed(&crate::settings::read_desktop_prefs(), agent)
 }
 
 /// Whether the prefs let a review run for `agent`: `reviewOn`, or that
@@ -194,8 +196,9 @@ pub async fn run_checks(
     path: PathBuf,
     checks: Vec<String>,
     agent: Option<String>,
+    careful: Option<bool>,
 ) -> Result<Vec<CheckResult>, String> {
-    if !review_on(agent.as_deref()) {
+    if !review_on(agent.as_deref(), careful == Some(true)) {
         return Err(OFF.into());
     }
     tauri::async_runtime::spawn_blocking(move || {
@@ -215,9 +218,10 @@ pub async fn review_task(
     path: PathBuf,
     prompt: String,
     agent: Option<String>,
+    careful: Option<bool>,
 ) -> Result<String, String> {
     let words = review_words(
-        review_on(agent.as_deref()),
+        review_on(agent.as_deref(), careful == Some(true)),
         configured("reviewCommand").as_deref(),
     )?;
     tauri::async_runtime::spawn_blocking(move || {

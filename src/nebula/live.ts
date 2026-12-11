@@ -1,4 +1,4 @@
-// Which threads the Live strip (LiveStrip.tsx) shows, in its order.
+// Which threads the Live strip (the top band's plates, TopBand.tsx) shows, in its order.
 import type { Agent } from "./types";
 
 /** What needs you first, then what's working, then finished turns you

@@ -10,7 +10,9 @@ import { request } from "../nebula/client";
 import { openReview } from "../nebula/diff";
 import { changedFiles } from "../nebula/git";
 import { lastRows, readScreen } from "../nebula/screen";
-import { relativeTime, statusLabel } from "../nebula/status";
+import { relativeTime, statusLabel, statusReason } from "../nebula/status";
+import { boardLook } from "../nebula/statusShape";
+import { StatusDot } from "./StatusDot";
 import { flash, setState, useAppState, type State } from "../nebula/store";
 import { kickBatches } from "../nebula/batchRunner";
 import { useHolds } from "../nebula/budget";
@@ -137,16 +139,6 @@ function rowSince(r: Row, batches: Batch[]): number {
   return r.task.launchedAt ?? r.task.launchingAt ?? batches.find((b) => b.id === r.batchId)?.at ?? Date.now();
 }
 
-/** Each section's dot for a row, where the phase alone doesn't say it:
- *  Needs you's held row waits on you, To review's finished turn is ready,
- *  and everything in Done is one settled ring. */
-function dotClass(r: Row, group: Group, held: boolean): string {
-  if (group === "done") return "dot-settled";
-  if (group === "review") return "dot-finished is-unseen";
-  if (held || r.phase === "plan") return "dot-needs_feedback";
-  return r.agent && !r.agent.archived ? `dot-${r.agent.status}` : `dot-${r.phase}`;
-}
-
 /** Every dispatched task, in sections: what needs you, what to review,
  *  what's running, what's up next and what's done. */
 export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
@@ -215,7 +207,7 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
 
   return (
     <section className="usage board" aria-labelledby="board-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div>
           <h1 id="board-title" tabIndex={-1}>
             Dispatch board
@@ -356,10 +348,11 @@ function BoardRow({
   // Under Needs you only because triage flagged it: its dot and chip say so.
   const flagged = inNeeds && !!triage && groupOf(phase, held) !== "needs";
   const showTriageChip = !!triage && !sameAsk && !sameNews;
+  const live = agent && !agent.archived ? agent : null;
   return (
     <li className={`board-row is-${phase}${compact ? " is-compact" : ""}`}>
       <div className="board-line">
-        <span className={`sdot ${flagged ? LABEL_DOT[triage!.label] : dotClass(row, group, held)}`} aria-hidden />
+        <StatusDot look={flagged ? LABEL_DOT[triage!.label] : boardLook(phase, group, held, live, live && statusReason(live))} />
         {open ? (
           <button className="board-main" onClick={open} title={`Open ${agent!.name}`}>
             <span className="board-title">{title}</span>

@@ -4,7 +4,7 @@ import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { IS_WEB, isPreview, runSuggester, sendInput } from "../nebula/client";
 import { buildSuggestPrompt, freshReply, previewSuggestions, readSuggestions, suggestCommand } from "../nebula/nextprompts";
-import { flash, getState, projectOfWorktree, setState, subscribe, useAppState } from "../nebula/store";
+import { flash, flashSetting, getState, projectOfWorktree, setState, subscribe, useAppState } from "../nebula/store";
 import { findPrRefs, pathInCode, prLink } from "../nebula/pathtext";
 import { breakPath } from "./breakPath";
 import { resolve } from "../nebula/termpaths";
@@ -29,18 +29,7 @@ import {
   type Todo,
   type TodoStatus,
 } from "../nebula/readerTodos";
-import {
-  isSubagentStep,
-  stateLine,
-  subagentClock,
-  subagentOf,
-  subagentsRunning,
-  tokensLine,
-  turnStart,
-  waitingFrom,
-  type Subagent,
-  type SubagentState,
-} from "../nebula/subagents";
+import { isSubagentStep, stateLine, subagentClock, subagentOf, subagentsRunning, tokensLine, turnStart, waitingFrom, type Subagent, type SubagentState } from "../nebula/subagents";
 import { FILE_LIMIT, changedFiles, gutterChars, parseStepDiff, patchText, type ChangedFile, type StepDiff } from "../nebula/readerDiff";
 import { closeThread } from "../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../nebula/checkinRunner";
@@ -56,24 +45,25 @@ import { SHIP_LABEL, shipPrompt, shipWhat, stopOnCtrlC } from "../nebula/actions
 import { highlightWhenSeen } from "../nebula/highlight";
 import { INERT_HEAD, isHtmlBlock, languageLabel } from "../nebula/codeBlocks";
 import { commandIn, commandOf, stepOf } from "../nebula/command";
-import { RUNNING_LABEL, endRun, isRunning, runningCommand } from "../nebula/shellruns";
+import { endRun, isRunning } from "../nebula/shellruns";
 import { fitTables } from "../nebula/tablecols";
 import { markRead, readPlan, readTo } from "../nebula/readmark";
 import { baseName, describe, openPreview, previewUrl } from "../nebula/preview";
 import { draftFor, keepDraft, onDraftAdded, picturesIn, withoutToken } from "../nebula/drafts";
 import { useWaiting } from "../nebula/decisions";
 import { rubOut, unsentLine } from "../nebula/typed";
-import { harnessLabel, relativeTime, statusLabel } from "../nebula/status";
+import { harnessLabel, relativeTime } from "../nebula/status";
 import type { Agent } from "../nebula/types";
 import type { Choice, Question } from "../nebula/screen";
 import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
 import { Attached, useShowable } from "./ReaderAttach";
-import { ReaderFind } from "./ReaderFind";
-import { ThreadPlate, plateTone } from "./Plate";
+import { ReaderFind, useLanding } from "./ReaderFind";
+import { MachineTag } from "./MachineTag";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
+import { QuickButton } from "./QuickMenu";
 
 /** Earlier decisions you put away, per agent, for as long as the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
@@ -87,30 +77,12 @@ let focusBoxNext = false;
  *  passed over meanwhile rather than offered again. */
 const justSent = new Map<string, number>();
 
-/** The thread's artwork and name at the top of what it said, like a record
- *  sleeve. Every prompt and step it has taken moves the sand, so the plate is
- *  made by the work; its sand is the thread's status color, and a lamp in
- *  the same color glows behind it. */
-function ReaderHero({ agent, work }: { agent: Agent; work: number }) {
+/** Where the thread runs and how long it's been as it is, small, at the top
+ *  of what it said; its plate, name and status are in the band above. */
+function ReaderWhere({ agent }: { agent: Agent }) {
   const state = useAppState();
-  const branch = state.worktrees[agent.worktree_id]?.branch;
-  const project = projectOfWorktree(state, agent.worktree_id)?.name;
-  const tone = plateTone(agent);
-  const running = runningCommand(state, agent);
-  return (
-    <header className={`rd-hero is-${tone}`}>
-      <span className="rd-hero-lamp" aria-hidden />
-      <ThreadPlate agent={agent} work={work} size={128} />
-      <div className="rd-hero-text">
-        <p className="rd-hero-where">{[project, branch].filter(Boolean).join(" · ")}</p>
-        <h2 className="rd-hero-name">{agent.name}</h2>
-        <p className="rd-hero-meta">
-          <span className={`rd-hero-status is-${running ? "running" : agent.status}`}>{running ? RUNNING_LABEL : statusLabel(agent)}</span>
-          <span>{[harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")}</span>
-        </p>
-      </div>
-    </header>
-  );
+  const where = [projectOfWorktree(state, agent.worktree_id)?.name, state.worktrees[agent.worktree_id]?.branch, harnessLabel(agent), relativeTime(agent.status_changed_at)];
+  return <p className="rd-where">{where.filter(Boolean).join(" · ")}<MachineTag id={agent.id} retry /></p>;
 }
 
 /** The thread's conversation, read again as it moves. */
@@ -1938,8 +1910,8 @@ export function Reader({
     if (Object.keys(typed.picks).length) setDraft(typed.rest);
     tap({ ...base, [n]: base[n] === letter ? "" : letter });
   };
-  // Opening the Read view from its switch puts you in the thread, so ⌘F and
-  // ⌘↑ work at once; a box you're typing in keeps its focus.
+  // Opening the Read view from its switch puts you in the thread, so ⌘F and ⌘↑ work at once; a box
+  // you're typing in keeps its focus, and so does the focused card when this one opens beside it.
   useEffect(() => {
     // Come here with Send & next: straight into the reply box.
     if (focusBoxNext) {
@@ -1948,11 +1920,11 @@ export function Reader({
       if (box.current) return void requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
     }
     const at = document.activeElement;
-    if (!at || at === document.body || at.closest("[role=radiogroup]")) scroller.current?.focus({ preventScroll: true });
+    if ((!at || at === document.body || at.closest(".band-tabs")) && !scroller.current?.closest(".canvas:not(.is-lone) .card:not(.is-focused)")) scroller.current?.focus({ preventScroll: true });
   }, []);
   // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
   // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState(false), landing = useLanding(agent.id, t?.entries, foldTo, setUnfolded, setFinding);
   const readerEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -2143,7 +2115,7 @@ export function Reader({
   // A reply kept as a note, in the folder picked in Settings.
   const saveNote = async (text: string) => {
     if (!state.prefs.notesFolder) {
-      flash("Pick a notes folder first, in Settings under Read view", 6000);
+      flashSetting("Pick a notes folder first, in Settings › Reading & previews", { tab: "Reading & previews", row: "notes-folder" });
       return;
     }
     const project = state.projects[state.worktrees[agent.worktree_id]?.project_id ?? ""]?.name ?? "";
@@ -2418,7 +2390,7 @@ export function Reader({
         {finding && (
           <ReaderFind
             scroller={scroller}
-            version={t?.entries}
+            version={t?.entries} start={landing}
             onClose={() => {
               setFinding(false);
               scroller.current?.focus();
@@ -2456,7 +2428,7 @@ export function Reader({
           }}
         >
           <div className="rd-col">
-            <ReaderHero agent={agent} work={t ? t.entries.reduce((n, e) => n + 1 + e.steps.length, 0) : 0} />
+            <ReaderWhere agent={agent} />
             {!t ? (
               <p className="rd-note">Reading the thread…</p>
             ) : t.entries.length === 0 ? (
@@ -2761,6 +2733,7 @@ export function Reader({
                 }}
               />
               {picking && token && <PickerMenu kind={token.kind} picks={offered} at={pickAt} onChoose={pickIt} onHover={setPickAt} />}
+              <QuickButton session={{ Agent: agent.id }} reading className="rd-quick" />
               <textarea
                 ref={box}
                 rows={2}

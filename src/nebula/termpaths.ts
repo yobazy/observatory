@@ -10,6 +10,7 @@ import { openDevServer } from "./browser";
 import { isLocalUrl } from "./browserText";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
+import { whereOpened } from "./runs";
 import { hideCard, hoverPath, leavePath, openPreview } from "./preview";
 import { findPaths, findUrls, logicalLine, WORTH, type Row } from "./pathtext";
 
@@ -51,9 +52,10 @@ function rowOf(t: Terminal, i: number): Row | undefined {
 }
 
 /** Open a web link in the browser (a new tab in the preview). One on this
- *  machine, a dev server, opens in the app's own browser. */
+ *  machine, a dev server, opens in the app's own browser; one pc's thread
+ *  printed opens at pc's host. */
 function openWeb(url: string, from?: string | null) {
-  if (isLocalUrl(url)) return openDevServer(url, from);
+  if (isLocalUrl(url)) return openDevServer(from ? whereOpened(url, from) : url, from);
   if (isPreview()) {
     window.open(url, "_blank", "noopener");
     return;

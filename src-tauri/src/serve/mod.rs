@@ -135,10 +135,10 @@ fn options(args: &[String]) -> Result<Options, String> {
         None => auth::owner_from_tailscale()
             .map_err(|e| format!("{e}. Pass --owner with your tailnet login."))?,
     };
-    machines::set(machines::Machines {
-        here: flag(args, "--name", "OBSERVATORY_NAME").unwrap_or_else(machines::here_default),
-        peers: machines::peers(args)?,
-    });
+    machines::set(
+        flag(args, "--name", "OBSERVATORY_NAME"),
+        machines::peers(args)?,
+    );
     Ok(Options { port, web, owner })
 }
 
@@ -227,9 +227,21 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
 }
 
 /// Answers a peer's machine switch (machines.rs), which asks whether this
-/// server is up. Only a listed peer's page may read the answer.
+/// server is up: that it's Observatory, what it calls itself and its version
+/// (the Mac app's machine_window.rs reads them). Only a listed peer's page
+/// may read the answer.
 fn alive(headers: &axum::http::HeaderMap) -> Response {
-    let mut res = (StatusCode::OK, "ok").into_response();
+    let body = json!({
+        "app": "observatory",
+        "name": machines::here(),
+        "version": env!("CARGO_PKG_VERSION"),
+    });
+    let mut res = (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, "application/json")],
+        body.to_string(),
+    )
+        .into_response();
     let origin = headers.get(header::ORIGIN).and_then(|v| v.to_str().ok());
     if let Some(origin) = origin.filter(|o| machines::is_peer(o)) {
         if let Ok(v) = origin.parse() {
@@ -352,6 +364,24 @@ mod tests {
         assert_eq!(
             reply,
             json!({ "id": 9, "err": "Not connected to the nebula daemon." })
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn another_machine_hears_a_loopback_only_dev_server_is_up_here() {
+        let session = Session {
+            daemon: DaemonState::default(),
+            sink: Arc::new(SocketSink(mpsc::unbounded_channel().0)),
+        };
+        let server = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let request = json!({ "id": 3, "cmd": "ports_reach", "args": { "ports": [port] } });
+        let reply: Value =
+            serde_json::from_str(&answer(&request.to_string(), &session).await).unwrap();
+        assert_eq!(
+            reply,
+            json!({ "id": 3, "ok": [{ "port": port, "open": true, "loopback_only": true }] })
         );
     }
 }

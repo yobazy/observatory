@@ -1,6 +1,6 @@
-// A picked color fills the row (styles.css, "a picked color fills the
-// row"): its text has to read on the fill, plain, hovered and selected, for
-// every color in the picker, in both themes.
+// A project's picked color fills its row (styles.css, "a picked color"): its
+// text has to read on the fill, plain, hovered and selected, for every color
+// in the picker, in both themes. (A thread's color is a swatch, not a fill.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const icons = readFileSync(new URL('../src/nebula/icons.ts', import.meta.url), 'utf8');
 const PROJECT_COLORS = [...icons.matchAll(/\{ name: "(\w+)", hue: (\d+) \}/g)].map((m) => ({ name: m[1], hue: Number(m[2]) }));
 assert.equal(PROJECT_COLORS.length, 8);
-const block = css.slice(css.indexOf('/* ---------- a picked color fills the row ---------- */'));
+const block = css.slice(css.indexOf('/* ---------- a picked color ---------- */'));
 
 /** The `--name: hsl(var(--pc) S% L%)` declarations in the rule for `selector`. */
 function tokens(selector) {
@@ -39,8 +39,8 @@ function contrast(a, b) {
   return (x + 0.05) / (y + 0.05);
 }
 
-const dark = tokens('.row.has-color');
-const light = { ...dark, ...tokens(':root[data-mode="light"] .row.has-color') };
+const dark = tokens('.project-row.has-color');
+const light = { ...dark, ...tokens(':root[data-mode="light"] .project-row.has-color') };
 
 for (const [mode, t] of [['dark', dark], ['light', light]]) {
   test(`in ${mode} mode, names and details read on every color's fill`, () => {

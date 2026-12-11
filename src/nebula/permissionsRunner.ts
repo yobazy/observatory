@@ -1,5 +1,5 @@
 // Hands Run free's and Reviewer approves' projects to the Rust side (permissions.rs) whenever the
-// cards or the project list change, which also puts their hooks in your Claude
+// cards, the default in Settings or the project list change, which also puts their hooks in your Claude
 // settings or takes it out.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -15,12 +15,14 @@ export function usePermissionsSync() {
   const cards = useCards();
   const { projects, prefs, link } = useAppState();
   const top = prefs?.topLead;
+  // The app's default, for every project without a level of its own.
+  const global = prefs?.permissionsDefault;
   // Until the daemon's projects are in, a Run free card has no folder yet,
   // and syncing then would take the hook out for a moment.
   const ready = link.state === "connected" && Object.keys(projects).length > 0;
   useEffect(() => {
     if (isPreview() || !ready) return;
-    const sync = permissionSync(cards, projects, top);
+    const sync = permissionSync(cards, projects, top, global);
     const text = JSON.stringify(sync);
     if (text === last) return;
     last = text;
@@ -28,5 +30,5 @@ export function usePermissionsSync() {
       last = "";
       flash(`Couldn't set up permissions: ${e instanceof Error ? e.message : String(e)}`);
     });
-  }, [cards, projects, top, ready]);
+  }, [cards, projects, top, global, ready]);
 }

@@ -32,10 +32,14 @@ import { startMoments } from "./nebula/moments";
 import { startLinks } from "./nebula/links";
 
 import { MiniBoard } from "./components/MiniBoard";
+import { startAnimationClock } from "./nebula/animationClock";
 
 // The pop-out mini board (miniBoard.ts) is this page in its own window: just
 // the board, fed by the main window, with nothing else started.
 const board = new URLSearchParams(location.search).get("view") === "board";
+
+// Status dots pulse in step, and stop out of sight (both windows).
+startAnimationClock();
 
 if (!board) {
   startUseLog();

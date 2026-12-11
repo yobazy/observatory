@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sidebar, selectAgent } from "./components/Sidebar";
 import { Sessions } from "./components/Sessions";
-import { Rail } from "./components/SidebarRiver";
-import { getSidebarPrefs, setSidebarPrefs } from "./nebula/sidebarLayout";
+import { AppRail } from "./components/AppRail";
+import { getSidebarPrefs, setSidebarPrefs, type ListPage } from "./nebula/sidebarLayout";
 import { TerminalPane } from "./components/TerminalPane";
 import { LaunchDialog } from "./components/LaunchDialog";
 import { DispatchDialog } from "./components/DispatchDialog";
 import { IdeaDialog } from "./components/IdeaDialog";
 import { DispatchBoard } from "./components/DispatchBoard";
-import { CardDialog, type CardTarget } from "./components/CardDialog";
 import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
@@ -17,9 +16,10 @@ import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
 import { AddProjectDialog, Notice, addProject, type AddStep } from "./components/AddProject";
-import { pickFolder, start } from "./nebula/client";
+import { pickFolder, readCardSources, start } from "./nebula/client";
+import { startHubs } from "./nebula/hubs";
 import { watchAway } from "./nebula/away";
-import { homeCard, homeKeyFor, isFolderKey } from "./nebula/cards";
+import { homeCard, homeKeyFor, isFolderKey, setHomeFolder } from "./nebula/cards";
 import { useGitPolling } from "./nebula/git";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
@@ -49,7 +49,7 @@ import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
+import { flash, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
@@ -72,18 +72,23 @@ import { useBudgetWatch } from "./nebula/budget";
 import { useFileDrop } from "./nebula/dropfiles";
 import { useFanOutPrune } from "./nebula/fanout";
 import { useUpdateCheck } from "./nebula/updates";
+import { useAgentCliCheck } from "./nebula/agentCli";
+import { AgentCliUpdateCard } from "./components/AgentCliUpdate";
 import { useFolderWatch } from "./nebula/relocate";
 import { usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread, trackRecent } from "./nebula/recentThreads";
-import { HoverCard, PreviewPane } from "./components/Preview";
+import { HoverCard } from "./components/Preview";
+import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
+import { NARROW_BELOW } from "./components/Canvas";
+import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useSky } from "./appHooks";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
-import { FileTree, useTreeShown } from "./components/FileTree";
+import { InspectorHost, useInspectorBeside } from "./components/Inspector";
+import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
 import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
-import { followClock } from "./nebula/sky";
 
 export default function App() {
   const [launch, setLaunch] = useState<{
@@ -125,28 +130,22 @@ export default function App() {
     setLaunch(null);
     setDispatch({ text });
   }, []);
-  // A project card, or Home's: Home is picked from the palette, and can be
-  // any folder, a project's or not.
-  const [card, setCard] = useState<CardTarget | null>(null);
+  // Home is picked from the palette, and can be any folder, a project's or
+  // not. Picked, it's Home at once, and its page in Settings opens.
   const pickHome = useCallback(async () => {
     const path = await pickFolder(homeCard()?.card.homeFolder ?? undefined, "Pick a folder as Home");
     if (!path) return;
-    const projects = Object.values(getState().projects);
-    const key = homeKeyFor(path, projects);
+    const key = homeKeyFor(path, Object.values(getState().projects));
     const project = getState().projects[key];
-    setCard({
-      cardKey: key,
-      name: project?.name ?? path.split("/").filter(Boolean).pop() ?? path,
-      folder: project?.repo_path ?? path,
-      makeHome: true,
-    });
+    const folder = project?.repo_path ?? path;
+    const sources = await readCardSources(folder).catch(() => ({ files: [], isGitRepo: !isFolderKey(key) }));
+    setHomeFolder(key, folder, sources);
+    flash(`${project?.name ?? path.split("/").filter(Boolean).pop() ?? path} is Home`);
+    openSettings({ tab: "Projects", row: "project-home", project: key });
   }, []);
   const editHome = useCallback(() => {
     const home = homeCard();
-    if (!home) return;
-    const project = getState().projects[home.key];
-    const folder = project?.repo_path ?? home.card.homeFolder ?? home.key;
-    setCard({ cardKey: home.key, name: project?.name ?? (isFolderKey(home.key) ? "Home" : folder), folder });
+    if (home) openSettings({ tab: "Projects", row: "project-home", project: home.key });
   }, []);
   // Quick capture (the global hotkey, the menu bar): from anywhere, so the
   // project is picked in the dialog, or the list goes to Dispatch. With no
@@ -195,6 +194,7 @@ export default function App() {
 
   useEffect(() => {
     void start();
+    startHubs();
     watchAway();
   }, []);
   useGitPolling();
@@ -204,6 +204,7 @@ export default function App() {
   useFileDrop();
   useFanOutPrune();
   useUpdateCheck();
+  useAgentCliCheck();
   useFolderWatch();
   usePreviewEvents();
   useShelf();
@@ -232,11 +233,13 @@ export default function App() {
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
   const barOn = prefs.statusBar !== false;
-  const previewBeside = !!preview && prefs.previewPlacement === "beside";
-  // A phone shows one column at a time (web/phone.tsx), never the rail.
+  // A card showing the preview has it; otherwise it lies over or beside.
+  const previewBeside = !!preview && prefs.previewPlacement === "beside" && !usePreviewSlot();
+  // A phone shows one column at a time (web/phone.tsx), and the rail's pages
+  // as a row under the list.
   const phone = usePhone();
-  const { river, rail: railPref, sidebarW, setSidebarW } = useSidebarWidth();
-  const rail = railPref && !phone.on;
+  const { river, sidebarW, setSidebarW } = useSidebarWidth();
+  const railW = phone.on ? 0 : RAIL_WIDTH;
   const [sessionsPref, setSessionsW] = useColumnWidth(SESSIONS);
   // Hiding or showing a column slides it (startSlide) rather than snapping.
   const app = useRef<HTMLDivElement>(null);
@@ -256,20 +259,35 @@ export default function App() {
     },
     [setHideTasksNow],
   );
-  const toggleRail = useCallback(() => {
-    startSlide(app.current);
-    setSidebarPrefs((p) => ({ rail: !p.rail }));
-  }, []);
+  // The rail's Threads and Inbox: the list shows that page, sliding back if
+  // ⌘B hid it. Picking the page already showing closes a page over the threads.
+  const showPage = useCallback(
+    (page: ListPage) => {
+      if (getSidebarPrefs().page === page && !hideProjects && getState().view !== "sessions") setState({ view: "sessions" });
+      setSidebarPrefs({ page });
+      if (hideProjects) setHideProjects(false);
+    },
+    [hideProjects, setHideProjects],
+  );
+  const openMap = useCallback(() => {
+    if (getState().view === "sessions") return toggleMap();
+    setState({ view: "sessions" });
+    setColumnMode("map");
+  }, [toggleMap, setColumnMode]);
   const sidebarShown = useMountedFor(hideProjects && !phone.on);
   // The river shows each project's tasks under it, so no tasks column.
   const tasksShown = useMountedFor(hideTasks || river) && !river;
-  const fitted = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, useWindowWidth());
-  const [sidebarCol, sessionsW] = rail && !hideProjects ? [RAIL_WIDTH, 0] : fitted;
+  const windowW = useWindowWidth();
+  // One card at a time in a narrow window or on the phone (Canvas.tsx).
+  const narrow = phone.on || windowW < NARROW_BELOW;
+  const [sidebarCol, sessionsW] = fitColumns(hideProjects ? null : sidebarW, hideTasks || river ? null : sessionsPref, windowW - railW);
+  // The inspector sits beside the conversation when there's room (inspector.ts).
+  const paneW = windowW - railW - sidebarCol - sessionsW;
+  const inspectorBeside = useInspectorBeside(paneW, windowW, columnMode === "single" && !chatLead && !phone.on);
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
   const [palette, setPalette] = useState(false);
   const [quickOpen, setQuickOpen] = useState<"files" | "search" | null>(null);
-  const [treeShown, setTreeShown] = useTreeShown();
   const [textDialog, setTextDialog] = useState<TextDialogSpec | null>(null);
   const [newIdea, setNewIdea] = useState(false);
   const paletteCtx = useMemo<PaletteContext>(
@@ -290,13 +308,16 @@ export default function App() {
     [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap],
   );
 
-  const reveal = [
-    hideProjects && { label: "Show projects (⌘B)", run: () => setHideProjects(false) },
-    hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) },
-  ].filter(Boolean) as { label: string; run: () => void }[];
-  const revealLeft = hideProjects && (hideTasks || river) ? 80 : 10;
+  // The list comes back from the rail (or ⌘B); the tasks column from here.
+  const reveal = [hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) }].filter(Boolean) as {
+    label: string;
+    run: () => void;
+  }[];
+  // The threads beside the rail: clear of the traffic lights that reach past it.
+  const atRail = hideProjects && (hideTasks || river) && !phone.on;
+  const revealLeft = atRail ? 40 : 10;
 
-  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree; ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -308,7 +329,10 @@ export default function App() {
         setQuickOpen((q) => (q === "files" ? null : "files"));
       } else if (e.code === "KeyE" && e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setTreeShown((t) => !t);
+        toggleInspectorTab("files");
+      } else if (e.code === "KeyI" && e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        toggleInspector();
       } else if (e.code === "KeyF" && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setQuickOpen((q) => (q === "search" ? null : "search"));
@@ -326,18 +350,13 @@ export default function App() {
         if (Object.keys(getState().projects).length) openLaunch();
         else flash("Add a project first (⌘O).");
       } else if (e.code === "KeyB") {
+        // ⌘B hides the list beside the rail and brings it back; the rail stays.
         e.preventDefault();
-        const p = getSidebarPrefs();
-        // In the river ⌘B shrinks the sidebar to icons and back.
-        if (p.layout === "river" && !e.altKey) {
-          startSlide(app.current);
-          setSidebarPrefs({ rail: !p.rail });
-          setHideProjectsNow(false);
-        } else if (e.altKey) setHideTasks((h) => !h);
+        if (e.altKey) setHideTasks((h) => !h);
         else setHideProjects((h) => !h);
-      } else if (e.code === "KeyS" && e.shiftKey && !e.altKey && getSidebarPrefs().layout === "river") {
+      } else if (e.code === "KeyS" && e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setSidebarPrefs((p) => ({ groupBy: p.groupBy === "status" ? "project" : "status", rail: false }));
+        showPage(getSidebarPrefs().page === "inbox" ? "threads" : "inbox");
       } else if (e.key === ",") {
         e.preventDefault();
         setState((s) => ({ view: s.view === "settings" ? "sessions" : "settings" }));
@@ -391,46 +410,43 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideProjectsNow, setHideTasks, setGrid, toggleMap]);
+  }, [openLaunch, openDispatch, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, showPage]);
 
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${rail ? " is-rail" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
       style={
         {
+          "--w-rail": `${railW}px`,
           "--w-sidebar": `${sidebarCol}px`,
           "--w-sessions": `${sessionsW}px`,
           "--w-sidebar-full": `${sidebarW}px`,
           "--w-sessions-full": `${sessionsPref}px`,
-          "--reveal-pad": reveal.length ? `${revealLeft + reveal.length * 30}px` : "0px",
+          "--reveal-pad": reveal.length ? `${revealLeft + reveal.length * 30}px` : atRail ? "30px" : "0px",
+          // The tasks column or an overlay beside the rail: clear of the
+          // traffic lights, which reach past the rail's 40px.
+          "--lights-pad": hideProjects && !phone.on ? "30px" : "0px",
         } as React.CSSProperties
       }
     >
+      {!phone.on && <AppRail listShown={!hideProjects} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
       <div className="column column-sidebar" hidden={!sidebarShown}>
         {sidebarShown && (
           <>
-            {rail ? (
-              <Rail onExpand={toggleRail} onNewTask={openLaunch} />
-            ) : (
+            <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onNewTask={openLaunch} />
+            {phone.on ? (
               <>
-                <Sidebar
-                  onAddProject={openAddProject}
-                  onHide={river ? toggleRail : () => setHideProjects(true)}
-                  onDispatch={() => openDispatch()}
-                  onNewTask={openLaunch}
-                />
-                {phone.on ? (
-                  <div className="phone-dock">
-                    <MachineSwitch />
-                    <PhoneNewTask onNewTask={openCapture} />
-                  </div>
-                ) : (
+                <AppRail bar listShown onPage={showPage} mapOn={false} onMap={openMap} onDispatch={() => openDispatch()} />
+                <div className="phone-dock">
                   <MachineSwitch />
-                )}
-                <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
+                  <PhoneNewTask onNewTask={openCapture} />
+                </div>
               </>
+            ) : (
+              <MachineSwitch />
             )}
+            <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
           </>
         )}
       </div>
@@ -445,7 +461,7 @@ export default function App() {
         )}
       </div>
       <div
-        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${treeShown && columnMode === "single" ? " has-tree" : ""}`}
+        className={`column column-terminal${previewBeside ? " has-preview-beside" : ""}${inspectorBeside ? " has-inspector" : ""}`}
         inert={view !== "sessions"}
       >
         {phone.on && <PhoneBack onBack={phone.back} />}
@@ -462,9 +478,9 @@ export default function App() {
           <MapView onExit={() => setColumnMode("single")} onGrid={() => setColumnMode("grid")} />
         ) : columnMode === "grid" ? (
           <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
-        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
-        {treeShown && columnMode === "single" && <FileTree onClose={() => setTreeShown(false)} />}
-        <PreviewPane />
+        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
+        {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
+        <PreviewHost />
       </div>
       {view === "usage" && <UsageView />}
       {view === "activity" && <ActivityView />}
@@ -507,7 +523,6 @@ export default function App() {
         />
       )}
       <ParkConfirm />
-      {card && <CardDialog key={card.cardKey} target={card} onClose={() => setCard(null)} />}
       <LeadDialogHost />
       {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
       {addStep && <AddProjectDialog step={addStep} onDone={setAddStep} />}
@@ -517,6 +532,7 @@ export default function App() {
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
       {barOn && <StatusBar />}
+      <AgentCliUpdateCard />
       <HoverCard />
       <MarkupHost />
       <Notice />
@@ -525,62 +541,4 @@ export default function App() {
       <Welcome />
     </div>
   );
-}
-
-type ColumnMode = "single" | "grid" | "map";
-
-/** What the terminal column shows: one terminal, the grid (⌘G) or the map
- *  (⇧⌘G), remembered across launches. The grid and the map are each other's
- *  off switch. */
-function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) => ColumnMode)) => void] {
-  const [mode, setMode] = useState<ColumnMode>(() => {
-    try {
-      if (localStorage.getItem("observatory.mapMode") === "1") return "map";
-      return localStorage.getItem("observatory.grid") === "1" ? "grid" : "single";
-    } catch {
-      return "single";
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("observatory.grid", mode === "grid" ? "1" : "0");
-      localStorage.setItem("observatory.mapMode", mode === "map" ? "1" : "0");
-    } catch {
-      // A convenience: it resets to one terminal next launch.
-    }
-  }, [mode]);
-  return [mode, setMode];
-}
-
-/** In the default dark mode the night blue follows the time of day (sky.ts). */
-function useSky() {
-  const { mode } = useAppState();
-  useEffect(() => (mode === "dark" ? followClock() : undefined), [mode]);
-}
-
-/** Keeps `state.minute` current, for views that expire with the clock. */
-function useMinuteClock() {
-  useEffect(() => {
-    const t = setInterval(() => {
-      const minute = Math.floor(Date.now() / 60_000);
-      if (minute !== getState().minute) setState({ minute });
-    }, 10_000);
-    return () => clearInterval(t);
-  }, []);
-}
-
-/** Picking a project or session anywhere (the sidebar, ⌘J, a new task, a
- *  notification) means you want to see it: leave usage or settings. */
-function useLeaveUsageOnSelect() {
-  useEffect(() => {
-    let { selectedProject, selectedSession } = getState();
-    return subscribe(() => {
-      const s = getState();
-      if (s.selectedProject !== selectedProject || s.selectedSession !== selectedSession) {
-        selectedProject = s.selectedProject;
-        selectedSession = s.selectedSession;
-        if (s.view !== "sessions") setState({ view: "sessions" });
-      }
-    });
-  }, []);
 }

@@ -1,7 +1,7 @@
 // The usage log: what you click, the views and dialogs you open and how long
 // you stay, the shortcuts you press, and the errors you hit, one JSON line
 // each in a file on this Mac (uselog.rs), to read back for where the app gets
-// in the way. Off unless Settings › General › Usage log turns it on. It never
+// in the way. Off unless Settings › Privacy › Usage log turns it on. It never
 // notes what you type, only ⌘/⌃ chords and Esc.
 //
 // The last minute of it is kept in memory either way, for a marked moment

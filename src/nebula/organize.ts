@@ -13,6 +13,7 @@ import { addTag, deleteTag, renameTag, setTagColor, setThreadTags, tagThreads } 
 import { savePrefs, type DesktopPrefs } from "./theme";
 import { nextPriority, priorityLabel, type Priority } from "./priority";
 import { careLabel, withCare, type CareLevel } from "./care";
+import { withContinued } from "./continuation";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -234,6 +235,11 @@ export function setThreadTagColor(repo: string, tag: string, color: string | nul
   return save((prefs) => setTagColor(prefs, repo, tag, color));
 }
 
+/** Mark `to` as continuing `from` ("Continue with…", continueThread.ts). */
+export function linkContinued(from: string, to: string, at = Date.now()) {
+  return save((prefs) => withContinued(prefs, from, to, at));
+}
+
 export function setTaskPriority(agentId: string, priority: Priority | null) {
   return save((prefs) => {
     const taskPriorities = { ...prefs.taskPriorities };
@@ -323,11 +329,6 @@ export function followUpAgents(s: State): { agent: Agent; at: number }[] {
   const leads = leadThreads(s);
   const rows = Object.entries(s.prefs.followUps ?? {}).flatMap(([id, at]) => (s.agents[id] && !leads.has(id) ? [{ agent: s.agents[id], at }] : []));
   return inFollowUpOrder(rows, s.prefs.followUpOrder);
-}
-
-/** Show the Follow up list from its other end; remembered across launches. */
-export async function flipFollowUpOrder() {
-  await save((prefs) => ({ ...prefs, followUpOrder: (prefs.followUpOrder ?? "newest") === "newest" ? "oldest" : "newest" }));
 }
 
 /** Whether the app flagged this task itself, when a turn ended unseen. */

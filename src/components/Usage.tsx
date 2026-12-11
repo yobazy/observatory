@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useOverlayKeys } from "./Overlay";
 import { Limits } from "./Limits";
+import { RailButton } from "./RailButton";
 import { budgetLevel, budgets } from "../nebula/budget";
 import { budgetHold, topLine } from "../nebula/budgetHold";
 import { savePrefs } from "../nebula/theme";
@@ -50,7 +51,7 @@ export function UsageView() {
 
   return (
     <section className="usage" aria-labelledby="usage-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="usage-title">Agent usage</h1>
           <p className="usage-sub">
@@ -453,8 +454,9 @@ function TaskTable({ summary }: { summary: UsageSummary }) {
   );
 }
 
-/** The sidebar's one-line readout; opens the full view. */
-export function UsageChip() {
+/** Usage on the app rail: today's spend, or how near a budget is, on hover,
+ *  with a dot once a budget is near or over; opens the full view. */
+export function UsageRailButton() {
   const state = useAppState();
   const today = useMemo(
     () => (state.usage ? summarize(state.usage, state, { days: 1 }).today : null),
@@ -470,28 +472,35 @@ export function UsageChip() {
   const level = budgetLevel(budget);
   const worst = budget.reduce<(typeof budget)[number] | null>((w, b) => (!w || b.share > w.share ? b : w), null);
   const over = budgetHold(budget);
+  const now =
+    level && worst
+      ? `${Math.round(worst.share * 100)}% of ${worst.kind} budget`
+      : today
+        ? `${spend(today)} today`
+        : state.usage
+          ? "No usage today"
+          : "";
+  const hold = over ? `Holding new tasks: Dispatch's pending tasks wait until spend is back under budget.${over.top.length > 0 ? ` ${topLine(over)}` : ""}` : "";
   return (
-    <button
-      className={`usage-chip${on ? " is-on" : ""}${level ? ` is-${level}` : ""}`}
+    <RailButton
+      label="Usage"
+      keys="⌘U"
+      aria="Meta+U"
+      detail={[now, hold].filter(Boolean).join(". ") || "What your agents have spent, by project, day and task, against your budgets"}
+      on={on}
       onClick={() => setState({ view: on ? "sessions" : "usage" })}
-      aria-pressed={on}
-      title="Usage: what your agents have spent, by project, day and task, against your budgets (⌘U)"
+      dot={over ? "bad" : level === "near" ? "warn" : level === "over" ? "bad" : null}
     >
-      <span className="usage-chip-label">Usage</span>
-      <span className="usage-chip-value">
-        {level && worst
-          ? `${Math.round(worst.share * 100)}% of ${worst.kind} budget`
-          : today
-            ? `${spend(today)} today`
-            : state.usage
-              ? "No usage today"
-              : "…"}
-      </span>
-      {over && (
-        <span className="usage-chip-hold" title={`Dispatch's pending tasks wait until spend is back under budget. ${topLine(over)}`}>
-          Holding new tasks{over.top.length > 0 && ` · ${topLine(over)}`}
-        </span>
-      )}
-    </button>
+      <UsageGlyph />
+    </RailButton>
+  );
+}
+
+/** A gauge: Usage. */
+function UsageGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+      <path d="M2.5 11.5a5.5 5.5 0 1 1 11 0M8 11.5l2.6-3.6" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

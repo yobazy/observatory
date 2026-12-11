@@ -18,23 +18,36 @@ export const SOUNDS = ["off", "bell", "Glass", "Ping", "Pop", "Hero", "Purr", "T
 export const THEMES = ["default", "ocean", "forest", "rose", "amber", "lavender", "coral", "slate", "sand", "mono"];
 const EFFORTS = ["default", "low", "medium", "high", "xhigh", "max"];
 
-export const GENERAL: Row[] = [
-  { type: "text", key: "worktree_base_branch", label: "Worktree base branch", hint: "Branch new worktrees start from. Empty is origin's default branch.", def: "", placeholder: "auto" },
-  { type: "choice", key: "editor", label: "File editor", hint: "What the TUI's file finder and ⌥click open files in. NEBULA_EDITOR overrides it.", def: "vim", options: ["vim", "nvim", "nano", "emacs", "hx"], tui: true },
-  { type: "bool", key: "palette_enter_attaches", label: "Search Enter attaches", hint: "Enter in the TUI's / search opens the session in the terminal.", def: true, tui: true },
-  { type: "bool", key: "close_finder_on_open", label: "Finder closes on open", hint: "Opening a file closes the TUI's finder, so quitting the editor is one Esc.", def: true, tui: true },
-  { type: "bool", key: "ssh_sync_config", label: "Sync settings over ssh", hint: "nebula ssh and tunnel carry config.json and presets to the remote.", def: true },
-];
+// Grouped as Settings shows them rather than as the TUI's tabs: the same
+// keys, written the same way, so either app still edits one file.
 
 export const SESSIONS: Row[] = [
   { type: "choice", key: "session_idle_timeout", label: "Idle session timeout", hint: "Stop idle sessions in worktrees nobody is looking at. Busy ones are spared.", def: "5m", options: ["off", "1m", "5m", "15m", "30m", "1h"] },
   { type: "bool", key: "prewarm_agents", label: "Warm spare agent", hint: "Keep a spare CLI booted in the selected worktree so new tasks start instantly.", def: true },
   { type: "bool", key: "prewarm_sessions", label: "Prewarm dead sessions", hint: "Boot a worktree's stopped sessions while it's selected, so attaching is instant.", def: true },
-  { type: "choice", key: "done_sound", label: "Done sound", hint: "Played when a turn finishes (TUI). Off, the terminal bell, or a macOS sound.", def: "Glass", options: SOUNDS, tui: true },
-  { type: "choice", key: "feedback_sound", label: "Feedback sound", hint: "Played when a turn stops to ask you (TUI). Off also silences its notification.", def: "Sosumi", options: SOUNDS, tui: true },
   { type: "choice", key: "preset_text", label: "Preset text", hint: "Where a new agent preset's text goes: before the task, after it, or both.", def: "prefix", options: ["prefix", "postfix", "prefix & postfix"] },
+];
+
+export const WORKTREES: Row[] = [
+  { type: "text", key: "worktree_base_branch", label: "Worktree base branch", hint: "Branch new worktrees start from. Empty is origin's default branch.", def: "", placeholder: "auto" },
   { type: "bool", key: "delete_empty_worktree", label: "Delete emptied worktree", hint: "Deleting a worktree's last session deletes the worktree too, without asking.", def: false },
   { type: "bool", key: "show_all_worktrees", label: "Show all worktrees", hint: "Every worktree gets a band, even with nothing running in it.", def: true, tui: true },
+];
+
+/** How the TUI behaves, apart from how it looks. */
+export const TUI_BEHAVIOUR: Row[] = [
+  { type: "choice", key: "editor", label: "File editor", hint: "What the TUI's file finder and ⌥click open files in. NEBULA_EDITOR overrides it.", def: "vim", options: ["vim", "nvim", "nano", "emacs", "hx"], tui: true },
+  { type: "bool", key: "palette_enter_attaches", label: "Search Enter attaches", hint: "Enter in the TUI's / search opens the session in the terminal.", def: true, tui: true },
+  { type: "bool", key: "close_finder_on_open", label: "Finder closes on open", hint: "Opening a file closes the TUI's finder, so quitting the editor is one Esc.", def: true, tui: true },
+];
+
+export const TUI_SOUNDS: Row[] = [
+  { type: "choice", key: "done_sound", label: "Done sound", hint: "Played when a turn finishes (TUI). Off, the terminal bell, or a macOS sound.", def: "Glass", options: SOUNDS, tui: true },
+  { type: "choice", key: "feedback_sound", label: "Feedback sound", hint: "Played when a turn stops to ask you (TUI). Off also silences its notification.", def: "Sosumi", options: SOUNDS, tui: true },
+];
+
+export const MACHINE_ROWS: Row[] = [
+  { type: "bool", key: "ssh_sync_config", label: "Sync settings over ssh", hint: "nebula ssh and tunnel carry config.json and presets to the remote.", def: true },
 ];
 
 export const TUI_APPEARANCE: Row[] = [
@@ -72,6 +85,21 @@ export function harnessRows(): { title: string; rows: Row[] }[] {
 export const EXPERIMENTAL: Row[] = [
   { type: "bool", key: "remember_harness", label: "Remember harness", hint: "A harness and model picked for a session becomes the default for the next one.", def: false },
 ];
+
+/** Every row declared as data. */
+export function dataRows(): Row[] {
+  return [
+    ...TUI_APPEARANCE,
+    ...SESSIONS,
+    ...WORKTREES,
+    ...TUI_BEHAVIOUR,
+    ...TUI_SOUNDS,
+    ...MACHINE_ROWS,
+    ...AGENTS_HEAD,
+    ...harnessRows().flatMap((h) => h.rows),
+    ...EXPERIMENTAL,
+  ];
+}
 
 export function value(s: Settings, row: Row): unknown {
   const v = s[row.key];

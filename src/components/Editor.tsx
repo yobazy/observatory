@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
 import { flash, getState, useAppState } from "../nebula/store";
 import type { Worktree } from "../nebula/types";
+import { MachineTag } from "./MachineTag";
 
 let editors: Promise<string[]> | null = null;
 /** The same list once it's in, for callers that can't wait (the palette). */
@@ -50,11 +51,16 @@ export async function openInEditor(wt: Worktree, app: string) {
   }
 }
 
-/** A band's Open in editor. Hidden when no known editor is installed. */
+/** A band's Open in editor. Hidden when no known editor is installed. A
+ *  checkout on another machine (S44) can't open in this Mac's editor: its
+ *  machine's tag stands in its place, and says so. */
 export function EditorButton({ worktree }: { worktree: Worktree }) {
-  useAppState();
+  const { machineOf } = useAppState();
   const list = useEditors();
   const app = chosenEditor(list);
+  const machine = machineOf[worktree.id];
+  if (machine)
+    return <MachineTag id={worktree.id} title={`${worktree.branch} is on ${machine}: its threads and shells run there. Open it in an editor on ${machine}.`} />;
   if (!app) return null;
   return (
     <button

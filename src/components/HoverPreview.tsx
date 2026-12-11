@@ -1,17 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { agentSpec, relativeTime, statusLabel } from "../nebula/status";
+import { AgentDot } from "./StatusDot";
 import { findQuestion, lastRows, readScreen } from "../nebula/screen";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
+import { useThreadIndex } from "../nebula/threadIndex";
+import { homeShort, startedAt } from "../nebula/rowLine";
 
-const DELAY_MS = 450;
+const DELAY_MS = 600;
 const POLL_MS = 2_000;
 const WIDTH = 380;
+/** The card's height before it's measured. */
+const HEIGHT = 330;
 
 /** Hover a task row (anything marked `data-agent`) inside the returned
- *  container for a moment to see where it's at: its last prompt and the
+ *  container for a moment to see where it's at: its branch, worktree, agent,
+ *  when it started and what its last turn did, then its last prompt and the
  *  end of its screen, without opening it. Delegated from the container so
  *  rows needn't know about it. */
 export function useHoverPreview() {
@@ -29,7 +35,10 @@ export function useHoverPreview() {
   const onMouseOver = useCallback((e: React.MouseEvent) => {
     // A touch screen fires mouseover on a tap, and nothing takes it away.
     if (!window.matchMedia("(hover: hover)").matches) return;
-    const row = (e.target as HTMLElement).closest<HTMLElement>("[data-agent]");
+    const found = (e.target as HTMLElement).closest<HTMLElement>("[data-agent]");
+    // A row in an area inside this one (a project's list in the sidebar's)
+    // is that area's to preview.
+    const row = found?.closest("[data-preview]") === e.currentTarget ? found : null;
     const id = row?.dataset.agent ?? null;
     if (id === current.current) return;
     if (timer.current) clearTimeout(timer.current);
@@ -62,11 +71,24 @@ export function useHoverPreview() {
   return { onMouseOver, onMouseLeave: clear, element };
 }
 
+/** A part of the window whose thread rows show the card on hover. */
+export function PreviewArea({ className, children }: { className?: string; children: ReactNode }) {
+  const preview = useHoverPreview();
+  return (
+    <div className={className} data-preview onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
+      {children}
+      {preview.element}
+    </div>
+  );
+}
+
 function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   const state = useAppState();
   const agent = state.agents[id];
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
   const costs = useSessionCosts();
+  // What the app already knows of its last turn (threadIndexRunner.ts).
+  const summary = useThreadIndex()[id]?.summary;
 
   useEffect(() => {
     if (!agent?.alive) return setScreen(null);
@@ -87,6 +109,15 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, agent?.alive]);
 
+  // Its own height, which grows with its facts and once its screen is read,
+  // so a row low in the window doesn't push its end off the bottom.
+  const card = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(HEIGHT);
+  useLayoutEffect(() => {
+    const h = card.current?.offsetHeight;
+    if (h && h !== height) setHeight(h);
+  });
+
   if (!agent) return null;
   const wt = state.worktrees[agent.worktree_id];
   const project = projectOfWorktree(state, agent.worktree_id);
@@ -95,21 +126,45 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   const queued = state.queue[agent.id]?.length ?? 0;
   const question = screen ? findQuestion(screen) : null;
   const cost = agent.session_id ? costs.get(sessionKey(agent.kind, agent.session_id)) : undefined;
+  const started = startedAt(prompts);
 
   // Beside the row, on whichever side has room, kept inside the window.
   const left = rect.right + 10 + WIDTH < window.innerWidth ? rect.right + 10 : Math.max(8, rect.left - WIDTH - 10);
-  const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - 330));
+  const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - height - 8));
 
   return createPortal(
-    <div className="preview" style={{ left, top, width: WIDTH }} role="tooltip">
+    <div className="preview" ref={card} style={{ left, top, width: WIDTH }} role="tooltip">
       <header className="preview-head">
-        <span className={`sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`} aria-hidden />
+        <AgentDot agent={agent} />
         <span className="preview-name">{agent.name}</span>
         <span className={`pill pill-${agent.status}`}>{statusLabel(agent)}</span>
       </header>
+      <dl className="preview-facts">
+        {wt && (
+          <>
+            <dt>Branch</dt>
+            <dd>{wt.is_main ? `${wt.branch}, the main checkout` : wt.branch}</dd>
+            <dt>Worktree</dt>
+            <dd className="preview-path">{homeShort(wt.path)}</dd>
+          </>
+        )}
+        <dt>Agent</dt>
+        <dd>{agentSpec(agent)}</dd>
+        {started !== null && (
+          <>
+            <dt>Started</dt>
+            <dd>{ago(started)}</dd>
+          </>
+        )}
+        {summary && (
+          <>
+            <dt>Last turn</dt>
+            <dd>{summary}</dd>
+          </>
+        )}
+      </dl>
       <p className="preview-meta">
-        {agentSpec(agent)} · {project?.name}
-        {wt && !wt.is_main ? ` on ${wt.branch}` : ""} · {relativeTime(agent.status_changed_at) || "now"}
+        {project?.name} · {relativeTime(agent.status_changed_at) || "now"}
         {cost !== undefined && cost >= 0.01 ? ` · ${money(cost)}` : ""}
       </p>
       {last && (
@@ -139,4 +194,10 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
     </div>,
     document.body,
   );
+}
+
+/** "3m ago", or "just now". */
+function ago(ms: number): string {
+  const t = relativeTime(ms);
+  return !t || t === "now" ? "just now" : `${t} ago`;
 }

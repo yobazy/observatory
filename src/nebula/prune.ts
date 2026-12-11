@@ -5,12 +5,13 @@ import type { State } from "./store";
 import type { DesktopPrefs } from "./theme";
 
 /** What `pruned` reads of the app's state. */
-export type PruneState = Pick<State, "loaded" | "agents" | "worktrees" | "projects">;
+export type PruneState = Pick<State, "loaded" | "agents" | "worktrees" | "projects"> & Partial<Pick<State, "hubs">>;
 
 /** Per-task and per-project prefs whose task or project is gone, dropped.
- *  Left alone before the first snapshot. */
+ *  Left alone before the first snapshot, and while another machine's
+ *  threads haven't landed yet (S44): theirs aren't gone, just not here. */
 export function pruned(s: PruneState, prefs: DesktopPrefs): DesktopPrefs {
-  if (!s.loaded) return prefs;
+  if (!s.loaded || Object.values(s.hubs ?? {}).some((h) => !h.loaded)) return prefs;
   const keep = <V>(rec: Record<string, V> | undefined) =>
     rec && Object.fromEntries(Object.entries(rec).filter(([id]) => id in s.agents));
   const pinnedTasks =
@@ -44,5 +45,7 @@ export function pruned(s: PruneState, prefs: DesktopPrefs): DesktopPrefs {
     autoFollowUps: keep(prefs.autoFollowUps),
     // Threads kept out of parking (park.ts), once nebula has deleted them.
     parkKeep: keep(prefs.parkKeep),
+    // "Continued from" links (continuation.ts), by the thread that continues.
+    continuedFrom: keep(prefs.continuedFrom),
   };
 }

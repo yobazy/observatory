@@ -1,5 +1,5 @@
-// The checkout's files as a tree, docked left of the terminal (⇧⌘E, or Tree
-// on the files shelf). Coloured by git status, the files the task has shown
+// The checkout's files as a tree, in the inspector's Files tab (⇧⌘E).
+// Coloured by git status, the files the task has shown
 // marked, filterable by name, and kept current by files.rs's watcher. Only
 // the rows in view are drawn, so a big repo scrolls smoothly.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -38,34 +38,7 @@ const MARK_WORDS: Record<GitMark, string> = {
   conflict: "in conflict",
 };
 
-/** Whether the tree is showing, remembered across launches. */
-export function useTreeShown(): [boolean, (v: boolean | ((v: boolean) => boolean)) => void] {
-  const [shown, setShown] = useState(() => {
-    try {
-      return localStorage.getItem("observatory.tree") === "1";
-    } catch {
-      return false;
-    }
-  });
-  useEffect(() => {
-    try {
-      localStorage.setItem("observatory.tree", shown ? "1" : "0");
-    } catch {
-      // A convenience: it starts hidden next launch.
-    }
-  }, [shown]);
-  // The shelf's Tree button asks for it from inside the terminal pane.
-  useEffect(() => {
-    const toggle = () => setShown((s) => !s);
-    window.addEventListener("observatory:toggle-tree", toggle);
-    return () => window.removeEventListener("observatory:toggle-tree", toggle);
-  }, []);
-  return [shown, setShown];
-}
-
-export const toggleTree = () => window.dispatchEvent(new Event("observatory:toggle-tree"));
-
-export function FileTree({ onClose }: { onClose: () => void }) {
+export function FileTree({ onOpened }: { onOpened?: () => void }) {
   const state = useAppState();
   const where = useMemo(() => currentRoot(state), [state.selectedSession, state.selectedProject, state.worktrees]);
   const root = where?.root ?? "";
@@ -173,10 +146,15 @@ export function FileTree({ onClose }: { onClose: () => void }) {
       return next;
     });
   };
+  // Into the preview; `onOpened` lets a panel lying over it get out of the way.
+  const openHere = (path: string) => {
+    void openFile(root, path, agentId);
+    onOpened?.();
+  };
   const activate = (row: TreeRow, editor = false) => {
     if (row.entry.dir) return toggle(row.entry);
     if (editor) void openFileIn(`${root}/${row.entry.path}`, "editor");
-    else void openFile(root, row.entry.path, agentId);
+    else openHere(row.entry.path);
   };
 
   const actions = (row: TreeRow): MenuItem[] => {
@@ -185,7 +163,7 @@ export function FileTree({ onClose }: { onClose: () => void }) {
     const items: MenuItem[] = row.entry.dir
       ? [{ label: row.open ? "Collapse" : "Expand", run: () => toggle(row.entry) }]
       : [
-          { label: "Open here", run: () => void openFile(root, row.entry.path, agentId) },
+          { label: "Open here", run: () => openHere(row.entry.path) },
           { label: "Open in the editor", run: () => void openFileIn(full, "editor") },
         ];
     if (agent && !row.entry.dir) items.push({ label: `Send to ${agent.name}`, run: () => void sendFile(agent, full) });
@@ -208,9 +186,8 @@ export function FileTree({ onClose }: { onClose: () => void }) {
   const changed = Object.keys(marks).length;
 
   return (
-    <aside className="file-tree" aria-label="Files">
-      <header className="file-tree-head">
-        <span className="file-tree-title">Files</span>
+    <div className="file-tree">
+      <div className="file-tree-head">
         <span className="file-tree-where" title={root}>
           {where?.name ?? ""}
         </span>
@@ -222,10 +199,7 @@ export function FileTree({ onClose }: { onClose: () => void }) {
         <button className="icon-btn" onClick={refresh} aria-label="Reread" title="Reread the files">
           ↻
         </button>
-        <button className="icon-btn" onClick={onClose} aria-label="Hide the files" title="Hide (⇧⌘E)">
-          ×
-        </button>
-      </header>
+      </div>
       <input
         className="file-tree-filter"
         value={filter}
@@ -314,6 +288,6 @@ export function FileTree({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       {menu && <ContextMenu items={actions(menu.row)} x={menu.x} y={menu.y} label={menu.row.entry.name} onClose={() => setMenu(null)} />}
-    </aside>
+    </div>
   );
 }

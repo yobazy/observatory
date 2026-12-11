@@ -1,4 +1,5 @@
 mod activity;
+mod agent_cli;
 mod app_dirs;
 mod automations;
 mod awake;
@@ -8,6 +9,7 @@ mod cards;
 mod cleanup;
 mod codex_log;
 mod control;
+mod convo_search;
 mod daemon;
 mod dock;
 mod drafting;
@@ -19,6 +21,7 @@ mod icons;
 mod link_preview;
 mod machine_window;
 mod markup;
+mod mockup;
 mod moments;
 mod nebula_setup;
 mod notes;
@@ -78,7 +81,7 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         // A link the page didn't catch would take the whole window to the
         // web, with nothing to come back by: the browser gets it instead.
         .on_navigation(move |to| {
-            if browser::app_window_keeps(to) {
+            if mockup::app_window_keeps(to) {
                 return true;
             }
             use tauri_plugin_opener::OpenerExt;
@@ -164,8 +167,12 @@ pub fn run() {
             drafting::draft_context,
             drafting::draft_text,
             pick_shot::pick_shot,
+            mockup::mockup_open,
+            mockup::mockup_place,
+            mockup::mockup_poll,
+            mockup::mockup_pins,
             board::open_board,
-            machine_window::machine_alive,
+            machine_window::machine_check,
             machine_window::open_machine,
             workspace_hooks::workspace_hook,
             daemon::connect,
@@ -183,6 +190,8 @@ pub fn run() {
             router::tag_threads,
             router::triage_threads,
             router::suggest_next,
+            agent_cli::agent_cli_versions,
+            agent_cli::agent_cli_update,
             review::review_state,
             review::run_checks,
             review::review_task,
@@ -196,6 +205,13 @@ pub fn run() {
             gh::gh_pr_merge,
             gh::gh_pr_ready,
             gh::gh_pr_states,
+            gh::review::gh_pr_auto_merge,
+            gh::review::gh_pr_cancel_merge,
+            gh::review::gh_pr_enqueue,
+            gh::review::gh_pr_resolve_threads,
+            gh::issues::gh_issue_find,
+            gh::issues::gh_issue_detail,
+            gh::issues::gh_repo_slug,
             state_commands::usage_report,
             state_commands::usage_since,
             uselog::append_use_log,
@@ -217,6 +233,7 @@ pub fn run() {
             state_commands::thread_edits,
             state_commands::thread_turn,
             state_commands::thread_transcript,
+            state_commands::thread_log_path,
             state_commands::subagent_transcript,
             reader_extras::reader_files,
             reader_extras::reader_skills,
@@ -251,6 +268,7 @@ pub fn run() {
             state_commands::quick_open,
             state_commands::all_files,
             files::search_files,
+            convo_search::search_conversations,
             files::list_dir,
             files::file_statuses,
             files::watch_files,

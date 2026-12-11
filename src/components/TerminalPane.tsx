@@ -1,37 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { debugLog, onExit, onPty, promptAnswered, request, send, sendInput } from "../nebula/client";
-import { RUNNING_LABEL, runningCommand } from "../nebula/shellruns";
-import { flash, getState, projectOfWorktree, setState, useAppState } from "../nebula/store";
-import { agentSpec, harnessLabel, statusLabel, usualHarness } from "../nebula/status";
+import { getState, useAppState } from "../nebula/store";
 import { sessionKey, type Agent, type SessionRef } from "../nebula/types";
-import { enqueue, isIdle, noteTyped, unqueue } from "../nebula/queue";
+import { noteTyped, unqueue } from "../nebula/queue";
 import { findQuestion, noteSize, sendChoice, type Choice, type Question } from "../nebula/screen";
-import { TextDialog, type TextDialogSpec } from "./Dialogs";
-import { hasLog, setTurnLineHidden, TurnStrip, useTurnLineHidden } from "./TurnStrip";
-import { Reader } from "./Reader";
+import { hasLog, TurnStrip } from "./TurnStrip";
 import { AskStrip } from "./AskStrip";
 import { ShelfStrip } from "./Files";
-import { addIdea } from "../nebula/ideas";
 import { termFont, whenLoaded } from "../nebula/termfont";
 import { linkPaths, osc8Links } from "../nebula/termpaths";
 import { watchForFiles, type FileWatch } from "../nebula/shelf";
-import { afterClosing } from "../nebula/recentThreads";
 import { isSliding } from "./Resizer";
-import { AgentServerLink } from "./Run";
-import { usePaneMode, useStandIn } from "../nebula/pane";
-import { closeThread, useVerdict } from "../nebula/verdicts";
-import { useLanded } from "../nebula/prwatch";
-import { ThreadPlate } from "./Plate";
+import { useStandIn } from "../nebula/pane";
+import { cardsOf, focusedCard } from "../nebula/splits";
+import { openView, splitAt, useArrangement } from "../nebula/splitsStore";
 import { currentWell, onWellChange } from "../nebula/sky";
-import { LiveStrip } from "./LiveStrip";
-import { openLeadChat, useIsLead } from "../nebula/leadCalls";
-import { CareButton } from "./Care";
-import { RenameableTitle } from "./RenameableTitle";
+import { ThreadBand } from "./ThreadBand";
+import { QuickButton } from "./QuickMenu";
+import { ContinueStrip } from "./Continue";
+import { PaneCanvas, selfCards } from "./PaneCards";
 
 const THEME = {
   // The eyepiece well's color (styles.css .pane-body::before): --term, darkened.
@@ -94,20 +86,24 @@ export const terminalTheme = (mode: string) => {
   return well ? on(well) : THEME;
 };
 
-export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
+/** The open thread: its band and strips over its cards (PaneCards.tsx), and
+ *  its one terminal, laid over whichever card shows it. */
+export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; narrow: boolean }) {
   const state = useAppState();
   const session = state.selectedSession;
   const agent = session && "Agent" in session ? state.agents[session.Agent] : undefined;
-  const shellRun = !!agent && runningCommand(state, agent);
-  // What its last reply said about closing it.
-  const verdict = useVerdict(agent);
-  const landed = useLanded(agent ? state.worktrees[agent.worktree_id]?.path : undefined, verdict);
   const tab = session && "Terminal" in session ? state.terminals[session.Terminal] : undefined;
-  // A lead's raw session (S29), opened from its chat: a way back to it.
-  const lead = useIsLead(agent?.id);
   const exists = !!(agent || tab);
 
-  const host = useRef<HTMLDivElement>(null);
+  // The xterm's element, made once and moved into whichever card shows the
+  // terminal (XtermSlot), so the cards can change around it.
+  const [hostEl] = useState(() => {
+    const d = document.createElement("div");
+    d.className = "xterm-host";
+    return d;
+  });
+  const host = useRef(hostEl);
+  hostEl.classList.toggle("is-hidden", !exists);
   const term = useRef<Terminal | null>(null);
   const fit = useRef<FitAddon | null>(null);
   const current = useRef<SessionRef | null>(null);
@@ -116,11 +112,11 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
   const [scrolledUp, setScrolledUp] = useState(false);
   // The numbered menu at the bottom of the screen, if there is one.
   const [menu, setMenu] = useState<Question | null>(null);
-  const [dialog, setDialog] = useState<TextDialogSpec | null>(null);
   // The session's checkout: what a relative path in its output is under.
   const cwd = useRef<string | null>(null);
   const refit = useRef<() => void>(() => {});
   const files = useRef<FileWatch | null>(null);
+  const termFocused = useRef(true);
   cwd.current = agent || tab ? (state.worktrees[(agent ?? tab)!.worktree_id]?.path ?? null) : null;
 
   // Follow the type picked in Settings, or ⌘+/⌘−; the new cell size can
@@ -337,7 +333,8 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
     void send("Attach", { session: ref, from_seq: null, cols: t.cols, rows: t.rows });
     if ("Agent" in ref) noteSize(ref.Agent, t.cols, t.rows);
     if ("Agent" in ref) void send("MarkAgentSeen", { id: ref.Agent });
-    t.focus();
+    // The keyboard comes here when the focused card is the terminal.
+    if (termFocused.current) t.focus();
 
     return () => {
       clearTimeout(scan);
@@ -354,13 +351,14 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
     if (agent?.unseen && document.hasFocus()) void send("MarkAgentSeen", { id: agent.id });
   }, [agent?.unseen, agent?.id]);
 
-  const [mode, setMode] = usePaneMode();
-  const summaryHidden = useTurnLineHidden();
   const standIn = useStandIn(agent?.id);
   const canRead = !!agent && (hasLog(agent) || !!standIn);
-  const reading = canRead && mode === "read";
+  const { arr } = useArrangement();
+  const where = selfCards(narrow ? [focusedCard(arr)] : cardsOf(arr.root), focusedCard(arr), agent?.id ?? null, canRead);
+  termFocused.current = where.termFocused;
+  const reading = !!where.read;
   const toTerminal = () => {
-    setMode("terminal");
+    openView("terminal");
     requestAnimationFrame(() => term.current?.focus());
   };
 
@@ -379,210 +377,85 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
     if (c.typed) toTerminal();
   };
 
-  const project = agent || tab ? projectOfWorktree(state, (agent ?? tab)!.worktree_id) : undefined;
   const wt = agent || tab ? state.worktrees[(agent ?? tab)!.worktree_id] : undefined;
+
+  const termNode = (
+    <>
+      <XtermSlot el={hostEl} />
+      {exists && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
+      {exists && scrolledUp && (
+        <button
+          className="btn pane-latest"
+          title="⌘↑ and ⌘↓ go a page at a time. Hold ⌥ while you scroll to go five times faster."
+          onClick={() => {
+            term.current?.scrollToBottom();
+            term.current?.focus();
+          }}
+        >
+          Jump to latest <kbd>⇧⌘↓</kbd>
+        </button>
+      )}
+      {exists && exited !== undefined && (
+        <div className="pane-exit">
+          <span>{exited === 0 || exited === null ? "This session has ended." : `This session exited with code ${exited}.`}</span>
+          {agent && (
+            <button className="btn" onClick={() => request("RestartAgent", { id: agent.id })}>
+              Resume session
+            </button>
+          )}
+        </div>
+      )}
+      {exists && !connected && (
+        <div className="pane-exit">
+          <span>Reconnecting to the daemon…</span>
+        </div>
+      )}
+    </>
+  );
 
   return (
     <section className="pane" aria-label="Terminal">
-      {exists ? (
-        <header className="pane-head" data-tauri-drag-region>
-          <div className="pane-title" data-tauri-drag-region>
-            {agent && (
-              <span className={`sdot has-plate dot-${agent.status}`} aria-hidden>
-                <ThreadPlate agent={agent} size={18} />
-              </span>
-            )}
-            <RenameableTitle
-              key={agent?.id ?? tab?.id}
-              name={(agent ?? tab)!.name}
-              onRename={(name) =>
-                agent
-                  ? request("RenameAgent", { id: agent.id, name })
-                  : request("RenameTerminal", { id: tab!.id, name })
-              }
-            />
-            <span className="pane-meta">
-              {agent && (
-                <span className={`pill pill-${shellRun ? "running" : agent.status}`} title={agentSpec(agent)}>
-                  {shellRun ? RUNNING_LABEL : statusLabel(agent)}
-                </span>
-              )}
-              {!agent && <span>Shell</span>}
-              {agent && <AgentServerLink agentId={agent.id} />}
-              {agent && harnessLabel(agent) !== usualHarness(Object.values(state.agents)) && <span>{harnessLabel(agent)}</span>}
-              {agent && <CareButton agent={agent} />}
-              {project && (
-                <span>
-                  {project.name}
-                  {wt && !wt.is_main ? ` on ${wt.branch}` : ""}
-                </span>
-              )}
-            </span>
-          </div>
-          <div className="pane-actions">
-            {lead && agent && (
-              <button className="btn btn-primary" onClick={() => openLeadChat(agent.id)} title="Back to the lead's chat">
-                Chat
-              </button>
-            )}
-            {canRead && summaryHidden && (
-              <button className="btn btn-sm btn-rare" onClick={() => setTurnLineHidden(false)} title="Show what the latest turn did, above the terminal">
-                Summary
-              </button>
-            )}
-            {canRead && (
-              <div className="segmented segmented-sm pane-mode" role="radiogroup" aria-label="Show the thread as">
-                <button role="radio" aria-checked={!reading} className={reading ? "" : "is-on"} onClick={toTerminal}>
-                  Terminal
-                </button>
-                <button
-                  role="radio"
-                  aria-checked={reading}
-                  className={reading ? "is-on" : ""}
-                  onClick={() => setMode("read")}
-                  title="Read the thread as a conversation"
-                >
-                  Read
-                </button>
-              </div>
-            )}
-            {agent && !agent.archived && (
-              <>
-                {verdict?.tone === "done" && (
-                  <button
-                    className="btn btn-primary"
-                    onClick={() => closeThread(agent)}
-                    title={`Its last reply says “${verdict.text}”. Archives it; Undo brings it back.`}
-                  >
-                    Close thread
-                  </button>
-                )}
-                {verdict && verdict.tone !== "done" && (
-                  <span
-                    className={`pane-verdict is-${verdict.tone}${landed ? " is-landed" : ""}`}
-                    title={landed ? `${verdict.text} (${landed} since)` : verdict.text}
-                  >
-                    {landed ? `${landed} since` : verdict.text}
-                  </span>
-                )}
-                <button
-                  className="btn"
-                  onClick={() => setDialog(queueDialog(agent))}
-                  title={isIdle(agent) ? "Send a follow-up prompt" : "Queue a prompt to send when this turn ends"}
-                >
-                  {isIdle(agent) ? "Follow up" : "Queue next"}
-                </button>
-                <button className="btn btn-rare" onClick={() => request("RestartAgent", { id: agent.id })}>
-                  Restart
-                </button>
-                <button
-                  className="btn btn-rare"
-                  onClick={() => {
-                    void request("ArchiveAgent", { id: agent.id });
-                    setState(afterClosing);
-                  }}
-                >
-                  Archive
-                </button>
-              </>
-            )}
-            {agent?.archived && (
-              <button className="btn" onClick={() => request("UnarchiveAgent", { id: agent.id })}>
-                Restore
-              </button>
-            )}
-            {tab && (
-              <button
-                className="btn"
-                onClick={() => {
-                  void request("CloseTerminal", { id: tab.id });
-                  setState(afterClosing);
-                }}
-              >
-                Close shell
-              </button>
-            )}
-          </div>
-        </header>
-      ) : (
-        <header className="pane-head" data-tauri-drag-region />
-      )}
-      <LiveStrip current={agent?.id} />
+      <ThreadBand
+        agent={agent}
+        tab={tab}
+        canRead={canRead}
+        shown={{ read: reading, terminal: !!where.term && where.term !== where.read }}
+        onRead={() => openView("read")}
+        onTerminal={toTerminal}
+        onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
+      />
 
       {agent && <TurnStrip key={agent.id} agent={agent} worktree={wt} />}
+      {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
       <div className="pane-body" data-drop-session={key ?? undefined}>
-        <div ref={host} className={`xterm-host${exists ? "" : " is-hidden"}`} />
-        {reading && agent && <Reader key={`${agent.id}:${agent.session_id}`} agent={agent} root={wt?.path ?? ""} onTerminal={toTerminal} question={asking} onPick={answer} />}
-        {exists && scrolledUp && !reading && (
-          <button
-            className="btn pane-latest"
-            title="⌘↑ and ⌘↓ go a page at a time. Hold ⌥ while you scroll to go five times faster."
-            onClick={() => {
-              term.current?.scrollToBottom();
-              term.current?.focus();
-            }}
-          >
-            Jump to latest <kbd>⇧⌘↓</kbd>
-          </button>
-        )}
-        {!exists && (
-          <div className="pane-empty">
-            <p>Open a session from the list, or start something new.</p>
-            <button className="btn btn-primary" onClick={onNewTask}>
-              New task
-            </button>
-          </div>
-        )}
-        {exists && exited !== undefined && (
-          <div className="pane-exit">
-            <span>
-              {exited === 0 || exited === null
-                ? "This session has ended."
-                : `This session exited with code ${exited}.`}
-            </span>
-            {agent && (
-              <button className="btn" onClick={() => request("RestartAgent", { id: agent.id })}>
-                Resume session
+        {exists ? (
+          <PaneCanvas agent={agent} tab={tab} canRead={canRead} narrow={narrow} term={termNode} question={asking} onPick={answer} root={wt?.path ?? ""} />
+        ) : (
+          <>
+            <div className="self-term is-hidden">{termNode}</div>
+            <div className="pane-empty">
+              <p>Open a session from the list, or start something new.</p>
+              <button className="btn btn-primary" onClick={onNewTask}>
+                New task
               </button>
-            )}
-          </div>
-        )}
-        {exists && !connected && (
-          <div className="pane-exit">
-            <span>Reconnecting to the daemon…</span>
-          </div>
+            </div>
+          </>
         )}
       </div>
-      {dialog && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
     </section>
   );
 }
 
-function queueDialog(agent: Agent): TextDialogSpec {
-  const idle = isIdle(agent);
-  return {
-    kind: "text",
-    title: idle ? `Follow up with ${agent.name}` : `Queue a prompt for ${agent.name}`,
-    label: "Prompt",
-    initial: "",
-    multiline: true,
-    submit: idle ? "Send" : "Queue",
-    note: idle ? undefined : "Sent by this app as soon as the current turn ends, while the app is open.",
-    onSubmit: async (text) => {
-      if ((await enqueue(agent, text)) === "queued") flash(`Queued for ${agent.name}`);
-    },
-    alt: {
-      label: "Save for later",
-      title: "Keep it in Ideas, under this project, instead of sending it",
-      onSubmit: async (text) => {
-        const repo = projectOfWorktree(getState(), agent.worktree_id)?.repo_path ?? null;
-        if (await addIdea(text, repo, { kind: "thread", agent: agent.id })) flash("Saved to Ideas");
-      },
-    },
-  };
+/** Where the terminal's element goes: it moves here rather than remounting. */
+function XtermSlot({ el }: { el: HTMLElement }) {
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (slot.current && el.parentElement !== slot.current) slot.current.appendChild(el);
+  });
+  return <div ref={slot} className="xterm-slot" />;
 }
 
 /** Prompts lined up for this agent's next turns, each removable. */

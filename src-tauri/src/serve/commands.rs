@@ -37,6 +37,10 @@ const WINDOW_ONLY: &[&str] = &[
     "browser_comment",
     "snapshot",
     "pick_shot",
+    "mockup_open",
+    "mockup_place",
+    "mockup_poll",
+    "mockup_pins",
     "save_moment",
     "annotate_moment",
     "moments_dir",
@@ -125,6 +129,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &shared.subagents,
         )
         .await),
+        "thread_log_path" => ok(crate::thread_edits::thread_log_path(
+            arg(a, "session")?,
+            arg(a, "kind")?,
+        )),
         "thread_turn" => {
             res(crate::turns::thread_turn(arg(a, "session")?, arg(a, "kind")?, &shared.turns).await)
         }
@@ -170,6 +178,40 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "gh_pr_merge" => {
             res(gh::gh_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?).await)
         }
+        "gh_pr_auto_merge" => res(gh::review::gh_pr_auto_merge(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "number")?,
+            arg(a, "id")?,
+            arg(a, "head")?,
+            arg(a, "queue")?,
+        )
+        .await),
+        "gh_pr_enqueue" => res(gh::review::gh_pr_enqueue(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "id")?,
+            arg(a, "head")?,
+        )
+        .await),
+        "gh_pr_cancel_merge" => res(gh::review::gh_pr_cancel_merge(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "number")?,
+            arg(a, "queued")?,
+        )
+        .await),
+        "gh_pr_resolve_threads" => {
+            res(
+                gh::review::gh_pr_resolve_threads(arg(a, "path")?, arg(a, "url")?, arg(a, "ids")?)
+                    .await,
+            )
+        }
+        "gh_issue_find" => res(gh::issues::gh_issue_find(arg(a, "path")?, arg(a, "query")?).await),
+        "gh_issue_detail" => {
+            res(gh::issues::gh_issue_detail(arg(a, "path")?, arg(a, "url")?, arg(a, "kind")?).await)
+        }
+        "gh_repo_slug" => ok(gh::issues::gh_repo_slug(arg(a, "path")?).await),
 
         // Settings: nebula's, and this server's own desktop.json.
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
@@ -225,6 +267,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "limit")?,
         )
         .await),
+        "search_conversations" => res(crate::convo_search::search_conversations(
+            arg(a, "query")?,
+            arg(a, "scope")?,
+            arg(a, "limit")?,
+        )
+        .await),
         "list_dir" => res(files::list_dir(arg(a, "root")?, arg(a, "dir")?).await),
         "file_statuses" => res(files::file_statuses(arg(a, "root")?).await),
         "usage_report" => res(crate::usage::usage_report(arg(a, "days")?, &shared.usage).await),
@@ -242,6 +290,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "spawn_log_tail" => res(spawns::spawn_log_tail(arg(a, "lines")?).await),
         "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
         "local_ports_open" => ok(serving::local_ports_open(arg(a, "ports")?).await),
+        // Another machine's app asking about a dev server here (runs.ts).
+        "ports_reach" => ok(serving::ports_reach(arg(a, "ports")?).await),
         "project_logo" => ok(icons::project_logo(arg(a, "repo")?)),
         "project_images" => ok(icons::project_images(arg(a, "repo")?).await),
         "read_icon" => res(icons::read_icon(arg(a, "path")?)),

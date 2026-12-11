@@ -1,7 +1,7 @@
 // Previews of files an agent made or pointed at: an HTML mockup, a Markdown
 // doc, an image. Paths in a terminal light up on hover (termpaths.ts) with a
 // card, and a click opens them here: over the terminal, or beside it
-// (Settings › General › Previews). `nebula open <file>` from an agent opens
+// (Settings › Reading & previews). `nebula open <file>` from an agent opens
 // them too. The files reach the webview through `preview://` (preview.rs),
 // which serves only what was opened for preview.
 import { useEffect, useSyncExternalStore } from "react";

@@ -56,25 +56,45 @@ html.is-phone select {
   font-size: 16px;
 }
 
-/* A thread's header: its name on one line, its buttons on the next,
-   scrolling sideways when they don't fit. */
-.app.is-phone .column-terminal .pane-head {
+/* A thread's top band in two rows: its name beside the back chevron, then
+   its views and its buttons, which scroll sideways when they don't fit
+   (the rare ones are in "…" at this width). */
+.app.is-phone .column-terminal .top-band {
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 12px;
+  height: auto;
+  gap: 0 8px;
+  padding: 0 12px 6px;
 }
 .app.is-phone .column-terminal .pane-title {
   flex: 1 1 100%;
   min-width: 0;
+  height: 44px;
 }
 .app.is-phone .column-terminal .pane-actions {
-  flex: 1 1 100%;
+  flex: 1 1 0;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
   /* Room for focus rings, which the scroller would clip. */
   padding-block: 3px;
   margin-block: -3px;
+}
+.app.is-phone .band-tab {
+  height: 30px;
+}
+/* The other overlay bands wrap the same way rather than run off the side. */
+.app.is-phone .top-band:not(.pane-head) {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 44px;
+  padding-block: 4px;
+}
+/* A page's controls wrap under its title when there are more than fit. */
+.app.is-phone .top-band .usage-controls {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
+  row-gap: 4px;
 }
 
 /* A reply's verdict over its buttons, not squeezed beside them. */
@@ -86,10 +106,11 @@ html.is-phone select {
 }
 
 /* What only the Mac's window uses, or that a phone has no room for: the
-   sidebar's shrink button, the row of live threads over a thread (the list
-   is a tap away), and all of the status bar but what's working and waiting. */
+   sidebar's shrink button, the live threads' plates in a thread's band (the
+   list is a tap away), and all of the status bar but what's working and
+   waiting. */
 .app.is-phone .sidebar-actions .icon-btn,
-.app.is-phone .live-strip,
+.app.is-phone .band-live,
 .app.is-phone .status-slot:not([data-item="threads"]),
 .app.is-phone.phone-thread .status-bar,
 .app.is-phone .ts-ago {
@@ -99,15 +120,57 @@ html.is-phone select {
 .app.is-phone.phone-thread {
   grid-template-rows: minmax(0, 1fr);
 }
-/* The sidebar's foot icons, big enough to tap. */
-.app.is-phone .foot-gear {
-  min-width: 44px;
-  min-height: 44px;
+/* The app rail's pages as a row under the list, each big enough to tap. The
+   pages scroll sideways when they don't all fit; Settings stays at the end. */
+.app-rail.is-bar {
+  flex: 0 0 auto;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 2px 8px;
+  border-right: 0;
+  border-top: 1px solid var(--line);
 }
-/* A thread's buttons scroll sideways; the fade says there's more. */
-.app.is-phone .column-terminal .pane-actions {
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-  padding-right: 24px;
+.app-rail.is-bar .rail-group {
+  flex-direction: row;
+  gap: 2px;
+}
+.app-rail.is-bar > .rail-group:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app-rail.is-bar > .rail-foot {
+  flex: none;
+  padding-left: 4px;
+  border-left: 1px solid var(--line);
+}
+.app-rail.is-bar .rail-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+}
+.app-rail.is-bar .rail-btn {
+  width: 44px;
+  height: 44px;
+}
+.app-rail.is-bar .rail-btn.is-on::before {
+  left: 12px;
+  right: 12px;
+  top: auto;
+  bottom: 0;
+  width: auto;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+}
+.app-rail.is-bar .rail-count {
+  top: 4px;
+  right: 2px;
+}
+.app-rail.is-bar .rail-dot {
+  top: 10px;
+  right: 10px;
 }
 /* The wordmark clears no window buttons here. */
 .app.is-phone .sidebar-top {

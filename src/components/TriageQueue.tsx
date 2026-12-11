@@ -3,12 +3,15 @@ import { selectAgent } from "./Sidebar";
 import { followUp, stopTurn } from "../nebula/actions";
 import { request } from "../nebula/client";
 import { relativeTime } from "../nebula/status";
-import { flash, getState, projectOfWorktree, setState, useAppState } from "../nebula/store";
+import { flash, getState, openSettings, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { LABEL_TEXT, ackState, acknowledge, useTriage, type QueueRow } from "../nebula/triage";
 import { useReviews } from "../nebula/review";
 import { queueOf, triageNow, useTriageStatus } from "../nebula/triageRunner";
-import { putDownStuck, useStuck } from "../nebula/stuck";
+import { loadStuck, putDownStuck, stuckNeed, useStuck } from "../nebula/stuck";
+import { ContinueButton } from "./Continue";
 import type { Agent } from "../nebula/types";
+import { look, type Look } from "../nebula/statusShape";
+import { StatusDot } from "./StatusDot";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -50,7 +53,7 @@ function useTriageHint() {
       Triage now
     </button>
   ) : (
-    <button className="link-btn" onClick={() => setState({ view: "settings" })} title="Settings › Dispatch › Triage queue">
+    <button className="link-btn" onClick={() => openSettings({ tab: "Dispatch & automations", row: "triage-on" })} title="Settings › Dispatch & automations › Triage queue">
       Turn on in Settings
     </button>
   );
@@ -108,12 +111,13 @@ export function TriageQueue({ title, rows, stale }: { title: string; rows: Queue
 }
 
 /** Each label's dot and chip tone, in the board rows' colours. */
-export const LABEL_DOT: Record<QueueRow["label"], string> = {
-  decision: "dot-needs_feedback",
-  stuck: "dot-failed",
-  review: "dot-review",
-  checked: "dot-finished",
-  stale: "dot-pending",
+/** A triage label's dot: a thread to review is still, unlike a running dot. */
+export const LABEL_DOT: Record<QueueRow["label"], Look> = {
+  decision: look("question"),
+  stuck: look("error"),
+  review: look("done", "merged"),
+  checked: look("idle"),
+  stale: look("idle"),
 };
 export const LABEL_TONE: Record<QueueRow["label"], string> = {
   decision: "wait",
@@ -185,7 +189,7 @@ function TriageRow({ row }: { row: QueueRow }) {
   return (
     <li className={`board-row triage-row is-${row.label}`}>
       <div className="board-line">
-        <span className={`sdot ${LABEL_DOT[row.label]}`} aria-hidden />
+        <StatusDot look={LABEL_DOT[row.label]} />
         <button className="board-main" onClick={() => openQueued(row)} title={`Open ${agent.name}`}>
           <span className="board-title">{agent.name}</span>
         </button>
@@ -219,6 +223,7 @@ function StuckActions({ agent, onOpen }: { agent: Agent; onOpen: () => void }) {
       <button className="btn btn-sm" onClick={onOpen} title={`Open ${agent.name}`}>
         Open
       </button>
+      <ContinueButton agent={agent} why="stuck" reason={stuckNeed(loadStuck(), agent.id)} />
       {agent.status === "running" && (
         <button className="btn btn-sm" onClick={() => void stop()} title="Stop the turn under way, as Esc in its terminal">
           Stop

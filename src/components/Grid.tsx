@@ -1,19 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
-import "@xterm/xterm/css/xterm.css";
-import { onExit, onPty, send, sendInput } from "../nebula/client";
-import { getState, projectOfWorktree, setState, threadAgents, urgency, useAppState, type State } from "../nebula/store";
+import { useEffect, useState } from "react";
+import { projectOfWorktree, setState, threadAgents, urgency, useAppState, type State } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
-import { terminalTheme } from "./TerminalPane";
-import { gridFont, whenLoaded } from "../nebula/termfont";
+import { gridOf, neighbour, resizeSplit, type Arrangement, type Dir } from "../nebula/splits";
 import type { Agent } from "../nebula/types";
-import { noteTyped } from "../nebula/queue";
-import { noteSize } from "../nebula/screen";
-import { linkPaths, osc8Links } from "../nebula/termpaths";
-import { watchForFiles } from "../nebula/shelf";
-import { isSliding } from "./Resizer";
+import { AgentDot } from "./StatusDot";
+import { Canvas } from "./Canvas";
+import { ThreadTerm } from "./ThreadTerm";
 
 export const GRID_MAX = 4;
 
@@ -30,12 +22,16 @@ export function gridAgents(s: State): Agent[] {
   return [...first, ...rest].slice(0, GRID_MAX);
 }
 
-/** Up to four agents' terminals at once. Each tile is its own attachment;
- *  typing goes to the tile you clicked (the selected session). */
+const select = (id: string) => setState({ selectedSession: { Agent: id } });
+const agentOf = (cardId: string) => cardId.slice("grid:".length);
+
+/** Up to four agents' terminals at once, as cards in a square (splits.ts).
+ *  Each is its own attachment; typing goes to the card you clicked, which
+ *  opens its thread. */
 export function GridView({ onExit: leave, onMap }: { onExit: () => void; onMap: () => void }) {
   const state = useAppState();
   const ids = gridAgents(state).map((a) => a.id);
-  // Keep the tiles in place while they exist, so a status change doesn't
+  // Keep the cards in place while they exist, so a status change doesn't
   // reshuffle what you're watching; new ones fill free slots.
   const [order, setOrder] = useState<string[]>(ids);
   const key = ids.join(",");
@@ -48,16 +44,30 @@ export function GridView({ onExit: leave, onMap }: { onExit: () => void; onMap: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const agents = order.map((id) => state.agents[id]).filter((a): a is Agent => !!a);
+  // Resized gutters, for as long as the same number of cards shows.
+  const [sizes, setSizes] = useState<{ n: number; ratios: Record<string, number> }>({ n: 0, ratios: {} });
+  const ratios = sizes.n === agents.length ? sizes.ratios : {};
   const sel = state.selectedSession;
+  const selId = sel && "Agent" in sel ? sel.Agent : null;
+  let arr: Arrangement | null = gridOf(agents.map((a) => a.id));
+  if (arr) {
+    for (const [path, r] of Object.entries(ratios)) arr = resizeSplit(arr, path, r);
+    if (selId && agents.some((a) => a.id === selId)) arr = { ...arr, focus: `grid:${selId}` };
+  }
+  const move = (dir: Dir) => {
+    const next = arr && neighbour(arr, arr.focus, dir);
+    if (next) select(agentOf(next));
+    return next;
+  };
 
   return (
     <section className="grid-view" aria-label="Task grid">
-      <header className="pane-head grid-head" data-tauri-drag-region>
+      <header className="pane-head top-band grid-head" data-tauri-drag-region>
         <div className="pane-title" data-tauri-drag-region>
           <h2 className="pane-name">Grid</h2>
           <span className="pane-meta">
             <span>
-              {agents.length} of the project's tasks, the most urgent first. Click a tile to type into it.
+              {agents.length} of the project's tasks, the most urgent first. Click a card to type into it.
             </span>
           </span>
         </div>
@@ -70,169 +80,45 @@ export function GridView({ onExit: leave, onMap }: { onExit: () => void; onMap: 
           </button>
         </div>
       </header>
-      {agents.length === 0 ? (
+      {!arr ? (
         <div className="pane-empty">
           <p>No tasks in this project to watch.</p>
         </div>
       ) : (
-        <div className={`grid-tiles tiles-${agents.length}`}>
-          {agents.map((a) => (
-            <Tile key={a.id} agent={a} focused={!!sel && "Agent" in sel && sel.Agent === a.id} />
-          ))}
-        </div>
+        <Canvas
+          arr={arr}
+          // All of them at any width, as the grid always was: one at a time
+          // would leave no way to the others.
+          narrow={false}
+          label="Task grid"
+          body={(card, focused) => {
+            const a = state.agents[agentOf(card.id)];
+            return a ? <ThreadTerm agent={a} focused={focused} onFocus={() => select(a.id)} /> : null;
+          }}
+          title={(card) => <GridTitle agent={state.agents[agentOf(card.id)]} />}
+          onFocus={(id) => select(agentOf(id))}
+          onResize={(path, r) => setSizes({ n: agents.length, ratios: { ...ratios, [path]: r } })}
+          onMove={move}
+        />
       )}
     </section>
   );
 }
 
-function Tile({ agent, focused }: { agent: Agent; focused: boolean }) {
+function GridTitle({ agent }: { agent: Agent | undefined }) {
   const state = useAppState();
-  const host = useRef<HTMLDivElement>(null);
-  const term = useRef<Terminal | null>(null);
-  const refit = useRef<() => void>(() => {});
-  const [exited, setExited] = useState(false);
-  const project = useMemo(() => projectOfWorktree(state, agent.worktree_id), [state, agent.worktree_id]);
+  if (!agent) return null;
+  const project = projectOfWorktree(state, agent.worktree_id);
   const wt = state.worktrees[agent.worktree_id];
-  const connected = state.link.state === "connected";
-
-  useEffect(() => {
-    if (term.current) term.current.options.theme = terminalTheme(state.mode);
-  }, [state.mode]);
-
-  useEffect(() => {
-    if (!host.current || !connected) return;
-    const ref = { Agent: agent.id };
-    const font = gridFont(getState().prefs);
-    const t = new Terminal({
-      fontFamily: font.family,
-      fontSize: font.size,
-      lineHeight: font.lineHeight,
-      scrollback: 3_000,
-      allowProposedApi: true,
-      theme: terminalTheme(getState().mode),
-      linkHandler: osc8Links,
-    });
-    const unlink = linkPaths(
-      t,
-      () => getState().worktrees[agent.worktree_id]?.path ?? null,
-      () => agent.id,
-    );
-    const files = watchForFiles(
-      t,
-      () => agent.id,
-      () => getState().worktrees[agent.worktree_id]?.path ?? null,
-    );
-    const fit = new FitAddon();
-    t.loadAddon(fit);
-    t.loadAddon(new Unicode11Addon());
-    t.unicode.activeVersion = "11";
-    t.open(host.current);
-    fit.fit();
-    term.current = t;
-
-    t.attachCustomKeyEventHandler((e) => {
-      if (e.type === "keydown" && e.key === "Enter" && e.shiftKey) {
-        void sendInput(ref, "\x1b\r");
-        return false;
-      }
-      return true;
-    });
-    const offData = t.onData((data) => {
-      noteTyped(agent.id);
-      void sendInput(ref, data);
-    });
-    const onFocus = () => setState({ selectedSession: ref });
-    t.textarea?.addEventListener("focus", onFocus);
-
-    let end = 0;
-    const offPty = onPty(ref, (chunk, bytes) => {
-      if (chunk.replay) {
-        t.reset();
-        t.write(bytes);
-        end = chunk.seq + bytes.length;
-        setExited(false);
-        return;
-      }
-      const stop = chunk.seq + bytes.length;
-      if (stop <= end) return;
-      t.write(chunk.seq < end ? bytes.subarray(end - chunk.seq) : bytes);
-      end = stop;
-    });
-    const offExit = onExit(ref, () => setExited(true));
-    void send("Attach", { session: ref, from_seq: null, cols: t.cols, rows: t.rows });
-    noteSize(agent.id, t.cols, t.rows);
-
-    const observer = new ResizeObserver(() => refit.current());
-    refit.current = () => {
-      if (isSliding()) return;
-      const { cols, rows } = t;
-      fit.fit();
-      if (t.cols !== cols || t.rows !== rows) {
-        void send("Resize", { session: ref, cols: t.cols, rows: t.rows });
-        noteSize(agent.id, t.cols, t.rows);
-      }
-    };
-    observer.observe(host.current);
-    // A column slid open or shut: fit once, now it has stopped moving.
-    const onSlid = () => refit.current();
-    window.addEventListener("observatory:slid", onSlid);
-
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("observatory:slid", onSlid);
-      offData.dispose();
-      t.textarea?.removeEventListener("focus", onFocus);
-      offPty();
-      offExit();
-      void send("Detach", { session: ref }).catch(() => {});
-      unlink();
-      files.dispose();
-      t.dispose();
-      term.current = null;
-      refit.current = () => {};
-    };
-  }, [agent.id, connected, state.epoch]);
-
-  // Follow the type picked in Settings, or ⌘+/⌘−.
-  const font = gridFont(state.prefs);
-  useEffect(() => {
-    let live = true;
-    // A bundled face measured before it loads would be measured as the fallback.
-    void whenLoaded(font).then(() => {
-      const t = term.current;
-      if (!live || !t) return;
-      t.options.fontFamily = font.family;
-      t.options.fontSize = font.size;
-      t.options.lineHeight = font.lineHeight;
-      refit.current();
-    });
-    return () => {
-      live = false;
-    };
-  }, [font.family, font.size, font.lineHeight]);
-
-  // The selected tile takes the keyboard, and reading it marks it seen.
-  useEffect(() => {
-    if (!focused) return;
-    term.current?.focus();
-    if (agent.unseen) void send("MarkAgentSeen", { id: agent.id });
-  }, [focused, agent.unseen, agent.id]);
-
   return (
-    <article className={`gtile-term${focused ? " is-focused" : ""} row-${agent.status}`}>
-      <header className="gtile-head" onMouseDown={() => setState({ selectedSession: { Agent: agent.id } })}>
-        <span className={`sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`} aria-hidden />
-        <span className="gtile-name">{agent.name}</span>
-        <span className="gtile-where">
-          {project?.name}
-          {wt && !wt.is_main ? ` · ${wt.branch}` : ""}
-        </span>
-        <span className={`pill pill-${agent.status}`}>{statusLabel(agent)}</span>
-      </header>
-      <div className="gtile-body" data-drop-session={`a:${agent.id}`}>
-        <div ref={host} className="gtile-xterm" />
-        {exited && <div className="gtile-exit">Session ended</div>}
-      </div>
-    </article>
+    <>
+      <AgentDot agent={agent} />
+      <span className="card-thread-name">{agent.name}</span>
+      <span className="card-where">
+        {project?.name}
+        {wt && !wt.is_main ? ` · ${wt.branch}` : ""}
+      </span>
+      <span className={`pill pill-${agent.status}`}>{statusLabel(agent)}</span>
+    </>
   );
 }

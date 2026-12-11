@@ -9,6 +9,7 @@ import { changedFiles, neverPushed, type GitStatus } from "../nebula/git";
 import { openOutside } from "../nebula/links";
 import { liveUrls, portOf } from "../nebula/serving";
 import { STATUS_LABEL } from "../nebula/status";
+import { AgentDot } from "./StatusDot";
 import {
   STATUS_ITEMS,
   shownItems,
@@ -28,10 +29,10 @@ import { useAwakeHeld } from "../nebula/awake";
 import { resetRows } from "../nebula/resets";
 import { ContextMenu } from "./Menu";
 import { selectAgent } from "./Sidebar";
-import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { UncommittedEntry } from "./Uncommitted";
 import { IdeasEntry } from "./Ideas";
 import { InboxEntry } from "./Inbox";
+import { MachinesItem } from "./StatusMachines";
 import type { Agent } from "../nebula/types";
 
 export function StatusBar() {
@@ -39,13 +40,13 @@ export function StatusBar() {
   const [open, setOpen] = useState<StatusItem | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const shown = new Set(shownItems(state.prefs));
-  const river = useSidebarPrefs().layout === "river";
   const items: { id: StatusItem; node: ReactNode }[] = [
     { id: "usage", node: <UsageItem state={state} /> },
     { id: "threads", node: <ThreadsItem state={state} /> },
     { id: "git", node: <GitItem state={state} /> },
     { id: "servers", node: <ServersItem state={state} /> },
     { id: "awake", node: <AwakeItem mode={state.prefs.keepAwake ?? "off"} /> },
+    { id: "machines", node: <MachinesItem /> },
     { id: "nebula", node: <NebulaItem state={state} /> },
   ];
   return (
@@ -66,14 +67,12 @@ export function StatusBar() {
             </Slot>
           ))}
       </div>
-      {/* The river sidebar has no room for the count tiles: they live here. */}
-      {river && (
-        <div className="status-stats">
-          <UncommittedEntry />
-          <IdeasEntry />
-          <InboxEntry />
-        </div>
-      )}
+      {/* Their counts; the rail has their pages. */}
+      <div className="status-stats">
+        <UncommittedEntry />
+        <IdeasEntry />
+        <InboxEntry />
+      </div>
       <Attention state={state} />
       {menu && (
         <ContextMenu
@@ -108,7 +107,7 @@ function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; o
   );
 }
 
-const ItemContext = createContext<{ open: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
+export const ItemContext = createContext<{ open: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
   open: false,
   toggle: () => {},
   close: () => {},
@@ -116,7 +115,7 @@ const ItemContext = createContext<{ open: boolean; toggle: () => void; close: ()
 });
 
 /** The readout button and, while open, its popover. */
-function Item({ icon, label, title, tone, children }: { icon: ReactNode; label: ReactNode; title: string; tone?: string; children: ReactNode }) {
+export function Item({ icon, label, title, tone, children }: { icon: ReactNode; label: ReactNode; title: string; tone?: string; children: ReactNode }) {
   const { open, toggle, close, anchor } = useContext(ItemContext);
   return (
     <>
@@ -167,7 +166,7 @@ function Popover({ anchor, onClose, children }: { anchor: RefObject<HTMLDivEleme
   );
 }
 
-function PopHead({ children }: { children: ReactNode }) {
+export function PopHead({ children }: { children: ReactNode }) {
   return <h3 className="status-pop-head">{children}</h3>;
 }
 
@@ -304,7 +303,7 @@ function ThreadsItem({ state }: { state: State }) {
           {rows.map((a) => (
             <li key={a.id}>
               <button className="status-row" onClick={() => go(a)}>
-                <span className={`status-dot is-${a.status}`} aria-hidden />
+                <AgentDot agent={a} />
                 <span className="status-row-name">{a.name}</span>
                 <span className="status-row-meta">{STATUS_LABEL[a.status]}</span>
               </button>
@@ -403,12 +402,14 @@ function GitItem({ state }: { state: State }) {
 function servers(s: State): { url: string; who: string }[] {
   const out: { url: string; who: string }[] = [];
   const seen = new Set<string>();
+  // Another machine's are opened at its host: say which, as :5173 is on both.
+  const on = (id: string, who: string) => (s.machineOf[id] ? `${who} · ${s.machineOf[id]}` : who);
   for (const a of threadAgents(s)) {
     if (a.archived) continue;
-    for (const url of liveUrls(s, a.id)) if (!seen.has(url)) seen.add(url), out.push({ url, who: a.name });
+    for (const url of liveUrls(s, a.id)) if (!seen.has(url)) seen.add(url), out.push({ url, who: on(a.id, a.name) });
   }
   for (const [id, url] of Object.entries(s.runUrls)) {
-    if (!seen.has(url)) seen.add(url), out.push({ url, who: s.terminals[id]?.name ?? "Run" });
+    if (!seen.has(url)) seen.add(url), out.push({ url, who: on(id, s.terminals[id]?.name ?? "Run") });
   }
   return out;
 }

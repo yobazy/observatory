@@ -6,6 +6,7 @@
 //! crosses from one machine to another and each keeps its own owner check.
 
 use serde::Serialize;
+use serde_json::Value;
 use std::sync::OnceLock;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -21,25 +22,57 @@ pub struct Machines {
     pub peers: Vec<Peer>,
 }
 
-static MACHINES: OnceLock<Machines> = OnceLock::new();
+/// What the command line said: `--name` (if given) and the peers.
+struct Config {
+    name: Option<String>,
+    peers: Vec<Peer>,
+}
 
-pub fn set(machines: Machines) {
-    let _ = MACHINES.set(machines);
+static CONFIG: OnceLock<Config> = OnceLock::new();
+
+pub fn set(name: Option<String>, peers: Vec<Peer>) {
+    let _ = CONFIG.set(Config { name, peers });
 }
 
 pub fn get() -> Machines {
-    MACHINES.get().cloned().unwrap_or_else(|| Machines {
-        here: here_default(),
-        peers: Vec::new(),
-    })
+    Machines {
+        here: here(),
+        peers: CONFIG.get().map(|c| c.peers.clone()).unwrap_or_default(),
+    }
+}
+
+/// This machine's name: `--name`, else the one set in Settings › Machines
+/// (desktop.json's `machineName`, which the app on this machine shares),
+/// read each time so a rename shows without a restart, else the host name.
+pub fn here() -> String {
+    let flag = CONFIG.get().and_then(|c| c.name.clone());
+    pick_name(flag, &crate::settings::read_desktop_prefs(), host_name)
+}
+
+fn pick_name(flag: Option<String>, prefs: &Value, host: impl FnOnce() -> String) -> String {
+    let pref = prefs
+        .get("machineName")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(String::from);
+    flag.filter(|n| !n.trim().is_empty())
+        .or(pref)
+        .unwrap_or_else(host)
+}
+
+fn host_name() -> String {
+    static HOST: OnceLock<String> = OnceLock::new();
+    HOST.get_or_init(here_default).clone()
 }
 
 /// Whether `origin` (a page's `Origin`) is one of the peers' addresses.
 pub fn is_peer(origin: &str) -> bool {
-    get()
-        .peers
-        .iter()
-        .any(|p| p.url.eq_ignore_ascii_case(origin.trim_end_matches('/')))
+    CONFIG.get().is_some_and(|c| {
+        c.peers
+            .iter()
+            .any(|p| p.url.eq_ignore_ascii_case(origin.trim_end_matches('/')))
+    })
 }
 
 /// `name=https://host:port`, the address of the other machine's page. Only
@@ -142,11 +175,25 @@ mod tests {
     }
 
     #[test]
+    fn the_name_is_the_flag_then_the_pref_then_the_host_name() {
+        let pref = serde_json::json!({ "machineName": " studio " });
+        let host = || "box".to_string();
+        assert_eq!(pick_name(Some("pc".into()), &pref, host), "pc");
+        assert_eq!(pick_name(None, &pref, host), "studio");
+        assert_eq!(pick_name(Some(" ".into()), &pref, host), "studio");
+        assert_eq!(
+            pick_name(None, &serde_json::json!({ "machineName": "" }), host),
+            "box"
+        );
+        assert_eq!(pick_name(None, &serde_json::json!({}), host), "box");
+    }
+
+    #[test]
     fn only_a_listed_peer_reads_alive() {
-        set(Machines {
-            here: "pc".into(),
-            peers: vec![parse_peer("mac=https://mac.example.ts.net:7443").unwrap()],
-        });
+        set(
+            Some("pc".into()),
+            vec![parse_peer("mac=https://mac.example.ts.net:7443").unwrap()],
+        );
         assert!(is_peer("https://mac.example.ts.net:7443"));
         assert!(!is_peer("https://evil.example.com"));
         assert!(!is_peer("https://mac.example.ts.net"));

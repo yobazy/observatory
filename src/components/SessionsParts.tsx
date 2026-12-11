@@ -1,5 +1,11 @@
-// The task list's glyphs, and its header's lead pet and plate.
-import { projectAgents, useAppState } from "../nebula/store";
+// The task list's glyphs, and its header's lead pet, plate and settings menu.
+import { openSettings, projectAgents, useAppState } from "../nebula/store";
+import { careDefaultLabel } from "../nebula/care";
+import { PERMISSION_LABELS, useCards } from "../nebula/cards";
+import { levelOf } from "../nebula/leadLevel";
+import { newThreadCare, permissionsOf } from "../nebula/threadCare";
+import type { Project } from "../nebula/types";
+import { BandMore } from "./TopBand";
 import { Plate } from "./Plate";
 import { useLeads } from "../nebula/leadCalls";
 import { LeadPetButton } from "./ProjectChat";
@@ -63,8 +69,31 @@ export function ProjectPlate({ projectId, seed }: { projectId: string; seed: str
       seed={seed}
       work={agents.reduce((n, a) => n + a.recent_prompts.length, 0)}
       tone="sand"
-      size={64}
+      size={20}
       drift={agents.some((a) => a.status === "running")}
+    />
+  );
+}
+
+/** The header's "…": the project's settings, and straight to the rows people
+ *  look for most, each saying what it's set to now. */
+export function ProjectHeadMenu({ project }: { project: Project }) {
+  const state = useAppState();
+  const cards = useCards();
+  const perms = permissionsOf(state, project.id, cards);
+  const care = newThreadCare(state, project.id, cards);
+  const to = (row?: string) => () => openSettings({ tab: "Projects", row, project: project.id });
+  const lead = cards[project.id]?.lead;
+  return (
+    <BandMore
+      label={`${project.name} settings`}
+      items={[
+        { label: "Project settings…", run: to() },
+        { label: `Permissions: ${PERMISSION_LABELS[perms.level]}…`, run: to("project-permissions"), separated: true },
+        { label: `Care: ${careDefaultLabel(care.level)}…`, run: to("project-care") },
+        { label: cards[project.id]?.reviewOff ? "Checks: off…" : "Checks…", run: to("project-checks") },
+        { label: lead ? `Lead: level ${levelOf(lead)}…` : "Lead…", run: to("project-lead") },
+      ]}
     />
   );
 }

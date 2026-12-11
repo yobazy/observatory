@@ -104,6 +104,86 @@ test('choices on one row read as a question, picked by arrow keys and Enter', ()
   assert.equal(looksLikePicker(screen), true, 'and a typed reply is still never sent into it');
 });
 
+// Drawn by Claude Code 2.1.340, which starts an MCP server's question on
+// Decline: the mark takes two of the spaces before it.
+test('an MCP question with Decline marked reads as a question', () => {
+  const screen = [
+    '● Calling claude.ai Supabase… (ctrl+o to expand)',
+    '  ⎿  "create or replace function public.report_user("',
+    '',
+    '─'.repeat(90),
+    '  MCP server “claude.ai Supabase” requests your input',
+    '',
+    '  Run this query on project link-prod?',
+    '',
+    '    Accept  ❯ Decline',
+    '',
+    '  ↑/↓ to navigate · Esc to cancel',
+  ];
+  const q = findQuestion(screen);
+  assert.equal(q.prompt, 'Run this query on project link-prod?');
+  assert.deepEqual(q.detail, ['MCP server “claude.ai Supabase” requests your input']);
+  assert.deepEqual(q.choices.map((c) => [c.label, c.selected, c.keys]), [
+    ['Accept', false, ['\x1b[D', '\r']],
+    ['Decline', true, ['\r']],
+  ]);
+  assert.equal(looksLikePicker(screen), true);
+});
+
+test("an MCP form reads its fields, and its choices from the field that's marked", () => {
+  const form = (mark) => [
+    '─'.repeat(90),
+    '  MCP server “fakesql” requests your input',
+    '',
+    '  Run this query on project link-prod?',
+    '',
+    '  create or replace function public.report_user(...)',
+    '',
+    `  ${mark === 0 ? '❯' : ' '} Run it*:        Yes`,
+    '                    Confirm running this SQL on production',
+    `  ${mark === 1 ? '❯' : ' '} Back up first:  not set`,
+    `  ${mark === 2 ? '❯' : ' '} Note:           not set`,
+    '',
+    '    Accept    Decline',
+    '',
+    '  ↑/↓ to navigate · Backspace to unset · Space to toggle · Esc to cancel',
+  ];
+  const q = findQuestion(form(0));
+  assert.equal(q.prompt, 'Run this query on project link-prod? create or replace function public.report_user(...)');
+  assert.deepEqual(q.detail, [
+    'MCP server “fakesql” requests your input',
+    '',
+    'Run it*: Yes',
+    'Back up first: not set',
+    'Note: not set',
+  ]);
+  const down = (n) => [...Array(n).fill('\x1b[B'), '\r'];
+  assert.deepEqual(q.choices.map((c) => [c.label, c.selected, c.keys]), [
+    ['Accept', false, down(3)],
+    ['Decline', false, down(4)],
+  ]);
+  assert.deepEqual(findQuestion(form(2)).choices.map((c) => c.keys), [down(1), down(2)]);
+});
+
+test('an MCP form drawn by Claude Code 2.1.332 reads too', () => {
+  const q = findQuestion([
+    '  MCP server “fakesql” requests your input',
+    '',
+    '  Run this query on project link-prod?',
+    '',
+    '  ❯ ⚠ Run it: ☐',
+    '        Confirm running this SQL on production',
+    '        This field is required',
+    '',
+    '    Accept    Decline',
+    '',
+    '  Esc to cancel · ↑/↓ to navigate · Backspace to unset · Space to toggle',
+  ]);
+  assert.equal(q.prompt, 'Run this query on project link-prod?');
+  assert.deepEqual(q.detail, ['MCP server “fakesql” requests your input', '', '⚠ Run it: ☐']);
+  assert.deepEqual(q.choices.map((c) => c.keys), [['\x1b[B', '\r'], ['\x1b[B', '\x1b[B', '\r']]);
+});
+
 test('a row with no choice marked yet is not read', () => {
   assert.equal(findQuestion(['Run it?', '   Accept     Decline   (press an arrow key to choose)']), null);
 });
