@@ -4,7 +4,7 @@
 // whether it's open, its width and its tab (inspectorStore.ts). In a narrow
 // window it lies over the conversation, and on the phone it's a sheet from
 // the bottom.
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { getState, setState, useAppState, worktreeAgents, worktreeTerminals } from "../nebula/store";
 import { changedFiles, type GitStatus } from "../nebula/git";
 import { openReview } from "../nebula/diff";
@@ -103,25 +103,21 @@ function Inspector({
   maxWidth: number;
 }) {
   const state = useAppState();
-  const panel = useRef<HTMLElement>(null);
   const git = worktree ? state.git[worktree.id] : undefined;
   const files = git && !("error" in git) ? changedFiles(git) : 0;
   const close = () => setInspector({ open: false });
-  // Lying over the conversation, it takes the keyboard while it's open.
-  useEffect(() => {
-    if (mode !== "beside" && !panel.current?.contains(document.activeElement)) panel.current?.focus();
-  }, [mode]);
 
   return (
     <>
       {mode === "sheet" && <button className="insp-scrim" aria-label="Close the inspector" onClick={close} />}
       <aside
-        ref={panel}
         className={`inspector is-${mode}`}
         style={mode === "sheet" ? undefined : { width }}
         aria-label="Inspector"
         tabIndex={-1}
         onKeyDown={(e) => {
+          // Over the conversation, Esc in it closes it; never from the
+          // terminal, where Esc is the agent's.
           if (e.key !== "Escape" || mode === "beside" || e.defaultPrevented) return;
           e.preventDefault();
           close();

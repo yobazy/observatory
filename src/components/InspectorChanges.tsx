@@ -26,7 +26,8 @@ export function InspectorChanges({ worktree, agent }: { worktree: Worktree; agen
   const [diff, setDiff] = useState<Diff | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  // Read again whenever git says the checkout moved.
+  const [asked, setAsked] = useState(0);
+  // Read again whenever git says the checkout moved, or when asked.
   const moved = status ? [status.head, changedFiles(status), status.insertions, status.deletions, status.baseAhead].join(":") : "";
   useEffect(() => {
     let live = true;
@@ -43,7 +44,7 @@ export function InspectorChanges({ worktree, agent }: { worktree: Worktree; agen
     };
     // The worktree row is replaced on every store write; its id and path are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [worktree.id, worktree.path, scope, moved]);
+  }, [worktree.id, worktree.path, scope, moved, asked]);
 
   const totals = useMemo(
     () => diff?.files.reduce((t, f) => ({ add: t.add + f.insertions, del: t.del + f.deletions }), { add: 0, del: 0 }),
@@ -83,6 +84,9 @@ export function InspectorChanges({ worktree, agent }: { worktree: Worktree; agen
           </span>
         )}
         <span className="insp-bar-end">
+          <button className="icon-btn" onClick={() => setAsked((n) => n + 1)} aria-label="Read the diff again" title="Read the diff again">
+            ↻
+          </button>
           {status && <ShipButton worktree={worktree} git={status} />}
           {diff && diff.files.length > 0 && (
             <button className="btn btn-sm" onClick={() => openReview(worktree.id, agent?.id ?? null)} title="Open the full review, to comment on lines and send the comments to the agent">
