@@ -43,9 +43,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   archive it or tick it off.
 - **Sand plates**: each thread's status dot is a Chladni plate. Every prompt or tool step moves
   the sand to a new figure, so working threads keep shifting, waiting ones hold and pulse, and
-  finished ones settle. A project's plate is its emblem in the header.
-- **Live strip**: a row of plates under the pane header, one per working, waiting or unread
-  thread across all projects. Click one to open it.
+  finished ones settle. A project's plate is its emblem in its top band.
+- **Top band**: every page starts with one slim row, level with the window's traffic lights and
+  draggable like a title bar. A thread's holds its plate, name and status, its views (**Read**,
+  **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree, `⇧⌘E`),
+  then **Follow up**, **Restart** and **Archive** (in **…** when the window is narrow). Hover the
+  plate for the project, branch, agent and how long it's been as it is.
+- **Live strip**: at the top band's right end, a small plate per working, waiting or unread
+  thread across all projects. Click one to open it. When they don't all fit, **+N** shows them
+  all.
 - **Worktree bands**: sessions grouped by branch, with the ones that need you first. Switching
   projects brings back the session you last had open there.
 - **Thread rows**: two lines each, the name and its age, then its status shape, agent and latest
@@ -84,9 +90,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 ![The Read view: an agent's reply shown as a card with a headline, status chips, a Needs you list with lettered options as buttons, and a close verdict](screenshots/read.jpg)
 
-- **Read** beside **Terminal** shows a Claude Code or Codex thread as a conversation, with a reply
-  box below it. It opens at what's new since you last looked, and earlier turns fold away. `⌘F`
-  finds in the thread, and an outline down the side has one dot per turn.
+- **Read**, the first of a thread's tabs in the top band, shows a Claude Code or Codex thread as a
+  conversation, starting right under the band, with a reply box below it. A small line at the top
+  says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
+  `⌘F` finds in the thread, and an outline down the side has one dot per turn.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
@@ -106,7 +113,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   to resize.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
-  header instead.
+  top band instead.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue next** holds a message until the agent's turn ends. You can edit it or take it back
@@ -152,9 +159,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Start** runs the project's run command (the Project setting, or `run` in `.nebula.json`) in the
   worktree's run terminal. Once the dev server prints its address, the band shows it as a link.
 - No run command yet? Type one, or ask an agent to work it out and write `.nebula.json`.
-- **An agent started the server itself?** The address it printed shows above its terminal and as
-  the port on its row, so it's one click away. Running more than one? **+N** lists them all. Only
-  addresses that answer show, and one turns grey once its server stops.
+- **An agent started the server itself?** Its thread gets a **Browser** tab in the top band that
+  opens the address it printed, and the port shows on its row, so it's one click away. Running
+  more than one? **+N** beside the tab lists them all. Only addresses that answer show, and the tab
+  turns grey once its server stops.
 - **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
   they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
   there.
@@ -172,7 +180,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Care** (Quick, Default, Careful) per thread, set in New task or from the thread's menu.
   Careful always gets the reviewer's check before it counts as done, even with the check off, and
   is asked to keep its PRs draft until the check passes. Quick skips the check. Default follows
-  Settings and the project. Quick or Careful shows on the thread's row and header.
+  Settings and the project. Quick or Careful shows on the thread's row and in its top band.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or

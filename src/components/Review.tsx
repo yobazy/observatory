@@ -142,7 +142,7 @@ export function ReviewView() {
 
   return (
     <section className="review" aria-labelledby="review-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="review-title">Review {wt.branch}</h1>
           <p className="usage-sub">
