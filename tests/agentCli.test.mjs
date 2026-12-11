@@ -38,11 +38,11 @@ test('an update you started stays on the card through its result, even after clo
 
 test('the card and Settings say what is out and what you have', () => {
   assert.equal(offerLine(cli()), 'Claude Code 2.1.341 is out (you have 2.1.340)');
-  assert.equal(statusLine(cli()), '2.1.340, 2.1.341 is out');
-  assert.equal(statusLine(cli({ latest: '2.1.340', newer: false })), '2.1.340, up to date');
+  assert.equal(statusLine(cli()), '2.1.340 · 2.1.341 is out');
+  assert.equal(statusLine(cli({ latest: '2.1.340', newer: false })), '2.1.340 · up to date');
   assert.equal(
     statusLine(cli({ latest: null, newer: false, error: 'npm exited with 1' })),
-    "2.1.340, couldn't look up the latest (npm exited with 1)",
+    "2.1.340 · couldn't look up the latest (npm exited with 1)",
   );
 });
 

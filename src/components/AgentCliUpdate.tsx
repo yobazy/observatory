@@ -21,7 +21,7 @@ export function AgentCliUpdateCard() {
     <>
       {rows.length > 0 && (
         <aside className="cli-update" aria-label="Agent CLI updates">
-          <button className="cli-update-close" onClick={() => dismissAgentCliCard(rows)} title="Not now: hides these until a newer release" aria-label="Close">
+          <button className="icon-btn cli-update-close" onClick={() => dismissAgentCliCard(rows)} title="Not now: hides these until a newer release" aria-label="Close">
             ×
           </button>
           {rows.map((c) => (
@@ -76,17 +76,17 @@ function CliRow({ cli, run }: { cli: CliVersion; run: CliRun | undefined }) {
             {run?.kind === "failed" ? "Try again" : "Update"}
           </button>
         ) : (
-          <CopyButton text={cli.command} label="Copy command" />
+          <CopyButton text={cli.command} label="Copy command" small />
         )}
       </div>
     </div>
   );
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({ text, label, small }: { text: string; label: string; small?: boolean }) {
   return (
     <button
-      className="btn btn-sm"
+      className={small ? "btn btn-sm" : "btn"}
       onClick={() =>
         void navigator.clipboard
           .writeText(text)

@@ -58,9 +58,9 @@ export function offerLine(c: CliVersion): string {
 
 /** The line a CLI gets in Settings after a check. */
 export function statusLine(c: CliVersion): string {
-  if (c.newer && c.latest) return `${c.installed}, ${c.latest} is out`;
-  if (c.latest) return `${c.installed}, up to date`;
-  return `${c.installed}, couldn't look up the latest${c.error ? ` (${c.error})` : ""}`;
+  if (c.newer && c.latest) return `${c.installed} · ${c.latest} is out`;
+  if (c.latest) return `${c.installed} · up to date`;
+  return `${c.installed} · couldn't look up the latest${c.error ? ` (${c.error})` : ""}`;
 }
 
 /** How it was installed, for the hint under an offer. */

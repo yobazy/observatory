@@ -15282,7 +15282,7 @@ button.status-row:focus-visible {
   position: fixed;
   right: 14px;
   bottom: 36px;
-  z-index: 24;
+  z-index: 15;
   width: min(360px, calc(100vw - 28px));
   display: flex;
   flex-direction: column;
@@ -15302,12 +15302,6 @@ button.status-row:focus-visible {
   position: absolute;
   top: 6px;
   right: 8px;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-sm);
-  color: var(--faint);
-  font-size: 15px;
-  line-height: 1;
 }
 .cli-update-close:hover {
   color: var(--text);
