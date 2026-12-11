@@ -40,7 +40,7 @@ import { clearUseLog, useLogPath } from "../nebula/uselog";
 import { momentsDir } from "../nebula/moments";
 import { leadState } from "../nebula/lead";
 import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
-import { answerCounts, defaultTopFolder, openAnswersLog, removeTopLead, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
+import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
 import { petOf } from "../nebula/leadChat";
 import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
 import { LeadAvatar } from "./LeadAvatar";
@@ -48,8 +48,7 @@ import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
-import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { Drafting, Handoffs, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { AgentCliUpdates, Drafting, Handoffs, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 import { QuickCommandsSettings } from "./SettingsQuick";
 
 const TABS = SETTINGS_TABS;
@@ -149,6 +148,7 @@ export function SettingsView() {
       <>
         <Group title="New tasks">{rows(AGENTS_HEAD)}</Group>
         <StartingAgents />
+        <AgentCliUpdates />
         <StatusHooks />
         <Handoffs />
         {harnessRows().map((h) => (

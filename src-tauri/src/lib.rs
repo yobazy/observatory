@@ -1,4 +1,5 @@
 mod activity;
+mod agent_cli;
 mod app_dirs;
 mod automations;
 mod awake;
@@ -8,6 +9,7 @@ mod cards;
 mod cleanup;
 mod codex_log;
 mod control;
+mod convo_search;
 mod daemon;
 mod dock;
 mod drafting;
@@ -171,6 +173,8 @@ pub fn run() {
             router::tag_threads,
             router::triage_threads,
             router::suggest_next,
+            agent_cli::agent_cli_versions,
+            agent_cli::agent_cli_update,
             review::review_state,
             review::run_checks,
             review::review_task,
@@ -247,6 +251,7 @@ pub fn run() {
             state_commands::quick_open,
             state_commands::all_files,
             files::search_files,
+            convo_search::search_conversations,
             files::list_dir,
             files::file_statuses,
             files::watch_files,

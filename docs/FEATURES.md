@@ -13,6 +13,19 @@ update** appears at the bottom of the sidebar. Your agents keep running while it
 Click **What's new** beside it for the release notes. Settings › Updates shows the version you're
 on and can check right away.
 
+**Agent CLI updates**: about 15 seconds after launch, and then daily, it compares the Claude Code,
+Codex, Pi and OpenCode you have installed (only those) with their newest release on npm. When one
+is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
+2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
+-g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
+upgrade`). The card follows its output while it runs. Running threads keep the version they
+started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
+command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
+installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
+Closing the card hides that release until a newer one. Settings › Agents › Agent CLI updates turns
+the check off, or checks right away with **Check now** and lists what it found. This is apart from
+the app's own updates.
+
 If you upgrade nebula past the version the app was built for, the start screen says so and offers
 to start a nebula that still speaks this app's protocol, or to update nebula to match.
 
@@ -89,6 +102,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
+- **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
+  Claude Code and Codex conversations on this Mac said, not just thread titles: your prompts and
+  the agents' replies, never tool output. `Tab` then moves between **This thread**, **This
+  project** and **Everything**. Each match shows the thread, its project, the day and the line
+  with the words marked. `↵` on a thread Observatory runs opens its Read view at that turn, with
+  Find open on the words. A conversation Observatory didn't start shows its first prompt, with
+  **Copy first prompt** and **Copy session id**; opening it as a thread needs nebula to adopt it.
+  It reads the logs where they are (a 4-second limit, 60 matches), and stores nothing.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.

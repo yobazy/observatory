@@ -263,6 +263,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "limit")?,
         )
         .await),
+        "search_conversations" => res(crate::convo_search::search_conversations(
+            arg(a, "query")?,
+            arg(a, "scope")?,
+            arg(a, "limit")?,
+        )
+        .await),
         "list_dir" => res(files::list_dir(arg(a, "root")?, arg(a, "dir")?).await),
         "file_statuses" => res(files::file_statuses(arg(a, "root")?).await),
         "usage_report" => res(crate::usage::usage_report(arg(a, "days")?, &shared.usage).await),
