@@ -89,7 +89,7 @@ export function ThreadBand({
   ];
 
   return (
-    <header className="pane-head top-band" data-tauri-drag-region>
+    <header className="pane-head top-band thread-band" data-tauri-drag-region>
       <div className="pane-title" data-tauri-drag-region>
         {agent && (
           <span className="band-plate" title={about}>
