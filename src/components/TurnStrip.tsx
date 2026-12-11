@@ -172,7 +172,7 @@ export function TurnStrip({ agent, worktree }: { agent: Agent; worktree: Worktre
           className="icon-btn ts-hide"
           onClick={() => setTurnLineHidden(true)}
           aria-label="Hide the turn summary"
-          title="Hide this summary on every thread. Summary, at the top of a thread, brings it back."
+          title="Hide this summary on every thread. Summary, in a thread's top band or its … menu, brings it back."
         >
           ×
         </button>
