@@ -391,6 +391,9 @@ export function handle(event: ServerEvent, machine: string | null = null) {
       const next = placeSnapshot(prev, machine, { ...s, projects: fromDaemon(s.projects), agents });
       const sel = prev.selectedSession;
       const sessionLives = sel && ("Agent" in sel ? sel.Agent in next.agents : sel.Terminal in next.terminals);
+      // Another machine's list landing before this Mac's own can't say what
+      // was open here last time is gone: this Mac's Snapshot decides that.
+      if (machine && !prev.loaded) return { ...next, snapshots: prev.snapshots + 1 };
       return {
         ...next,
         // `loaded` is this Mac's own list; any machine's full list is a Snapshot.
