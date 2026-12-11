@@ -6,6 +6,7 @@ import { summarize } from "../nebula/turnsummary";
 import type { Agent } from "../nebula/types";
 import { CheckGlyph } from "./Organize";
 import { ProjectDot } from "./Sidebar";
+import { MachineTag } from "./MachineTag";
 import { useTurn } from "./TurnStrip";
 
 /** Rows shown before "Show all". */
@@ -27,7 +28,7 @@ function Row({ agent, onOpen }: { agent: Agent; onOpen: () => void }) {
         onClick={onOpen}
         title={`${agent.name}, in ${project?.name ?? "its project"}, ${failed ? "stopped with an error" : "finished"} ${relativeTime(agent.status_changed_at) === "now" ? "just now" : `${relativeTime(agent.status_changed_at)} ago`}.${did ? `\n${did}` : ""}\nClick to open it; it leaves this list.`}
       >
-        <span className="side-row-name">{agent.name}</span>
+        <span className="side-row-name">{agent.name}<MachineTag id={agent.id} /></span>
         <span className="side-row-age">{relativeTime(agent.status_changed_at)}</span>
         <span className={`side-row-sub${failed ? " is-error" : ""}`}>
           <ProjectDot project={project} />

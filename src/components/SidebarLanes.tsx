@@ -12,6 +12,7 @@ import { ParkNotice } from "./Park";
 import { AskGlyph, ProjectDot } from "./SidebarParts";
 import { selectAgent } from "./selectAgent";
 import { ActiveCard } from "./SidebarChips";
+import { MachineTag } from "./MachineTag";
 
 /** Sessions stopped until you answer them, from every project; each can be
  *  answered from here. */
@@ -49,6 +50,7 @@ export function WaitingCard() {
               >
                 <span className="side-row-name">
                   {a.name}
+                  <MachineTag id={a.id} />
                   <PriorityMark priority={state.prefs.taskPriorities?.[a.id]} />
                   {state.prefs.followUps?.[a.id] !== undefined && (
                     <span className="waiting-flag" role="img" aria-label="Flagged for follow-up" title="Flagged for follow-up">

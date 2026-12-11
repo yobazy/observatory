@@ -97,6 +97,15 @@
   cursor: progress;
 }
 
+/* Sentence case wherever they sit (the Read view's header line is set in
+   capitals). */
+.machine-tag,
+.hub-lost,
+.hub-retry {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
 .machine-chips {
   margin-top: 2px;
 }

@@ -108,6 +108,7 @@ function sync(peers: Peer[]) {
 
 /** Look again now: the socket at once, and the daemon behind it. */
 export function retryHub(name: string) {
+  if (isPreview()) return void import("./mockRemote").then((m) => m.retryMockHub(name));
   const hub = hubs.get(name);
   if (!hub) return;
   setLink(name, { state: "connecting" });
@@ -137,8 +138,18 @@ let started = false;
 /** Start following Settings › Machines. Only the Mac app joins machines'
  *  lists: a web page is one machine's own (its chips switch pages). */
 export function startHubs() {
-  if (started || IS_WEB || isPreview()) return;
+  if (started || IS_WEB) return;
   started = true;
+  // The browser preview joins made-up threads once its demo list is in.
+  if (isPreview()) {
+    const once = subscribe(() => {
+      const s = getState();
+      if (!s.loaded || !machineList(s.prefs).length) return;
+      once();
+      void import("./mockRemote").then((m) => m.startMockHubs());
+    });
+    return;
+  }
   routeInvokes(route);
   let last = "";
   const follow = () => {
