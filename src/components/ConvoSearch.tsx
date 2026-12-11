@@ -217,6 +217,8 @@ export function ConvoSearch({
                 aria-selected={i === hover}
                 className={`palette-item convo-item${i === hover ? " is-hover" : ""}`}
                 onMouseMove={() => setHover(i)}
+                // The input keeps the keys: Esc from a card goes back to the list.
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(row)}
               >
                 {row.agent ? <StatusDot look={statusLook(row.agent, statusReason(row.agent))} /> : <span className="palette-dot convo-outside" aria-hidden />}
@@ -250,7 +252,17 @@ export function ConvoSearch({
 function OutsideCard({ row, onBack }: { row: Shown; onBack: () => void }) {
   const { hit } = row;
   return (
-    <div className="convo-card" role="region" aria-label={row.title}>
+    <div
+      className="convo-card"
+      role="region"
+      aria-label={row.title}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        onBack();
+      }}
+    >
       <div className="convo-head">
         <span className="palette-label convo-title">{row.title}</span>
         {row.where && <span className="convo-where">{row.where}</span>}

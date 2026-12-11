@@ -31,3 +31,4 @@
 - S39: two guard processes trimming traffic.log at the same moment can drop a line written between one's read and its rename; lock the file if that ever matters.
 - S39: the guard logs a `nebula send` / `nebula ask` before the command runs, so an attempt nebula rejects (no such agent, refused) still shows in Traffic; log after it succeeds, or mark the failures.
 - Split `src-tauri/src/files.rs` (687 lines) and `src/components/Browser.tsx` (636): both were written before the max-lines ratchet and went into its baseline when browser-and-files merged.
+- Search conversations: open a Claude Code or Codex session nebula didn't start as a thread (resume it under nebula). Why: nebula has no way to adopt an outside session, so that needs a daemon protocol change; such hits offer Copy first prompt and Copy session id for now (2026-12-11).
