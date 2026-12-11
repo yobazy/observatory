@@ -3,7 +3,7 @@
 // Every change saves as it's made, like the rest of Settings.
 import { useEffect, useRef, useState } from "react";
 import { Group, Setting, Switch } from "./SettingsKit";
-import { sortedProjects, useAppState } from "../nebula/store";
+import { flash, getState, sortedProjects, useAppState } from "../nebula/store";
 import {
   finishQuick,
   moveQuick,
@@ -96,7 +96,22 @@ export function QuickCommandsSettings() {
                     <button className="btn btn-sm" onClick={() => setEditing(c)}>
                       Edit
                     </button>
-                    <button className="btn btn-sm quick-delete" aria-label={`Delete ${c.name}`} onClick={() => void saveQuick(removeQuick(list, c.id))}>
+                    <button
+                      className="btn btn-sm quick-delete"
+                      aria-label={`Delete ${c.name}`}
+                      onClick={() => {
+                        void saveQuick(removeQuick(list, c.id));
+                        // Undo puts it back where it was, among whatever the list holds by then.
+                        flash(`Deleted “${c.name}”`, 6000, {
+                          label: "Undo",
+                          run: () => {
+                            const now = quickCommands(getState().prefs);
+                            if (now.some((x) => x.id === c.id)) return;
+                            void saveQuick([...now.slice(0, i), c, ...now.slice(i)]);
+                          },
+                        });
+                      }}
+                    >
                       Delete
                     </button>
                   </div>

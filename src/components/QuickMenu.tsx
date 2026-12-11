@@ -14,7 +14,10 @@ import "../quick.css";
 /** More than this many and the menu has a filter box. */
 const FILTER_PAST = 6;
 
-export function QuickButton({ session, reading, className }: { session: SessionRef | null; reading?: boolean; className?: string }) {
+/** `onSent` takes the focus after a send (the terminal, to type on); without
+ *  it, focus comes back to the button. */
+export function QuickButton(p: { session: SessionRef | null; reading?: boolean; className?: string; onSent?: () => void }) {
+  const { session, reading, className } = p;
   const { project, every } = useQuickFor(session);
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -43,7 +46,10 @@ export function QuickButton({ session, reading, className }: { session: SessionR
           every={every}
           onClose={() => setOpen(false)}
           onRun={(c) => {
-            close();
+            if (p.onSent) {
+              setOpen(false);
+              p.onSent();
+            } else close();
             void runQuick(c, session, reading);
           }}
           onAdd={() => {
