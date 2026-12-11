@@ -19,6 +19,8 @@
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
+  /* Fades out at the end, so it reads as more to scroll to. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
   -webkit-overflow-scrolling: touch;
 }
 .tk-keys::-webkit-scrollbar {
@@ -59,4 +61,12 @@
   height: 24px;
   margin: 0 2px;
   background: var(--line);
+}
+/* Quick commands, at the row's end where it hides no text. */
+.tk-row > .tk-quick {
+  flex: none;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-md);
+  font-size: 15px;
 }

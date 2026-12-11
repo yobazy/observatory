@@ -391,7 +391,7 @@ export function TerminalPane({ onNewTask, treeShown }: { onNewTask: () => void; 
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
       <div className="pane-body" data-drop-session={key ?? undefined}>
         <div ref={host} className={`xterm-host${exists ? "" : " is-hidden"}`} />
-        {exists && !reading && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
+        {exists && !reading && !phone && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
         {reading && agent && <Reader key={`${agent.id}:${agent.session_id}`} agent={agent} root={wt?.path ?? ""} onTerminal={toTerminal} question={asking} onPick={answer} />}
         {exists && scrolledUp && !reading && (
           <button
@@ -440,7 +440,10 @@ export function TerminalPane({ onNewTask, treeShown }: { onNewTask: () => void; 
             // As if typed, so it goes the way the keyboard's keys do.
             if (t) t.input(keyBytes(id, t.modes.applicationCursorKeysMode), true);
           }}
-        />
+        >
+          {/* Here, not over the terminal's first line, which it would hide. */}
+          <QuickButton session={session} className="tk-quick" onSent={() => term.current?.focus()} />
+        </TermKeys>
       )}
     </section>
   );

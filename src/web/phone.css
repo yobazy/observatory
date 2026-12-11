@@ -79,8 +79,10 @@ html.is-phone select {
   padding-block: 3px;
   margin-block: -3px;
 }
+/* A tab lights the moment it's tapped, as iOS's segmented controls do. */
 .app.is-phone .band-tab {
   height: 30px;
+  transition: none;
 }
 /* The other overlay bands wrap the same way rather than run off the side. */
 .app.is-phone .top-band:not(.pane-head) {
