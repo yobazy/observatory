@@ -1,7 +1,7 @@
 // A thread's top band: one 36px row over its terminal or Read view, level
 // with the window's traffic lights and draggable where it's empty. Left to
 // right: its plate, name and status; its views (Read, Terminal, Browser,
-// Files); its actions; then every live thread's plate.
+// Files); its actions; every live thread's plate; then the inspector's toggle.
 import { useState } from "react";
 import { getState, flash, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
@@ -22,7 +22,8 @@ import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { CareButton } from "./Care";
 import { RenameableTitle } from "./RenameableTitle";
-import { toggleTree } from "./FileTree";
+import { InspectorToggle } from "./Inspector";
+import { toggleInspectorTab, useInspector } from "../nebula/inspectorStore";
 import type { MenuItem } from "./Menu";
 import { BandMore, LivePlates } from "./TopBand";
 import { MachineTag } from "./MachineTag";
@@ -32,7 +33,6 @@ export function ThreadBand({
   tab,
   canRead,
   reading,
-  treeShown,
   onRead,
   onTerminal,
 }: {
@@ -40,7 +40,6 @@ export function ThreadBand({
   tab: TerminalTab | undefined;
   canRead: boolean;
   reading: boolean;
-  treeShown: boolean;
   onRead: () => void;
   onTerminal: () => void;
 }) {
@@ -53,12 +52,15 @@ export function ThreadBand({
   const lead = useIsLead(agent?.id);
   const summaryHidden = useTurnLineHidden();
   const [dialog, setDialog] = useState<TextDialogSpec | null>(null);
+  const inspector = useInspector();
+  const treeShown = inspector.open && inspector.tab === "files";
   const session = agent ?? tab;
   if (!session) {
     return (
       <header className="pane-head top-band" data-tauri-drag-region>
         <span className="band-gap" data-tauri-drag-region />
         <LivePlates current={undefined} />
+        <InspectorToggle />
       </header>
     );
   }
@@ -139,8 +141,8 @@ export function ThreadBand({
         <button
           className={`band-tab${treeShown ? " is-on" : ""}`}
           aria-pressed={treeShown}
-          onClick={toggleTree}
-          title={`${treeShown ? "Hide" : "Show"} the project's files (⇧⌘E)`}
+          onClick={() => toggleInspectorTab("files")}
+          title={`${treeShown ? "Hide" : "Show"} the checkout's files, in the inspector (⇧⌘E)`}
         >
           Files
         </button>
@@ -212,6 +214,7 @@ export function ThreadBand({
         </span>
       </div>
       <LivePlates current={agent?.id} />
+      <InspectorToggle />
       {dialog && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
     </header>
   );

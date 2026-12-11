@@ -10928,44 +10928,44 @@ button.board-main:hover .board-title {
   max-width: none;
 }
 
-/* Code in a reply, colored by language (highlight.ts). */
-.rd-md .hljs-keyword,
-.rd-md .hljs-variable.language_,
-.rd-md .hljs-selector-tag,
-.rd-md .hljs-meta .hljs-keyword {
+/* Code in a reply, and the inspector's diffs, colored by language (highlight.ts). */
+:is(.rd-md, .insp-diff) .hljs-keyword,
+:is(.rd-md, .insp-diff) .hljs-variable.language_,
+:is(.rd-md, .insp-diff) .hljs-selector-tag,
+:is(.rd-md, .insp-diff) .hljs-meta .hljs-keyword {
   color: var(--accent);
 }
-.rd-md .hljs-string,
-.rd-md .hljs-regexp,
-.rd-md .hljs-addition {
+:is(.rd-md, .insp-diff) .hljs-string,
+:is(.rd-md, .insp-diff) .hljs-regexp,
+:is(.rd-md, .insp-diff) .hljs-addition {
   color: var(--st-done);
 }
-.rd-md .hljs-number,
-.rd-md .hljs-literal,
-.rd-md .hljs-symbol {
+:is(.rd-md, .insp-diff) .hljs-number,
+:is(.rd-md, .insp-diff) .hljs-literal,
+:is(.rd-md, .insp-diff) .hljs-symbol {
   color: var(--amber);
 }
-.rd-md .hljs-comment,
-.rd-md .hljs-quote {
+:is(.rd-md, .insp-diff) .hljs-comment,
+:is(.rd-md, .insp-diff) .hljs-quote {
   color: var(--faint);
   font-style: italic;
 }
-.rd-md .hljs-title,
-.rd-md .hljs-title.function_,
-.rd-md .hljs-section {
+:is(.rd-md, .insp-diff) .hljs-title,
+:is(.rd-md, .insp-diff) .hljs-title.function_,
+:is(.rd-md, .insp-diff) .hljs-section {
   color: var(--st-running);
 }
-.rd-md .hljs-built_in,
-.rd-md .hljs-type,
-.rd-md .hljs-attr,
-.rd-md .hljs-attribute {
+:is(.rd-md, .insp-diff) .hljs-built_in,
+:is(.rd-md, .insp-diff) .hljs-type,
+:is(.rd-md, .insp-diff) .hljs-attr,
+:is(.rd-md, .insp-diff) .hljs-attribute {
   color: var(--st-waiting);
 }
-.rd-md .hljs-deletion {
+:is(.rd-md, .insp-diff) .hljs-deletion {
   color: var(--st-error);
 }
-.rd-md .hljs-meta,
-.rd-md .hljs-punctuation {
+:is(.rd-md, .insp-diff) .hljs-meta,
+:is(.rd-md, .insp-diff) .hljs-punctuation {
   color: var(--muted);
 }
 .rd-elapsed {
@@ -14374,35 +14374,436 @@ button.status-row:focus-visible {
   font: 12px var(--mono);
 }
 
-/* ---------- the file tree (FileTree.tsx), docked left of the terminal ---------- */
+/* ---------- the inspector (Inspector.tsx), right of the conversation ---------- */
 
-.column-terminal.has-tree {
+/* Beside it: the column splits, the conversation keeping what's left. */
+.column-terminal.has-inspector {
   flex-direction: row;
 }
-.column-terminal.has-tree > .pane,
-.column-terminal.has-tree > .project-chat {
+.column-terminal.has-inspector > .pane,
+.column-terminal.has-inspector > .fpv.is-beside {
   flex: 1 1 auto;
   min-width: 0;
 }
-.file-tree {
-  order: -1;
-  flex: 0 0 260px;
+.inspector {
+  position: relative;
+  order: 2;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--night);
+  font-size: 12.5px;
+  outline: none;
+}
+/* In a narrow window it lies over the conversation, under the band so the
+   toggle that opened it stays in reach. */
+.inspector.is-over {
+  position: absolute;
+  top: var(--band-h);
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  box-shadow: var(--shadow-pop);
+  animation: insp-in var(--dur-enter) var(--ease-enter);
+}
+@keyframes insp-in {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+/* On the phone, a sheet from the bottom over a dimmed thread. */
+.inspector.is-sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  height: min(78dvh, 680px);
+  padding-bottom: env(safe-area-inset-bottom);
+  border-left: 0;
+  border-top: 1px solid var(--line);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: var(--shadow-pop);
+  animation: insp-up var(--dur-enter) var(--ease-enter);
+}
+@keyframes insp-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.insp-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  border: 0;
+  background: rgb(8 11 20 / 0.45);
+  animation: fade var(--dur-quick) ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .inspector.is-over,
+  .inspector.is-sheet {
+    animation: none;
+  }
+}
+.resizer.is-left {
+  left: -4px;
+  right: auto;
+}
+.insp-head {
+  gap: 4px;
+  padding: 0 6px 0 8px;
+}
+.inspector.is-sheet .insp-head {
+  height: 48px;
+  min-height: 48px;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+}
+.insp-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.insp-tab-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--amber) 22%, transparent);
+  color: var(--amber);
+  font-size: 10.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+}
+.insp-body {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--line);
-  background: var(--night);
-  font-size: 12.5px;
+}
+.insp-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.insp-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+}
+.insp-empty {
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--faint);
+  line-height: 1.5;
+}
+.insp-pad > .insp-empty {
+  padding: 2px 4px;
+}
+
+/* The toggle at the band's right end, with what changed since you looked. */
+.insp-toggle {
+  position: relative;
+  flex: none;
+}
+.insp-toggle.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.insp-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 2px var(--night);
+  background: var(--amber);
+  color: var(--accent-ink);
+  font: 650 9.5px/15px var(--ui);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  animation: badge-pop 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+/* Changes: the files, each opening to its diff. */
+.insp-changes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.insp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.insp-total {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.insp-bar-end {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.insp-files {
+  margin: 0;
+  padding: 4px 0 12px;
+  list-style: none;
+}
+.insp-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 28px;
+  padding: 3px 10px 3px 8px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.insp-file:hover {
+  background: var(--shade-hover);
+}
+.insp-file.is-open {
+  background: var(--shade-selected);
+}
+.insp-file-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.insp-file-base {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The folder gives way first, from its start, so the nearest part shows. */
+.insp-file-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  color: var(--faint);
+  font-size: 11px;
+}
+.insp-file .review-stat {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.insp-note {
+  margin: 0;
+  padding: 4px 12px 8px 30px;
+  color: var(--faint);
+}
+.insp-diff {
+  margin: 0 0 6px;
+  overflow-x: auto;
+  background: var(--term);
+  border-block: 1px solid var(--line);
+  font: 11.5px/1.6 var(--mono);
+  tab-size: 2;
+}
+.idl {
+  display: grid;
+  grid-template-columns: 36px 14px max-content;
+  min-width: 100%;
+  width: max-content;
+}
+.idl-no {
+  padding-right: 6px;
+  color: var(--faint);
+  text-align: right;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.idl-sign {
+  color: var(--faint);
+  user-select: none;
+}
+.idl-text {
+  padding-right: 12px;
+  white-space: pre;
+  font: inherit;
+  color: var(--text);
+}
+.idl-add {
+  background: color-mix(in srgb, var(--st-done) 12%, transparent);
+}
+.idl-del {
+  background: color-mix(in srgb, var(--st-waiting) 11%, transparent);
+}
+.idl-add .idl-sign {
+  color: var(--st-done);
+}
+.idl-del .idl-sign {
+  color: var(--st-waiting);
+}
+.idl-hunk {
+  display: block;
+  padding: 2px 12px 2px 50px;
+  color: var(--faint);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  white-space: pre;
+}
+
+/* PR and Servers: a card each, the band's own actions under them. */
+.insp-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+}
+.insp-card-head,
+.insp-pr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  margin: 0;
+}
+.insp-card-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+.insp-pr-num {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.insp-pr-title {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.insp-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+.insp-facts .is-loud {
+  color: var(--st-waiting);
+}
+.insp-checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+}
+.insp-fact-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+.insp-checks.is-passing .insp-fact-dot {
+  background: var(--st-done);
+}
+.insp-checks.is-pending .insp-fact-dot {
+  background: var(--st-running);
+}
+.insp-checks.is-failing {
+  color: var(--st-error);
+}
+.insp-checks.is-failing .insp-fact-dot {
+  background: var(--st-error);
+}
+.insp-failing {
+  flex: 1 1 100%;
+  margin: 2px 0 0;
+  padding-left: 13px;
+  list-style: none;
+  color: var(--muted);
+  font: 11.5px/1.5 var(--mono);
+}
+/* The band's PR line, its buttons wrapping in the panel's width. */
+.insp-pr-line .pr-line {
+  flex-wrap: wrap;
+  row-gap: 6px;
+  margin: 0;
+  padding: 0 0 0 20px;
+  white-space: normal;
+}
+.insp-cmd {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font: 11.5px var(--mono);
+}
+.insp-url {
+  font-variant-numeric: tabular-nums;
+}
+.insp-quiet {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.insp-servers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.insp-servers li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.insp-port {
+  color: var(--faint);
+  font: 11px var(--mono);
+}
+
+/* ---------- the file tree (FileTree.tsx), the inspector's Files tab ---------- */
+
+.file-tree {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .file-tree-head {
+  display: flex;
+  align-items: center;
   gap: 6px;
-  padding: 0 8px 0 calc(14px + var(--reveal-pad, 0px));
-}
-.column-terminal.has-tree .pane-head {
-  padding-left: 16px;
-}
-.file-tree-title {
-  font-weight: 600;
+  padding: 6px 8px 6px 14px;
 }
 .file-tree-where {
   flex: 1;
