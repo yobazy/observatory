@@ -72,7 +72,7 @@ export function useRunOn(state: State, project: Project | undefined, initialWork
 function offlineText(name: string, link: HubLink | undefined, h: Health | undefined): { word: string; line: string } {
   if (h && isTrouble(h.state)) return { word: stateLabel(h.state), line: explain(name, h) };
   if (!link || link.state === "connecting") return { word: "connecting", line: `Connecting to ${name}…` };
-  return { word: "unreachable", line: `${unreachableText(name, link)}.` };
+  return { word: "unreachable", line: `${unreachableText(name, link).replace(`${name} unreachable`, `${name} has been unreachable`)}.` };
 }
 
 export function RunOnField({
@@ -126,8 +126,8 @@ export function RunOnField({
         return (
           <p key={name} className="dialog-note run-on-line" role="status">
             <span>
-              {wanted === name ? `This would run on ${name}, but: ` : ""}
               {offlineText(name, link, link && health[link.url]).line}
+              {wanted === name ? ` This project's tasks usually run there.` : ""}
             </span>
             <button
               type="button"

@@ -105,4 +105,7 @@
   .run-on {
     flex-wrap: wrap;
   }
+  .run-on-setup-head strong {
+    flex-basis: 100%;
+  }
 }
