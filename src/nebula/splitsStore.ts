@@ -86,6 +86,19 @@ export function updateArrangement(wt: string, fn: (a: Arrangement) => Arrangemen
     save(getState());
   }
   notify();
+  // Once whatever asked for this has opened its page too.
+  queueMicrotask(settle);
+}
+
+/** A lone card left on the browser or a preview with nothing open in it
+ *  (the app relaunched, the page opened outside the app or can't open on a
+ *  phone, the preview was closed from another worktree) shows the thread
+ *  again, rather than an empty card where the thread was. */
+function settle() {
+  if (getState().preview) return;
+  const wt = current();
+  const [only, more] = cardsOf(arrangementOf(wt).root);
+  if (!more && slot(only.view) === "preview") updateArrangement(wt, (a) => setCard(a, only.id, { view: paneMode() }));
 }
 
 const current = () => selfOf(getState()).worktree;
@@ -99,7 +112,10 @@ export function useArrangement(): { wt: string; arr: Arrangement } {
 
 // Which arrangement is current follows the selection, so the hook above
 // re-reads on any app state change too.
-subscribeApp(notify);
+subscribeApp(() => {
+  settle();
+  notify();
+});
 
 // ---- what a card shows, for the open thread ----
 
