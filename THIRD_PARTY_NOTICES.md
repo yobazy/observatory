@@ -104,6 +104,11 @@ Adapted elsewhere:
   (`src/renderer/src/runtime/hosts/connections/runtime-host-connection-state.ts`), and
   `src/components/StatusMachines.tsx`: the status-bar segment with a row and a reconnect per host
   (`src/renderer/src/components/status-bar/host-connections/SshStatusSegment.tsx`).
+- `src/nebula/settingsSearch.ts` and `src/nebula/settingsTarget.ts`: ranking settings by where the
+  query lands, and opening Settings at one row, waiting for it to mount and tinting it
+  (`src/renderer/src/components/settings/search/settings-search.ts`,
+  `src/renderer/src/components/settings/navigation/settings-deep-link-target-watcher.ts`,
+  `src/renderer/src/components/settings/section-layout/settings-target-highlight.ts`).
 
 ```
 MIT License

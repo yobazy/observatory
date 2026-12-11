@@ -4,26 +4,11 @@
 // (src/renderer/src/components/status-bar/host-connections/SshStatusSegment.tsx).
 // Only there when Settings › Machines lists another machine.
 import { useContext } from "react";
-import { setState } from "../nebula/store";
+import { openSettings } from "../nebula/store";
 import { explain, isTrouble, offersRetry, stateLabel, type MachineState } from "../nebula/machineHealth";
 import { checkNow, openMachine, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
 import { Item, ItemContext, PopHead } from "./StatusBar";
-
-/** Settings, on the General tab, scrolled to Machines. The tab is the
- *  Settings view's own state, so this picks it the way a click would. */
-export function openMachineSettings() {
-  setState({ view: "settings" });
-  let tries = 0;
-  const step = () => {
-    const tab = [...document.querySelectorAll<HTMLButtonElement>(".settings-tab")].find((b) => b.textContent === "General");
-    const group = document.getElementById("settings-machines");
-    if (group) return group.scrollIntoView({ block: "start" });
-    if (tab && tab.getAttribute("aria-current") !== "page") tab.click();
-    if (++tries < 20) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
-}
 
 export function MachinesItem() {
   const { close } = useContext(ItemContext);
@@ -103,7 +88,7 @@ export function MachinesItem() {
             className="btn btn-sm"
             onClick={() => {
               close();
-              openMachineSettings();
+              openSettings({ tab: "General", row: "machines" });
             }}
           >
             Manage machines…

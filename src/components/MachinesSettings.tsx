@@ -34,10 +34,10 @@ export function MachinesSetting() {
   return (
     <div id="settings-machines">
       <Group title="Machines">
-        <div className="setting">
+        <div className="setting" data-setting="machine-name">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-machine-name">
-              This machine&apos;s name
+              {"This machine's name"}
             </label>
             <span className="setting-hint">
               What the chips under the thread list and the status bar call this machine. When this machine runs{" "}
@@ -51,7 +51,7 @@ export function MachinesSetting() {
             onCommit={(v) => void savePrefs({ ...prefs, machineName: v.slice(0, NAME_MAX).trim() || undefined })}
           />
         </div>
-        <div className="setting setting-stack">
+        <div className="setting setting-stack" data-setting="machines">
           <div className="setting-text">
             <span className="setting-label">Other machines</span>
             <span className="setting-hint">

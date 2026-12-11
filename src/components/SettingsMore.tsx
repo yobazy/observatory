@@ -18,7 +18,7 @@ export function Drafting() {
   const { prefs } = useAppState();
   return (
     <Group title="Drafting messages">
-      <div className="setting">
+      <div className="setting" data-setting="draft-command">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-draft">
             Draft command
@@ -71,7 +71,7 @@ export function WorktreeCleanup() {
   const going = list?.filter((v) => !v.keep) ?? [];
   return (
     <Group title="Old worktrees">
-      <div className="setting">
+      <div className="setting" data-setting="cleanup">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-cleanup">
             Clean up old worktrees on their own
@@ -86,7 +86,7 @@ export function WorktreeCleanup() {
       </div>
       {policy.on && (
         <>
-          <div className="setting">
+          <div className="setting" data-setting="cleanup-merged">
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-cleanup-merged">
                 When its PR merged
@@ -95,7 +95,7 @@ export function WorktreeCleanup() {
             </div>
             <Switch id="set-cleanup-merged" on={policy.merged !== false} onChange={(on) => save({ ...policy, merged: on ? undefined : false })} />
           </div>
-          <div className="setting">
+          <div className="setting" data-setting="cleanup-idle">
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-cleanup-days">
                 When nobody has touched it for
@@ -121,7 +121,7 @@ export function WorktreeCleanup() {
               days
             </span>
           </div>
-          <div className="setting">
+          <div className="setting" data-setting="cleanup-keep">
             <div className="setting-text">
               <span className="setting-label" id="cleanup-keep-label">
                 Keep one that has
@@ -139,7 +139,7 @@ export function WorktreeCleanup() {
               })}
             </div>
           </div>
-          <div className="setting setting-stack">
+          <div className="setting setting-stack" data-setting="cleanup-list">
             <div className="setting-text">
               <span className="setting-label">
                 {policy.confirmed ? "Running on its own" : "What it would remove now"}
@@ -201,7 +201,7 @@ export function StatusHooks() {
   };
   return (
     <Group title="Status hooks">
-      <div className="setting">
+      <div className="setting" data-setting="status-hooks">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-status-hooks">
             Hear more from Claude Code
@@ -220,7 +220,7 @@ export function StatusHooks() {
         </div>
         <Switch id="set-status-hooks" on={on} onChange={(v) => void savePrefs({ ...prefs, statusHooks: v ? undefined : false })} />
       </div>
-      <div className="setting">
+      <div className="setting" data-setting="status-hooks-remove">
         <div className="setting-text">
           <span className="setting-label">Remove Observatory's status hooks</span>
           <span className="setting-hint">
@@ -243,7 +243,7 @@ export function StartingAgents() {
   const kinds = Object.values(LAUNCH).filter((s) => s.bin);
   return (
     <Group title="Starting agents">
-      <div className="setting">
+      <div className="setting" data-setting="trust-preflight">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-trust-preflight">
             Trust new worktrees for the agent
@@ -262,7 +262,7 @@ export function StartingAgents() {
           onChange={(on) => void savePrefs({ ...prefs, trustPreflight: on || undefined })}
         />
       </div>
-      <div className="setting setting-stack">
+      <div className="setting setting-stack" data-setting="launch-table">
         <div className="setting-text">
           <span className="setting-label">What each agent gets at launch</span>
           <span className="setting-hint">
@@ -302,7 +302,7 @@ export function StartingAgents() {
 export function SidebarLayoutSetting() {
   const { layout } = useSidebarPrefs();
   return (
-    <div className="setting">
+    <div className="setting" data-setting="one-column-sidebar">
       <div className="setting-text">
         <label className="setting-label" htmlFor="set-river">
           One-column sidebar
