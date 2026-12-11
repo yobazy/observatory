@@ -15,6 +15,7 @@ import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
 import type { CleanupPolicy } from "./cleanupPolicy";
+import type { QuickPrefs } from "./quickCommands";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -42,7 +43,7 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
 
 /** The terminal's face, size and line spacing come from `TermFontPrefs`
  *  (termfont.ts). */
-export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, ContinuePrefs {
+export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, ContinuePrefs, QuickPrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;

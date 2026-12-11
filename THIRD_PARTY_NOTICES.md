@@ -89,6 +89,11 @@ Adapted elsewhere:
   on what they point at (`src/renderer/src/components/browser-pane/annotate/capture/markup-screenshot-compose.ts`).
 - `src/nebula/mermaid.ts`: the sanitizer settings for Mermaid's SVG
   (`src/renderer/src/components/editor/diagrams/mermaid-sanitize.ts`).
+- `src/nebula/quickCommands.ts`, `src/components/QuickMenu.tsx` and
+  `src/components/SettingsQuick.tsx`: quick commands, their two kinds, Enter or not, scope by
+  project, and the menu that lists a project's first (`src/shared/terminal/quick-commands/`,
+  `src/renderer/src/components/terminal-quick-commands/`,
+  `src/renderer/src/components/tab-bar/quick-commands/TabBarQuickCommandsMenuContent.tsx`).
 - `src-tauri/src/gh/review.rs` and `src/nebula/prReview.ts`: the review threads query, resolving a
   thread, and auto-merge's path through a merge queue in a repo with auto-merge off
   (`src/main/github/client/fetch/pr-review-threads-query.ts`,
