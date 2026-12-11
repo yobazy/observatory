@@ -12,6 +12,7 @@ import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { badPeers } from "../nebula/machines";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
+export { AgentCliUpdates } from "./SettingsAgentCli";
 
 export const DRAFT_DEFAULT = "claude -p --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob";
 
