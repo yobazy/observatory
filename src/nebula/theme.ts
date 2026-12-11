@@ -16,8 +16,8 @@ import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
 import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
-import type { QuickPrefs } from "./quickCommands";
 import type { RunOnPrefs } from "./runOn";
+import type { QuickPrefs } from "./quickCommands";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -48,7 +48,15 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
 /** The other machines, and this one's name, live in `MachinePrefs`
  *  (machines.ts); where new tasks run, in `RunOnPrefs` (runOn.ts). */
 export interface DesktopPrefs
-  extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, ContinuePrefs, QuickPrefs, MachinePrefs, RunOnPrefs {
+  extends TermFontPrefs,
+    FolderPrefs,
+    PriorityPrefs,
+    StatusBarPrefs,
+    CarePrefs,
+    ContinuePrefs,
+    MachinePrefs,
+    RunOnPrefs,
+    QuickPrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;

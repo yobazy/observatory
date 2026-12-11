@@ -15,7 +15,7 @@ import type { PreviewState } from "./preview";
 import type { BrowserPage } from "./browser";
 import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
-import type { AgentUrl } from "./serving";
+import type { AgentUrl, PortReach } from "./serving";
 import type { Live, Reason } from "./programStatus";
 import { HERE, onMachine, twins, type HubLink } from "./remote.ts";
 
@@ -95,6 +95,9 @@ export interface State {
   /** Where each agent's own dev servers are, newest first, and whether each
    *  still answers, read off the agent's output (serving.ts). */
   agentUrls: Record<string, AgentUrl[]>;
+  /** Another machine's ports its threads and run terminals serve on, as it
+   *  answered: up, and reachable from here or not (serving.ts). */
+  machinePorts: Record<string, Record<number, PortReach>>;
   /** Agents stopped at a usage limit the daemon still counts as running, by
    *  agent id: the line that said so, and the daemon's status_changed_at it
    *  was read against (limits.ts). Shown as waiting on you meanwhile. */
@@ -214,6 +217,7 @@ let state: State = {
   shellRuns: {},
   runUrls: {},
   agentUrls: {},
+  machinePorts: {},
   limits: {},
   stalls: {},
   live: {},
