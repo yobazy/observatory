@@ -78,6 +78,9 @@ test("another machine's dev servers open at the host its Observatory address nam
   assert.equal(atHost('http://localhost:5173/', 'pc.example.ts.net'), 'http://pc.example.ts.net:5173/');
   assert.equal(atHost('http://127.0.0.1:4321/cart?x=1', 'pc.example.ts.net'), 'http://pc.example.ts.net:4321/cart?x=1');
   assert.equal(atHost('https://localhost', 'box'), 'https://box');
+  // A link clicked in pc's terminal keeps its brackets until here.
+  assert.equal(atHost('http://[::1]:5173/', 'pc.example.ts.net'), 'http://pc.example.ts.net:5173/');
+  assert.equal(atHost('http://[::]:3000/x', 'pc.example.ts.net'), 'http://pc.example.ts.net:3000/x');
 });
 
 test("each machine's ports are asked of that machine, once each", () => {
