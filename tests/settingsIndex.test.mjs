@@ -69,27 +69,32 @@ const SRC = new URL('../src/', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, SRC), 'utf8');
 const components = readdirSync(new URL('components/', SRC)).filter((f) => f.endsWith('.tsx'));
 
-/** Each element opened with the `setting` or `shortcut` row class, as its file and opening tag. */
+/** Each row opened in the components: a `<Setting>` or a `shortcut`, as its file and opening tag. */
 function rowTags() {
   const out = [];
   for (const f of components) {
     const text = read(`components/${f}`);
-    for (const m of text.matchAll(/className="(setting(?: setting-stack)?|shortcut)"/g)) {
+    for (const m of text.matchAll(/<Setting\b|className="shortcut"/g)) {
       // The tag runs to its first child: a row's own attributes hold no "<".
-      out.push({ file: f, at: m.index, tag: text.slice(m.index, text.indexOf('<', m.index)) });
+      out.push({ file: f, at: m.index, tag: text.slice(m.index, text.indexOf('<', m.index + 1)) });
     }
   }
   return out;
 }
 
-test('every setting and shortcut row in the components carries a data-setting id', () => {
+test('every setting and shortcut row in the components carries an id', () => {
   const tags = rowTags();
   assert.ok(tags.length >= 60, `found only ${tags.length} rows`);
-  const bare = tags.filter((t) => !/data-setting=/.test(t.tag)).map((t) => `${t.file}: ${t.tag.slice(0, 60)}`);
+  const bare = tags.filter((t) => !/(?:\bid|data-setting)=/.test(t.tag)).map((t) => `${t.file}: ${t.tag.slice(0, 60)}`);
   assert.deepEqual(bare, []);
   // The only ids not written out are the data rows' keys and the shortcuts'.
-  const dynamic = tags.map((t) => t.tag.match(/data-setting=\{([^}]+)\}/)?.[1]).filter(Boolean).sort();
+  const dynamic = tags.map((t) => t.tag.match(/(?:<Setting id|data-setting)=\{([^}]+)\}/)?.[1]).filter(Boolean).sort();
   assert.deepEqual(dynamic, ['row.key', 'shortcutId(k)']);
+});
+
+test('a setting row is made with <Setting>, so it can show it has changed', () => {
+  const raw = components.flatMap((f) => [...read(`components/${f}`).matchAll(/className="setting(?: setting-stack)?"/g)].map(() => f));
+  assert.deepEqual(raw, []);
 });
 
 test('each hand-written id is listed in the index once, rendered once, under its own label', () => {
@@ -100,7 +105,7 @@ test('each hand-written id is listed in the index once, rendered once, under its
   const written = new Map();
   for (const f of components) {
     const text = read(`components/${f}`);
-    const spots = [...text.matchAll(/data-setting="([^"]+)"/g)];
+    const spots = [...text.matchAll(/(?:<Setting id|data-setting)="([^"]+)"/g)];
     spots.forEach((m, i) => {
       const block = text.slice(m.index, spots[i + 1]?.index ?? m.index + 2000);
       assert.ok(!written.has(m[1]), `${m[1]} is rendered twice`);
@@ -141,20 +146,20 @@ test('openSettings opens the tab and row asked for, and the tab is where Setting
   const store = await import('../src/nebula/store.ts?open-settings');
   assert.equal(store.getState().settingsTab, 'Appearance');
 
-  store.openSettings({ tab: 'General', row: 'triage-on' });
+  store.openSettings({ tab: 'Dispatch & automations', row: 'triage-on' });
   const first = store.getState().settingsRow;
   assert.equal(store.getState().view, 'settings');
-  assert.equal(store.getState().settingsTab, 'General');
+  assert.equal(store.getState().settingsTab, 'Dispatch & automations');
   assert.equal(first.id, 'triage-on');
   // The same row asked for again is a new ask, so it's shown again.
-  store.openSettings({ tab: 'General', row: 'triage-on' });
+  store.openSettings({ tab: 'Dispatch & automations', row: 'triage-on' });
   assert.notEqual(store.getState().settingsRow.n, first.n);
   // Without a tab it stays on the last one, and without a row nothing is tinted.
   store.openSettings();
-  assert.equal(store.getState().settingsTab, 'General');
+  assert.equal(store.getState().settingsTab, 'Dispatch & automations');
   assert.equal(store.getState().settingsRow, null);
 
-  assert.equal(saved.get('observatory.settingsTab'), 'General');
+  assert.equal(saved.get('observatory.settingsTab'), 'Dispatch & automations');
   const again = await import('../src/nebula/store.ts?next-launch');
-  assert.equal(again.getState().settingsTab, 'General');
+  assert.equal(again.getState().settingsTab, 'Dispatch & automations');
 });

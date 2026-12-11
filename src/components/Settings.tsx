@@ -1,22 +1,30 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SETTINGS_TABS, SHORTCUTS, shortcutId, type SettingsTab } from "../nebula/settingsRows";
+import { settingsEntries } from "../nebula/settingsIndex";
+import { changedCounts, changedRows, resetFor, settingDefaults, type ChangeCtx } from "../nebula/settingsChanged";
 import { useSettingsFind } from "./SettingsFind";
+import { SettingsNav } from "./SettingsNav";
+import { ChangedRows, Group, Rows, Setting, Switch, TextSetting } from "./SettingsKit";
 import { flash, getState, setState, sortedProjects, useAppState } from "../nebula/store";
+import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { DEFAULT_STALE_DAYS, DEFAULT_TRIAGE_COMMAND } from "../nebula/triage";
 import { DEFAULT_TASK_BUDGET } from "../nebula/stuck";
 import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
 import { DEFAULT_PARK_DAYS } from "../nebula/park";
 import {
   AGENTS_HEAD,
+  dataRows,
   EXPERIMENTAL,
-  GENERAL,
   harnessRows,
   loadSettings,
+  MACHINE_ROWS,
   projectSetting,
   SESSIONS,
   THEMES,
   TUI_APPEARANCE,
-  value,
+  TUI_BEHAVIOUR,
+  TUI_SOUNDS,
+  WORKTREES,
   writeProjectSetting,
   writeSetting,
   type Row,
@@ -26,7 +34,7 @@ import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/th
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 import { openLeadChat } from "../nebula/leadCalls";
-import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/desktop";
+import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/quickCapture";
 import { play } from "../nebula/delight";
 import { chosenEditor, useEditors } from "./Editor";
 import { getVersion } from "@tauri-apps/api/app";
@@ -51,21 +59,37 @@ import { Drafting, MachinesSetting, SidebarLayoutSetting, StartingAgents, Status
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
+const DEFAULTS = settingDefaults(dataRows());
 
-/** nebula's settings, tab for tab as the TUI lays them out, plus the desktop
- *  app's own look. Every change saves as it's made, to the same files the
- *  TUI reads, so the two apps never disagree. Every row carries its id
- *  (`data-setting`, settingsRows.ts), which search, ⌘K and links open it by. */
+/** nebula's settings and the desktop app's own, in sections listed down the
+ *  side (SettingsNav.tsx). Every change saves as it's made, to the same files
+ *  the TUI reads, so the two apps never disagree. Every row carries its id
+ *  (`data-setting`, settingsRows.ts), which search, ⌘K and links open it by,
+ *  and a row changed from its default says so and can be put back
+ *  (settingsChanged.ts). */
 export function SettingsView() {
+  const app = useAppState();
+  const sidebar = useSidebarPrefs();
   const [settings, setSettings] = useState<Settings | null>(null);
+  const reload = () => void loadSettings().then(setSettings);
 
-  useEffect(() => {
-    void loadSettings().then(setSettings);
-  }, []);
+  useEffect(reload, []);
+
+  // The project Project commands shows: picked there, else the one you're in.
+  const [pickedProject, setPickedProject] = useState<string | null>(null);
+  const projects = sortedProjects(app);
+  const pid = pickedProject ?? (app.selectedProject && app.projects[app.selectedProject] ? app.selectedProject : (projects[0]?.id ?? ""));
+
+  const ctx: ChangeCtx = { prefs: app.prefs, settings: settings ?? {}, layout: sidebar.layout, repo: app.projects[pid]?.repo_path };
+  const changed = settings ? changedRows(DEFAULTS, settingsEntries(), ctx) : new Set<string>();
+  const changedKey = [...changed].join(" ");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const counts = useMemo(() => changedCounts(settingsEntries(), changed), [changedKey]);
 
   const pane = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const { tab, query, searching, found, scope, openTab, field, showAll } = useSettingsFind({ pane, body, ready: !!settings });
+  const find = useSettingsFind({ pane, body, ready: !!settings, changed });
+  const { tab, query, filtering, found, scope, openTab, showAll } = find;
 
   const save = async (key: string, v: unknown) => {
     setSettings((s) => ({ ...s, [key]: v }));
@@ -78,47 +102,86 @@ export function SettingsView() {
     }
   };
 
+  const reset = (id: string) => {
+    const r = resetFor(DEFAULTS, id, ctx);
+    if (!r) return;
+    if (r.kind === "prefs") void savePrefs({ ...getState().prefs, ...r.prefs });
+    else if (r.kind === "setting") void save(r.key, r.value);
+    else if (r.kind === "layout") setSidebarPrefs({ layout: r.layout, rail: false });
+    else
+      void writeProjectSetting(r.repo, r.field, "")
+        .then(reload)
+        .catch((e) => flash(`Couldn't save: ${e instanceof Error ? e.message : String(e)}`));
+  };
+
+  const rows = (list: Row[]) => settings && <Rows rows={list} settings={settings} save={save} />;
   const tabContent = (t: Tab) =>
     !settings ? null : t === "Appearance" ? (
       <Appearance settings={settings} save={save} />
-    ) : t === "General" ? (
+    ) : t === "Sessions" ? (
       <>
-        <Rows rows={GENERAL} settings={settings} save={save} />
-        <Previews />
-        <ReadView />
+        <Group title="Sessions">{rows(SESSIONS)}</Group>
         <ClosingThreads />
+        <Group title="Worktrees">
+          {rows(WORKTREES)}
+          <CodeEditor />
+        </Group>
         <WorktreeCleanup />
         <Drafting />
+        <Group title="Terminal app" note="only changes how the TUI behaves">
+          {rows(TUI_BEHAVIOUR)}
+        </Group>
+      </>
+    ) : t === "Reading & previews" ? (
+      <>
+        <ReadView />
+        <Previews />
+      </>
+    ) : t === "Dispatch & automations" ? (
+      <>
         <DispatchSettings />
         <AutomationsSettings />
-        <MachinesSetting />
-        <Updates />
-        <UsageLog />
       </>
-    ) : t === "Sessions" ? (
-      <Rows rows={SESSIONS} settings={settings} save={save} />
     ) : t === "Agents" ? (
       <>
-        <Rows rows={AGENTS_HEAD} settings={settings} save={save} />
+        <Group title="New tasks">{rows(AGENTS_HEAD)}</Group>
         <StartingAgents />
         <StatusHooks />
         <Handoffs />
         {harnessRows().map((h) => (
           <Group key={h.title} title={h.title}>
-            <Rows rows={h.rows} settings={settings} save={save} />
+            {rows(h.rows)}
           </Group>
         ))}
       </>
     ) : t === "Leads" ? (
       <LeadsSettings />
-    ) : t === "Project" ? (
-      <ProjectTab settings={settings} onChange={() => void loadSettings().then(setSettings)} />
+    ) : t === "Project commands" ? (
+      <ProjectTab settings={settings} pid={pid} onPick={setPickedProject} onChange={reload} />
+    ) : t === "Machines" ? (
+      <>
+        <MachinesSetting />
+        <Group title="Over ssh">{rows(MACHINE_ROWS)}</Group>
+      </>
+    ) : t === "Updates" ? (
+      <Updates />
+    ) : t === "Notifications" ? (
+      <>
+        <Sounds />
+        <MenuBar />
+        <Group title="Terminal app" note="only the TUI plays these">
+          {rows(TUI_SOUNDS)}
+        </Group>
+      </>
+    ) : t === "Privacy" ? (
+      <UsageLog />
     ) : t === "Shortcuts" ? (
       <Shortcuts />
     ) : (
-      <Rows rows={EXPERIMENTAL} settings={settings} save={save} />
+      <Group>{rows(EXPERIMENTAL)}</Group>
     );
 
+  const nothing = found && (scope ? found[scope] === 0 : Object.values(found).every((n) => n === 0));
   return (
     <section className="settings" aria-labelledby="settings-title">
       <header className="usage-head" data-tauri-drag-region>
@@ -134,60 +197,60 @@ export function SettingsView() {
           </button>
         </div>
       </header>
-      <div className="settings-body" ref={body}>
-        <nav className="settings-tabs" aria-label="Settings sections">
-          {field}
-          {TABS.map((t) => {
-            const n = searching ? (found?.[t] ?? 0) : null;
-            const on = searching ? scope === t : tab === t;
-            return (
-              <button
-                key={t}
-                className={`settings-tab${on ? " is-on" : ""}${n === 0 ? " is-empty" : ""}`}
-                aria-current={on ? "page" : undefined}
-                title={searching ? (on ? "Show every tab's matches" : `Show only ${t}'s matches`) : undefined}
-                onClick={() => openTab(t)}
-              >
-                {t}
-                {n !== null && n > 0 && <span className="settings-tab-count">{n}</span>}
-              </button>
-            );
-          })}
-        </nav>
-        <div className="settings-pane" ref={pane}>
-          {!settings ? (
-            <p className="usage-empty">Reading settings…</p>
-          ) : searching ? (
-            <>
-              {scope && (
-                <p className="settings-scope">
-                  Matches in {scope}.{" "}
-                  <button className="link-btn" onClick={showAll}>
-                    Show every tab
-                  </button>
-                </p>
-              )}
-              {TABS.map((t) => (
-                <section key={t} className="settings-found" data-settings-tab={t} hidden={!!scope && scope !== t}>
-                  <h2 className="settings-found-tab">
-                    <button className="link-btn" onClick={() => openTab(t)} title={`Show only ${t}'s matches`}>
-                      {t}
+      <ChangedRows.Provider value={{ changed, reset }}>
+        <div className="settings-body" ref={body}>
+          <SettingsNav
+            field={find.field}
+            tab={tab}
+            filtering={filtering}
+            scope={scope}
+            found={found}
+            changed={counts}
+            changedOnly={find.changedOnly}
+            onChangedOnly={find.toggleChangedOnly}
+            onOpen={openTab}
+            onShowAll={showAll}
+          />
+          <div className="settings-pane" ref={pane}>
+            {!settings ? (
+              <p className="usage-empty">Reading settings…</p>
+            ) : filtering ? (
+              <>
+                {scope && (
+                  <p className="settings-scope">
+                    {find.searching ? "Matches" : "Changed settings"} in {scope}.{" "}
+                    <button className="link-btn" onClick={showAll}>
+                      Show every section
                     </button>
-                  </h2>
-                  {tabContent(t)}
-                </section>
-              ))}
-              {found && (scope ? found[scope] === 0 : Object.values(found).every((n) => n === 0)) && (
-                <p className="usage-empty">
-                  No settings {scope ? `in ${scope} ` : ""}match “{query.trim()}”.
-                </p>
-              )}
-            </>
-          ) : (
-            tabContent(tab)
-          )}
+                  </p>
+                )}
+                {TABS.map((t) => (
+                  <section key={t} className="settings-found" data-settings-tab={t} hidden={!!scope && scope !== t}>
+                    <h2 className="settings-found-tab">
+                      <button className="link-btn" onClick={() => openTab(t)} title={`Show only ${t}'s matches`}>
+                        {t}
+                      </button>
+                    </h2>
+                    {tabContent(t)}
+                  </section>
+                ))}
+                {nothing && (
+                  <p className="usage-empty">
+                    {find.searching
+                      ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”.`
+                      : `Every setting ${scope ? `in ${scope} ` : ""}is at its default.`}
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <h2 className="settings-section-title">{tab}</h2>
+                {tabContent(tab)}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      </ChangedRows.Provider>
     </section>
   );
 }
@@ -202,7 +265,7 @@ function Handoffs() {
   const [copied, setCopied] = useState(false);
   return (
     <Group title="Handing tasks between projects">
-      <div className="setting setting-stack" data-setting="handoff">
+      <Setting id="handoff" stack>
         <div className="setting-text">
           <span className="setting-label">Let agents start tasks in other projects</span>
           <span className="setting-hint">
@@ -227,7 +290,7 @@ function Handoffs() {
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -248,7 +311,7 @@ function ClosingThreads() {
   const { prefs } = useAppState();
   return (
     <Group title="Finished threads">
-      <div className="setting" data-setting="auto-close">
+      <Setting id="auto-close">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-auto-close">
             Close safe threads after a day
@@ -263,7 +326,7 @@ function ClosingThreads() {
           on={prefs.autoCloseSafe !== false}
           onChange={(on) => void savePrefs({ ...prefs, autoCloseSafe: on ? undefined : false })}
         />
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -273,7 +336,7 @@ function ReadView() {
   const { prefs } = useAppState();
   return (
     <Group title="Read view">
-      <div className="setting" data-setting="reader-text-size">
+      <Setting id="reader-text-size">
         <div className="setting-text">
           <span className="setting-label" id="reader-text-label">
             Text size
@@ -293,8 +356,8 @@ function ReadView() {
             </button>
           ))}
         </div>
-      </div>
-      <div className="setting" data-setting="reader-width">
+      </Setting>
+      <Setting id="reader-width">
         <div className="setting-text">
           <span className="setting-label" id="reader-width-label">
             Width
@@ -314,8 +377,8 @@ function ReadView() {
             </button>
           ))}
         </div>
-      </div>
-      <div className="setting" data-setting="notes-folder">
+      </Setting>
+      <Setting id="notes-folder">
         <div className="setting-text">
           <span className="setting-label">Notes folder</span>
           <span className="setting-hint">
@@ -345,7 +408,7 @@ function ReadView() {
             {prefs.notesFolder ? "Change…" : "Choose…"}
           </button>
         </div>
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -357,7 +420,7 @@ function Previews() {
   const placement = prefs.previewPlacement ?? "over";
   return (
     <Group title="Previews">
-      <div className="setting" data-setting="preview-placement">
+      <Setting id="preview-placement">
         <div className="setting-text">
           <span className="setting-label" id="preview-place-label">
             Open previews
@@ -379,8 +442,8 @@ function Previews() {
             </button>
           ))}
         </div>
-      </div>
-      <div className="setting" data-setting="preview-hover">
+      </Setting>
+      <Setting id="preview-hover">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-preview-hover">
             Preview on hover
@@ -392,8 +455,8 @@ function Previews() {
           on={prefs.previewOnHover !== false}
           onChange={(on) => void savePrefs({ ...prefs, previewOnHover: on })}
         />
-      </div>
-      <div className="setting" data-setting="preview-shown-files">
+      </Setting>
+      <Setting id="preview-shown-files">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-preview-shown">
             Open files agents show
@@ -407,8 +470,8 @@ function Previews() {
           on={prefs.previewShownFiles !== false}
           onChange={(on) => void savePrefs({ ...prefs, previewShownFiles: on })}
         />
-      </div>
-      <div className="setting" data-setting="dev-servers">
+      </Setting>
+      <Setting id="dev-servers">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-dev-in-app">
             Open dev servers here
@@ -423,7 +486,7 @@ function Previews() {
           on={prefs.devServersInApp !== false}
           onChange={(on) => void savePrefs({ ...prefs, devServersInApp: on })}
         />
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -436,275 +499,287 @@ const ROUTER_DEFAULT = 'claude -p --no-session-persistence --tools ""';
 function DispatchSettings() {
   const { prefs } = useAppState();
   return (
-    <Group title="Dispatch">
-      <div className="setting" data-setting="router">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-router">
-            Router
-          </label>
-          <span className="setting-hint">
-            The agent CLI that turns a pasted list into a plan, run headless with the prompt on stdin. Codex needs{" "}
-            <code>--skip-git-repo-check</code>.
-          </span>
-        </div>
-        <TextSetting
-          id="set-router"
-          value={prefs.routerCommand ?? ""}
-          placeholder={ROUTER_DEFAULT}
-          suggestions={[
-            ROUTER_DEFAULT,
-            'claude -p --model haiku --no-session-persistence --tools ""',
-            "codex exec --skip-git-repo-check",
-          ]}
-          onCommit={(v) => void savePrefs({ ...prefs, routerCommand: v || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="tagger">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-tagger">
-            Thread tagging
-          </label>
-          <span className="setting-hint">
-            The agent CLI that tags untagged threads from their project's tags, every 10 minutes, run headless with
-            the prompt on stdin. A cheap model is plenty. Empty is off; tags you set by hand are never changed.
-          </span>
-        </div>
-        <TextSetting
-          id="set-tagger"
-          value={prefs.tagCommand ?? ""}
-          placeholder="Off"
-          suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
-          onCommit={(v) => void savePrefs({ ...prefs, tagCommand: v || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="triage-on">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-triage-on">
-            Triage queue
-          </label>
-          <span className="setting-hint">
-            A cheap model reads the end of each open thread that changed since its last read and says in one line what
-            it needs from you, ranked at the top of the Dispatch board and walked by ⌘J. Each read is a model call, a
-            batch of up to 10 threads at a time; the first one reads every thread that isn't stale. Off, only threads
-            waiting on you show.
-          </span>
-        </div>
-        <Switch
-          id="set-triage-on"
-          on={prefs.triageOn === true}
-          onChange={(on) => void savePrefs({ ...prefs, triageOn: on || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="triage-command">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-triage">
-            Triage command
-          </label>
-          <span className="setting-hint">
-            The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools.
-          </span>
-        </div>
-        <TextSetting
-          id="set-triage"
-          value={prefs.triageCommand ?? ""}
-          placeholder={DEFAULT_TRIAGE_COMMAND}
-          suggestions={[DEFAULT_TRIAGE_COMMAND, "codex exec --skip-git-repo-check"]}
-          onCommit={(v) => void savePrefs({ ...prefs, triageCommand: v || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="triage-stale">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-triage-stale">
-            Stale after
-          </label>
-          <span className="setting-hint">
-            A thread unchanged this long is labelled stale without a model call, and folded away at the end of the queue.
-          </span>
-        </div>
-        <select
-          id="set-triage-stale"
-          className="setting-input"
-          value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
-          onChange={(e) => {
-            const days = Number(e.target.value);
-            void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
-          }}
-        >
-          {[1, 2, 3, 5, 7, 14, 30].map((n) => (
-            <option key={n} value={n}>
-              {n} {n === 1 ? "day" : "days"}
-              {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="setting" data-setting="task-budget">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-task-budget">
-            Task budget
-          </label>
-          <span className="setting-hint">
-            What one thread may spend since your last message to it (a Dispatch task: since it started), in the dollars
-            the usage view shows. At 85% the queue flags it stuck and a banner says so, then again at 100%. A Dispatch
-            task can set its own on the board. Nothing is stopped on its own.
-          </span>
-        </div>
-        <span className="budget-input">
-          $
-          <input
-            id="set-task-budget"
-            key={prefs.taskBudget ?? "default"}
-            className="setting-input"
-            type="number"
-            min={1}
-            step={1}
-            inputMode="decimal"
-            defaultValue={prefs.taskBudget ?? DEFAULT_TASK_BUDGET}
-            onBlur={(e) => {
-              const v = Number(e.target.value);
-              const next = v > 0 && v !== DEFAULT_TASK_BUDGET ? v : undefined;
-              if (next !== prefs.taskBudget) void savePrefs({ ...prefs, taskBudget: next });
-              else e.target.value = String(prefs.taskBudget ?? DEFAULT_TASK_BUDGET);
-            }}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    <>
+      <Group title="Dispatch">
+        <Setting id="router">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-router">
+              Router
+            </label>
+            <span className="setting-hint">
+              The agent CLI that turns a pasted list into a plan, run headless with the prompt on stdin. Codex needs{" "}
+              <code>--skip-git-repo-check</code>.
+            </span>
+          </div>
+          <TextSetting
+            id="set-router"
+            value={prefs.routerCommand ?? ""}
+            placeholder={ROUTER_DEFAULT}
+            suggestions={[
+              ROUTER_DEFAULT,
+              'claude -p --model haiku --no-session-persistence --tools ""',
+              "codex exec --skip-git-repo-check",
+            ]}
+            onCommit={(v) => void savePrefs({ ...prefs, routerCommand: v || undefined })}
           />
-        </span>
-      </div>
-      <div className="setting" data-setting="review-on">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-review-on">
-            Check before done
-          </label>
-          <span className="setting-hint">
-            When a thread's turn ends with changes in its checkout, the app runs the project card's checks there and a
-            read-only reviewer checks the work against the task. A pass shows it as done and checked; a fail goes back to
-            the thread once. Each review is a model call. Only turns that end while the app is open are checked.
+        </Setting>
+        <Setting id="dispatch-cap">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-dispatch-cap">
+              Sessions at once
+            </label>
+            <span className="setting-hint">
+              How many sessions work at the same time, however they were started. Past it, dispatched tasks wait and
+              start as others finish, and New task offers to wait too. A Shared project's own limit applies as well.
+            </span>
+          </div>
+          <select
+            id="set-dispatch-cap"
+            className="setting-input"
+            value={String(globalCap(prefs.dispatchCap))}
+            onChange={(e) => void savePrefs({ ...prefs, dispatchCap: Number(e.target.value) })}
+          >
+            {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
+              <option key={n} value={n}>
+                {n}
+                {n === DEFAULT_CAP ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </Setting>
+        <Setting id="task-budget">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-task-budget">
+              Task budget
+            </label>
+            <span className="setting-hint">
+              What one thread may spend since your last message to it (a Dispatch task: since it started), in the dollars
+              the usage view shows. At 85% the queue flags it stuck and a banner says so, then again at 100%. A Dispatch
+              task can set its own on the board. Nothing is stopped on its own.
+            </span>
+          </div>
+          <span className="budget-input">
+            $
+            <input
+              id="set-task-budget"
+              key={prefs.taskBudget ?? "default"}
+              className="setting-input"
+              type="number"
+              min={1}
+              step={1}
+              inputMode="decimal"
+              defaultValue={prefs.taskBudget ?? DEFAULT_TASK_BUDGET}
+              onBlur={(e) => {
+                const v = Number(e.target.value);
+                const next = v > 0 && v !== DEFAULT_TASK_BUDGET ? v : undefined;
+                if (next !== prefs.taskBudget) void savePrefs({ ...prefs, taskBudget: next });
+                else e.target.value = String(prefs.taskBudget ?? DEFAULT_TASK_BUDGET);
+              }}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+            />
           </span>
-        </div>
-        <Switch
-          id="set-review-on"
-          on={prefs.reviewOn === true}
-          onChange={(on) => void savePrefs({ ...prefs, reviewOn: on || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="review-command">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-review">
-            Review command
-          </label>
-          <span className="setting-hint">
-            The reviewer CLI, run headless in the checkout with the prompt on stdin. Keep it read-only by its own flags;
-            the app also throws away any verdict from a reviewer that changed files. Empty uses Claude in plan mode.
-          </span>
-        </div>
-        <TextSetting
-          id="set-review"
-          value={prefs.reviewCommand ?? ""}
-          placeholder={DEFAULT_REVIEW_COMMAND}
-          suggestions={[DEFAULT_REVIEW_COMMAND, CODEX_REVIEW_COMMAND]}
-          onCommit={(v) => void savePrefs({ ...prefs, reviewCommand: v || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="park-on">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-park-on">
-            Park idle threads in Ideas
-          </label>
-          <span className="setting-hint">
-            A thread that finished and sat unchanged past the time below becomes an idea in its project, with a brief
-            of what was asked and where it got to, and its session is archived. Never one that's running, waiting on
-            you, dragged into place, or in a Dispatch batch still going. Resume in Ideas brings a thread back as it
-            was; Undo in the sidebar brings back a whole park. The first time, you confirm the list. No model call.
-          </span>
-        </div>
-        <Switch
-          id="set-park-on"
-          on={prefs.parkOn === true}
-          onChange={(on) => void savePrefs({ ...prefs, parkOn: on || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="park-days">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-park-days">
-            Park after
-          </label>
-          <span className="setting-hint">How long a thread sits unchanged before it's parked. Separate from Stale after.</span>
-        </div>
-        <select
-          id="set-park-days"
-          className="setting-input"
-          value={String(prefs.parkDays ?? DEFAULT_PARK_DAYS)}
-          onChange={(e) => {
-            const days = Number(e.target.value);
-            void savePrefs({ ...prefs, parkDays: days === DEFAULT_PARK_DAYS ? undefined : days });
-          }}
-        >
-          {[1, 2, 3, 5, 7, 14, 30].map((n) => (
-            <option key={n} value={n}>
-              {n} {n === 1 ? "day" : "days"}
-              {n === DEFAULT_PARK_DAYS ? " (default)" : ""}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="setting" data-setting="suggest-on">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-suggest-on">
-            Next-prompt suggestions
-          </label>
-          <span className="setting-hint">
-            A few things you might send next, under a reply that finished while you watched or that you haven't seen
-            yet. Each one is a model call.
-          </span>
-        </div>
-        <Switch
-          id="set-suggest-on"
-          on={prefs.suggestNext === true}
-          onChange={(on) => void savePrefs({ ...prefs, suggestNext: on || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="suggest-command">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-suggest">
-            Suggestions command
-          </label>
-          <span className="setting-hint">
-            The agent CLI the suggestions come from, run headless with the prompt on stdin. Empty uses Haiku.
-          </span>
-        </div>
-        <TextSetting
-          id="set-suggest"
-          value={prefs.suggestCommand ?? ""}
-          placeholder="claude -p --model haiku --no-session-persistence"
-          suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
-          onCommit={(v) => void savePrefs({ ...prefs, suggestCommand: v || undefined })}
-        />
-      </div>
-      <div className="setting" data-setting="dispatch-cap">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-dispatch-cap">
-            Sessions at once
-          </label>
-          <span className="setting-hint">
-            How many sessions work at the same time, however they were started. Past it, dispatched tasks wait and
-            start as others finish, and New task offers to wait too. A Shared project's own limit applies as well.
-          </span>
-        </div>
-        <select
-          id="set-dispatch-cap"
-          className="setting-input"
-          value={String(globalCap(prefs.dispatchCap))}
-          onChange={(e) => void savePrefs({ ...prefs, dispatchCap: Number(e.target.value) })}
-        >
-          {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
-            <option key={n} value={n}>
-              {n}
-              {n === DEFAULT_CAP ? " (default)" : ""}
-            </option>
-          ))}
-        </select>
-      </div>
-    </Group>
+        </Setting>
+      </Group>
+      <Group title="Triage queue">
+        <Setting id="triage-on">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-triage-on">
+              Triage queue
+            </label>
+            <span className="setting-hint">
+              A cheap model reads the end of each open thread that changed since its last read and says in one line what
+              it needs from you, ranked at the top of the Dispatch board and walked by ⌘J. Each read is a model call, a
+              batch of up to 10 threads at a time; the first one reads every thread that isn't stale. Off, only threads
+              waiting on you show.
+            </span>
+          </div>
+          <Switch
+            id="set-triage-on"
+            on={prefs.triageOn === true}
+            onChange={(on) => void savePrefs({ ...prefs, triageOn: on || undefined })}
+          />
+        </Setting>
+        <Setting id="triage-command">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-triage">
+              Triage command
+            </label>
+            <span className="setting-hint">
+              The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools.
+            </span>
+          </div>
+          <TextSetting
+            id="set-triage"
+            value={prefs.triageCommand ?? ""}
+            placeholder={DEFAULT_TRIAGE_COMMAND}
+            suggestions={[DEFAULT_TRIAGE_COMMAND, "codex exec --skip-git-repo-check"]}
+            onCommit={(v) => void savePrefs({ ...prefs, triageCommand: v || undefined })}
+          />
+        </Setting>
+        <Setting id="triage-stale">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-triage-stale">
+              Stale after
+            </label>
+            <span className="setting-hint">
+              A thread unchanged this long is labelled stale without a model call, and folded away at the end of the queue.
+            </span>
+          </div>
+          <select
+            id="set-triage-stale"
+            className="setting-input"
+            value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
+            onChange={(e) => {
+              const days = Number(e.target.value);
+              void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
+            }}
+          >
+            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? "day" : "days"}
+                {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </Setting>
+      </Group>
+      <Group title="Thread tagging">
+        <Setting id="tagger">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-tagger">
+              Thread tagging
+            </label>
+            <span className="setting-hint">
+              The agent CLI that tags untagged threads from their project's tags, every 10 minutes, run headless with
+              the prompt on stdin. A cheap model is plenty. Empty is off; tags you set by hand are never changed.
+            </span>
+          </div>
+          <TextSetting
+            id="set-tagger"
+            value={prefs.tagCommand ?? ""}
+            placeholder="Off"
+            suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
+            onCommit={(v) => void savePrefs({ ...prefs, tagCommand: v || undefined })}
+          />
+        </Setting>
+      </Group>
+      <Group title="Check before done">
+        <Setting id="review-on">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-review-on">
+              Check before done
+            </label>
+            <span className="setting-hint">
+              When a thread's turn ends with changes in its checkout, the app runs the project card's checks there and a
+              read-only reviewer checks the work against the task. A pass shows it as done and checked; a fail goes back to
+              the thread once. Each review is a model call. Only turns that end while the app is open are checked.
+            </span>
+          </div>
+          <Switch
+            id="set-review-on"
+            on={prefs.reviewOn === true}
+            onChange={(on) => void savePrefs({ ...prefs, reviewOn: on || undefined })}
+          />
+        </Setting>
+        <Setting id="review-command">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-review">
+              Review command
+            </label>
+            <span className="setting-hint">
+              The reviewer CLI, run headless in the checkout with the prompt on stdin. Keep it read-only by its own flags;
+              the app also throws away any verdict from a reviewer that changed files. Empty uses Claude in plan mode.
+            </span>
+          </div>
+          <TextSetting
+            id="set-review"
+            value={prefs.reviewCommand ?? ""}
+            placeholder={DEFAULT_REVIEW_COMMAND}
+            suggestions={[DEFAULT_REVIEW_COMMAND, CODEX_REVIEW_COMMAND]}
+            onCommit={(v) => void savePrefs({ ...prefs, reviewCommand: v || undefined })}
+          />
+        </Setting>
+      </Group>
+      <Group title="Idle threads">
+        <Setting id="park-on">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-park-on">
+              Park idle threads in Ideas
+            </label>
+            <span className="setting-hint">
+              A thread that finished and sat unchanged past the time below becomes an idea in its project, with a brief
+              of what was asked and where it got to, and its session is archived. Never one that's running, waiting on
+              you, dragged into place, or in a Dispatch batch still going. Resume in Ideas brings a thread back as it
+              was; Undo in the sidebar brings back a whole park. The first time, you confirm the list. No model call.
+            </span>
+          </div>
+          <Switch
+            id="set-park-on"
+            on={prefs.parkOn === true}
+            onChange={(on) => void savePrefs({ ...prefs, parkOn: on || undefined })}
+          />
+        </Setting>
+        <Setting id="park-days">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-park-days">
+              Park after
+            </label>
+            <span className="setting-hint">How long a thread sits unchanged before it's parked. Separate from Stale after.</span>
+          </div>
+          <select
+            id="set-park-days"
+            className="setting-input"
+            value={String(prefs.parkDays ?? DEFAULT_PARK_DAYS)}
+            onChange={(e) => {
+              const days = Number(e.target.value);
+              void savePrefs({ ...prefs, parkDays: days === DEFAULT_PARK_DAYS ? undefined : days });
+            }}
+          >
+            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? "day" : "days"}
+                {n === DEFAULT_PARK_DAYS ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </Setting>
+      </Group>
+      <Group title="Next-prompt suggestions">
+        <Setting id="suggest-on">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-suggest-on">
+              Next-prompt suggestions
+            </label>
+            <span className="setting-hint">
+              A few things you might send next, under a reply that finished while you watched or that you haven't seen
+              yet. Each one is a model call.
+            </span>
+          </div>
+          <Switch
+            id="set-suggest-on"
+            on={prefs.suggestNext === true}
+            onChange={(on) => void savePrefs({ ...prefs, suggestNext: on || undefined })}
+          />
+        </Setting>
+        <Setting id="suggest-command">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-suggest">
+              Suggestions command
+            </label>
+            <span className="setting-hint">
+              The agent CLI the suggestions come from, run headless with the prompt on stdin. Empty uses Haiku.
+            </span>
+          </div>
+          <TextSetting
+            id="set-suggest"
+            value={prefs.suggestCommand ?? ""}
+            placeholder="claude -p --model haiku --no-session-persistence"
+            suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
+            onCommit={(v) => void savePrefs({ ...prefs, suggestCommand: v || undefined })}
+          />
+        </Setting>
+      </Group>
+    </>
   );
 }
 
@@ -723,11 +798,7 @@ function ProjectLeadsList() {
   const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
   const addBtn = useRef<HTMLButtonElement>(null);
   return (
-    <div
-      className="setting setting-stack"
-      data-setting="project-leads"
-      data-search={`personality instructions pet looks like ${rows.map((r) => r.name).join(" ")}`}
-    >
+    <Setting id="project-leads" stack search={`personality instructions pet looks like ${rows.map((r) => r.name).join(" ")}`}>
       <div className="setting-text">
         <span className="setting-hint">
           One thread per project that hears of its tasks and answers their questions. The app refuses anything above a lead's level,
@@ -786,7 +857,7 @@ function ProjectLeadsList() {
           )}
         </div>
       )}
-    </div>
+    </Setting>
   );
 }
 
@@ -841,7 +912,7 @@ function LeadsSettings() {
         <ProjectLeadsList />
       </Group>
       <Group title="Top lead">
-        <div className="setting setting-stack" data-setting="top-lead">
+        <Setting id="top-lead" stack>
           <div className="setting-text">
             <span className="setting-label">
               Over every project{" "}
@@ -942,10 +1013,10 @@ function LeadsSettings() {
                 </button>
               ))}
           </div>
-        </div>
+        </Setting>
       </Group>
       <Group title="How tasks ask a lead">
-        <div className="setting" data-setting="lead-answers">
+        <Setting id="lead-answers">
           <div className="setting-text">
             <span className="setting-label">Answers</span>
             <span className="setting-hint">
@@ -959,8 +1030,8 @@ function LeadsSettings() {
           >
             Open the log
           </button>
-        </div>
-        <div className="setting setting-stack" data-setting="ask-line">
+        </Setting>
+        <Setting id="ask-line" stack>
           <div className="setting-text">
             <span className="setting-label">Ask a lead first</span>
             <span className="setting-hint">
@@ -985,7 +1056,7 @@ function LeadsSettings() {
               {copied ? "Copied" : "Copy the ask line"}
             </button>
           </div>
-        </div>
+        </Setting>
       </Group>
     </>
   );
@@ -997,7 +1068,7 @@ function AutomationsSettings() {
   const defaults = defaultPrefixes(automations?.jobs.map((j) => j.label) ?? []);
   return (
     <Group title="Automations">
-      <div className="setting" data-setting="automation-labels">
+      <Setting id="automation-labels">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-automation-labels">
             Jobs to list
@@ -1018,7 +1089,7 @@ function AutomationsSettings() {
             void savePrefs({ ...prefs, automationLabels: list.length ? list : undefined });
           }}
         />
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -1043,7 +1114,7 @@ function Updates() {
               : "Checked soon after launch and every few hours.";
   return (
     <Group title="Updates">
-      <div className="setting" data-setting="updates">
+      <Setting id="updates">
         <div className="setting-text">
           <span className="setting-label">Observatory {version ?? ""}</span>
           <span className="setting-hint">{status}</span>
@@ -1068,7 +1139,7 @@ function Updates() {
             Check for updates
           </button>
         )}
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -1099,7 +1170,7 @@ function UsageLog() {
       .catch((e) => flash(`Couldn't delete the log: ${errText(e)}`));
   return (
     <Group title="Usage log">
-      <div className="setting" data-setting="use-log">
+      <Setting id="use-log">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-use-log">
             Keep a usage log
@@ -1110,8 +1181,8 @@ function UsageLog() {
           </span>
         </div>
         <Switch id="set-use-log" on={prefs.keepUseLog === true} onChange={(on) => void savePrefs({ ...prefs, keepUseLog: on })} />
-      </div>
-      <div className="setting" data-setting="use-log-file">
+      </Setting>
+      <Setting id="use-log-file">
         <div className="setting-text">
           <span className="setting-label">The log</span>
           <span className="setting-hint">One JSON line per event, in usage-log.jsonl.</span>
@@ -1124,8 +1195,8 @@ function UsageLog() {
             Delete
           </button>
         </div>
-      </div>
-      <div className="setting" data-setting="moments">
+      </Setting>
+      <Setting id="moments">
         <div className="setting-text">
           <span className="setting-label">Marked moments</span>
           <span className="setting-hint">
@@ -1136,20 +1207,8 @@ function UsageLog() {
         <button className="btn" onClick={() => void showMoments()}>
           Show in Finder
         </button>
-      </div>
+      </Setting>
     </Group>
-  );
-}
-
-export function Group({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <section className="settings-group">
-      <h2>
-        {title}
-        {note && <span className="settings-note">{note}</span>}
-      </h2>
-      {children}
-    </section>
   );
 }
 
@@ -1170,7 +1229,7 @@ function TerminalType() {
   const face = TERM_FONTS.find((f) => f.family === font.family) ?? TERM_FONTS[0];
   return (
     <Group title="Terminal text">
-      <div className="setting" data-setting="terminal-size">
+      <Setting id="terminal-size">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-term-size">
             Size
@@ -1198,8 +1257,8 @@ function TerminalType() {
             +
           </button>
         </div>
-      </div>
-      <div className="setting" data-setting="terminal-line-spacing">
+      </Setting>
+      <Setting id="terminal-line-spacing">
         <div className="setting-text">
           <span className="setting-label" id="term-line-label">
             Line spacing
@@ -1218,8 +1277,8 @@ function TerminalType() {
             </button>
           ))}
         </div>
-      </div>
-      <div className="setting setting-stack" data-setting="terminal-font">
+      </Setting>
+      <Setting id="terminal-font" stack>
         <div className="setting-text">
           <span className="setting-label" id="term-font-label">
             Font
@@ -1249,19 +1308,17 @@ function TerminalType() {
             </button>
           ))}
         </div>
-      </div>
+      </Setting>
     </Group>
   );
 }
 
 function Appearance({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
   const { prefs } = useAppState();
-  const theme = themeName(settings.theme);
-  const shade = resolvedMode(prefs.mode) === "light" ? "light" : "dark";
   return (
     <>
       <Group title="Desktop app">
-        <div className="setting" data-setting="app-mode" data-search="dark light mode">
+        <Setting id="app-mode" search="dark light mode">
           <div className="setting-text">
             <span className="setting-label" id="mode-label">
               Appearance
@@ -1281,8 +1338,9 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
               </button>
             ))}
           </div>
-        </div>
-        <div className="setting" data-setting="sidebar-cat">
+        </Setting>
+        <ColorTheme settings={settings} save={save} />
+        <Setting id="sidebar-cat">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-pet">
               Sidebar cat
@@ -1290,8 +1348,8 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             <span className="setting-hint">A pixel cat that plays at the bottom of the sidebar, and one that keeps a working thread company in the Read view. Click either to say hi.</span>
           </div>
           <Switch id="set-pet" on={prefs.pet !== false} onChange={(on) => void savePrefs({ ...prefs, pet: on })} />
-        </div>
-        <div className="setting" data-setting="status-bar">
+        </Setting>
+        <Setting id="status-bar">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-status-bar">
               Status bar
@@ -1299,68 +1357,10 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
             <span className="setting-hint">A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.</span>
           </div>
           <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
-        </div>
+        </Setting>
         <SidebarLayoutSetting />
-        <div className="setting" data-setting="menu-bar">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-menubar">
-              Keep running in the menu bar
-            </label>
-            <span className="setting-hint">
-              Closing the window hides it. The menu bar icon counts tasks waiting on you; ⌘Q quits.
-            </span>
-          </div>
-          <Switch
-            id="set-menubar"
-            on={prefs.keepInMenuBar !== false}
-            onChange={(on) => void savePrefs({ ...prefs, keepInMenuBar: on })}
-          />
-        </div>
-        <div className="setting" data-setting="quick-capture">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-capture">
-              Quick capture hotkey
-            </label>
-            <span className="setting-hint">Starts a new task from any app: pick the project, type, done.</span>
-          </div>
-          <select
-            id="set-capture"
-            className="setting-input"
-            value={prefs.quickCapture ?? QUICK_CAPTURE_DEFAULT}
-            onChange={(e) => void savePrefs({ ...prefs, quickCapture: e.target.value })}
-          >
-            {QUICK_CAPTURE_CHOICES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="setting setting-stack" data-setting="color-theme">
-          <div className="setting-text">
-            <span className="setting-label" id="accent-label">
-              Color theme
-            </span>
-            <span className="setting-hint">The accent color, shared with the TUI's theme.</span>
-          </div>
-          <div className="swatches" role="radiogroup" aria-labelledby="accent-label">
-            {THEMES.map((t) => (
-              <button
-                key={t}
-                role="radio"
-                aria-checked={theme === t}
-                className={`swatch${theme === t ? " is-on" : ""}`}
-                onClick={() => save("theme", t)}
-              >
-                <span className="swatch-dot" style={{ background: ACCENTS[t][shade] }} aria-hidden />
-                {t}
-              </button>
-            ))}
-          </div>
-        </div>
       </Group>
       <TerminalType />
-      <SoundsAndEditor />
       <Group title="Terminal app" note="only changes how the TUI looks">
         <Rows rows={TUI_APPEARANCE} settings={settings} save={save} />
       </Group>
@@ -1368,14 +1368,91 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
   );
 }
 
-/** The desktop app's sounds, quiet hours and editor. */
-function SoundsAndEditor() {
+/** Closing the window keeps the app in the menu bar (desktop.ts). */
+function MenuBar() {
   const { prefs } = useAppState();
-  const editors = useEditors();
-  const editor = chosenEditor(editors);
   return (
-    <Group title="Sounds and focus">
-      <div className="setting" data-setting="sounds">
+    <Group title="Menu bar">
+      <Setting id="menu-bar">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-menubar">
+            Keep running in the menu bar
+          </label>
+          <span className="setting-hint">
+            Closing the window hides it. The menu bar icon counts tasks waiting on you; ⌘Q quits.
+          </span>
+        </div>
+        <Switch id="set-menubar" on={prefs.keepInMenuBar !== false} onChange={(on) => void savePrefs({ ...prefs, keepInMenuBar: on })} />
+      </Setting>
+    </Group>
+  );
+}
+
+/** The system-wide hotkey that starts a new task (desktop.ts). */
+function QuickCapture() {
+  const { prefs } = useAppState();
+  return (
+    <Group title="From any app">
+      <Setting id="quick-capture">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-capture">
+            Quick capture hotkey
+          </label>
+          <span className="setting-hint">Starts a new task from any app: pick the project, type, done.</span>
+        </div>
+        <select
+          id="set-capture"
+          className="setting-input"
+          value={prefs.quickCapture ?? QUICK_CAPTURE_DEFAULT}
+          onChange={(e) => void savePrefs({ ...prefs, quickCapture: e.target.value })}
+        >
+          {QUICK_CAPTURE_CHOICES.map((c) => (
+            <option key={c.value} value={c.value}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+      </Setting>
+    </Group>
+  );
+}
+
+function ColorTheme({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
+  const { prefs } = useAppState();
+  const theme = themeName(settings.theme);
+  const shade = resolvedMode(prefs.mode) === "light" ? "light" : "dark";
+  return (
+    <Setting id="color-theme" stack>
+      <div className="setting-text">
+        <span className="setting-label" id="accent-label">
+          Color theme
+        </span>
+        <span className="setting-hint">The accent color, shared with the TUI's theme.</span>
+      </div>
+      <div className="swatches" role="radiogroup" aria-labelledby="accent-label">
+        {THEMES.map((t) => (
+          <button
+            key={t}
+            role="radio"
+            aria-checked={theme === t}
+            className={`swatch${theme === t ? " is-on" : ""}`}
+            onClick={() => save("theme", t)}
+          >
+            <span className="swatch-dot" style={{ background: ACCENTS[t][shade] }} aria-hidden />
+            {t}
+          </button>
+        ))}
+      </div>
+    </Setting>
+  );
+}
+
+/** The desktop app's chimes and quiet hours (delight.ts). */
+function Sounds() {
+  const { prefs } = useAppState();
+  return (
+    <Group title="Sounds">
+      <Setting id="sounds">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-sounds">
             Sounds
@@ -1401,8 +1478,8 @@ function SoundsAndEditor() {
           />
           <Switch id="set-sounds" on={prefs.sounds !== false} onChange={(on) => void savePrefs({ ...prefs, sounds: on })} />
         </div>
-      </div>
-      <div className="setting" data-setting="sand-sound">
+      </Setting>
+      <Setting id="sand-sound">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-sand-sound">
             Sand when a thread finishes
@@ -1419,8 +1496,8 @@ function SoundsAndEditor() {
           on={prefs.sandSound === true}
           onChange={(on) => void savePrefs({ ...prefs, sandSound: on })}
         />
-      </div>
-      <div className="setting" data-setting="quiet-hours">
+      </Setting>
+      <Setting id="quiet-hours">
         <div className="setting-text">
           <span className="setting-label" id="quiet-label">
             Quiet hours
@@ -1446,143 +1523,48 @@ function SoundsAndEditor() {
             aria-label="To"
           />
         </div>
-      </div>
-      <div className="setting" data-setting="code-editor">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-editor">
-            Code editor
-          </label>
-          <span className="setting-hint">
-            What a branch's {"</>"} button opens its checkout in.{" "}
-            {editors.length === 0 && "No editor this app knows was found in Applications."}
-          </span>
-        </div>
-        <select
-          id="set-editor"
-          className="setting-input"
-          value={editor ?? ""}
-          disabled={!editors.length}
-          onChange={(e) => void savePrefs({ ...prefs, editor: e.target.value })}
-        >
-          {editors.map((e) => (
-            <option key={e} value={e}>
-              {e}
-            </option>
-          ))}
-        </select>
-      </div>
+      </Setting>
     </Group>
   );
 }
 
-function Rows({ rows, settings, save }: { rows: Row[]; settings: Settings; save: (k: string, v: unknown) => void }) {
+/** What a branch's </> button opens its checkout in (Editor.tsx). */
+function CodeEditor() {
+  const { prefs } = useAppState();
+  const editors = useEditors();
+  const editor = chosenEditor(editors);
   return (
-    <div className="settings-rows">
-      {rows.map((row) => (
-        <SettingRow key={row.key} row={row} v={value(settings, row)} save={save} />
-      ))}
-    </div>
-  );
-}
-
-function SettingRow({ row, v, save }: { row: Row; v: unknown; save: (k: string, v: unknown) => void }) {
-  const id = `set-${row.key}`;
-  return (
-    <div className="setting" data-setting={row.key}>
+    <Setting id="code-editor">
       <div className="setting-text">
-        <label className="setting-label" htmlFor={id}>
-          {row.label}
-          {row.tui && <span className="setting-tag">TUI</span>}
+        <label className="setting-label" htmlFor="set-editor">
+          Code editor
         </label>
-        <span className="setting-hint">{row.hint}</span>
+        <span className="setting-hint">
+          What a branch's {"</>"} button opens its checkout in.{" "}
+          {editors.length === 0 && "No editor this app knows was found in Applications."}
+        </span>
       </div>
-      {row.type === "bool" ? (
-        <Switch id={id} on={row.invert ? !v : !!v} onChange={(on) => save(row.key, row.invert ? !on : on)} />
-      ) : row.type === "choice" ? (
-        <select id={id} className="setting-input" value={String(v)} onChange={(e) => save(row.key, e.target.value)}>
-          {/* A value set by hand, or by a newer TUI, still shows as itself. */}
-          {!row.options.includes(String(v)) && <option value={String(v)}>{String(v)}</option>}
-          {row.options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <TextSetting
-          id={id}
-          value={String(v ?? "")}
-          placeholder={row.placeholder}
-          suggestions={row.suggestions}
-          // Cleared means the default: for model and effort that's the TUI's
-          // "default", not an empty string it would treat as a name.
-          onCommit={(t) => save(row.key, t === "" && row.def === "default" ? "default" : t)}
-        />
-      )}
-    </div>
-  );
-}
-
-export function Switch({ id, on, onChange }: { id: string; on: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <button type="button" id={id} role="switch" aria-checked={on} className={`switch${on ? " is-on" : ""}`} onClick={() => onChange(!on)}>
-      <span className="switch-knob" aria-hidden />
-    </button>
-  );
-}
-
-/** A typed value, saved when you press Enter or leave the field. */
-export function TextSetting({
-  id,
-  value: initial,
-  placeholder,
-  suggestions,
-  onCommit,
-}: {
-  id: string;
-  value: string;
-  placeholder?: string;
-  suggestions?: string[];
-  onCommit: (v: string) => void;
-}) {
-  const [text, setText] = useState(initial);
-  useEffect(() => setText(initial), [initial]);
-  const commit = () => text !== initial && onCommit(text.trim());
-  return (
-    <>
-      <input
-        id={id}
+      <select
+        id="set-editor"
         className="setting-input"
-        value={text}
-        placeholder={placeholder}
-        spellCheck={false}
-        list={suggestions ? `${id}-list` : undefined}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") {
-            setText(initial);
-            e.currentTarget.blur();
-          }
-        }}
-      />
-      {suggestions && (
-        <datalist id={`${id}-list`}>
-          {suggestions.map((s) => (
-            <option key={s} value={s} />
-          ))}
-        </datalist>
-      )}
-    </>
+        value={editor ?? ""}
+        disabled={!editors.length}
+        onChange={(e) => void savePrefs({ ...prefs, editor: e.target.value })}
+      >
+        {editors.map((e) => (
+          <option key={e} value={e}>
+            {e}
+          </option>
+        ))}
+      </select>
+    </Setting>
   );
 }
 
 /** Per-project commands, kept under the project's entry in `projects`. */
-function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () => void }) {
+function ProjectTab({ settings, pid, onPick, onChange }: { settings: Settings; pid: string; onPick: (id: string) => void; onChange: () => void }) {
   const state = useAppState();
   const projects = sortedProjects(state);
-  const [pid, setPid] = useState(state.selectedProject ?? projects[0]?.id ?? "");
   const project = state.projects[pid];
   if (!project) return <p className="usage-empty">Add a project first.</p>;
   const repo = project.repo_path;
@@ -1595,23 +1577,23 @@ function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () =
     }
   };
   return (
-    <>
-      <div className="setting" data-setting="project">
+    <Group title="Commands">
+      <Setting id="project">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-project">
             Project
           </label>
         </div>
-        <select id="set-project" className="setting-input" value={pid} onChange={(e) => setPid(e.target.value)}>
+        <select id="set-project" className="setting-input" value={pid} onChange={(e) => onPick(e.target.value)}>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </select>
-      </div>
+      </Setting>
       <div className="settings-rows">
-        <div className="setting" data-setting="project-run">
+        <Setting id="project-run">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-run">
               Run command
@@ -1621,8 +1603,8 @@ function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () =
             </span>
           </div>
           <TextSetting key={`run-${pid}`} id="set-run" value={projectSetting(settings, repo, "run_command")} placeholder=".nebula.json" onCommit={(v) => commit("run_command", v)} />
-        </div>
-        <div className="setting" data-setting="project-open">
+        </Setting>
+        <Setting id="project-open">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-open">
               Open command
@@ -1633,25 +1615,28 @@ function ProjectTab({ settings, onChange }: { settings: Settings; onChange: () =
             </span>
           </div>
           <TextSetting key={`open-${pid}`} id="set-open" value={projectSetting(settings, repo, "open_command")} placeholder=".nebula.json" onCommit={(v) => commit("open_command", v)} />
-        </div>
+        </Setting>
       </div>
-    </>
+    </Group>
   );
 }
 
 function Shortcuts() {
   return (
-    <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
-      <dl className="shortcuts">
-        {SHORTCUTS.map(([k, what]) => (
-          <div key={k} className="shortcut" data-setting={shortcutId(k)}>
-            <dt>
-              <kbd>{k}</kbd>
-            </dt>
-            <dd>{what}</dd>
-          </div>
-        ))}
-      </dl>
-    </Group>
+    <>
+      <QuickCapture />
+      <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
+        <dl className="shortcuts">
+          {SHORTCUTS.map(([k, what]) => (
+            <div key={k} className="shortcut" data-setting={shortcutId(k)}>
+              <dt>
+                <kbd>{k}</kbd>
+              </dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </Group>
+    </>
   );
 }

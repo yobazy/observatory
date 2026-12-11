@@ -70,8 +70,9 @@ const HIDE = "data-search-hidden";
 /** Hides the rows under `root` that don't match, and the groups and tabs left
  *  empty, then counts what's left in each tab (`[data-settings-tab]`). A row
  *  is a `.setting` or `.shortcut`, read with its group's and tab's names and
- *  any `data-search` words, so "dispatch router" finds Router. */
-export function filterSettings(root: HTMLElement, words: string[], alsoIds: Set<string> = new Set()): Record<string, number> {
+ *  any `data-search` words, so "dispatch router" finds Router. Given `only`
+ *  (Show changed only), a row outside it is hidden whatever it says. */
+export function filterSettings(root: HTMLElement, words: string[], alsoIds: Set<string> = new Set(), only?: Set<string>): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const section of root.querySelectorAll<HTMLElement>("[data-settings-tab]")) {
     const tab = section.dataset.settingsTab ?? "";
@@ -79,7 +80,8 @@ export function filterSettings(root: HTMLElement, words: string[], alsoIds: Set<
     for (const row of section.querySelectorAll<HTMLElement>(".setting, .shortcut")) {
       const group = row.closest(".settings-group")?.querySelector("h2")?.textContent ?? "";
       const own = row.querySelector(".setting-text")?.textContent ?? row.textContent ?? "";
-      const hit = matches(`${tab} ${group} ${own} ${row.dataset.search ?? ""}`, words) || alsoIds.has(row.dataset.setting ?? "");
+      const id = row.dataset.setting ?? "";
+      const hit = (matches(`${tab} ${group} ${own} ${row.dataset.search ?? ""}`, words) || alsoIds.has(id)) && (!only || only.has(id));
       row.toggleAttribute(HIDE, !hit);
       if (hit) shown++;
     }

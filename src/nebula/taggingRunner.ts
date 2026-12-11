@@ -63,7 +63,7 @@ const said = (r: PassResult) => (r.errors.length ? `Couldn't tag threads: ${r.er
  *  notice line. */
 export async function tagProjectNow(repo: string) {
   if (!getState().prefs.tagCommand?.trim()) {
-    flashSetting("Set a thread tagging command in Settings first", { tab: "General", row: "tagger" });
+    flashSetting("Set a thread tagging command in Settings first", { tab: "Dispatch & automations", row: "tagger" });
     return;
   }
   const r = await pass(repo);
