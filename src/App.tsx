@@ -406,6 +406,8 @@ export default function App() {
           "--w-sidebar-full": `${sidebarW}px`,
           "--w-sessions-full": `${sessionsPref}px`,
           "--reveal-pad": reveal.length ? `${revealLeft + reveal.length * 30}px` : "0px",
+          // The tasks column or an overlay at the window's left edge: clear of the traffic lights.
+          "--lights-pad": hideProjects && !phone.on ? "70px" : "0px",
         } as React.CSSProperties
       }
     >
@@ -464,7 +466,7 @@ export default function App() {
           <MapView onExit={() => setColumnMode("single")} onGrid={() => setColumnMode("grid")} />
         ) : columnMode === "grid" ? (
           <GridView onExit={() => setColumnMode("single")} onMap={() => setColumnMode("map")} />
-        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} />}
+        ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} treeShown={treeShown && columnMode === "single"} />}
         {treeShown && columnMode === "single" && <FileTree onClose={() => setTreeShown(false)} />}
         <PreviewPane />
       </div>

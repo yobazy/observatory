@@ -52,6 +52,9 @@
   --r-md: 9px;
   --r-lg: 14px;
   --r-pill: 999px;
+  /* The one row every page starts with (.top-band), level with the window's
+     traffic lights. */
+  --band-h: 36px;
   /* Popovers over the app: the preview, menus. */
   --shadow-pop: 0 18px 50px rgb(0 0 0 / 0.5);
   /* Something small floating over a surface: a badge, a card lifted off its row. */
@@ -496,7 +499,7 @@ li:has(> .dot-action) {
   --act: var(--st-done);
   position: absolute;
   left: 10px;
-  top: 8px;
+  top: 7px;
   display: grid;
   place-items: center;
   width: 18px;
@@ -517,7 +520,6 @@ li:has(> .dot-action) {
 .dot-action:hover {
   background: color-mix(in srgb, var(--act) 34%, var(--panel));
 }
-li:hover > .dot-action,
 li:has(> .row:focus-visible) > .dot-action,
 .dot-action:focus-visible {
   opacity: 1;
@@ -527,10 +529,21 @@ li:has(> .row:focus-visible) > .dot-action,
 .row > .sdot {
   transition: opacity var(--dur-quick);
 }
-li:has(> .dot-action):hover > .row > .sdot,
 li:has(> .dot-action):has(> .row:focus-visible) > .row > .sdot,
 li:has(> .dot-action:focus-visible) > .row > .sdot {
   opacity: 0;
+}
+/* Under a mouse only: a tap on a touch screen leaves its hover behind, and
+   the action would sit over the plate until the next tap somewhere else. */
+@media (hover: hover) {
+  li:hover > .dot-action {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity var(--dur-quick) var(--ease-enter);
+  }
+  li:has(> .dot-action):hover > .row > .sdot {
+    opacity: 0;
+  }
 }
 /* Dragging rows about is no time to offer an action. */
 .is-reordering .dot-action {
@@ -681,8 +694,20 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: none;
   text-align: left;
 }
+/* As a project's thread rows: the open thread is the one fill. */
 .side-row:hover {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  background: var(--shade-hover);
+}
+.side-row.is-selected {
+  background: var(--shade-selected);
+}
+.side-row:focus-visible {
+  outline: none;
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
+}
+.side-row.is-active-thread:focus-visible {
+  box-shadow: inset 2px 0 0 var(--active-mark), var(--ring-cursor);
 }
 .side-row-name {
   font-weight: 550;
@@ -699,9 +724,20 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
+  gap: 5px;
   min-width: 0;
   font-size: 12px;
   color: var(--muted);
+}
+.side-row-sub > .sdot {
+  margin-right: 1px;
+}
+.side-row-agent {
+  flex: none;
+  white-space: nowrap;
+}
+.side-row-sub > .project-dot {
+  margin-right: 0;
 }
 .side-row-sub.is-error {
   color: var(--st-error);
@@ -1166,38 +1202,46 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .folder-missing code {
   overflow-wrap: anywhere;
 }
+/* A project's top band: its plate, icon and name, where it lives, then
+   its buttons. --lights-pad clears the traffic lights when the projects
+   column is hidden and this one is at the window's edge. */
 .sessions-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px 12px;
-  padding: 36px 18px 16px;
-  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  padding: 0 10px 0 calc(14px + var(--lights-pad, 0px));
 }
-/* The name keeps at least this much before the buttons wrap under it. */
+/* The name keeps room for a few letters; the plate and path go first. */
 .sessions-title {
-  flex: 1 1 150px;
-  min-width: 0;
-  container-type: inline-size;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 76px;
+  overflow: hidden;
 }
 .sessions-title h1 {
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
 }
 .sessions-path {
+  min-width: 0;
   color: var(--faint);
   font-size: 12px;
-  margin-top: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: text;
+}
+@container band (max-width: 460px) {
+  .sessions-path {
+    display: none;
+  }
+}
+@container band (max-width: 380px) {
+  .sessions-plate {
+    display: none;
+  }
 }
 
 /* Like the project filter in the sidebar, a step darker than its panel. */
@@ -1333,7 +1377,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 .row {
   display: grid;
-  grid-template-columns: 8px 1fr auto;
+  grid-template-columns: 8px minmax(0, 1fr);
   align-items: start;
   column-gap: 11px;
   width: 100%;
@@ -1341,36 +1385,33 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: none;
   border: 0;
   border-radius: var(--r-md);
-  padding: 8px 10px;
+  padding: 7px 10px;
 }
 /* The row's own dot, not the mark on its plate's edge. */
 .row > .sdot,
 .row-glyph {
   margin-top: 5px;
 }
-/* Three states, each a step stronger: the mouse passing over, the row
-   that's open (with its accent bar), and the keyboard's cursor. The other
-   lists (projects, recent, the file tree, status pops) shade the same way. */
+/* One fill, for the row that's open: everything else a row says (active,
+   unread, waiting long, pinned, flagged, picked) is an edge, a weight or a
+   mark, so the open one is the only filled row in the list. Three steps,
+   each stronger: the mouse passing over, the open row, the keyboard's
+   cursor. The other lists (projects, recent, the file tree, status pops)
+   shade the same way. */
 .row:hover {
   background: var(--shade-hover);
 }
 .row.is-selected {
   background: var(--shade-selected);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 .row:focus-visible {
   outline: none;
   background: var(--shade-cursor);
   box-shadow: var(--ring-cursor);
 }
-.row.is-selected:focus-visible {
-  box-shadow: inset 2px 0 0 var(--accent), var(--ring-cursor);
-}
+/* Picked with ⌘- or ⇧-click: a ring, so the open row keeps the only fill. */
 .row.is-picked {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-.row.is-picked:hover {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 /* Picked tasks' actions, pinned under the list. */
 .pick-bar {
@@ -1394,6 +1435,21 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   min-width: 0;
   gap: 2px;
 }
+/* Line one: the name, then its marks and age at the right. */
+.row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.row-top > .row-name {
+  flex: 1;
+  min-width: 0;
+}
+.row-top > .row-age {
+  flex: none;
+  margin-top: 0;
+}
 .row-name {
   font-weight: 500;
   color: var(--text);
@@ -1405,13 +1461,17 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .row-needs_feedback .row-name {
   font-weight: 650;
 }
+/* Line two, muted: the status shape, the agent, then the latest line. */
 .row-detail {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   min-width: 0;
   color: var(--muted);
   font-size: 12px;
+}
+.row-detail > .sdot {
+  margin-right: 1px;
 }
 .row-agent {
   flex: 0 0 auto;
@@ -1494,49 +1554,246 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   min-height: 0;
 }
 
-.pane-head {
+/* ---------- the top band ---------- */
+/* Every page starts with this one row, level with the traffic lights of the
+   overlay title bar and draggable as the title bar where it's empty
+   (data-tauri-drag-region). A thread's (ThreadBand.tsx): plate, name and
+   status; its views; its actions; then the live threads' plates. The
+   overlay views put their title and actions in it the same way. */
+.top-band {
+  container: band / inline-size;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 58px;
-  padding: 10px 16px 10px 20px;
+  gap: 10px;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--band-h);
+  min-height: var(--band-h);
+  padding: 0 10px 0 16px;
   border-bottom: 1px solid var(--line);
   background: var(--night);
+  white-space: nowrap;
+}
+/* Its buttons sit inside it, a size down. */
+.top-band .btn:not(.btn-sm) {
+  height: 26px;
+  padding: 0 11px;
+}
+.top-band h1,
+.top-band h2 {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pane-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex: 0 1 auto;
   min-width: 0;
-  flex-wrap: wrap;
+  overflow: hidden;
 }
 .pane-name {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 40ch;
+  max-width: 36ch;
 }
 .pane-name-input {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   background: var(--panel);
   border: 1px solid var(--accent);
   border-radius: var(--r-sm);
-  padding: 2px 6px;
+  padding: 1px 6px;
   outline: none;
   width: 30ch;
 }
 .pane-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  min-width: 0;
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+}
+.band-plate {
+  display: inline-flex;
+  flex: none;
+}
+/* Project and branch: what the Read view's title block used to open with. */
+.band-where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+}
+/* An empty band: still a title bar to drag the window by. */
+.band-gap {
+  flex: 1;
+  align-self: stretch;
+}
+
+/* The thread's views, as tabs: Read and Terminal swap the pane; Browser and
+   Files open beside it. */
+.band-tabs,
+.band-tab-pair {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.band-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: color var(--dur-quick), background var(--dur-quick);
+}
+.band-tab:hover {
+  color: var(--text);
+}
+.band-tab.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.band-tab.is-down {
+  color: var(--faint);
+}
+
+/* The Live strip, as small plates at the band's right end. Its width comes
+   from the band, never its plates (LivePlates measures it), and it gives way
+   first when the band is short of room. */
+.band-live {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 100 auto;
+  box-sizing: content-box;
+  min-width: 36px;
+  height: 26px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+}
+.band-lens {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+.band-lens .plate {
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: transform var(--dur-fold) var(--ease-fold);
+}
+.band-lens:hover .plate {
+  transform: scale(1.12);
+}
+.band-lens.is-on .plate {
+  box-shadow: 0 0 0 1.5px var(--night), 0 0 0 3px var(--accent);
+}
+.band-live-more {
+  flex: none;
+  height: 20px;
+  min-width: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.band-live-more:hover,
+.band-live-more[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--raised);
+}
+/* "+N": the whole strip, as it was, over the page. */
+.live-pop {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: min(560px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: fade var(--dur-quick) ease-out;
+}
+.band-more[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* Short of room, the band drops what's said elsewhere, then folds its rare
+   actions into "…". */
+.band-narrow {
+  display: none;
+}
+@container band (max-width: 860px) {
+  .band-where,
+  .band-wide {
+    display: none;
+  }
+  .band-narrow {
+    display: contents;
+  }
+  /* With its where-line gone, a thread's name gives way (to an ellipsis)
+     rather than its status chip being cut mid-word. */
+  .thread-band .pane-meta {
+    flex: none;
+  }
+}
+/* Narrower still, the thread's name outlasts its status chip (the plate's
+   mark says the same), then the live plates. The phone's band keeps the
+   chip: its name has a row of its own. */
+@container band (max-width: 640px) {
+  .app:not(.is-phone) .thread-band .pane-meta > .pill {
+    display: none;
+  }
+}
+@container band (max-width: 480px) {
+  .band-live {
+    display: none;
+  }
+}
+@container band (max-width: 560px) {
+  .band-tab {
+    padding: 0 7px;
+  }
+  .pane-verdict {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .band-lens .plate {
+    transition: none;
+  }
 }
 .pill {
   font-size: 11.5px;
@@ -1565,8 +1822,10 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 .pane-actions {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
   flex: none;
+  margin-left: auto;
 }
 /* Restart and Archive are rare: quiet until the header is pointed at. */
 .pane-actions .btn-rare {
@@ -1769,6 +2028,48 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 .task-box::placeholder {
   color: var(--faint);
+}
+/* New task's GitHub lookup (IssueResults.tsx), right under the task box. */
+.issue-results {
+  margin-top: -8px;
+  max-height: 232px;
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.issue-results .palette-empty {
+  padding: 8px 10px;
+  font-size: 12px;
+}
+.issue-results .issue-error {
+  color: var(--st-waiting);
+  user-select: text;
+}
+.issue-item {
+  padding: 6px 8px;
+}
+.issue-num {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.issue-item .issue-title {
+  color: var(--text);
+  font-size: 13px;
+}
+.issue-kind {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+}
+.issue-kind.is-shut {
+  color: var(--faint);
+}
+.issue-linked .link-btn {
+  font-size: inherit;
 }
 .field {
   display: grid;
@@ -2808,31 +3109,38 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   min-height: 0;
   background: var(--panel);
 }
+/* An overlay view's top band: its title and a line on what it holds, then
+   its controls. The line gives way first. */
 .usage-head {
-  display: flex;
-  align-items: flex-start;
   gap: 16px;
-  padding: 16px 24px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 12px 0 calc(20px + var(--lights-pad, 0px));
+}
+.usage-head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }
 .usage-head h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  flex: none;
 }
 .usage-sub {
-  margin: 4px 0 0;
-  color: var(--muted);
-  max-width: 62ch;
-  line-height: 1.5;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12.5px;
 }
 .usage-controls {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex: none;
   justify-content: flex-end;
 }
 .usage-body {
@@ -3110,7 +3418,7 @@ td.task-last {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
+  grid-template-columns: 220px minmax(0, 1fr);
 }
 .settings-tabs {
   display: flex;
@@ -3119,6 +3427,83 @@ td.task-last {
   padding: 16px 10px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
+}
+/* The sections under their headings (SettingsNav.tsx). */
+.settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.settings-nav-group + .settings-nav-group {
+  margin-top: 12px;
+}
+.settings-nav-head {
+  margin: 0 0 3px;
+  padding: 0 10px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+}
+/* Narrow, a select stands in for the list (the @container rule below). */
+.settings-section-pick {
+  display: none;
+}
+.settings-find {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.settings-changed-only {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+.settings-changed-only:hover:not(:disabled) {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.settings-changed-only.is-on {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: var(--shade-selected);
+  color: var(--text);
+}
+.settings-changed-only:disabled {
+  color: var(--faint);
+  opacity: 0.7;
+}
+.settings-changed-only:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.settings-changed-total {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+/* How many rows in a section are changed: the same dot as the rows'. */
+.settings-tab-changed {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.settings-tab-changed::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .settings-tab {
   text-align: left;
@@ -3143,7 +3528,7 @@ td.task-last {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  margin: 0 0 10px;
+  margin: 0;
 }
 .settings-tab {
   display: flex;
@@ -3268,24 +3653,44 @@ td.task-last {
   padding: 12px 28px 32px;
   max-width: 760px;
 }
+.settings-section-title {
+  margin: 10px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+/* A group of rows: its title above a rounded card, a hairline between rows
+   (SettingsKit.tsx). The card's body sits a pixel up, so the first row's line
+   lies on the card's own border in the same color, whichever rows search
+   hides. Nothing is clipped, so a picker can open out of its row. */
 .settings-group {
-  margin-top: 14px;
+  margin-top: 22px;
 }
 .settings-group h2 {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin: 0 0 4px;
-  font-size: 12px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 8px 2px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  color: var(--text);
 }
 .settings-note {
-  text-transform: none;
-  letter-spacing: 0;
+  color: var(--faint);
+  font-size: 12px;
   font-weight: 400;
+}
+.settings-card {
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--raised) 32%, var(--panel));
+}
+.settings-card-body {
+  margin-top: -1px;
+}
+.settings-card :is(.setting, .shortcut) {
+  border-top: 1px solid var(--line);
 }
 .setting {
   display: grid;
@@ -3293,11 +3698,119 @@ td.task-last {
   align-items: center;
   gap: 24px;
   padding: 12px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
 .setting-stack {
   grid-template-columns: 1fr;
   gap: 10px;
+}
+/* A row changed from its default: a dot by its label, and ↺ at the row's
+   end once you're on it (settingsChanged.ts). The ↺ has its own column, so
+   the controls of changed and unchanged rows still line up. */
+.settings-card .setting {
+  grid-template-columns: minmax(0, 1fr) auto 22px;
+  column-gap: 14px;
+}
+.settings-card .setting-stack {
+  grid-template-columns: minmax(0, 1fr) 22px;
+}
+.settings-card .setting-stack > :not(.setting-reset) {
+  grid-column: 1;
+}
+.settings-card .setting > .setting-reset {
+  grid-column: -2;
+  grid-row: 1;
+}
+.setting.is-changed .setting-label::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 2px;
+}
+.setting-reset {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--dur-panel, 0.15s) ease;
+}
+.setting:hover > .setting-reset,
+.setting:focus-within > .setting-reset {
+  opacity: 1;
+}
+.setting-reset:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.setting-reset:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (hover: none) {
+  .setting-reset {
+    opacity: 1;
+  }
+}
+/* Narrow (a small window, the phone): the sections become a select over
+   the pane, and rows stack their control under their text. */
+.settings {
+  container: settings / inline-size;
+}
+@container settings (max-width: 700px) {
+  .settings-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-tabs {
+    padding: 10px 14px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+  .settings-find {
+    flex-flow: row wrap;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .settings-tabs .settings-find .settings-search {
+    flex: 1 1 180px;
+    width: auto;
+  }
+  .settings-changed-only {
+    flex: 1 0 auto;
+  }
+  .settings-nav-list {
+    display: none;
+  }
+  .settings-section-pick {
+    display: block;
+    width: 100%;
+  }
+  .settings-pane {
+    padding: 4px 14px 28px;
+  }
+  .settings-card {
+    padding: 0 12px;
+  }
+  .settings-card .setting:not(.setting-stack) {
+    grid-template-columns: minmax(0, 1fr) 22px;
+    row-gap: 8px;
+  }
+  .settings-card .setting:not(.setting-stack) > :not(.setting-reset) {
+    grid-column: 1;
+  }
 }
 .setting-text {
   display: flex;
@@ -3656,7 +4169,6 @@ td.task-last {
   grid-template-columns: 110px 1fr;
   align-items: center;
   padding: 8px 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
 }
 .shortcut dd {
   margin: 0;
@@ -4028,16 +4540,16 @@ td.task-last {
 .column[hidden] {
   display: none;
 }
-/* Buttons that bring hidden columns back, over the terminal's header. */
+/* Buttons that bring hidden columns back, in the top band's row. */
 .reveal {
   position: absolute;
-  top: 17px;
+  top: calc((var(--band-h) - 24px) / 2);
   z-index: 4;
   display: flex;
   gap: 2px;
 }
 .column-terminal .pane-head {
-  padding-left: calc(20px + var(--reveal-pad, 0px));
+  padding-left: calc(16px + var(--reveal-pad, 0px));
 }
 
 /* ---------- project icons ---------- */
@@ -4069,11 +4581,6 @@ td.task-last {
 :root[data-mode="light"] .picon-mono {
   color: hsl(var(--hue) 35% 32%);
   background: hsl(var(--hue) 30% 91%);
-}
-.sessions-title h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 .icon-picker-head {
@@ -4537,6 +5044,42 @@ td.task-last {
   height: 22px;
   padding: 0 9px;
 }
+/* Set to merge on its own (Merge when ready), or in the merge queue. */
+.pr-armed {
+  color: var(--text);
+}
+/* Mark resolved (PrReview.tsx): where each thread points, what it asks. */
+.resolve-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.resolve-list .field-check {
+  flex: 1;
+  min-width: 0;
+}
+.resolve-place {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.resolve-gist {
+  color: var(--muted);
+}
+.resolve-view {
+  flex: none;
+  font-size: 11.5px;
+}
+@media (max-width: 520px) {
+  .resolve-list .field-check {
+    flex-wrap: wrap;
+  }
+  .resolve-gist {
+    order: 3;
+    flex-basis: 100%;
+    padding-left: 21px;
+  }
+}
 .pr-refresh {
   width: 20px;
   height: 20px;
@@ -4914,9 +5457,6 @@ td.task-last {
 }
 
 /* ---------- reader ---------- */
-.pane-mode {
-  margin-right: 6px;
-}
 .reader {
   /* One width for everything you read and write here: replies, open
      decisions and the reply box share their edges. */
@@ -6627,8 +7167,7 @@ button.rd-sub:focus-visible .rd-sub-open {
     animation: none;
   }
   .rd-opt,
-  .rd-point,
-  .rd-hero-status {
+  .rd-point {
     transition: none;
   }
 }
@@ -7385,6 +7924,28 @@ button.attempt-status:hover span:nth-child(2) {
   font-weight: 600;
   margin-bottom: 1px;
 }
+/* Where it lives and what it is, label beside value. */
+.preview-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+}
+.preview-facts dt {
+  color: var(--faint);
+}
+.preview-facts dd {
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preview-facts .preview-path {
+  font-family: var(--mono);
+  font-size: 11px;
+}
 .preview-prompt,
 .preview-question {
   line-height: 1.45;
@@ -7605,14 +8166,9 @@ button.attempt-status:hover span:nth-child(2) {
   border-left: 1px solid var(--line);
 }
 .fpv-head {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 58px;
-  padding: 10px 12px 10px calc(16px + var(--reveal-pad, 0px));
-  border-bottom: 1px solid var(--line);
-  background: var(--night);
+  padding: 0 12px 0 calc(16px + var(--reveal-pad, 0px));
 }
 .fpv.is-beside .fpv-head {
   padding-left: 12px;
@@ -10856,7 +11412,7 @@ button.board-main:hover .board-title {
   font-size: 11.5px;
   white-space: nowrap;
 }
-@media (max-width: 900px) {
+@container band (max-width: 980px) {
   .inbox-keys {
     display: none;
   }
@@ -11069,7 +11625,7 @@ button.care-mark:hover {
   display: block;
 }
 .row {
-  grid-template-columns: 18px 1fr auto;
+  grid-template-columns: 18px minmax(0, 1fr);
 }
 .row .sdot.has-plate {
   margin-top: 0;
@@ -11080,24 +11636,10 @@ button.care-mark:hover {
 }
 
 /* Names and headlines are set in the display face. */
-.sessions-head {
-  align-items: center;
-  column-gap: 16px;
-}
 .sessions-plate {
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 10px 24px -12px rgb(0 0 0 / 0.7);
-}
-/* A long name shrinks to fit its column, down to a floor, and only then
-   ends in an ellipsis instead of being cut mid-letter. --name-len is its
-   length in characters; 32px is the icon and its gap. */
-.sessions-title h1 {
-  font-family: var(--display);
-  font-size: clamp(19px, calc((100cqi - 32px) / (var(--name-len, 12) * 0.56)), 27px);
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
+  box-shadow: 0 0 0 1px var(--line);
 }
 .sessions-name {
   min-width: 0;
@@ -11105,113 +11647,17 @@ button.care-mark:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pane-name {
-  font-family: var(--display);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
 .pane-head {
   background: var(--term);
 }
 
-/* The record sleeve (Reader.tsx ReaderHero): the thread's plate as its
-   art, with a lamp in its status color glowing behind it. */
-.rd-hero {
-  --lamp: var(--plate-idle);
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  margin-bottom: 10px;
-}
-.rd-hero.is-needs_feedback {
-  --lamp: var(--plate-waiting);
-}
-.rd-hero.is-running {
-  --lamp: var(--plate-running);
-}
-.rd-hero.is-finished {
-  --lamp: var(--plate-done);
-}
-.rd-hero.is-terminated {
-  --lamp: var(--plate-error);
-}
-.rd-hero-lamp {
-  position: absolute;
-  z-index: -1;
-  left: -150px;
-  top: -170px;
-  width: 440px;
-  height: 440px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--lamp) 15%, transparent), transparent);
-  pointer-events: none;
-  transition: background 600ms ease;
-}
-:root[data-mode="light"] .rd-hero-lamp {
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--lamp) 22%, transparent), transparent);
-}
-.rd-hero .plate {
-  flex: none;
-  border-radius: 50%;
-  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 28px 50px -24px rgb(0 0 0 / 0.85);
-}
-.rd-hero.is-needs_feedback .plate {
-  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 0 0 4px color-mix(in srgb, var(--plate-waiting) 30%, transparent),
-    0 28px 50px -24px rgb(0 0 0 / 0.85);
-}
-:root[data-mode="light"] .rd-hero .plate,
-:root[data-mode="light"] .sessions-plate {
-  box-shadow: 0 22px 40px -22px rgb(18 23 38 / 0.55);
-}
-.rd-hero-text {
-  min-width: 0;
-}
-.rd-hero-where {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+/* Where the thread runs, small, atop the Read view (Reader.tsx ReaderWhere);
+   its plate, name and status are in the top band. */
+.rd-where {
+  margin: 0 0 14px;
+  font-size: 12px;
   color: var(--faint);
   overflow-wrap: anywhere;
-}
-.rd-hero-name {
-  margin: 8px 0 8px;
-  font-family: var(--display);
-  font-size: 34px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  overflow-wrap: anywhere;
-}
-.rd-hero-meta {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.rd-hero-status {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  transition: color var(--dur-enter) var(--ease-enter);
-}
-.rd-hero-status.is-needs_feedback {
-  color: var(--st-waiting);
-}
-.rd-hero-status.is-running {
-  color: var(--st-running);
-}
-.rd-hero-status.is-terminated {
-  color: var(--st-error);
 }
 .md-doc.rd-md {
   font-size: 15px;
@@ -11231,16 +11677,8 @@ button.care-mark:hover {
   color: var(--faint);
 }
 
-/* The eyepiece row (LiveStrip.tsx): one lens per live thread. */
-.live-strip {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 12px 16px 10px;
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
+/* The full Live strip, in the top band's "+N" popover (TopBand.tsx): one
+   lens per live thread. */
 .lens {
   flex: none;
   width: 72px;
@@ -11276,12 +11714,6 @@ button.care-mark:hover {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: center;
-}
-.live-more {
-  align-self: center;
-  padding: 0 8px;
-  color: var(--faint);
-  font-size: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
   .lens .plate {
@@ -11357,15 +11789,25 @@ button.care-mark:hover {
   }
 }
 
-/* ---------- a picked color fills the row ---------- */
+/* ---------- a picked color ---------- */
 
-/* A project (Icon & color) or task (Color…) in a color of yours is a solid
-   row of it, known at a glance without reading its name. The row redefines
-   the text tokens for what's on it, so names, details, times and meters
-   read on the fill in either theme. Kept last: it outranks the plain
-   rows' selected and hover surfaces. */
-.project-row.has-color,
-.row.has-color {
+/* A project in a color of yours (Icon & color) is a solid row of it, known
+   at a glance without reading its name. The row redefines the text tokens
+   for what's on it, so names, details, times and meters read on the fill in
+   either theme. Kept last: it outranks the plain rows' selected and hover
+   surfaces. A thread's color (Color…) is a swatch before its name instead,
+   so the open thread stays the one filled row in its list. */
+.row.has-color .row-name::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--pc-ink);
+  vertical-align: 0;
+}
+.project-row.has-color {
   --fill: hsl(var(--pc) 44% 25%);
   --fill-hover: hsl(var(--pc) 46% 28%);
   --fill-on: hsl(var(--pc) 50% 30%);
@@ -11381,8 +11823,7 @@ button.care-mark:hover {
   background: var(--fill);
   color: var(--muted);
 }
-:root[data-mode="light"] .project-row.has-color,
-:root[data-mode="light"] .row.has-color {
+:root[data-mode="light"] .project-row.has-color {
   --fill: hsl(var(--pc) 78% 83%);
   --fill-hover: hsl(var(--pc) 74% 78%);
   --fill-on: hsl(var(--pc) 70% 73%);
@@ -11393,27 +11834,22 @@ button.care-mark:hover {
   --faint: hsl(var(--pc) 28% 32%);
   --line: hsl(var(--pc) 45% 68%);
 }
-:root .project-row.has-color:hover,
-:root .row.has-color:hover {
+:root .project-row.has-color:hover {
   background: var(--fill-hover);
   color: var(--text);
 }
 /* Selected: a deeper shade and a ring in a light (or, in light mode, dark)
    tone of its hue. */
-:root .project-row.has-color.is-selected,
-:root .row.has-color.is-selected {
+:root .project-row.has-color.is-selected {
   background: var(--fill-on);
   box-shadow: inset 0 0 0 2px var(--fill-ring);
   color: var(--text);
 }
-:root .row.has-color.is-picked {
-  box-shadow: inset 0 0 0 2px var(--accent);
-}
 /* Held in a drag, it keeps its color; the rows it passes keep theirs. */
-.is-reordering > .is-dragging > .has-color {
+.is-reordering > .is-dragging > .project-row.has-color {
   background: var(--fill-hover);
 }
-.is-reordering > :not(.is-dragging) > .has-color:hover:not(.is-selected) {
+.is-reordering > :not(.is-dragging) > .project-row.has-color:hover:not(.is-selected) {
   background: var(--fill);
 }
 /* What sits on the fill: badges and segments get an edge, and the marks
@@ -11428,19 +11864,12 @@ button.care-mark:hover {
 .has-color .live-dot {
   box-shadow: 0 0 0 2px var(--badge-ring);
 }
-.row.has-color .mark-flag,
-.row.has-color .mark-safe,
-.row-needs_feedback.has-color .row-age {
-  color: var(--on-fill);
-}
-.row-needs_feedback.has-color .row-age {
-  font-weight: 650;
-}
 
 /* ---------- Night watch, round 2 ---------- */
 
 /* Waiting gets warmer: the ring around a waiting thread's plate starts
-   faint and grows, and after an hour the whole row warms (warmth.ts). */
+   faint and grows into a glow after an hour (warmth.ts). The row itself
+   stays unfilled: only the open row has a fill. */
 .row[class*="warm-"] .sdot.has-plate {
   position: relative;
 }
@@ -11465,12 +11894,6 @@ button.care-mark:hover {
 }
 .row.warm-4 .sdot.has-plate::after {
   box-shadow: 0 0 0 2px var(--st-waiting), 0 0 20px color-mix(in srgb, var(--st-waiting) 65%, transparent);
-}
-.row.warm-3:not(.is-selected) {
-  background: color-mix(in srgb, var(--st-waiting) 5%, transparent);
-}
-.row.warm-4:not(.is-selected) {
-  background: color-mix(in srgb, var(--st-waiting) 10%, transparent);
 }
 @keyframes warm-breathe {
   50% {
@@ -12064,29 +12487,30 @@ button.care-mark:hover {
   height: 100%;
   background: var(--panel);
 }
+/* A lead's chat starts with the same band: its pet, name, and a line on
+   what it is and costs. */
 .chat-head {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 58px;
-  padding: 12px 22px;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  padding: 0 12px 0 calc(16px + var(--reveal-pad, 0px));
   background: linear-gradient(180deg, color-mix(in oklab, var(--t) 12%, transparent), transparent), var(--night);
 }
 .chat-head-text {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 .chat-head h1 {
-  margin: 0;
-  font: 600 19px var(--display);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 1 auto;
 }
 .chat-meta {
-  margin: 2px 0 0;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   color: var(--faint);
 }
@@ -12447,7 +12871,8 @@ button.care-mark:hover {
   }
   .chat-head {
     flex-wrap: wrap;
-    padding: 12px 14px;
+    height: auto;
+    padding: 4px 14px;
   }
   .chat-log {
     padding: 14px;
@@ -12534,9 +12959,9 @@ button.care-mark:hover {
 /* ---------- a thread marked active ---------- */
 
 /* Threads you're still working on (A, or Mark active from the menu) carry a
-   cyan tint and a bar down their left edge: a hue no status, selection or
-   pick uses, so they stand out while you hop between threads. Kept after
-   the colored rows so a colored thread shows its bar too. */
+   thin bar down their left edge, in a hue no status, selection or pick
+   uses, so they stand out while you hop between threads without filling the
+   row: the open row keeps the only fill. */
 :root {
   --active-mark: hsl(188 66% 62%);
 }
@@ -12544,35 +12969,14 @@ button.care-mark:hover {
   --active-mark: hsl(188 80% 32%);
 }
 .row.is-active {
-  background: color-mix(in srgb, var(--active-mark) 13%, transparent);
-  box-shadow: inset 3px 0 0 var(--active-mark);
-}
-.row.is-active:hover {
-  background: color-mix(in srgb, var(--active-mark) 19%, transparent);
-}
-.row.is-active.is-selected,
-:root[data-mode="light"] .row.is-active.is-selected {
-  background: color-mix(in srgb, var(--active-mark) 24%, var(--raised));
-  box-shadow: inset 3px 0 0 var(--active-mark);
+  box-shadow: inset 2px 0 0 var(--active-mark);
 }
 .row.is-active.is-picked {
-  box-shadow: inset 3px 0 0 var(--active-mark), inset 0 0 0 2px var(--accent);
+  box-shadow: inset 2px 0 0 var(--active-mark), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
 }
-:root .row.has-color.is-active {
-  background: var(--fill);
-  box-shadow: inset 4px 0 0 var(--active-mark);
+.row.is-active:focus-visible {
+  box-shadow: inset 2px 0 0 var(--active-mark), var(--ring-cursor);
 }
-:root .row.has-color.is-active:hover {
-  background: var(--fill-hover);
-}
-:root .row.has-color.is-active.is-selected {
-  background: var(--fill-on);
-  box-shadow: inset 4px 0 0 var(--active-mark), inset 0 0 0 2px var(--fill-ring);
-}
-/* A row that paints its own fill or bar (marked active, or given a color)
-   covers the keyboard cursor's shading and ring, so it keeps the outline. */
-.row.is-active:focus-visible,
-.row.has-color:focus-visible,
 .project-row.has-color:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -12590,8 +12994,19 @@ button.care-mark:hover {
 }
 .map-legend {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 12px;
+  overflow: hidden;
+}
+@container band (max-width: 720px) {
+  .map-legend {
+    display: none;
+  }
+}
+/* The grid's line on what it shows, cut short in the band. */
+.grid-head .pane-meta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .map-legend > span {
   display: inline-flex;
@@ -14000,14 +14415,11 @@ button.status-row:focus-visible {
   font-size: 12.5px;
 }
 .file-tree-head {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  min-height: 58px;
-  padding: 10px 8px 6px calc(14px + var(--reveal-pad, 0px));
+  padding: 0 8px 0 calc(14px + var(--reveal-pad, 0px));
 }
 .column-terminal.has-tree .pane-head {
-  padding-left: 20px;
+  padding-left: 16px;
 }
 .file-tree-title {
   font-weight: 600;
@@ -14444,6 +14856,14 @@ button.status-row:focus-visible {
 }
 .river-item.is-open > .project-row .river-chev {
   transform: rotate(90deg);
+}
+/* In the one column the open thread under it is the selection: the project
+   you're in reads by its weight, not a second fill. */
+.river-item > .project-row.is-selected:not(.has-color):not(:hover):not(:focus-visible) {
+  background: none;
+}
+.river-item > .project-row.is-selected .project-name {
+  font-weight: 650;
 }
 /* New task and keep open, over the row's dots while it's hovered. */
 .river-actions {

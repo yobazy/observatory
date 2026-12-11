@@ -17,7 +17,7 @@ import {
 } from "../nebula/cards";
 import { flash, getState, useAppState } from "../nebula/store";
 import { leadState } from "../nebula/lead";
-import { Switch } from "./Settings";
+import { Switch } from "./SettingsKit";
 import { LeadStateMark, onLeadDialogLeave, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
 import { Scrim } from "./Scrim";

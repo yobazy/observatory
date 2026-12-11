@@ -112,7 +112,7 @@
   color: var(--amber);
 }
 
-/* Settings › General › Machines (MachinesSettings.tsx). */
+/* Settings › Machines (MachinesSettings.tsx). */
 .machine-list {
   display: flex;
   flex-direction: column;

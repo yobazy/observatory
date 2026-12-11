@@ -1,12 +1,14 @@
-// A thread's row in the task list: its plate and status, name, latest line
-// and marks. Hovering it, or reaching it from the keyboard, turns the status
-// dot into the one thing the status asks of you (DotAction).
-import { createContext, useContext, useMemo } from "react";
+// A thread's row in the task list, in two calm lines: its plate, name, marks
+// and age, then its status shape, agent and latest line (or branch).
+// Hovering it, or reaching it from the keyboard, turns the plate into the one
+// thing the status asks of you (DotAction).
+import { createContext, useContext } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
-import { agentSpec, harnessLabel, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
+import { harnessLabel, relativeTime, statusLabel, statusLine } from "../nebula/status";
+import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
 import { sameSession, type Agent } from "../nebula/types";
@@ -39,12 +41,9 @@ export function AgentRow({
 }) {
   const state = useAppState();
   const selected = sameSession(state.selectedSession, { Agent: agent.id });
-  const prompt = lastPrompt(agent);
-  // While it works or waits, the line its CLI gave about what it's doing.
-  const line = agent.status === "running" || agent.status === "needs_feedback" ? statusLine(agent) : null;
   // A lead-started task's DONE report, once it has one (workerReport.ts).
   const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
-  const detail = line || (report && reportText(report)) || prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
+  const detail = rowDetail(agent, statusLine(agent), report ? reportText(report) : null, state.worktrees[agent.worktree_id]?.branch);
   const pinned = !agent.archived && isPinned(state, agent);
   const flagged = isFollowUp(state, agent.id);
   const active = isActive(state, agent);
@@ -52,7 +51,6 @@ export function AgentRow({
   const colorStyle = useTaskColorStyle(agent);
   const picks = useContext(PicksContext);
   const isPicked = picks?.ids.has(agent.id) ?? false;
-  const usual = useMemo(() => usualHarness(Object.values(state.agents)), [state.agents]);
   const safe = useVerdict(agent)?.tone === "done";
   const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
   return (
@@ -82,43 +80,49 @@ export function AgentRow({
         aria-current={selected ? "true" : undefined}
         aria-keyshortcuts={agent.archived ? "F" : "F A P Alt+ArrowUp Alt+ArrowDown"}
       >
-        <AgentDot agent={agent} label={statusLabel(agent)} plate={<ThreadPlate agent={agent} size={18} />} />
+        {/* The plate stays the thread's face; its status is a shape on the
+            second line, before the agent. */}
+        <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} unmarked />
         <span className="row-main">
-          <span className="row-name">
-            <PriorityMark priority={priority} />
-            {agent.name}
-            <MachineTag id={agent.id} />
+          <span className="row-top">
+            <span className="row-name">
+              <PriorityMark priority={priority} />
+              {agent.name}
+              <MachineTag id={agent.id} />
+            </span>
+            <span className="row-age">
+              <AgentServerMark agentId={agent.id} />
+              <ThreadMarks agent={agent} />
+              {safe && (
+                <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
+                  ✓
+                </span>
+              )}
+              {flagged && (
+                <span className="row-mark mark-flag" role="img" title="Flagged for follow-up (F)" aria-label="Flagged for follow-up">
+                  <FlagGlyph />
+                </span>
+              )}
+              {pinned && (
+                <span className="row-mark" role="img" title="Pinned: stays where you put it. Unpin from its menu." aria-label="Pinned">
+                  <PinGlyph />
+                </span>
+              )}
+              {relativeTime(agent.status_changed_at)}
+            </span>
           </span>
-          <span className="row-detail" title={agentSpec(agent)}>
-            {/* The usual harness goes without saying; another one is named. */}
-            {usual !== harnessLabel(agent) && (
+          <span className="row-detail">
+            <AgentDot agent={agent} label={statusLabel(agent)} />
+            <span className="row-agent">{harnessLabel(agent)}</span>
+            {detail && (
               <>
-                <span className="row-agent">{harnessLabel(agent)}</span>
-                {detail && <span className="row-detail-separator" aria-hidden>·</span>}
+                <span className="row-detail-separator" aria-hidden>
+                  ·
+                </span>
+                <span className="row-prompt">{detail}</span>
               </>
             )}
-            {detail && <span className="row-prompt">{detail}</span>}
           </span>
-        </span>
-        <span className="row-age">
-          <AgentServerMark agentId={agent.id} />
-          <ThreadMarks agent={agent} />
-          {safe && (
-            <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
-              ✓
-            </span>
-          )}
-          {flagged && (
-            <span className="row-mark mark-flag" role="img" title="Flagged for follow-up (F)" aria-label="Flagged for follow-up">
-              <FlagGlyph />
-            </span>
-          )}
-          {pinned && (
-            <span className="row-mark" role="img" title="Pinned: stays where you put it. Unpin from its menu." aria-label="Pinned">
-              <PinGlyph />
-            </span>
-          )}
-          {relativeTime(agent.status_changed_at)}
         </span>
         {active && <span className="sr-only">, marked active</span>}
       </button>

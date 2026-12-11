@@ -69,7 +69,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
 
   return (
     <section className="usage ideas" aria-labelledby="ideas-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="ideas-title">Ideas</h1>
           <p className="usage-sub">

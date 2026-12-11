@@ -90,7 +90,7 @@ async function openWorktree(wt: Worktree) {
     await revealItemInDir(wt.path);
     // The Project tab shows the selected project's commands: this one's.
     const toProject = () => setState({ selectedProject: wt.project_id });
-    flashSetting("No Open command set, so it's shown in Finder. Set one in Settings › Project.", { tab: "Project", row: "project-open" }, toProject);
+    flashSetting("No Open command set, so it's shown in Finder. Set one in Settings › Project commands.", { tab: "Project commands", row: "project-open" }, toProject);
   }
 }
 

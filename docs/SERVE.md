@@ -93,7 +93,7 @@ observatory serve --name mac --peer pc=https://pc.<tailnet>.ts.net:7443
 ```
 
 `--name` (or `OBSERVATORY_NAME`) is what the chip says. Without it, the server uses the name set
-in Settings › General › Machines (`machineName` in this machine's `desktop.json`, read each time, so
+in Settings › Machines (`machineName` in this machine's `desktop.json`, read each time, so
 a rename shows without a restart), else the short host name.
 `--peer NAME=URL` repeats, or `OBSERVATORY_PEERS=mac=https://…,pc=https://…`. The address is just
 `https://host[:port]`, written exactly as the page's address bar shows it, since the switch also
@@ -103,7 +103,7 @@ answer. A machine that doesn't answer in 5 s shows as asleep; one that answers w
 (tailscale serve's 502 with nothing behind it, a refused connection, the owner check's 403) shows as
 server off. Both get a Retry.
 
-The Mac app keeps its own list in Settings › General › Machines (Add machine, with a Test that
+The Mac app keeps its own list in Settings › Machines (Add machine, with a Test that
 reads `/alive`) and asks each machine from Rust, so its peers don't need to list it with `--peer`.
 
 ### One list in the Mac app

@@ -53,7 +53,7 @@ export function GridView({ onExit: leave, onMap }: { onExit: () => void; onMap: 
 
   return (
     <section className="grid-view" aria-label="Task grid">
-      <header className="pane-head grid-head" data-tauri-drag-region>
+      <header className="pane-head top-band grid-head" data-tauri-drag-region>
         <div className="pane-title" data-tauri-drag-region>
           <h2 className="pane-name">Grid</h2>
           <span className="pane-meta">

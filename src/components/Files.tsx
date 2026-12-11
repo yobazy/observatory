@@ -16,7 +16,6 @@ import { ContextMenu, type MenuItem } from "./Menu";
 import { appLabel, openFileIn } from "./Preview";
 import { hasLog, useTurn } from "./TurnStrip";
 import { PinGlyph } from "./Organize";
-import { toggleTree } from "./FileTree";
 
 const KIND_MARK: Record<string, string> = { html: "◧", htm: "◧", md: "¶", markdown: "¶", pdf: "⎘", csv: "▦", tsv: "▦" };
 const IMAGE = /\.(png|jpe?g|gif|webp|svg|avif|ico|bmp)$/i;
@@ -183,9 +182,6 @@ export function ShelfStrip({ agent, worktree, items: shelved }: { agent: Agent; 
         title="Every file, with where it is and what to do with it"
       >
         All {items.length} <span aria-hidden>▾</span>
-      </button>
-      <button className="shelf-all shelf-tree" onClick={toggleTree} title="Every file in the checkout, as a tree (⇧⌘E)">
-        Tree
       </button>
       {at && <FilesPanel agent={agent} worktree={worktree} items={items} anchor={at} onClose={() => setAt(null)} />}
       {menu && <ContextMenu items={chipActions(menu.path)} x={menu.x} y={menu.y} label={baseName(menu.path)} onClose={() => setMenu(null)} />}

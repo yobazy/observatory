@@ -3,14 +3,13 @@
 // a lane of their own in By status.
 import { useMemo, useState } from "react";
 import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
-import { relativeTime, statusLabel } from "../nebula/status";
+import { lastPrompt, relativeTime } from "../nebula/status";
 import type { Agent, Project } from "../nebula/types";
 import { useVisits } from "../nebula/recent";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { chipProjects, LIST_CHIPS, parseChip, RECENT_SHOWN, type ListChip } from "../nebula/listChips";
-import { ProjectDot } from "./SidebarParts";
-import { selectAgent } from "./selectAgent";
-import { HubNotices, MachineChips, MachineTag } from "./MachineTag";
+import { SideThreadRow } from "./SideThreadRow";
+import { HubNotices, MachineChips } from "./MachineTag";
 
 const NEEDS_KEY = "observatory.sidebar.needsOnly";
 const CHIP_KEY = "observatory.sidebar.listChip";
@@ -119,24 +118,13 @@ export const CHIP_EMPTY: Record<ListChip, string> = {
   active: "No active threads. Mark one with ⇧⌘A, or Mark active in its menu.",
 };
 
-function ThreadRow({ agent, project }: { agent: Agent; project?: Project }) {
-  const state = useAppState();
-  const marked = state.prefs.activeThreads?.[agent.id];
+/** A thread marked active; under its own project (`inProject`) it leaves the
+ *  project's name out. */
+function ThreadRow({ agent, inProject }: { agent: Agent; inProject?: boolean }) {
+  const marked = useAppState().prefs.activeThreads?.[agent.id];
   return (
     <li>
-      <button className="side-row is-active-thread" onClick={() => selectAgent(agent)} title={`${agent.name}: ${statusLabel(agent)}.\nClick to open it.`}>
-        <span className="side-row-name">
-          {agent.name}
-          <MachineTag id={agent.id} />
-        </span>
-        <span className="side-row-age" title={marked ? `Marked active ${relativeTime(marked)}` : undefined}>
-          {relativeTime(agent.status_changed_at)}
-        </span>
-        <span className="side-row-sub">
-          {project && <ProjectDot project={project} />}
-          <span className="side-row-text">{project ? `${project.name} · ${statusLabel(agent)}` : statusLabel(agent)}</span>
-        </span>
-      </button>
+      <SideThreadRow agent={agent} inProject={inProject} text={lastPrompt(agent)} ageTitle={marked ? `Marked active ${relativeTime(marked)}` : undefined} />
     </li>
   );
 }
@@ -149,7 +137,7 @@ export function ActiveThreads({ projectId }: { projectId: string }) {
   return (
     <ul className="active-threads" aria-label="Active threads">
       {mine.map((a) => (
-        <ThreadRow key={a.id} agent={a} />
+        <ThreadRow key={a.id} agent={a} inProject />
       ))}
     </ul>
   );
@@ -168,7 +156,7 @@ export function ActiveCard() {
       </h2>
       <ul>
         {active.map((a) => (
-          <ThreadRow key={a.id} agent={a} project={projectOfWorktree(state, a.worktree_id)} />
+          <ThreadRow key={a.id} agent={a} />
         ))}
       </ul>
     </section>
