@@ -21,6 +21,8 @@ import { cardsOf, focusedCard } from "../nebula/splits";
 import { openView, splitAt, useArrangement } from "../nebula/splitsStore";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { ThreadBand } from "./ThreadBand";
+import { QuickButton } from "./QuickMenu";
+import { ContinueStrip } from "./Continue";
 import { PaneCanvas, selfCards } from "./PaneCards";
 
 const THEME = {
@@ -380,6 +382,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   const termNode = (
     <>
       <XtermSlot el={hostEl} />
+      {exists && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
       {exists && scrolledUp && (
         <button
           className="btn pane-latest"
@@ -423,6 +426,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       />
 
       {agent && <TurnStrip key={agent.id} agent={agent} worktree={wt} />}
+      {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
