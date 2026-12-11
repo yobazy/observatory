@@ -138,6 +138,10 @@ reply, as a file dropped on the Mac app's Read view does. Pictures and videos in
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
 Mac app.
 
+The page keeps its app shell in a service worker (`sw.js`), so a reopen paints at once, even with
+the hub out of reach; a new build shows on the open after the one that fetched it. While the hub
+can't be reached, a bar at the top says so and retries (a tap retries at once).
+
 A link to a thread, `/?thread=<id>`, opens it (the Read view on a phone); a thread's menu has Copy
 link for one.
 

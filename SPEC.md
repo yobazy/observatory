@@ -720,4 +720,4 @@ Acceptance criteria:
 - Given the page loaded once, when the server stops and the page reloads, then the shell paints and the bar says it can't reach the machine (Playwright, sandbox).
 - Given the server back, then the bar goes and the list loads without a reload (Playwright, sandbox).
 
-Status: planned.
+Status: built 2026-12-11 (`web/public/sw.js`, `src/web/sw.ts`, `src/web/OfflineBar.tsx`; the socket says when it's up in `socket.ts`). Checked in Playwright (Chromium, iPhone 15) against the sandbox, with the server stopped behind the header proxy: the reload paints from the worker's copy, the bar says "Can't reach pc · Retrying" after 3 s, and the gate under it says the same instead of "Start nebula"; with the server back, a tap on the bar reconnects and the list loads without a reload. A changed index.html shows on the open after the one that fetched it, and no `/ws`, `/upload`, `/preview`, `/push` or `/alive` response is ever kept. Not checked in iOS Safari or a home-screen app.
