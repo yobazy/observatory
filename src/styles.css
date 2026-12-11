@@ -7361,6 +7361,10 @@ button.rd-sub:focus-visible .rd-sub-open {
   gap: 10px 12px;
   min-width: 0;
 }
+.project-page .setting-stack > .setting-input {
+  box-sizing: border-box;
+  width: 100%;
+}
 .task-box.setting-textarea {
   box-sizing: border-box;
   width: 100%;
@@ -7381,8 +7385,18 @@ button.rd-sub:focus-visible .rd-sub-open {
   min-width: 0;
 }
 .inherit-pick .setting-input {
-  min-width: 220px;
+  box-sizing: border-box;
+  width: 220px;
   max-width: 100%;
+}
+.inherit-pick {
+  max-width: 100%;
+}
+@container settings (max-width: 700px) {
+  .project-page .setting-input {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
 }
 .inherit-note {
   color: var(--faint);
