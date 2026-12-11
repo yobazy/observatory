@@ -71,6 +71,9 @@ Adapted elsewhere:
   `src/main/workspaces/removal/`).
 - `src/nebula/drafting.ts` and `src-tauri/src/drafting.rs`: commit and PR message drafting, its
   diff budget and reply parsing (`src/main/text-generation/`).
+- `src/nebula/issues.ts`: the issue and pull request link pattern, and starting a task from a
+  pasted link or `#123` (`src/shared/github/repositories/links.ts`,
+  `src/renderer/src/components/new-workspace/source-search/`).
 - `src-tauri/src/pick.js` and `src/nebula/pickPayload.ts`: the element pick's selector, styles,
   accessibility, React chain, redaction and caps (`src/main/browser/element-grab/`,
   `src/shared/browser/element-grab/browser-grab-types.ts`).

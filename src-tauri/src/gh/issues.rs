@@ -176,7 +176,17 @@ const fn view_fields(kind: ItemKind) -> &'static str {
     }
 }
 
+/// A number or a link, never something gh would read as a flag.
+fn viewable(which: &str) -> bool {
+    which.starts_with("https://")
+        || which.starts_with("http://")
+        || (!which.is_empty() && which.bytes().all(|b| b.is_ascii_digit()))
+}
+
 fn view(dir: &Path, kind: ItemKind, which: &str) -> Result<GhItemDetail, String> {
+    if !viewable(which) {
+        return Err(format!("Not an issue or pull request: {which}"));
+    }
     let out = gh(
         dir,
         &[noun(kind), "view", which, "--json", view_fields(kind)],
@@ -423,6 +433,18 @@ mod tests {
         ));
         let f: Find = serde_json::from_str(r#"{"kind": "search", "text": "login"}"#).unwrap();
         assert!(matches!(f, Find::Search { .. }));
+    }
+
+    #[test]
+    fn only_a_number_or_a_link_is_looked_up() {
+        assert!(viewable("12"));
+        assert!(viewable("https://github.com/acme/shop/issues/12"));
+        assert!(!viewable("--web"));
+        assert!(!viewable(""));
+        assert!(!viewable("12 --web"));
+        // Refused before gh runs: the path doesn't exist.
+        let err = view(Path::new("/nonexistent"), ItemKind::Issue, "--web").unwrap_err();
+        assert_eq!(err, "Not an issue or pull request: --web");
     }
 
     #[test]
