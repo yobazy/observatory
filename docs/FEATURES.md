@@ -151,8 +151,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Address review** sends them (file, line and the comments, quoted as data) to the agent on that
   branch. Once that agent has pushed, **Mark resolved…** lets you tick the threads it addressed;
   nothing is resolved on its own. While checks are running, **Merge when ready** has GitHub merge
-  it once they pass ("will merge when checks pass", with **Cancel**). A repo with auto-merge turned
-  off says so instead, and a base branch with a merge queue gets **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
+  it once they pass ("will merge when checks pass", with **Cancel**). It never merges early: where
+  the base branch doesn't require those checks, GitHub has nothing to wait for and the app says so.
+  A repo with auto-merge turned off says so instead, and a base branch with a merge queue gets
+  **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
 - **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines

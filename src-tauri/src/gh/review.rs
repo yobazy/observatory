@@ -89,28 +89,88 @@ pub(crate) fn review_state(dir: &Path, url: &str, number: u64) -> Option<serde_j
     repository_of(&answer)
 }
 
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/main/github/client/merge/pr-auto-merge.ts
+/// Asks GitHub for auto-merge itself. `gh pr merge --auto` isn't used for
+/// this: it merges on the spot whenever GitHub would let the PR merge now,
+/// which includes checks still running (or failed) that the base branch
+/// doesn't require. The mutation can only arm auto-merge or be refused.
+const ENABLE_AUTO: &str = "mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID) { enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head }) { pullRequest { id } } }";
+
+/// GitHub refuses auto-merge on a PR it has nothing to wait for ("Pull
+/// request is in clean status", or unstable: its checks aren't required).
+/// Say that plainly; anything else is passed on as GitHub put it.
+fn auto_merge_error(message: String) -> String {
+    let lower = message.to_lowercase();
+    if ["clean status", "unstable status", "has_hooks status"]
+        .iter()
+        .any(|s| lower.contains(s))
+    {
+        return "GitHub has nothing to wait for on this pull request: its checks have finished, or its base branch doesn't require them. Merge it yourself once its checks pass.".into();
+    }
+    message
+}
+
 /// Merge pull request `number` once its required checks pass (and reviews,
-/// where the repo asks for them), or add it to the merge queue where its
-/// base branch has one; only while its branch on GitHub is still at `head`.
-/// gh merges at once if nothing is left to wait for. Resolves with the method.
+/// where the repo asks for them), only while its branch on GitHub is still
+/// at `head`. It never merges at once: where GitHub has nothing to wait
+/// for, this fails saying so. With `queue` (its base branch has a merge
+/// queue) gh adds it to the queue, or arms that for when it's ready. `id`
+/// is the PR's node id, looked up here when the app doesn't have it.
+/// Resolves with the method.
 #[tauri::command]
-pub async fn gh_pr_auto_merge(path: PathBuf, number: u64, head: String) -> Result<String, String> {
+pub async fn gh_pr_auto_merge(
+    path: PathBuf,
+    url: String,
+    number: u64,
+    id: Option<String>,
+    head: String,
+    queue: bool,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let flag = merge_method(&path)?;
+        let method = flag.trim_start_matches('-');
         let number = number.to_string();
-        gh(
+        if queue {
+            gh(
+                &path,
+                &[
+                    "pr",
+                    "merge",
+                    &number,
+                    flag,
+                    "--auto",
+                    "--match-head-commit",
+                    &head,
+                ],
+            )?;
+            return Ok(method.to_string());
+        }
+        let id = match id.filter(|id| !id.is_empty()) {
+            Some(id) => id,
+            None => {
+                let out = gh(&path, &["pr", "view", &number, "--json", "id"])?;
+                let pr: serde_json::Value =
+                    serde_json::from_str(&out).map_err(|e| e.to_string())?;
+                pr["id"]
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .ok_or("GitHub didn't say which pull request that is")?
+                    .to_string()
+            }
+        };
+        graphql(
             &path,
+            &url,
+            ENABLE_AUTO,
             &[
-                "pr",
-                "merge",
-                &number,
-                flag,
-                "--auto",
-                "--match-head-commit",
-                &head,
+                ("id", &id),
+                ("method", &method.to_uppercase()),
+                ("head", &head),
             ],
-        )?;
-        Ok(flag.trim_start_matches('-').to_string())
+            &[],
+        )
+        .map_err(auto_merge_error)?;
+        Ok(method.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -246,6 +306,21 @@ mod tests {
             json!({"data": {"repository": {"autoMergeAllowed": true, "pullRequest": null}}});
         assert_eq!(repository_of(&no_pr), None);
         assert_eq!(repository_of(&json!({})), None);
+    }
+
+    #[test]
+    fn a_pr_github_has_nothing_to_wait_for_says_so_instead_of_merging() {
+        // Merge when ready goes through the mutation, never a plain merge.
+        assert!(ENABLE_AUTO.contains("enablePullRequestAutoMerge"));
+        assert!(ENABLE_AUTO.contains("expectedHeadOid: $head"));
+        for refused in [
+            "gh: Pull request Pull request is in clean status",
+            "gh: Pull request Pull request is in unstable status",
+        ] {
+            assert!(auto_merge_error(refused.into()).starts_with("GitHub has nothing to wait for"));
+        }
+        let other = "gh: Auto merge is not allowed for this repository";
+        assert_eq!(auto_merge_error(other.into()), other);
     }
 
     #[test]

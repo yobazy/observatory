@@ -226,18 +226,22 @@ function previewPr(wt: Worktree, pr: PullRequest, change: Partial<PullRequest>) 
 
 /** Have GitHub merge the PR once its checks pass (or add it to the merge
  *  queue), as long as its branch is still at the commit this app last saw.
- *  gh merges at once if nothing's left to wait for. Resolves with the method. */
+ *  Outside a queue it never merges at once: where GitHub has nothing to
+ *  wait for, it fails saying so, and the line is read again either way.
+ *  Resolves with the method. */
 export async function autoMergePr(wt: Worktree, pr: PullRequest): Promise<string> {
   if (isPreview()) {
     previewPr(wt, pr, pr.mergeQueue ? { queued: true } : { autoMerge: true });
     return "squash";
   }
-  const how =
-    queueBy(pr) === "enqueue"
+  const by = queueBy(pr);
+  try {
+    return by === "enqueue"
       ? await invoke<string>("gh_pr_enqueue", { path: wt.path, url: pr.url, id: pr.nodeId, head: pr.headOid })
-      : await invoke<string>("gh_pr_auto_merge", { path: wt.path, number: pr.number, head: pr.headOid });
-  await refreshPrs([wt.id]);
-  return how;
+      : await invoke<string>("gh_pr_auto_merge", { path: wt.path, url: pr.url, number: pr.number, id: pr.nodeId || null, head: pr.headOid, queue: by === "auto" });
+  } finally {
+    await refreshPrs([wt.id]);
+  }
 }
 
 /** Stop the PR merging on its own: out of the merge queue, or auto-merge off. */
