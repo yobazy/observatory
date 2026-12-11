@@ -50,7 +50,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { Drafting, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { AgentCliUpdates, Drafting, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -149,6 +149,7 @@ export function SettingsView() {
       <>
         <Group title="New tasks">{rows(AGENTS_HEAD)}</Group>
         <StartingAgents />
+        <AgentCliUpdates />
         <StatusHooks />
         <Handoffs />
         {harnessRows().map((h) => (
@@ -297,7 +298,6 @@ function Handoffs() {
     </Group>
   );
 }
-
 const READER_TEXT = [
   { id: "small", label: "Small" },
   { id: undefined, label: "Medium" },
