@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { shownItems, threadCounts, toggleItem, untilReset, wantAwake } from '../src/nebula/statusBar.ts';
 
 test('every item shows until hidden, in bar order', () => {
-  assert.deepEqual(shownItems({}), ['usage', 'threads', 'git', 'servers', 'awake', 'nebula']);
-  assert.deepEqual(shownItems({ statusBarHidden: ['git', 'awake'] }), ['usage', 'threads', 'servers', 'nebula']);
+  assert.deepEqual(shownItems({}), ['usage', 'threads', 'git', 'servers', 'awake', 'machines', 'nebula']);
+  assert.deepEqual(shownItems({ statusBarHidden: ['git', 'awake'] }), ['usage', 'threads', 'servers', 'machines', 'nebula']);
 });
 
 test('toggleItem() hides a shown item and shows a hidden one', () => {

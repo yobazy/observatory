@@ -122,7 +122,13 @@ const HAND: Record<string, Default> = {
   "project-run": projectCommand("run_command"),
   "project-open": projectCommand("open_command"),
   // Machines
-  machines: pref("machines", ""),
+  "machine-name": pref("machineName", ""),
+  // The list, or the old text form until it's moved into the list.
+  machines: {
+    read: (c) => (c.prefs.machineList?.length ? c.prefs.machineList : (c.prefs.machines ?? "")),
+    def: "",
+    reset: () => ({ kind: "prefs", prefs: { machineList: undefined, machines: undefined } }),
+  },
   // Notifications
   sounds: {
     read: (c) => [c.prefs.sounds ?? true, c.prefs.soundVolume ?? 0.5],

@@ -162,8 +162,14 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-run", label: "Run command", hint: "What Start runs in a worktree, e.g. npm run dev.", keywords: ["dev server", "nebula.json"] },
     { id: "project-open", label: "Open command", hint: "What the TUI's ⇧O runs to open a worktree.", keywords: ["nebula.json"] },
   ]),
-  ...rows("Machines", "Other machines", [
-    { id: "machines", label: "Machines to switch to", hint: "Each one running observatory serve, as name=address, comma between them.", keywords: ["remote", "server", "pc"] },
+  ...rows("Machines", "Machines", [
+    { id: "machine-name", label: "This machine's name", hint: "What the machine chips and the status bar call this machine.", keywords: ["hostname", "rename"] },
+    {
+      id: "machines",
+      label: "Other machines",
+      hint: "Each one running observatory serve behind its own tailnet address: add, test, edit or remove one.",
+      keywords: ["add machine", "remote", "server", "pc", "tailnet", "retry", "asleep"],
+    },
   ]),
   ...rows("Updates", "Updates", [
     { id: "updates", label: "Check for updates", hint: "The version you're on, and whether a newer one is ready.", keywords: ["version", "upgrade", "release"] },
