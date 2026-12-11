@@ -49,7 +49,8 @@ import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, setState, subscribe, useAppState, waitingAgents } from "./nebula/store";
+import { flash, getState, setState, useAppState, waitingAgents } from "./nebula/store";
+import { useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
@@ -573,31 +574,4 @@ function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) => Colu
 function useSky() {
   const { mode } = useAppState();
   useEffect(() => (mode === "dark" ? followClock() : undefined), [mode]);
-}
-
-/** Keeps `state.minute` current, for views that expire with the clock. */
-function useMinuteClock() {
-  useEffect(() => {
-    const t = setInterval(() => {
-      const minute = Math.floor(Date.now() / 60_000);
-      if (minute !== getState().minute) setState({ minute });
-    }, 10_000);
-    return () => clearInterval(t);
-  }, []);
-}
-
-/** Picking a project or session anywhere (the sidebar, ⌘J, a new task, a
- *  notification) means you want to see it: leave usage or settings. */
-function useLeaveUsageOnSelect() {
-  useEffect(() => {
-    let { selectedProject, selectedSession } = getState();
-    return subscribe(() => {
-      const s = getState();
-      if (s.selectedProject !== selectedProject || s.selectedSession !== selectedSession) {
-        selectedProject = s.selectedProject;
-        selectedSession = s.selectedSession;
-        if (s.view !== "sessions") setState({ view: "sessions" });
-      }
-    });
-  }, []);
 }
