@@ -3,7 +3,7 @@
 // need you; a dot says something there wants a look.
 import type { ReactNode } from "react";
 
-export type RailDot = "hot" | "warn" | "bad" | "ok";
+export type RailDot = "hot" | "warn" | "bad";
 
 export function RailButton({
   label,

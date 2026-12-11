@@ -14506,9 +14506,6 @@ button.status-row:focus-visible {
 .rail-dot.is-bad {
   background: var(--st-error);
 }
-.rail-dot.is-ok {
-  background: var(--accent);
-}
 /* ---------- the Inbox (InboxFeed.tsx) ----------
    One feed: a row per thread, its face, then its name, kind and age, what
    it's asking or did, and where it lives. Actions take the kind and age's
@@ -14602,8 +14599,9 @@ button.status-row:focus-visible {
 .feed-row.is-unseen .feed-name {
   font-weight: 650;
 }
+/* Follow up in plain text color: the accent can be as warm as Waiting's. */
 .feed-kind {
-  --k: var(--accent);
+  --k: var(--muted);
   flex: none;
   padding: 0 5px;
   border-radius: var(--r-sm);

@@ -2,10 +2,9 @@
 // first and then newest first, of what's waiting on you, what finished while
 // you were away and what's flagged to follow up (inboxFeed.ts). A row opens
 // its thread; on hover it offers what the old cards did: Answer, tick off,
-// Archive. The row's layout (face, then a title line with its kind and age,
-// a line of what it says, and a muted line of where it lives) follows Orca's
-// ActivityInboxRow (MIT, Copyright (c) 2026 Lovecast Inc.):
-// src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
+// Archive. The row's layout: its face, then a title line with its kind and
+// age, a line of what it says, and a muted line of where it lives.
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
 import { useMemo, useState } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { request } from "../nebula/client";

@@ -3,8 +3,7 @@
 // beside it shows; the rest open their page over the threads, and a second
 // click closes it. Settings sits at the bottom. On the phone it lies along the
 // bottom of the list instead, as a row that scrolls sideways.
-// After Orca's app rail (MIT, Copyright (c) 2026 Lovecast Inc.):
-// src/renderer/src/components/app-rail/app-rail-layout.ts
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/app-rail/app-rail-layout.ts
 import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { useWaiting } from "../nebula/decisions";
 import { useBatches } from "../nebula/batch";
@@ -106,7 +105,6 @@ export function AppRail({
           detail={files ? `${files} ${files === 1 ? "file" : "files"} on ${dirty.length} ${dirty.length === 1 ? "branch" : "branches"}, by the thread that left them.` : "Nothing uncommitted."}
           on={view === "uncommitted"}
           onClick={() => toggle("uncommitted")}
-          dot={files ? "ok" : null}
         >
           <BranchGlyph />
         </RailButton>
