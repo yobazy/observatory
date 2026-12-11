@@ -82,6 +82,8 @@ export async function fanOut(opts: {
   copies: number;
   baseBranch: string | null;
   settings: Record<string, unknown>;
+  /** The GitHub issue every attempt works on. */
+  issueUrl?: string | null;
 }): Promise<{ group: FanOut; failed: string[] }> {
   const group: FanOut = { id: `${Date.now()}`, prompt: opts.prompt, base: opts.base, worktrees: [], at: Date.now() };
   const failed: string[] = [];
@@ -92,7 +94,7 @@ export async function fanOut(opts: {
     try {
       const worktree = await newWorktree(opts.project, branch, opts.baseBranch);
       group.worktrees.push(worktree);
-      await createAgent({ worktree, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt });
+      await createAgent({ worktree, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt, issueUrl: opts.issueUrl });
     } catch (e) {
       failed.push(`${branch}: ${e instanceof Error ? e.message : String(e)}`);
     }

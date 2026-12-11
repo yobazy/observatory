@@ -68,6 +68,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
   the task), with your choice of agent and preset. Pick several agents to try the same task on
   separate worktrees, then compare the attempts side by side and keep the best.
+- **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
+  words (`#` alone lists the latest), and the project's matching open issues and pull requests show
+  under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
+  title, body and last few comments, quoted as data rather than instructions, suggests a branch
+  (`123-short-title`) on a new worktree, and links the thread to it: **Open issue** in its menu, and
+  a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the

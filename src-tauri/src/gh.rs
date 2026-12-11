@@ -3,6 +3,8 @@
 //! checkout. `gh` missing, signed out or pointed at a repo with no GitHub
 //! remote is an ordinary "couldn't ask", not an error to flash.
 
+pub mod issues;
+
 use crate::git::rebased_head;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
