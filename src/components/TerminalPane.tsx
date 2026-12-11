@@ -27,6 +27,7 @@ import { usePaneMode, useStandIn } from "../nebula/pane";
 import { closeThread, useVerdict } from "../nebula/verdicts";
 import { useLanded } from "../nebula/prwatch";
 import { ThreadPlate } from "./Plate";
+import { AgentDot } from "./StatusDot";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { LiveStrip } from "./LiveStrip";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
@@ -387,11 +388,7 @@ export function TerminalPane({ onNewTask }: { onNewTask: () => void }) {
       {exists ? (
         <header className="pane-head" data-tauri-drag-region>
           <div className="pane-title" data-tauri-drag-region>
-            {agent && (
-              <span className={`sdot has-plate dot-${agent.status}`} aria-hidden>
-                <ThreadPlate agent={agent} size={18} />
-              </span>
-            )}
+            {agent && <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} />}
             <RenameableTitle
               key={agent?.id ?? tab?.id}
               name={(agent ?? tab)!.name}

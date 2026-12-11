@@ -9,6 +9,7 @@ import { changedFiles, neverPushed, type GitStatus } from "../nebula/git";
 import { openOutside } from "../nebula/links";
 import { liveUrls, portOf } from "../nebula/serving";
 import { STATUS_LABEL } from "../nebula/status";
+import { AgentDot } from "./StatusDot";
 import {
   STATUS_ITEMS,
   shownItems,
@@ -304,7 +305,7 @@ function ThreadsItem({ state }: { state: State }) {
           {rows.map((a) => (
             <li key={a.id}>
               <button className="status-row" onClick={() => go(a)}>
-                <span className={`status-dot is-${a.status}`} aria-hidden />
+                <AgentDot agent={a} />
                 <span className="status-row-name">{a.name}</span>
                 <span className="status-row-meta">{STATUS_LABEL[a.status]}</span>
               </button>

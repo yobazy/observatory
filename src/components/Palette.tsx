@@ -11,7 +11,12 @@ import {
   type State,
 } from "../nebula/store";
 import { request } from "../nebula/client";
-import { relativeTime, statusLabel } from "../nebula/status";
+import { relativeTime, statusLabel, statusReason } from "../nebula/status";
+import { rowMatch } from "../nebula/fuzzy";
+import { hitSegments } from "../nebula/fileText";
+import { statusLook, type Look } from "../nebula/statusShape";
+import { StatusDot } from "./StatusDot";
+import { Marked } from "./QuickOpen";
 import { shipKind } from "../nebula/git";
 import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat } from "../nebula/actions";
 import { openReview } from "../nebula/diff";
@@ -55,9 +60,15 @@ interface Item {
   keys?: string;
   /** A task's thread, or a tag looked for across projects: what "#tag" finds. */
   agentId?: string;
+  /** A thread's status shape and how long it's been in it ("3m"). */
+  look?: Look;
+  age?: string;
   tag?: string;
   run: () => void;
 }
+
+/** A listed item, and where the typed query matched its label and detail. */
+type Shown = { item: Item; label?: number[]; detail?: number[] };
 
 /** How many recent threads head the palette before you type. */
 const RECENT_SHOWN = 5;
@@ -209,29 +220,12 @@ function taskItem(s: State, a: Agent): Item {
     id: `task:${a.id}`,
     group: "Tasks",
     label: a.name,
-    detail: [`${statusLabel(a)} ${relativeTime(a.status_changed_at)}`, where, ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
+    detail: [statusLabel(a), where, ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
     agentId: a.id,
+    look: statusLook(a, statusReason(a)),
+    age: relativeTime(a.status_changed_at),
     run: () => selectAgent(a),
   };
-}
-
-/** How well `q` matches `text`: characters in order, scored up for runs and
- *  word starts; -1 when it doesn't match at all. */
-export function fuzzy(q: string, text: string): number {
-  const t = text.toLowerCase();
-  let score = 0;
-  let at = 0;
-  let run = 0;
-  for (const ch of q.toLowerCase()) {
-    if (ch === " ") continue;
-    const i = t.indexOf(ch, at);
-    if (i < 0) return -1;
-    run = i === at ? run + 1 : 0;
-    const wordStart = i === 0 || /[\s\-_/.·]/.test(t[i - 1]);
-    score += 1 + run * 2 + (wordStart ? 3 : 0) - Math.min(i - at, 5) * 0.2;
-    at = i + 1;
-  }
-  return score + (t.startsWith(q.toLowerCase()) ? 5 : 0);
 }
 
 /** ⌘K: every task, project and action in one list you can type to filter. */
@@ -243,11 +237,12 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
   // Built once per opening: the palette is a snapshot, not a live view.
   const all = useMemo(() => build(getState(), ctx), [ctx]);
 
-  const shown = useMemo(() => {
+  // What's listed, each with the characters its match landed on.
+  const shown = useMemo((): Shown[] => {
     const q = query.trim();
     if (!q) {
       let tasks = 0;
-      return all.filter((i) => i.group !== "Tags" && (i.group !== "Tasks" || tasks++ < 40));
+      return all.filter((i) => i.group !== "Tags" && (i.group !== "Tasks" || tasks++ < 40)).map((item) => ({ item }));
     }
     // "#tag": the tags that start so, then every project's threads carrying one.
     if (q.startsWith("#")) {
@@ -255,16 +250,17 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
       const prefs = getState().prefs;
       return all
         .filter((i) => (i.tag ? !want || i.tag.startsWith(want) : i.group === "Tasks" && i.agentId && (!want || threadAnswersTag(prefs, i.agentId, want))))
-        .slice(0, 60);
+        .slice(0, 60)
+        .map((item) => ({ item }));
     }
     // Typing searches every task once; the recent ones are among them.
     return all
       .filter((i) => i.group !== "Recent")
-      .map((i) => ({ i, score: Math.max(fuzzy(q, i.label), fuzzy(q, `${i.label} ${i.detail ?? ""}`) - 2) }))
-      .filter((r) => r.score >= 0)
-      .sort((a, b) => b.score - a.score)
+      .map((item) => ({ item, m: rowMatch(q, item.label, item.detail) }))
+      .filter((r) => r.m)
+      .sort((a, b) => b.m!.score - a.m!.score)
       .slice(0, 60)
-      .map((r) => r.i);
+      .map(({ item, m }) => ({ item, label: m!.label, detail: m!.detail }));
   }, [all, query]);
 
   // Focus comes back to where it was (the terminal, usually) on close.
@@ -298,14 +294,14 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
           placeholder="Jump to a task or project, run an action, or type # for a tag…"
           aria-label="Search"
           aria-controls="palette-list"
-          aria-activedescendant={shown[hover] ? `pal-${shown[hover].id}` : undefined}
+          aria-activedescendant={shown[hover] ? `pal-${shown[hover].item.id}` : undefined}
           role="combobox"
           aria-expanded="true"
           spellCheck={false}
           onKeyDown={(e) => {
             if (e.key === "ArrowDown") setHover((h) => Math.max(0, Math.min(h + 1, shown.length - 1)));
             else if (e.key === "ArrowUp") setHover((h) => Math.max(h - 1, 0));
-            else if (e.key === "Enter") pick(shown[hover]);
+            else if (e.key === "Enter") pick(shown[hover]?.item);
             else if (e.key === "Escape") onClose();
             else return;
             e.preventDefault();
@@ -313,7 +309,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
           }}
         />
         <ul className="palette-list" id="palette-list" role="listbox" ref={list}>
-          {shown.map((item, i) => {
+          {shown.map(({ item, label, detail }, i) => {
             const head = !query.trim() && item.group !== lastGroup ? item.group : null;
             lastGroup = item.group;
             return (
@@ -327,8 +323,16 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
                   onMouseMove={() => setHover(i)}
                   onClick={() => pick(item)}
                 >
-                  <span className="palette-label">{item.label}</span>
-                  {item.detail && <span className="palette-detail">{item.detail}</span>}
+                  {item.look ? <StatusDot look={item.look} /> : <span className="palette-dot" aria-hidden />}
+                  <span className="palette-label">
+                    <Marked parts={hitSegments(item.label, label ?? [])} />
+                  </span>
+                  {item.detail && (
+                    <span className="palette-detail">
+                      <Marked parts={hitSegments(item.detail, detail ?? [])} />
+                    </span>
+                  )}
+                  {item.age && <span className="palette-age">{item.age}</span>}
                   {item.keys && <kbd>{item.keys}</kbd>}
                 </div>
               </li>
@@ -336,6 +340,17 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
           })}
           {shown.length === 0 && <li className="palette-empty">Nothing matches “{query}”.</li>}
         </ul>
+        <footer className="palette-foot" aria-hidden>
+          <span>
+            <kbd>↵</kbd> Open
+          </span>
+          <span>
+            <kbd>Esc</kbd> Close
+          </span>
+          <span>
+            <kbd>↑↓</kbd> Move
+          </span>
+        </footer>
       </div>
     </Scrim>
   );

@@ -8,7 +8,7 @@ import { openFileIn } from "./Preview";
 import { useAppState } from "../nebula/store";
 import { Scrim } from "./Scrim";
 
-function Marked({ parts }: { parts: Segment[] }) {
+export function Marked({ parts }: { parts: Segment[] }) {
   return (
     <>
       {parts.map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}

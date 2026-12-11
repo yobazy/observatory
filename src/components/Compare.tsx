@@ -7,6 +7,7 @@ import { forget, keepAttempt } from "../nebula/fanout";
 import { openReview } from "../nebula/diff";
 import { selectAgent } from "./Sidebar";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
+import { AgentDot } from "./StatusDot";
 
 /** A fanned-out task's attempts side by side: who's done, how much each
  *  changed, and one click to keep the best and drop the rest. */
@@ -107,7 +108,7 @@ export function CompareView() {
                 </header>
                 {agent ? (
                   <button className="attempt-status" onClick={() => selectAgent(agent)} title="Open this attempt's terminal">
-                    <span className={`sdot dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`} aria-hidden />
+                    <AgentDot agent={agent} />
                     <span>{statusLabel(agent)}</span>
                     <span className="git-muted">{relativeTime(agent.status_changed_at)}</span>
                   </button>

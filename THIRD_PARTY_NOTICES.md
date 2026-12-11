@@ -88,6 +88,17 @@ Adapted elsewhere:
   (`src/renderer/src/components/editor/diagrams/mermaid-sanitize.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
+- `src/styles.css`: the motion timings and the hover, selected and keyboard-cursor shading
+  (`src/renderer/src/assets/main.css`).
+- `src/nebula/animationClock.ts`: one clock for looping status animations, and stopping them out
+  of sight (`src/renderer/src/components/ui/shared-animation-clock.ts`, `src/renderer/src/assets/main.css`).
+- `src/nebula/statusShape.ts` and `src/components/StatusDot.tsx`: a shape for each status as well
+  as a color (`src/renderer/src/components/sidebar/workspace-card/surface/StatusIndicator.tsx`).
+- `src/components/SessionRow.tsx`: the status dot that turns into its action on hover or focus
+  (`src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx`).
+- `src/components/Palette.tsx`: the key-hint footer, live status and short ages on thread rows,
+  and highlighted matches (`src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx`,
+  `src/renderer/src/components/cmd-j/palette-live-status.tsx`, `src/renderer/src/components/cmd-j/palette-session-age.ts`).
 
 ```
 MIT License

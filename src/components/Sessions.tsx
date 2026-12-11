@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ProjectIdeas } from "./Ideas";
 import {
   flash,
@@ -10,17 +10,15 @@ import {
   worktreeAgents,
   worktreeTerminals,
 } from "../nebula/store";
-import { agentSpec, harnessLabel, KIND_LABEL, lastPrompt, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
-import { useLeadActs } from "../nebula/leadActions";
+import { KIND_LABEL, relativeTime } from "../nebula/status";
 import { commitWith } from "../nebula/drafting";
 import { DraftDialog } from "./DraftDialog";
-import { reportText } from "../nebula/workerReport";
 import { request } from "../nebula/client";
 import { changedFiles, neverPushed, shipKind, type GitState, type GitStatus } from "../nebula/git";
 import { pushNote } from "../nebula/autopush";
 import { usePushResult } from "../nebula/pushRunner";
 import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat, takerFor } from "../nebula/actions";
-import { AgentServerMark, BandRunButton, BandRunLine, ProjectRun } from "./Run";
+import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useHoverPreview } from "./HoverPreview";
@@ -34,16 +32,15 @@ import { PanelGlyph } from "./SidebarParts";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { locateProject } from "../nebula/relocate";
 import { sameSession, type Agent, type SessionRef, type TerminalTab, type Worktree } from "../nebula/types";
-import { cyclePriority, isActive, isFollowUp, isPinned, moveTask, toggleActive, toggleFlag } from "../nebula/organize";
-import { FlagGlyph, PinGlyph, PriorityMark, TagChip, TagListDialog, ThreadMarks, ThreadTagsDialog, useTaskColorStyle } from "./Organize";
+import { moveTask } from "../nebula/organize";
+import { TagChip, TagListDialog, ThreadTagsDialog } from "./Organize";
 import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggleChip } from "../nebula/threadtags";
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
 import { reorderKey, useReorder } from "./useReorder";
-import { useVerdict } from "../nebula/verdicts";
-import { Plate, ThreadPlate } from "./Plate";
+import { Plate } from "./Plate";
+import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { warmth } from "../nebula/warmth";
 import { BranchGlyph, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
 
 /** Re-render once a minute so relative times stay honest. */
@@ -56,11 +53,6 @@ function useMinuteTick() {
 }
 
 type NewTask = (worktree?: string, seed?: Seed) => void;
-
-/** Tasks picked with ⇧-click (a range) or ⌘-click (one at a time), to act
- *  on together. `click` handles a modified click and says if it did. */
-type Picks = { ids: Set<string>; click: (e: React.MouseEvent, id: string) => boolean };
-const PicksContext = createContext<Picks | null>(null);
 
 /** What the list is narrowed to: a search's words, and the tag chips on. */
 type Filter = { terms: string[]; tags: string[]; prefs: DesktopPrefs };
@@ -378,8 +370,6 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
     </section>
   );
 }
-
-type OpenMenu = ReturnType<typeof useRowMenu>["openFor"];
 
 function Band({
   worktree,
@@ -827,107 +817,6 @@ export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStat
         {sending ? `Sending to ${taker.kind === "agent" ? taker.agent.name : "a new agent"}` : ""}
       </span>
     </>
-  );
-}
-
-function AgentRow({
-  agent,
-  onMenu,
-  onKeyDown,
-}: {
-  agent: Agent;
-  onMenu: OpenMenu;
-  onKeyDown?: (e: React.KeyboardEvent) => void;
-}) {
-  const state = useAppState();
-  const selected = sameSession(state.selectedSession, { Agent: agent.id });
-  const prompt = lastPrompt(agent);
-  // While it works or waits, the line its CLI gave about what it's doing.
-  const line = agent.status === "running" || agent.status === "needs_feedback" ? statusLine(agent) : null;
-  // A lead-started task's DONE report, once it has one (workerReport.ts).
-  const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
-  const detail = line || (report && reportText(report)) || prompt || [agent.model, agent.effort].filter(Boolean).join(", ");
-  const pinned = !agent.archived && isPinned(state, agent);
-  const flagged = isFollowUp(state, agent.id);
-  const active = isActive(state, agent);
-  const priority = agent.archived ? undefined : state.prefs.taskPriorities?.[agent.id];
-  const colorStyle = useTaskColorStyle(agent);
-  const picks = useContext(PicksContext);
-  const isPicked = picks?.ids.has(agent.id) ?? false;
-  const usual = useMemo(() => usualHarness(Object.values(state.agents)), [state.agents]);
-  const safe = useVerdict(agent)?.tone === "done";
-  const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
-  return (
-    <button
-      className={`row row-${agent.status}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
-      data-agent={agent.id}
-      style={colorStyle}
-      onClick={(e) => picks?.click(e, agent.id) || setState({ selectedSession: { Agent: agent.id } })}
-      onContextMenu={(e) => onMenu(e, { Agent: agent })}
-      aria-pressed={picks?.ids.size ? isPicked : undefined}
-      onKeyDown={(e) => {
-        // F flags the task to come back to, or clears the flag; A marks it
-        // active (still working on it); P steps its priority.
-        const bare = e.target === e.currentTarget && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey;
-        if (bare && e.key === "f") {
-          e.preventDefault();
-          void toggleFlag(agent);
-        } else if (bare && e.key === "a" && !agent.archived) {
-          e.preventDefault();
-          void toggleActive(agent);
-        } else if (bare && e.key === "p" && !agent.archived) {
-          e.preventDefault();
-          void cyclePriority(agent);
-        } else onKeyDown?.(e);
-      }}
-      aria-current={selected ? "true" : undefined}
-      aria-keyshortcuts={agent.archived ? "F" : "F A P Alt+ArrowUp Alt+ArrowDown"}
-    >
-      <span
-        className={`sdot has-plate dot-${agent.status}${agent.unseen ? " is-unseen" : ""}`}
-        title={statusLabel(agent)}
-        aria-label={statusLabel(agent)}
-      >
-        <ThreadPlate agent={agent} size={18} />
-      </span>
-      <span className="row-main">
-        <span className="row-name">
-          <PriorityMark priority={priority} />
-          {agent.name}
-        </span>
-        <span className="row-detail" title={agentSpec(agent)}>
-          {/* The usual harness goes without saying; another one is named. */}
-          {usual !== harnessLabel(agent) && (
-            <>
-              <span className="row-agent">{harnessLabel(agent)}</span>
-              {detail && <span className="row-detail-separator" aria-hidden>·</span>}
-            </>
-          )}
-          {detail && <span className="row-prompt">{detail}</span>}
-        </span>
-      </span>
-      <span className="row-age">
-        <AgentServerMark agentId={agent.id} />
-        <ThreadMarks agent={agent} />
-        {safe && (
-          <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
-            ✓
-          </span>
-        )}
-        {flagged && (
-          <span className="row-mark mark-flag" role="img" title="Flagged for follow-up (F)" aria-label="Flagged for follow-up">
-            <FlagGlyph />
-          </span>
-        )}
-        {pinned && (
-          <span className="row-mark" role="img" title="Pinned: stays where you put it. Unpin from its menu." aria-label="Pinned">
-            <PinGlyph />
-          </span>
-        )}
-        {relativeTime(agent.status_changed_at)}
-      </span>
-      {active && <span className="sr-only">, marked active</span>}
-    </button>
   );
 }
 
