@@ -6,7 +6,7 @@
 // only when there's another machine to go to.
 //
 // The Mac app shows it too (S47), lit on This Mac: the other machines come
-// from its prefs (Settings › General › Other machines), Rust asks whether
+// from its prefs (Settings › Machines), Rust asks whether
 // each answers (no CORS from the app's own origin), and a click opens that
 // machine's page in a window of its own (machine_window.rs).
 import { useEffect, useMemo, useState } from "react";
