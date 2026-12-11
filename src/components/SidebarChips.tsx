@@ -1,6 +1,5 @@
-// The chips under the project filter (Pinned, Recent, Active) and the
-// threads you marked active: under their projects while Active is on, and as
-// a lane of their own in By status.
+// The chips under the project filter (Pinned, Recent, Active), and the
+// threads you marked active under their projects while Active is on.
 import { useMemo, useState } from "react";
 import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
 import { lastPrompt, relativeTime } from "../nebula/status";
@@ -140,25 +139,5 @@ export function ActiveThreads({ projectId }: { projectId: string }) {
         <ThreadRow key={a.id} agent={a} inProject />
       ))}
     </ul>
-  );
-}
-
-/** By status: every thread you marked active, in every project. */
-export function ActiveCard() {
-  const state = useAppState();
-  const active = activeAgents(state);
-  if (!active.length) return null;
-  return (
-    <section className="side-card active" aria-label="Active threads">
-      <h2 className="side-card-head" title="Threads you marked active (⇧⌘A), in every project, newest mark first. Click one to open it.">
-        <span className="side-card-bar" aria-hidden />
-        <span className="side-card-title">Active</span> <span className="side-card-count">{active.length}</span>
-      </h2>
-      <ul>
-        {active.map((a) => (
-          <ThreadRow key={a.id} agent={a} />
-        ))}
-      </ul>
-    </section>
   );
 }

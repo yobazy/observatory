@@ -182,7 +182,7 @@ export function UncommittedEntry() {
 }
 
 /** A branch forking off: Uncommitted. */
-function BranchGlyph() {
+export function BranchGlyph() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
       <path d="M5 4.5v7M11 4.5v1.5a3 3 0 0 1-3 3H5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
