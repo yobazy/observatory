@@ -109,6 +109,9 @@ Adapted elsewhere:
   as a color (`src/renderer/src/components/sidebar/workspace-card/surface/StatusIndicator.tsx`).
 - `src/components/SessionRow.tsx`: the status dot that turns into its action on hover or focus
   (`src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx`).
+- `src/nebula/continuation.ts`: continuing a thread in another agent, which agents to offer and
+  the continuation prompt's wording (`src/renderer/src/components/agent-session-continuation/agent-session-continuation-selection.ts`,
+  `src/shared/agent-session/conversation-context/agent-session-continuation.ts`).
 - `src/components/Palette.tsx`: the key-hint footer, live status and short ages on thread rows,
   and highlighted matches (`src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx`,
   `src/renderer/src/components/cmd-j/palette-live-status.tsx`, `src/renderer/src/components/cmd-j/palette-session-age.ts`).

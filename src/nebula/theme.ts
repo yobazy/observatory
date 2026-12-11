@@ -11,6 +11,7 @@ import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
 import type { CareDefault, CarePrefs } from "./care";
 import type { PermissionLevel } from "./cards";
+import type { ContinuePrefs } from "./continuation";
 import type { Idea } from "./ideaList";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
@@ -42,7 +43,7 @@ export const ACCENTS: Record<string, { dark: string; light: string }> = {
 
 /** The terminal's face, size and line spacing come from `TermFontPrefs`
  *  (termfont.ts). */
-export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs {
+export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs, StatusBarPrefs, CarePrefs, ContinuePrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;

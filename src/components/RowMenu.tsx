@@ -19,6 +19,9 @@ import { threadCare } from "../nebula/threadCare";
 import { PriorityDialog, TaskColorDialog, ThreadTagsDialog } from "./Organize";
 import { CareDialog } from "./Care";
 import { moveThread } from "../nebula/moveThread";
+import { continueReason } from "../nebula/continueThread";
+import { loadStuck } from "../nebula/stuck";
+import { ContinueDialog, type ContinueAsk } from "./Continue";
 
 export type Seed = { task: string; kind: AgentKind };
 
@@ -29,7 +32,8 @@ type Dialog =
   | { kind: "task-color"; agent: Agent }
   | { kind: "thread-tags"; agents: Agent[] }
   | { kind: "priority"; agent: Agent }
-  | { kind: "care"; agent: Agent };
+  | { kind: "care"; agent: Agent }
+  | ({ kind: "continue" } & ContinueAsk);
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -224,6 +228,10 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       { label: "Restart", run: () => void attempt(request("RestartAgent", { id: a.id })) },
       duplicate,
       { label: "Move to project…", run: () => void attempt(moveThread(a)) },
+      {
+        label: "Continue with…",
+        run: () => setDialog({ kind: "continue", agent: a, ...(continueReason(s, loadStuck(), a) ?? { why: "asked" }) }),
+      },
       rename,
       autoName,
       ...arrange,
@@ -375,6 +383,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         />
       )}
       {dialog?.kind === "care" && <CareDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "continue" && <ContinueDialog {...dialog} onClose={() => setDialog(null)} />}
       {dialog?.kind === "run-setup" && (
         <RunSetupDialog
           worktree={dialog.worktree}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPresets, readSettings, request } from "../nebula/client";
-import { createAgent, defaultKind, HARNESSES } from "../nebula/actions";
+import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, projectWorktrees, setState, sortedProjects, useAppState } from "../nebula/store";
 import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
@@ -14,7 +14,7 @@ import { CARE_LEVELS, careDefaultLabel, careOf, type CareLevel } from "../nebula
 import { useCards } from "../nebula/cards";
 import { newThreadCare } from "../nebula/threadCare";
 import { setThreadCare } from "../nebula/organize";
-import { KIND_LABEL, settingsStem } from "../nebula/status";
+import { KIND_LABEL } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
 import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
@@ -123,11 +123,7 @@ export function LaunchDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onClose]);
 
-  const enabled = HARNESSES.filter((k) =>
-    k === "claude"
-      ? settings.claude_enabled !== false
-      : settings[`${settingsStem(k)}_enabled`] === true,
-  );
+  const enabled = enabledKinds(settings);
   const chosenPreset = presets.find((p) => p.name === preset);
   const effectiveBranch = branchTouched ? branch : issue.linked ? issueBranch(issue.linked) : suggestBranch(task);
   const fanning = where === FAN_OUT;
