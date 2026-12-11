@@ -250,6 +250,18 @@ that machine (S44):
   reason if reached another way.
 - If pc's connection drops, its rows stay, greyed, and a line over the list says "pc unreachable
   since 14:02" with **Retry**; the Read view's header says the same. It reconnects on its own too.
+- **Run on** in New task (`⌘N`) picks **This Mac** or **pc** before the worktree, and the worktrees
+  listed are that machine's. A task, a new worktree, several attempts to compare, or one waiting in
+  Dispatch's queue are all made on the machine picked. The default is where the project's last
+  task ran, else **Settings › Machines › New tasks run on**, which starts as pc whenever pc is
+  connected and has the project. A machine that can't be reached shows greyed with its state
+  (unreachable, asleep, server off) and a **Retry**; when that's where the project usually runs,
+  the line says so.
+- A project pc doesn't have shows **pc · not set up**. Picking it offers **Clone on pc**, the
+  `gh repo clone …` command to run in a terminal on pc with **Copy** (Observatory can't run a clone
+  there by itself), and **Add existing folder…**, a path on pc that becomes a project there.
+- For a project on both machines, New task offers once to turn on **push after turn** for both
+  copies, so each machine's commits reach the other.
 
 A row of chips under the thread list shows this machine and the others. Click one to filter the
 list to it (click again for every machine); right-click it for **Open pc's own window**, pc's own
@@ -271,7 +283,8 @@ machines with Edit and Remove. **Add machine** takes a name and an address
 machine's `/alive` and shows the answer inline: its version and the name it uses, or why it
 didn't answer. A new machine with no name yet takes the name it gives. You can't add the same
 name or address twice. The old one-line setting (`pc=https://…`) moves into the list the first
-time the app opens.
+time the app opens. **New tasks run on** says where a project's first task starts: the first
+other machine when it's connected (the default), This Mac, or another machine by name.
 
 ## Settings
 
