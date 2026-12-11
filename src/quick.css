@@ -42,6 +42,19 @@
     border-radius: var(--r-sm);
   }
 }
+/* The web app's + sits in the box's bottom-left corner, placed from the row's
+   edge (web/attach.css), which is where Quick would stand: there it goes on
+   its own line above at any width, and the box keeps the whole row. */
+.rd-compose:has(> .rd-attach) > .rd-quick {
+  order: -1;
+  margin-left: auto;
+  height: auto;
+  padding: 3px 10px;
+  border-radius: var(--r-sm);
+}
+.rd-compose:has(> .rd-attach) > .rd-quick ~ textarea {
+  flex-basis: 100%;
+}
 
 .quick-menu {
   min-width: 240px;
