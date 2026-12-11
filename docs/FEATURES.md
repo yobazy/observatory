@@ -62,8 +62,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Web addresses and file paths it prints are links. `⌘G` shows up to four terminals in a grid.
 - **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
   archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
-  priority, tags, a color (a swatch before its name), and **Move to project…**, which starts a new thread in another project
-  with a brief of this one.
+  priority, tags, a color (a swatch before its name), and **Move to project…**, which starts a
+  new thread in another project with a brief of this one.
 - **Hide either column** with `⌘B` (projects) and `⌥⌘B` (tasks), or drag them to resize.
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
   the task), with your choice of agent and preset. Pick several agents to try the same task on
