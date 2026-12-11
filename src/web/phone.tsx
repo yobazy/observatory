@@ -21,6 +21,11 @@ function watchNarrow(cb: () => void) {
 
 export type PhonePane = "list" | "thread";
 
+/** Whether this is the phone layout: the web build at phone width. */
+export function useIsPhone(): boolean {
+  return useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
+}
+
 /** How far the keyboard covers the page, as `--kb`: a home-screen app's
  *  page keeps its height when the keyboard comes up, so sheets and the reply
  *  box would sit under it. */
@@ -64,7 +69,7 @@ function useEdgeSwipe(active: boolean, back: () => void) {
       const t = e.touches[0];
       // Not under a sheet, over another view, or while a selection is dragged.
       const busy =
-        document.querySelector(".scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
+        document.querySelector(".scrim, .sheet-scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
       from = !busy && e.touches.length === 1 && t.clientX < EDGE_PX ? { x: t.clientX, y: t.clientY } : null;
     };
     const move = (e: TouchEvent) => {
@@ -159,11 +164,6 @@ const SWIPE_PX = 70;
 const SWIPE_SLOP_PX = 40;
 /** As long as the longest slide in phone.css. */
 const SLIDE_MS = 320;
-
-/** Whether the phone layout is on: the web build, narrower than a tablet. */
-export function useIsPhone(): boolean {
-  return useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
-}
 
 export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; back: () => void } {
   const on = useIsPhone();
@@ -271,17 +271,5 @@ export function PhoneBack({ onBack }: { onBack: () => void }) {
         </svg>
       </button>
     </div>
-  );
-}
-
-/** Under the thread list: start a task, in whichever project you pick. */
-export function PhoneNewTask({ onNewTask }: { onNewTask: () => void }) {
-  return (
-    <button type="button" className="btn btn-primary phone-fab" onClick={onNewTask} aria-label="New task">
-      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-        <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      </svg>
-      New task
-    </button>
   );
 }

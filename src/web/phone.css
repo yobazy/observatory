@@ -41,6 +41,30 @@
   background: none;
   color: var(--text);
 }
+/* A thread's actions (ThreadSheet.tsx): ⋯ at the right of its name. */
+.phone-more {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  z-index: 3;
+}
+.phone-more-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+}
+.app.is-phone .column-terminal .thread-band .pane-title {
+  padding-right: 40px;
+}
+/* Its sheet has what the band's own "…" had. */
+.app.is-phone .thread-band .band-narrow {
+  display: none;
+}
 .app.is-phone .column-terminal > .phone-back + * {
   flex: 1;
   min-height: 0;
@@ -163,7 +187,7 @@ html.is-phone select {
   padding-right: 12px;
 }
 
-/* Under the list: the machine chips, and New task at the right of them. */
+/* Under the list: the machine chips, when there are other machines. */
 .phone-dock {
   flex: 0 0 auto;
   display: flex;
@@ -181,23 +205,14 @@ html.is-phone select {
   padding: 0;
   border: 0;
 }
-.phone-fab {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  margin-left: auto;
-  padding: 0 16px;
-  border-radius: var(--r-lg);
-  font-size: 16px;
-  font-weight: 600;
-}
 
-/* Dialogs rise from the bottom as sheets, full width, within thumb reach. */
+/* Dialogs rise from the bottom as sheets, full width, within thumb reach.
+   The scrim fades its color, not its opacity: an opacity fade would take
+   the sheet riding on it along, and the list would show through it. */
 html.is-phone .scrim:not(.scrim-palette, .scrim-markup) {
   place-items: end stretch;
   padding: 0 0 var(--kb, 0px);
+  animation: phone-scrim var(--dur-panel) var(--ease-panel);
 }
 /* The palette and Quick Open stay at the top, clear of the keyboard. */
 html.is-phone .scrim-palette {
@@ -279,12 +294,18 @@ html.is-phone [data-agent]:active {
     opacity: 0.4;
   }
 }
+@keyframes phone-scrim {
+  from {
+    background-color: transparent;
+  }
+}
 @keyframes phone-sheet {
   from {
     transform: translateY(100%);
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  html.is-phone .scrim:not(.scrim-palette, .scrim-markup),
   html.is-phone .scrim:not(.scrim-palette, .scrim-markup) > .dialog {
     animation: none;
   }
@@ -319,4 +340,44 @@ html.is-phone .is-lifted {
   transition:
     scale 160ms var(--fold-ease, ease-out),
     box-shadow 160ms ease-out;
+}
+
+/* Review (a thread's Changes): the file list over the diff, not beside it,
+   and the summary box over the foot's buttons. */
+.app.is-phone .review-body {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.app.is-phone .review-files {
+  max-height: 28dvh;
+  border-right: 0;
+  border-bottom: 1px solid var(--line);
+}
+.app.is-phone .review-diff {
+  padding: 8px 8px 16px;
+}
+.app.is-phone .review-foot {
+  flex-wrap: wrap;
+  padding: 8px 12px;
+}
+.app.is-phone .review-summary {
+  flex: 1 1 100%;
+}
+
+/* Files (a thread's Files, or its ⋯): the tree takes the whole screen
+   rather than squeezing the thread beside it; its × gives the thread back. */
+.app.is-phone .column-terminal.has-tree > .pane,
+.app.is-phone .column-terminal.has-tree > .project-chat {
+  display: none;
+}
+.app.is-phone .column-terminal.has-tree > .file-tree {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-right: 0;
+}
+.app.is-phone .column-terminal .file-tree-head.top-band {
+  padding-left: 44px;
+}
+.app.is-phone .column-terminal.has-tree > .phone-more {
+  display: none;
 }

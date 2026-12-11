@@ -75,6 +75,22 @@ export async function copyThreadLink(agent: Agent) {
     await navigator.clipboard.writeText(link);
     flash("Link copied");
   } catch {
-    flash(link, 8000);
+    // Not a secure page, or no clipboard permission: the old way, and
+    // failing that, the link itself to copy by hand.
+    if (copyTheOldWay(link)) flash("Link copied");
+    else flash(link, 8000);
   }
+}
+
+function copyTheOldWay(text: string): boolean {
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.setAttribute("readonly", "");
+  box.style.position = "fixed";
+  box.style.opacity = "0";
+  document.body.append(box);
+  box.select();
+  const ok = document.execCommand("copy");
+  box.remove();
+  return ok;
 }

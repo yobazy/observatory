@@ -144,6 +144,21 @@ reply, as a file dropped on the Mac app's Read view does. Pictures and videos in
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
 Mac app.
 
+On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
+task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
+each with the question on its screen; the tab's badge counts them), Usage and Settings. The bar
+hides while a thread is open and while the keyboard is up. Pull down on Threads or Waiting to
+connect to the daemon afresh. The status bar and the sidebar's foot icons don't show at this width.
+
+Menus open as bottom sheets at that width (S52): a long press on a thread or a project, or a "…",
+raises a sheet with a grabber, rows big enough for a thumb, anything destructive in red at the
+bottom, and Cancel. A tap above it or a swipe down closes it.
+
+An open thread has ⋯ at the right of its name there (S53): its quick commands (sent to it), its
+changes (Review, the file list over the diff), its files (the tree full screen), its pull request,
+the Read view or the terminal, Copy link (`/?thread=<id>`), Restart, Archive, and Stop while it
+works.
+
 The page keeps its app shell in a service worker (`sw.js`), so a reopen paints at once, even with
 the hub out of reach; a new build shows on the open after the one that fetched it. While the hub
 can't be reached, a bar at the top says so and retries (a tap retries at once).

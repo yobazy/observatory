@@ -561,3 +561,11 @@ export function reconnectNow() {
   if (retry) clearTimeout(retry);
   void tryConnect();
 }
+
+/** Connect to the daemon afresh for a new snapshot (the phone's pull to
+ *  refresh); when the link is down, retry it now. */
+export async function refreshNow(): Promise<void> {
+  if (getState().link.state !== "connected") return reconnectNow();
+  await invoke<number>("connect", { replace: true });
+  setState((s) => ({ epoch: s.epoch + 1 }));
+}

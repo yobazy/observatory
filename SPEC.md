@@ -693,7 +693,7 @@ Acceptance criteria:
 - Given two waiting threads, then the Waiting tab's badge says 2 (Playwright, sandbox).
 - Given a desktop-width page or the Mac app, then no bar (Playwright, code review).
 
-Status: planned.
+Status: built (phone round). `src/web/PhoneTabs.tsx` and `tabs.css`, mounted from App.tsx. Checked in Chromium with iPhone 15 emulation against the sandbox: four tabs with Threads lit; Waiting lists the two needs_feedback threads made for it (agent-16 and agent-17 in demo-api, each typed "menu …" into the fake agent) with badge 2 and each one's question; a tap opens the thread and back returns to Waiting; Usage and Settings show their views (their Done is hidden here); a pull on Waiting shows the spinner and connects afresh. The status bar and the sidebar foot are gone at this width, and New task floats over Threads. Not checked: a real iPhone (safe-area padding, the keyboard hiding the bar, the rubber band under a pull), and the Mac app (code review: only mounted when `usePhone().on`, which is web-only).
 
 ### S52: Menus open as sheets on the phone
 As a user, I want a long-press menu to open as a sheet from the bottom of the screen, with big rows, so that I can hit the right action with a thumb.
@@ -702,7 +702,7 @@ Acceptance criteria:
 - Given 390×844, when a thread row is long-pressed, then a sheet rises with its actions and Cancel; Cancel closes it (Playwright, sandbox).
 - Given a desktop width, then the same menu is the popover as before (Playwright).
 
-Status: planned.
+Status: built (phone round). `ContextMenu` (Menu.tsx) renders `MenuSheet` from `src/web/Sheet.tsx` (styles in `src/web/sheet.css`) when `useIsPhone()`, so every context menu built on it is a sheet at phone width: a thread's row menu, a project's, the band's "…", Files and the rest. Checked in Chromium with iPhone 15 emulation against the sandbox: a long press on a thread row raises the sheet with its actions (rows 48px, Delete in red in its own group at the bottom) and Cancel; Cancel, a tap on the scrim and a swipe down from the grabber each close it; a pick (Rename) closes it and opens its dialog; a project's long press gives its sheet with "Remove from list…" in red. At 1280×800 a right-click still opens the popover menu. Not checked: a real iPhone (the swipe's feel, the scroll inside a long sheet).
 
 ### S53: A thread's actions in its top bar
 As a user, I want a ⋯ button on an open thread on my phone, with quick commands, changes, files, the PR and stop, so that I can act on a thread without going back to the list.
@@ -711,7 +711,7 @@ Acceptance criteria:
 - Given an open sandbox thread at 390×844, then ⋯ shows the sheet; Quick commands lists the saved commands and tapping one sends it to the thread (Playwright, sandbox).
 - Given Changes, then the review view opens for that thread's checkout (Playwright, sandbox).
 
-Status: planned.
+Status: built (phone round). `src/web/ThreadSheet.tsx`: ⋯ at the right of an open thread's name (mounted from App.tsx, phone only) opens a sheet (S52) with Quick commands › (this project's and every project's, sent through `runQuick`; Edit quick commands…), Changes (`openReview` on its worktree), Files (the tree, full screen at this width; its × gives the thread back), Pull request #N (when `prs` has one), Read view ⇄ Terminal, Show the turn summary (when hidden), Copy link (`${location.origin}/?thread=<id>`), then Restart and Archive (the band's own "…", which the phone now hides), and Stop in red while it's running. Review stacks its file list over the diff at this width. Checked in Chromium with iPhone 15 emulation against the sandbox: the sheet shows on agent-4; Quick commands lists the two saved ones and "Git status" sent `! git status` to agent-4's terminal; "Run the tests…" set it working and Stop then showed; Terminal switched the view; Changes opened Review on its checkout; Files showed the tree and × closed it; Copy link put `http://127.0.0.1:7461/?thread=<id>` on the clipboard. At 1280×800 there's no ⋯ and the band keeps its "…". Not checked: Pull request (no sandbox thread has a PR), Stop's effect on a real agent, a real iPhone.
 
 ### S54: The app opens at once, and says when the hub is out of reach
 As a user, I want the home-screen app to open instantly and tell me plainly when pc can't be reached, so that I'm not staring at a blank page.
