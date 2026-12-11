@@ -18,6 +18,7 @@ import { machineList, type Peer } from "./machines";
 import { placeSnapshot, type HubLink } from "./remote";
 import { routeIndex, routeOf, type RouteIndex } from "./remoteRoute";
 import { routeInvokes } from "./routedCore";
+import type { PortReach } from "./serving";
 import type { LinkState, PtyChunk, ServerEvent } from "./types";
 
 /** How soon a machine whose daemon didn't connect is asked again. */
@@ -173,6 +174,13 @@ export async function addProjectOn(machine: string | null, path: string): Promis
   const created = await viaMachine(machine, () => request("AddProject", { path, name: null, create_missing: false }));
   if (!created || !("Project" in created)) throw new Error(`${machine ?? "This Mac"} didn't say which project it added.`);
   return created.Project;
+}
+
+/** Whether `ports` are up on `machine`, and reachable from here (its
+ *  serve's `ports_reach`; runs.ts asks for its threads' dev servers). */
+export async function portsReachOn(machine: string, ports: number[]): Promise<PortReach[]> {
+  if (isPreview()) return (await import("./mockRemote")).mockPortsReach(ports);
+  return viaMachine(machine, () => invoke<PortReach[]>("ports_reach", { ports }));
 }
 
 /** `machine`'s home folder, or null when it can't be asked. */

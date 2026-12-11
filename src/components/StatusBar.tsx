@@ -406,12 +406,14 @@ function GitItem({ state }: { state: State }) {
 function servers(s: State): { url: string; who: string }[] {
   const out: { url: string; who: string }[] = [];
   const seen = new Set<string>();
+  // Another machine's are opened at its host: say which, as :5173 is on both.
+  const on = (id: string, who: string) => (s.machineOf[id] ? `${who} · ${s.machineOf[id]}` : who);
   for (const a of threadAgents(s)) {
     if (a.archived) continue;
-    for (const url of liveUrls(s, a.id)) if (!seen.has(url)) seen.add(url), out.push({ url, who: a.name });
+    for (const url of liveUrls(s, a.id)) if (!seen.has(url)) seen.add(url), out.push({ url, who: on(a.id, a.name) });
   }
   for (const [id, url] of Object.entries(s.runUrls)) {
-    if (!seen.has(url)) seen.add(url), out.push({ url, who: s.terminals[id]?.name ?? "Run" });
+    if (!seen.has(url)) seen.add(url), out.push({ url, who: on(id, s.terminals[id]?.name ?? "Run") });
   }
   return out;
 }

@@ -6,7 +6,13 @@
 // back through the chat.
 // The watching is in runs.ts; this is kept free of the app so its tests run
 // under plain Node.
+//
+// Another machine's (pc's) threads print their own `localhost`: those are
+// checked on that machine (serving.rs `ports_reach`, asked over its
+// connection) and opened at its tailnet host, the one its Observatory address
+// in Settings › Machines has, with the dev server's port.
 import { ANSI } from "./pathtext.ts";
+import type { Peer } from "./machines.ts";
 import type { State } from "./store.ts";
 
 export type AgentUrl = { url: string; live: boolean };
@@ -76,3 +82,52 @@ export function liveUrls(s: State, agentId: string): string[] {
 /** The same list of addresses, so the store isn't updated for nothing. */
 export const sameServed = (a: AgentUrl[] = [], b: AgentUrl[] = []) =>
   a.length === b.length && a.every((r, i) => r.url === b[i].url && r.live === b[i].live);
+
+/** A port on another machine, as its `observatory serve` answers
+ *  (serving.rs `PortReach`). */
+export type PortReach = { port: number; open: boolean; loopback_only: boolean | null };
+
+/** The host `machine`'s dev servers are opened at: the one its Observatory
+ *  address names (Settings › Machines). Null when it has no address. */
+export function machineHost(peers: Peer[], machine: string): string | null {
+  const peer = peers.find((p) => p.name === machine);
+  if (!peer) return null;
+  try {
+    return new URL(peer.url).hostname || null;
+  } catch {
+    return null;
+  }
+}
+
+/** A local address `url` at `host` instead, with its scheme, port and path. */
+export function atHost(url: string, host: string): string {
+  return url.replace(/^(https?:\/\/)[^/:]+/, `$1${host}`);
+}
+
+/** Each machine's ports to check (null: this Mac), from addresses by the id
+ *  of what printed them. */
+export function portsByMachine(
+  found: Iterable<[string, string[]]>,
+  machineOf: Record<string, string>,
+): Map<string | null, number[]> {
+  const out = new Map<string | null, Set<number>>();
+  for (const [id, urls] of found) {
+    const m = machineOf[id] ?? null;
+    const ports = out.get(m) ?? new Set<number>();
+    for (const u of urls) ports.add(portOf(u));
+    out.set(m, ports);
+  }
+  return new Map([...out].map(([m, p]) => [m, [...p]]));
+}
+
+/** The machine whose dev server at `url` (printed by thread or terminal
+ *  `id`) listens on 127.0.0.1 alone, so this Mac can't open it; else null. */
+export function localOnlyOn(s: Pick<State, "machineOf" | "machinePorts">, id: string, url: string): string | null {
+  const machine = s.machineOf[id];
+  if (!machine) return null;
+  return s.machinePorts[machine]?.[portOf(url)]?.loopback_only ? machine : null;
+}
+
+/** What to say about a server another machine alone can reach, with the fix. */
+export const localOnlyNote = (machine: string) =>
+  `Only ${machine} can open this: it listens on 127.0.0.1 there. Start it with --host, or bind it to 0.0.0.0.`;

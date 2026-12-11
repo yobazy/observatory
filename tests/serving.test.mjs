@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
-const { localUrls, remember, served, sameServed, portOf, KEEP } = await import('../src/nebula/serving.ts');
+const { localUrls, remember, served, sameServed, portOf, KEEP, machineHost, atHost, portsByMachine, localOnlyOn, localOnlyNote } =
+  await import('../src/nebula/serving.ts');
 
 test('addresses come out once each, in the order last printed', () => {
   const text = 'Started on http://localhost:3000\nmoved: now on http://localhost:5174/ .\nback on http://localhost:3000';
@@ -63,4 +64,54 @@ test('the port is the one in the address, else the scheme’s', () => {
   assert.equal(portOf('http://localhost:5173/'), 5173);
   assert.equal(portOf('http://localhost/'), 80);
   assert.equal(portOf('https://localhost'), 443);
+});
+
+const peers = [
+  { name: 'pc', url: 'https://pc.example.ts.net:7443' },
+  { name: 'box', url: 'http://box' },
+];
+
+test("another machine's dev servers open at the host its Observatory address names", () => {
+  assert.equal(machineHost(peers, 'pc'), 'pc.example.ts.net');
+  assert.equal(machineHost(peers, 'box'), 'box');
+  assert.equal(machineHost(peers, 'gone'), null);
+  assert.equal(atHost('http://localhost:5173/', 'pc.example.ts.net'), 'http://pc.example.ts.net:5173/');
+  assert.equal(atHost('http://127.0.0.1:4321/cart?x=1', 'pc.example.ts.net'), 'http://pc.example.ts.net:4321/cart?x=1');
+  assert.equal(atHost('https://localhost', 'box'), 'https://box');
+});
+
+test("each machine's ports are asked of that machine, once each", () => {
+  const found = [
+    ['a1', ['http://localhost:3000', 'http://localhost:5173']],
+    ['pc-a1', ['http://pc.example.ts.net:5173/']],
+    ['pc-t1', ['http://pc.example.ts.net:5173/', 'http://pc.example.ts.net:8080/']],
+  ];
+  const byMachine = portsByMachine(found, { 'pc-a1': 'pc', 'pc-t1': 'pc' });
+  assert.deepEqual([...byMachine], [
+    [null, [3000, 5173]],
+    ['pc', [5173, 8080]],
+  ]);
+});
+
+test('a server on 127.0.0.1 alone on pc gets the note; one on every address or on this Mac does not', () => {
+  const s = {
+    machineOf: { 'pc-a1': 'pc', 'pc-a2': 'pc' },
+    machinePorts: {
+      pc: {
+        4321: { port: 4321, open: true, loopback_only: true },
+        5173: { port: 5173, open: true, loopback_only: false },
+        3000: { port: 3000, open: true, loopback_only: null },
+      },
+    },
+  };
+  assert.equal(localOnlyOn(s, 'pc-a1', 'http://pc.example.ts.net:4321/'), 'pc');
+  assert.equal(localOnlyOn(s, 'pc-a2', 'http://pc.example.ts.net:5173/'), null);
+  // Can't tell (no /proc on that machine): no note.
+  assert.equal(localOnlyOn(s, 'pc-a2', 'http://pc.example.ts.net:3000/'), null);
+  // This Mac's own thread on the same port.
+  assert.equal(localOnlyOn(s, 'a1', 'http://localhost:4321/'), null);
+  assert.equal(
+    localOnlyNote('pc'),
+    'Only pc can open this: it listens on 127.0.0.1 there. Start it with --host, or bind it to 0.0.0.0.',
+  );
 });
