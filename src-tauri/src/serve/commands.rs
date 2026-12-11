@@ -125,6 +125,10 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &shared.subagents,
         )
         .await),
+        "thread_log_path" => ok(crate::thread_edits::thread_log_path(
+            arg(a, "session")?,
+            arg(a, "kind")?,
+        )),
         "thread_turn" => {
             res(crate::turns::thread_turn(arg(a, "session")?, arg(a, "kind")?, &shared.turns).await)
         }

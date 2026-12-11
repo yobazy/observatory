@@ -44,5 +44,7 @@ export function pruned(s: PruneState, prefs: DesktopPrefs): DesktopPrefs {
     autoFollowUps: keep(prefs.autoFollowUps),
     // Threads kept out of parking (park.ts), once nebula has deleted them.
     parkKeep: keep(prefs.parkKeep),
+    // "Continued from" links (continuation.ts), by the thread that continues.
+    continuedFrom: keep(prefs.continuedFrom),
   };
 }
