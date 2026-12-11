@@ -349,7 +349,15 @@ export function LaunchDialog({
         {runProject && (
           <div className="field">
             <label htmlFor="launch-where">{choices.length > 1 ? "Worktree" : "Run on"}</label>
-            <select id="launch-where" value={where} onChange={(e) => setWhere(e.target.value)}>
+            <select
+              id="launch-where"
+              value={where}
+              onChange={(e) => {
+                setWhere(e.target.value);
+                // A checkout picked by hand keeps its machine, even if another comes online.
+                runOn.pick(runOn.machine);
+              }}
+            >
               {worktrees.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.branch}

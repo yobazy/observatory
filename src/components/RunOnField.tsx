@@ -186,7 +186,10 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     setError(null);
     try {
       await addProjectOn(machine, folder);
-      flash(`${project.name} is set up on ${where} now.`);
+      // Copies are matched by their folder's name (remote.ts `twins`).
+      if (folderName(folder).toLowerCase() !== name.toLowerCase())
+        setError(`Added on ${where}, but as its own project: its folder isn't called ${name}, which is how copies are matched.`);
+      else flash(`${project.name} is set up on ${where} now.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
