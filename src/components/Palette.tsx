@@ -38,6 +38,8 @@ import { Scrim } from "./Scrim";
 import { settingPlace, settingsEntries } from "../nebula/settingsIndex";
 import { scoreSetting } from "../nebula/settingsSearch";
 import type { SettingEntry } from "../nebula/settingsRows";
+import { quickDetail, quickCommands, quickFor } from "../nebula/quickCommands";
+import { quickTarget, runQuick } from "../nebula/quickRun";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -58,7 +60,7 @@ export interface PaletteContext {
 
 interface Item {
   id: string;
-  group: "Recent" | "Actions" | "Tags" | "Tasks" | "Projects" | "Settings";
+  group: "Recent" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Projects" | "Settings";
   label: string;
   /** Said before the label, unmatched: "Setting:". */
   kind?: string;
@@ -176,6 +178,14 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("add", "Add a project", ctx.addProject, "⌘O");
   act("projects", "Hide or show projects", ctx.toggleProjects, "⌘B");
   act("tasks", "Hide or show tasks", ctx.toggleTasks, "⌥⌘B");
+
+  // The open thread's quick commands, its project's first: "Quick: Run the tests".
+  const quick = quickTarget(s, sel);
+  if (quick) {
+    const { project, every } = quickFor(quickCommands(s.prefs), quick.repo, quick.session);
+    for (const c of [...project, ...every])
+      items.push({ id: `quick:${c.id}`, group: "Quick commands", kind: "Quick:", label: c.name, detail: quickDetail(c), run: () => void runQuick(c, quick.ref) });
+  }
 
   const agents = threadAgents(s)
     .filter((a) => !a.archived)

@@ -1,0 +1,217 @@
+/* Quick commands: the Quick button and its menu (QuickMenu.tsx), and their
+   section in Settings (SettingsQuick.tsx). */
+
+.quick-btn {
+  white-space: nowrap;
+}
+.quick-btn > span {
+  margin-left: 2px;
+  opacity: 0.7;
+  font-size: 10px;
+}
+/* Above the terminal: in the well's top corner, clear of the scrollbar,
+   quiet until you reach for it. */
+.quick-btn-term {
+  position: absolute;
+  top: 14px;
+  right: 30px;
+  z-index: 12;
+  opacity: 0.55;
+  background: var(--raised);
+  transition: opacity var(--dur-quick) ease-out;
+}
+.quick-btn-term:hover,
+.quick-btn-term:focus-visible,
+.quick-btn-term.is-open {
+  opacity: 1;
+}
+/* Beside the Read view's reply box, level with its bottom edge. */
+.rd-compose > .rd-quick {
+  align-self: flex-end;
+  height: 48px;
+  border-radius: 14px;
+  padding: 0 12px;
+}
+@media (max-width: 560px) {
+  /* No room beside it on a phone: a small button on its own line above. */
+  .rd-compose > .rd-quick {
+    order: -1;
+    margin-left: auto;
+    height: auto;
+    padding: 3px 10px;
+    border-radius: var(--r-sm);
+  }
+}
+
+.quick-menu {
+  min-width: 240px;
+  max-width: min(420px, calc(100vw - 16px));
+  max-height: min(420px, calc(100vh - 16px));
+  overflow-y: auto;
+}
+.quick-filter {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 4px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--night);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}
+.quick-filter:focus {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.quick-menu-head {
+  padding: 6px 10px 2px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.quick-menu-empty {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--muted);
+  white-space: normal;
+}
+.quick-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+.quick-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quick-item-detail {
+  grid-column: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11.5px;
+  opacity: 0.65;
+}
+.quick-item .menu-keys {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  float: none;
+  margin: 0;
+}
+
+/* Settings › Quick commands */
+.quick-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.quick-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--night) 60%, transparent);
+}
+.quick-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.quick-row-name {
+  color: var(--text);
+  font-weight: 600;
+}
+.quick-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.quick-chip {
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+}
+.quick-missing {
+  color: var(--st-waiting);
+}
+.quick-row-body {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.quick-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.quick-delete {
+  color: var(--st-waiting);
+}
+.quick-empty {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.quick-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 5%, var(--night));
+}
+.quick-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.quick-field > label,
+.quick-field-label {
+  min-width: 110px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.quick-field > .setting-input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.quick-field-wide {
+  align-items: flex-start;
+}
+.quick-text {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12.5px;
+  resize: vertical;
+}
+.quick-editor-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .quick-row {
+    flex-wrap: wrap;
+  }
+  .quick-row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

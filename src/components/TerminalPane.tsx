@@ -20,6 +20,7 @@ import { isSliding } from "./Resizer";
 import { usePaneMode, useStandIn } from "../nebula/pane";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { ThreadBand } from "./ThreadBand";
+import { QuickButton } from "./QuickMenu";
 
 const THEME = {
   // The eyepiece well's color (styles.css .pane-body::before): --term, darkened.
@@ -379,6 +380,7 @@ export function TerminalPane({ onNewTask, treeShown }: { onNewTask: () => void; 
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
       <div className="pane-body" data-drop-session={key ?? undefined}>
         <div ref={host} className={`xterm-host${exists ? "" : " is-hidden"}`} />
+        {exists && !reading && <QuickButton session={session} className="quick-btn-term" />}
         {reading && agent && <Reader key={`${agent.id}:${agent.session_id}`} agent={agent} root={wt?.path ?? ""} onTerminal={toTerminal} question={asking} onPick={answer} />}
         {exists && scrolledUp && !reading && (
           <button
