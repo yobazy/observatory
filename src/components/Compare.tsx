@@ -22,7 +22,7 @@ export function CompareView() {
     // columns underneath covered by nothing.
     return (
       <section className="review compare" aria-labelledby="compare-title">
-        <header className="usage-head" data-tauri-drag-region>
+        <header className="usage-head top-band" data-tauri-drag-region>
           <h1 id="compare-title">Compare attempts</h1>
           <div className="usage-controls" ref={controls}>
             <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })}>
@@ -64,7 +64,7 @@ export function CompareView() {
 
   return (
     <section className="review compare" aria-labelledby="compare-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="compare-title">Compare attempts</h1>
           <p className="usage-sub compare-prompt" title={group.prompt}>

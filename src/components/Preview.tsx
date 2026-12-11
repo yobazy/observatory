@@ -119,7 +119,7 @@ export function PreviewPane() {
         }
       }}
     >
-      <header className="fpv-head" data-tauri-drag-region>
+      <header className="fpv-head top-band" data-tauri-drag-region>
         <div className="fpv-tabs" role="tablist" data-tauri-drag-region>
           {preview.files.map((f, i) => (
             <div

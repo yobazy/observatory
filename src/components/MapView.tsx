@@ -435,7 +435,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
 
   return (
     <section className={`map-view${asleep ? " is-asleep" : ""}${drag ? " is-dragging" : ""}`} aria-label="Map">
-      <header className="pane-head map-head" data-tauri-drag-region>
+      <header className="pane-head top-band map-head" data-tauri-drag-region>
         <div className="pane-title" data-tauri-drag-region>
           <h2 className="pane-name">Map</h2>
           <span className="pane-meta map-legend">

@@ -187,7 +187,7 @@ export function SettingsView() {
   const nothing = found && (scope ? found[scope] === 0 : Object.values(found).every((n) => n === 0));
   return (
     <section className="settings" aria-labelledby="settings-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="settings-title">Settings</h1>
           <p className="usage-sub">

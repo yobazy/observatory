@@ -1,13 +1,28 @@
 import { useState } from "react";
-import { flash, useAppState } from "../nebula/store";
+import { flash, getState, useAppState } from "../nebula/store";
 import { changedFiles, type GitStatus } from "../nebula/git";
 import { needsForce, takerFor } from "../nebula/actions";
 import { holdsPrWork } from "../nebula/autoclean";
 import { handToBranch } from "../nebula/queue";
-import { cleanUp, createPr, fixCiPrompt, mergePr, readyPr, refreshPrs, type PullRequest } from "../nebula/prs";
+import {
+  addressReview,
+  autoMergePr,
+  cancelAutoMerge,
+  cleanUp,
+  createPr,
+  fixCiPrompt,
+  mergePr,
+  readyPr,
+  refreshPrs,
+  resolveThreads,
+  reviewHandoff,
+  type PullRequest,
+} from "../nebula/prs";
+import { mergeStep, threadPlace, threadsToResolve, type ReviewThread } from "../nebula/prReview";
 import { openLink } from "./Run";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { DraftDialog } from "./DraftDialog";
+import { ResolveDialog } from "./PrReview";
 import type { Worktree } from "../nebula/types";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -31,6 +46,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
   const [drafting, setDrafting] = useState(false);
+  const [resolving, setResolving] = useState<ReviewThread[] | null>(null);
   if (worktree.is_main) return null;
   const pr = state.prs[worktree.id];
   const branch = git.branch ?? worktree.branch;
@@ -81,15 +97,33 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
 
   // Merging is the last step on GitHub; cleaning up the checkout is the
   // next one here, so it's offered straight after when nothing would be lost.
-  const confirmMerge = (p: PullRequest) =>
+  // Merge when ready asks GitHub to merge once checks pass; gh merges at
+  // once if they already have, so what happened is read back from GitHub.
+  const confirmMerge = (p: PullRequest, whenReady = false) =>
     setDialog({
       kind: "confirm",
-      title: `Merge #${p.number}?`,
-      message: `“${p.title}” merges into its base on GitHub, as a squash where the repository allows one. It won't merge if the branch has moved on GitHub since this app last checked.`,
-      confirm: "Merge",
+      title: p.mergeQueue ? `Add #${p.number} to the merge queue?` : whenReady ? `Merge #${p.number} when ready?` : `Merge #${p.number}?`,
+      message: p.mergeQueue
+        ? `“${p.title}” joins its base branch's merge queue${whenReady ? " once its checks pass" : ""}, and GitHub merges it when the queue's checks pass. It won't be added if the branch has moved on GitHub since this app last checked.`
+        : whenReady
+          ? `“${p.title}” merges into its base on GitHub on its own once its checks pass${p.review === "required" ? " and it's approved" : ""}, as a squash where the repository allows one. You can cancel until then. It won't be set up if the branch has moved on GitHub since this app last checked.`
+          : `“${p.title}” merges into its base on GitHub, as a squash where the repository allows one. It won't merge if the branch has moved on GitHub since this app last checked.`,
+      confirm: p.mergeQueue ? "Add to queue" : whenReady ? "Merge when ready" : "Merge",
       safe: true,
       onConfirm: async () => {
-        const how = await mergePr(worktree, p);
+        const how = whenReady || p.mergeQueue ? await autoMergePr(worktree, p) : await mergePr(worktree, p);
+        const now = getState().prs[worktree.id];
+        const after = now?.kind === "found" ? now.pr : null;
+        if (after?.state !== "merged") {
+          flash(
+            after?.queued
+              ? `Added #${p.number} to the merge queue`
+              : p.mergeQueue
+                ? `#${p.number} joins the merge queue once its checks pass`
+                : `#${p.number} will merge when its checks pass`,
+          );
+          return;
+        }
         flash(`Merged #${p.number} (${how})`);
         if (!dirty && git.head === p.headOid) {
           confirmCleanUp(false, "landed");
@@ -152,6 +186,15 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
     // there's a fix to hand (failing checks), that part is the button for it.
     const loud = done ? null : p.checks === "failing" ? "checks" : p.conflicts ? "conflicts" : p.review === "changes" ? "changes" : null;
     const fixCi = () => void run(async () => flash(await handToBranch(worktree.id, fixCiPrompt(p, branch), `fix CI on ${branch}`)));
+    const handTitle = (what: string) =>
+      taker.kind === "busy"
+        ? `${taker.agent.name} is mid-turn: ${what} is queued until it finishes`
+        : taker.kind === "agent"
+          ? `Ask ${taker.agent.name} to work through them`
+          : "Start an agent to work through them";
+    const open = done ? [] : (p.threads ?? []);
+    const toResolve = done ? [] : threadsToResolve(reviewHandoff(worktree.id), p);
+    const step = mergeStep(p);
     const parts: React.ReactNode[] = [];
     if (!done && p.checks === "failing")
       parts.push(
@@ -176,6 +219,14 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
     if (!done && p.conflicts) parts.push(<span key="conflicts" className={loud === "conflicts" ? "pr-loud" : undefined}>conflicts with base</span>);
     if (!done && p.review === "changes") parts.push(<span key="changes" className={loud === "changes" ? "pr-loud" : undefined}>changes requested</span>);
     if (!done && p.review === "approved") parts.push(<span key="approved">approved</span>);
+    if (open.length)
+      parts.push(
+        <span key="threads" title={open.map((t) => `${threadPlace(t)}: ${t.comments[0]?.body.split("\n")[0] ?? ""}`).join("\n")}>
+          {open.length} unresolved
+        </span>,
+      );
+    if (step?.kind === "armed") parts.push(<span key="auto" className="pr-armed">{p.review === "required" ? "will merge once approved and checks pass" : "will merge when checks pass"}</span>);
+    if (step?.kind === "queued") parts.push(<span key="auto" className="pr-armed">in the merge queue</span>);
     body = (
       <>
         <span className="pr-sentence">
@@ -207,14 +258,66 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
             {busy ? "Marking…" : "Mark ready"}
           </button>
         )}
-        {p.state === "open" && p.checks !== "failing" && p.checks !== "pending" && !p.conflicts && p.review !== "changes" && (
+        {open.length > 0 && (
+          <button
+            className="btn btn-sm"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                flash(await addressReview(worktree, p, branch));
+              })
+            }
+            title={`Send the ${open.length === 1 ? "open thread" : `${open.length} open threads`} (file, line and comments) to the agent on ${branch}.\n${handTitle("the review")}`}
+          >
+            Address review
+          </button>
+        )}
+        {toResolve.length > 0 && (
+          <button className="btn btn-sm" disabled={busy} onClick={() => setResolving(toResolve)} title="The agent has pushed since you sent it the review: pick the threads it addressed">
+            Mark resolved…
+          </button>
+        )}
+        {(step?.kind === "merge" || step?.kind === "blocked") && (
           <button
             className="btn btn-sm btn-ship"
-            disabled={busy || p.review === "required"}
+            disabled={busy || step.kind === "blocked"}
             onClick={() => confirmMerge(p)}
-            title={p.review === "required" ? "It needs an approving review first" : `Merge #${p.number} on GitHub`}
+            title={step.kind === "blocked" ? "It needs an approving review first" : p.mergeQueue ? `Add #${p.number} to its base branch's merge queue` : `Merge #${p.number} on GitHub`}
           >
-            Merge
+            {step.kind === "merge" && p.mergeQueue ? "Add to merge queue" : "Merge"}
+          </button>
+        )}
+        {step?.kind === "when-ready" && (
+          <button
+            className="btn btn-sm btn-ship"
+            disabled={busy}
+            onClick={() => confirmMerge(p, true)}
+            title={`Have GitHub ${p.mergeQueue ? "add it to the merge queue" : "merge it"} on its own once its checks pass${p.review === "required" ? " and it's approved" : ""} (gh pr merge --auto)`}
+          >
+            Merge when ready
+          </button>
+        )}
+        {step?.kind === "auto-off" && (
+          <span
+            className="git-muted"
+            title="This repository has auto-merge turned off, so a pull request can't be set to merge on its own when its checks pass. Turn on “Allow auto-merge” in the repository's settings on GitHub, or merge once the checks pass."
+          >
+            merge once checks pass
+          </span>
+        )}
+        {(step?.kind === "armed" || step?.kind === "queued") && (
+          <button
+            className="btn btn-sm"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await cancelAutoMerge(worktree, p);
+                flash(step.kind === "queued" ? `Took #${p.number} out of the merge queue` : `#${p.number} won't merge on its own now`);
+              })
+            }
+            title={step.kind === "queued" ? "Take it out of the merge queue" : "Turn off auto-merge (gh pr merge --disable-auto)"}
+          >
+            Cancel
           </button>
         )}
         {p.state === "merged" && !!git.head && !!p.headOid && !holdsPrWork(p, git.head) && (
@@ -243,6 +346,17 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
         )}
       </p>
       {dialog && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}
+      {resolving && pr?.kind === "found" && (
+        <ResolveDialog
+          number={pr.pr.number}
+          threads={resolving}
+          onClose={() => setResolving(null)}
+          onResolve={async (picked) => {
+            const n = await resolveThreads(worktree, pr.pr, picked);
+            if (picked.length) flash(n === 1 ? `Resolved 1 thread on #${pr.pr.number}` : `Resolved ${n} threads on #${pr.pr.number}`);
+          }}
+        />
+      )}
       {drafting && (
         <DraftDialog
           worktree={worktree}

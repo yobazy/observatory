@@ -43,9 +43,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   archive it or tick it off.
 - **Sand plates**: each thread's status dot is a Chladni plate. Every prompt or tool step moves
   the sand to a new figure, so working threads keep shifting, waiting ones hold and pulse, and
-  finished ones settle. A project's plate is its emblem in the header.
-- **Live strip**: a row of plates under the pane header, one per working, waiting or unread
-  thread across all projects. Click one to open it.
+  finished ones settle. A project's plate is its emblem in its top band.
+- **Top band**: every page starts with one slim row, level with the window's traffic lights and
+  draggable like a title bar. A thread's holds its plate, name and status, its views (**Read**,
+  **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree, `⇧⌘E`),
+  then **Follow up**, **Restart** and **Archive** (in **…** when the window is narrow). Hover the
+  plate for the project, branch, agent and how long it's been as it is.
+- **Live strip**: at the top band's right end, a small plate per working, waiting or unread
+  thread across all projects. Click one to open it. When they don't all fit, **+N** shows them
+  all.
 - **Worktree bands**: sessions grouped by branch, with the ones that need you first. Switching
   projects brings back the session you last had open there.
 - **Thread rows**: two lines each, the name and its age, then its status shape, agent and latest
@@ -68,6 +74,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
   the task), with your choice of agent and preset. Pick several agents to try the same task on
   separate worktrees, then compare the attempts side by side and keep the best.
+- **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
+  words (`#` alone lists the latest), and the project's matching open issues and pull requests show
+  under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
+  title, body and last few comments, quoted as data rather than instructions, suggests a branch
+  (`123-short-title`) on a new worktree, and links the thread to it: **Open issue** in its menu, and
+  a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
@@ -78,9 +90,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 ![The Read view: an agent's reply shown as a card with a headline, status chips, a Needs you list with lettered options as buttons, and a close verdict](screenshots/read.jpg)
 
-- **Read** beside **Terminal** shows a Claude Code or Codex thread as a conversation, with a reply
-  box below it. It opens at what's new since you last looked, and earlier turns fold away. `⌘F`
-  finds in the thread, and an outline down the side has one dot per turn.
+- **Read**, the first of a thread's tabs in the top band, shows a Claude Code or Codex thread as a
+  conversation, starting right under the band, with a reply box below it. A small line at the top
+  says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
+  `⌘F` finds in the thread, and an outline down the side has one dot per turn.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick
@@ -100,7 +113,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   to resize.
 - **Close thread**: when a reply ends with "Safe to close", one click archives the thread and takes
   you back to the one before, with **Undo**. "Keep open" or "Don't close" shows its reason in the
-  header instead.
+  top band instead.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue next** holds a message until the agent's turn ends. You can edit it or take it back
@@ -134,7 +147,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts one. It waits while an agent there is still mid-turn, so nothing gets committed half-done.
 - **Pull requests** (through `gh`): each branch shows its PR's state, checks and review. **Open PR**,
   **Fix CI** (hands the failing checks to an agent), **Merge** once it's green, then **Clean up**
-  removes the checkout. Once a PR has merged the commit checked out, nothing is uncommitted, and
+  removes the checkout. It counts the review threads still unresolved ("3 unresolved"), and
+  **Address review** sends them (file, line and the comments, quoted as data) to the agent on that
+  branch. Once that agent has pushed, **Mark resolved…** lets you tick the threads it addressed;
+  nothing is resolved on its own. While checks are running, **Merge when ready** has GitHub merge
+  it once they pass ("will merge when checks pass", with **Cancel**). A repo with auto-merge turned
+  off says so instead, and a base branch with a merge queue gets **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
 - **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines
@@ -146,9 +164,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Start** runs the project's run command (the Project setting, or `run` in `.nebula.json`) in the
   worktree's run terminal. Once the dev server prints its address, the band shows it as a link.
 - No run command yet? Type one, or ask an agent to work it out and write `.nebula.json`.
-- **An agent started the server itself?** The address it printed shows above its terminal and as
-  the port on its row, so it's one click away. Running more than one? **+N** lists them all. Only
-  addresses that answer show, and one turns grey once its server stops.
+- **An agent started the server itself?** Its thread gets a **Browser** tab in the top band that
+  opens the address it printed, and the port shows on its row, so it's one click away. Running
+  more than one? **+N** beside the tab lists them all. Only addresses that answer show, and the tab
+  turns grey once its server stops.
 - **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports
   they serve, with a tag on dev servers and test browsers left running. Stop or force quit one from
   there.
@@ -166,7 +185,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Care** (Quick, Default, Careful) per thread, set in New task or from the thread's menu.
   Careful always gets the reviewer's check before it counts as done, even with the check off, and
   is asked to keep its PRs draft until the check passes. Quick skips the check. Default follows
-  Settings and the project. Quick or Careful shows on the thread's row and header.
+  Settings and the project. Quick or Careful shows on the thread's row and in its top band.
 - **Thread tags**: chips above a project's list show one tag's threads. **Tag untagged** asks an
   agent CLI (`claude -p --model haiku` by default) to tag the rest from the project's own tags.
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or

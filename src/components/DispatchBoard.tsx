@@ -207,7 +207,7 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
 
   return (
     <section className="usage board" aria-labelledby="board-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div>
           <h1 id="board-title" tabIndex={-1}>
             Dispatch board
