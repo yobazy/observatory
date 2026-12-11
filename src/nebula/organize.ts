@@ -331,11 +331,6 @@ export function followUpAgents(s: State): { agent: Agent; at: number }[] {
   return inFollowUpOrder(rows, s.prefs.followUpOrder);
 }
 
-/** Show the Follow up list from its other end; remembered across launches. */
-export async function flipFollowUpOrder() {
-  await save((prefs) => ({ ...prefs, followUpOrder: (prefs.followUpOrder ?? "newest") === "newest" ? "oldest" : "newest" }));
-}
-
 /** Whether the app flagged this task itself, when a turn ended unseen. */
 export function isAutoFollowUp(s: State, agentId: string): boolean {
   return !!s.prefs.autoFollowUps?.[agentId];
