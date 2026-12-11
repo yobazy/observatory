@@ -309,11 +309,11 @@ export function SidebarLayoutSetting() {
           One-column sidebar
         </label>
         <span className="setting-hint">
-          Projects fold open in place to show their tasks, By status groups them by what needs you (⇧⌘S), and ⌘B shrinks it to icons. Off, projects and
-          tasks are two columns side by side.
+          Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side. Either way ⌘B hides the list and
+          leaves the rail.
         </span>
       </div>
-      <Switch id="set-river" on={layout === "river"} onChange={(on) => setSidebarPrefs({ layout: on ? "river" : "columns", rail: false })} />
+      <Switch id="set-river" on={layout === "river"} onChange={(on) => setSidebarPrefs({ layout: on ? "river" : "columns" })} />
     </div>
   );
 }

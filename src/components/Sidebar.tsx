@@ -9,18 +9,13 @@ import {
   useAppState,
 } from "../nebula/store";
 import type { Agent, Project } from "../nebula/types";
-import { UsageChip } from "./Usage";
-import { AutomationsButton } from "./Automations";
-import { ActivityGlyph, LoadMeter } from "./Activity";
+import { LoadMeter } from "./Activity";
 import { Pet } from "./Pet";
 import { LooseRows } from "./LooseSand";
-import { AwayDigest } from "./AwayDigest";
 import { ProjectIcon, useProjectColorStyle, useProjectMenu } from "./ProjectIcon";
-import { FollowUps, PriorityMark } from "./Organize";
-import { UncommittedEntry } from "./Uncommitted";
-import { IdeasEntry } from "./Ideas";
+import { PriorityMark } from "./Organize";
 import { ParkNotice } from "./Park";
-import { InboxEntry } from "./Inbox";
+import { InboxFeed } from "./InboxFeed";
 import { createFolder, deleteFolder, moveFolder, moveInFolder, moveProject, moveToFolder, renameFolder, shiftFolder, toggleFolder } from "../nebula/organize";
 import { allTags, cleanTag, layout, matches, type ProjectFolder } from "../nebula/folders";
 import { carriedTags } from "../nebula/threadtags";
@@ -28,18 +23,16 @@ import { FolderGlyph } from "./ProjectOrganize";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { reorderKey, useReorder, type DropInto } from "./useReorder";
-import { useBatches } from "../nebula/batch";
 import { openLeadChat, useLeadCalls, useLeads } from "../nebula/leadCalls";
 import { petLabel, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
 import { LeadAvatar } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
-import { StatusLanes, WaitingCard } from "./SidebarLanes";
 import { Fold } from "./Fold";
-import { GroupToggle, RiverActions } from "./SidebarRiver";
+import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { PreviewArea } from "./HoverPreview";
 import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
-import { BoardGlyph, GearGlyph, ListGlyph, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
+import { PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
 import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
 
@@ -56,24 +49,21 @@ const fileInto = (own: string): DropInto => ({
 import { selectAgent } from "./selectAgent";
 export { selectAgent };
 
+/** The list beside the app rail: one page at a time, the projects and their
+ *  threads (Threads) or one feed of what needs you (Inbox). */
 export function Sidebar({
   onAddProject,
   onHide,
-  onDispatch,
   onNewTask,
 }: {
   onAddProject: () => void;
   onHide: () => void;
-  onDispatch: () => void;
   onNewTask: (worktree?: string) => void;
 }) {
   const state = useAppState();
   const side = useSidebarPrefs();
   const river = side.layout === "river";
-  const byStatus = river && side.groupBy === "status";
-  // In the river the count tiles live in the status bar, while it's shown.
-  const tilesInBar = river && state.prefs.statusBar !== false;
-  const boardOn = useBatches().some((b) => !b.dismissed) || state.view === "dispatch";
+  const inbox = side.page === "inbox";
   const [query, setQuery] = useState("");
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
@@ -205,8 +195,12 @@ export function Sidebar({
       if (!e.metaKey) return;
       if (e.code === "KeyP" && e.altKey) {
         e.preventDefault();
-        search.current?.focus();
-        search.current?.select();
+        // The filter is on Threads: from the Inbox, go there first.
+        setSidebarPrefs({ page: "threads" });
+        requestAnimationFrame(() => {
+          search.current?.focus();
+          search.current?.select();
+        });
       } else if (/^[1-9]$/.test(e.key)) {
         const p = onScreen[Number(e.key) - 1];
         if (p) {
@@ -221,7 +215,7 @@ export function Sidebar({
   }, [onScreen]);
 
   return (
-    <nav className="sidebar" aria-label="Projects">
+    <nav className={`sidebar${inbox ? " is-inbox" : ""}`} aria-label={inbox ? "Inbox" : "Projects"}>
       <div className="sidebar-top" data-tauri-drag-region>
         <span className="wordmark" data-tauri-drag-region>
           {/* A build run from the source, beside the installed app, says so
@@ -238,35 +232,21 @@ export function Sidebar({
           <LinkDot />
           <button
             className="icon-btn"
-            title={river ? "Shrink the sidebar to icons (⌘B)" : "Hide the sidebar (⌘B)"}
-            aria-label={river ? "Shrink the sidebar to icons" : "Hide the sidebar"}
+            title="Hide the list; the rail stays (⌘B)"
+            aria-label="Hide the list"
             onClick={onHide}
           >
             <PanelGlyph />
           </button>
         </span>
       </div>
-      {river && <GroupToggle />}
 
-      {/* The cards and the projects scroll as one, so a long list of what
-          finished never leaves the projects out of reach. */}
       <PreviewArea className="sidebar-scroll">
-        {byStatus ? (
-          <StatusLanes />
+        <ParkNotice />
+        {inbox ? (
+          <InboxFeed />
         ) : (
           <>
-        <WaitingCard />
-        <AwayDigest onOpen={selectAgent} />
-        <ParkNotice />
-        <FollowUps />
-        {!tilesInBar && (
-          <div className="side-entries">
-            <UncommittedEntry />
-            <IdeasEntry />
-            <InboxEntry />
-          </div>
-        )}
-
         {!river && <RecentPanel projects={projects} onMenu={projectMenu.openFor} />}
 
         <div className="projects-head">
@@ -415,43 +395,6 @@ export function Sidebar({
       {folderDialog?.kind === "confirm" && <ConfirmDialog d={folderDialog} onClose={() => setFolderDialog(null)} />}
       <Pet on={state.prefs.pet !== false} />
       <UpdateReady />
-      <footer className="sidebar-foot">
-        {/* The status bar's usage item stands in for it while shown. */}
-        {(state.prefs.statusBar === false || state.prefs.statusBarHidden?.includes("usage")) && <UsageChip />}
-        <AutomationsButton />
-        <button
-          className={`icon-btn foot-gear${state.view === "activity" ? " is-on" : ""}`}
-          onClick={() => setState({ view: state.view === "activity" ? "sessions" : "activity" })}
-          aria-pressed={state.view === "activity"}
-          aria-label="Activity"
-          title="Activity: what's running in your projects, and the CPU and memory it takes (⌥⌘U)"
-        >
-          <ActivityGlyph />
-        </button>
-        <button className="icon-btn foot-gear" onClick={onDispatch} aria-label="Dispatch" title="Dispatch: your to-do list (⇧⌘N)">
-          <ListGlyph />
-        </button>
-        {boardOn && (
-          <button
-            className={`icon-btn foot-gear${state.view === "dispatch" ? " is-on" : ""}`}
-            onClick={() => setState({ view: state.view === "dispatch" ? "sessions" : "dispatch" })}
-            aria-pressed={state.view === "dispatch"}
-            aria-label="Dispatch board"
-            title="Dispatch board: every dispatched task"
-          >
-            <BoardGlyph />
-          </button>
-        )}
-        <button
-          className={`icon-btn foot-gear${state.view === "settings" ? " is-on" : ""}`}
-          onClick={() => setState({ view: state.view === "settings" ? "sessions" : "settings" })}
-          aria-pressed={state.view === "settings"}
-          aria-label="Settings"
-          title="Settings (⌘,)"
-        >
-          <GearGlyph />
-        </button>
-      </footer>
     </nav>
   );
 }

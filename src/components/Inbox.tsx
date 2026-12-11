@@ -817,7 +817,7 @@ export function InboxEntry() {
 }
 
 /** A path splitting in two: Decisions. */
-function ForkGlyph() {
+export function ForkGlyph() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
       <path d="M8 2.5v4M8 6.5 4.5 10v3.5M8 6.5l3.5 3.5v3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
