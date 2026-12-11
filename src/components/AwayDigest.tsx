@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
-import { lastPrompt, relativeTime } from "../nebula/status";
-import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
+import { lastPrompt } from "../nebula/status";
+import { threadAgents, useAppState } from "../nebula/store";
 import { summarize } from "../nebula/turnsummary";
 import type { Agent } from "../nebula/types";
 import { CheckGlyph } from "./Organize";
-import { ProjectDot } from "./Sidebar";
+import { SideThreadRow } from "./SideThreadRow";
 import { useTurn } from "./TurnStrip";
 
 /** Rows shown before "Show all". */
@@ -15,25 +15,13 @@ const MAX_ROWS = 3;
 function Row({ agent, onOpen }: { agent: Agent; onOpen: () => void }) {
   const state = useAppState();
   const turn = useTurn(agent);
-  const project = projectOfWorktree(state, agent.worktree_id);
   const failed = agent.status === "terminated";
   const did = turn
     ? summarize(turn, state.worktrees[agent.worktree_id]?.path ?? "").headline.map((p) => p.text).join(" · ")
     : lastPrompt(agent);
   return (
     <li>
-      <button
-        className="side-row"
-        onClick={onOpen}
-        title={`${agent.name}, in ${project?.name ?? "its project"}, ${failed ? "stopped with an error" : "finished"} ${relativeTime(agent.status_changed_at) === "now" ? "just now" : `${relativeTime(agent.status_changed_at)} ago`}.${did ? `\n${did}` : ""}\nClick to open it; it leaves this list.`}
-      >
-        <span className="side-row-name">{agent.name}</span>
-        <span className="side-row-age">{relativeTime(agent.status_changed_at)}</span>
-        <span className={`side-row-sub${failed ? " is-error" : ""}`}>
-          <ProjectDot project={project} />
-          <span className="side-row-text">{failed ? "Stopped with an error" : did}</span>
-        </span>
-      </button>
+      <SideThreadRow agent={agent} onOpen={onOpen} error={failed} text={failed ? "Stopped with an error" : did} />
     </li>
   );
 }
