@@ -170,6 +170,11 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "gh_pr_merge" => {
             res(gh::gh_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?).await)
         }
+        "gh_issue_find" => res(gh::issues::gh_issue_find(arg(a, "path")?, arg(a, "query")?).await),
+        "gh_issue_detail" => {
+            res(gh::issues::gh_issue_detail(arg(a, "path")?, arg(a, "url")?, arg(a, "kind")?).await)
+        }
+        "gh_repo_slug" => ok(gh::issues::gh_repo_slug(arg(a, "path")?).await),
 
         // Settings: nebula's, and this server's own desktop.json.
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
