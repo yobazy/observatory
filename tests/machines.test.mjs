@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkMachine, machineList, migrateMachines, normalizeAddress, parsePeer, parsePeers } from '../src/nebula/machines.ts';
+import { checkMachine, editingAfterRemove, machineList, migrateMachines, normalizeAddress, parsePeer, parsePeers } from '../src/nebula/machines.ts';
 
 test('a peer is a name and an http(s) address, trailing slash dropped', () => {
   assert.deepEqual(parsePeer('pc=https://pc.example.ts.net:7443/'), { name: 'pc', url: 'https://pc.example.ts.net:7443' });
@@ -51,6 +51,15 @@ test('a typed address gets https:// when it has no scheme, and loses its trailin
   assert.equal(normalizeAddress('http://127.0.0.1:7420'), 'http://127.0.0.1:7420');
   assert.equal(normalizeAddress('ftp://pc.example.ts.net'), 'ftp://pc.example.ts.net');
   assert.equal(normalizeAddress('  '), '');
+});
+
+test('removing a row keeps an open form on the machine it was opened for', () => {
+  // Editing the third of four, and the first goes: it's now the second.
+  assert.equal(editingAfterRemove(2, 0), 1);
+  assert.equal(editingAfterRemove(2, 3), 2);
+  assert.equal(editingAfterRemove(2, 2), null);
+  assert.equal(editingAfterRemove('new', 0), 'new');
+  assert.equal(editingAfterRemove(null, 0), null);
 });
 
 test('the Add machine form refuses a missing name, a bad address and duplicates', () => {

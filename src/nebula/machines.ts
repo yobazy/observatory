@@ -68,7 +68,14 @@ export function normalizeAddress(text: string): string {
   return /^[^:/?#@\s]+(:\d+)?$/.test(t) ? `https://${t}` : t;
 }
 
-export type MachineError = { field: "name" | "url"; text: string };
+/** Which row Settings' form is on once row `removed` is gone: the rows below
+ *  it move up one, and a form on the removed row closes. */
+export function editingAfterRemove(editing: number | "new" | null, removed: number): number | "new" | null {
+  if (typeof editing !== "number") return editing;
+  return editing === removed ? null : editing > removed ? editing - 1 : editing;
+}
+
+export type MachineError ={ field: "name" | "url"; text: string };
 
 /** A machine from the form, or what's wrong with it. `editing` is the
  *  index being changed (it may keep its own name and address); `here` is

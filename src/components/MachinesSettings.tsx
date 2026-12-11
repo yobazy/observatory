@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
-import { checkMachine, machineList, NAME_MAX, normalizeAddress, type MachineError, type Peer } from "../nebula/machines";
+import { checkMachine, editingAfterRemove, machineList, NAME_MAX, normalizeAddress, type MachineError, type Peer } from "../nebula/machines";
 import { explain, isTrouble, offersRetry, stateLabel, type Probe } from "../nebula/machineHealth";
 import { checkNow, look, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
@@ -27,7 +27,8 @@ export function MachinesSetting() {
   const save = (next: Peer[]) => void savePrefs({ ...prefs, machineList: next, machines: undefined });
   const remove = (i: number) => {
     save(list.filter((_, j) => j !== i));
-    if (editing === i) setEditing(null);
+    // Keep an open form on the machine it was opened for.
+    setEditing((e) => editingAfterRemove(e, i));
     flash(`Removed ${list[i].name}`);
   };
 
