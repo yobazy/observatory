@@ -64,9 +64,11 @@ const terminals: TerminalTab[] = [
   { id: "pc-t1", worktree_id: "pc-w1", name: "Run", alive: true, run_command: "npm run dev", sort_order: 0 },
 ];
 
-/** pc's answer for its dev servers' ports: all up; 4321 on 127.0.0.1 only. */
+/** pc's answer for its dev servers' ports: all up; 4321 on 127.0.0.1 only,
+ *  and every one with `?serve=local`. */
 export function mockPortsReach(ports: number[]): PortReach[] {
-  return ports.map((port) => ({ port, open: true, loopback_only: port === 4321 }));
+  const local = new URLSearchParams(location.search).get("serve") === "local";
+  return ports.map((port) => ({ port, open: true, loopback_only: local || port === 4321 }));
 }
 
 function link(url: string, state: HubLink["state"], since: number | null, reason: string | null): HubLink {
