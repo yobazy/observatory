@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { getState, setState, subscribe } from "../nebula/store";
 import { getSidebarPrefs, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { IS_WEB } from "./platform";
+import { useThreadLink } from "./threadLink";
 import "./phone.css";
 
 export const PHONE_WIDTH = 700;
@@ -209,6 +210,12 @@ export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; bac
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, [on, open]);
+
+  // So does a link to one (`/?thread=<id>`, S48), on the phone.
+  const openLinked = useCallback(() => {
+    if (window.matchMedia(QUERY).matches) open();
+  }, [open]);
+  useThreadLink(openLinked);
 
   // So does opening one from a view over the list (Decisions, the inbox):
   // the thread is picked, then the view closes.

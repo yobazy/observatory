@@ -1,0 +1,70 @@
+// A link to a thread (S48): `/?thread=<agent id>` opens that thread, which is
+// where a notification's tap lands (S45, sw.js). Only the web build: the Mac
+// app has its own deep links (links.ts).
+import { useEffect } from "react";
+import { flash, getState, setState, subscribe } from "../nebula/store";
+import { selectAgent } from "../components/selectAgent";
+import type { Agent } from "../nebula/types";
+import { IS_WEB } from "./platform";
+
+export const PARAM = "thread";
+
+/** The address that opens `agent` on this machine's page. */
+export function threadLink(agent: Pick<Agent, "id">, origin = location.origin): string {
+  return `${origin}/?${PARAM}=${encodeURIComponent(agent.id)}`;
+}
+
+/** The thread a page address asks for, if any. */
+export function linkedThread(search: string): string | null {
+  return new URLSearchParams(search).get(PARAM)?.trim() || null;
+}
+
+/** Drop `?thread=` from the address, so back and a reload go to the list. */
+function forget() {
+  const url = new URL(location.href);
+  url.searchParams.delete(PARAM);
+  history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
+/** Once the first Snapshot is in, pick the linked thread the way a tap on its
+ *  row does, and `open` it (the phone's thread pane). An id this machine
+ *  doesn't have leaves the list, and says so. */
+export function useThreadLink(open: () => void) {
+  useEffect(() => {
+    if (!IS_WEB) return;
+    const id = linkedThread(location.search);
+    if (!id) return;
+    let done = false;
+    const land = () => {
+      const s = getState();
+      if (done || !s.loaded) return;
+      done = true;
+      forget();
+      const agent = s.agents[id];
+      if (!agent) {
+        flash("That thread isn't on this machine");
+        return;
+      }
+      setState({ view: "sessions" });
+      selectAgent(agent);
+      open();
+    };
+    const off = subscribe(land);
+    land();
+    return () => {
+      done = true;
+      off();
+    };
+  }, [open]);
+}
+
+/** Copy a thread's link, for the thread's menu on the web. */
+export async function copyThreadLink(agent: Agent) {
+  const link = threadLink(agent);
+  try {
+    await navigator.clipboard.writeText(link);
+    flash("Link copied");
+  } catch {
+    flash(link, 8000);
+  }
+}

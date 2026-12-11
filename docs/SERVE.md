@@ -138,6 +138,9 @@ reply, as a file dropped on the Mac app's Read view does. Pictures and videos in
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
 Mac app.
 
+A link to a thread, `/?thread=<id>`, opens it (the Read view on a phone); a thread's menu has Copy
+link for one.
+
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
 and the commands answer "… is not available on the web."

@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request, tailOutput } from "../nebula/client";
 import { IS_WEB } from "../web/platform";
+import { copyThreadLink } from "../web/threadLink";
 import { enqueue, isIdle } from "../nebula/queue";
 import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
@@ -235,6 +236,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       },
       rename,
       autoName,
+      ...(IS_WEB ? [{ label: "Copy link", run: () => void copyThreadLink(a) }] : []),
       ...arrange,
       { label: "Archive", separated: true, run: () => void attempt(request("ArchiveAgent", { id: a.id })) },
     ];

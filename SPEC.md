@@ -664,7 +664,7 @@ Acceptance criteria:
 - Given `/?thread=<id of a sandbox thread>` at 390×844, then that thread's Read view shows and ‹ goes to the list (Playwright, sandbox).
 - Given an unknown id, then the list shows with the flash (Playwright, sandbox).
 
-Status: planned.
+Status: built 2026-12-11 (`src/web/threadLink.ts`, wired in `phone.tsx`). Checked in Playwright (Chromium, iPhone 15) against the sandbox: `/?thread=<id>` opens that thread's Read view, the address drops the query, ‹ goes to the list; an unknown id shows the list and "That thread isn't on this machine". The thread menu on the web has Copy link (where the clipboard is refused, the link shows in the notice instead). Not checked on a real iPhone.
 
 ### S49: Keys the phone keyboard doesn't have, over the terminal
 As a user, I want Esc, Tab, Shift-Tab, the arrows, Ctrl-C and Enter a tap away when the terminal is open on my phone, so that I can drive an agent's menus without a hardware keyboard.
