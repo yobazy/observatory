@@ -7,6 +7,8 @@ import { isPreview } from "../nebula/client";
 import { flash } from "../nebula/store";
 import { buildCommitPrompt, buildPrPrompt, parseCommit, parsePr, type DraftContext } from "../nebula/drafting";
 import type { Worktree } from "../nebula/types";
+import { withClosingLines } from "../nebula/issues";
+import { closingRefsFor } from "../nebula/issueLookup";
 import { Scrim } from "./Scrim";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -53,8 +55,10 @@ export function DraftDialog({
     const n = ++latest.current;
     setBusy("drafting");
     setError(null);
+    // A thread started from an issue: the pull request closes it.
+    const closing = kind === "pr" ? closingRefsFor(worktree) : Promise.resolve([]);
     draft(worktree, kind)
-      .then((text) => {
+      .then(async (text) => {
         if (n !== latest.current) return;
         if (kind === "commit") {
           const msg = parseCommit(text);
@@ -64,8 +68,10 @@ export function DraftDialog({
         } else {
           const pr = parsePr(text);
           if (!pr) throw new Error("The draft didn't have a title. Try again.");
+          const refs = await closing;
+          if (n !== latest.current) return;
           setTitle(pr.title);
-          setBody(pr.body);
+          setBody(withClosingLines(pr.body, refs));
         }
       })
       .catch((e) => n === latest.current && setError(errText(e)))

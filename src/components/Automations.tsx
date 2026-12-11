@@ -166,8 +166,8 @@ export function AutomationsView() {
         {list && !jobs.length && (
           <p className="usage-empty">
             No launchd agents match the label prefixes in{" "}
-            <button className="link-btn" onClick={() => openSettings({ tab: "General", row: "automation-labels" })}>
-              Settings › General › Automations
+            <button className="link-btn" onClick={() => openSettings({ tab: "Dispatch & automations", row: "automation-labels" })}>
+              Settings › Dispatch & automations
             </button>
             .
           </p>

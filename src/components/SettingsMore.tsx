@@ -8,7 +8,7 @@ import { previewCleanup } from "../nebula/cleanupRunner";
 import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "../nebula/cleanupPolicy";
 import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
-import { Group, Switch, TextSetting } from "./Settings";
+import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { badPeers } from "../nebula/machines";
 
@@ -19,7 +19,7 @@ export function Drafting() {
   const { prefs } = useAppState();
   return (
     <Group title="Drafting messages">
-      <div className="setting" data-setting="draft-command">
+      <Setting id="draft-command">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-draft">
             Draft command
@@ -41,7 +41,7 @@ export function Drafting() {
           ]}
           onCommit={(v) => void savePrefs({ ...prefs, draftCommand: v || undefined })}
         />
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -72,7 +72,7 @@ export function WorktreeCleanup() {
   const going = list?.filter((v) => !v.keep) ?? [];
   return (
     <Group title="Old worktrees">
-      <div className="setting" data-setting="cleanup">
+      <Setting id="cleanup">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-cleanup">
             Clean up old worktrees on their own
@@ -84,10 +84,10 @@ export function WorktreeCleanup() {
           </span>
         </div>
         <Switch id="set-cleanup" on={policy.on === true} onChange={(on) => save({ ...policy, on: on || undefined })} />
-      </div>
+      </Setting>
       {policy.on && (
         <>
-          <div className="setting" data-setting="cleanup-merged">
+          <Setting id="cleanup-merged">
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-cleanup-merged">
                 When its PR merged
@@ -95,8 +95,8 @@ export function WorktreeCleanup() {
               <span className="setting-hint">At the commit checked out, so nothing after the merge is lost.</span>
             </div>
             <Switch id="set-cleanup-merged" on={policy.merged !== false} onChange={(on) => save({ ...policy, merged: on ? undefined : false })} />
-          </div>
-          <div className="setting" data-setting="cleanup-idle">
+          </Setting>
+          <Setting id="cleanup-idle">
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-cleanup-days">
                 When nobody has touched it for
@@ -121,8 +121,8 @@ export function WorktreeCleanup() {
               />
               days
             </span>
-          </div>
-          <div className="setting" data-setting="cleanup-keep">
+          </Setting>
+          <Setting id="cleanup-keep">
             <div className="setting-text">
               <span className="setting-label" id="cleanup-keep-label">
                 Keep one that has
@@ -139,8 +139,8 @@ export function WorktreeCleanup() {
                 );
               })}
             </div>
-          </div>
-          <div className="setting setting-stack" data-setting="cleanup-list">
+          </Setting>
+          <Setting id="cleanup-list" stack>
             <div className="setting-text">
               <span className="setting-label">
                 {policy.confirmed ? "Running on its own" : "What it would remove now"}
@@ -171,7 +171,7 @@ export function WorktreeCleanup() {
                 ))}
               </ul>
             )}
-          </div>
+          </Setting>
         </>
       )}
     </Group>
@@ -202,7 +202,7 @@ export function StatusHooks() {
   };
   return (
     <Group title="Status hooks">
-      <div className="setting" data-setting="status-hooks">
+      <Setting id="status-hooks">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-status-hooks">
             Hear more from Claude Code
@@ -220,8 +220,8 @@ export function StatusHooks() {
           </span>
         </div>
         <Switch id="set-status-hooks" on={on} onChange={(v) => void savePrefs({ ...prefs, statusHooks: v ? undefined : false })} />
-      </div>
-      <div className="setting" data-setting="status-hooks-remove">
+      </Setting>
+      <Setting id="status-hooks-remove">
         <div className="setting-text">
           <span className="setting-label">Remove Observatory's status hooks</span>
           <span className="setting-hint">
@@ -232,7 +232,7 @@ export function StatusHooks() {
         <button className="btn" disabled={busy} onClick={() => void remove()}>
           {busy ? "Removing…" : "Remove"}
         </button>
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -244,7 +244,7 @@ export function StartingAgents() {
   const kinds = Object.values(LAUNCH).filter((s) => s.bin);
   return (
     <Group title="Starting agents">
-      <div className="setting" data-setting="trust-preflight">
+      <Setting id="trust-preflight">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-trust-preflight">
             Trust new worktrees for the agent
@@ -262,8 +262,8 @@ export function StartingAgents() {
           on={prefs.trustPreflight === true}
           onChange={(on) => void savePrefs({ ...prefs, trustPreflight: on || undefined })}
         />
-      </div>
-      <div className="setting setting-stack" data-setting="launch-table">
+      </Setting>
+      <Setting id="launch-table" stack>
         <div className="setting-text">
           <span className="setting-label">What each agent gets at launch</span>
           <span className="setting-hint">
@@ -293,7 +293,7 @@ export function StartingAgents() {
             ))}
           </tbody>
         </table>
-      </div>
+      </Setting>
     </Group>
   );
 }
@@ -303,7 +303,7 @@ export function StartingAgents() {
 export function SidebarLayoutSetting() {
   const { layout } = useSidebarPrefs();
   return (
-    <div className="setting" data-setting="one-column-sidebar">
+    <Setting id="one-column-sidebar">
       <div className="setting-text">
         <label className="setting-label" htmlFor="set-river">
           One-column sidebar
@@ -314,7 +314,7 @@ export function SidebarLayoutSetting() {
         </span>
       </div>
       <Switch id="set-river" on={layout === "river"} onChange={(on) => setSidebarPrefs({ layout: on ? "river" : "columns" })} />
-    </div>
+    </Setting>
   );
 }
 
@@ -325,7 +325,7 @@ export function MachinesSetting() {
   const bad = badPeers(prefs.machines);
   return (
     <Group title="Other machines">
-      <div className="setting" data-setting="machines">
+      <Setting id="machines">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-machines">
             Machines to switch to
@@ -342,7 +342,7 @@ export function MachinesSetting() {
           placeholder="pc=https://pc.example.ts.net:7443"
           onCommit={(v) => void savePrefs({ ...prefs, machines: v || undefined })}
         />
-      </div>
+      </Setting>
     </Group>
   );
 }

@@ -10,7 +10,7 @@ at the exact version the app is built for, and starts it.
 
 After that it keeps itself up to date: a new version downloads in the background, and **Restart to
 update** appears at the bottom of the sidebar. Your agents keep running while it restarts.
-Click **What's new** beside it for the release notes. Settings → General shows the version you're
+Click **What's new** beside it for the release notes. Settings › Updates shows the version you're
 on and can check right away.
 
 If you upgrade nebula past the version the app was built for, the start screen says so and offers
@@ -87,6 +87,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from
   the task), with your choice of agent and preset. Pick several agents to try the same task on
   separate worktrees, then compare the attempts side by side and keep the best.
+- **Start from a GitHub issue or PR**: in New task, paste its link, type `#123`, or `#` and a few
+  words (`#` alone lists the latest), and the project's matching open issues and pull requests show
+  under the box (`↑` `↓` and `↵` pick, `esc` closes the list). Picking one fills the task with its
+  title, body and last few comments, quoted as data rather than instructions, suggests a branch
+  (`123-short-title`) on a new worktree, and links the thread to it: **Open issue** in its menu, and
+  a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
@@ -132,7 +138,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Markdown doc, an image, a PDF, a video) for a preview card, and click to open it. Paths are
   absolute, `~/`, or relative to the task's checkout, and a long path the agent's CLI broke across
   lines still counts, spaces and all.
-- **The preview opens over the terminal, or beside it** (Settings › General › Previews). HTML
+- **The preview opens over the terminal, or beside it** (Settings › Reading & previews). HTML
   mockups render with their own CSS, images and scripts, at phone, tablet or full width; Markdown
   reads as a document. When the agent edits the file, the preview updates on its own. **Open**
   sends any file to its own app, your editor or Finder.
@@ -154,7 +160,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   starts one. It waits while an agent there is still mid-turn, so nothing gets committed half-done.
 - **Pull requests** (through `gh`): each branch shows its PR's state, checks and review. **Open PR**,
   **Fix CI** (hands the failing checks to an agent), **Merge** once it's green, then **Clean up**
-  removes the checkout. Once a PR has merged the commit checked out, nothing is uncommitted, and
+  removes the checkout. It counts the review threads still unresolved ("3 unresolved"), and
+  **Address review** sends them (file, line and the comments, quoted as data) to the agent on that
+  branch. Once that agent has pushed, **Mark resolved…** lets you tick the threads it addressed;
+  nothing is resolved on its own. While checks are running, **Merge when ready** has GitHub merge
+  it once they pass ("will merge when checks pass", with **Cancel**). It never merges early: where
+  the base branch doesn't require those checks, GitHub has nothing to wait for and the app says so.
+  A repo with auto-merge turned off says so instead, and a base branch with a merge queue gets
+  **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
 - **Review changes** opens a branch's diff, or the uncommitted work a turn left. Comment on lines
@@ -238,25 +251,34 @@ Open it with `⌘,`.
 ![Settings in light mode with the Forest theme](screenshots/settings.jpg)
 
 Night-blue surfaces with ivory text by default, and the same design by day in Light (ivory pages,
-ink-blue text). Every tab of the TUI's settings, written to the same files the same way, so a change in either
+ink-blue text). Every one of the TUI's settings, written to the same files the same way, so a change in either
 app shows up in the other. Rows that only affect the TUI's look are tagged. The color theme is
 shared with the TUI; System, Dark, Black and Light are for the desktop app, and the terminal
 follows them. The terminal's font is picked by seeing each one set the same text, and `⌘+`/`⌘−`
 size it from anywhere.
 
-Settings opens on the tab you had open last. **Search** (`⌘F` in Settings) lists the matching
-settings under the box, best first: a match on the tab's name, then the setting's name, its group,
-its description, then other words it goes by. `↑`/`↓` and `↵`, or a click, open one: its tab,
-scrolled to it and tinted for a moment. The tabs count their matches; clicking one while
-searching shows only its matches, and clicking it again shows every tab's. `Esc` closes an open
+Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &
+previews, Dispatch & automations, Agents, Leads), Projects (Project commands), Machines, and System
+(Updates, Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own
+card. In a narrow window, or on the phone, the list becomes a menu above the settings.
+
+**Changed settings** show it: a setting you've changed from its default has a dot by its name, and
+**↺** beside it (on hover, or when you're on it) puts it back. Each section counts its changed
+settings, and **Show changed only**, beside the search box, shows just those, in every section.
+
+Settings opens on the section you had open last. **Search** (`⌘F` in Settings) lists the matching
+settings under the box, best first: a match on the section's name, then the setting's name, its group,
+its description, then other words it goes by. `↑`/`↓` and `↵`, or a click, open one: its section,
+scrolled to it and tinted for a moment. The sections count their matches; clicking one while
+searching shows only its matches, and clicking it again shows every section's. `Esc` closes an open
 menu or dialog first, then the list, then clears the search, then closes Settings. **`⌘K`** finds
-settings too ("Setting: Done sound · Sessions") and opens the same way, and links and notices
+settings too ("Setting: Sounds · Notifications") and opens the same way, and links and notices
 elsewhere in the app that point at a setting (the triage queue's "Turn on in Settings", a missing
 code editor or notes folder) open its row.
 
 ## Usage log and marked moments
 
-**Usage log** (Settings › General, off unless you turn it on): notes what you click, the views
+**Usage log** (Settings › Privacy, off unless you turn it on): notes what you click, the views
 and dialogs you open and how long they stay up, the ⌘ shortcuts you press and the errors you hit,
 one JSON line each in `~/Library/Application Support/dev.bazil.observatory/usage-log.jsonl`. Never what you
 type, and nothing is sent anywhere. It's there to show where the app gets in your way. A dev build

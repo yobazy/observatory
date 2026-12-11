@@ -71,6 +71,9 @@ Adapted elsewhere:
   `src/main/workspaces/removal/`).
 - `src/nebula/drafting.ts` and `src-tauri/src/drafting.rs`: commit and PR message drafting, its
   diff budget and reply parsing (`src/main/text-generation/`).
+- `src/nebula/issues.ts`: the issue and pull request link pattern, and starting a task from a
+  pasted link or `#123` (`src/shared/github/repositories/links.ts`,
+  `src/renderer/src/components/new-workspace/source-search/`).
 - `src-tauri/src/pick.js` and `src/nebula/pickPayload.ts`: the element pick's selector, styles,
   accessibility, React chain, redaction and caps (`src/main/browser/element-grab/`,
   `src/shared/browser/element-grab/browser-grab-types.ts`).
@@ -86,6 +89,12 @@ Adapted elsewhere:
   on what they point at (`src/renderer/src/components/browser-pane/annotate/capture/markup-screenshot-compose.ts`).
 - `src/nebula/mermaid.ts`: the sanitizer settings for Mermaid's SVG
   (`src/renderer/src/components/editor/diagrams/mermaid-sanitize.ts`).
+- `src-tauri/src/gh/review.rs` and `src/nebula/prReview.ts`: the review threads query, resolving a
+  thread, and auto-merge's path through a merge queue in a repo with auto-merge off
+  (`src/main/github/client/fetch/pr-review-threads-query.ts`,
+  `src/main/github/client/fetch/pr-conversation-response.ts`,
+  `src/main/github/client/update/resolve-review-thread.ts`,
+  `src/main/github/client/merge/pr-auto-merge.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
 - `src/styles.css`: the motion timings and the hover, selected and keyboard-cursor shading
@@ -109,6 +118,9 @@ Adapted elsewhere:
   an inbox row's layout, its face, title with kind and age, one line of what it says and a muted
   line of where it lives, its actions over the age on hover
   (`src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx`).
+- `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
+  with its title above it and hairlines between rows, its body set a pixel under the card's
+  border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).
 
 ```
 MIT License

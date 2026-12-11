@@ -1,6 +1,6 @@
 // ⌘P opens a file in the open thread's checkout by name; ⇧⌘F searches its
 // files for text. Both open what's picked in the preview, or with ⌘↵ in the
-// code editor (Settings › General). files.rs does the walking and matching.
+// code editor (Settings › Sessions). files.rs does the walking and matching.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { currentRoot, openFile, quickOpen, searchFiles, type Found } from "../nebula/files";
 import { byFile, hitSegments, rangeSegments, splitPath, type QuickMatch, type Segment } from "../nebula/fileText";
