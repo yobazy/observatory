@@ -13,6 +13,7 @@ import { addTag, deleteTag, renameTag, setTagColor, setThreadTags, tagThreads } 
 import { savePrefs, type DesktopPrefs } from "./theme";
 import { nextPriority, priorityLabel, type Priority } from "./priority";
 import { careLabel, withCare, type CareLevel } from "./care";
+import { withContinued } from "./continuation";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -232,6 +233,11 @@ export function tagPicked(agentIds: string[], tag: string, on: boolean) {
 
 export function setThreadTagColor(repo: string, tag: string, color: string | null) {
   return save((prefs) => setTagColor(prefs, repo, tag, color));
+}
+
+/** Mark `to` as continuing `from` ("Continue with…", continueThread.ts). */
+export function linkContinued(from: string, to: string, at = Date.now()) {
+  return save((prefs) => withContinued(prefs, from, to, at));
 }
 
 export function setTaskPriority(agentId: string, priority: Priority | null) {

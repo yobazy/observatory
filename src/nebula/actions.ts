@@ -28,6 +28,12 @@ export function defaultKind(settings: Settings): AgentKind {
   return kind ?? "claude";
 }
 
+/** The harnesses Settings › Agents has on, which New task offers: Claude
+ *  Code unless turned off, the rest once turned on. */
+export function enabledKinds(settings: Settings): AgentKind[] {
+  return HARNESSES.filter((k) => (k === "claude" ? settings.claude_enabled !== false : settings[`${settingsStem(k)}_enabled`] === true));
+}
+
 /** Start an agent in `worktree` and select it — unless `select: false`, for
  *  launches the user didn't make one by one (Dispatch's batches), which
  *  mustn't pull the terminal away from what they're looking at. Resolves

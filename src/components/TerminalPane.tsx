@@ -21,6 +21,7 @@ import { usePaneMode, useStandIn } from "../nebula/pane";
 import { currentWell, onWellChange } from "../nebula/sky";
 import { ThreadBand } from "./ThreadBand";
 import { QuickButton } from "./QuickMenu";
+import { ContinueStrip } from "./Continue";
 
 const THEME = {
   // The eyepiece well's color (styles.css .pane-body::before): --term, darkened.
@@ -375,6 +376,7 @@ export function TerminalPane({ onNewTask, treeShown }: { onNewTask: () => void; 
       />
 
       {agent && <TurnStrip key={agent.id} agent={agent} worktree={wt} />}
+      {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}

@@ -105,6 +105,26 @@ pub(crate) fn find_log(root: &Path, session: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// Where a thread's own log is, for a prompt that points another agent at
+/// its whole history: Claude Code's `<session>.jsonl` under `claude_root`,
+/// or a Codex rollout. None for an id that isn't plain, or no log.
+pub(crate) fn log_path_in(claude_root: &Path, session: &str, kind: Option<&str>) -> Option<String> {
+    if !plain_id(session) {
+        return None;
+    }
+    let log = if kind == Some("codex") {
+        crate::codex_log::find_log(session)
+    } else {
+        find_log(claude_root, session)
+    };
+    log.map(|p| p.to_string_lossy().into_owned())
+}
+
+/// The thread's log, as `log_path_in` finds it under Claude Code's folder.
+pub fn thread_log_path(session: String, kind: Option<String>) -> Option<String> {
+    log_path_in(&logs_root()?, &session, kind.as_deref())
+}
+
 /// The session's log and its subagents' logs.
 fn logs_of(main: &Path, session: &str) -> Vec<PathBuf> {
     let mut logs = vec![main.to_path_buf()];
@@ -249,6 +269,24 @@ mod tests {
         assert!(plain_id("dbb11c21-7ca7-4523-a6f2-c0812faa971b"));
         assert!(!plain_id("../etc/passwd"));
         assert!(!plain_id(""));
+    }
+
+    #[test]
+    fn a_threads_log_path_is_found_in_whichever_project_folder_has_it() {
+        let root = std::env::temp_dir().join(format!("observatory-logpath-{}", std::process::id()));
+        let folder = root.join("-repo-worktrees-cart-sync");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::create_dir_all(root.join("-repo-other")).unwrap();
+        std::fs::write(folder.join("sess-1.jsonl"), "{}\n").unwrap();
+        assert_eq!(
+            log_path_in(&root, "sess-1", Some("claude")),
+            Some(folder.join("sess-1.jsonl").to_string_lossy().into_owned())
+        );
+        assert_eq!(log_path_in(&root, "sess-2", None), None);
+        // Only a plain id names a log: no climbing out of the folder.
+        std::fs::write(root.join("x.jsonl"), "{}\n").unwrap();
+        assert_eq!(log_path_in(&folder, "../x", None), None);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
