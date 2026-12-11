@@ -517,7 +517,6 @@ li:has(> .dot-action) {
 .dot-action:hover {
   background: color-mix(in srgb, var(--act) 34%, var(--panel));
 }
-li:hover > .dot-action,
 li:has(> .row:focus-visible) > .dot-action,
 .dot-action:focus-visible {
   opacity: 1;
@@ -527,10 +526,21 @@ li:has(> .row:focus-visible) > .dot-action,
 .row > .sdot {
   transition: opacity var(--dur-quick);
 }
-li:has(> .dot-action):hover > .row > .sdot,
 li:has(> .dot-action):has(> .row:focus-visible) > .row > .sdot,
 li:has(> .dot-action:focus-visible) > .row > .sdot {
   opacity: 0;
+}
+/* Under a mouse only: a tap on a touch screen leaves its hover behind, and
+   the action would sit over the plate until the next tap somewhere else. */
+@media (hover: hover) {
+  li:hover > .dot-action {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity var(--dur-quick) var(--ease-enter);
+  }
+  li:has(> .dot-action):hover > .row > .sdot {
+    opacity: 0;
+  }
 }
 /* Dragging rows about is no time to offer an action. */
 .is-reordering .dot-action {
