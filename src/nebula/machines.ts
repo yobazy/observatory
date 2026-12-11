@@ -1,10 +1,31 @@
 // The other machines the Mac app's machine switch offers (S47): each one runs
-// `observatory serve` behind its own tailnet address, and the Mac app lists
-// it from its prefs, written `pc=https://pc.example.ts.net:7443`, one per line
-// or comma. The rules match serve/machines.rs `parse_peer`: http(s) and a
-// host only, so a chip can never be made to open anything else.
+// `observatory serve` behind its own tailnet address. Settings › General ›
+// Machines keeps them as a list (`machineList`); before that they were one
+// line of text, `pc=https://pc.example.ts.net:7443`, comma between them
+// (`machines`), which is read until it's moved into the list. The rules match
+// serve/machines.rs `parse_peer`: http(s) and a host only, so a chip can
+// never be made to open anything else.
 
 export type Peer = { name: string; url: string };
+
+export interface MachinePrefs {
+  /** The machines, in order (Settings › Machines). */
+  machineList?: Peer[];
+  /** The old text form, `name=https://host:port` by line or comma. */
+  machines?: string;
+  /** What this machine is called: its chip here, and the name its own
+   *  `observatory serve` gives itself without `--name`. */
+  machineName?: string;
+}
+
+/** Longest name a chip shows whole. */
+export const NAME_MAX = 40;
+
+/** Whether `url` is a bare `http(s)://host[:port]`. */
+const isAddress = (url: string) => {
+  const host = url.match(/^https?:\/\/(.*)$/)?.[1];
+  return !!host && !/[/?#@\s]/.test(host);
+};
 
 /** One `name=url`, or null when it isn't one. */
 export function parsePeer(spec: string): Peer | null {
@@ -12,12 +33,11 @@ export function parsePeer(spec: string): Peer | null {
   if (eq < 0) return null;
   const name = spec.slice(0, eq).trim();
   const url = spec.slice(eq + 1).trim().replace(/\/+$/, "");
-  const host = url.match(/^https?:\/\/(.*)$/)?.[1];
-  if (!name || !host || /[/?#@\s]/.test(host)) return null;
+  if (!name || !isAddress(url)) return null;
   return { name, url };
 }
 
-/** Every peer in the pref's text, in order; lines that aren't one are left out. */
+/** Every peer in the old pref's text, in order; lines that aren't one are left out. */
 export function parsePeers(text: string | undefined): Peer[] {
   return (text ?? "")
     .split(/[\n,]/)
@@ -27,10 +47,53 @@ export function parsePeers(text: string | undefined): Peer[] {
     .filter((p): p is Peer => p !== null);
 }
 
-/** The pref's text lines that aren't a peer, for Settings to point out. */
-export function badPeers(text: string | undefined): string[] {
-  return (text ?? "")
-    .split(/[\n,]/)
-    .map((s) => s.trim())
-    .filter((s) => s && !parsePeer(s));
+/** The machines to show: the list, else what the old text names. */
+export function machineList(prefs: MachinePrefs): Peer[] {
+  return (prefs.machineList ?? parsePeers(prefs.machines)).filter((p) => p.name && isAddress(p.url));
+}
+
+/** The prefs change that moves the old text into the list, or null when
+ *  there's nothing to move. */
+export function migrateMachines(prefs: MachinePrefs): Pick<MachinePrefs, "machineList" | "machines"> | null {
+  if (prefs.machines === undefined) return null;
+  return { machineList: prefs.machineList ?? parsePeers(prefs.machines), machines: undefined };
+}
+
+/** An address as typed, made whole: `https://` when no scheme is given,
+ *  and no trailing slash. */
+export function normalizeAddress(text: string): string {
+  const t = text.trim().replace(/\/+$/, "");
+  if (!t) return "";
+  // host or host:port alone; anything else (another scheme) is left to fail.
+  return /^[^:/?#@\s]+(:\d+)?$/.test(t) ? `https://${t}` : t;
+}
+
+export type MachineError = { field: "name" | "url"; text: string };
+
+/** A machine from the form, or what's wrong with it. `editing` is the
+ *  index being changed (it may keep its own name and address); `here` is
+ *  this machine's name. */
+export function checkMachine(
+  draft: { name: string; url: string },
+  list: Peer[],
+  editing: number | null,
+  here?: string,
+): { peer: Peer } | { error: MachineError } {
+  const name = draft.name.trim();
+  const url = normalizeAddress(draft.url);
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  const others = list.filter((_, i) => i !== editing);
+  if (!name) return { error: { field: "name", text: "Give it a name." } };
+  if (/[=,]/.test(name)) return { error: { field: "name", text: "A name can't have = or , in it." } };
+  if (name.length > NAME_MAX) return { error: { field: "name", text: `Keep the name to ${NAME_MAX} characters.` } };
+  if (here && same(name, here)) return { error: { field: "name", text: "That's this machine's own name." } };
+  const twin = others.find((p) => same(p.name, name));
+  if (twin) return { error: { field: "name", text: `There's already a machine called ${twin.name}.` } };
+  if (!isAddress(url))
+    return {
+      error: { field: "url", text: "Write the address as https://host:port, such as https://pc.example.ts.net:7443." },
+    };
+  const at = others.find((p) => same(p.url, url));
+  if (at) return { error: { field: "url", text: `${at.name} already has that address.` } };
+  return { peer: { name, url } };
 }

@@ -1,5 +1,6 @@
 /* The machine switch (machines.tsx): a row of machine chips under the
-   thread list, this machine's lit. */
+   thread list, this machine's lit. Only asleep and server off get the
+   amber look; checking and reconnecting just pulse. */
 .machine-switch {
   flex: 0 0 auto;
   display: flex;
@@ -29,20 +30,163 @@
   border-color: transparent;
   font-weight: 600;
 }
-.machine.is-down {
-  opacity: 0.55;
+.machine.is-trouble {
+  cursor: default;
+  padding-right: 4px;
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 45%, transparent);
+}
+.machine-retry {
+  min-height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.machine-retry:hover {
+  background: color-mix(in srgb, var(--amber) 26%, transparent);
+}
+.machine-retry:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 .machine-dot {
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: currentColor;
   opacity: 0.4;
 }
-.machine-dot.is-up {
+.machine-dot.is-connected {
   background: var(--st-running);
   opacity: 1;
 }
-.machine-dot.is-checking {
-  opacity: 0.3;
+.machine-dot.is-checking,
+.machine-dot.is-reconnecting {
+  opacity: 0.5;
+  animation: machine-pulse 1.2s ease-in-out infinite;
+}
+/* Down: a hollow ring, so the state reads without the color. */
+.machine-dot.is-asleep,
+.machine-dot.is-server_off {
+  background: none;
+  border: 1.5px solid var(--amber);
+  opacity: 1;
+}
+@keyframes machine-pulse {
+  50% {
+    opacity: 0.15;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .machine-dot {
+    animation: none !important;
+  }
+}
+
+/* The status bar's Machines item (StatusMachines.tsx). */
+.status-item.is-warn .status-label {
+  color: var(--amber);
+}
+.status-row .machine-dot {
+  margin: 0 2px;
+}
+.status-row.is-trouble .status-row-meta {
+  color: var(--amber);
+}
+
+/* Settings › General › Machines (MachinesSettings.tsx). */
+.machine-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.machine-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+.machine-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.machine-row-name {
+  font-weight: 600;
+}
+.machine-row-url {
+  color: var(--faint);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.machine-row-state {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.machine-row-state.is-trouble {
+  color: var(--amber);
+}
+.machine-form {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.machine-form label {
+  font-size: 13px;
+  color: var(--muted);
+}
+.machine-form .setting-input {
+  width: 100%;
+}
+.machine-form-error {
+  grid-column: 2;
+  margin: -2px 0 0;
+  font-size: 12px;
+  color: var(--st-error);
+}
+.machine-form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.machine-form-result {
+  flex: 1 1 200px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.machine-form-result.is-ok {
+  color: var(--st-done);
+}
+.machine-form-result.is-trouble {
+  color: var(--amber);
+}
+@media (max-width: 520px) {
+  .machine-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .machine-form-error {
+    grid-column: 1;
+  }
 }

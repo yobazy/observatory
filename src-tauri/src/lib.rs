@@ -153,7 +153,7 @@ pub fn run() {
             drafting::draft_text,
             pick_shot::pick_shot,
             board::open_board,
-            machine_window::machine_alive,
+            machine_window::machine_check,
             machine_window::open_machine,
             workspace_hooks::workspace_hook,
             daemon::connect,

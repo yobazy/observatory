@@ -33,6 +33,7 @@ import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { UncommittedEntry } from "./Uncommitted";
 import { IdeasEntry } from "./Ideas";
 import { InboxEntry } from "./Inbox";
+import { MachinesItem } from "./StatusMachines";
 import type { Agent } from "../nebula/types";
 
 export function StatusBar() {
@@ -47,6 +48,7 @@ export function StatusBar() {
     { id: "git", node: <GitItem state={state} /> },
     { id: "servers", node: <ServersItem state={state} /> },
     { id: "awake", node: <AwakeItem mode={state.prefs.keepAwake ?? "off"} /> },
+    { id: "machines", node: <MachinesItem /> },
     { id: "nebula", node: <NebulaItem state={state} /> },
   ];
   return (
@@ -109,7 +111,7 @@ function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; o
   );
 }
 
-const ItemContext = createContext<{ open: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
+export const ItemContext = createContext<{ open: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
   open: false,
   toggle: () => {},
   close: () => {},
@@ -117,7 +119,7 @@ const ItemContext = createContext<{ open: boolean; toggle: () => void; close: ()
 });
 
 /** The readout button and, while open, its popover. */
-function Item({ icon, label, title, tone, children }: { icon: ReactNode; label: ReactNode; title: string; tone?: string; children: ReactNode }) {
+export function Item({ icon, label, title, tone, children }: { icon: ReactNode; label: ReactNode; title: string; tone?: string; children: ReactNode }) {
   const { open, toggle, close, anchor } = useContext(ItemContext);
   return (
     <>
@@ -168,7 +170,7 @@ function Popover({ anchor, onClose, children }: { anchor: RefObject<HTMLDivEleme
   );
 }
 
-function PopHead({ children }: { children: ReactNode }) {
+export function PopHead({ children }: { children: ReactNode }) {
   return <h3 className="status-pop-head">{children}</h3>;
 }
 
