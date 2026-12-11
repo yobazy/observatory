@@ -702,7 +702,7 @@ Acceptance criteria:
 - Given 390×844, when a thread row is long-pressed, then a sheet rises with its actions and Cancel; Cancel closes it (Playwright, sandbox).
 - Given a desktop width, then the same menu is the popover as before (Playwright).
 
-Status: planned.
+Status: built (phone round). `ContextMenu` (Menu.tsx) renders `MenuSheet` from `src/web/Sheet.tsx` (styles in `src/web/sheet.css`) when `useIsPhone()`, so every context menu built on it is a sheet at phone width: a thread's row menu, a project's, the band's "…", Files and the rest. Checked in Chromium with iPhone 15 emulation against the sandbox: a long press on a thread row raises the sheet with its actions (rows 48px, Delete in red in its own group at the bottom) and Cancel; Cancel, a tap on the scrim and a swipe down from the grabber each close it; a pick (Rename) closes it and opens its dialog; a project's long press gives its sheet with "Remove from list…" in red. At 1280×800 a right-click still opens the popover menu. Not checked: a real iPhone (the swipe's feel, the scroll inside a long sheet).
 
 ### S53: A thread's actions in its top bar
 As a user, I want a ⋯ button on an open thread on my phone, with quick commands, changes, files, the PR and stop, so that I can act on a thread without going back to the list.

@@ -1,0 +1,177 @@
+// Bottom sheets on the phone (S52): a panel that rises from the bottom over
+// a scrim, with a grabber. A tap on the scrim, Esc, Cancel or a swipe down
+// closes it. The app's context menus (Menu.tsx) open as one at phone width,
+// rows 48px tall, anything destructive in red at the bottom; a thread's ⋯
+// (ThreadSheet.tsx) uses one too.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { MenuItem } from "../components/Menu";
+import "./sheet.css";
+
+/** A drag down this far closes the sheet when let go. */
+const CLOSE_PX = 80;
+/** As long as the slide down in sheet.css. */
+const EXIT_MS = 200;
+
+/** Closing with the slide down, then `onClose`. */
+function useExit(onClose: () => void): [boolean, () => void] {
+  const [leaving, setLeaving] = useState(false);
+  const exit = useCallback(() => {
+    setLeaving(true);
+    setTimeout(onClose, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : EXIT_MS);
+  }, [onClose]);
+  return [leaving, exit];
+}
+
+export function Sheet({
+  label,
+  title,
+  onClose,
+  children,
+}: {
+  label: string;
+  /** A line over the rows: what the sheet acts on. */
+  title?: ReactNode;
+  onClose: () => void;
+  children: (close: () => void) => ReactNode;
+}) {
+  const [leaving, exit] = useExit(onClose);
+  const panel = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState(0);
+
+  useEffect(() => {
+    panel.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      exit();
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [exit]);
+
+  // A swipe down from the grabber, or from the rows when they're scrolled
+  // to the top, pulls the sheet down with the finger.
+  const from = useRef<number | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const body = panel.current?.querySelector(".sheet-body");
+    from.current = !body || body.scrollTop <= 0 ? e.touches[0].clientY : null;
+  };
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (from.current === null) return;
+    setDrag(Math.max(0, e.touches[0].clientY - from.current));
+  };
+  const onTouchEnd = () => {
+    if (from.current === null) return;
+    from.current = null;
+    if (drag > CLOSE_PX) exit();
+    setDrag(0);
+  };
+
+  return createPortal(
+    <div className={`sheet-scrim${leaving ? " is-leaving" : ""}`} onClick={(e) => e.target === e.currentTarget && exit()}>
+      <div
+        ref={panel}
+        className={`sheet${drag ? " is-dragged" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        style={drag ? { translate: `0 ${drag}px` } : undefined}
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+      >
+        <div className="sheet-grabber" aria-hidden />
+        {title && <div className="sheet-title">{title}</div>}
+        <div className="sheet-body">{children(exit)}</div>
+        <button type="button" className="sheet-cancel" onClick={exit}>
+          Cancel
+        </button>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** One row of a sheet: big enough for a thumb. */
+export function SheetRow({
+  onPick,
+  destructive,
+  checked,
+  detail,
+  chevron,
+  disabled,
+  children,
+}: {
+  onPick: () => void;
+  destructive?: boolean;
+  checked?: boolean;
+  /** A second, quieter part at the right. */
+  detail?: ReactNode;
+  /** Opens more rows, rather than doing something. */
+  chevron?: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      role={checked === undefined ? "menuitem" : "menuitemcheckbox"}
+      aria-checked={checked}
+      className={`sheet-row${destructive ? " is-destructive" : ""}`}
+      disabled={disabled}
+      onClick={onPick}
+    >
+      {checked !== undefined && (
+        <span className="sheet-tick" aria-hidden>
+          {checked ? "✓" : ""}
+        </span>
+      )}
+      <span className="sheet-row-label">{children}</span>
+      {detail !== undefined && <span className="sheet-row-detail">{detail}</span>}
+      {chevron && (
+        <svg className="sheet-chevron" width="8" height="14" viewBox="0 0 8 14" aria-hidden>
+          <path d="m1.5 1.5 5 5.5-5 5.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+/** A context menu's items as a sheet: the menu's own order, with the
+ *  destructive ones moved to a group of their own at the bottom. */
+export function MenuSheet({ items, label, onClose }: { items: MenuItem[]; label: string; onClose: () => void }) {
+  const plain = items.filter((i) => !i.destructive);
+  const risky = items.filter((i) => i.destructive);
+  const row = (close: () => void) => (item: MenuItem, i: number) => (
+    <div key={item.label} role="none">
+      {item.separated && i > 0 && <div className="sheet-rule" role="separator" />}
+      <SheetRow
+        destructive={item.destructive}
+        checked={item.checked}
+        onPick={() => {
+          close();
+          item.run();
+        }}
+      >
+        {item.label}
+      </SheetRow>
+    </div>
+  );
+  // "agent-4 actions" reads as just its name over the rows.
+  const title = label.replace(/ actions$/, "");
+  return (
+    <Sheet label={label} title={title} onClose={onClose}>
+      {() => (
+        <div role="menu" aria-label={label}>
+          {/* A pick closes at once: what it opens comes up in its place. */}
+          <div className="sheet-group">{plain.map(row(onClose))}</div>
+          {risky.length > 0 && <div className="sheet-group">{risky.map(row(onClose))}</div>}
+        </div>
+      )}
+    </Sheet>
+  );
+}

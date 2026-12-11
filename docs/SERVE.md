@@ -144,6 +144,10 @@ each with the question on its screen; the tab's badge counts them), Usage and Se
 hides while a thread is open and while the keyboard is up. Pull down on Threads or Waiting to
 connect to the daemon afresh. The status bar and the sidebar's foot icons don't show at this width.
 
+Menus open as bottom sheets at that width (S52): a long press on a thread or a project, or a "…",
+raises a sheet with a grabber, rows big enough for a thumb, anything destructive in red at the
+bottom, and Cancel. A tap above it or a swipe down closes it.
+
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
 and the commands answer "… is not available on the web."

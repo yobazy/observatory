@@ -20,6 +20,11 @@ function watchNarrow(cb: () => void) {
 
 export type PhonePane = "list" | "thread";
 
+/** Whether this is the phone layout: the web build at phone width. */
+export function useIsPhone(): boolean {
+  return useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
+}
+
 /** How far the keyboard covers the page, as `--kb`: a home-screen app's
  *  page keeps its height when the keyboard comes up, so sheets and the reply
  *  box would sit under it. */
@@ -63,7 +68,7 @@ function useEdgeSwipe(active: boolean, back: () => void) {
       const t = e.touches[0];
       // Not under a sheet, over another view, or while a selection is dragged.
       const busy =
-        document.querySelector(".scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
+        document.querySelector(".scrim, .sheet-scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
       from = !busy && e.touches.length === 1 && t.clientX < EDGE_PX ? { x: t.clientX, y: t.clientY } : null;
     };
     const move = (e: TouchEvent) => {
@@ -160,7 +165,7 @@ const SWIPE_SLOP_PX = 40;
 const SLIDE_MS = 320;
 
 export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; back: () => void } {
-  const on = useSyncExternalStore(watchNarrow, () => IS_WEB && window.matchMedia(QUERY).matches);
+  const on = useIsPhone();
   // The one-column sidebar holds the threads; the two-column layout's tasks
   // column has no room here.
   useEffect(() => {

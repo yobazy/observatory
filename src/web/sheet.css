@@ -1,0 +1,171 @@
+/* Bottom sheets (Sheet.tsx): the phone's context menus and a thread's ⋯.
+   The scrim fades its color, never its opacity, so the sheet riding on it
+   is solid from its first frame. */
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding-bottom: var(--kb, 0px);
+  background: rgb(4 6 12 / 0.55);
+  animation: sheet-scrim-in 240ms ease-out;
+}
+.sheet {
+  font-family: var(--ui);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 32px);
+  padding: 0 env(safe-area-inset-right) calc(8px + max(0px, env(safe-area-inset-bottom) - var(--kb, 0px))) env(safe-area-inset-left);
+  border-top: 1px solid var(--line);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: var(--panel);
+  box-shadow: 0 -12px 40px rgb(0 0 0 / 0.35);
+  outline: none;
+  animation: sheet-up 380ms cubic-bezier(0.32, 0.72, 0, 1);
+  touch-action: pan-y;
+}
+.sheet.is-dragged {
+  animation: none;
+}
+.sheet:not(.is-dragged) {
+  transition: translate 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sheet-grabber {
+  flex: none;
+  width: 36px;
+  height: 5px;
+  margin: 8px auto 4px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.sheet-title {
+  flex: none;
+  padding: 6px 20px 10px;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px;
+}
+.sheet-group {
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--raised);
+}
+.sheet-group + .sheet-group {
+  margin-top: 10px;
+}
+.sheet-group > [role="none"] + [role="none"] > .sheet-row,
+.sheet-group > .sheet-row + .sheet-row {
+  border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
+.sheet-group > [role="none"] > .sheet-rule + .sheet-row {
+  border-top: 0;
+}
+.sheet-rule {
+  height: 6px;
+  background: var(--panel);
+}
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  text-align: left;
+}
+.sheet-row:disabled {
+  color: var(--faint);
+}
+html.is-phone .sheet-row:not(:disabled):active {
+  scale: none;
+  background: var(--shade-cursor);
+}
+.sheet-row.is-destructive {
+  color: var(--st-error);
+}
+.sheet-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sheet-row-detail {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.sheet-tick {
+  flex: none;
+  width: 16px;
+  color: var(--accent);
+}
+.sheet-chevron {
+  flex: none;
+  color: var(--faint);
+}
+.sheet-cancel {
+  flex: none;
+  min-height: 52px;
+  margin: 10px 12px 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 650;
+}
+html.is-phone .sheet-cancel:not(:disabled):active {
+  scale: none;
+  background: var(--shade-cursor);
+}
+/* Leaving: down and out, the scrim clearing with it. */
+.sheet-scrim.is-leaving {
+  background: transparent;
+  transition: background 200ms ease-in;
+  animation: none;
+}
+.sheet-scrim.is-leaving > .sheet {
+  translate: 0 100%;
+  transition: translate 200ms ease-in;
+  animation: none;
+}
+@keyframes sheet-scrim-in {
+  from {
+    background: transparent;
+  }
+}
+@keyframes sheet-up {
+  from {
+    translate: 0 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-scrim,
+  .sheet {
+    animation: none;
+  }
+}
