@@ -7,8 +7,10 @@
 //! site open on the phone could open one, and the proxy would vouch for it.
 //! The one other page let in is the Observatory app's own (S44: the Mac app
 //! lists this machine's threads beside its own), whose origin is Tauri's
-//! `tauri://localhost` (or `http(s)://tauri.localhost` on Windows): no web
-//! page can send that, so another site still can't.
+//! `tauri://localhost`: no web page can send that, so another site still
+//! can't. Tauri's Windows origin, `http://tauri.localhost`, is left out on
+//! purpose: a browser reads `*.localhost` as this machine, so a page from
+//! anything serving its port 80 could send it.
 
 use axum::http::HeaderMap;
 use serde_json::Value;
@@ -52,12 +54,9 @@ fn origin_host(origin: &str) -> Option<&str> {
 }
 
 /// The Observatory app's webview, which opens this server's socket from
-/// another machine (S44). Exact matches only.
-const APP_ORIGINS: &[&str] = &[
-    "tauri://localhost",
-    "http://tauri.localhost",
-    "https://tauri.localhost",
-];
+/// another machine (S44). An exact match only, and only the scheme a
+/// browser can't load a page from.
+const APP_ORIGINS: &[&str] = &["tauri://localhost"];
 
 /// Whether the request may go on. `websocket` adds the same-origin check.
 pub fn check(headers: &HeaderMap, owner: &str, websocket: bool) -> Result<(), Refusal> {
@@ -196,13 +195,15 @@ mod tests {
             )
         };
         assert_eq!(with("me@example.com", "tauri://localhost"), Ok(()));
-        assert_eq!(with("me@example.com", "http://tauri.localhost"), Ok(()));
         assert_eq!(
             with("friend@example.com", "tauri://localhost"),
             Err(Refusal::NotOwner("friend@example.com".into()))
         );
-        // Look-alikes are other sites.
+        // Look-alikes are other sites, and so is the origin a browser gives a
+        // page served from this machine's own port 80 or 443.
         for origin in [
+            "http://tauri.localhost",
+            "https://tauri.localhost",
             "tauri://localhost.evil.example",
             "https://tauri.localhost.evil.example",
             "tauri://evil.example",

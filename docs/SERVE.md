@@ -116,8 +116,8 @@ protocol: the server connects to its own daemon for it, and every action on one 
 (`src/nebula/hubs.ts`, `routedCore.ts`, `remoteRoute.ts`).
 
 The socket check above lets in one other page besides the server's own: the Observatory app's
-webview, whose origin is exactly `tauri://localhost` (or `http://tauri.localhost` and
-`https://tauri.localhost` on Windows). No web page can send that origin, so another site open in
+webview, whose origin is exactly `tauri://localhost`. No web page can send that origin (Tauri's
+Windows origin, `http://tauri.localhost`, is left out because a browser can), so another site open in
 a browser still can't open the socket, and the owner check comes first as for any request. So the
 machine you list needs a server from a build that has this; an older one refuses the socket, and
 the Mac app shows that machine as unreachable (its own window still works). A development build of
