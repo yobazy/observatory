@@ -40,6 +40,8 @@ import { scoreSetting } from "../nebula/settingsSearch";
 import type { SettingEntry } from "../nebula/settingsRows";
 import { quickDetail, quickCommands, quickFor } from "../nebula/quickCommands";
 import { quickTarget, runQuick } from "../nebula/quickRun";
+import { convoQuery } from "../nebula/convoSearch";
+import { ConvoSearch } from "./ConvoSearch";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -277,10 +279,14 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
   const list = useRef<HTMLUListElement>(null);
   // Built once per opening: the palette is a snapshot, not a live view.
   const all = useMemo(() => build(getState(), ctx), [ctx]);
+  // "?words" (or Tab) searches what conversations said; its keys go there.
+  const convo = convoQuery(query);
+  const convoKeys = useRef<((e: React.KeyboardEvent<HTMLInputElement>) => boolean) | null>(null);
 
   // What's listed, each with the characters its match landed on.
   const shown = useMemo((): Shown[] => {
     const q = query.trim();
+    if (convoQuery(q) !== null) return [];
     if (!q) {
       let tasks = 0;
       return all
@@ -334,15 +340,22 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
           className="palette-input"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Jump to a task or project, run an action, or type # for a tag…"
+          placeholder="Jump to a task or project, run an action, # for a tag, or ? to search conversations…"
           aria-label="Search"
-          aria-controls="palette-list"
-          aria-activedescendant={shown[hover] ? `pal-${shown[hover].item.id}` : undefined}
+          aria-controls={convo === null ? "palette-list" : "convo-list"}
+          aria-activedescendant={convo === null && shown[hover] ? `pal-${shown[hover].item.id}` : undefined}
           role="combobox"
           aria-expanded="true"
           spellCheck={false}
           onKeyDown={(e) => {
-            if (e.key === "ArrowDown") setHover((h) => Math.max(0, Math.min(h + 1, shown.length - 1)));
+            if (convo !== null && convoKeys.current?.(e)) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            // Tab goes into conversations with what's typed; deleting the "?" comes back.
+            if (e.key === "Tab" && convo === null) setQuery(`?${query}`);
+            else if (e.key === "ArrowDown") setHover((h) => Math.max(0, Math.min(h + 1, shown.length - 1)));
             else if (e.key === "ArrowUp") setHover((h) => Math.max(h - 1, 0));
             else if (e.key === "Enter") pick(shown[hover]?.item);
             else if (e.key === "Escape") onClose();
@@ -351,7 +364,8 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
             e.stopPropagation();
           }}
         />
-        <ul className="palette-list" id="palette-list" role="listbox" ref={list}>
+        {convo !== null && <ConvoSearch query={convo} keys={convoKeys} onClose={onClose} />}
+        <ul className="palette-list" id="palette-list" role="listbox" ref={list} hidden={convo !== null}>
           {shown.map(({ item, label, detail }, i) => {
             const head = !query.trim() && item.group !== lastGroup ? item.group : null;
             lastGroup = item.group;
@@ -393,6 +407,9 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
           </span>
           <span>
             <kbd>↑↓</kbd> Move
+          </span>
+          <span>
+            <kbd>Tab</kbd> {convo === null ? "Search conversations" : "Scope"}
           </span>
         </footer>
       </div>

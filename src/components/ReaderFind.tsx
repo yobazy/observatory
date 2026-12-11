@@ -1,5 +1,41 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { findAll } from "../nebula/transcript";
+import { findAll, type Entry } from "../nebula/transcript";
+import { landingEntry, takeJump, useJump } from "../nebula/convoSearch";
+
+/** Where find starts: `query`, at its first match from entry `n` on (-1:
+ *  from the top). */
+export interface FindStart {
+  query: string;
+  n: number;
+  key: number;
+}
+
+/** A Search conversations hit opened on this thread (convoSearch.ts's jump):
+ *  once its turns are read, open what's folded over the turn it lands on,
+ *  open find, and say where find starts. */
+export function useLanding(
+  agentId: string,
+  entries: Entry[] | undefined,
+  foldTo: number | null,
+  unfold: (on: boolean) => void,
+  find: (on: boolean) => void,
+): FindStart | null {
+  const jump = useJump(agentId);
+  const [start, setStart] = useState<FindStart | null>(null);
+  useEffect(() => {
+    if (!jump || !entries?.length) return;
+    const n = landingEntry(entries, jump.query, jump.at);
+    // Shown on the next render, and this runs again.
+    if (n !== null && foldTo !== null && n < foldTo) return unfold(true);
+    takeJump(jump.key);
+    find(true);
+    setStart({ query: jump.query, n: n ?? -1, key: jump.key });
+  }, [jump, entries, foldTo]);
+  return start;
+}
+
+/** The entry a match is in, from the reader's `data-n`. */
+const entryOf = (r: Range) => Number(r.startContainer.parentElement?.closest("[data-n]")?.getAttribute("data-n") ?? -1);
 
 // Highlights where the browser has them (CSS Custom Highlight API); without
 // them, finding still moves you from one match to the next.
@@ -29,27 +65,45 @@ function rangesIn(root: HTMLElement, query: string): Range[] {
 export function ReaderFind({
   scroller,
   version,
+  start,
   onClose,
 }: {
   scroller: RefObject<HTMLDivElement | null>;
   /** Changes when the thread does, so the matches are found again. */
   version: unknown;
+  /** A search hit opened here: what to find, and from which turn. */
+  start?: FindStart | null;
   onClose: () => void;
 }) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(start?.query ?? "");
   const [ranges, setRanges] = useState<Range[]>([]);
   const [at, setAt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const landing = useRef<FindStart | null>(null);
+  useEffect(() => {
+    if (!start) return;
+    landing.current = start;
+    setQuery(start.query);
+  }, [start?.key]);
 
   useEffect(() => {
     // After the replies' own effects (code coloring, PR links) have changed
     // their text, so the matches point at what's there.
     const frame = requestAnimationFrame(() => {
       const root = scroller.current?.querySelector<HTMLElement>(".rd-col");
-      setRanges(root && query.trim() ? rangesIn(root, query) : []);
+      const found = root && query.trim() ? rangesIn(root, query) : [];
+      setRanges(found);
+      const land = landing.current;
+      if (!land || land.query !== query) return;
+      landing.current = null;
+      // The first match from its turn on; with none (formatting split the
+      // words, or the turn is past what the reader kept), the turn itself.
+      const i = found.findIndex((r) => entryOf(r) >= land.n);
+      if (found.length) setAt(i >= 0 ? i : found.length - 1);
+      else scroller.current?.querySelector(`[data-n="${land.n}"]`)?.scrollIntoView({ block: "start" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [query, version]);
+  }, [query, version, start?.key]);
   useEffect(() => setAt(0), [query]);
 
   // Show the current match: open what folds it away, and scroll to it, but
