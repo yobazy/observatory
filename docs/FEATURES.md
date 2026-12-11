@@ -75,7 +75,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   whether it's open, its width and its tab. Closed, it doesn't pop open when a turn changes files:
   its toggle shows how many changed instead. In a window under 1000px wide it lies over the
   conversation (`Esc` in it closes it), and on the phone it's a sheet from the bottom, opened from
-  the same toggle.
+  the same toggle. Lying over the conversation or as the sheet, it closes when you open a file
+  from **Files**, so the file isn't hidden behind it.
 - **Live strip**: at the top band's right end, a small plate per working, waiting or unread
   thread across all projects. Click one to open it. When they don't all fit, **+N** shows them
   all.

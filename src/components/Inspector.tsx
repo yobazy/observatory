@@ -149,7 +149,8 @@ function Inspector({
           ) : tab === "changes" ? (
             <InspectorChanges worktree={worktree} agent={agent} />
           ) : tab === "files" ? (
-            <FileTree />
+            // Over the conversation or as the phone's sheet, it would cover the file it opens.
+            <FileTree onOpened={mode === "beside" ? undefined : close} />
           ) : tab === "pr" ? (
             <InspectorPr worktree={worktree} />
           ) : (

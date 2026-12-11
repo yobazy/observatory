@@ -38,7 +38,7 @@ const MARK_WORDS: Record<GitMark, string> = {
   conflict: "in conflict",
 };
 
-export function FileTree() {
+export function FileTree({ onOpened }: { onOpened?: () => void }) {
   const state = useAppState();
   const where = useMemo(() => currentRoot(state), [state.selectedSession, state.selectedProject, state.worktrees]);
   const root = where?.root ?? "";
@@ -146,10 +146,15 @@ export function FileTree() {
       return next;
     });
   };
+  // Into the preview; `onOpened` lets a panel lying over it get out of the way.
+  const openHere = (path: string) => {
+    void openFile(root, path, agentId);
+    onOpened?.();
+  };
   const activate = (row: TreeRow, editor = false) => {
     if (row.entry.dir) return toggle(row.entry);
     if (editor) void openFileIn(`${root}/${row.entry.path}`, "editor");
-    else void openFile(root, row.entry.path, agentId);
+    else openHere(row.entry.path);
   };
 
   const actions = (row: TreeRow): MenuItem[] => {
@@ -158,7 +163,7 @@ export function FileTree() {
     const items: MenuItem[] = row.entry.dir
       ? [{ label: row.open ? "Collapse" : "Expand", run: () => toggle(row.entry) }]
       : [
-          { label: "Open here", run: () => void openFile(root, row.entry.path, agentId) },
+          { label: "Open here", run: () => openHere(row.entry.path) },
           { label: "Open in the editor", run: () => void openFileIn(full, "editor") },
         ];
     if (agent && !row.entry.dir) items.push({ label: `Send to ${agent.name}`, run: () => void sendFile(agent, full) });
