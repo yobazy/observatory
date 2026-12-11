@@ -133,6 +133,10 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "trust-preflight", label: "Trust new worktrees for the agent", hint: "Mark a new worktree as trusted the way its CLI would, so the task's prompt isn't held up." },
     { id: "launch-table", label: "What each agent gets at launch", hint: "nebula passes the model and effort today.", keywords: ["plan mode", "flags"] },
   ]),
+  ...rows("Agents", "Agent CLI updates", [
+    { id: "agent-cli-check", label: "Tell me when an agent CLI has an update", hint: "Compares the Claude Code, Codex, Pi and OpenCode you have installed with their newest release, after launch and daily.", keywords: ["upgrade", "version", "npm", "homebrew", "claude update"] },
+    { id: "agent-cli-check-now", label: "Check agent CLIs now", hint: "Looks for agent CLI updates right away.", keywords: ["upgrade", "version"] },
+  ]),
   ...rows("Agents", "Status hooks", [
     { id: "status-hooks", label: "Hear more from Claude Code", hint: "Observatory writes five hook entries into .claude/settings.local.json in every nebula worktree." },
     { id: "status-hooks-remove", label: "Remove Observatory's status hooks", hint: "Takes Observatory's five entries out of every worktree's .claude/settings.local.json." },

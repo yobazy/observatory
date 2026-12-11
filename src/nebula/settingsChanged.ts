@@ -117,6 +117,7 @@ const HAND: Record<string, Default> = {
   // Agents
   "trust-preflight": pref("trustPreflight", false),
   "status-hooks": pref("statusHooks", true),
+  "agent-cli-check": pref("agentCliCheck", true),
   // Project commands
   "project-run": projectCommand("run_command"),
   "project-open": projectCommand("open_command"),

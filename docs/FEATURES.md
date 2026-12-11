@@ -13,6 +13,19 @@ update** appears at the bottom of the sidebar. Your agents keep running while it
 Click **What's new** beside it for the release notes. Settings › Updates shows the version you're
 on and can check right away.
 
+**Agent CLI updates**: about 15 seconds after launch, and then daily, it compares the Claude Code,
+Codex, Pi and OpenCode you have installed (only those) with their newest release on npm. When one
+is behind, a small card above the status bar says so ("Claude Code 2.1.341 is out (you have
+2.1.340)") with **Update**, which runs the command that matches how it was installed: `npm install
+-g`, pnpm, bun, `brew upgrade`, or the CLI's own (`claude update`, `codex update`, `opencode
+upgrade`). The card follows its output while it runs. Running threads keep the version they
+started with; new threads use the new one. If it fails, a red **Update failed** chip opens the
+command and what it printed, with **Try again**. Where the app can't run the update itself (Pi
+installed some other way, a Codex too old for `codex update`), the card shows the command to copy.
+Closing the card hides that release until a newer one. Settings › Agents › Agent CLI updates turns
+the check off, or checks right away with **Check now** and lists what it found. This is apart from
+the app's own updates.
+
 If you upgrade nebula past the version the app was built for, the start screen says so and offers
 to start a nebula that still speaks this app's protocol, or to update nebula to match.
 

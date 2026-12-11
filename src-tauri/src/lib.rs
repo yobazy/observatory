@@ -1,4 +1,5 @@
 mod activity;
+mod agent_cli;
 mod app_dirs;
 mod automations;
 mod awake;
@@ -172,6 +173,8 @@ pub fn run() {
             router::tag_threads,
             router::triage_threads,
             router::suggest_next,
+            agent_cli::agent_cli_versions,
+            agent_cli::agent_cli_update,
             review::review_state,
             review::run_checks,
             review::review_task,

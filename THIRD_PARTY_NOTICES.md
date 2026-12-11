@@ -115,6 +115,12 @@ Adapted elsewhere:
 - `src/nebula/continuation.ts`: continuing a thread in another agent, which agents to offer and
   the continuation prompt's wording (`src/renderer/src/components/agent-session-continuation/agent-session-continuation-selection.ts`,
   `src/shared/agent-session/conversation-context/agent-session-continuation.ts`).
+- `src-tauri/src/agent_cli.rs` and `src/components/AgentCliUpdate.tsx`: agent CLI updates, how
+  each CLI's install is recognized and updated, its output as plain text, the update card, the
+  failed-update dialog and its red chip (`src/main/agent-cli-update/agent-cli-update-agents.ts`,
+  `src/main/agent-cli-update/agent-cli-updater-output.ts`,
+  `src/renderer/src/components/agent-cli-update/`,
+  `src/renderer/src/components/agent-command-failure/AgentCommandFailedChip.tsx`).
 - `src/components/Palette.tsx`: the key-hint footer, live status and short ages on thread rows,
   and highlighted matches (`src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx`,
   `src/renderer/src/components/cmd-j/palette-live-status.tsx`, `src/renderer/src/components/cmd-j/palette-session-age.ts`).
