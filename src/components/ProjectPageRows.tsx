@@ -5,13 +5,14 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // components/settings/repository/worktrees/RepositoryWorktreeDefaultsSection.tsx
 // and components/settings/page/setting-ownership.ts
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CARE_DEFAULTS, careDefaultLabel, careDefaultOf, type CareDefault } from "../nebula/care";
 import { PERMISSION_LABELS, permissionOf, projectCare, projectPermissions, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
 import { leadState } from "../nebula/lead";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
-import { flash, openSettings, setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, getState, openSettings, setState, sortedProjects, useAppState } from "../nebula/store";
+import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { savePrefs } from "../nebula/theme";
 import type { Project } from "../nebula/types";
 import { LevelPicker } from "./LeadCard";
@@ -152,11 +153,33 @@ function OwnValues({ of }: { of: (card: ProjectCard) => string | null }) {
 
 /** Settings › Projects › Defaults: what a project that sets nothing follows. */
 export function ProjectDefaults() {
-  const { prefs } = useAppState();
+  const app = useAppState();
+  const cards = useCards();
+  const { prefs } = app;
   const perms = projectPermissions(null, prefs.permissionsDefault).level;
   const care = projectCare(null, prefs.careDefault).level;
+  const [confirm, setConfirm] = useState<ConfirmDialogSpec | null>(null);
+  const setPerms = (v: PermissionLevel) => {
+    void savePrefs({ ...getState().prefs, permissionsDefault: v === "ask" ? undefined : v });
+    flash(`Projects without their own: ${PERMISSION_LABELS[v]}`);
+  };
+  const pickPerms = (v: PermissionLevel) => {
+    if (v !== "free") return setPerms(v);
+    // Run free for every project that doesn't pick, cards saved as Ask me before defaults among them: say which first.
+    const following = sortedProjects(app).filter((p) => !permissionOf(cards[p.id]?.permissions));
+    setConfirm({
+      kind: "confirm",
+      title: "Let projects run free?",
+      message: following.length
+        ? `Claude threads in ${following.map((p) => p.name).join(", ")} would run commands and edit their checkouts without asking. A project can keep Ask me on its own page.`
+        : "Every project picks its own today, so nothing changes until one is set to follow the default.",
+      confirm: "Run free",
+      onConfirm: async () => setPerms("free"),
+    });
+  };
   return (
     <Group title="Defaults for every project" note="a project can set its own on its page">
+      {confirm && <ConfirmDialog d={confirm} onClose={() => setConfirm(null)} />}
       <Setting id="permissions-default" stack>
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-perms-default">
@@ -169,11 +192,7 @@ export function ProjectDefaults() {
             id="set-perms-default"
             className="setting-input"
             value={perms}
-            onChange={(e) => {
-              const v = permissionOf(e.target.value);
-              void savePrefs({ ...prefs, permissionsDefault: v === "ask" ? undefined : v });
-              flash(`Projects without their own: ${PERMISSION_LABELS[v ?? "ask"]}`);
-            }}
+            onChange={(e) => pickPerms(permissionOf(e.target.value) ?? "ask")}
           >
             {LEVELS.map((l) => (
               <option key={l} value={l}>
@@ -189,7 +208,10 @@ export function ProjectDefaults() {
           <label className="setting-label" htmlFor="set-care-default">
             Care
           </label>
-          <span className="setting-hint">For a thread when neither it nor its project picks one. {careNote(care)}</span>
+          <span className="setting-hint">
+            For a thread when neither it nor its project picks one. {careNote(care)}
+            {care === "careful" && " A project with its checks turned off keeps them off."}
+          </span>
         </div>
         <span className="inherit-pick">
           <select
@@ -254,6 +276,8 @@ export function LeadRow({ project }: { project: Project }) {
 export function TextAreaSetting(p: { id: string; value: string; rows: number; placeholder?: string; label?: string; onCommit: (v: string) => void }) {
   const [text, setText] = useState(p.value);
   useEffect(() => setText(p.value), [p.value]);
+  // Escape puts the text back; the blur it causes mustn't save what was typed.
+  const dropped = useRef(false);
   return (
     <textarea
       id={p.id}
@@ -264,9 +288,13 @@ export function TextAreaSetting(p: { id: string; value: string; rows: number; pl
       aria-label={p.label}
       spellCheck={p.id !== "proj-check-list"}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() => text !== p.value && p.onCommit(text)}
+      onBlur={() => {
+        if (!dropped.current && text !== p.value) p.onCommit(text);
+        dropped.current = false;
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          dropped.current = true;
           setText(p.value);
           e.currentTarget.blur();
         }

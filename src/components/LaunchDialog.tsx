@@ -10,7 +10,7 @@ import { newWorktree } from "../nebula/worktrees";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
-import { CARE_LEVELS, careDefaultLabel, careOf, withCareLine, type CareLevel } from "../nebula/care";
+import { CARE_LEVELS, careDefaultLabel, careOf, type CareLevel } from "../nebula/care";
 import { useCards } from "../nebula/cards";
 import { newThreadCare } from "../nebula/threadCare";
 import { setThreadCare } from "../nebula/organize";
@@ -200,8 +200,7 @@ export function LaunchDialog({
       }
 
       // A task with a lead to ask is told to ask it before asking you.
-      // Default takes the project's care, else the app's: Careful asks for draft PRs.
-      const prompt = task.trim() ? withAskLine(withCareLine(task, care ?? inherited.level), askLineNow(projectId)) : task;
+      const prompt = task.trim() ? withAskLine(task, askLineNow(projectId)) : task;
       const agent = await createAgent({
         worktree,
         kind,
@@ -210,6 +209,8 @@ export function LaunchDialog({
         preset: chosenPreset,
         origin: moving?.origin,
         issueUrl: issue.linked?.url ?? null,
+        // Default takes the project's care, else the app's: Careful asks for draft PRs.
+        care: care ?? inherited.level,
       });
       if (care && agent) await setThreadCare(agent, care);
       onStarted?.(agent);

@@ -47,7 +47,7 @@ import { LeadAvatar } from "./LeadAvatar";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
 import { cardFor, saveCard, useCards } from "../nebula/cards";
-import { ProjectsNav, ProjectsSection, projectTargets, shownPage } from "./SettingsProjects";
+import { ProjectsNav, ProjectsSection, projectsView } from "./SettingsProjects";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
 import { Drafting, MachinesSetting, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
@@ -72,21 +72,13 @@ export function SettingsView() {
 
   // The page Projects shows: a project's (or Home's folder's), or the defaults.
   const cards = useCards();
-  const projectList = projectTargets(app, cards);
-  const page = shownPage(app, projectList);
-  const pageKey = page === DEFAULTS_PAGE ? null : page.key;
+  const { list: projectList, page, pageKey, target, changeCtx } = projectsView(app, cards);
 
-  const ctx: ChangeCtx = {
-    prefs: app.prefs,
-    settings: settings ?? {},
-    layout: sidebar.layout,
-    repo: page === DEFAULTS_PAGE ? undefined : page.project?.repo_path,
-    card: pageKey ? (cards[pageKey] ?? null) : null,
-  };
+  const ctx: ChangeCtx = { prefs: app.prefs, settings: settings ?? {}, layout: sidebar.layout, ...changeCtx };
   const now = useRef(ctx);
   now.current = ctx;
-  const pageKeyNow = useRef(pageKey);
-  pageKeyNow.current = pageKey;
+  const pageKeyNow = useRef(target?.key);
+  pageKeyNow.current = target?.key;
   const changedList = settings ? [...changedRows(DEFAULTS, settingsEntries(), ctx)] : [];
   const changedKey = changedList.join(" ");
   // The same set while nothing in it moves, so the rows don't all redraw on every store change.
@@ -174,7 +166,7 @@ export function SettingsView() {
     ) : t === "Leads" ? (
       <LeadsSettings />
     ) : t === "Projects" ? (
-      <ProjectsSection page={page} cards={cards} settings={settings} filtering={filtering} onCommands={reload} />
+      <ProjectsSection page={page} target={target} cards={cards} settings={settings} filtering={filtering} onCommands={reload} />
     ) : t === "Machines" ? (
       <>
         <MachinesSetting />

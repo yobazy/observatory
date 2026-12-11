@@ -8,7 +8,7 @@ import { byPriority, rank } from "./priority.ts";
 import { threadOrder } from "./threadOrder.ts";
 import { allCards } from "./cards.ts";
 import { leadIds, withoutLeads } from "./lead.ts";
-import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS } from "./settingsRows.ts";
+import { DEFAULTS_PAGE, FOLDER_PAGE_ROWS, PROJECT_DEFAULT_ROWS } from "./settingsRows.ts";
 import type { PrState } from "./prs";
 import type { Queued } from "./queue";
 import type { FanOut } from "./fanout";
@@ -309,7 +309,10 @@ export function settingsPageFor(to: { row?: string; project?: string }, was: str
   const row = to.row ?? "";
   if (to.project) return to.project;
   if (PROJECT_DEFAULT_ROWS.includes(row)) return DEFAULTS_PAGE;
-  return row.startsWith("project-") && was === DEFAULTS_PAGE ? null : was;
+  if (!row.startsWith("project-")) return was;
+  // A project's row the open page doesn't have: the project you're in.
+  if (was === DEFAULTS_PAGE || (was?.startsWith("folder:") && !FOLDER_PAGE_ROWS.includes(row))) return null;
+  return was;
 }
 
 /** A notice about a setting, with Open to take you to its row. */

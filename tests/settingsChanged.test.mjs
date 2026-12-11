@@ -145,6 +145,9 @@ test("a project's Permissions and Care are changed only when it sets its own, an
   assert.equal(changed('project-push', { card: { ...card, pushAfterTurn: true } }), true);
   assert.equal(changed('project-scripts', { card: { ...card, useOrcaYaml: true } }), true);
   assert.equal(changed('project-scripts', { card: { ...card, setupCommand: '' } }), false);
+  // Home's plain folder is Home as long as it has a card: nothing to put back.
+  assert.equal(changed('project-home', { card: { ...card, isHome: true } }), true);
+  assert.equal(changed('project-home', { card: { ...card, isHome: true }, folderHome: true }), false);
   // The defaults themselves: Ask and Standard are where they start.
   assert.equal(changed('permissions-default', { prefs: { permissionsDefault: 'ask' } }), false);
   assert.equal(changed('permissions-default', { prefs: { permissionsDefault: 'review' } }), true);

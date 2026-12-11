@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAREFUL_LINE, careDefaultOf, careLabel, careOf, effectiveCare, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
+import { CAREFUL_LINE, careDefaultOf, careLabel, checkedEvenWhenOff, careOf, effectiveCare, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
 import { pruned } from '../src/nebula/prune.ts';
 
 test('Careful is always checked, Quick never, and Default follows the setting', () => {
@@ -21,6 +21,13 @@ test("a thread's own level wins, then its project's default, then the app's, and
   // A hand-edited or newer value reads as not set.
   assert.equal(careDefaultOf('paranoid'), undefined);
   assert.equal(careDefaultOf('standard'), 'standard');
+});
+
+test("Careful from the app's default leaves a project's checks off; Careful from the thread or project overrides them", () => {
+  assert.equal(checkedEvenWhenOff(effectiveCare('careful', undefined, undefined)), true);
+  assert.equal(checkedEvenWhenOff(effectiveCare(undefined, 'careful', undefined)), true);
+  assert.equal(checkedEvenWhenOff(effectiveCare(undefined, undefined, 'careful')), false);
+  assert.equal(checkedEvenWhenOff(effectiveCare(undefined, 'standard', 'careful')), false);
 });
 
 test('Standard from a default follows the setting, as a thread with no level always did', () => {

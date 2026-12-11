@@ -75,9 +75,11 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
     return folderHome ? { ...withPolicy(d, "shared"), isHome: true, homeFolder: folder } : d;
   }, [sources, folderHome, folder]);
   const card = saved ?? draft;
-  const patch = (p: Partial<ProjectCard>) => patchCard(key, p, draft);
-  // A folder with no git can't have worktrees, so it runs everything Shared.
+  // A folder with no git can't have worktrees, so it runs everything Shared,
+  // and a card saved Own worktree before is saved Shared with any change.
   const canIsolate = !folderHome && sources?.isGitRepo !== false;
+  const patch = (p: Partial<ProjectCard>) =>
+    patchCard(key, !canIsolate && card.policy === "isolated" && !p.policy ? { ...p, policy: "shared" } : p, draft);
   // Not saved yet and the folder still being read: nothing to draft from yet.
   const reading = !saved && !sources && !readError;
 
@@ -194,7 +196,8 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
           )}
 
           <Group title="How tasks run">
-            <WhereRow card={card} canIsolate={canIsolate} patch={patch} />
+            {/* Without git there are no worktrees: shown, and saved on the next change, as Shared. */}
+            <WhereRow card={canIsolate || card.policy === "shared" ? card : withPolicy(card, "shared")} canIsolate={canIsolate} patch={patch} />
             {canIsolate && (
               <Setting id="project-push">
                 <div className="setting-text">
@@ -231,7 +234,8 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
 
           <Group title="Permissions and checks">
             <PermissionsRow card={card} folder={folder} saved={saved} patch={patch} />
-            <CareRow card={card} patch={patch} />
+            {/* A plain folder's threads have no project, so no project care reaches them. */}
+            {!folderHome && <CareRow card={card} patch={patch} />}
             {!folderHome && (
               <Setting id="project-scope">
                 <div className="setting-text">

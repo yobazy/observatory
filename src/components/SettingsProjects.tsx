@@ -22,15 +22,32 @@ export function projectTargets(app: State, cards: Cards): ProjectTarget[] {
 /** The page on show: the one asked for, else the project you're in, else
  *  the first; the defaults page when asked for or there are no projects. */
 export function shownPage(app: State, list: ProjectTarget[]): ProjectTarget | typeof DEFAULTS_PAGE {
-  if (app.settingsProject === DEFAULTS_PAGE) return DEFAULTS_PAGE;
-  return list.find((t) => t.key === app.settingsProject) ?? list.find((t) => t.key === app.selectedProject) ?? list[0] ?? DEFAULTS_PAGE;
+  return app.settingsProject === DEFAULTS_PAGE ? DEFAULTS_PAGE : (projectPage(app, list) ?? DEFAULTS_PAGE);
+}
+
+/** The project page Projects shows, or would with the defaults open: the
+ *  one asked for, else the project you're in, else the first. */
+export function projectPage(app: State, list: ProjectTarget[]): ProjectTarget | undefined {
+  return list.find((t) => t.key === app.settingsProject) ?? list.find((t) => t.key === app.selectedProject) ?? list[0];
+}
+
+/** Everything Settings needs of Projects: its pages, the one on show (and
+ *  its key, null for the defaults), and the project whose rows count as
+ *  changed: the one on show, or with the defaults open, the one searching
+ *  shows under them. */
+export function projectsView(app: State, cards: Cards) {
+  const list = projectTargets(app, cards);
+  const page = shownPage(app, list);
+  const target = projectPage(app, list);
+  const changeCtx = { repo: target?.project?.repo_path, card: target ? (cards[target.key] ?? null) : null, folderHome: !!target && isFolderKey(target.key) };
+  return { list, page, pageKey: page === DEFAULTS_PAGE ? null : page.key, target, changeCtx };
 }
 
 /** The section's content: the page on show, or while searching or showing
- *  changed rows, the defaults and that page both, so either can match. */
-export function ProjectsSection(p: { page: ProjectTarget | typeof DEFAULTS_PAGE; cards: Cards; settings: Settings; filtering: boolean; onCommands: () => void }) {
-  const project =
-    p.page === DEFAULTS_PAGE ? null : <ProjectPage key={p.page.key} target={p.page} saved={p.cards[p.page.key] ?? null} settings={p.settings} onCommands={p.onCommands} />;
+ *  changed rows, the defaults and a project's page both, so either can match. */
+export function ProjectsSection(p: { page: ProjectTarget | typeof DEFAULTS_PAGE; target?: ProjectTarget; cards: Cards; settings: Settings; filtering: boolean; onCommands: () => void }) {
+  const shown = p.page === DEFAULTS_PAGE ? (p.filtering ? p.target : undefined) : p.page;
+  const project = shown ? <ProjectPage key={shown.key} target={shown} saved={p.cards[shown.key] ?? null} settings={p.settings} onCommands={p.onCommands} /> : null;
   if (p.filtering) {
     return (
       <>

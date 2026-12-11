@@ -184,6 +184,12 @@ test("a link to a project's row opens that project's page; a default's row opens
   assert.equal(store.getState().settingsProject, 'p3', 'a page already open stays');
   store.openSettings({ tab: 'Agents', row: 'handoff' });
   assert.equal(store.getState().settingsProject, 'p3');
+  // Home's plain folder has no checks or lead: those go to the project you're in.
+  store.openSettings({ tab: 'Projects', project: 'folder:/Users/me/home' });
+  store.openSettings({ tab: 'Projects', row: 'project-home' });
+  assert.equal(store.getState().settingsProject, 'folder:/Users/me/home');
+  store.openSettings({ tab: 'Projects', row: 'project-checks' });
+  assert.equal(store.getState().settingsProject, null);
 });
 
 test('the rows on the defaults page are the ones listed as defaults, and every other Projects row is a project\'s', () => {

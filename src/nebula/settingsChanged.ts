@@ -29,6 +29,8 @@ export interface ChangeCtx {
   repo?: string;
   /** That page's saved card: none yet (a draft) has nothing changed. */
   card?: ProjectCard | null;
+  /** That page is Home's plain folder, which is Home for as long as it has a card. */
+  folderHome?: boolean;
 }
 
 /** What putting a row back writes. */
@@ -192,11 +194,12 @@ export function settingDefaults(rows: Row[]): Defaults {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Whether `id` differs from its default; false for a row without one, and
- *  for a project command with no project picked. */
+/** Whether `id` differs from its default; false for a row without one, for
+ *  a project command with no project picked, and for Home on Home's folder. */
 export function isChanged(defaults: Defaults, id: string, c: ChangeCtx): boolean {
   const d = defaults.get(id);
   if (!d || ((id === "project-run" || id === "project-open") && !c.repo)) return false;
+  if (id === "project-home" && c.folderHome) return false;
   return !same(d.read(c), d.def);
 }
 

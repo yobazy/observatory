@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview, readCardSources, reviewState, runChecks, runReviewer } from "./client";
 import { allBatches } from "./batch";
 import { allCards, cardFor, draftChecks } from "./cards";
-import { reviewWanted } from "./care";
+import { checkedEvenWhenOff, reviewWanted } from "./care";
 import { threadCare } from "./threadCare";
 import { leadIds } from "./lead";
 import { baseBranch, loadDiff } from "./diff";
@@ -114,8 +114,9 @@ async function review(agentId: string) {
   if (!promptedTurn(a.recent_prompts, start?.at)) return;
   const changed = hasChanges(g, start?.head);
   const lead = leadIds(allCards(), getState().prefs.topLead).has(a.id);
-  const careful = threadCare(s, a.id).level === "careful";
-  if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful })) return;
+  const care = threadCare(s, a.id);
+  const careful = care.level === "careful";
+  if (!needsReview({ changed, label, checks, off, key, rec, fresh, lead, careful: checkedEvenWhenOff(care) })) return;
   setChecking(a.id, true);
   try {
     await reviewPass({

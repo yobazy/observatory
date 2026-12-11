@@ -44,6 +44,18 @@ export const DEFAULTS_PAGE = "defaults";
 /** The rows on that page; every other Projects row is on a project's page. */
 export const PROJECT_DEFAULT_ROWS = ["permissions-default", "care-default"];
 
+/** The rows Home's plain folder page has (ProjectPage.tsx): no commands,
+ *  worktrees, care, scope, checks, budget or lead, since it isn't a project. */
+export const FOLDER_PAGE_ROWS = [
+  "project-description",
+  "project-skills",
+  "project-task-kinds",
+  "project-where",
+  "project-permissions",
+  "project-home",
+  "project-scheduling",
+];
+
 /** The section to open for a remembered tab: itself, where it went, or the first. */
 export function settingsTabOf(saved: string): SettingsTab {
   if ((SETTINGS_TABS as readonly string[]).includes(saved)) return saved as SettingsTab;

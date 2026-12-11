@@ -71,6 +71,13 @@ export function effectiveCare(
   return { level: global ?? "standard", from: "global" };
 }
 
+/** Whether a Careful thread is checked even in a project whose checks are
+ *  off: when the thread or its project picked Careful, not when it only
+ *  follows the app's default, so a default can't undo a project's switch. */
+export function checkedEvenWhenOff(care: { level: CareDefault; from: CareSource }): boolean {
+  return care.level === "careful" && care.from !== "global";
+}
+
 /** Whether a thread's finished turns get the check before "done": its
  *  level (effectiveCare), with Standard (or none) following the setting. */
 export function reviewWanted(reviewOn: boolean | undefined, care: CareDefault | undefined): boolean {

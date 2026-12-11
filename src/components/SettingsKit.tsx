@@ -2,7 +2,7 @@
 // dot and ↺ (settingsChanged.ts), the card a group of rows sits in, and the
 // switch and text field most rows use. Kept apart from Settings.tsx so the
 // rows in SettingsMore.tsx and elsewhere import them without a cycle.
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { value, type Row, type Settings } from "../nebula/settings";
 import { settingEntry } from "../nebula/settingsIndex";
 
@@ -132,7 +132,12 @@ export function TextSetting({
 }) {
   const [text, setText] = useState(initial);
   useEffect(() => setText(initial), [initial]);
-  const commit = () => text !== initial && onCommit(text.trim());
+  // Escape puts the text back; the blur it causes mustn't save what was typed.
+  const dropped = useRef(false);
+  const commit = () => {
+    if (!dropped.current && text !== initial) onCommit(text.trim());
+    dropped.current = false;
+  };
   return (
     <>
       <input
@@ -147,6 +152,7 @@ export function TextSetting({
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
           if (e.key === "Escape") {
+            dropped.current = true;
             setText(initial);
             e.currentTarget.blur();
           }
