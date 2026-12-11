@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { byId, fromDaemon, getState, setState, withoutProject, withoutWorktree } from "./store";
+import { fromDaemon, getState, setState, withoutProject, withoutWorktree } from "./store";
 import { onStatusChanged, updateBadge } from "./notify";
 import type {
   Agent,
@@ -18,6 +18,7 @@ import type { CardSources } from "./cards";
 import { disconnectedAgents } from "./sessionStatus";
 import { held } from "./holds";
 import { IS_WEB } from "../web/platform";
+import { placed, placeSnapshot } from "./remote";
 export { IS_WEB };
 // Where TerminalPane and the Inbox (screen.ts) have always found it.
 export { promptAnswered } from "./holds";
@@ -379,25 +380,24 @@ function decode(b64: string): Uint8Array {
 
 // ---- event handling ----
 
-function handle(event: ServerEvent) {
+/** An event from a daemon: this Mac's (`machine` null), or another
+ *  machine's over its connection (hubs.ts), whose things are kept beside
+ *  this Mac's and tagged with it (remote.ts). */
+export function handle(event: ServerEvent, machine: string | null = null) {
   if ("Snapshot" in event) {
     const s = event.Snapshot;
     const agents = s.agents.map(held);
     setState((prev) => {
+      const next = placeSnapshot(prev, machine, { ...s, projects: fromDaemon(s.projects), agents });
       const sel = prev.selectedSession;
-      const sessionLives =
-        sel && ("Agent" in sel ? agents.some((a) => a.id === sel.Agent) : s.terminals.some((t) => t.id === sel.Terminal));
+      const sessionLives = sel && ("Agent" in sel ? sel.Agent in next.agents : sel.Terminal in next.terminals);
       return {
-        loaded: true,
-        snapshots: prev.snapshots + 1,
-        projects: byId(fromDaemon(s.projects)),
-        worktrees: byId(s.worktrees),
-        agents: byId(agents),
-        terminals: byId(s.terminals),
+        ...next,
+        ...(machine ? {} : { loaded: true, snapshots: prev.snapshots + 1 }),
         selectedProject:
-          prev.selectedProject && s.projects.some((p) => p.id === prev.selectedProject)
+          prev.selectedProject && prev.selectedProject in next.projects
             ? prev.selectedProject
-            : (s.projects[0]?.id ?? null),
+            : (s.projects[0]?.id ?? Object.keys(next.projects)[0] ?? null),
         // A session the daemon no longer has would leave the terminal pane attached to nothing.
         selectedSession: sessionLives ? sel : null,
       };
@@ -423,6 +423,8 @@ function handle(event: ServerEvent) {
     filesListeners.forEach((l) => l(paths, agent));
   } else if ("EntityUpserted" in event) {
     const e = event.EntityUpserted.entity;
+    const row = Object.values(e)[0] as { id?: unknown } | undefined;
+    if (typeof row?.id === "string") setState((s) => ({ machineOf: placed(s.machineOf, row.id as string, machine) }));
     if ("Project" in e) {
       const [p] = fromDaemon([e.Project]);
       setState((s) => ({ projects: { ...s.projects, [p.id]: p } }));
@@ -484,9 +486,22 @@ let retry: ReturnType<typeof setTimeout> | null = null;
 function setLink(link: LinkState) {
   setState((s) => ({
     link,
-    ...(link.state === "disconnected" ? { agents: disconnectedAgents(s.agents) } : {}),
+    // Another machine's threads keep their state: only this Mac's lost theirs.
+    ...(link.state === "disconnected" ? { agents: { ...s.agents, ...disconnectedAgents(here(s.agents, s.machineOf)) } } : {}),
   }));
   if (link.state === "disconnected") updateBadge();
+}
+
+const here = <T,>(rows: Record<string, T>, machineOf: Record<string, string>) =>
+  Object.fromEntries(Object.entries(rows).filter(([id]) => !machineOf[id]));
+
+/** Terminal output, from this Mac's daemon or another machine's. Taps go
+ *  first: an OSC 7501 probe is answered before the terminal answers the
+ *  query that follows it. */
+export function ptyIn(chunk: PtyChunk) {
+  const bytes = decode(chunk.data);
+  ptyTaps.forEach((t) => t(chunk, bytes));
+  ptyHandlers.get(sessionKey(chunk.session))?.(chunk, bytes);
 }
 
 async function tryConnect() {
@@ -538,14 +553,7 @@ export async function start() {
     return;
   }
   await listen<ServerEvent>("nebula://event", (e) => handle(e.payload));
-  await listen<PtyChunk>("nebula://pty", (e) => {
-    const handler = ptyHandlers.get(sessionKey(e.payload.session));
-    const bytes = decode(e.payload.data);
-    // Taps first: an OSC 7501 probe is answered before the terminal answers
-    // the query that follows it.
-    ptyTaps.forEach((t) => t(e.payload, bytes));
-    handler?.(e.payload, bytes);
-  });
+  await listen<PtyChunk>("nebula://pty", (e) => ptyIn(e.payload));
   await listen<LinkState>("nebula://link", (e) => {
     setLink(e.payload);
     if (e.payload.state === "disconnected") {

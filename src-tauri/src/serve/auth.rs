@@ -5,6 +5,10 @@
 //! request without that header, or from another tailnet user, is refused.
 //! A WebSocket must also come from a page this server served: otherwise any
 //! site open on the phone could open one, and the proxy would vouch for it.
+//! The one other page let in is the Observatory app's own (S44: the Mac app
+//! lists this machine's threads beside its own), whose origin is Tauri's
+//! `tauri://localhost` (or `http(s)://tauri.localhost` on Windows): no web
+//! page can send that, so another site still can't.
 
 use axum::http::HeaderMap;
 use serde_json::Value;
@@ -47,6 +51,14 @@ fn origin_host(origin: &str) -> Option<&str> {
     Some(rest.split('/').next().unwrap_or(rest)).filter(|h| !h.is_empty())
 }
 
+/// The Observatory app's webview, which opens this server's socket from
+/// another machine (S44). Exact matches only.
+const APP_ORIGINS: &[&str] = &[
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+];
+
 /// Whether the request may go on. `websocket` adds the same-origin check.
 pub fn check(headers: &HeaderMap, owner: &str, websocket: bool) -> Result<(), Refusal> {
     let login = header(headers, LOGIN).ok_or(Refusal::NoLogin)?;
@@ -54,9 +66,11 @@ pub fn check(headers: &HeaderMap, owner: &str, websocket: bool) -> Result<(), Re
         return Err(Refusal::NotOwner(login.to_string()));
     }
     if websocket {
-        let origin = header(headers, "origin")
-            .and_then(origin_host)
-            .ok_or(Refusal::CrossOrigin)?;
+        let origin = header(headers, "origin").ok_or(Refusal::CrossOrigin)?;
+        if APP_ORIGINS.contains(&origin) {
+            return Ok(());
+        }
+        let origin = origin_host(origin).ok_or(Refusal::CrossOrigin)?;
         // tailscale serve passes the Host on, and says it again in
         // X-Forwarded-Host.
         let same = ["host", "x-forwarded-host"]
@@ -166,6 +180,42 @@ mod tests {
             Err(Refusal::CrossOrigin)
         );
         assert_eq!(with(Some("https://pc.tail1234.ts.net:8443")), Ok(()));
+    }
+
+    #[test]
+    fn the_observatory_app_may_open_the_socket_but_only_for_the_owner() {
+        let with = |login: &str, origin: &str| {
+            check(
+                &headers(&[
+                    (LOGIN, login),
+                    ("host", "pc.tail1234.ts.net:8443"),
+                    ("origin", origin),
+                ]),
+                "me@example.com",
+                true,
+            )
+        };
+        assert_eq!(with("me@example.com", "tauri://localhost"), Ok(()));
+        assert_eq!(with("me@example.com", "http://tauri.localhost"), Ok(()));
+        assert_eq!(
+            with("friend@example.com", "tauri://localhost"),
+            Err(Refusal::NotOwner("friend@example.com".into()))
+        );
+        // Look-alikes are other sites.
+        for origin in [
+            "tauri://localhost.evil.example",
+            "https://tauri.localhost.evil.example",
+            "tauri://evil.example",
+        ] {
+            assert_eq!(
+                with("me@example.com", origin),
+                Err(Refusal::CrossOrigin),
+                "{origin}"
+            );
+        }
+        // Without the tailnet login it's refused before the origin is read.
+        let h = headers(&[("origin", "tauri://localhost")]);
+        assert_eq!(check(&h, "me@example.com", true), Err(Refusal::NoLogin));
     }
 
     #[test]
