@@ -140,7 +140,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Agents", "Handing tasks between projects", [
     { id: "handoff", label: "Let agents start tasks in other projects", hint: "Put this in your global CLAUDE.md or AGENTS.md.", keywords: ["handoff"] },
   ]),
-  ...rows("Quick commands", "Quick commands", [
+  ...rows("Quick commands", "Commands", [
     { id: "quick-commands", label: "Quick commands", hint: "Prompts and terminal text you send to the thread you're on, from the palette or the Quick button.", keywords: ["snippets", "saved prompts", "macros", "shell"] },
   ]),
   ...rows("Leads", "Project leads", [

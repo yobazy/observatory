@@ -100,7 +100,7 @@ function QuickMenu(p: {
     const r = el.getBoundingClientRect();
     const below = b.bottom + 6;
     const top = below + r.height > window.innerHeight - 8 ? Math.max(8, b.top - 6 - r.height) : below;
-    setAt({ left: Math.max(8, Math.min(b.right - r.width, window.innerWidth - r.width - 8)), top });
+    setAt({ left: Math.max(8, Math.min(b.left, window.innerWidth - r.width - 8)), top });
     (input.current ?? el).focus();
   }, [p.anchor, shown.length]);
 

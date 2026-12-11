@@ -52,7 +52,7 @@ export function QuickCommandsSettings() {
   );
 
   return (
-    <Group title="Quick commands">
+    <Group title="Commands">
       <Setting id="quick-commands" stack>
         <div className="setting-text">
           <span className="setting-label">Quick commands</span>

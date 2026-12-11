@@ -184,7 +184,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   if (quick) {
     const { project, every } = quickFor(quickCommands(s.prefs), quick.repo, quick.session);
     for (const c of [...project, ...every])
-      items.push({ id: `quick:${c.id}`, group: "Quick commands", kind: "Quick:", label: c.name, detail: quickDetail(c), run: () => void runQuick(c, quick.ref) });
+      items.push({ id: `quick:${c.id}`, group: "Quick commands", label: `Quick: ${c.name}`, detail: quickDetail(c), run: () => void runQuick(c, quick.ref) });
   }
 
   const agents = threadAgents(s)
