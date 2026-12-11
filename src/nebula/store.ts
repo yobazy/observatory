@@ -137,6 +137,11 @@ export interface State {
   /** The session last opened from the triage queue (triage.ts), with its
    *  label then, for the usage log's `queue.open`. */
   queueOpened: { agent: string; label: string; at: number } | null;
+  /** The Settings tab open last, where Settings opens next (remembered). */
+  settingsTab: string;
+  /** A row for Settings to scroll to and tint, once: `n` tells two asks for
+   *  the same row apart (openSettings). */
+  settingsRow: { id: string; n: number } | null;
 }
 
 function loadFanOuts(): Record<string, FanOut> {
@@ -149,6 +154,15 @@ function loadFanOuts(): Record<string, FanOut> {
 }
 
 const SELECTION_KEY = "observatory.selection";
+const SETTINGS_TAB_KEY = "observatory.settingsTab";
+
+function loadSettingsTab(): string {
+  try {
+    return localStorage.getItem(SETTINGS_TAB_KEY) || "Appearance";
+  } catch {
+    return "Appearance";
+  }
+}
 
 function loadSelection(): Pick<State, "selectedProject" | "selectedSession"> {
   try {
@@ -196,6 +210,8 @@ let state: State = {
   comments: {},
   tagFilter: null,
   queueOpened: null,
+  settingsTab: loadSettingsTab(),
+  settingsRow: null,
   theme: "default",
   prefs: {},
   mode: "dark",
@@ -257,8 +273,32 @@ export function setState(patch: Partial<State> | ((s: State) => Partial<State>))
       // Ignore: storage may be unavailable.
     }
   }
+  if ("settingsTab" in next) {
+    try {
+      localStorage.setItem(SETTINGS_TAB_KEY, state.settingsTab);
+    } catch {
+      // The tab is a convenience too.
+    }
+  }
   listeners.forEach((l) => l());
 }
+
+let settingsAsks = 0;
+
+/** Open Settings: on `tab` (else the one open last), and scrolled to `row`,
+ *  tinted for a moment, when it's given (a `data-setting` id: settingsRows.ts,
+ *  or a key in settings.ts). */
+export function openSettings(to: { tab?: string; row?: string } = {}) {
+  setState((s) => ({
+    view: "settings",
+    settingsTab: to.tab ?? s.settingsTab,
+    settingsRow: to.row ? { id: to.row, n: ++settingsAsks } : null,
+  }));
+}
+
+/** A notice about a setting, with Open to take you to its row. */
+export const flashSetting = (notice: string, to: { tab: string; row: string }, run?: () => void) =>
+  flash(notice, 6000, { label: "Open", run: () => (run?.(), openSettings(to)) });
 
 export function subscribe(listener: () => void) {
   listeners.add(listener);

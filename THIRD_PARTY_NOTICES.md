@@ -99,6 +99,11 @@ Adapted elsewhere:
 - `src/components/Palette.tsx`: the key-hint footer, live status and short ages on thread rows,
   and highlighted matches (`src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx`,
   `src/renderer/src/components/cmd-j/palette-live-status.tsx`, `src/renderer/src/components/cmd-j/palette-session-age.ts`).
+- `src/nebula/settingsSearch.ts` and `src/nebula/settingsTarget.ts`: ranking settings by where the
+  query lands, and opening Settings at one row, waiting for it to mount and tinting it
+  (`src/renderer/src/components/settings/search/settings-search.ts`,
+  `src/renderer/src/components/settings/navigation/settings-deep-link-target-watcher.ts`,
+  `src/renderer/src/components/settings/section-layout/settings-target-highlight.ts`).
 
 ```
 MIT License

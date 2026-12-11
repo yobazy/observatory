@@ -6,7 +6,7 @@ import { enqueue, isIdle } from "../nebula/queue";
 import { needsForce } from "../nebula/actions";
 import { ANSI } from "../nebula/pathtext";
 import { NoRunCommand, runTerminal, startRun, stopRun } from "../nebula/runs";
-import { flash, getState, setState } from "../nebula/store";
+import { flash, flashSetting, getState, setState } from "../nebula/store";
 import type { Agent, AgentKind, TerminalTab, Worktree } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { openLink, RunSetupDialog } from "./Run";
@@ -88,7 +88,9 @@ async function openWorktree(wt: Worktree) {
   if (!ran) {
     const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
     await revealItemInDir(wt.path);
-    flash("No Open command set, so it's shown in Finder. Set one in Settings → Project.");
+    // The Project tab shows the selected project's commands: this one's.
+    const toProject = () => setState({ selectedProject: wt.project_id });
+    flashSetting("No Open command set, so it's shown in Finder. Set one in Settings › Project.", { tab: "Project", row: "project-open" }, toProject);
   }
 }
 

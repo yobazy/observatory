@@ -5,7 +5,7 @@
 import { useEffect } from "react";
 import { runTagger } from "./client";
 import { saveTagging } from "./organize";
-import { flash, getState, projectWorktrees, subscribe } from "./store";
+import { flash, flashSetting, getState, projectWorktrees, subscribe } from "./store";
 import { editsByAgent } from "./uncommitted";
 import { previewTagReply, tagPass, type PassResult, type TagProject } from "./tagging";
 import type { DesktopPrefs } from "./theme";
@@ -63,7 +63,7 @@ const said = (r: PassResult) => (r.errors.length ? `Couldn't tag threads: ${r.er
  *  notice line. */
 export async function tagProjectNow(repo: string) {
   if (!getState().prefs.tagCommand?.trim()) {
-    flash("Set a thread tagging command in Settings first");
+    flashSetting("Set a thread tagging command in Settings first", { tab: "General", row: "tagger" });
     return;
   }
   const r = await pass(repo);

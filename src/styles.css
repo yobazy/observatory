@@ -3159,6 +3159,91 @@ td.task-last {
   font-variant-numeric: tabular-nums;
   color: var(--faint);
 }
+/* The ranked matches under the box (SettingsFind.tsx): over the tabs and the
+   pane, hung off the body so the scrolling nav doesn't crop it. */
+.settings-body {
+  position: relative;
+}
+.settings-hits {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  width: 380px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-float);
+  animation: settings-hits-in var(--dur-panel) var(--ease-panel);
+}
+@keyframes settings-hits-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--rise-panel) * -0.5));
+  }
+}
+.settings-hit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 10px;
+  padding: 6px 9px;
+  border-radius: var(--r-sm);
+  cursor: default;
+}
+.settings-hit.is-active {
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
+}
+.settings-hit-label {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-hit-place {
+  grid-column: 1;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-hit kbd {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+.settings-scope {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+/* A row Settings was opened at (openSettings): tinted, then fading out over
+   the last part of its 3s (settingsTarget.ts). The negative margin keeps the
+   row where it was while the tint reaches past its text. */
+.setting.is-target,
+.shortcut.is-target {
+  margin-inline: -10px;
+  padding-inline: 10px;
+  border-radius: var(--r-md);
+  animation: setting-target 3s linear forwards;
+}
+@keyframes setting-target {
+  0%,
+  70% {
+    background: var(--shade-selected);
+    box-shadow: inset 2px 0 0 var(--accent), var(--ring-cursor);
+  }
+  100% {
+    background: transparent;
+    box-shadow: inset 2px 0 0 transparent, inset 0 0 0 1px transparent;
+  }
+}
 .settings-found + .settings-found {
   margin-top: 22px;
 }
@@ -6897,6 +6982,10 @@ button.rd-sub:focus-visible .rd-sub-open {
 .palette-label {
   font-weight: 550;
   white-space: nowrap;
+}
+.palette-kind {
+  color: var(--muted);
+  font-weight: 450;
 }
 .palette-detail {
   flex: 1;
