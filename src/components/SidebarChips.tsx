@@ -10,6 +10,7 @@ import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { chipProjects, LIST_CHIPS, parseChip, RECENT_SHOWN, type ListChip } from "../nebula/listChips";
 import { ProjectDot } from "./SidebarParts";
 import { selectAgent } from "./selectAgent";
+import { HubNotices, MachineChips, MachineTag } from "./MachineTag";
 
 const NEEDS_KEY = "observatory.sidebar.needsOnly";
 const CHIP_KEY = "observatory.sidebar.listChip";
@@ -78,7 +79,18 @@ const TITLE: Record<ListChip, string> = {
   active: "Projects with threads you marked active (⇧⌘A), and those threads under each",
 };
 
-export function ListChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
+/** The chips, then the machine filter and any lost machine's line (S44). */
+export function ListChips(props: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
+  return (
+    <>
+      <OnlyChips {...props} />
+      <MachineChips />
+      <HubNotices />
+    </>
+  );
+}
+
+function OnlyChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
   return (
     <div className="list-chips" role="group" aria-label="Show only">
       {LIST_CHIPS.map((c) => {
@@ -113,7 +125,10 @@ function ThreadRow({ agent, project }: { agent: Agent; project?: Project }) {
   return (
     <li>
       <button className="side-row is-active-thread" onClick={() => selectAgent(agent)} title={`${agent.name}: ${statusLabel(agent)}.\nClick to open it.`}>
-        <span className="side-row-name">{agent.name}</span>
+        <span className="side-row-name">
+          {agent.name}
+          <MachineTag id={agent.id} />
+        </span>
         <span className="side-row-age" title={marked ? `Marked active ${relativeTime(marked)}` : undefined}>
           {relativeTime(agent.status_changed_at)}
         </span>

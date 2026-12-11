@@ -17,6 +17,7 @@ import { AgentServerMark } from "./Run";
 import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } from "./Organize";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
+import { MachineTag } from "./MachineTag";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
 
@@ -86,6 +87,7 @@ export function AgentRow({
           <span className="row-name">
             <PriorityMark priority={priority} />
             {agent.name}
+            <MachineTag id={agent.id} />
           </span>
           <span className="row-detail" title={agentSpec(agent)}>
             {/* The usual harness goes without saying; another one is named. */}

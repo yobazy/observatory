@@ -244,7 +244,8 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
                   e instanceof NoRunCommand ? setDialog({ kind: "run-setup", worktree: wt }) : flash(errText(e)),
                 )),
         },
-        ...(IS_WEB ? [] : [{ label: "Open", run: () => void attempt(openWorktree(wt)) }]),
+        // Finder and the Open command are this Mac's: not for a checkout on pc (S44).
+        ...(IS_WEB || s.machineOf[wt.id] ? [] : [{ label: "Open", run: () => void attempt(openWorktree(wt)) }]),
         ...issue,
       );
       if (!wt.is_main) {
@@ -323,7 +324,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
    *  opened or deleted. */
   const worktreeItems = (wt: Worktree): MenuItem[] => {
     const items: MenuItem[] = [
-      ...(IS_WEB ? [] : [{ label: "Open worktree", run: () => void attempt(openWorktree(wt)) }]),
+      ...(IS_WEB || getState().machineOf[wt.id] ? [] : [{ label: "Open worktree", run: () => void attempt(openWorktree(wt)) }]),
       { label: "Review changes", run: () => openReview(wt.id) },
     ];
     if (!wt.is_main)

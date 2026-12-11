@@ -71,6 +71,7 @@ import { AskChoices } from "./AskStrip";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind } from "./ReaderFind";
 import { ThreadPlate, plateTone } from "./Plate";
+import { MachineTag } from "./MachineTag";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
@@ -93,8 +94,7 @@ const justSent = new Map<string, number>();
  *  the same color glows behind it. */
 function ReaderHero({ agent, work }: { agent: Agent; work: number }) {
   const state = useAppState();
-  const branch = state.worktrees[agent.worktree_id]?.branch;
-  const project = projectOfWorktree(state, agent.worktree_id)?.name;
+  const where = [projectOfWorktree(state, agent.worktree_id)?.name, state.worktrees[agent.worktree_id]?.branch].filter(Boolean).join(" · ");
   const tone = plateTone(agent);
   const running = runningCommand(state, agent);
   return (
@@ -102,7 +102,7 @@ function ReaderHero({ agent, work }: { agent: Agent; work: number }) {
       <span className="rd-hero-lamp" aria-hidden />
       <ThreadPlate agent={agent} work={work} size={128} />
       <div className="rd-hero-text">
-        <p className="rd-hero-where">{[project, branch].filter(Boolean).join(" · ")}</p>
+        <p className="rd-hero-where">{where}<MachineTag id={agent.id} retry /></p>
         <h2 className="rd-hero-name">{agent.name}</h2>
         <p className="rd-hero-meta">
           <span className={`rd-hero-status is-${running ? "running" : agent.status}`}>{running ? RUNNING_LABEL : statusLabel(agent)}</span>

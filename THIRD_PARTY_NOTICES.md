@@ -109,6 +109,11 @@ Adapted elsewhere:
   (`src/renderer/src/components/settings/search/settings-search.ts`,
   `src/renderer/src/components/settings/navigation/settings-deep-link-target-watcher.ts`,
   `src/renderer/src/components/settings/section-layout/settings-target-highlight.ts`).
+- `src/nebula/remote.ts` and `src/components/MachineTag.tsx`: one list across machines, where a
+  project on both is one project with its threads tagged by machine, and a lost machine's rows
+  stay from what was last seen (`src/shared/sidebar-list/hosts/host-section-rows.ts`,
+  `src/renderer/src/components/sidebar/worktree-list/rows/project-header-host-context.ts`,
+  `docs/site/content/docs/model/worktrees.mdx`).
 
 ```
 MIT License

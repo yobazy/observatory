@@ -8,6 +8,7 @@ import { restartToUpdate, useUpdateState } from "../nebula/updates";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { useRecentCount, useVisits } from "../nebula/recent";
 import { RECENT_COUNTS, recentProjects, type RecentCount } from "../nebula/recentList";
+export { MachineTag } from "./MachineTag";
 
 /** Slides the rows of `list` from where they were to where they are now
  *  whenever `order` changes, and fades in rows that just joined, so a
