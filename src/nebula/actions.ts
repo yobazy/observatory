@@ -43,6 +43,8 @@ export async function createAgent(opts: {
   /** This task's own model and effort, over the preset's and Settings'. */
   launch?: LaunchOptions;
   origin?: Origin;
+  /** The GitHub issue or pull request it works on: the thread's menu opens it. */
+  issueUrl?: string | null;
 }): Promise<string | null> {
   const { worktree, settings, preset } = opts;
   const kind = preset?.kind ?? opts.kind;
@@ -70,7 +72,7 @@ export async function createAgent(opts: {
     auto_title: true,
     cloud_prompt: null,
     starting_prompt: composed || null,
-    issue_url: null,
+    issue_url: opts.issueUrl ?? null,
   });
   if (created && "Agent" in created) {
     recordStart(created.Agent, opts.origin);

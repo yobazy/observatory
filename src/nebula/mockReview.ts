@@ -1,5 +1,5 @@
 // The browser preview's review threads and merge settings for cart-sync's
-// PR (mock.ts), as gh_review.rs would attach them. `observatory.previewPr` in
+// PR (mock.ts), as gh/review.rs would attach them. `observatory.previewPr` in
 // localStorage picks another state to look at: "pending" (checks running, so
 // Merge when ready), "auto-off" (the same in a repo with auto-merge off) or
 // "queue" (checks pass, and the base has a merge queue).

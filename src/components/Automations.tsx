@@ -131,7 +131,7 @@ export function AutomationsView() {
 
   return (
     <section className="usage automations" aria-labelledby="automations-title">
-      <header className="usage-head" data-tauri-drag-region>
+      <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="automations-title">Automations</h1>
           <p className="usage-sub">

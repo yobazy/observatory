@@ -3,8 +3,11 @@
 //! checkout. `gh` missing, signed out or pointed at a repo with no GitHub
 //! remote is an ordinary "couldn't ask", not an error to flash.
 
-use crate::gh_review::review_state;
+pub mod issues;
+pub mod review;
+
 use crate::git::rebased_head;
+use review::review_state;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -132,7 +135,7 @@ fn with_rebased_head(dir: &Path, mut pr: serde_json::Value) -> serde_json::Value
     pr
 }
 
-/// An open PR's review threads and merge settings (gh_review.rs), as
+/// An open PR's review threads and merge settings (gh/review.rs), as
 /// `review`; a merged or closed one has nothing left to review or merge.
 fn with_review(dir: &Path, mut pr: serde_json::Value) -> serde_json::Value {
     if pr["state"].as_str() == Some("OPEN") {

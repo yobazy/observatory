@@ -14,7 +14,6 @@ mod drafting;
 mod editor;
 mod files;
 mod gh;
-mod gh_review;
 mod git;
 mod icons;
 mod link_preview;
@@ -185,10 +184,13 @@ pub fn run() {
             gh::gh_pr_merge,
             gh::gh_pr_ready,
             gh::gh_pr_states,
-            gh_review::gh_pr_auto_merge,
-            gh_review::gh_pr_cancel_merge,
-            gh_review::gh_pr_enqueue,
-            gh_review::gh_pr_resolve_threads,
+            gh::review::gh_pr_auto_merge,
+            gh::review::gh_pr_cancel_merge,
+            gh::review::gh_pr_enqueue,
+            gh::review::gh_pr_resolve_threads,
+            gh::issues::gh_issue_find,
+            gh::issues::gh_issue_detail,
+            gh::issues::gh_repo_slug,
             state_commands::usage_report,
             state_commands::usage_since,
             uselog::append_use_log,

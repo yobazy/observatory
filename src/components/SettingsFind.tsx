@@ -11,8 +11,10 @@ import { openSettings, setState, useAppState } from "../nebula/store";
 /** Matches listed under the box at most; the pane shows them all. */
 const LISTED = 40;
 
-/** What's open over Settings and owns Escape: a menu, a dialog, a popover. */
+/** What's open over Settings and owns Escape: a menu, a dialog, a popover.
+ *  One left open in the view under Settings (inert there) doesn't count. */
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+const overlayOpen = () => [...document.querySelectorAll(OVERLAY)].some((el) => !el.closest("[inert]"));
 
 export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDivElement | null>; body: RefObject<HTMLDivElement | null>; ready: boolean }) {
   const { settingsTab, settingsRow } = useAppState();
@@ -90,7 +92,7 @@ export function useSettingsFind({ pane, body, ready }: { pane: RefObject<HTMLDiv
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const t = e.target;
       const inField = t !== box.current && (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement);
-      const step = escapeStep({ overlay: !!document.querySelector(OVERLAY), inField, ...state.current });
+      const step = escapeStep({ overlay: overlayOpen(), inField, ...state.current });
       if (step === "ignore") return;
       e.preventDefault();
       if (step === "close-list") setListOpen(false);

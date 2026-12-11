@@ -299,8 +299,8 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
 
   return (
     <section className="chat" style={tintStyle(lead)} aria-label={top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}>
-      <header className="chat-head" data-tauri-drag-region>
-        <LeadAvatar pet={lead.pet} size={52} frame={frame} status={status} className="chat-head-pet" />
+      <header className="chat-head top-band" data-tauri-drag-region>
+        <LeadAvatar pet={lead.pet} size={28} frame={frame} status={status} className="chat-head-pet" />
         <div className="chat-head-text" data-tauri-drag-region>
           <h1>
             {lead.name}

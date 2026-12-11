@@ -1,5 +1,5 @@
 // A pull request's open review threads and how it merges, from what gh.rs
-// and gh_review.rs read off GitHub: the Address review prompt that hands the
+// and gh/review.rs read off GitHub: the Address review prompt that hands the
 // threads to an agent, the threads to offer to mark resolved once it has
 // pushed, and which merge button the PR line shows. Kept free of the app so
 // its tests run under plain Node.
@@ -46,7 +46,7 @@ const nodes = (v: unknown): Record<string, unknown>[] => {
 
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/main/github/client/fetch/pr-conversation-response.ts
 /** Fold `gh pr view`'s JSON (its `autoMergeRequest`, and the `review` that
- *  gh_review.rs adds to an open PR) into what the PR line needs. */
+ *  gh/review.rs adds to an open PR) into what the PR line needs. */
 export function foldReview(pr: Record<string, unknown>): PrReviewState {
   const repo = pr.review === undefined ? null : obj(pr.review);
   const p = obj(repo?.pullRequest);
