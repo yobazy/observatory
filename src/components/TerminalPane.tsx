@@ -375,7 +375,7 @@ export function TerminalPane({ onNewTask, treeShown }: { onNewTask: () => void; 
       />
 
       {agent && <TurnStrip key={agent.id} agent={agent} worktree={wt} />}
-      {agent && <ContinueStrip agent={agent} />}
+      {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
