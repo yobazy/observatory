@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ProjectIdeas } from "./Ideas";
 import {
   flash,
@@ -217,11 +217,11 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
       style={colorStyle}
       aria-label={`${project.name} sessions`}
     >
-      {!compact && <header className="sessions-head" data-tauri-drag-region>
+      {!compact && <header className="sessions-head top-band" data-tauri-drag-region>
         <ProjectPlate projectId={project.id} seed={project.repo_path} />
         <div className="sessions-title" data-tauri-drag-region>
-          <h1 title={project.name} style={{ "--name-len": project.name.length } as CSSProperties}>
-            <ProjectIcon project={project} size={22} onlyPicked />
+          <h1 title={project.name}>
+            <ProjectIcon project={project} size={18} onlyPicked />
             <span className="sessions-name">{project.name}</span>
           </h1>
           <p className="sessions-path" title={project.repo_path}>

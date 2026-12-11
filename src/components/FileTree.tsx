@@ -54,7 +54,7 @@ export function useTreeShown(): [boolean, (v: boolean | ((v: boolean) => boolean
       // A convenience: it starts hidden next launch.
     }
   }, [shown]);
-  // The shelf's Tree button asks for it from inside the terminal pane.
+  // A thread's Files tab asks for it from inside the terminal pane.
   useEffect(() => {
     const toggle = () => setShown((s) => !s);
     window.addEventListener("observatory:toggle-tree", toggle);
@@ -209,7 +209,7 @@ export function FileTree({ onClose }: { onClose: () => void }) {
 
   return (
     <aside className="file-tree" aria-label="Files">
-      <header className="file-tree-head">
+      <header className="file-tree-head top-band">
         <span className="file-tree-title">Files</span>
         <span className="file-tree-where" title={root}>
           {where?.name ?? ""}

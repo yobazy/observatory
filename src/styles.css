@@ -52,6 +52,9 @@
   --r-md: 9px;
   --r-lg: 14px;
   --r-pill: 999px;
+  /* The one row every page starts with (.top-band), level with the window's
+     traffic lights. */
+  --band-h: 36px;
   /* Popovers over the app: the preview, menus. */
   --shadow-pop: 0 18px 50px rgb(0 0 0 / 0.5);
   /* Something small floating over a surface: a badge, a card lifted off its row. */
@@ -1199,38 +1202,46 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .folder-missing code {
   overflow-wrap: anywhere;
 }
+/* A project's top band: its plate, icon and name, where it lives, then
+   its buttons. --lights-pad clears the traffic lights when the projects
+   column is hidden and this one is at the window's edge. */
 .sessions-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px 12px;
-  padding: 36px 18px 16px;
-  border-bottom: 1px solid var(--line);
+  gap: 8px;
+  padding: 0 10px 0 calc(14px + var(--lights-pad, 0px));
 }
-/* The name keeps at least this much before the buttons wrap under it. */
+/* The name keeps room for a few letters; the plate and path go first. */
 .sessions-title {
-  flex: 1 1 150px;
-  min-width: 0;
-  container-type: inline-size;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 76px;
+  overflow: hidden;
 }
 .sessions-title h1 {
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 auto;
 }
 .sessions-path {
+  min-width: 0;
   color: var(--faint);
   font-size: 12px;
-  margin-top: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: text;
+}
+@container band (max-width: 460px) {
+  .sessions-path {
+    display: none;
+  }
+}
+@container band (max-width: 380px) {
+  .sessions-plate {
+    display: none;
+  }
 }
 
 /* Like the project filter in the sidebar, a step darker than its panel. */
@@ -1543,49 +1554,228 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   min-height: 0;
 }
 
-.pane-head {
+/* ---------- the top band ---------- */
+/* Every page starts with this one row, level with the traffic lights of the
+   overlay title bar and draggable as the title bar where it's empty
+   (data-tauri-drag-region). A thread's (ThreadBand.tsx): plate, name and
+   status; its views; its actions; then the live threads' plates. The
+   overlay views put their title and actions in it the same way. */
+.top-band {
+  container: band / inline-size;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 58px;
-  padding: 10px 16px 10px 20px;
+  gap: 10px;
+  flex: none;
+  box-sizing: border-box;
+  height: var(--band-h);
+  min-height: var(--band-h);
+  padding: 0 10px 0 16px;
   border-bottom: 1px solid var(--line);
   background: var(--night);
+  white-space: nowrap;
+}
+/* Its buttons sit inside it, a size down. */
+.top-band .btn:not(.btn-sm) {
+  height: 26px;
+  padding: 0 11px;
+}
+.top-band h1,
+.top-band h2 {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pane-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex: 0 1 auto;
   min-width: 0;
-  flex-wrap: wrap;
+  overflow: hidden;
 }
 .pane-name {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 40ch;
+  max-width: 36ch;
 }
 .pane-name-input {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   background: var(--panel);
   border: 1px solid var(--accent);
   border-radius: var(--r-sm);
-  padding: 2px 6px;
+  padding: 1px 6px;
   outline: none;
   width: 30ch;
 }
 .pane-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  min-width: 0;
   color: var(--muted);
   font-size: 12px;
   white-space: nowrap;
+}
+.band-plate {
+  display: inline-flex;
+  flex: none;
+}
+/* Project and branch: what the Read view's title block used to open with. */
+.band-where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+}
+/* An empty band: still a title bar to drag the window by. */
+.band-gap {
+  flex: 1;
+  align-self: stretch;
+}
+
+/* The thread's views, as tabs: Read and Terminal swap the pane; Browser and
+   Files open beside it. */
+.band-tabs,
+.band-tab-pair {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.band-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  font-size: 12.5px;
+  font-weight: 550;
+  transition: color var(--dur-quick), background var(--dur-quick);
+}
+.band-tab:hover {
+  color: var(--text);
+}
+.band-tab.is-on {
+  background: var(--raised);
+  color: var(--text);
+}
+.band-tab.is-down {
+  color: var(--faint);
+}
+
+/* The Live strip, as small plates at the band's right end. Its width comes
+   from the band, never its plates (LivePlates measures it), and it gives way
+   first when the band is short of room. */
+.band-live {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 100 auto;
+  box-sizing: content-box;
+  min-width: 36px;
+  height: 26px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+  overflow: hidden;
+}
+.band-lens {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+}
+.band-lens .plate {
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
+  transition: transform var(--dur-fold) var(--ease-fold);
+}
+.band-lens:hover .plate {
+  transform: scale(1.12);
+}
+.band-lens.is-on .plate {
+  box-shadow: 0 0 0 1.5px var(--night), 0 0 0 3px var(--accent);
+}
+.band-live-more {
+  flex: none;
+  height: 20px;
+  min-width: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.band-live-more:hover,
+.band-live-more[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--raised);
+}
+/* "+N": the whole strip, as it was, over the page. */
+.live-pop {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: min(560px, calc(100vw - 16px));
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 10px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  outline: none;
+  animation: fade var(--dur-quick) ease-out;
+}
+.band-more[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* Short of room, the band drops what's said elsewhere, then folds its rare
+   actions into "…". */
+.band-narrow {
+  display: none;
+}
+@container band (max-width: 860px) {
+  .band-where,
+  .band-wide {
+    display: none;
+  }
+  .band-narrow {
+    display: contents;
+  }
+}
+@container band (max-width: 560px) {
+  .band-tab {
+    padding: 0 7px;
+  }
+  .pane-verdict {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .band-lens .plate {
+    transition: none;
+  }
 }
 .pill {
   font-size: 11.5px;
@@ -1614,8 +1804,10 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 .pane-actions {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
   flex: none;
+  margin-left: auto;
 }
 /* Restart and Archive are rare: quiet until the header is pointed at. */
 .pane-actions .btn-rare {
@@ -2857,31 +3049,38 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   min-height: 0;
   background: var(--panel);
 }
+/* An overlay view's top band: its title and a line on what it holds, then
+   its controls. The line gives way first. */
 .usage-head {
-  display: flex;
-  align-items: flex-start;
   gap: 16px;
-  padding: 16px 24px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 12px 0 calc(20px + var(--lights-pad, 0px));
+}
+.usage-head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }
 .usage-head h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  flex: none;
 }
 .usage-sub {
-  margin: 4px 0 0;
-  color: var(--muted);
-  max-width: 62ch;
-  line-height: 1.5;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12.5px;
 }
 .usage-controls {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex: none;
   justify-content: flex-end;
 }
 .usage-body {
@@ -3992,16 +4191,16 @@ td.task-last {
 .column[hidden] {
   display: none;
 }
-/* Buttons that bring hidden columns back, over the terminal's header. */
+/* Buttons that bring hidden columns back, in the top band's row. */
 .reveal {
   position: absolute;
-  top: 17px;
+  top: calc((var(--band-h) - 24px) / 2);
   z-index: 4;
   display: flex;
   gap: 2px;
 }
 .column-terminal .pane-head {
-  padding-left: calc(20px + var(--reveal-pad, 0px));
+  padding-left: calc(16px + var(--reveal-pad, 0px));
 }
 
 /* ---------- project icons ---------- */
@@ -4033,11 +4232,6 @@ td.task-last {
 :root[data-mode="light"] .picon-mono {
   color: hsl(var(--hue) 35% 32%);
   background: hsl(var(--hue) 30% 91%);
-}
-.sessions-title h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
 }
 
 .icon-picker-head {
@@ -6591,8 +6785,7 @@ button.rd-sub:focus-visible .rd-sub-open {
     animation: none;
   }
   .rd-opt,
-  .rd-point,
-  .rd-hero-status {
+  .rd-point {
     transition: none;
   }
 }
@@ -7587,14 +7780,9 @@ button.attempt-status:hover span:nth-child(2) {
   border-left: 1px solid var(--line);
 }
 .fpv-head {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 58px;
-  padding: 10px 12px 10px calc(16px + var(--reveal-pad, 0px));
-  border-bottom: 1px solid var(--line);
-  background: var(--night);
+  padding: 0 12px 0 calc(16px + var(--reveal-pad, 0px));
 }
 .fpv.is-beside .fpv-head {
   padding-left: 12px;
@@ -10838,7 +11026,7 @@ button.board-main:hover .board-title {
   font-size: 11.5px;
   white-space: nowrap;
 }
-@media (max-width: 900px) {
+@container band (max-width: 980px) {
   .inbox-keys {
     display: none;
   }
@@ -11062,24 +11250,10 @@ button.care-mark:hover {
 }
 
 /* Names and headlines are set in the display face. */
-.sessions-head {
-  align-items: center;
-  column-gap: 16px;
-}
 .sessions-plate {
   flex: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 10px 24px -12px rgb(0 0 0 / 0.7);
-}
-/* A long name shrinks to fit its column, down to a floor, and only then
-   ends in an ellipsis instead of being cut mid-letter. --name-len is its
-   length in characters; 32px is the icon and its gap. */
-.sessions-title h1 {
-  font-family: var(--display);
-  font-size: clamp(19px, calc((100cqi - 32px) / (var(--name-len, 12) * 0.56)), 27px);
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  line-height: 1.05;
+  box-shadow: 0 0 0 1px var(--line);
 }
 .sessions-name {
   min-width: 0;
@@ -11087,113 +11261,17 @@ button.care-mark:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pane-name {
-  font-family: var(--display);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
 .pane-head {
   background: var(--term);
 }
 
-/* The record sleeve (Reader.tsx ReaderHero): the thread's plate as its
-   art, with a lamp in its status color glowing behind it. */
-.rd-hero {
-  --lamp: var(--plate-idle);
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  margin-bottom: 10px;
-}
-.rd-hero.is-needs_feedback {
-  --lamp: var(--plate-waiting);
-}
-.rd-hero.is-running {
-  --lamp: var(--plate-running);
-}
-.rd-hero.is-finished {
-  --lamp: var(--plate-done);
-}
-.rd-hero.is-terminated {
-  --lamp: var(--plate-error);
-}
-.rd-hero-lamp {
-  position: absolute;
-  z-index: -1;
-  left: -150px;
-  top: -170px;
-  width: 440px;
-  height: 440px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--lamp) 15%, transparent), transparent);
-  pointer-events: none;
-  transition: background 600ms ease;
-}
-:root[data-mode="light"] .rd-hero-lamp {
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--lamp) 22%, transparent), transparent);
-}
-.rd-hero .plate {
-  flex: none;
-  border-radius: 50%;
-  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 28px 50px -24px rgb(0 0 0 / 0.85);
-}
-.rd-hero.is-needs_feedback .plate {
-  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 0 0 4px color-mix(in srgb, var(--plate-waiting) 30%, transparent),
-    0 28px 50px -24px rgb(0 0 0 / 0.85);
-}
-:root[data-mode="light"] .rd-hero .plate,
-:root[data-mode="light"] .sessions-plate {
-  box-shadow: 0 22px 40px -22px rgb(18 23 38 / 0.55);
-}
-.rd-hero-text {
-  min-width: 0;
-}
-.rd-hero-where {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+/* Where the thread runs, small, atop the Read view (Reader.tsx ReaderWhere);
+   its plate, name and status are in the top band. */
+.rd-where {
+  margin: 0 0 14px;
+  font-size: 12px;
   color: var(--faint);
   overflow-wrap: anywhere;
-}
-.rd-hero-name {
-  margin: 8px 0 8px;
-  font-family: var(--display);
-  font-size: 34px;
-  font-weight: 600;
-  letter-spacing: -0.035em;
-  line-height: 1.05;
-  overflow-wrap: anywhere;
-}
-.rd-hero-meta {
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: baseline;
-  color: var(--muted);
-  font-size: 12.5px;
-}
-.rd-hero-status {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  transition: color var(--dur-enter) var(--ease-enter);
-}
-.rd-hero-status.is-needs_feedback {
-  color: var(--st-waiting);
-}
-.rd-hero-status.is-running {
-  color: var(--st-running);
-}
-.rd-hero-status.is-terminated {
-  color: var(--st-error);
 }
 .md-doc.rd-md {
   font-size: 15px;
@@ -11213,16 +11291,8 @@ button.care-mark:hover {
   color: var(--faint);
 }
 
-/* The eyepiece row (LiveStrip.tsx): one lens per live thread. */
-.live-strip {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 12px 16px 10px;
-  border-bottom: 1px solid var(--line);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
+/* The full Live strip, in the top band's "+N" popover (TopBand.tsx): one
+   lens per live thread. */
 .lens {
   flex: none;
   width: 72px;
@@ -11258,12 +11328,6 @@ button.care-mark:hover {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: center;
-}
-.live-more {
-  align-self: center;
-  padding: 0 8px;
-  color: var(--faint);
-  font-size: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
   .lens .plate {
@@ -12037,29 +12101,30 @@ button.care-mark:hover {
   height: 100%;
   background: var(--panel);
 }
+/* A lead's chat starts with the same band: its pet, name, and a line on
+   what it is and costs. */
 .chat-head {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 58px;
-  padding: 12px 22px;
-  border-bottom: 1px solid var(--line);
+  gap: 10px;
+  padding: 0 12px 0 calc(16px + var(--reveal-pad, 0px));
   background: linear-gradient(180deg, color-mix(in oklab, var(--t) 12%, transparent), transparent), var(--night);
 }
 .chat-head-text {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
 }
 .chat-head h1 {
-  margin: 0;
-  font: 600 19px var(--display);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: 0 1 auto;
 }
 .chat-meta {
-  margin: 2px 0 0;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 12px;
   color: var(--faint);
 }
@@ -12420,7 +12485,8 @@ button.care-mark:hover {
   }
   .chat-head {
     flex-wrap: wrap;
-    padding: 12px 14px;
+    height: auto;
+    padding: 4px 14px;
   }
   .chat-log {
     padding: 14px;
@@ -12542,8 +12608,19 @@ button.care-mark:hover {
 }
 .map-legend {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: 12px;
+  overflow: hidden;
+}
+@container band (max-width: 720px) {
+  .map-legend {
+    display: none;
+  }
+}
+/* The grid's line on what it shows, cut short in the band. */
+.grid-head .pane-meta > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .map-legend > span {
   display: inline-flex;
@@ -13952,14 +14029,11 @@ button.status-row:focus-visible {
   font-size: 12.5px;
 }
 .file-tree-head {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  min-height: 58px;
-  padding: 10px 8px 6px calc(14px + var(--reveal-pad, 0px));
+  padding: 0 8px 0 calc(14px + var(--reveal-pad, 0px));
 }
 .column-terminal.has-tree .pane-head {
-  padding-left: 20px;
+  padding-left: 16px;
 }
 .file-tree-title {
   font-weight: 600;

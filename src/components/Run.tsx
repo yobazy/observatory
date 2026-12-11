@@ -111,9 +111,10 @@ export function BandRunLine({ worktree }: { worktree: Worktree }) {
   );
 }
 
-/** Above an agent's terminal: the dev servers it started itself, the newest
- *  as a link and the rest in a menu, greyed once nothing answers there. */
-export function AgentServerLink({ agentId }: { agentId: string }) {
+/** In a thread's top band: the dev servers it started itself, as its Browser
+ *  tab (the newest; on while the browser shows) and the rest in a menu,
+ *  greyed once nothing answers there. */
+export function AgentServerLink({ agentId, tab }: { agentId: string; tab: boolean }) {
   const rows = useAppState().agentUrls[agentId] ?? [];
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   if (!rows.length) return null;
@@ -121,16 +122,17 @@ export function AgentServerLink({ agentId }: { agentId: string }) {
   return (
     <>
       <button
-        className={`link-btn agent-server${first.live ? "" : " is-down"}`}
+        className={`band-tab agent-server${first.live ? "" : " is-down"}${tab ? " is-on" : ""}`}
+        aria-pressed={tab}
         onClick={(e) => openServer(e, first.url, agentId)}
         title={
           first.live
-            ? `Open ${first.url}, where this task's dev server is (⌥-click: in your browser)`
-            : `Nothing answers at ${first.url} now. Open it anyway`
+            ? `Open ${pretty(first.url)}, where this task's dev server is, in the browser (⌥-click: in your own browser)`
+            : `Nothing answers at ${pretty(first.url)} now. Open it anyway`
         }
       >
         <span className={first.live ? "live-dot" : "down-dot"} aria-hidden />
-        {pretty(first.url)} ↗
+        Browser
       </button>
       {rest.length > 0 && (
         <button
