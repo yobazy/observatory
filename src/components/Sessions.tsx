@@ -339,7 +339,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
       </div>}
 
       <PicksContext.Provider value={picks}>
-      <div className="bands" ref={bandsRef} onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
+      <div className="bands" ref={bandsRef} data-preview onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
         {worktrees.map((wt) => (
           <Band
             key={wt.id}

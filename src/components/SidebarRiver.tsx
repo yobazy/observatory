@@ -39,8 +39,8 @@ export function RiverActions({ project, onNewTask }: { project: Project; onNewTa
   return (
     <span className="river-actions">
       <button
-        className="icon-btn"
-        title={`New task in ${project.name}`}
+        className="icon-btn river-new"
+        title={`New task in ${project.name} (⌘N starts one in the project you're in)`}
         aria-label={`New task in ${project.name}`}
         onClick={() => onNewTask(mainWorktree(state, project.id))}
       >

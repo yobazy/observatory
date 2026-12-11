@@ -48,6 +48,12 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   thread across all projects. Click one to open it.
 - **Worktree bands**: sessions grouped by branch, with the ones that need you first. Switching
   projects brings back the session you last had open there.
+- **Thread rows**: two lines each, the name and its age, then its status shape, agent and latest
+  line (or its branch). Only the thread you have open is shaded. One marked active (`A`, or
+  `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their marks.
+  Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
+  did and the end of its screen. The By status lanes and the phone's list read the same way. In
+  the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
 - **Turn summary**: a line above each terminal says what the latest turn did, for Claude Code and
   Codex threads. Open it for the commands it ran, folded into one line.
 - **Terminal**: attach to any agent or shell. Shift+Enter inserts a newline in Claude Code.
@@ -56,7 +62,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   Web addresses and file paths it prints are links. `⌘G` shows up to four terminals in a grid.
 - **Right-click a task** for the TUI's menu: follow-up prompt, restart, duplicate, rename,
   archive, run or stop the dev server, open the worktree, delete. Observatory adds pin to top,
-  priority, tags, a color, and **Move to project…**, which starts a new thread in another project
+  priority, tags, a color (a swatch before its name), and **Move to project…**, which starts a new thread in another project
   with a brief of this one.
 - **Hide either column** with `⌘B` (projects) and `⌥⌘B` (tasks), or drag them to resize.
 - **New task** (`⌘N`): on an existing branch or a new worktree (the branch name is suggested from

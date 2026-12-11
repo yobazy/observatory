@@ -20,7 +20,7 @@ import { relativeTime } from "../nebula/status";
 import { flash, getState, projectOfWorktree, projectWorktrees, threadAgents, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
 import { useEscape } from "./Dialogs";
-import { ProjectDot, selectAgent } from "./Sidebar";
+import { SideThreadRow } from "./SideThreadRow";
 import { CareMark } from "./Care";
 import { Scrim } from "./Scrim";
 
@@ -509,29 +509,14 @@ export function FollowUps() {
       </h2>
       <ul>
         {shown.map(({ agent, at }) => {
-          const project = projectOfWorktree(state, agent.worktree_id);
           return (
             <li key={agent.id}>
-              <button
-                className="side-row"
-                onClick={() => selectAgent(agent)}
-                title={`${agent.name}, in ${project?.name ?? "its project"}${agent.archived ? " (archived)" : ""}.\nClick to open it; ✓ when you're done with it.`}
-              >
-                <span className="side-row-name">{agent.name}</span>
-                <span
-                  className="side-row-age"
-                  title={`${isAutoFollowUp(state, agent.id) ? "Finished while you were away," : "Flagged"} ${new Date(at).toLocaleString()}`}
-                >
-                  {relativeTime(at)}
-                </span>
-                <span className="side-row-sub">
-                  <ProjectDot project={project} />
-                  <span className="side-row-text">
-                    {project?.name}
-                    {agent.archived && " · archived"}
-                  </span>
-                </span>
-              </button>
+              <SideThreadRow
+                agent={agent}
+                at={at}
+                ageTitle={`${isAutoFollowUp(state, agent.id) ? "Finished while you were away," : "Flagged"} ${new Date(at).toLocaleString()}`}
+                text={agent.archived ? "archived" : null}
+              />
               <button
                 className="followup-clear"
                 onClick={() => void toggleFlag(agent)}
