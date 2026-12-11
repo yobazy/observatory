@@ -29,6 +29,8 @@ export interface CanvasProps {
   /** One card at a time: narrow windows and the phone. */
   narrow: boolean;
   label: string;
+  /** Whose arrangement this is (a worktree); a new one isn't a new card. */
+  scope?: string;
   /** Laid over card `card`'s body (the open thread's terminal); hidden,
    *  but kept attached, when no card shows it. */
   overlay?: { card: string | null; under: string | null; node: ReactNode };
@@ -97,14 +99,15 @@ export function Canvas(p: CanvasProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A new card from ⌘D takes the keyboard (its picker).
+  // A new card from ⌘D takes the keyboard (its picker); opening a thread
+  // whose worktree has more cards doesn't.
   const count = cards.length;
-  const prevCount = useRef(count);
+  const prev = useRef({ count, scope: p.scope });
   useEffect(() => {
-    if (count > prevCount.current) focusInto(shown.focus);
-    prevCount.current = count;
+    if (count > prev.current.count && p.scope === prev.current.scope) focusInto(shown.focus);
+    prev.current = { count, scope: p.scope };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count]);
+  }, [count, p.scope]);
 
   const drag = useViewDrag();
   const target = useDropTarget(root, drag, p.onDrop ? cards.length : 0);

@@ -120,6 +120,14 @@
 .card-gap {
   flex: 1;
 }
+/* A card's status dot holds still: the sidebar row and the band's plates
+   already move, and every running animation costs idle CPU. */
+.card-head .sdot,
+.card-head .sdot::before,
+.card-head .sdot::after,
+.card-head .sdot * {
+  animation: none !important;
+}
 .card-x {
   width: 20px;
   height: 20px;

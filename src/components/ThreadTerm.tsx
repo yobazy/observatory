@@ -144,11 +144,18 @@ export function ThreadTerm({ agent, focused, onFocus }: { agent: Agent; focused:
     };
   }, [font.family, font.size, font.lineHeight]);
 
-  // The focused card takes the keyboard, and reading it marks it seen.
+  // The focused card takes the keyboard, and reading it marks it seen. On
+  // mount only when the keyboard isn't somewhere else: a thread opened from
+  // the list keeps the keyboard in the list.
+  const mounted = useRef(false);
   useEffect(() => {
+    const first = !mounted.current;
+    mounted.current = true;
     if (!focused) return;
-    if (!term.current?.textarea?.matches(":focus")) term.current?.focus();
-    if (agent.unseen) void send("MarkAgentSeen", { id: agent.id });
+    const at = document.activeElement;
+    const free = !at || at === document.body || !!at.closest(".canvas, .grid-view");
+    if ((!first || free) && !term.current?.textarea?.matches(":focus")) term.current?.focus();
+    if (agent.unseen && document.hasFocus()) void send("MarkAgentSeen", { id: agent.id });
   }, [focused, agent.unseen, agent.id]);
 
   return (

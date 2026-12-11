@@ -203,6 +203,7 @@ export function previewClosed() {
   else updateArrangement(current(), (a) => setCard(a, c.id, { view: paneMode() }));
 }
 
-// Something asked for Read or the terminal (a row's "Read", a moment
-// replayed, a file sent to the reply): show it.
-onPaneRequest((m) => openView(m));
+// Something asked for Read or the terminal (a row's "Answer", a moment
+// replayed, a file sent to the reply): show it, once a thread picked in the
+// same breath is open, so it lands in that thread's cards.
+onPaneRequest((m) => queueMicrotask(() => openView(m)));

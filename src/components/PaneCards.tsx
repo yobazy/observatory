@@ -69,7 +69,7 @@ export function PaneCanvas({
   root: string;
 }) {
   const state = useAppState();
-  const { arr } = useArrangement();
+  const { wt, arr } = useArrangement();
   const self = agent?.id ?? null;
   useEffect(() => setNarrow(narrow), [narrow]);
   const all = cardsOf(arr.root);
@@ -154,6 +154,7 @@ export function PaneCanvas({
       arr={arr}
       narrow={narrow}
       label="Thread views"
+      scope={wt}
       overlay={{ card: where.term, under: where.read ?? focusedCard(arr).id, node: term }}
       body={body}
       title={title}
