@@ -1,0 +1,68 @@
+// A thread's files to preview (S81): what its replies name and its steps
+// wrote, resolved in its checkout on its machine (`resolve_paths`), and what
+// it showed with `nebula open`, each opened for preview (`open_preview`) so
+// the machine serves it and the strip can show a picture's thumbnail.
+import { useEffect, useMemo, useState } from "react";
+import type { Entry } from "@shared/nebula/transcript";
+import { mentionsIn, threadFiles, type Kind, type ThreadFiles } from "./previewFiles";
+import { useShown } from "./shownFiles";
+import { conn } from "./client";
+
+export interface Opened {
+  path: string;
+  kind: Kind;
+  size: number;
+  modified: number;
+}
+
+const resolved = new Map<string, string | null>();
+const opened = new Map<string, Opened | null>();
+const at = (hostId: string, cwd: string, p: string) => `${hostId}\n${cwd}\n${p}`;
+
+/** Open `path` for preview on `hostId` once; null when it can't be. */
+export async function openFor(hostId: string, path: string): Promise<Opened | null> {
+  const key = `${hostId}\n${path}`;
+  if (opened.has(key)) return opened.get(key)!;
+  const got = await conn(hostId)
+    .invoke<Opened>("open_preview", { path })
+    .catch(() => null);
+  opened.set(key, got);
+  return got;
+}
+
+export function useThreadFiles(hostId: string, agentId: string, entries: Entry[] | undefined, cwd: string | undefined): ThreadFiles {
+  const shown = useShown(`${hostId}/${agentId}`);
+  const mentions = useMemo(() => mentionsIn(entries ?? []), [entries]);
+  const [ver, setVer] = useState(0);
+  useEffect(() => {
+    if (!cwd) return;
+    let live = true;
+    const todo = [...new Set(mentions.map((m) => m.path))].filter((p) => !resolved.has(at(hostId, cwd, p)));
+    void (async () => {
+      if (todo.length) {
+        const got = await conn(hostId)
+          .invoke<(string | null)[]>("resolve_paths", { candidates: todo, cwd })
+          .catch(() => null);
+        if (!got) return;
+        todo.forEach((p, i) => resolved.set(at(hostId, cwd, p), got[i] ?? null));
+      }
+      // Open what's new, so it's served for its thumbnail and its preview.
+      const paths = [...new Set([...todo.map((p) => resolved.get(at(hostId, cwd, p))), ...shown.map((s) => s.path)])].filter(Boolean) as string[];
+      await Promise.all(paths.map((p) => openFor(hostId, p)));
+      if (live) setVer((v) => v + 1);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [hostId, cwd, mentions, shown]);
+  return useMemo(() => {
+    const map: Record<string, string | null | undefined> = {};
+    if (cwd) for (const m of mentions) map[m.path] = resolved.get(at(hostId, cwd, m.path));
+    const files = threadFiles(mentions, map, shown);
+    // Only what's there to open.
+    const ok = (p: string) => opened.get(`${hostId}\n${p}`) !== null;
+    return { all: files.all.filter(ok), byEntry: Object.fromEntries(Object.entries(files.byEntry).map(([n, ps]) => [n, ps.filter(ok)])) };
+    // `ver` says the machine has answered.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostId, cwd, mentions, shown, ver]);
+}

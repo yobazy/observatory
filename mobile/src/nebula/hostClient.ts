@@ -9,6 +9,7 @@ import { sessionKey } from "@shared/nebula/types";
 import type { Transcript } from "@shared/nebula/transcript";
 import type { FleetSocket } from "@shared/hub/fleet";
 import { decodeBase64 } from "@/lib/base64";
+import { noteShown } from "./shownFiles";
 
 /** Long enough for a slow `git worktree add`, short enough to notice a hung daemon. */
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -186,5 +187,7 @@ export class HostClient {
     }
     if ("SessionExited" in event) this.exitHandlers.get(sessionKey(event.SessionExited.session))?.(event.SessionExited.exit_code);
     if ("Snapshot" in event) onSnapshot?.();
+    // S81: `nebula open <file>` from an agent: its thread's strip has them.
+    if ("FilesOpened" in event) noteShown(this.hostId, event.FilesOpened.agent, event.FilesOpened.paths);
   }
 }

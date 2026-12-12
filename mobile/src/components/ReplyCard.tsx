@@ -74,6 +74,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
           {card.asks.map((a) => (
             <AskView key={a.n} ask={a} pick={picks[a.n]} def={recommended[a.n]} canTap={canTap} answered={answered} onPick={p.onPick} small={compact} />
           ))}
+          {quick.length > 0 && !compact && card.asksNote ? <Markdown text={card.asksNote} /> : null}
           {quick.length > 0 && p.onQuick && (
             <View style={styles.opts}>
               {quick.map((q, i) => (
@@ -102,7 +103,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
               <Text style={styles.suggestText}>Take its picks: {picksLine(recommended)}</Text>
             </Pressable>
           ) : null}
-          {!compact && card.asksNote ? <Markdown text={card.asksNote} /> : null}
+          {!compact && card.asksNote && !quick.length ? <Markdown text={card.asksNote} /> : null}
         </View>
       )}
       {!compact && card.details ? (

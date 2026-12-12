@@ -17,6 +17,7 @@ import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
+import { FileChips } from "./FileChips";
 import { C, R } from "@/theme";
 
 /** A reply typed into the thread, woken first when it's asleep. */
@@ -42,22 +43,27 @@ export const ReplyEntry = memo(function ReplyEntry({
   e,
   cards,
   deliver,
+  files,
 }: {
   hostId: string;
   agent: Agent;
   e: Entry;
   cards: ThreadCards;
   deliver(text: string): Promise<unknown>;
+  /** S81: the files this reply names, to open full screen. */
+  files?: string[];
 }) {
   const card = useMemo(() => readCard(e.text), [e.text]);
   const key = threadKey(hostId, agent.id);
   const taps = useTaps(key);
   const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
+  const chips = files?.length ? <FileChips hostId={hostId} paths={files} thread={agent.id} /> : null;
   if (!isCard(card))
     return (
       <View style={{ gap: 8 }}>
         {thought}
         <Markdown text={e.text} />
+        {chips}
       </View>
     );
   const live = cards.live === e.n && !!cards.card;
@@ -75,6 +81,7 @@ export const ReplyEntry = memo(function ReplyEntry({
         onSuggested={(p) => setTaps(key, e.n, p)}
         onQuick={(text) => void quick(hostId, agent, e.n, text, deliver)}
       />
+      {chips}
     </View>
   );
 });

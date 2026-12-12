@@ -45,7 +45,7 @@ function NeedsYouItem({ spans }: { spans: Span[] }) {
   );
 }
 
-function BlockView({ b, needs }: { b: Block; needs: boolean }) {
+export function BlockView({ b, needs }: { b: Block; needs: boolean }) {
   switch (b.kind) {
     case "heading":
       return (

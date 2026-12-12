@@ -4,11 +4,12 @@
 // against main.
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DiffFile } from "@shared/nebula/diffParse";
 import { useLive } from "@/nebula/store";
-import { useHostId } from "@/nebula/routes";
+import { previewHref, useHostId } from "@/nebula/routes";
+import { previewable } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { baseBranch, gitStatus, loadChanges, type Changes, type GitStatus, type Scope } from "@/nebula/changes";
 import { Segmented } from "@/components/Segmented";
@@ -144,6 +145,21 @@ export default function ChangesScreen() {
                 </View>
                 <Text style={styles.plus}>+{f.insertions}</Text>
                 <Text style={styles.minus}>−{f.deletions}</Text>
+                {/* S81: a picture, page or doc opens full screen, a picture with Before / After. */}
+                {previewable(f.path) && f.status !== "deleted" ? (
+                  <Pressable
+                    onPress={() => {
+                      haptic.tap();
+                      router.push(previewHref(hostId, `${wt.path}/${f.path}`, id, changes?.against));
+                    }}
+                    hitSlop={6}
+                    style={styles.preview}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Preview ${f.path.split("/").pop()}`}
+                  >
+                    <Text style={styles.previewText}>Preview</Text>
+                  </Pressable>
+                ) : null}
               </Pressable>
               {shown && (
                 <View style={styles.diff}>
@@ -187,6 +203,8 @@ const styles = StyleSheet.create({
   name: { color: C.text, fontSize: 15, fontWeight: "600" },
   dir: { color: C.faint, fontSize: 12 },
   plus: { color: C.done, fontSize: 13, fontFamily: MONO },
+  preview: { marginLeft: 2, paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.pill, backgroundColor: C.raised },
+  previewText: { color: C.accent, fontSize: 13, fontWeight: "600" },
   minus: { color: C.error, fontSize: 13, fontFamily: MONO },
   diff: { backgroundColor: C.term, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   hunk: { color: C.running, fontFamily: MONO, fontSize: 12, paddingHorizontal: 10, paddingVertical: 4, opacity: 0.8 },
