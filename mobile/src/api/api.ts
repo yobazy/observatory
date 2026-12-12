@@ -43,9 +43,15 @@ export interface Paired {
  *  on the server. */
 export const DEV_SAME_ORIGIN = Platform.OS === "web" && process.env.EXPO_PUBLIC_DEV_SAME_ORIGIN === "1";
 
+/** DEV ONLY, with DEV_SAME_ORIGIN: a machine on this computer
+ *  (`localhost:7481`, the sandbox behind its header proxy) over plain HTTP,
+ *  so the web build can pair for real. Everything else is HTTPS. */
+const devPlain = (address: string) => DEV_SAME_ORIGIN && /^(localhost|127\.0\.0\.1)(:|$)/.test(address);
+const httpOf = (address: string) => (devPlain(address) ? `http://${address}` : httpBase(address));
+
 function base(host: Host): string {
   if (host.sameOrigin) return typeof location === "undefined" ? "" : location.origin;
-  return httpBase(host.address);
+  return httpOf(host.address);
 }
 
 export function authHeaders(host: Host): Record<string, string> {
@@ -56,7 +62,7 @@ export function authHeaders(host: Host): Record<string, string> {
 export function socketFor(host: Host): string {
   if (host.sameOrigin && typeof location !== "undefined")
     return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
-  return socketUrl(host.address);
+  return devPlain(host.address) ? `ws://${host.address}/ws` : socketUrl(host.address);
 }
 
 /** This phone's token was revoked on the machine (or never was): pair again. */
@@ -105,7 +111,7 @@ async function call(url: string, init: RequestInit, what: string): Promise<Respo
 /** Trade a pairing code for this phone's token. */
 export async function pair(address: string, code: string, name: string): Promise<Paired> {
   const res = await call(
-    `${httpBase(address)}/pair`,
+    `${httpOf(address)}/pair`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name }) },
     "Pairing",
   );

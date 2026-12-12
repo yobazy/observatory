@@ -33,7 +33,7 @@
   },
   "scripts": {
     "start": "expo start",
-    "ios": "expo run:ios",
+    "ios": "scripts/ios.sh",
     "web": "expo start --web",
     "postinstall": "node scripts/build-xterm-bundle.mjs",
     "typecheck": "tsc --noEmit",
@@ -41,7 +41,9 @@
     "check": "tsc --noEmit && vitest run",
     "export:web": "expo export -p web",
     "export:web:dev": "EXPO_PUBLIC_DEV_SAME_ORIGIN=1 expo export -p web",
-    "export:ios": "expo export -p ios"
+    "export:ios": "expo export -p ios",
+    "ios:release": "scripts/ios.sh --release",
+    "ios:xcode": "scripts/ios.sh --open"
   },
   "private": true
 }

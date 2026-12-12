@@ -1,0 +1,125 @@
+// An agent's reply drawn natively from markdown.ts's blocks: headings,
+// lists, quotes, and code in a scrolling monospace box.
+import { memo, useMemo } from "react";
+import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { parseBlocks, parseInline, type Block, type Span } from "@/lib/markdown";
+import { splitReason } from "@shared/nebula/needsYouWhy";
+import { C, MONO, R } from "@/theme";
+
+function Spans({ spans }: { spans: Span[] }) {
+  return (
+    <>
+      {spans.map((s, i) => (
+        <Text
+          key={i}
+          onPress={s.href ? () => void Linking.openURL(s.href!).catch(() => {}) : undefined}
+          style={[
+            s.bold && styles.bold,
+            s.italic && styles.italic,
+            s.strike && styles.strike,
+            s.code && styles.inlineCode,
+            s.href ? styles.link : null,
+          ]}
+        >
+          {s.text}
+        </Text>
+      ))}
+    </>
+  );
+}
+
+/** Under a "Needs you" heading, each item's action, then why only you can
+ *  do it, muted (the rule the app's prompts carry, needsYouWhy.ts). */
+function NeedsYouItem({ spans }: { spans: Span[] }) {
+  const text = spans.map((s) => (s.code ? `\`${s.text}\`` : s.text)).join("");
+  const r = splitReason(text);
+  if (!r) return <Spans spans={spans} />;
+  return (
+    <>
+      <Spans spans={parseInline(r.action)} />
+      <Text style={{ color: C.faint }}>
+        {/^because\s/i.test(r.reason) ? " " : " — "}
+        <Spans spans={parseInline(r.reason)} />
+      </Text>
+    </>
+  );
+}
+
+function BlockView({ b, needs }: { b: Block; needs: boolean }) {
+  switch (b.kind) {
+    case "heading":
+      return (
+        <Text style={[styles.p, styles.heading, b.level <= 2 && styles.h1]}>
+          <Spans spans={b.spans} />
+        </Text>
+      );
+    case "para":
+      return (
+        <Text style={styles.p} selectable>
+          <Spans spans={b.spans} />
+        </Text>
+      );
+    case "item":
+      return (
+        <View style={[styles.item, { paddingLeft: 4 + b.depth * 16 }]}>
+          <Text style={[styles.p, styles.marker]}>{b.checked === undefined ? b.marker : b.checked ? "☑" : "☐"}</Text>
+          <Text style={[styles.p, { flex: 1 }]} selectable>
+            {needs ? <NeedsYouItem spans={b.spans} /> : <Spans spans={b.spans} />}
+          </Text>
+        </View>
+      );
+    case "quote":
+      return (
+        <View style={styles.quote}>
+          <Text style={[styles.p, { color: C.muted }]}>
+            <Spans spans={b.spans} />
+          </Text>
+        </View>
+      );
+    case "code":
+      return (
+        <ScrollView horizontal style={styles.code} contentContainerStyle={{ padding: 10 }} showsHorizontalScrollIndicator={false}>
+          <Text style={styles.codeText} selectable>
+            {b.text}
+          </Text>
+        </ScrollView>
+      );
+    case "rule":
+      return <View style={styles.rule} />;
+  }
+}
+
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
+  const blocks = useMemo(() => parseBlocks(text), [text]);
+  const underNeedsYou = useMemo(() => {
+    let on = false;
+    return blocks.map((b) => {
+      if (b.kind === "heading") on = /needs you/i.test(b.spans.map((s) => s.text).join(""));
+      return on;
+    });
+  }, [blocks]);
+  return (
+    <View style={{ gap: 8 }}>
+      {blocks.map((b, i) => (
+        <BlockView key={i} b={b} needs={underNeedsYou[i]} />
+      ))}
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  p: { color: C.text, fontSize: 16, lineHeight: 23 },
+  heading: { fontWeight: "700", marginTop: 4 },
+  h1: { fontSize: 18 },
+  bold: { fontWeight: "700" },
+  italic: { fontStyle: "italic" },
+  strike: { textDecorationLine: "line-through", color: C.muted },
+  inlineCode: { fontFamily: MONO, fontSize: 14, color: C.accent, backgroundColor: C.raised },
+  link: { color: C.running, textDecorationLine: "underline" },
+  item: { flexDirection: "row", gap: 8 },
+  marker: { color: C.faint, minWidth: 14 },
+  quote: { borderLeftWidth: 3, borderLeftColor: C.raised, paddingLeft: 10 },
+  code: { backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  codeText: { fontFamily: MONO, fontSize: 13, lineHeight: 19, color: C.text },
+  rule: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginVertical: 6 },
+});

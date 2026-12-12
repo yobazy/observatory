@@ -1,0 +1,54 @@
+// A thread's conversation, read again as it moves, the way the desktop's
+// Reader does: from the last entry on (which can still gain results), merged
+// into what's shown (transcript.ts, shared).
+import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import type { Agent } from "@shared/nebula/types";
+import { merge, type Transcript } from "@shared/nebula/transcript";
+import { readTranscript } from "./client";
+import { useApp } from "./store";
+
+const EVERY_MS = 2_500;
+
+/** undefined while the first read is out; null when there's no log. */
+export function useTranscript(agent: Agent | undefined): Transcript | null | undefined {
+  const [got, setGot] = useState<Transcript | null | undefined>(undefined);
+  const last = useRef<number | null>(null);
+  const up = useApp((s) => s.socket === "up");
+  const id = agent?.id;
+  const session = agent?.session_id;
+  useEffect(() => {
+    last.current = null;
+    setGot(undefined);
+  }, [id]);
+  useEffect(() => {
+    if (!agent || !up) return;
+    if (!session) return setGot(null);
+    let live = true;
+    const read = async () => {
+      if (AppState.currentState !== "active") return;
+      try {
+        const from = last.current;
+        const t = await readTranscript(agent, from);
+        if (!live) return;
+        if (!t) return setGot((prev) => prev ?? null);
+        setGot((prev) => {
+          const entries = from === null || !prev ? t.entries : merge(prev.entries, t.entries, t.dropped);
+          last.current = entries.length ? entries[entries.length - 1].n : null;
+          return { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt };
+        });
+      } catch {
+        if (live) setGot((prev) => prev ?? null);
+      }
+    };
+    void read();
+    const timer = setInterval(read, EVERY_MS);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+    // The agent object changes on every update; its id and status are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, session, up, agent?.status, agent?.status_changed_at]);
+  return got;
+}

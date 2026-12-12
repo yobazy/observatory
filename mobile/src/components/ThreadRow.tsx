@@ -1,0 +1,74 @@
+// A thread in a list: its dot, its name, where it runs and what it was last
+// asked, how long it's been as it is, and why it needs you when it does.
+import { memo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { relativeTime } from "@shared/nebula/age";
+import type { ThreadRow as Row } from "@/nebula/home";
+import { statusWord } from "@/nebula/home";
+import { StatusDot } from "./StatusDot";
+import { C } from "@/theme";
+
+export const ThreadRow = memo(function ThreadRow({
+  row,
+  why,
+  showProject,
+  onPress,
+  onLongPress,
+}: {
+  row: Row;
+  why?: string;
+  showProject?: boolean;
+  onPress(): void;
+  onLongPress?(): void;
+}) {
+  const { agent, project, worktree } = row;
+  const last = agent.recent_prompts[agent.recent_prompts.length - 1]?.text.replace(/\s+/g, " ").trim();
+  const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? worktree.branch : null].filter(Boolean).join(" · ");
+  return (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      accessibilityRole="button"
+      accessibilityLabel={`${agent.name}, ${statusWord(agent.status)}${why ? `: ${why}` : ""}`}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
+    >
+      <View style={styles.dot}>
+        <StatusDot status={agent.status} />
+      </View>
+      <View style={styles.body}>
+        <View style={styles.top}>
+          <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={1}>
+            {agent.name}
+          </Text>
+          <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
+        </View>
+        {why ? (
+          <Text style={styles.why} numberOfLines={2}>
+            {why}
+          </Text>
+        ) : null}
+        {where || last ? (
+          <Text style={styles.sub} numberOfLines={1}>
+            {where ? <Text style={styles.where}>{where}</Text> : null}
+            {where && last ? "  " : ""}
+            {last}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+});
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", paddingVertical: 11, paddingRight: 16, paddingLeft: 8, minHeight: 56 },
+  dot: { width: 30, alignItems: "center", paddingTop: 1 },
+  body: { flex: 1, gap: 3 },
+  top: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { color: C.text, fontSize: 16, fontWeight: "500", flex: 1 },
+  unseen: { fontWeight: "700" },
+  age: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
+  why: { color: C.waiting, fontSize: 14, lineHeight: 19 },
+  sub: { color: C.muted, fontSize: 14 },
+  where: { color: C.faint },
+});

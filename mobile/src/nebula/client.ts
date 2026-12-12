@@ -5,7 +5,8 @@
 import { Platform } from "react-native";
 import { HubSocket, type WsFactory } from "@/api/socket";
 import { authHeaders, hello, socketFor } from "@/api/api";
-import type { Host } from "@/api/hosts";
+import { updateHost, type Host } from "@/api/hosts";
+import { hostsChanged } from "./boot";
 import type { Agent, EntityId, LinkState, PtyChunk, ServerEvent, SessionRef } from "@shared/nebula/types";
 import { sessionKey } from "@shared/nebula/types";
 import type { Transcript } from "@shared/nebula/transcript";
@@ -60,7 +61,7 @@ export function connectTo(host: Host) {
       if (st === "up") {
         void openDaemon(false);
         // The dev-only host has no name of its own: the server's.
-        if (host.sameOrigin) void hello(host).then((h) => setApp((a) => (a.host?.id === host.id ? { host: { ...a.host, name: h.name } } : {})), () => {});
+        if (host.sameOrigin) void hello(host).then((h) => updateHost(host.id, { name: h.name }).then(hostsChanged), () => {});
       }
     }),
   ];
