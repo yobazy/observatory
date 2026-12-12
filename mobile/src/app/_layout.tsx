@@ -43,6 +43,7 @@ export default function Layout() {
             <Stack.Screen name="h/[host]/files/[id]" options={{ title: "Files" }} />
             <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
             <Stack.Screen name="h/[host]/preview" options={{ title: "" }} />
+            <Stack.Screen name="usage" options={{ title: "Usage" }} />
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
             <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal" }} />

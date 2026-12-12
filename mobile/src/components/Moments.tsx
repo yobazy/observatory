@@ -1,7 +1,7 @@
-// Moments of joy on Home (S82), rare and earned: "All clear" when you've
-// answered the last thing waiting on you, with a lead's pet hopping for it,
-// and a welcome when a machine is newly paired. Each is a calm card at the
-// top of Home that folds away by itself after a few seconds (a tap puts it
+// Moments of joy (S82), rare and earned: "All clear" when you've answered
+// the last thing waiting on you, with a lead's pet hopping for it (at the
+// top of Decisions since S83), and a welcome on Home when a machine is newly
+// paired. Each is a calm card that folds away by itself after a few seconds (a tap puts it
 // away sooner); the sparks and the buzz come only when Celebrations allow
 // (lib/motion.ts's celebrate()), and under Reduce Motion the card simply
 // appears, its pet sitting still.
@@ -134,7 +134,7 @@ export function Welcome({ name, burst, onDone }: { name: string; burst: boolean;
     <MomentCard
       art={<HappyPet pet={defaultPet(name)} px={3} />}
       title={`Paired with ${name}`}
-      line="Its projects and threads are in Projects, and what needs you shows here."
+      line="Its projects and threads are in Projects, and what it asks you is in Decisions."
       burst={burst}
       onDone={onDone}
       label={`Paired with ${name}`}
@@ -159,16 +159,13 @@ const styles = StyleSheet.create({
   line: { color: C.muted, fontSize: 14, lineHeight: 19 },
 });
 
-/** Home's moments, decided by lib/joy.ts: All clear when Needs you empties
- *  (`needs` threads waiting now, across the machines `reached`), and a
- *  welcome for a machine paired since the app started. Both wait for Home
- *  to be on screen, and neither shows with Celebrations off. */
-export function HomeMoments({ needs, reached, pet }: { needs: number; reached: string; pet: LeadPet }) {
+/** All clear, decided by lib/joy.ts: when the open decisions (`needs`,
+ *  across the machines `reached`) empty while you're on the Decisions tab
+ *  (S83; Home's Needs you before it), or when you come back to it after
+ *  answering the last one in its thread. Not with Celebrations off. */
+export function AllClearMoment({ needs, reached, pet }: { needs: number; reached: string; pet: LeadPet }) {
   const focused = useIsFocused();
   const celebrations = useCelebrations();
-  const hosts = useApp((s) => s.hosts);
-  const booted = useApp((s) => s.booted);
-
   const clear = useRef(CLEAR_START);
   const [allClear, setAllClear] = useState<{ id: number; burst: boolean } | null>(null);
   useEffect(() => {
@@ -181,6 +178,17 @@ export function HomeMoments({ needs, reached, pet }: { needs: number; reached: s
       setAllClear({ id: Date.now(), burst });
     }
   }, [needs, reached, focused, celebrations]);
+  if (!allClear) return null;
+  return <AllClear key={allClear.id} pet={pet} burst={allClear.burst} onDone={() => setAllClear(null)} />;
+}
+
+/** Home's moment: a welcome for a machine paired since the app started,
+ *  once Home is on screen. Not with Celebrations off. */
+export function HomeMoments() {
+  const focused = useIsFocused();
+  const celebrations = useCelebrations();
+  const hosts = useApp((s) => s.hosts);
+  const booted = useApp((s) => s.booted);
 
   const seen = useRef<string[] | null>(null);
   const [owed, setOwed] = useState<{ id: string; name: string } | null>(null);
@@ -202,11 +210,6 @@ export function HomeMoments({ needs, reached, pet }: { needs: number; reached: s
     setWelcome({ ...owed, burst });
   }, [owed, focused, celebrations]);
 
-  if (!welcome && !allClear) return null;
-  return (
-    <View style={{ gap: 10 }}>
-      {welcome ? <Welcome key={welcome.id} name={welcome.name} burst={welcome.burst} onDone={() => setWelcome(null)} /> : null}
-      {allClear ? <AllClear key={allClear.id} pet={pet} burst={allClear.burst} onDone={() => setAllClear(null)} /> : null}
-    </View>
-  );
+  if (!welcome) return null;
+  return <Welcome key={welcome.id} name={welcome.name} burst={welcome.burst} onDone={() => setWelcome(null)} />;
 }

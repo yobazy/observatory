@@ -7,38 +7,28 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { stoodIn } from "./pane";
 import { getState, subscribe, threadAgents } from "./store";
-import { asksYou, pendingCard, promptContext, type Card, type Pending } from "./replycard";
+import { pendingCard, type Card } from "./replycard";
 import type { Transcript } from "./transcript";
 import type { Agent } from "./types";
+// What waits on you, which threads can take an answer, their order and what
+// you put away are shared with the phone's Decisions (S83).
+import { byWaiting, canAnswer, readPutAway, waitingFrom, withPutAway, withoutPutAway, type Waiting } from "./waiting";
 
-/** A thread waiting on you: its latest reply's decisions, or a choice its
- *  terminal is showing (`prompt`), which can come up before any card. */
-export interface Waiting extends Omit<Pending, "card"> {
-  agent: Agent;
-  /** Its latest reply's card: always there unless it's a `prompt`. */
-  card: Card | null;
-  /** It stopped on a prompt in its terminal: a permission, a question. */
-  prompt: boolean;
-  /** What it said this turn before the prompt came up. */
-  said: string;
-}
+export type { Waiting } from "./waiting";
 
 /** Earlier replies whose open decisions you put away, as "agent:entry", so
  *  they stay away the next time. */
 const PUT_AWAY = "observatory.decisions.putAway";
 export function putAway(): Set<string> {
   try {
-    return new Set(JSON.parse(localStorage.getItem(PUT_AWAY) ?? "[]") as string[]);
+    return readPutAway(localStorage.getItem(PUT_AWAY));
   } catch {
     return new Set();
   }
 }
 export function keepPutAway(agentId: string, entry: number) {
-  const keys = putAway();
-  keys.add(`${agentId}:${entry}`);
   try {
-    // The newest few hundred: enough for any thread still around.
-    localStorage.setItem(PUT_AWAY, JSON.stringify([...keys].slice(-300)));
+    localStorage.setItem(PUT_AWAY, JSON.stringify(withPutAway(putAway(), [`${agentId}:${entry}`])));
   } catch {
     // Private mode or full: put away for this visit only.
   }
@@ -69,42 +59,19 @@ export async function askingNow(agent: Agent): Promise<{ n: number; card: Card }
 
 async function waitingOn(agent: Agent): Promise<Waiting | null> {
   const t = await transcriptOf(agent);
-  const entries = t?.entries ?? [];
-  const prompt = agent.status === "needs_feedback";
-  const got = pendingCard(entries);
-  if (prompt) {
-    // Its terminal waits whatever the transcript says; the card, if any,
-    // is only context.
-    const { asked, said } = promptContext(entries);
-    return { agent, prompt, said, n: got?.n ?? -1, card: got?.card ?? null, asked, earlier: [] };
-  }
-  return got && { ...got, agent, prompt, said: "" };
+  return waitingFrom(agent, t?.entries ?? []);
 }
 
-/** Without the earlier replies you put away; null when that was all. */
-function withoutPutAway(w: Waiting, away: Set<string>): Waiting | null {
-  if (w.prompt) return w;
-  const earlier = w.earlier.filter((d) => !away.has(`${w.agent.id}:${d.entry}`));
-  if (!earlier.length && !(w.card && asksYou(w.card))) return null;
-  return { ...w, earlier };
-}
-
-/** Finished threads quiet this long aren't read: what they asked is stale. */
-const STALE_MS = 14 * 24 * 3600_000;
-
-/** Threads that can take an answer now: a turn ended, or a prompt up. One
- *  working, stopped or cut off can't; a finished one with an answer queued
- *  already has it. Waiting on a prompt first, since it holds up a turn under way. */
+/** Threads that can take an answer now (waiting.ts), waiting on a prompt
+ *  first. */
 function idle(): Agent[] {
   const s = getState();
   const { queue } = s;
   const now = Date.now();
   // A lead is its project's chat (S29), not a thread to answer here.
   return threadAgents(s)
-    .filter((a) => !a.archived && a.session_id)
-    // A prompt still needs answering even with a reply queued behind it.
-    .filter((a) => a.status === "needs_feedback" || (a.status === "finished" && !queue[a.id]?.length && now - a.status_changed_at < STALE_MS))
-    .sort((a, b) => Number(b.status === "needs_feedback") - Number(a.status === "needs_feedback") || b.status_changed_at - a.status_changed_at);
+    .filter((a) => canAnswer(a, !!queue[a.id]?.length, now))
+    .sort(byWaiting);
 }
 
 const found = new Map<string, { at: number; status: Agent["status"]; got: Waiting | null }>();

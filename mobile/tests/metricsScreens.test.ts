@@ -5,6 +5,7 @@ describe("the screen a route is", () => {
   it("is the route's pattern, never its ids", () => {
     expect(screenOf(["(tabs)"])).toBe("home");
     expect(screenOf(["(tabs)", "index"])).toBe("home");
+    expect(screenOf(["(tabs)", "decisions"])).toBe("decisions");
     expect(screenOf(["(tabs)", "projects"])).toBe("projects");
     expect(screenOf(["(tabs)", "settings"])).toBe("settings");
     expect(screenOf(["h", "[host]", "thread", "[id]"])).toBe("thread");
@@ -17,6 +18,8 @@ describe("the screen a route is", () => {
     expect(screenOf(["new"])).toBe("new_task");
     expect(screenOf(["add"])).toBe("add_project");
     expect(screenOf(["pair"])).toBe("pair");
+    // Usage opens from Settings since S83, no longer a tab.
+    expect(screenOf(["usage"])).toBe("usage");
     expect(screenOf([])).toBe("home");
   });
 

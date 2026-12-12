@@ -219,6 +219,15 @@ test('a waiting thread opened counts once per wait, and its terminal from the re
   ]);
 });
 
+test("a thread's terminal opened from the phone's Decisions tab is a fallback from the reader", () => {
+  const { s, out } = signals();
+  s.threadShown({ key: 'pc/agent-2', waiting: true, since: NOW - 30_000, m: 'pc' }, 'terminal', 'decisions');
+  assert.deepEqual(out, [
+    { k: 'action', n: 'needs_you.open', m: 'pc' },
+    { k: 'action', n: 'terminal.open', from: 'decisions', via: 'waiting', ok: true, m: 'pc' },
+  ]);
+});
+
 test('the first answer to a wait is timed from when it began, and says where it came from', () => {
   const { s, out, tick } = signals();
   const t = { key: 'agent-4', waiting: true, since: NOW - 90_000 };

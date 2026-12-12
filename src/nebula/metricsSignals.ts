@@ -12,8 +12,9 @@ import type { MetricFields, MetricKind } from "./metricsSchema.ts";
 export type Emit = (k: MetricKind, n: string, fields?: MetricFields) => void;
 
 /** Screens a thread is read on rather than typed into: the terminal opened
- *  from one of these is a fallback from the reader. */
-export const READER_SCREENS = new Set(["reader", "thread", "chat", "home", "inbox"]);
+ *  from one of these is a fallback from the reader. (`inbox` is the
+ *  desktop's Decisions, `decisions` the phone's tab, S83.) */
+export const READER_SCREENS = new Set(["reader", "thread", "chat", "home", "inbox", "decisions"]);
 
 /** A thread, as a signal needs it. `key` tells threads apart (the phone's
  *  `hostId/agentId`); `since` is when its status last changed, in ms. */

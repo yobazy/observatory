@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { answerableInline, answeredCards, cardWhy, eventLines, liveReply, picksLine, quickReplies, replyFor, sameAsks, togglePick } from "@/nebula/replyCards";
-import { needsYouAcross } from "@shared/nebula/projectThreads";
+import { decisionsAcross, waitingFrom } from "@shared/nebula/waiting";
 import { agent, project, worktree } from "./fixtures";
 
 // Replies as agents write them in the desktop's card format (the desktop's
@@ -111,16 +111,23 @@ describe("a reply's card on the phone", () => {
     expect(cardWhy(readCard("**Needs you**\n1. Ship **today**?  A yes · B no"))).toBe("Ship today?");
   });
 
-  it("Home lists a thread on any machine whose reply asks you to decide under Needs you, never an archived one", () => {
+  it("Decisions lists a thread on any machine whose reply asks you to decide, never an archived one", () => {
     const machine = (hostId: string, agents: ReturnType<typeof agent>[]) => ({
       hostId,
       name: hostId,
       world: { projects: { p1: project("p1", "shop") }, worktrees: { w1: worktree("w1", "p1") }, agents: Object.fromEntries(agents.map((a) => [a.id, a])) },
     });
-    const pc = machine("pc", [agent("asks", "w1", { status: "finished", status_changed_at: 500 }), agent("done", "w1", { status: "finished", status_changed_at: 400 })]);
+    const asks = agent("asks", "w1", { status: "finished", status_changed_at: 500 });
+    const done = agent("done", "w1", { status: "finished", status_changed_at: 400 });
+    const pc = machine("pc", [asks, done]);
     const mac = machine("mac", [agent("asks", "w1", { status: "finished", archived: true }), agent("prompt", "w1", { status: "needs_feedback", status_changed_at: 300 })]);
-    const rows = needsYouAcross([pc, mac], new Set(["pc/asks", "mac/asks"]));
-    expect(rows.map((r) => r.key)).toEqual(["pc/asks", "mac/prompt"]);
-    expect(needsYouAcross([pc, mac]).map((r) => r.key)).toEqual(["mac/prompt"]);
+    const found = new Map([
+      ["pc/asks", waitingFrom(asks, [{ n: 1, kind: "claude", text: reply }])],
+      ["pc/done", waitingFrom(done, [{ n: 1, kind: "claude", text: "**Done.**\n\n✅ Safe to close" }])],
+      ["mac/asks", waitingFrom(asks, [{ n: 1, kind: "claude", text: reply }])],
+    ]);
+    const rows = decisionsAcross([pc, mac], found, new Set(), 1000);
+    expect(rows.map((r) => r.key)).toEqual(["mac/prompt", "pc/asks"]);
+    expect(decisionsAcross([pc, mac], new Map(), new Set(), 1000).map((r) => r.key)).toEqual(["mac/prompt"]);
   });
 });

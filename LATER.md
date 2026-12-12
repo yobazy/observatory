@@ -54,3 +54,5 @@
 - S74: bundle the web build in the Mac app (a Tauri resource, `Contents/Resources/dist-web`, built by `build:web` before `tauri build`), so the switch serves the web app without serve-mac.sh having installed one; the switch already looks there.
 - S74: pc's `tailscale serve` refuses this user (no `tailscale set --operator`); the switch on Linux says so, but setting the operator on pc is the user's call.
 - S74: a port setting in the pane (today `OBSERVATORY_SERVE_PORT` in the app's environment) for when 7420 is taken by something else.
+- S83: once S84 has merged, delete what Home no longer uses: `CardAnswer` in `mobile/src/components/ReplyEntry.tsx` (left so S84's send changes merge cleanly) and `useQuestions` in `mobile/src/nebula/useQuestions.ts` (its tested `whyLine` too, unless something wants it).
+- S83: the iPhone's app badge (`badgeCount`, push.ts) still counts threads on a prompt only; make it the Decisions tab's open count (cards too, less what's put away) so the two agree.

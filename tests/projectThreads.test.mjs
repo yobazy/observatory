@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupThreads, needsYouAcross, recentThreads, RECENT_MS } from '../src/nebula/projectThreads.ts';
+import { groupThreads, recentThreads, RECENT_MS } from '../src/nebula/projectThreads.ts';
 import { agent, project, worktree } from './hubFixtures.mjs';
 
 const HOUR = 60 * 60_000;
@@ -62,15 +62,6 @@ describe("a project's threads across machines", () => {
 });
 
 describe('Home across machines', () => {
-  it('what needs you on every machine, priority first, then the newest wait', () => {
-    const wait = (at) => ({ status: 'needs_feedback', status_changed_at: at });
-    const pc = machine('pc', [agent('agent-1', 'wg', wait(NOW - HOUR)), agent('agent-2', 'wg', wait(NOW - 3 * HOUR))], {
-      taskPriorities: { 'agent-2': 'high' },
-    });
-    const mac = machine('mac', [agent('agent-1', 'wg', wait(NOW)), agent('agent-4', 'wg', { status: 'running' })]);
-    assert.deepEqual(keys(needsYouAcross([pc, mac])), ['pc/agent-2', 'mac/agent-1', 'pc/agent-1']);
-  });
-
   it('Recent: working or waiting, or active in the last day, newest first', () => {
     const pc = machine('pc', [
       agent('agent-1', 'wg', { status: 'finished', status_changed_at: NOW - 2 * HOUR }),
