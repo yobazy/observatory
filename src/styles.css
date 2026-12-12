@@ -8230,6 +8230,11 @@ button.attempt-status:hover span:nth-child(2) {
 .fpv-stage .fpv-frame:not([style]) {
   box-shadow: none;
 }
+/* The mockup's own webview (mockup.rs) lies over this; its picture shows
+   while a menu or dialog is over it. */
+.fpv-mockup {
+  position: relative;
+}
 .fpv-stage .fpv-frame[style] {
   flex: none;
   box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);

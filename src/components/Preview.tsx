@@ -25,17 +25,14 @@ import { currentEditor } from "./Editor";
 import { ContextMenu } from "./Menu";
 import { CommentBox, CommentPanel, type Spot } from "./Comments";
 import type { Target } from "../nebula/comments";
-import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
 import { fitTables } from "../nebula/tablecols";
 import { PdfView } from "./PdfView";
+import { HtmlView } from "./HtmlView";
 import { CsvView } from "./CsvView";
 import { drawDiagrams } from "../nebula/mermaid";
 import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./Browser";
 import { pageKey } from "../nebula/browserText";
 import { CameraGlyph, markUp } from "./Markup";
-// The browser preview has no preview.rs to add comment mode's script, so
-// it puts it into the demo page itself.
-import PICK_JS from "../../src-tauri/src/pick.js?raw";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -292,7 +289,7 @@ function OpenMenu({ file }: { file: PreviewFile }) {
   );
 }
 
-interface Picking {
+export interface Picking {
   commenting: boolean;
   onPick: (target: Target, spot: Spot) => void;
   onEscape: () => void;
@@ -549,77 +546,6 @@ function ImageView({
           +
         </button>
       </div>
-    </div>
-  );
-}
-
-/** A mockup, in a sandboxed frame. In comment mode the page comes with
- *  pick.js, which reports what's clicked and draws the pins sent to it. */
-function HtmlView({
-  file,
-  rev,
-  width,
-  commenting,
-  onPick,
-  onEscape,
-}: { file: PreviewFile; rev: number; width: number } & Picking) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const comments = useAppState().comments[file.path];
-  const pins = JSON.stringify(
-    (comments ?? []).map((c, i) => ({ n: i + 1, selector: c.target.selector, sent: c.sent })),
-  );
-  const post = useCallback(
-    () => frame.current?.contentWindow?.postMessage({ observatory: true, type: "pins", pins: JSON.parse(pins) }, "*"),
-    [pins],
-  );
-  useEffect(() => {
-    if (!commenting) return;
-    post();
-    const onMessage = (e: MessageEvent) => {
-      // Only the page in this frame, and only what pick.js says.
-      if (e.source !== frame.current?.contentWindow || e.data?.observatory !== true) return;
-      if (e.data.type === "ready") post();
-      else if (e.data.type === "escape") onEscape();
-      else if (e.data.type === "pick") {
-        const at = frame.current!.getBoundingClientRect();
-        // Everything the page sent, checked again here (pickPayload.ts).
-        const pick = sanitizePick(e.data);
-        const box = pick.rect ?? { x: 0, y: 0, width: 0, height: 0 };
-        const spot = { x: at.left + box.x, y: at.top + box.y, w: box.width, h: box.height };
-        const done = (shot?: string) => onPick({ ...pickTarget(e.data), pick: shot ? { ...pick, shot } : pick }, spot);
-        // A screenshot of the element for the agent (only what's inside the
-        // frame), before the comment box opens over it; it waits at most 2 s.
-        const crop = clipRect(spot, at);
-        if (isPreview() || !crop) done();
-        else
-          void Promise.race([
-            new Promise((r) => setTimeout(r, 60)).then(() => invoke<string>("pick_shot", crop)),
-            new Promise<undefined>((r) => setTimeout(() => r(undefined), 2_000)),
-          ])
-            .catch(() => undefined)
-            .then((shot) => done(shot ?? undefined));
-      }
-    };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  }, [commenting, post, onPick, onEscape]);
-
-  const page = isPreview()
-    ? { srcDoc: commenting ? DEMO_HTML.replace("</body>", `<script>${PICK_JS}</script></body>`) : DEMO_HTML }
-    : { src: previewUrl(file.path, rev, commenting) };
-  return (
-    <div className="fpv-stage">
-      <iframe
-        ref={frame}
-        key={`${rev}:${commenting}`}
-        className="fpv-frame"
-        style={width ? { width } : undefined}
-        title={baseName(file.path)}
-        // Scripts run, as a mockup's would in a browser, but in an
-        // opaque origin: nothing of this app, its storage or its API.
-        sandbox="allow-scripts allow-forms allow-modals allow-popups"
-        {...page}
-      />
     </div>
   );
 }

@@ -272,6 +272,7 @@ pub fn respond(
             Response::builder()
                 .header("Content-Type", mime(&path))
                 .header("Cache-Control", "no-store")
+                .header("Content-Security-Policy", FRAMES)
                 .body(Cow::Owned(if picking {
                     with_script(page, PICKER)
                 } else {
@@ -349,6 +350,12 @@ const PICKER: &str = include_str!("pick.js");
 /// The script that sends a page's web links to the browser (links.js), for
 /// every page.
 const LINKS: &str = include_str!("links.js");
+
+/// What frames a previewed page may have: its own files and inline ones,
+/// not the web. A map or video embed in a mockup would otherwise load the
+/// web inside the app's window, which hands it to the system browser
+/// (`mockup::app_window_keeps`): a tab opening each time the mockup does.
+const FRAMES: &str = "frame-src 'self' preview: data: blob:; child-src 'self' preview: data: blob:";
 
 /// `page` with `script` added: before `</body>` when it has one, else at the
 /// end, where a browser still runs it.

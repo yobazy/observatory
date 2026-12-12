@@ -79,7 +79,7 @@ pub struct Bounds {
 }
 
 impl Bounds {
-    fn rect(self) -> Rect {
+    pub(crate) fn rect(self) -> Rect {
         Rect {
             position: LogicalPosition::new(self.x, self.y).into(),
             size: LogicalSize::new(self.w.max(1.0), self.h.max(1.0)).into(),
@@ -109,7 +109,7 @@ fn may_visit(url: &Url, app_dev: Option<&Url>) -> bool {
 
 /// Whether a link stays in the in-app browser: one on this machine. The rest
 /// of the web goes to the system browser.
-fn is_local(url: &Url) -> bool {
+pub(crate) fn is_local(url: &Url) -> bool {
     matches!(
         url.host_str(),
         Some("localhost" | "127.0.0.1" | "0.0.0.0" | "[::1]")
@@ -270,7 +270,7 @@ pub fn browser_close<R: Runtime>(
 }
 
 /// Run `js` in the page, which must evaluate to a string, and wait for it.
-async fn ask<R: Runtime>(view: &Webview<R>, js: String) -> Result<String, String> {
+pub(crate) async fn ask<R: Runtime>(view: &Webview<R>, js: String) -> Result<String, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let tx = Mutex::new(Some(tx));
     view.eval_with_callback(js, move |json| {

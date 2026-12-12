@@ -58,7 +58,7 @@ const PATH_ARGS = ["path", "root", "repo", "cwd", "folder", "paths", "roots"];
 const HERE_ONLY = new Set([
   "show_main_window", "update_tray", "set_dock_icon", "open_board", "browser_open", "browser_place", "browser_go",
   "browser_navigate", "browser_zoom", "browser_close", "browser_find", "browser_poll", "browser_logs",
-  "browser_clear_logs", "browser_comment", "snapshot", "pick_shot", "save_moment", "annotate_moment", "moments_dir",
+  "browser_clear_logs", "browser_comment", "snapshot", "pick_shot", "mockup_open", "mockup_place", "mockup_poll", "mockup_pins", "save_moment", "annotate_moment", "moments_dir",
   "save_markup", "open_in_editor", "list_editors", "open_worktree", "keep_awake", "control_reply",
   "automations_report", "automations_kickstart", "automations_status", "automations_log_preview", "watch_files",
   "unwatch_files", "read_preview_bytes", "open_machine", "machine_check",
