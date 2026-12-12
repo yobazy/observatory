@@ -721,3 +721,76 @@ Acceptance criteria:
 - Given the server back, then the bar goes and the list loads without a reload (Playwright, sandbox).
 
 Status: built 2026-12-11 (`web/public/sw.js`, `src/web/sw.ts`, `src/web/OfflineBar.tsx`; the socket says when it's up in `socket.ts`). Checked in Playwright (Chromium, iPhone 15) against the sandbox, with the server stopped behind the header proxy: the reload paints from the worker's copy, the bar says "Can't reach pc · Retrying" after 3 s, and the gate under it says the same instead of "Start nebula"; with the server back, a tap on the bar reconnects and the list loads without a reload. A changed index.html shows on the open after the one that fetched it, and no `/ws`, `/upload`, `/preview`, `/push` or `/alive` response is ever kept. Not checked in iOS Safari or a home-screen app.
+
+## The iPhone app (S57 to S63)
+
+Problem: the phone web app (S41, S48–S54) works, but it's the desktop's React app in one column inside Safari: no keychain, no real sheets or haptics, the keyboard fights the terminal, and a home-screen app can't be handed a link to pair with. Pairing (S55, branch `yobazy/phone-pairing`) gives a native app a token to reach `observatory serve` with.
+
+So a native iPhone app in `mobile/` (React Native, Expo SDK 58, expo-router), modelled on Orca's mobile companion (pc:/data/ref/orca/mobile/): one WebSocket to the paired machine with the web app's protocol, the desktop's pure modules shared through `@shared/…` instead of copied, the terminal as xterm in a WebView. Built on the Mac with Xcode (`mobile/scripts/ios.sh`), not a cloud build (2026-12-11). No change to nebula's protocol, so `types.ts` stays the same. Dictation, notifications (APNs) and a thread's changes and files come in the next round.
+
+### S57: The app builds on the Mac and shares the desktop's code
+As a user, I want an Observatory app on my iPhone that I build on my Mac, so that I have a real app rather than a web page.
+Notes: `mobile/` is an Expo app (bundle id `dev.bazil.observatory.mobile`, scheme `observatory`, the Mac app's icon). `npm run ios` (`scripts/ios.sh`) prebuilds `ios/` when it's missing and runs `expo run:ios --device`; `--release`, `--clean` and `--open` (Xcode, for Archive → TestFlight). Metro watches the repo's `src/` and resolves `@shared/…` there; only modules free of Tauri and the DOM are imported. The root `tsconfig.json` still includes only `src`.
+Acceptance criteria:
+- Given `cd mobile && npm run check`, then `tsc --noEmit` passes, shared files included, and the unit tests pass.
+- Given `npx expo export -p ios`, then the Hermes bundle builds.
+- Given the root `npm run build && npm test && npm run check:lines`, then they pass unchanged.
+- Given a Mac with Xcode and a phone in Developer Mode, when `npm run ios`, then it installs (on the Mac).
+
+Status: built 2026-12-11 (`mobile/`). `npm run check` passes (tsc, 50 vitest tests), `expo export -p ios` builds a 4 MB Hermes bundle, expo-doctor passes 20/20, the root build, 1046 tests and the line ratchet pass. Not built in Xcode or installed on a phone yet.
+
+### S58: Pair the phone with a machine, and keep a list of machines
+As a user, I want to pair the app with `observatory pair`'s link or code, and switch between, rename, readdress or remove paired machines, so that it reaches pc (and the Mac) safely.
+Notes: the Pair screen takes `observatory://pair?host=…&code=…` (opened as a link, which expo-router routes there), a paste (a link fills both fields, a code the code), or typed fields. `POST /pair {code, name}` → the token, kept in the iOS keychain (expo-secure-store, one entry per machine; the list holds no tokens), then `GET /hello` for the machine's name. Machines: tap to switch, ⋯ to edit the name or address (the same pairing) or remove. All HTTP and socket shapes live in `src/api/` (api.ts, socket.ts).
+Acceptance criteria:
+- Given a link, a pasted link, a pasted code or junk, then the fields fill or a message says there's nothing to paste (unit tests).
+- Given a code from `POST /pair/offer`, when Pair is tapped, then the server lists the device and the app connects to that machine (web build, sandbox).
+- Given an address edit, then the token stays; given remove, then its token is gone from the keychain (unit tests).
+
+Status: built 2026-12-11. Unit tests for addresses, links, pastes and the keychain list. Against the sandbox's `observatory serve` (built with pairing) in the dev web build: a code from `/pair/offer`, opened through the pair route's link parameters, paired; `/pair/devices` listed the phone, the token sat in its own entry, `/hello` answered with the bearer token, and the app switched to that machine. Not checked on an iPhone: the deep link from Safari or Messages, the keychain itself.
+
+### S59: The app stays connected, and says when it can't
+As a user, I want the app to reconnect by itself and tell me plainly when the machine is out of reach or has removed this phone, so that I'm never looking at a stale list.
+Notes: `HubSocket` (`src/api/socket.ts`): requests `{id, cmd, args}` → `{id, ok|err}`, events `{event, payload}`; a drop fails what's in flight and retries at 0.5 s doubling to 10 s; a ping every 20 s unanswered for 8 s counts it dead; coming to the front retries at once. Close code 4401 (revoked) stops retrying and shows Pair again. A bar at the top after 3 s down says "Can't reach <machine> · Retrying" and a tap retries; with the socket up but no daemon it says nebula isn't answering.
+Acceptance criteria:
+- Given a fake socket, then answers, errors, events, the backoff and its cap, retry now, the dead ping, stop and the revoked close behave as above (unit tests).
+- Given the server stopped and started again, then the bar shows and goes, and the list comes back (web build, sandbox).
+
+Status: built 2026-12-11; the unit tests pass. The bar and its retry were seen working with the dev web build while the sandbox server restarted. Not checked on an iPhone: locking the phone, changing networks.
+
+### S60: Home: what needs you first, then the projects
+As a user, I want the app to open on what's waiting on me, with why, then every project's threads, so that I answer what matters first.
+Notes: Needs you lists threads in needs_feedback, newest first (a priority set on the Mac first), each with the question on its screen (the end of its output played into headless xterm, read by the shared `question.ts`). Then each project in its order with its threads in the desktop's order (`threadOrder.ts`), a badge for how many wait. Rows: status dot (working breathes), name, branch, last prompt, age. Pull to refresh connects afresh; search narrows by name, project, branch or last prompt. A long press opens the thread's actions as a sheet.
+Acceptance criteria:
+- Given the world, then the lists, their order, priorities and search are as above (unit tests).
+- Given the sandbox's two waiting threads, then both lead the home with "Bash command · gh pr checks 114 --watch · Do you want to proceed?" (web build, sandbox).
+
+Status: built 2026-12-11. Unit tests for the lists and the why line. Seen against the sandbox in the dev web build (Chromium, iPhone 15 size): both waiting threads first with their question, then demo-api's threads; search "checks" left agent-17. Not checked on an iPhone.
+
+### S61: A thread: read it, reply, answer it, stop it
+As a user, I want to open a thread and read what it said, reply, pick an answer to its question with a button, or stop it, so that I can run an agent from my phone.
+Notes: the conversation from `thread_transcript`, read again every 2.5 s and merged (shared `transcript.ts`): your messages as bubbles, its replies as markdown (headings, lists, code, tables; a Needs you item's reason muted), tool calls folded to one line ("Read 2 files, edited shipping.ts, ran 2 commands · 1 failed") that opens to each step, and what it's doing now. While it waits, the question's choices replace the reply box; the screen is read again before a choice is sent, as the desktop does. A reply to a thread that's asleep wakes it first. Stop sends Esc. ⋯: Terminal, Pull request (from `gh_pr`), Copy link (`observatory://thread/<id>`), Restart, Archive, Stop.
+Acceptance criteria:
+- Given markdown, then its blocks and runs are read as above (unit tests).
+- Given a waiting thread, when Yes is tapped, then the thread moves on and the reply box comes back (web build, sandbox).
+- Given a reply typed and sent, then it reaches the thread's terminal (web build, sandbox).
+
+Status: built 2026-12-11. Against the sandbox in the dev web build: agent-17's permission prompt showed as the command and two buttons; Yes went through, said "Answered: Yes", and the thread finished; a reply to agent-4 reached its terminal and showed it working, with Stop. A transcript written into the sandbox's Claude logs read with its steps folded and the Needs you reason muted. Not checked on an iPhone: the keyboard over the reply box.
+
+### S62: The terminal, with the keys a phone lacks
+As a user, I want a thread's terminal on the phone with Esc, Tab, arrows and Ctrl a tap away, so that I can drive anything the buttons can't.
+Notes: xterm (inlined into the page from `@xterm/xterm`, no network) in a react-native-webview, attached to the thread's session at the phone's size and fed by its pty events; typing goes to `send_input`. The key row is S49's (`src/web/termKeys.ts`, shared): Esc, Tab, ⇧Tab, arrows (app cursor mode followed), ^C, ^D, ⏎, a sticky Ctrl, A−/A+ kept on the phone, and a keyboard toggle. Detached when you leave (counted, so a wake in progress keeps it).
+Acceptance criteria:
+- Given a thread, when its terminal opens, then its screen replays and new output follows (web build, sandbox).
+- Given Ctrl armed and "c" typed, then `\x03` goes (S49's unit test).
+
+Status: built 2026-12-11. Against the sandbox in the dev web build (an iframe stands in for the WebView): agent-16's screen replayed with its prompt, and agent-4's showed the reply typed from the thread view. Not checked on an iPhone: the WebView, the keyboard with the key row.
+
+### S63: Start a task from the phone
+As a user, I want to start a new task in a project from the phone, so that I don't need the Mac for that either.
+Notes: ＋ on the home opens a sheet: the project, its checkout (main first), the task. It sends the desktop's CreateAgent (harness, model and effort from Settings › Agents, the next free `agent-N`) and opens the new thread.
+Acceptance criteria:
+- Given settings and a prompt, then the request's body is the desktop's (unit test).
+- Given a project and a task, when Start is tapped, then the thread appears and opens (web build, sandbox).
+
+Status: built 2026-12-11. Unit test for the body. Against the sandbox in the dev web build: "write a haiku about the night sky" in demo-api started agent-18, which opened, and its terminal showed the fake agent up. Not checked on an iPhone.

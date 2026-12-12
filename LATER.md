@@ -32,3 +32,6 @@
 - S39: the guard logs a `nebula send` / `nebula ask` before the command runs, so an attempt nebula rejects (no such agent, refused) still shows in Traffic; log after it succeeds, or mark the failures.
 - Split `src-tauri/src/files.rs` (687 lines) and `src/components/Browser.tsx` (636): both were written before the max-lines ratchet and went into its baseline when browser-and-files merged.
 - Search conversations: open a Claude Code or Codex session nebula didn't start as a thread (resume it under nebula). Why: nebula has no way to adopt an outside session, so that needs a daemon protocol change; such hits offer Copy first prompt and Copy session id for now (2026-12-11).
+- iPhone app (S57+): leads (S29) show as ordinary threads, since which threads are leads is kept per device on the Mac; hide them once S42 moves that onto the hub.
+- iPhone app: the screen reader replays a thread's output at 100×40 when the phone hasn't sized it, so a question drawn for another width can misread; ask the server for the PTY's size if that bites.
+- iPhone app: the web build's dev-only same-origin host and plain-HTTP localhost pairing (EXPO_PUBLIC_DEV_SAME_ORIGIN) can go once there's a simulator or device loop.

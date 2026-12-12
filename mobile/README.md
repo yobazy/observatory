@@ -1,0 +1,106 @@
+# Observatory for iPhone
+
+The native phone app for Observatory, in React Native (Expo SDK 58, expo-router, the new
+architecture). It pairs with `observatory serve` on a machine (docs/SERVE.md), over the tailnet,
+and shows that machine's threads: what needs you, the conversation, the terminal, and New task.
+
+## On the Mac: build and install on your iPhone
+
+Xcode builds and signs it on the Mac; nothing goes through a cloud build.
+
+Once, on the Mac:
+
+1. Install Xcode from the App Store, open it once, and sign in under Xcode › Settings › Accounts
+   with your Apple ID (a free account installs for 7 days; the paid program for a year and
+   TestFlight).
+2. On the iPhone: Settings › Privacy & Security › Developer Mode on (it restarts). Plug it in by
+   USB once and tap Trust. After that Xcode also finds it over Wi-Fi on the same network.
+3. Node 20 or newer.
+
+Then, from a clone of this repo:
+
+```sh
+cd mobile
+npm ci                 # also bundles xterm for the terminal (postinstall)
+npm run ios            # scripts/ios.sh: makes ios/ if needed, builds, installs on the phone you pick
+```
+
+The first run asks which phone and which signing team (the team is set in app.json's bundle id
+`dev.bazil.observatory.mobile`; if Xcode says the id is taken, change it there and run
+`scripts/ios.sh --clean`). A debug build loads its JavaScript from Metro on the Mac, so keep the
+terminal open, phone and Mac on the same network. For a build that runs on its own:
+
+```sh
+npm run ios:release    # scripts/ios.sh --release
+```
+
+`ios/` is generated from app.json and isn't committed. `scripts/ios.sh --clean` makes it afresh
+(after changing app.json or adding a native module).
+
+### TestFlight, through Xcode
+
+Needs the paid Apple Developer Program.
+
+1. `npm run ios:xcode` (makes ios/ if needed and opens `ios/Observatory.xcworkspace`).
+2. In Xcode: the Observatory target › Signing & Capabilities › your team. Bump the version or build
+   number in app.json (`version`, and `ios.buildNumber`) for each upload, then `--clean` again.
+3. Choose "Any iOS Device (arm64)" as the destination, then Product › Archive.
+4. In the Organizer that opens: Distribute App › App Store Connect › Upload.
+5. In App Store Connect › TestFlight, add yourself as a tester once it's processed (a few
+   minutes); install from the TestFlight app on the phone.
+
+## Pairing
+
+On the machine: `observatory pair`. It shows a code and an `observatory://pair?host=…&code=…`
+link. On the phone, open the link (or copy it and tap Paste link or code on the Pair screen, or
+type the address and code). The app trades the code for a token at `POST /pair`, keeps it in the
+iOS keychain, and sends it as `Authorization: Bearer …` from then on. Tailscale has to be on:
+every machine is reached at its tailnet address (`pc.<tailnet>.ts.net:7443`).
+
+Machines (the name at the top left of the home) lists the paired machines: tap one to switch,
+⋯ to rename it, give it another address (the same machine, still paired), or remove it. If the
+machine revokes this phone, the app says to pair again.
+
+## What's in it
+
+- `src/app/`: the screens (expo-router): home, `thread/[id]`, `terminal/[id]`, `new`, `pair`,
+  `hosts`.
+- `src/api/`: everything said to the server: `api.ts` (HTTP: /pair, /hello, /push/apns),
+  `socket.ts` (the `/ws` protocol, backoff, ping, the 4401 revoked close), `hosts.ts` and the
+  keychain.
+- `src/nebula/`: the daemon's world (`reducer.ts`, from its events), the client (requests with
+  Ack/Error, terminal input and output, transcripts), the home's lists, the screen reader for
+  questions (xterm headless), New task's request.
+- `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
+  `xterm.generated.ts`).
+
+Code shared with the desktop is imported, not copied: `@shared/…` is the repo's `src/` (Metro
+watches it; see metro.config.js). Only pure modules come that way: nebula's types, the thread
+order, priorities, ages, the transcript helpers, the question reader, the terminal keys.
+
+## Checks
+
+```sh
+npm run check          # tsc --noEmit, then the unit tests (vitest)
+npx expo export -p ios # the iOS bundle builds
+```
+
+## Without a phone: the web build (dev only)
+
+For working on it from Linux (no simulator), the same app runs in a browser:
+
+```sh
+EXPO_PUBLIC_DEV_SAME_ORIGIN=1 npx expo export -p web     # npm run export:web:dev
+observatory serve --port 7480 --web mobile/dist --owner you@example.com   # against the sandbox daemon
+```
+
+behind a proxy that adds `Tailscale-User-Login` (docs/SERVE.md, "Trying it without tailscale
+serve"). With `EXPO_PUBLIC_DEV_SAME_ORIGIN=1` the page talks to the server it came from, as the
+web app does, and may pair with `localhost` over plain HTTP. Neither is ever on in a phone
+build. Haptics, the keychain and the WebView are stand-ins there (localStorage, an iframe).
+Only ever against the sandbox daemon.
+
+## Next round
+
+Dictation (expo-audio to `/transcribe`), notifications (expo-notifications to `/push/apns`, the
+`THREAD_NEEDS_YOU` category's actions), and a thread's changes and files.
