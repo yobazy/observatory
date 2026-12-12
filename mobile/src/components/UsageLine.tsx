@@ -1,6 +1,6 @@
-// Under the machine's name on Home: the tightest plan limit on this machine
-// ("Claude 34% · 3h 12m", S73), its dot in the meter's colour. A tap opens
-// Usage.
+// On Home: the tightest plan limit on any machine ("Claude 34% · 3h 12m",
+// S73), its dot in the meter's colour. A tap opens Usage.
+import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { headline } from "@shared/nebula/planLimits";
@@ -11,10 +11,14 @@ import { C, LEVEL_COLOR } from "@/theme";
 
 export function UsageLine() {
   useLimitsWatch();
-  const { report } = useLimits();
-  const now = useNow(report);
-  if (!report) return null;
-  const top = headline(report, now);
+  const byHost = useLimits();
+  const all = useMemo(() => {
+    const reports = Object.values(byHost).flatMap((e) => (e.report ? [e.report] : []));
+    return reports.length ? { providers: reports.flatMap((r) => r.providers) } : null;
+  }, [byHost]);
+  const now = useNow(all);
+  if (!all) return null;
+  const top = headline(all, now);
   return (
     <Pressable
       onPress={() => {

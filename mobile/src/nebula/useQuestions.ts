@@ -1,9 +1,10 @@
 // Each waiting thread's question, read off its screen now and then, as the
 // web phone's Waiting tab does: what it asks about and the question when
-// there's a picker, else its last line.
+// there's a picker, else its last line. Threads from every machine, keyed by
+// `hostId/agentId` (projectThreads.ts's key).
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
-import type { Agent } from "@shared/nebula/types";
+import type { HostThread } from "@shared/nebula/projectThreads";
 import { findQuestion, lastRows } from "@shared/nebula/question";
 import { readScreen } from "./screen";
 
@@ -16,11 +17,11 @@ export function whyLine(lines: string[]): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-export function useQuestions(agents: Agent[]): Record<string, string> {
+export function useQuestions(rows: HostThread[]): Record<string, string> {
   const [out, setOut] = useState<Record<string, string>>({});
-  const ids = agents.map((a) => `${a.id}:${a.alive}`).join(",");
-  const latest = useRef(agents);
-  latest.current = agents;
+  const ids = rows.map((r) => `${r.key}:${r.agent.alive}`).join(",");
+  const latest = useRef(rows);
+  latest.current = rows;
   useEffect(() => {
     if (!ids) return setOut({});
     let live = true;
@@ -28,10 +29,10 @@ export function useQuestions(agents: Agent[]): Record<string, string> {
     const read = async () => {
       const next: Record<string, string> = {};
       if (AppState.currentState === "active")
-        for (const a of latest.current) {
-          const lines = await readScreen(a).catch(() => null);
+        for (const r of latest.current) {
+          const lines = await readScreen(r.hostId, r.agent).catch(() => null);
           const why = lines && whyLine(lines);
-          if (why) next[a.id] = why;
+          if (why) next[r.key] = why;
         }
       if (!live) return;
       setOut(next);

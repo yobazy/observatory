@@ -13,6 +13,11 @@ export interface Prefs {
   projectPriorities?: Record<string, string>;
   /** Quick commands (quickCommands.ts reads them). */
   quickCommands?: unknown;
+  /** Icons picked for projects, by repo path (an emoji, or an image as a
+   *  data URL). */
+  projectIcons?: Record<string, { kind: "emoji" | "image"; value: string }>;
+  /** Colours picked for projects, by repo path. */
+  projectColors?: Record<string, string>;
 }
 
 export interface ThreadRow {

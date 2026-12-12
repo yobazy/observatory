@@ -11,6 +11,7 @@ import { answer } from "@/nebula/screen";
 import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
+import { terminalHref } from "@/nebula/routes";
 import { C, MONO, R } from "@/theme";
 
 /** True when the screen holds a question or menu this panel takes over. */
@@ -18,7 +19,7 @@ export function asksOnScreen(screen: string[] | null | undefined): boolean {
   return !!screen && (!!findQuestion(screen) || looksLikePicker(screen));
 }
 
-export function AskPanel({ agent, screen }: { agent: Agent; screen: string[] }) {
+export function AskPanel({ hostId, agent, screen }: { hostId: string; agent: Agent; screen: string[] }) {
   const [busy, setBusy] = useState(false);
   const q = findQuestion(screen);
 
@@ -26,9 +27,9 @@ export function AskPanel({ agent, screen }: { agent: Agent; screen: string[] }) 
     setBusy(true);
     haptic.press();
     try {
-      await answer(agent, question, c);
+      await answer(hostId, agent, question, c);
       haptic.ok();
-      if (c.typed) router.push(`/terminal/${agent.id}`);
+      if (c.typed) router.push(terminalHref(hostId, agent.id));
       else toast(`Answered: ${c.label}`);
     } catch (e) {
       haptic.warn();
@@ -43,7 +44,7 @@ export function AskPanel({ agent, screen }: { agent: Agent; screen: string[] }) 
       <View style={styles.panel}>
         <Text style={styles.tail}>{lastRows(screen, 5).join("\n")}</Text>
         <Text style={styles.muted}>It's showing a menu this can't read.</Text>
-        <Pressable onPress={() => router.push(`/terminal/${agent.id}`)} style={styles.open} accessibilityRole="button">
+        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} style={styles.open} accessibilityRole="button">
           <Text style={styles.openText}>Answer in the terminal</Text>
         </Pressable>
       </View>

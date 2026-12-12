@@ -7,7 +7,8 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DiffFile } from "@shared/nebula/diffParse";
-import { useApp } from "@/nebula/store";
+import { useLive } from "@/nebula/store";
+import { useHostId } from "@/nebula/routes";
 import { errText } from "@/nebula/client";
 import { baseBranch, gitStatus, loadChanges, type Changes, type GitStatus, type Scope } from "@/nebula/changes";
 import { Segmented } from "@/components/Segmented";
@@ -26,9 +27,11 @@ const STATUS: Record<DiffFile["status"], [string, string]> = {
 
 export default function ChangesScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const agent = useApp((s) => s.world.agents[id]);
-  const wt = useApp((s) => (agent ? s.world.worktrees[agent.worktree_id] : undefined));
-  const up = useApp((s) => s.socket === "up");
+  const hostId = useHostId();
+  const { world, socket } = useLive(hostId);
+  const agent = world.agents[id];
+  const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
+  const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [scope, setScope] = useState<Scope>("uncommitted");
   const [status, setStatus] = useState<GitStatus | null>(null);
@@ -36,13 +39,13 @@ export default function ChangesScreen() {
   const [error, setError] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
-  const base = wt ? baseBranch(wt) : null;
+  const base = wt ? baseBranch(hostId, wt) : null;
 
   const load = useCallback(async () => {
     if (!wt || !up) return;
     setLoading(true);
     try {
-      const [s, c] = await Promise.all([gitStatus(wt).catch(() => null), loadChanges(wt, scope)]);
+      const [s, c] = await Promise.all([gitStatus(hostId, wt).catch(() => null), loadChanges(hostId, wt, scope)]);
       setStatus(s);
       setChanges(c);
       setError("");
@@ -51,7 +54,7 @@ export default function ChangesScreen() {
     } finally {
       setLoading(false);
     }
-  }, [wt, up, scope]);
+  }, [hostId, wt, up, scope]);
   useEffect(() => {
     void load();
   }, [load]);

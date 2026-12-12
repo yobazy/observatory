@@ -1,22 +1,23 @@
 // The mic (S65): tap to record, tap again to stop, and what was said comes
 // back as text from the machine's Whisper (`POST /transcribe`). Only when
-// the machine says it has dictation (`/hello` features.dictation).
+// the machine says it has dictation (`/hello` features.dictation): the
+// machine the reply or task is for.
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { transcribe } from "@/api/api";
 import { errText } from "@/nebula/client";
-import { useApp, getApp } from "@/nebula/store";
+import { getApp, hostOf, useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { audioType, recClock } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
 
-export function useDictation(): boolean {
-  return useApp((s) => s.hello?.features?.dictation === true);
+export function useDictation(hostId: string | null | undefined): boolean {
+  return useApp((s) => !!hostId && s.live[hostId]?.hello?.features?.dictation === true);
 }
 
-export function Mic({ onText, size = 40 }: { onText(text: string): void; size?: number }) {
+export function Mic({ hostId, onText, size = 40 }: { hostId: string; onText(text: string): void; size?: number }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [state, setState] = useState<"idle" | "rec" | "busy">("idle");
   const [since, setSince] = useState(0);
@@ -53,7 +54,7 @@ export function Mic({ onText, size = 40 }: { onText(text: string): void; size?: 
       await recorder.stop();
       await setAudioModeAsync({ allowsRecording: false });
       const uri = recorder.uri;
-      const host = getApp().host;
+      const host = hostOf(getApp(), hostId);
       if (!keep || !uri || !host) return;
       haptic.tap();
       const blob = await (await fetch(uri)).blob();

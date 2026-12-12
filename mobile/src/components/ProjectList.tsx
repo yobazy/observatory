@@ -1,0 +1,300 @@
+// Projects (S69, S75): every project across the paired machines, one section
+// each however many machines have it, its machines named under it ("pc ·
+// mac", one not reached greyed), and its threads from every machine in one
+// order, each marked with its machine when the project is on more than one.
+// Search narrows the threads and projects. ⋯ starts a task in it, opens a
+// terminal on one of its machines in its main checkout (S71), adds it to
+// another machine (S68's clone, prefilled with its origin) or removes it
+// from one. Pull down for fresh worlds and origins.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+import { router } from "expo-router";
+import type { Agent } from "@shared/nebula/types";
+import { groupThreads, type HostThread } from "@shared/nebula/projectThreads";
+import { setApp, useApp } from "@/nebula/store";
+import { conn, errText, refreshHost } from "@/nebula/client";
+import { forgetOrigins, useMachines, useProjectGroups } from "@/nebula/fleet";
+import type { Location, ProjectGroup } from "@/nebula/projectGroups";
+import { matches, needsYou } from "@/nebula/home";
+import { threadHref } from "@/nebula/routes";
+import { threadActions } from "@/nebula/threadActions";
+import { openShellAt } from "@/nebula/shellNav";
+import { toast } from "@/nebula/toast";
+import { ThreadRow } from "./ThreadRow";
+import { Sheet, type SheetAction } from "./Sheet";
+import { haptic } from "@/lib/haptics";
+import { C, R } from "@/theme";
+
+type Section = { key: string; group: ProjectGroup; many: boolean; waiting: number; data: HostThread[] };
+type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: ProjectGroup } | { kind: "remove"; at: Location };
+
+const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
+
+export function ProjectList({ header, bottom }: { header?: React.ReactElement; bottom: number }) {
+  const groups = useProjectGroups();
+  const machines = useMachines();
+  const hosts = useApp((s) => s.hosts);
+  const focus = useApp((s) => s.focus);
+  const [query, setQuery] = useState("");
+  const [pulling, setPulling] = useState(false);
+  const [open, setOpen] = useState<Open | null>(null);
+  const [held, setHeld] = useState<HostThread | null>(null);
+  const list = useRef<SectionList<HostThread, Section>>(null);
+  const later = (next: Open) => setTimeout(() => setOpen(next), 350);
+
+  const sections: Section[] = useMemo(() => {
+    const q = query.trim();
+    return groups
+      .map((group) => {
+        const all = groupThreads(group.locations, machines);
+        const data = q ? all.filter((r) => matches(r, q)) : all;
+        const many = new Set(group.locations.map((l) => l.hostId)).size > 1;
+        return { key: group.key, group, many, waiting: all.filter((r) => needsYou(r.agent)).length, data };
+      })
+      .filter((s) => !q || s.data.length > 0 || words(q).every((w) => s.group.name.toLowerCase().includes(w)));
+  }, [groups, machines, query]);
+
+  // A project just added, or opened from elsewhere: scroll to it once it's
+  // in the list (once its machine's projects have come), mark it a while.
+  const focusAt = focus ? sections.findIndex((x) => x.group.locations.some((l) => l.hostId === focus.hostId && l.projectId === focus.projectId)) : -1;
+  const focusKey = focusAt >= 0 ? sections[focusAt].key : null;
+  const toFocus = useCallback(() => {
+    if (focusAt >= 0) list.current?.scrollToLocation({ sectionIndex: focusAt, itemIndex: 0, viewOffset: 40, animated: true });
+  }, [focusAt]);
+  useEffect(() => {
+    const t = setTimeout(toFocus, 300);
+    return () => clearTimeout(t);
+  }, [toFocus]);
+  useEffect(() => {
+    if (!focus) return;
+    // Never shown (the machine didn't answer): let it go in a while anyway.
+    const t = setTimeout(() => setApp({ focus: null }), focusKey ? 6_000 : 30_000);
+    return () => clearTimeout(t);
+  }, [focus, focusKey]);
+
+  const onRefresh = useCallback(async () => {
+    setPulling(true);
+    haptic.press();
+    forgetOrigins();
+    await Promise.all(hosts.map((h) => refreshHost(h.id).catch(() => {})));
+    setTimeout(() => setPulling(false), 400);
+  }, [hosts]);
+
+  /** The paired machines this project isn't on yet. */
+  const elsewhere = (g: ProjectGroup) => hosts.filter((h) => !g.locations.some((l) => l.hostId === h.id));
+  const addOn = (g: ProjectGroup, hostId: string) => g.source && router.push({ pathname: "/add", params: { clone: g.source, host: hostId } });
+  const several = (g: ProjectGroup, l: Location) => (g.locations.filter((o) => o.hostId === l.hostId).length > 1 ? ` (${l.name})` : "");
+
+  /** New task in it, on its first machine reached (New task can change it). */
+  const startIn = (g: ProjectGroup) => {
+    const at = g.locations.find((l) => l.online) ?? g.locations[0];
+    router.push({ pathname: "/new", params: { project: at.projectId, host: at.hostId } });
+  };
+
+  const menu = (g: ProjectGroup): SheetAction[][] => {
+    const others = elsewhere(g);
+    return [
+      [{ label: "New task here", onPress: () => startIn(g) }],
+      g.locations.map((l) => ({
+        label: `Terminal on ${l.hostName}${several(g, l)}`,
+        detail: l.online ? undefined : "not reached",
+        onPress: () =>
+          l.online ? void openShellAt({ hostId: l.hostId, hostName: l.hostName, where: { project: l.projectId } }) : toast(`Can't reach ${l.hostName} now`),
+      })),
+      g.source && others.length
+        ? [
+            {
+              label: "Add to another machine…",
+              detail: others.length === 1 ? others[0].name : undefined,
+              onPress: () => (others.length === 1 ? addOn(g, others[0].id) : later({ kind: "where", group: g })),
+            },
+          ]
+        : [],
+      g.locations.map((l) => ({ label: `Remove from ${l.hostName}${several(g, l)}`, destructive: true, onPress: () => later({ kind: "remove", at: l }) })),
+    ];
+  };
+
+  const remove = async (at: Location) => {
+    try {
+      await conn(at.hostId).request("RemoveProject", { id: at.projectId });
+      haptic.ok();
+      toast(`Removed ${at.name} from ${at.hostName}`);
+    } catch (e) {
+      haptic.warn();
+      toast(errText(e));
+    }
+  };
+
+  const openThread = useCallback((r: HostThread) => {
+    haptic.tap();
+    router.push(threadHref(r.hostId, r.agent.id));
+  }, []);
+
+  const away = machines.filter((m) => !m.online);
+  const anyLoaded = machines.some((m) => m.world.loaded);
+
+  return (
+    <>
+      <SectionList
+        ref={list}
+        // The dev web build's list never renders past its first batch: all at once there.
+        initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
+        // Not laid out yet: jump near it by the rows' average height, then again.
+        onScrollToIndexFailed={(info) => {
+          list.current?.getScrollResponder()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
+          setTimeout(toFocus, 250);
+        }}
+        sections={sections}
+        keyExtractor={(r) => r.key}
+        stickySectionHeadersEnabled={false}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ paddingBottom: bottom }}
+        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
+        ListHeaderComponent={
+          <View style={styles.top}>
+            {header}
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search projects and threads"
+              placeholderTextColor={C.faint}
+              style={styles.search}
+              clearButtonMode="while-editing"
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              accessibilityLabel="Search projects and threads"
+            />
+          </View>
+        }
+        renderSectionHeader={({ section }) => {
+          const marked = section.key === focusKey;
+          return (
+            <View style={styles.sectionHead}>
+              <View style={styles.titleCol}>
+                <View style={styles.titleRow}>
+                  <Text style={[styles.sectionTitle, marked && { color: C.accent }]} numberOfLines={1}>
+                    {section.group.name}
+                  </Text>
+                  {marked && focus ? <Text style={styles.added}>{focus.note}</Text> : null}
+                  {section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
+                </View>
+                <Text style={styles.places} numberOfLines={1} accessibilityLabel={`On ${section.group.locations.map((l) => `${l.hostName}${l.online ? "" : ", not reached"}`).join(" and ")}`}>
+                  {section.group.locations.map((l, i) => (
+                    <Text key={`${l.hostId}-${l.projectId}`} style={!l.online && styles.off}>
+                      {i ? " · " : ""}
+                      {l.hostName}
+                    </Text>
+                  ))}
+                </Text>
+              </View>
+              <Pressable onPress={() => setOpen({ kind: "menu", group: section.group })} hitSlop={10} accessibilityLabel={`${section.group.name}: actions`} style={styles.more}>
+                <Text style={styles.moreText}>⋯</Text>
+              </Pressable>
+            </View>
+          );
+        }}
+        renderItem={({ item, section, index }) => (
+          <View style={[styles.card, index === 0 && styles.cardTop, index === section.data.length - 1 && styles.cardBottom]}>
+            {index > 0 && <View style={styles.sep} />}
+            <ThreadRow
+              row={item}
+              machine={section.many ? item.hostName : undefined}
+              onPress={() => openThread(item)}
+              onLongPress={() => {
+                haptic.heavy();
+                setHeld(item);
+              }}
+            />
+          </View>
+        )}
+        renderSectionFooter={({ section }) =>
+          section.data.length === 0 ? (
+            <View style={styles.noneRow}>
+              <Text style={styles.none}>No threads yet</Text>
+              {!query && (
+                <Pressable onPress={() => startIn(section.group)} accessibilityRole="button" hitSlop={6}>
+                  <Text style={styles.link}>Start a task</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : null
+        }
+        ListEmptyComponent={
+          query ? (
+            <Text style={styles.none}>Nothing matches.</Text>
+          ) : anyLoaded ? (
+            <View style={styles.noProjects}>
+              <Text style={styles.none}>No projects on your machines yet.</Text>
+              <Pressable onPress={() => router.push("/add")} style={styles.addBtn} accessibilityRole="button">
+                <Text style={styles.addText}>Add a project</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={styles.none}>Connecting…</Text>
+          )
+        }
+        ListFooterComponent={
+          away.length && anyLoaded ? (
+            <Text style={styles.note}>
+              {away.map((m) => m.name).join(" and ")} {away.length === 1 ? "isn't" : "aren't"} reached now, so {away.length === 1 ? "its" : "their"} projects are as last seen.
+            </Text>
+          ) : undefined
+        }
+      />
+      <Sheet open={open?.kind === "menu"} title={open?.kind === "menu" ? open.group.name : undefined} onClose={() => setOpen(null)} groups={open?.kind === "menu" ? menu(open.group) : []} />
+      <Sheet
+        open={open?.kind === "where"}
+        title={open?.kind === "where" ? `Add ${open.group.name} to` : undefined}
+        onClose={() => setOpen(null)}
+        groups={open?.kind === "where" ? [elsewhere(open.group).map((h) => ({ label: h.name, onPress: () => addOn(open.group, h.id) }))] : []}
+      />
+      <Sheet
+        open={open?.kind === "remove"}
+        title={open?.kind === "remove" ? `Remove ${open.at.name} from ${open.at.hostName}?` : undefined}
+        onClose={() => setOpen(null)}
+        groups={open?.kind === "remove" ? [[{ label: "Remove", destructive: true, onPress: () => void remove(open.at) }]] : []}
+      >
+        {open?.kind === "remove" ? <Text style={styles.ask}>Its folder stays where it is, and its threads on {open.at.hostName} go with it. You can add the folder again later.</Text> : null}
+      </Sheet>
+      <Sheet
+        open={!!held}
+        title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
+        groups={held ? threadActions(held.hostId, held.agent as Agent, { here: "list" }) : []}
+        onClose={() => setHeld(null)}
+      />
+    </>
+  );
+}
+
+export const listStyles = StyleSheet.create({
+  card: { marginHorizontal: 16, backgroundColor: C.panel },
+  cardTop: { borderTopLeftRadius: R.card, borderTopRightRadius: R.card },
+  cardBottom: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, overflow: "hidden" },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 38 },
+  badge: { color: C.accentInk, backgroundColor: C.waiting, fontSize: 12, fontWeight: "700", borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5 },
+  none: { color: C.faint, fontSize: 14, paddingHorizontal: 20, paddingVertical: 8 },
+  search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },
+});
+
+const styles = StyleSheet.create({
+  ...listStyles,
+  top: { paddingHorizontal: 16, paddingBottom: 6, gap: 10 },
+  sectionHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 },
+  titleCol: { flex: 1, gap: 2 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  sectionTitle: { color: C.text, fontSize: 17, fontWeight: "700", flexShrink: 1 },
+  places: { color: C.muted, fontSize: 13 },
+  off: { color: C.idle, opacity: 0.6 },
+  more: { paddingLeft: 8 },
+  moreText: { color: C.muted, fontSize: 20, lineHeight: 20 },
+  noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 20 },
+  link: { color: C.accent, fontSize: 14 },
+  added: { color: C.accentInk, backgroundColor: C.accent, fontSize: 11, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
+  noProjects: { alignItems: "flex-start", gap: 6 },
+  addBtn: { marginHorizontal: 20, backgroundColor: C.accent, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 10 },
+  addText: { color: C.accentInk, fontSize: 16, fontWeight: "700" },
+  note: { color: C.faint, fontSize: 13, lineHeight: 18, paddingHorizontal: 20, paddingTop: 16 },
+  ask: { color: C.text, fontSize: 16, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },
+});

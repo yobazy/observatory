@@ -6,8 +6,9 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, 
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { doingLine, liveStep, type Entry } from "@shared/nebula/transcript";
-import { useApp } from "@/nebula/store";
-import { invoke, send } from "@/nebula/client";
+import { useApp, useHost, useLive } from "@/nebula/store";
+import { conn } from "@/nebula/client";
+import { terminalHref, useHostId } from "@/nebula/routes";
 import { useTranscript } from "@/nebula/useTranscript";
 import { useScreen } from "@/nebula/useScreen";
 import { threadActions } from "@/nebula/threadActions";
@@ -28,41 +29,46 @@ type Pr = { number: number; url: string };
 
 export default function Thread() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const agent = useApp((s) => s.world.agents[id]);
-  const wt = useApp((s) => (agent ? s.world.worktrees[agent.worktree_id] : undefined));
-  const project = useApp((s) => (wt ? s.world.projects[wt.project_id] : undefined));
-  const loaded = useApp((s) => s.world.loaded);
-  const up = useApp((s) => s.socket === "up");
+  const hostId = useHostId();
+  const host = useHost(hostId);
+  const { world, socket } = useLive(hostId);
+  const agent = world.agents[id];
+  const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
+  const project = wt ? world.projects[wt.project_id] : undefined;
+  const loaded = world.loaded;
+  const up = socket === "up";
+  const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
-  const transcript = useTranscript(agent);
+  const transcript = useTranscript(hostId, agent);
   const waiting = agent?.status === "needs_feedback";
-  const screen = useScreen(agent, waiting);
+  const screen = useScreen(hostId, agent, waiting);
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<Pr | null>(null);
 
   // Its own notifications don't show as banners while it's on screen.
   useEffect(() => {
-    setShownThread(id);
+    setShownThread(`${hostId}/${id}`);
     return () => setShownThread(null);
-  }, [id]);
+  }, [hostId, id]);
 
   // Opened here counts as seen, as on the desktop.
   useEffect(() => {
-    if (agent?.unseen && up) void send("MarkAgentSeen", { id: agent.id }).catch(() => {});
-  }, [agent?.id, agent?.unseen, up]);
+    if (agent?.unseen && up) void conn(hostId).send("MarkAgentSeen", { id: agent.id }).catch(() => {});
+  }, [hostId, agent?.id, agent?.unseen, up]);
 
   // Its pull request, for ⋯.
   useEffect(() => {
     if (!wt || wt.is_main || !up) return;
     let live = true;
-    invoke<{ kind: string; pr?: { number?: number; url?: string } }>("gh_pr", { path: wt.path })
+    conn(hostId)
+      .invoke<{ kind: string; pr?: { number?: number; url?: string } }>("gh_pr", { path: wt.path })
       .then((r) => live && r.kind === "found" && r.pr?.url && setPr({ number: Number(r.pr.number) || 0, url: r.pr.url }))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [wt?.id, up]);
+  }, [hostId, wt?.id, up]);
 
   const entries = useMemo(() => [...(transcript?.entries ?? [])].reverse(), [transcript]);
   const step = agent?.status === "running" ? liveStep(transcript?.entries, false) : null;
@@ -71,12 +77,16 @@ export default function Thread() {
     return (
       <>
         <Stack.Screen options={{ title: "" }} />
-        <Empty title={loaded ? "Not on this machine" : "Loading…"} body={loaded ? "That thread isn't here any more." : "Connecting to the machine."} />
+        <Empty
+          title={loaded ? `Not on ${host?.name ?? "this machine"}` : host ? "Loading…" : "Not paired"}
+          body={loaded ? "That thread isn't there any more." : host ? `Connecting to ${host.name}.` : "That machine isn't paired with this phone any more."}
+        />
       </>
     );
 
   const asking = waiting && asksOnScreen(screen);
-  const where = [project?.name, wt && !wt.is_main ? wt.branch : null].filter(Boolean).join(" · ");
+  // Which machine, when there's more than one to tell apart.
+  const where = [project?.name, wt && !wt.is_main ? wt.branch : null, many ? host?.name : null].filter(Boolean).join(" · ");
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
@@ -112,7 +122,7 @@ export default function Thread() {
           ),
         }}
       />
-      <OfflineBar />
+      <OfflineBar hosts={[hostId]} />
       {transcript === null ? (
         <Empty
           title={agent.status === "fresh" || agent.status === "running" ? "Nothing to read yet" : "No conversation to read"}
@@ -122,7 +132,7 @@ export default function Thread() {
               : "This thread has no log the hub can read. Its terminal has everything."
           }
           action="Open the terminal"
-          onAction={() => router.push(`/terminal/${agent.id}`)}
+          onAction={() => router.push(terminalHref(hostId, agent.id))}
         />
       ) : (
         <FlatList
@@ -148,21 +158,21 @@ export default function Thread() {
           ListEmptyComponent={<Text style={styles.state}>{transcript === undefined ? "Reading…" : "Nothing said yet."}</Text>}
         />
       )}
-      {asking && screen ? <AskPanel agent={agent} screen={screen} /> : null}
-      {!asking && <Composer agent={agent} bottom={insets.bottom} />}
+      {asking && screen ? <AskPanel hostId={hostId} agent={agent} screen={screen} /> : null}
+      {!asking && <Composer hostId={hostId} agent={agent} bottom={insets.bottom} />}
       <Sheet
         open={menu}
         title={agent.name}
-        groups={threadActions(agent, { here: "thread", pr, onQuick: () => setTimeout(() => setQuick(true), 350) })}
+        groups={threadActions(hostId, agent, { here: "thread", pr, machine: host?.machine ?? host?.name, onQuick: () => setTimeout(() => setQuick(true), 350) })}
         onClose={() => setMenu(false)}
       />
       <Sheet
         open={quick}
         title="Quick commands"
-        groups={[quickList(agent).map((c) => ({ label: c.name, onPress: () => void runQuick(c, agent) }))]}
+        groups={[quickList(hostId, agent).map((c) => ({ label: c.name, onPress: () => void runQuick(hostId, c, agent) }))]}
         onClose={() => setQuick(false)}
       >
-        {quickList(agent).length === 0 ? <Text style={styles.state}>No quick commands. Add them in the Mac app's Settings.</Text> : null}
+        {quickList(hostId, agent).length === 0 ? <Text style={styles.state}>No quick commands. Add them in the Mac app's Settings.</Text> : null}
       </Sheet>
     </KeyboardAvoidingView>
   );

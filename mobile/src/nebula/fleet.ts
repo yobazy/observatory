@@ -1,50 +1,24 @@
-// Every paired machine at once (S69): the quiet connections to the machines
-// the app isn't on (quiet.ts), kept in step with the machine list and paused
-// in the background, and where each machine's projects were cloned from,
-// asked once per project and kept. `useProjectGroups()` is the projects as
-// one list across machines; New task's "Run on" (S70) uses it too.
+// Every paired machine's projects as one list (S69, S75): where each
+// machine's projects were cloned from, asked once per project and kept, and
+// the projects grouped across machines (projectGroups.ts). The Projects tab,
+// New task's "Run on" and Add project use it.
 import { useEffect, useMemo } from "react";
-import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { HubSocket } from "@/api/socket";
-import { authHeaders, socketFor } from "@/api/api";
 import type { Host } from "@/api/hosts";
-import { errText, invoke, openWs } from "./client";
-import { Quiet, remoteOnline } from "./quiet";
-import { EMPTY } from "./reducer";
-import { getApp, setApp, subscribe, useApp, type AppState } from "./store";
+import { conn, errText } from "./client";
+import { getApp, liveOf, online, setApp, useApp, type AppState } from "./store";
 import { githubSlug, groupProjects, hostOfKey, originKey, type Machine, type Origin, type ProjectGroup } from "./projectGroups";
+import type { World } from "./reducer";
+import type { Prefs } from "./home";
 
 const ORIGINS = "observatory.origins";
 
-const quiet = new Quiet(
-  (h) => new HubSocket(socketFor(h), authHeaders(h), openWs),
-  (remotes) => setApp({ remotes }),
-);
-
 let started = false;
 
-/** Keep a quiet connection to each machine the app isn't on, from now on. */
+/** Read the origins kept from before, once. */
 export function startFleet() {
   if (started) return;
   started = true;
-  let was = "";
-  const sync = () => {
-    const { hosts, host } = getApp();
-    const now = JSON.stringify([host?.id ?? null, hosts.map((h) => [h.id, h.address, h.token, !!h.sameOrigin])]);
-    if (now === was) return;
-    was = now;
-    quiet.sync(hosts, host?.id ?? null);
-  };
-  subscribe(sync);
-  sync();
-  // No sockets held open for a phone in a pocket: they close in the
-  // background and come back with the app ("inactive", the app switcher
-  // passing over it, isn't background).
-  RNAppState.addEventListener("change", (s) => {
-    if (s === "background") quiet.pause();
-    else if (s === "active") quiet.resume();
-  });
   void AsyncStorage.getItem(ORIGINS).then((raw) => {
     const saved = readOrigins(raw);
     setApp((a) => ({ origins: { ...saved, ...a.origins } }));
@@ -60,20 +34,28 @@ function readOrigins(raw: string | null): Record<string, Origin> {
   }
 }
 
-/** A command on a paired machine: the main socket for the current one, its
- *  quiet connection for any other. */
-export function invokeOn<T>(hostId: string, cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-  return hostId === getApp().host?.id ? invoke<T>(cmd, args) : quiet.invoke<T>(hostId, cmd, args);
+/** A paired machine as the lists use it: its world, whether it's reached,
+ *  and its desktop's prefs. */
+export interface HostMachine extends Machine {
+  world: World;
+  prefs: Prefs;
+  taskPriorities?: Record<string, string>;
 }
 
-/** Every paired machine with the projects the phone knows it has: the
- *  current one's from the main socket, the others' from their quiet ones. */
-export function machinesOf(s: Pick<AppState, "hosts" | "host" | "world" | "socket" | "remotes">): Machine[] {
-  return s.hosts.map((h: Host) =>
-    h.id === s.host?.id
-      ? { hostId: h.id, name: h.name, world: s.world, current: true, online: s.socket === "up" && s.world.loaded && s.world.link.state === "connected" }
-      : { hostId: h.id, name: h.name, world: s.remotes[h.id]?.world ?? EMPTY, current: false, online: remoteOnline(s.remotes[h.id]) },
-  );
+/** Every paired machine, in the list's order, with what the phone knows it has. */
+export function machinesOf(s: Pick<AppState, "hosts" | "live">): HostMachine[] {
+  return s.hosts.map((h: Host) => {
+    const l = liveOf(s, h.id);
+    return {
+      hostId: h.id,
+      name: h.name,
+      world: l.world,
+      online: online(s, h.id),
+      prefs: l.prefs,
+      projectPriorities: l.prefs.projectPriorities,
+      taskPriorities: l.prefs.taskPriorities,
+    };
+  });
 }
 
 /** Kept across launches, only for the machines still paired. */
@@ -96,14 +78,14 @@ async function askOrigin(hostId: string, projectId: string, path: string) {
     let url: string | null = null;
     let old = false;
     try {
-      url = await invokeOn<string | null>(hostId, "git_origin", { path });
+      url = await conn(hostId).invoke<string | null>("git_origin", { path });
     } catch (e) {
       if (!unsupported(e)) throw e;
       old = true;
     }
     // GitHub's owner/repo is read from the URL when it's on github.com;
     // otherwise gh may still know it (another host name for GitHub).
-    const slug = (old || url) && !(url && githubSlug(url)) ? await invokeOn<string | null>(hostId, "gh_repo_slug", { path }) : null;
+    const slug = (old || url) && !(url && githubSlug(url)) ? await conn(hostId).invoke<string | null>("gh_repo_slug", { path }) : null;
     const origins = { ...getApp().origins, [key]: { url: url ?? null, slug: slug ?? null } };
     setApp({ origins });
     // An older server's blank is kept only until the app starts again, so
@@ -134,13 +116,10 @@ export function forgetOrigins() {
 }
 
 /** The paired machines and what each has, kept up to date. */
-export function useMachines(): Machine[] {
+export function useMachines(): HostMachine[] {
   const hosts = useApp((s) => s.hosts);
-  const host = useApp((s) => s.host);
-  const world = useApp((s) => s.world);
-  const socket = useApp((s) => s.socket);
-  const remotes = useApp((s) => s.remotes);
-  return useMemo(() => machinesOf({ hosts, host, world, socket, remotes }), [hosts, host, world, socket, remotes]);
+  const live = useApp((s) => s.live);
+  return useMemo(() => machinesOf({ hosts, live }), [hosts, live]);
 }
 
 /** Every project across the paired machines, one entry however many
@@ -151,4 +130,14 @@ export function useProjectGroups(): ProjectGroup[] {
   const origins = useApp((s) => s.origins);
   useEffect(() => askOrigins(machines), [machines]);
   return useMemo(() => groupProjects(machines, origins), [machines, origins]);
+}
+
+/** Where something runs unless you pick (New task, Add project): `prefer`
+ *  (the machine the ⋯ was on) when it's paired, else the last used, else the
+ *  first reached, else the first paired. */
+export function defaultHost(s: Pick<AppState, "hosts" | "live" | "lastHost">, prefer?: string | null): string | null {
+  const paired = (id: string | null | undefined) => !!id && s.hosts.some((h) => h.id === id);
+  if (paired(prefer)) return prefer!;
+  if (paired(s.lastHost)) return s.lastHost;
+  return (s.hosts.find((h) => online(s, h.id)) ?? s.hosts[0])?.id ?? null;
 }

@@ -1,6 +1,6 @@
 // Which paired machine something happens on: one chip per machine, the
 // picked one filled, with a dot for whether the app reaches it now. Picking
-// another is the caller's to act on (Add project switches the app to it).
+// another is the caller's to act on.
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Host } from "@/api/hosts";
 import { useApp } from "@/nebula/store";
@@ -9,13 +9,13 @@ import { C, R } from "@/theme";
 
 export function MachinePick({ value, onPick }: { value: string | null; onPick(host: Host): void }) {
   const hosts = useApp((s) => s.hosts);
-  const current = useApp((s) => s.host?.id);
-  const socket = useApp((s) => s.socket);
+  const live = useApp((s) => s.live);
   return (
     <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Machine">
       {hosts.map((h) => {
         const on = h.id === value;
-        const dot = h.id !== current ? C.idle : socket === "up" ? C.done : socket === "connecting" ? C.amber : C.error;
+        const st = live[h.id]?.socket;
+        const dot = st === "up" ? C.done : st === "connecting" ? C.amber : C.error;
         return (
           <Pressable
             key={h.id}

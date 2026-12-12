@@ -2,10 +2,11 @@
 // groups them: by the GitHub owner/repo of the checkout's origin, else by the
 // origin URL made canonical (ssh and https the same), else one project per
 // machine. Each group carries its locations (which machine, which of that
-// machine's projects, its folder, whether the machine is reached), the
-// current machine's first. Pure, so its tests run under Node; New task's
-// "Run on" (S70) picks from these too.
-import type { World } from "../hub/world";
+// machine's projects, its folder, whether the machine is reached), in the
+// machines' order. Pure, so its tests run under Node; the phone's Projects
+// tab (S75) and New task's "Run on" (S70) list these.
+import type { Project } from "./types";
+import { rank } from "./priority.ts";
 
 /** What's known about where a project was cloned from: the origin's URL as
  *  its config has it (`git_origin`), and GitHub's owner/repo when gh could
@@ -19,11 +20,11 @@ export interface Origin {
 export interface Machine {
   hostId: string;
   name: string;
-  world: World;
+  world: { projects: Record<string, Project> };
   /** Its socket is up and its daemon answers. */
   online: boolean;
-  /** The machine the app is on now. */
-  current: boolean;
+  /** Its desktop's project priorities, by repo path. */
+  projectPriorities?: Record<string, string>;
 }
 
 export interface Location {
@@ -36,7 +37,6 @@ export interface Location {
   /** Its main checkout there. */
   path: string;
   online: boolean;
-  current: boolean;
 }
 
 export interface ProjectGroup {
@@ -112,26 +112,29 @@ function identity(hostId: string, projectId: string, path: string, origin: Origi
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
 
 /** Every paired machine's projects, one entry per project however many
- *  machines have it: the current machine's in its order first, then the
- *  others by name. */
+ *  machines have it: by priority (the most urgent any of its machines gives
+ *  it), then where it is on the first machine that has it (the machines in
+ *  their order, each in its own order), then by name. */
 export function groupProjects(machines: Machine[], origins: Record<string, Origin>): ProjectGroup[] {
-  const ordered = [...machines.filter((m) => m.current), ...machines.filter((m) => !m.current)];
-  const groups = new Map<string, ProjectGroup & { rank: number }>();
-  ordered.forEach((m) => {
+  type Ranked = ProjectGroup & { prio: number; at: [number, number] };
+  const groups = new Map<string, Ranked>();
+  machines.forEach((m, mi) => {
     const projects = Object.values(m.world.projects).sort((a, b) => a.sort_order - b.sort_order || byName(a.name, b.name));
     projects.forEach((p, i) => {
       const origin = origins[originKey(m.hostId, p.id)];
       const { key, detail } = identity(m.hostId, p.id, p.repo_path, origin);
-      const at: Location = { hostId: m.hostId, hostName: m.name, projectId: p.id, name: p.name, path: p.repo_path, online: m.online, current: m.current };
+      const at: Location = { hostId: m.hostId, hostName: m.name, projectId: p.id, name: p.name, path: p.repo_path, online: m.online };
+      const prio = rank(m.projectPriorities?.[p.repo_path]);
       const group = groups.get(key);
       const source = origin?.url ?? origin?.slug ?? null;
       if (group) {
         group.locations.push(at);
         group.source ??= source;
-      } else groups.set(key, { key, name: p.name, detail, source, locations: [at], rank: m.current ? i : Infinity });
+        group.prio = Math.min(group.prio, prio);
+      } else groups.set(key, { key, name: p.name, detail, source, locations: [at], prio, at: [mi, i] });
     });
   });
   return [...groups.values()]
-    .sort((a, b) => a.rank - b.rank || byName(a.name, b.name))
-    .map(({ rank: _rank, ...g }) => g);
+    .sort((a, b) => a.prio - b.prio || a.at[0] - b.at[0] || a.at[1] - b.at[1] || byName(a.name, b.name))
+    .map(({ prio: _prio, at: _at, ...g }) => g);
 }

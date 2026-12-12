@@ -8,14 +8,14 @@ import { readScreen } from "./screen";
 const EVERY_MS = 1_500;
 
 /** undefined until the first read; null when it has no live terminal. */
-export function useScreen(agent: Agent | undefined, on: boolean): string[] | null | undefined {
+export function useScreen(hostId: string, agent: Agent | undefined, on: boolean): string[] | null | undefined {
   const [screen, setScreen] = useState<string[] | null | undefined>(undefined);
   useEffect(() => {
     if (!agent || !on) return setScreen(undefined);
     let live = true;
     let t: ReturnType<typeof setTimeout>;
     const read = async () => {
-      const lines = AppState.currentState === "active" ? await readScreen(agent).catch(() => null) : undefined;
+      const lines = AppState.currentState === "active" ? await readScreen(hostId, agent).catch(() => null) : undefined;
       if (!live) return;
       if (lines !== undefined) setScreen(lines);
       t = setTimeout(read, EVERY_MS);
@@ -26,6 +26,6 @@ export function useScreen(agent: Agent | undefined, on: boolean): string[] | nul
       clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent?.id, agent?.alive, on]);
+  }, [hostId, agent?.id, agent?.alive, on]);
   return screen;
 }

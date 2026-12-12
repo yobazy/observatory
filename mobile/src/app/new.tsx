@@ -2,18 +2,21 @@
 // many machines have it), where it runs, a new worktree or a checkout it
 // has, which agent or a plain terminal, and the task. Everything but the
 // task has a default, so Project · Task · Start is enough; each row opens
-// its choices under it. Start goes to that machine, makes the worktree,
-// then starts the agent or the terminal and opens it (startTask.ts).
+// its choices under it. Where it runs defaults to the machine it was opened
+// from, else the last used, else the first reached. Start waits for that
+// machine, makes the worktree, then starts the agent or the terminal and
+// opens it (startTask.ts).
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AgentKind } from "@shared/nebula/types";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
-import { getApp, useApp } from "@/nebula/store";
-import { errText, request } from "@/nebula/client";
-import { ensureOn, switchHost } from "@/nebula/boot";
-import { invokeOn, useMachines, useProjectGroups } from "@/nebula/fleet";
+import { getApp, liveOf, useApp } from "@/nebula/store";
+import { conn, errText, whenReady } from "@/nebula/client";
+import { usedHost } from "@/nebula/boot";
+import { defaultHost, useMachines, useProjectGroups } from "@/nebula/fleet";
+import { terminalHref, threadHref } from "@/nebula/routes";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "@/nebula/newTask";
 import { startTask, StartError } from "@/nebula/startTask";
@@ -29,27 +32,29 @@ type Run = AgentKind | "terminal";
 type Row = "project" | "runOn" | "where" | "base" | "agent";
 const NEW = "new";
 
-/** Where a group runs unless you pick: the current machine, else the first reached. */
-const defaultAt = (g: ProjectGroup): Location => g.locations.find((l) => l.online) ?? g.locations[0];
+/** Where a group runs unless you pick: on the default machine when it's
+ *  there and reached, else the first reached, else its first. */
+const defaultAt = (g: ProjectGroup, prefer: string | null): Location =>
+  g.locations.find((l) => l.online && l.hostId === prefer) ?? g.locations.find((l) => l.online) ?? g.locations[0];
 const sameAt = (l: Location, sel: { hostId: string; projectId: string } | null) => !!sel && l.hostId === sel.hostId && l.projectId === sel.projectId;
 
 export default function NewTask() {
-  const params = useLocalSearchParams<{ project?: string }>();
+  const params = useLocalSearchParams<{ project?: string; host?: string }>();
   const insets = useSafeAreaInsets();
   const groups = useProjectGroups();
   const machines = useMachines();
   const hosts = useApp((s) => s.hosts);
-  const here = useApp((s) => s.host);
-  const dictation = useDictation();
+  const [prefer] = useState(() => defaultHost(getApp(), params.host));
 
   const [sel, setSel] = useState<{ hostId: string; projectId: string } | null>(
-    params.project && here ? { hostId: here.id, projectId: params.project } : null,
+    params.project && params.host ? { hostId: params.host, projectId: params.project } : null,
   );
   // Held while Start runs: switching machines empties the list a moment.
   const [pinned, setPinned] = useState<{ group: ProjectGroup; at: Location } | null>(null);
   const found = groups.find((g) => g.locations.some((l) => sameAt(l, sel))) ?? groups[0];
   const group = pinned?.group ?? found;
-  const at = pinned?.at ?? (group ? (group.locations.find((l) => sameAt(l, sel)) ?? defaultAt(group)) : null);
+  const at = pinned?.at ?? (group ? (group.locations.find((l) => sameAt(l, sel)) ?? defaultAt(group, prefer)) : null);
+  const dictation = useDictation(at?.hostId);
   const world = machines.find((m) => m.hostId === at?.hostId)?.world;
   const allTrees = useMemo(() => Object.values(world?.worktrees ?? {}), [world]);
   const trees = useMemo(() => (at ? checkouts(allTrees, at.projectId) : []), [allTrees, at]);
@@ -70,12 +75,14 @@ export default function NewTask() {
   useEffect(() => {
     if (!at?.online || settingsBy[at.hostId]) return;
     const id = at.hostId;
-    void invokeOn<Settings>(id, "read_settings").then((s) => setSettingsBy((m) => ({ ...m, [id]: s ?? {} })), () => {});
+    void conn(id)
+      .invoke<Settings>("read_settings").then((s) => setSettingsBy((m) => ({ ...m, [id]: s ?? {} })), () => {});
   }, [at?.hostId, at?.online, settingsBy]);
   useEffect(() => {
     if (!at?.online) return;
     const key = atKey;
-    void invokeOn<string[]>(at.hostId, "local_branches", { repo: at.path }).then((b) => setLocalBy((m) => ({ ...m, [key]: b ?? [] })), () => {});
+    void conn(at.hostId)
+      .invoke<string[]>("local_branches", { repo: at.path }).then((b) => setLocalBy((m) => ({ ...m, [key]: b ?? [] })), () => {});
   }, [atKey, at?.online]);
   // Another project or machine: its own checkouts and base.
   useEffect(() => {
@@ -95,11 +102,9 @@ export default function NewTask() {
   const toggle = (r: Row) => setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r));
   const others = group ? hosts.filter((h) => !group.locations.some((l) => l.hostId === h.id)) : [];
 
-  const setUpOn = async (hostId: string) => {
-    const host = hosts.find((h) => h.id === hostId);
-    if (!host || !group?.source) return;
-    if (host.id !== getApp().host?.id) await switchHost(host);
-    router.replace({ pathname: "/add", params: { clone: group.source } });
+  const setUpOn = (hostId: string) => {
+    if (!group?.source) return;
+    router.replace({ pathname: "/add", params: { clone: group.source, host: hostId } });
   };
 
   const start = async () => {
@@ -122,18 +127,19 @@ export default function NewTask() {
           settings,
         },
         {
-          ensureOn: (id) => ensureOn(id),
-          newWorktree,
-          request,
+          whenReady: (id) => whenReady(id),
+          newWorktree: (project, branch, base) => newWorktree(at.hostId, project, branch, base),
+          request: (variant, body) => conn(at.hostId).request(variant, body),
           namesIn: (w) =>
-            Object.values(getApp().world.agents)
+            Object.values(liveOf(getApp(), at.hostId).world.agents)
               .filter((a) => a.worktree_id === w)
               .map((a) => a.name),
         },
       );
       haptic.ok();
-      if ("thread" in started) router.replace(`/thread/${started.thread}`);
-      else router.replace({ pathname: "/terminal/[id]", params: { id: started.terminal, kind: "terminal" } });
+      usedHost(at.hostId);
+      if ("thread" in started) router.replace(threadHref(at.hostId, started.thread));
+      else router.replace(terminalHref(at.hostId, started.terminal, "terminal"));
     } catch (e) {
       haptic.warn();
       // The worktree it made stays: the retry starts in it.
@@ -165,7 +171,7 @@ export default function NewTask() {
         ) : (
           <>
             <ActivityIndicator color={C.muted} />
-            <Text style={styles.muted}>Reaching {here?.name ?? "your machine"}…</Text>
+            <Text style={styles.muted}>Reaching your machines…</Text>
           </>
         )}
       </View>
@@ -184,7 +190,7 @@ export default function NewTask() {
               detail={g.locations.map((l) => l.hostName).join(" · ")}
               on={g.key === group.key}
               onPress={() => {
-                const to = defaultAt(g);
+                const to = defaultAt(g, prefer);
                 setSel({ hostId: to.hostId, projectId: to.projectId });
                 setOpen(null);
               }}
@@ -201,7 +207,7 @@ export default function NewTask() {
             <Option
               key={`${l.hostId}-${l.projectId}`}
               label={l.hostName}
-              detail={!l.online ? "Not reached now" : l.current ? "This phone is on it" : `Switches to ${l.hostName} on Start`}
+              detail={!l.online ? "Not reached now" : l.path}
               on={sameAt(l, { hostId: at.hostId, projectId: at.projectId })}
               disabled={!l.online}
               onPress={() => {
@@ -212,7 +218,7 @@ export default function NewTask() {
           ))}
           {group.source
             ? others.map((h) => (
-                <Option key={h.id} accent label={`Set up on ${h.name}`} detail={`Clone ${group.source}`} onPress={() => void setUpOn(h.id)} />
+                <Option key={h.id} accent label={`Set up on ${h.name}`} detail={`Clone ${group.source}`} onPress={() => setUpOn(h.id)} />
               ))
             : null}
         </PickRow>
@@ -283,14 +289,14 @@ export default function NewTask() {
           />
           {dictation && (
             <View style={styles.mic}>
-              <Mic size={36} onText={(heard) => setTask((t) => withHeard(t, heard))} />
+              <Mic hostId={at.hostId} size={36} onText={(heard) => setTask((t) => withHeard(t, heard))} />
             </View>
           )}
         </View>
       )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable disabled={!ready} onPress={() => void start()} style={[styles.go, !ready && { opacity: 0.4 }]} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.goText}>{at.current ? "Start" : `Start on ${at.hostName}`}</Text>}
+        {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.goText}>{hosts.length > 1 ? `Start on ${at.hostName}` : "Start"}</Text>}
       </Pressable>
     </ScrollView>
   );

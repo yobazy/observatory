@@ -6,7 +6,8 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DirEntry, QuickMatch } from "@shared/nebula/fileText";
 import { hitSegments } from "@shared/nebula/fileText";
-import { useApp } from "@/nebula/store";
+import { useLive } from "@/nebula/store";
+import { fileHref, filesHref, useHostId } from "@/nebula/routes";
 import { errText } from "@/nebula/client";
 import { listDir, quickOpen } from "@/nebula/changes";
 import { Empty } from "@/components/Empty";
@@ -15,9 +16,11 @@ import { C, MONO } from "@/theme";
 
 export default function FilesScreen() {
   const { id, dir = "" } = useLocalSearchParams<{ id: string; dir?: string }>();
-  const agent = useApp((s) => s.world.agents[id]);
-  const wt = useApp((s) => (agent ? s.world.worktrees[agent.worktree_id] : undefined));
-  const up = useApp((s) => s.socket === "up");
+  const hostId = useHostId();
+  const { world, socket } = useLive(hostId);
+  const agent = world.agents[id];
+  const wt = agent ? world.worktrees[agent.worktree_id] : undefined;
+  const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [entries, setEntries] = useState<DirEntry[] | null>(null);
   const [query, setQuery] = useState("");
@@ -27,18 +30,18 @@ export default function FilesScreen() {
 
   useEffect(() => {
     if (!root || !up) return;
-    listDir(root, dir).then(setEntries, (e) => setError(errText(e)));
-  }, [root, dir, up]);
+    listDir(hostId, root, dir).then(setEntries, (e) => setError(errText(e)));
+  }, [hostId, root, dir, up]);
 
   useEffect(() => {
     if (!root || !query.trim()) return setFound(null);
     let live = true;
-    const t = setTimeout(() => quickOpen(root, query.trim()).then((m) => live && setFound(m), () => {}), 150);
+    const t = setTimeout(() => quickOpen(hostId, root, query.trim()).then((m) => live && setFound(m), () => {}), 150);
     return () => {
       live = false;
       clearTimeout(t);
     };
-  }, [root, query]);
+  }, [hostId, root, query]);
 
   const rows = useMemo(
     () => (entries ?? []).filter((e) => !e.ignored).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)),
@@ -48,7 +51,7 @@ export default function FilesScreen() {
   if (!wt || !root) return <Empty title="No checkout" body="This thread's checkout isn't on this machine any more." />;
   const openFile = (rel: string) => {
     haptic.tap();
-    router.push({ pathname: "/file", params: { id, path: rel } });
+    router.push(fileHref(hostId, id, rel));
   };
 
   return (
@@ -103,7 +106,7 @@ export default function FilesScreen() {
           ListEmptyComponent={<Text style={styles.none}>{entries ? "An empty folder." : "Reading…"}</Text>}
           renderItem={({ item: e, index }) => (
             <Pressable
-              onPress={() => (e.dir ? router.push({ pathname: "/files/[id]", params: { id, dir: e.path } }) : openFile(e.path))}
+              onPress={() => (e.dir ? router.push(filesHref(hostId, id, e.path)) : openFile(e.path))}
               style={({ pressed }) => [styles.row, styles.entry, index > 0 && styles.line, pressed && { backgroundColor: C.press }]}
               accessibilityRole="button"
               accessibilityLabel={e.dir ? `Folder ${e.name}` : e.name}

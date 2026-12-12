@@ -1,117 +1,76 @@
-// Home: what needs you first, each with the question on its screen, then
-// every project with its threads. Pull down to connect to the daemon afresh;
-// search narrows both. The machine's name at the top switches machines; ＋
-// starts a task or adds a project, which is then scrolled to and marked;
-// Projects lists every machine's projects (S69). A project's ⋯ starts a task
-// in it or opens a terminal in one of its checkouts (S71).
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+// Home (S60, S75): what needs you on every machine first, each with the
+// question on its screen, then Recent: the threads working or waiting, or
+// active in the last day, newest first. Rows say their machine when there's
+// more than one. A machine that removed this phone says so here. Pull down
+// for fresh worlds.
+import { useCallback, useMemo, useState } from "react";
+import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Agent } from "@shared/nebula/types";
-import { setApp, useApp } from "@/nebula/store";
-import { buildHome, type ThreadRow as Row } from "@/nebula/home";
-import { refresh } from "@/nebula/client";
+import { needsYouAcross, recentThreads, type HostThread } from "@shared/nebula/projectThreads";
+import { useApp } from "@/nebula/store";
+import { refreshHost } from "@/nebula/client";
+import { useMachines } from "@/nebula/fleet";
 import { useQuestions } from "@/nebula/useQuestions";
 import { threadActions } from "@/nebula/threadActions";
-import { checkouts } from "@/nebula/newTask";
-import { openShellAt } from "@/nebula/shellNav";
+import { threadHref } from "@/nebula/routes";
 import { ThreadRow } from "@/components/ThreadRow";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet, type SheetAction } from "@/components/Sheet";
+import { Sheet } from "@/components/Sheet";
 import { Empty, Unpaired } from "@/components/Empty";
-import { MachineLine, PushOffer } from "@/components/HomeHead";
+import { PushOffer } from "@/components/HomeHead";
 import { UsageLine } from "@/components/UsageLine";
-import { C, R } from "@/theme";
+import { listStyles } from "@/components/ProjectList";
+import { C } from "@/theme";
 import { haptic } from "@/lib/haptics";
+import { useNow } from "@/lib/useNow";
 
-/** Checkouts a project's ⋯ offers a terminal in, so the sheet fits. */
-const MAX_CHECKOUTS = 6;
-
-type Section = { key: string; title: string; waiting?: number; data: Row[]; needs?: boolean };
+type Section = { key: "needs" | "recent"; title: string; data: HostThread[] };
 
 export default function Home() {
-  const world = useApp((s) => s.world);
-  const prefs = useApp((s) => s.prefs);
-  const host = useApp((s) => s.host);
+  const hosts = useApp((s) => s.hosts);
+  const live = useApp((s) => s.live);
   const booted = useApp((s) => s.booted);
-  const socket = useApp((s) => s.socket);
+  const machines = useMachines();
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState("");
+  const now = useNow(null);
   const [pulling, setPulling] = useState(false);
-  const [held, setHeld] = useState<Agent | null>(null);
+  const [held, setHeld] = useState<HostThread | null>(null);
   const [menu, setMenu] = useState(false);
-  const [projectMenu, setProjectMenu] = useState<string | null>(null);
-  const focus = useApp((s) => s.focus);
-  const list = useRef<SectionList<Row, Section>>(null);
+  const many = hosts.length > 1;
 
-  const home = useMemo(() => buildHome(world, prefs, query), [world, prefs, query]);
-  const questions = useQuestions(useMemo(() => home.needsYou.map((r) => r.agent), [home.needsYou]));
+  const needs = useMemo(() => needsYouAcross(machines), [machines]);
+  const recent = useMemo(() => {
+    const waiting = new Set(needs.map((r) => r.key));
+    return recentThreads(machines, now).filter((r) => !waiting.has(r.key));
+  }, [machines, needs, now]);
+  const questions = useQuestions(needs);
   const sections: Section[] = useMemo(
-    () => [
-      ...(home.needsYou.length ? [{ key: "needs", title: "Needs you", data: home.needsYou, needs: true }] : []),
-      ...home.projects.map((p) => ({ key: p.project.id, title: p.project.name, waiting: p.waiting, data: p.threads })),
-    ],
-    [home],
+    () => [...(needs.length ? [{ key: "needs" as const, title: "Needs you", data: needs }] : []), ...(recent.length ? [{ key: "recent" as const, title: "Recent", data: recent }] : [])],
+    [needs, recent],
   );
-
-  // A project just added, or opened from Projects: scroll to it once it's in
-  // the list (after a switch, once the machine's projects have come), mark it a while.
-  const focusAt = focus ? sections.findIndex((x) => x.key === focus.id) : -1;
-  const shown = focusAt >= 0;
-  const toFocus = useCallback(() => {
-    if (focusAt >= 0) list.current?.scrollToLocation({ sectionIndex: focusAt, itemIndex: 0, viewOffset: 40, animated: true });
-  }, [focusAt]);
-  useEffect(() => {
-    const t = setTimeout(toFocus, 300);
-    return () => clearTimeout(t);
-  }, [toFocus]);
-  useEffect(() => {
-    if (!focus) return;
-    // Never shown (the machine didn't answer): let it go in a while anyway.
-    const t = setTimeout(() => setApp({ focus: null }), shown ? 6_000 : 30_000);
-    return () => clearTimeout(t);
-  }, [focus, shown]);
+  const revoked = hosts.filter((h) => live[h.id]?.socket === "revoked");
+  const loaded = machines.some((m) => m.world.loaded);
 
   const onRefresh = useCallback(async () => {
     setPulling(true);
     haptic.press();
-    await refresh().catch(() => {});
+    await Promise.all(hosts.map((h) => refreshHost(h.id).catch(() => {})));
     setTimeout(() => setPulling(false), 400);
-  }, []);
-
-  /** A project's ⋯: New task in it, then a terminal in each checkout (main first). */
-  const projectActions = (id: string): SheetAction[][] => {
-    const trees = checkouts(Object.values(world.worktrees), id).slice(0, MAX_CHECKOUTS);
-    return [
-      [{ label: "New task", onPress: () => router.push({ pathname: "/new", params: { project: id } }) }],
-      host
-        ? trees.map((w) => ({
-            label: `Terminal in ${w.branch}`,
-            detail: w.is_main ? "main checkout" : undefined,
-            onPress: () => void openShellAt({ hostId: host.id, hostName: host.name, where: { worktree: w.id } }),
-          }))
-        : [],
-    ];
-  };
-
-  const open = useCallback((a: Agent) => {
-    haptic.tap();
-    router.push(`/thread/${a.id}`);
-  }, []);
+  }, [hosts]);
 
   const header = (
     <Stack.Screen
       options={{
         headerLeft: () =>
-          host ? (
-            <Pressable onPress={() => router.push("/projects")} hitSlop={10} accessibilityRole="button" style={styles.projects}>
-              <Text style={styles.projectsText}>Projects</Text>
+          hosts.length ? (
+            <Pressable onPress={() => router.push("/projects")} hitSlop={10} accessibilityRole="button" style={styles.headBtn}>
+              <Text style={styles.headText}>Projects</Text>
             </Pressable>
           ) : null,
         headerRight: () =>
-          host ? (
-            <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="New task or project" style={styles.plus}>
+          hosts.length ? (
+            <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="New task or project" style={styles.headBtn}>
               <Text style={styles.plusText}>＋</Text>
             </Pressable>
           ) : null,
@@ -119,14 +78,14 @@ export default function Home() {
     />
   );
 
-  if (booted && !host)
+  if (booted && !hosts.length)
     return (
       <>
         {header}
         <Empty title="Pair a machine" body="Run `observatory pair` on the machine that runs your agents, then open its link here or type its code." action="Pair" onAction={() => router.push("/pair")} />
       </>
     );
-  if (socket === "revoked")
+  if (hosts.length && revoked.length === hosts.length)
     return (
       <>
         {header}
@@ -139,98 +98,61 @@ export default function Home() {
       {header}
       <OfflineBar />
       <SectionList
-        ref={list}
-        // The dev web build's list never renders past its first batch: all at once there.
         initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
-        // Not laid out yet: jump near it by the rows' average height, then again.
-        onScrollToIndexFailed={(info) => {
-          list.current?.getScrollResponder()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
-          setTimeout(toFocus, 250);
-        }}
         sections={sections}
-        keyExtractor={(r) => r.agent.id}
+        keyExtractor={(r) => r.key}
         contentInsetAdjustmentBehavior="automatic"
         stickySectionHeadersEnabled={false}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
-          <View style={styles.searchWrap}>
-            <View style={styles.lines}>
-              <MachineLine />
-              <UsageLine />
-            </View>
+          <View style={styles.top}>
+            <Pressable onPress={() => router.push("/hosts")} accessibilityRole="button" style={styles.machines} hitSlop={6}>
+              <Text style={styles.machinesText} numberOfLines={1}>
+                {hosts.length === 1 ? hosts[0].name : `${hosts.length} machines`} ›
+              </Text>
+            </Pressable>
+            <UsageLine />
+            {revoked.map((h) => (
+              <Pressable key={h.id} onPress={() => router.push("/pair")} style={styles.revoked} accessibilityRole="button">
+                <Text style={styles.revokedText} numberOfLines={2}>
+                  {h.name} removed this phone. <Text style={{ color: C.accent }}>Pair again</Text>
+                </Text>
+              </Pressable>
+            ))}
             <PushOffer />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search threads"
-              placeholderTextColor={C.faint}
-              style={styles.search}
-              clearButtonMode="while-editing"
-              autoCorrect={false}
-              autoCapitalize="none"
-              returnKeyType="search"
-              accessibilityLabel="Search threads"
-            />
           </View>
         }
         renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, section.needs && { color: C.waiting }, section.key === focus?.id && { color: C.accent }]} numberOfLines={1}>
-              {section.title}
-            </Text>
-            {section.key === focus?.id ? <Text style={styles.added}>{focus.note}</Text> : null}
-            {!section.needs && section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
-            {!section.needs ? (
-              <Pressable onPress={() => setProjectMenu(section.key)} hitSlop={10} accessibilityLabel={`${section.title}: actions`} style={styles.sectionMore}>
-                <Text style={styles.sectionMoreText}>⋯</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          <Text style={[styles.sectionTitle, section.key === "needs" && { color: C.waiting }]}>{section.title}</Text>
         )}
         renderItem={({ item, section, index }) => (
-          <View style={[styles.card, index === 0 && styles.cardTop, index === section.data.length - 1 && styles.cardBottom]}>
-            {index > 0 && <View style={styles.sep} />}
+          <View style={[listStyles.card, index === 0 && listStyles.cardTop, index === section.data.length - 1 && listStyles.cardBottom]}>
+            {index > 0 && <View style={listStyles.sep} />}
             <ThreadRow
               row={item}
-              why={section.needs ? questions[item.agent.id] : undefined}
-              showProject={section.needs}
-              onPress={() => open(item.agent)}
+              why={section.key === "needs" ? questions[item.key] : undefined}
+              showProject
+              machine={many ? item.hostName : undefined}
+              onPress={() => {
+                haptic.tap();
+                router.push(threadHref(item.hostId, item.agent.id));
+              }}
               onLongPress={() => {
                 haptic.heavy();
-                setHeld(item.agent);
+                setHeld(item);
               }}
             />
           </View>
         )}
-        renderSectionFooter={({ section }) =>
-          section.data.length === 0 ? (
-            <View style={styles.noneRow}>
-              <Text style={styles.none}>No threads yet</Text>
-              {!query && (
-                <Pressable onPress={() => router.push({ pathname: "/new", params: { project: section.key } })} accessibilityRole="button" hitSlop={6}>
-                  <Text style={styles.link}>Start a task</Text>
-                </Pressable>
-              )}
-            </View>
-          ) : null
-        }
         ListEmptyComponent={
-          world.loaded ? (
-            query ? (
-              <Text style={styles.none}>Nothing matches.</Text>
-            ) : (
-              <View style={styles.noProjects}>
-                <Text style={styles.none}>No projects on {host?.name ?? "this machine"} yet.</Text>
-                <Pressable onPress={() => router.push("/add")} style={styles.addBtn} accessibilityRole="button">
-                  <Text style={styles.addText}>Add a project</Text>
-                </Pressable>
-              </View>
-            )
+          loaded ? (
+            <View style={styles.calm}>
+              <Text style={styles.calmTitle}>Nothing needs you</Text>
+              <Text style={listStyles.none}>No thread has done anything in the last day. Projects has them all.</Text>
+            </View>
           ) : (
-            <Text style={styles.none}>{socket === "up" ? "Loading…" : "Connecting…"}</Text>
+            <Text style={listStyles.none}>Connecting…</Text>
           )
         }
       />
@@ -244,49 +166,21 @@ export default function Home() {
           ],
         ]}
       />
-      <Sheet
-        open={!!projectMenu}
-        title={projectMenu ? world.projects[projectMenu]?.name : undefined}
-        onClose={() => setProjectMenu(null)}
-        groups={projectMenu ? projectActions(projectMenu) : []}
-      />
-      <Sheet open={!!held} title={held?.name} groups={held ? threadActions(held, { here: "list" }) : []} onClose={() => setHeld(null)} />
+      <Sheet open={!!held} title={held ? `${held.agent.name} · ${held.hostName}` : undefined} groups={held ? threadActions(held.hostId, held.agent, { here: "list" }) : []} onClose={() => setHeld(null)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  plus: { paddingHorizontal: 6 },
-  projects: { paddingHorizontal: 6 },
-  projectsText: { color: C.accent, fontSize: 17 },
+  headBtn: { paddingHorizontal: 6 },
+  headText: { color: C.accent, fontSize: 17 },
   plusText: { color: C.accent, fontSize: 26, lineHeight: 28 },
-  lines: { gap: 4 },
-  searchWrap: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 6, gap: 10 },
-  search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },
-  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
-  sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, flexShrink: 1 },
-  sectionMore: { marginLeft: "auto", paddingLeft: 8 },
-  sectionMoreText: { color: C.muted, fontSize: 18, lineHeight: 18 },
-  badge: {
-    color: C.accentInk,
-    backgroundColor: C.waiting,
-    fontSize: 12,
-    fontWeight: "700",
-    borderRadius: 9,
-    overflow: "hidden",
-    minWidth: 18,
-    textAlign: "center",
-    paddingHorizontal: 5,
-  },
-  card: { marginHorizontal: 16, backgroundColor: C.panel },
-  cardTop: { borderTopLeftRadius: R.card, borderTopRightRadius: R.card },
-  cardBottom: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, overflow: "hidden" },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 38 },
-  none: { color: C.faint, fontSize: 14, paddingHorizontal: 20, paddingVertical: 8 },
-  noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 20 },
-  link: { color: C.accent, fontSize: 14 },
-  added: { color: C.accentInk, backgroundColor: C.accent, fontSize: 11, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
-  noProjects: { alignItems: "flex-start", gap: 6 },
-  addBtn: { marginHorizontal: 20, backgroundColor: C.accent, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 10 },
-  addText: { color: C.accentInk, fontSize: 16, fontWeight: "700" },
+  top: { paddingHorizontal: 16, paddingBottom: 6, gap: 10 },
+  machines: { alignSelf: "flex-start", paddingHorizontal: 4 },
+  machinesText: { color: C.muted, fontSize: 14 },
+  sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
+  revoked: { backgroundColor: "#3a2430", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  revokedText: { color: C.waiting, fontSize: 14 },
+  calm: { paddingTop: 30, alignItems: "center", gap: 4 },
+  calmTitle: { color: C.text, fontSize: 18, fontWeight: "600" },
 });

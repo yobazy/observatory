@@ -1,5 +1,6 @@
-// The paired machines, as Orca's host list: tap one to switch to it, ⋯ to
-// open a terminal on it (S71: in its first project's main checkout, since
+// The paired machines, as Orca's host list: each with whether it's reached
+// (S75: every one is connected at once, so there's nothing to switch to); a
+// tap or ⋯ opens its actions: a terminal on it (S71: in its first project's main checkout, since
 // nebula keeps every terminal in a checkout), rename it, change its address
 // (the same machine at another address; the pairing stays) or remove it from
 // this phone. (The edit sheet waits for
@@ -9,7 +10,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { router } from "expo-router";
 import { formatAddress, parseAddress } from "@/api/address";
 import { removeHost, updateHost, type Host } from "@/api/hosts";
-import { hostsChanged, switchHost } from "@/nebula/boot";
+import { hostsChanged } from "@/nebula/boot";
 import { useApp } from "@/nebula/store";
 import { Sheet } from "@/components/Sheet";
 import { AppUpdate } from "@/components/AppUpdate";
@@ -26,8 +27,7 @@ import { C, R } from "@/theme";
 
 export default function Hosts() {
   const hosts = useApp((s) => s.hosts);
-  const current = useApp((s) => s.host);
-  const socket = useApp((s) => s.socket);
+  const live = useApp((s) => s.live);
   const [menu, setMenu] = useState<Host | null>(null);
   const [editing, setEditing] = useState<Host | null>(null);
   const machines = useMachines();
@@ -52,7 +52,19 @@ export default function Hosts() {
     <ScrollView contentContainerStyle={styles.wrap}>
       <View style={styles.group}>
         {hosts.map((h, i) => {
-          const on = h.id === current?.id;
+          const l = live[h.id];
+          const st = l?.socket;
+          const state =
+            st === "revoked"
+              ? "Removed this phone · pair again"
+              : st !== "up"
+                ? st === "connecting"
+                  ? "Connecting"
+                  : "Can't reach it"
+                : l?.world.link.state === "connected"
+                  ? "Connected"
+                  : "nebula isn't answering";
+          const dot = st === "up" && l?.world.link.state === "connected" ? C.done : st === "connecting" || st === "up" ? C.amber : C.error;
           return (
             <View key={h.id}>
               {i > 0 && <View style={styles.line} />}
@@ -60,22 +72,21 @@ export default function Hosts() {
                 <Pressable
                   style={styles.main}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${h.name}, ${state}`}
                   onPress={() => {
                     haptic.tap();
-                    if (!on) void switchHost(h);
-                    router.back();
+                    if (st === "revoked") router.push("/pair");
+                    else setMenu(h);
                   }}
                 >
-                  <View style={[styles.dot, { backgroundColor: on ? (socket === "up" ? C.done : C.amber) : C.raised }]} />
+                  <View style={[styles.dot, { backgroundColor: dot }]} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name}>{h.name}</Text>
                     <Text style={styles.addr} numberOfLines={1}>
-                      {h.sameOrigin ? "Same origin (dev only)" : h.address}
-                      {h.push ? "  ·  notifications on" : ""}
+                      {state} · {h.sameOrigin ? "same origin (dev only)" : h.address}
+                      {h.push ? " · notifications on" : ""}
                     </Text>
                   </View>
-                  {on && <Text style={styles.check}>✓</Text>}
                 </Pressable>
                 <Pressable hitSlop={8} onPress={() => setMenu(h)} accessibilityLabel={`${h.name}: actions`} style={styles.more}>
                   <Text style={styles.moreText}>⋯</Text>
@@ -173,7 +184,6 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { color: C.text, fontSize: 17, fontWeight: "600" },
   addr: { color: C.faint, fontSize: 13, marginTop: 2 },
-  check: { color: C.accent, fontSize: 18, fontWeight: "700" },
   more: { paddingHorizontal: 16, paddingVertical: 14 },
   moreText: { color: C.muted, fontSize: 22 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },

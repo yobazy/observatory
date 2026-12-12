@@ -7,22 +7,23 @@ import "./navigatorShim";
 import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
-import { attach, detach, sendInput, tailOutput } from "./client";
-import { getApp } from "./store";
+import { conn } from "./client";
+import { getApp, liveOf } from "./store";
 
-/** The grid the agent's PTY was last drawn for. The phone doesn't know the
- *  Mac's, so it reads at the desktop's default; a picker's rows still land
- *  on rows of their own. */
+/** The grid the agent's PTY was last drawn for, by `hostId/agentId`. The
+ *  phone doesn't know the Mac's, so it reads at the desktop's default; a
+ *  picker's rows still land on rows of their own. */
 const sizes = new Map<string, { cols: number; rows: number }>();
 const DEFAULT = { cols: 100, rows: 40 };
+const sizeKey = (hostId: string, agentId: string) => `${hostId}/${agentId}`;
 
-export const noteSize = (agentId: string, cols: number, rows: number) => sizes.set(agentId, { cols, rows });
+export const noteSize = (hostId: string, agentId: string, cols: number, rows: number) => sizes.set(sizeKey(hostId, agentId), { cols, rows });
 
-export async function readScreen(agent: Agent, maxBytes = 48_000): Promise<string[] | null> {
+export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000): Promise<string[] | null> {
   if (!agent.alive) return null;
-  const tail = await tailOutput({ Agent: agent.id }, maxBytes);
+  const tail = await conn(hostId).tailOutput({ Agent: agent.id }, maxBytes);
   if (!tail) return null;
-  const { cols, rows } = sizes.get(agent.id) ?? DEFAULT;
+  const { cols, rows } = sizes.get(sizeKey(hostId, agent.id)) ?? DEFAULT;
   const term = new Terminal({ cols, rows, scrollback: 200, allowProposedApi: true });
   try {
     await new Promise<void>((r) => term.write(tail.data, r));
@@ -38,41 +39,44 @@ export async function readScreen(agent: Agent, maxBytes = 48_000): Promise<strin
 
 /** Pick a choice, after checking the same question is still on screen: the
  *  agent may have moved on, or you answered it on the Mac. */
-export async function answer(agent: Agent, q: Question, choice: Choice): Promise<void> {
-  const lines = await readScreen(agent);
+export async function answer(hostId: string, agent: Agent, q: Question, choice: Choice): Promise<void> {
+  const lines = await readScreen(hostId, agent);
   const now = lines && findQuestion(lines);
   const same = now && now.prompt === q.prompt && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
   if (!same) throw new Error(`${agent.name} isn't asking that any more`);
-  await sendChoice({ Agent: agent.id }, same);
+  await sendChoice(hostId, { Agent: agent.id }, same);
 }
 
 /** Its key, or its arrow keys then Enter one at a time, so the CLI reads
  *  each as its own press. */
-export async function sendChoice(ref: SessionRef, choice: Choice): Promise<void> {
-  if (!choice.keys) return sendInput(ref, choice.key);
+export async function sendChoice(hostId: string, ref: SessionRef, choice: Choice): Promise<void> {
+  const c = conn(hostId);
+  if (!choice.keys) return c.sendInput(ref, choice.key);
   for (const [n, k] of choice.keys.entries()) {
     if (n) await new Promise((r) => setTimeout(r, 60));
-    await sendInput(ref, k);
+    await c.sendInput(ref, k);
   }
 }
 
 /** Type a reply and submit it as the desktop's deliverPrompt does: one line
  *  as keystrokes, several as a bracketed paste, then Enter on its own. */
-export async function deliverPrompt(agent: Agent, prompt: string) {
+export async function deliverPrompt(hostId: string, agent: Agent, prompt: string) {
   const session = { Agent: agent.id };
-  await sendInput(session, prompt.includes("\n") ? `\x1b[200~${prompt}\x1b[201~` : prompt);
+  const c = conn(hostId);
+  await c.sendInput(session, prompt.includes("\n") ? `\x1b[200~${prompt}\x1b[201~` : prompt);
   await new Promise((r) => setTimeout(r, 150));
-  await sendInput(session, "\r");
+  await c.sendInput(session, "\r");
 }
 
 /** Send a follow-up. A thread that's asleep (reaped when idle) is woken by
  *  attaching it, and gets the prompt once its CLI has had a moment to come
  *  up, as the desktop's followUp does. */
-export async function reply(agent: Agent, text: string) {
-  const live = () => getApp().world.agents[agent.id] ?? agent;
-  if (live().alive) return deliverPrompt(live(), text);
+export async function reply(hostId: string, agent: Agent, text: string) {
+  const live = () => liveOf(getApp(), hostId).world.agents[agent.id] ?? agent;
+  if (live().alive) return deliverPrompt(hostId, live(), text);
   const session = { Agent: agent.id };
-  void attach(session, sizes.get(agent.id) ?? DEFAULT).catch(() => {});
+  const c = conn(hostId);
+  void c.attach(session, sizes.get(sizeKey(hostId, agent.id)) ?? DEFAULT).catch(() => {});
   try {
     const deadline = Date.now() + 20_000;
     while (!live().alive) {
@@ -80,11 +84,11 @@ export async function reply(agent: Agent, text: string) {
       await new Promise((r) => setTimeout(r, 300));
     }
     await new Promise((r) => setTimeout(r, 2_500));
-    await deliverPrompt(live(), text);
+    await deliverPrompt(hostId, live(), text);
   } finally {
-    void detach(session).catch(() => {});
+    void c.detach(session).catch(() => {});
   }
 }
 
 /** Stop the turn under way: Esc, which Claude Code and Codex read as stop. */
-export const stopTurn = (agent: Agent) => sendInput({ Agent: agent.id }, "\x1b");
+export const stopTurn = (hostId: string, agent: Agent) => conn(hostId).sendInput({ Agent: agent.id }, "\x1b");

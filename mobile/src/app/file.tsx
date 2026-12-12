@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useApp } from "@/nebula/store";
+import { useLive } from "@/nebula/store";
+import { useHostId } from "@/nebula/routes";
 import { errText } from "@/nebula/client";
 import { readFile } from "@/nebula/changes";
 import { CodeLine } from "@/components/CodeLine";
@@ -14,9 +15,11 @@ import { C, MONO } from "@/theme";
 
 export default function FileScreen() {
   const { id, path = "" } = useLocalSearchParams<{ id: string; path: string }>();
-  const agent = useApp((s) => s.world.agents[id]);
-  const root = useApp((s) => (agent ? s.world.worktrees[agent.worktree_id]?.path : undefined));
-  const up = useApp((s) => s.socket === "up");
+  const hostId = useHostId();
+  const { world, socket } = useLive(hostId);
+  const agent = world.agents[id];
+  const root = agent ? world.worktrees[agent.worktree_id]?.path : undefined;
+  const up = socket === "up";
   const insets = useSafeAreaInsets();
   const [file, setFile] = useState<{ text: string; kind: string } | null>(null);
   const [error, setError] = useState("");
@@ -24,8 +27,8 @@ export default function FileScreen() {
 
   useEffect(() => {
     if (!root || !up || !path) return;
-    readFile(root, path).then(setFile, (e) => setError(errText(e)));
-  }, [root, path, up]);
+    readFile(hostId, root, path).then(setFile, (e) => setError(errText(e)));
+  }, [hostId, root, path, up]);
 
   const lines = useMemo(() => {
     const t = file?.text ?? "";
