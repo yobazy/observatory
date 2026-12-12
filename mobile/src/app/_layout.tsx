@@ -42,6 +42,7 @@ export default function Layout() {
             <Stack.Screen name="hosts" options={{ title: "Machines", presentation: "modal" }} />
             <Stack.Screen name="projects" options={{ title: "Projects" }} />
             <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal" }} />
+            <Stack.Screen name="usage" options={{ title: "Usage" }} />
             <Stack.Screen name="new" options={{ title: "New task", presentation: "formSheet", sheetGrabberVisible: true, sheetAllowedDetents: [0.75, 1] }} />
           </Stack>
           <Toast />

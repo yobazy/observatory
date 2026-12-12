@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[path = "usage_sources.rs"]
-mod sources;
+pub(crate) mod sources;
 
 #[derive(Default)]
 pub struct UsageState(Arc<Mutex<Scan>>);

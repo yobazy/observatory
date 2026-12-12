@@ -100,6 +100,7 @@ struct Shared {
     turns: crate::turns::TurnsState,
     edits: crate::thread_edits::EditsState,
     usage: crate::usage::UsageState,
+    limits: crate::limits::LimitsState,
     files: crate::files::FilesState,
     preview: crate::preview::PreviewScope,
     activity: crate::activity::ActivityState,
