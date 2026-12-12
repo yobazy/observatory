@@ -16,6 +16,7 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
 import { Empty, Unpaired } from "@/components/Empty";
 import { MachineLine, PushOffer } from "@/components/HomeHead";
+import { UsageLine } from "@/components/UsageLine";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
 
@@ -97,7 +98,10 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.searchWrap}>
-            <MachineLine />
+            <View style={styles.lines}>
+              <MachineLine />
+              <UsageLine />
+            </View>
             <PushOffer />
             <TextInput
               value={query}
@@ -155,6 +159,7 @@ export default function Home() {
 const styles = StyleSheet.create({
   plus: { paddingHorizontal: 6 },
   plusText: { color: C.accent, fontSize: 26, lineHeight: 28 },
+  lines: { gap: 4 },
   searchWrap: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 6, gap: 10 },
   search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },

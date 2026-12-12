@@ -37,3 +37,4 @@
 - iPhone app: the web build's dev-only same-origin host and plain-HTTP localhost pairing (EXPO_PUBLIC_DEV_SAME_ORIGIN) can go once there's a simulator or device loop.
 - iPhone app: a notification's Reply opens the app to send (so it goes over a live socket); sending from the background needs a background task holding the socket, or a reply route on the hub.
 - iPhone app: the phone has no queue (queue.ts), so a quick-command prompt to a thread waiting on you is refused rather than held until it's answered.
+- scope_guard::notes test "a task thread writes notes without asking and other home folders still ask" fails on pc on main too (a write to ~/Documents/plan.md doesn't ask there); make it independent of the machine's home (seen 2026-12-12, S73).

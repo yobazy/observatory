@@ -1,0 +1,234 @@
+//! Plan limits (S73): how much of each subscription's 5-hour session and
+//! week is used, and when each resets, for the bottom bar and the phone, as
+//! Orca's status bar shows them. Claude's come from its OAuth usage endpoint
+//! (claude.rs), Codex's from its own session logs (codex.rs).
+//!
+//! The server side of Orca's refresh rules lives here: a provider is fetched
+//! at most once per 5 minutes, whoever asks (a refresh click included); a
+//! failure backs off from 30 s, doubling to 15 minutes; a 429 waits its
+//! Retry-After; a refused token isn't sent again for 15 minutes unless the
+//! token changes. The clients decide when to ask (start, focus, every 15
+//! minutes while someone looks).
+
+mod claude;
+mod codex;
+#[cfg(test)]
+mod tests;
+
+use serde::Serialize;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The least time between two reads of one provider.
+const MIN_GAP_MS: u64 = 5 * 60_000;
+const FIRST_BACKOFF_MS: u64 = 30_000;
+const MAX_BACKOFF_MS: u64 = 15 * 60_000;
+/// A Retry-After past this is taken as a day: a broken header mustn't stop
+/// the reads for good.
+const MAX_RETRY_AFTER_MS: u64 = 24 * 3_600_000;
+
+/// One of a plan's usage windows.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Window {
+    /// 0–100.
+    pub used_percent: f64,
+    /// 300 (5h), 10080 (a week), 43200 (a month).
+    pub window_minutes: u64,
+    /// Unix ms, when the provider says.
+    pub resets_at: Option<u64>,
+}
+
+/// Pay-as-you-go use past the plan (Claude's "extra usage").
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Extra {
+    pub enabled: bool,
+    pub spent: Option<f64>,
+    pub limit: Option<f64>,
+    pub currency: String,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Windows {
+    pub session: Option<Window>,
+    pub weekly: Option<Window>,
+    /// Claude's own weekly limit on Fable.
+    pub fable_weekly: Option<Window>,
+    /// Only when the plan has neither a session nor a week (a spend cap).
+    pub monthly: Option<Window>,
+    pub extra: Option<Extra>,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    Ok,
+    /// The last read failed; the windows are the last good ones, if any.
+    Error,
+    /// Nothing to read on this machine (not signed in, never ran).
+    Unavailable,
+}
+
+/// One provider's limits as the bar shows them (`src/nebula/planLimits.ts`).
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Provider {
+    pub provider: &'static str,
+    pub status: Status,
+    #[serde(flatten)]
+    pub windows: Windows,
+    /// "pro", "max_20x", "plus": as the provider names it.
+    pub plan: Option<String>,
+    pub error: Option<String>,
+    /// Unix ms the windows were read; 0 for never.
+    pub updated_at: u64,
+}
+
+impl Provider {
+    fn unavailable(provider: &'static str, why: &str) -> Self {
+        Provider {
+            provider,
+            status: Status::Unavailable,
+            windows: Windows::default(),
+            plan: None,
+            error: Some(why.into()),
+            updated_at: 0,
+        }
+    }
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Report {
+    pub providers: Vec<Provider>,
+}
+
+/// Why a read failed, for the wait before the next one.
+#[derive(Debug, PartialEq)]
+pub(crate) enum Failure {
+    /// 401 or 403: the token is expired or refused.
+    Refused(String),
+    /// 429, with how long it asked to be left (ms).
+    RateLimited(Option<u64>),
+    /// Anything else: the network, a 5xx, an answer that didn't parse.
+    Other(String),
+}
+
+impl Failure {
+    fn message(&self) -> String {
+        match self {
+            Failure::Refused(m) | Failure::Other(m) => m.clone(),
+            Failure::RateLimited(_) => "Claude's usage check is rate limited right now.".into(),
+        }
+    }
+}
+
+/// When a provider may be read again.
+#[derive(Default, Debug, PartialEq)]
+pub(crate) struct Gate {
+    next_at: u64,
+    backoff: u64,
+    /// The token a 401/403 refused (its fingerprint): a new one goes at once.
+    refused: Option<u64>,
+}
+
+impl Gate {
+    pub(crate) fn due(&self, now: u64, token: u64) -> bool {
+        self.refused.is_some_and(|r| r != token) || now >= self.next_at
+    }
+
+    pub(crate) fn succeeded(&mut self, now: u64) {
+        *self = Gate {
+            next_at: now + MIN_GAP_MS,
+            backoff: 0,
+            refused: None,
+        };
+    }
+
+    pub(crate) fn failed(&mut self, now: u64, why: &Failure, token: u64) {
+        let backoff = if self.backoff == 0 {
+            FIRST_BACKOFF_MS
+        } else {
+            (self.backoff * 2).min(MAX_BACKOFF_MS)
+        };
+        let wait = match why {
+            Failure::Refused(_) => {
+                self.refused = Some(token);
+                MAX_BACKOFF_MS
+            }
+            Failure::RateLimited(after) => after.map_or(backoff, |a| a.min(MAX_RETRY_AFTER_MS)),
+            Failure::Other(_) => backoff,
+        };
+        self.backoff = backoff;
+        self.next_at = now + wait.max(FIRST_BACKOFF_MS);
+    }
+}
+
+#[derive(Default)]
+struct Cache {
+    claude: Option<Provider>,
+    gate: Gate,
+}
+
+/// The last read of each provider, shared by every window and phone.
+#[derive(Default)]
+pub struct LimitsState(Arc<tokio::sync::Mutex<Cache>>);
+
+pub(crate) fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+/// A read's result folded into what was known: new windows on success; on
+/// failure the last good ones kept, with the error.
+pub(crate) fn settle(
+    last: Option<&Provider>,
+    read: Result<Windows, Failure>,
+    plan: Option<String>,
+    now: u64,
+) -> Provider {
+    match read {
+        Ok(windows) => Provider {
+            provider: "claude",
+            status: Status::Ok,
+            windows,
+            plan,
+            error: None,
+            updated_at: now,
+        },
+        Err(why) => Provider {
+            provider: "claude",
+            status: Status::Error,
+            windows: last.map(|p| p.windows.clone()).unwrap_or_default(),
+            plan: plan.or_else(|| last.and_then(|p| p.plan.clone())),
+            error: Some(why.message()),
+            updated_at: last.map_or(0, |p| p.updated_at),
+        },
+    }
+}
+
+/// Every provider's limits. `refresh` reads afresh where the gate allows;
+/// without it the last read is given back (a first call reads anyway).
+pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, String> {
+    let shared = state.0.clone();
+    let mut cache = shared.lock().await;
+    if refresh || cache.claude.is_none() {
+        let (last, gate) = (cache.claude.take(), std::mem::take(&mut cache.gate));
+        let (next, gate) =
+            tauri::async_runtime::spawn_blocking(move || claude::refresh(last, gate, now_ms()))
+                .await
+                .map_err(|e| e.to_string())?;
+        cache.claude = Some(next);
+        cache.gate = gate;
+    }
+    let claude = cache.claude.clone().expect("read above");
+    drop(cache);
+    let codex = tauri::async_runtime::spawn_blocking(|| codex::read(&codex::home(), now_ms()))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(Report {
+        providers: vec![claude, codex],
+    })
+}

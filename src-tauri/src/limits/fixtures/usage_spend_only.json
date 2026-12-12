@@ -1,0 +1,5 @@
+{
+  "five_hour": null,
+  "seven_day": null,
+  "spend": { "used": { "amount_minor": 12345, "currency": "EUR", "exponent": 2 }, "limit": { "amount_minor": 50000, "currency": "EUR", "exponent": 2 }, "enabled": true }
+}

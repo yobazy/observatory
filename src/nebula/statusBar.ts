@@ -23,6 +23,8 @@ export interface StatusBarPrefs {
   statusBarHidden?: StatusItem[];
   /** Keep the Mac from sleeping: "auto" only while a thread works. */
   keepAwake?: KeepAwake;
+  /** The usage chips: the most-used window alone, or every window (S73). */
+  limitsMode?: "compact" | "detailed";
 }
 
 export type KeepAwake = "off" | "on" | "auto";
@@ -55,25 +57,4 @@ export function threadCounts(agents: Agent[]): { working: number; waiting: numbe
 /** Whether caffeinate should be holding the Mac awake. */
 export function wantAwake(mode: KeepAwake | undefined, working: number): boolean {
   return mode === "on" || (mode === "auto" && working > 0);
-}
-
-/** A plan's rolling usage window (Claude's 5-hour and weekly limits), with
- *  when it resets. The orca-ideas branch reads these; until it lands the
- *  list is empty and the usage item shows today's spend alone. */
-export interface LimitWindow {
-  label: string;
-  /** 0–1 of the window used. */
-  used: number;
-  /** Unix ms. */
-  resetsAt: number;
-}
-
-/** "2h 05m", "14m", "now": how long until a window resets. */
-export function untilReset(resetsAt: number, now = Date.now()): string {
-  const mins = Math.max(0, Math.round((resetsAt - now) / 60_000));
-  if (mins === 0) return "now";
-  if (mins < 60) return `${mins}m`;
-  const h = Math.floor(mins / 60);
-  if (h < 48) return `${h}h ${String(mins % 60).padStart(2, "0")}m`;
-  return `${Math.round(h / 24)}d`;
 }

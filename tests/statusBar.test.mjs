@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shownItems, threadCounts, toggleItem, untilReset, wantAwake } from '../src/nebula/statusBar.ts';
+import { shownItems, threadCounts, toggleItem, wantAwake } from '../src/nebula/statusBar.ts';
 
 test('every item shows until hidden, in bar order', () => {
   assert.deepEqual(shownItems({}), ['usage', 'threads', 'git', 'servers', 'awake', 'nebula']);
@@ -25,10 +25,3 @@ test('keep awake holds in On, and in Auto only while something works', () => {
   assert.equal(wantAwake('auto', 1), true);
 });
 
-test('untilReset() reads as a short countdown', () => {
-  const now = 1_000_000;
-  assert.equal(untilReset(now - 5, now), 'now');
-  assert.equal(untilReset(now + 14 * 60_000, now), '14m');
-  assert.equal(untilReset(now + 125 * 60_000, now), '2h 05m');
-  assert.equal(untilReset(now + 3 * 24 * 3_600_000, now), '3d');
-});

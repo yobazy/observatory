@@ -275,6 +275,11 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "file_statuses" => res(files::file_statuses(arg(a, "root")?).await),
         "usage_report" => res(crate::usage::usage_report(arg(a, "days")?, &shared.usage).await),
         "usage_since" => res(crate::usage::usage_since(arg(a, "from")?, &shared.usage).await),
+        "plan_limits" => res(crate::limits::plan_limits(
+            arg::<Option<bool>>(a, "refresh")?.unwrap_or(false),
+            &shared.limits,
+        )
+        .await),
         "activity_report" => {
             res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
         }

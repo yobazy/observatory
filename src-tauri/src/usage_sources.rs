@@ -32,7 +32,7 @@ struct Log {
 /// how full it was and when it resets (Unix seconds).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct RateWindow {
+pub(crate) struct RateWindow {
     pub source: String,
     /// "primary" (Codex's 5-hour window) or "secondary" (weekly).
     pub window: String,
@@ -46,7 +46,7 @@ pub(super) struct RateWindow {
 /// Codex's `rate_limits` on a token_count event, as windows with absolute
 /// reset times: `resets_at` when given, else the event's time plus
 /// `resets_in_seconds`.
-pub(super) fn codex_windows(limits: &Value, seen_at: u64) -> Vec<RateWindow> {
+pub(crate) fn codex_windows(limits: &Value, seen_at: u64) -> Vec<RateWindow> {
     ["primary", "secondary"]
         .iter()
         .filter_map(|w| {

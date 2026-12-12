@@ -18,6 +18,7 @@ mod files;
 mod gh;
 mod git;
 mod icons;
+mod limits;
 mod link_preview;
 mod machine_window;
 mod markup;
@@ -135,6 +136,7 @@ pub fn run() {
         })
         .manage(daemon::DaemonState::default())
         .manage(usage::UsageState::default())
+        .manage(limits::LimitsState::default())
         .manage(activity::ActivityState::default())
         .manage(thread_edits::EditsState::default())
         .manage(turns::TurnsState::default())
@@ -201,6 +203,7 @@ pub fn run() {
             gh::issues::gh_repo_slug,
             state_commands::usage_report,
             state_commands::usage_since,
+            state_commands::plan_limits,
             uselog::append_use_log,
             uselog::use_log_path,
             uselog::clear_use_log,

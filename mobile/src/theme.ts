@@ -3,6 +3,7 @@
 // loud color, where only what needs you is loud.
 import { Platform } from "react-native";
 import type { AgentStatus } from "@shared/nebula/types";
+import type { Level } from "@shared/nebula/planLimits";
 
 export const C = {
   night: "#0f1320",
@@ -34,6 +35,10 @@ export const STATUS_COLOR: Record<AgentStatus, string> = {
   terminated: C.idle,
   disconnected: C.idle,
 };
+
+/** A usage meter's fill, by the desktop's scale (planLimits.ts): green under
+ *  80%, yellow from 80, red from 90. */
+export const LEVEL_COLOR: Record<Level, string> = { ok: C.done, warn: C.amber, high: C.error };
 
 export const MONO = Platform.select({ ios: "Menlo", default: "ui-monospace, SFMono-Regular, Menlo, monospace" });
 

@@ -40,6 +40,7 @@ export default function Layout() {
             <Stack.Screen name="file" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
             <Stack.Screen name="hosts" options={{ title: "Machines", presentation: "modal" }} />
+            <Stack.Screen name="usage" options={{ title: "Usage" }} />
             <Stack.Screen name="new" options={{ title: "New task", presentation: "formSheet", sheetGrabberVisible: true, sheetAllowedDetents: [0.75, 1] }} />
           </Stack>
           <Toast />

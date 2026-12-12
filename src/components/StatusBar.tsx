@@ -1,10 +1,10 @@
 // The status bar along the window's bottom edge, after Orca's: one quiet line
-// of what's true right now (spend, threads, the branch, dev servers, keep
-// awake, the daemon), each item opening a popover above it. Right-click it to
-// pick the items; Settings hides the whole bar.
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+// of what's true right now (the plans' limits, threads, the branch, dev
+// servers, keep awake, the daemon), each item opening a popover above it.
+// Right-click it to pick the items; Settings hides the whole bar.
+import { useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { reconnectNow } from "../nebula/client";
-import { budgetHold, budgetLevel, budgets, topLine } from "../nebula/budgetHold";
+import { budgetHold, budgets, topLine } from "../nebula/budgetHold";
 import { changedFiles, neverPushed, type GitStatus } from "../nebula/git";
 import { openOutside } from "../nebula/links";
 import { liveUrls, portOf } from "../nebula/serving";
@@ -15,24 +15,23 @@ import {
   shownItems,
   threadCounts,
   toggleItem,
-  untilReset,
   type KeepAwake,
-  type LimitWindow,
   type StatusItem,
 } from "../nebula/statusBar";
 import { setState, threadAgents, useAppState, type State } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { IS_WEB } from "../web/platform";
 import { restartToUpdate, useUpdateState } from "../nebula/updates";
-import { compact, money, summarize } from "../nebula/usageData";
 import { useAwakeHeld } from "../nebula/awake";
-import { resetRows } from "../nebula/resets";
 import { ContextMenu } from "./Menu";
 import { selectAgent } from "./Sidebar";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { UncommittedEntry } from "./Uncommitted";
 import { IdeasEntry } from "./Ideas";
 import { InboxEntry } from "./Inbox";
+import { Item, ItemContext, PopHead } from "./StatusParts";
+import { UsageItem } from "./StatusLimits";
+import { useLimitsPolling } from "../nebula/limitsLoad";
 import type { Agent } from "../nebula/types";
 
 export function StatusBar() {
@@ -41,6 +40,7 @@ export function StatusBar() {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const shown = new Set(shownItems(state.prefs));
   const river = useSidebarPrefs().layout === "river";
+  useLimitsPolling();
   const items: { id: StatusItem; node: ReactNode }[] = [
     { id: "usage", node: <UsageItem state={state} /> },
     { id: "threads", node: <ThreadsItem state={state} /> },
@@ -106,167 +106,6 @@ function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; o
         {children}
       </ItemContext.Provider>
     </div>
-  );
-}
-
-const ItemContext = createContext<{ open: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
-  open: false,
-  toggle: () => {},
-  close: () => {},
-  anchor: { current: null },
-});
-
-/** The readout button and, while open, its popover. */
-function Item({ icon, label, title, tone, children }: { icon: ReactNode; label: ReactNode; title: string; tone?: string; children: ReactNode }) {
-  const { open, toggle, close, anchor } = useContext(ItemContext);
-  return (
-    <>
-      <button className={`status-item${tone ? ` is-${tone}` : ""}${open ? " is-open" : ""}`} onClick={toggle} title={title} aria-expanded={open}>
-        <span className="status-icon" aria-hidden>
-          {icon}
-        </span>
-        <span className="status-label">{label}</span>
-      </button>
-      {open && (
-        <Popover anchor={anchor} onClose={close}>
-          {children}
-        </Popover>
-      )}
-    </>
-  );
-}
-
-/** Fixed above its item, kept inside the window; Esc or a click elsewhere
- *  closes it. */
-function Popover({ anchor, onClose, children }: { anchor: RefObject<HTMLDivElement | null>; onClose: () => void; children: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [left, setLeft] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const a = anchor.current?.getBoundingClientRect();
-    const w = box.current?.offsetWidth ?? 0;
-    if (a) setLeft(Math.max(8, Math.min(a.left, window.innerWidth - w - 8)));
-  }, [anchor]);
-  useEffect(() => {
-    const away = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (!box.current?.contains(t) && !anchor.current?.contains(t)) onClose();
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("mousedown", away, true);
-    window.addEventListener("keydown", esc);
-    window.addEventListener("blur", onClose);
-    return () => {
-      window.removeEventListener("mousedown", away, true);
-      window.removeEventListener("keydown", esc);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [anchor, onClose]);
-  return (
-    <div className="status-pop" ref={box} role="dialog" style={{ left: left ?? 0, visibility: left === null ? "hidden" : undefined }}>
-      {children}
-    </div>
-  );
-}
-
-function PopHead({ children }: { children: ReactNode }) {
-  return <h3 className="status-pop-head">{children}</h3>;
-}
-
-/* ---------- usage ---------- */
-
-function spend(t: { cost: number; unpricedTokens: number }): string {
-  return t.unpricedTokens ? (t.cost ? `${money(t.cost)}+` : "Unpriced") : money(t.cost);
-}
-
-/** The providers' own rate-limit windows that say how full they are
- *  (resets.ts), soonest reset first. */
-function limitWindows(state: State): LimitWindow[] {
-  return resetRows(state.usage?.rateLimits, [], Date.now()).flatMap((r) =>
-    r.usedPercent === undefined ? [] : [{ label: r.label, used: r.usedPercent / 100, resetsAt: r.at }],
-  );
-}
-
-function UsageItem({ state }: { state: State }) {
-  const { close } = useContext(ItemContext);
-  const today = useMemo(
-    () => (state.usage ? summarize(state.usage, state, { days: 1 }).today : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.minute],
-  );
-  const list = useMemo(
-    () => budgets(state),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state.usage, state.prefs, state.minute],
-  );
-  const windows = limitWindows(state);
-  const level = budgetLevel(list);
-  const hold = budgetHold(list);
-  return (
-    <Item
-      icon={<UsageGlyph />}
-      title="Usage today: tokens and what they cost (⌘U opens the full view)"
-      label={
-        <>
-          {today ? `${compact(today.tokens)} · ${spend(today)}` : state.usage ? "No usage today" : "…"}
-          {/* The 5h/weekly slot: the tightest window and its reset. */}
-          {windows.length > 0 && (
-            <span className="status-sub">
-              {Math.round(Math.max(...windows.map((w) => w.used)) * 100)}% ·{" "}
-              {untilReset(Math.min(...windows.map((w) => w.resetsAt)))}
-            </span>
-          )}
-        </>
-      }
-    >
-      <PopHead>Usage today</PopHead>
-      <dl className="status-facts">
-        <dt>Tokens</dt>
-        <dd>{today ? compact(today.tokens) : "–"}</dd>
-        <dt>Cost</dt>
-        <dd>{today ? spend(today) : "–"}</dd>
-      </dl>
-      {list.length > 0 && (
-        <ul className="status-meters">
-          {list.map((b) => (
-            <li key={b.kind} className={b.share >= 1 ? "is-over" : b.share >= 0.8 ? "is-near" : ""}>
-              <span>{b.label}</span>
-              <span className="status-meter" aria-hidden>
-                <span style={{ width: `${Math.min(100, b.share * 100)}%` }} />
-              </span>
-              <span className="status-num">
-                {money(b.spent)} of {money(b.budget)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {windows.length > 0 && (
-        <ul className="status-meters">
-          {windows.map((w) => (
-            <li key={w.label} className={w.used >= 1 ? "is-over" : w.used >= 0.8 ? "is-near" : ""}>
-              <span>{w.label}</span>
-              <span className="status-meter" aria-hidden>
-                <span style={{ width: `${Math.min(100, w.used * 100)}%` }} />
-              </span>
-              <span className="status-num">resets in {untilReset(w.resetsAt)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {hold && <p className="status-note">Holding new dispatch tasks until spend is back under budget. {topLine(hold)}</p>}
-      {!hold && level === "near" && <p className="status-note">Near a budget.</p>}
-      <div className="status-pop-actions">
-        <button
-          className="btn btn-sm"
-          onClick={() => {
-            close();
-            setState({ view: "usage" });
-          }}
-        >
-          Open Usage <kbd>⌘U</kbd>
-        </button>
-      </div>
-    </Item>
   );
 }
 
@@ -534,13 +373,6 @@ function Attention({ state }: { state: State }) {
 
 const G = { width: 12, height: 12, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
-function UsageGlyph() {
-  return (
-    <svg {...G}>
-      <path d="M2.5 13.5h11M4.5 11V8M8 11V4.5M11.5 11V6.5" />
-    </svg>
-  );
-}
 function ThreadsGlyph() {
   return (
     <svg {...G}>
