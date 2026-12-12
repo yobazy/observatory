@@ -1,9 +1,9 @@
 // The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
-// four tabs with drawn glyphs (no icon library: lucide needs
+// four tabs (Home, Projects, Usage, Settings) with drawn glyphs (no icon library: lucide needs
 // react-native-svg, a native module), outlined when idle and filled when
-// on, Home badged with what needs you and Machines with the machines not
-// reached; and the tab's one creating action floating above it, ＋: New
-// task, Add project or a terminal on Home and Projects, Pair on Machines.
+// on, Home badged with what needs you and Settings with the machines not
+// reached and an update ready; and the tab's one creating action floating above it, ＋: New
+// task, Add project or a terminal on Home and Projects, Pair on Settings.
 // Both step aside while the keyboard is up.
 import { useEffect, useRef, useState } from "react";
 import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -15,24 +15,27 @@ import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
+import { useUpdateReady } from "@/lib/updater";
 import { C } from "@/theme";
 
-type TabId = "index" | "projects" | "usage" | "machines";
-const LABEL: Record<TabId, string> = { index: "Home", projects: "Projects", usage: "Usage", machines: "Machines" };
+type TabId = "index" | "projects" | "usage" | "settings";
+const LABEL: Record<TabId, string> = { index: "Home", projects: "Projects", usage: "Usage", settings: "Settings" };
 export const TAB_BAR_HEIGHT = 52;
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const live = useApp((s) => s.live);
   const hosts = useApp((s) => s.hosts);
   const keyboard = useKeyboardUp();
+  const update = useUpdateReady();
   const [menu, setMenu] = useState(false);
   const active = state.routes[state.index]?.name as TabId;
   const badges: Partial<Record<TabId, number>> = {
     index: badgeCount(live),
-    machines: hosts.filter((h) => {
-      const st = live[h.id]?.socket;
-      return st === "down" || st === "revoked";
-    }).length,
+    settings:
+      hosts.filter((h) => {
+        const st = live[h.id]?.socket;
+        return st === "down" || st === "revoked";
+      }).length + (update ? 1 : 0),
   };
   const bottom = Math.max(insets.bottom, 12);
 
@@ -47,7 +50,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       onPress: () => (live[h.id]?.socket === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
     })),
   ];
-  const fab = !hosts.length ? null : active === "machines" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "usage" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
+  const fab = !hosts.length ? null : active === "settings" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "usage" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
 
   if (keyboard) return null;
   return (
@@ -173,10 +176,14 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
         ))}
       </View>
     );
+  // Settings: a gear, its teeth four bars across a ring.
   return (
-    <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center", gap: 2 }}>
-      <View style={[{ width: 21, height: 14, borderRadius: 3 }, line, fill]} />
-      <View style={{ width: 9, height: 2, borderRadius: 1, backgroundColor: color }} />
+    <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
+      {[0, 45, 90, 135].map((deg) => (
+        <View key={deg} style={{ position: "absolute", width: 4, height: 22, borderRadius: 1.5, backgroundColor: color, transform: [{ rotate: `${deg}deg` }] }} />
+      ))}
+      <View style={[{ width: 16, height: 16, borderRadius: 8, backgroundColor: on ? color : C.night }, line]} />
+      <View style={{ position: "absolute", width: 6, height: 6, borderRadius: 3, backgroundColor: on ? C.night : color }} />
     </View>
   );
 }

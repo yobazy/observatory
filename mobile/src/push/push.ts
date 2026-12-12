@@ -162,6 +162,13 @@ export async function disablePush(host: Host) {
   if (host.push && host.token) await unregisterApns(host).catch(() => {});
 }
 
+/** Settings › Notifications › off: this machine stops buzzing the phone. */
+export async function turnOffPush(host: Host): Promise<string> {
+  if (host.token) await unregisterApns(host);
+  await mark(host.id, false);
+  return `${host.name} won't buzz this phone any more.`;
+}
+
 async function mark(id: string, push: boolean) {
   const hosts = await updateHost(id, { push });
   const { hostsChanged } = await import("@/nebula/boot");

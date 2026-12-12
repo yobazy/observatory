@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeProgress, describeRunning, shouldCheck } from "@/lib/appUpdate";
+import { describeProgress, describeRunning, readyCard, shouldCheck } from "@/lib/appUpdate";
 import { updatesBase } from "../scripts/updates-url.cjs";
 
 const runtime = "8a2506fba62b2495415deda710624aa87f3ffcc9";
@@ -55,5 +55,15 @@ describe("where a build looks for updates (OBSERVATORY_UPDATES_URL)", () => {
     expect(updatesBase(undefined)).toBe("");
     expect(() => updatesBase("http://pc.example.ts.net:7443")).toThrow(/must be https/);
     expect(() => updatesBase("https://")).toThrow(/isn't an address/);
+  });
+});
+
+describe("Home's Update ready card", () => {
+  it("shows for a downloaded update until it's dismissed, and again for the next one", () => {
+    const pending = (updateId: string) => ({ isUpdatePending: true, downloadedUpdate: { updateId } });
+    expect(readyCard({ isUpdatePending: false }, null)).toBeNull();
+    expect(readyCard(pending("u1"), null)).toBe("u1");
+    expect(readyCard(pending("u1"), "u1")).toBeNull();
+    expect(readyCard(pending("u2"), "u1")).toBe("u2");
   });
 });

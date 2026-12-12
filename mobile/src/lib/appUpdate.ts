@@ -1,6 +1,7 @@
-// The phone app's own updates (S72), in words for the Machines screen: what
-// it's running, and where the latest look for an update got to. Also how
-// often coming to the front looks again. Pure, so its tests run under Node.
+// The phone app's own updates (S72), in words for Settings › App: what it's
+// running, and where the latest look for an update got to; whether Home's
+// "Update ready" card shows (S75); how often coming to the front looks
+// again. Pure, so its tests run under Node.
 
 /** Coming to the front looks for an update at most this often. */
 export const CHECK_EVERY_MS = 60_000;
@@ -56,4 +57,12 @@ export function describeProgress(p: Progress): string {
   if (p.checkError) return `Couldn't look for an update: ${p.checkError.message}`;
   if (p.lastCheckForUpdateTimeSinceRestart) return `Up to date · looked at ${when(p.lastCheckForUpdateTimeSinceRestart).split(", ")[1]}`;
   return "";
+}
+
+/** The downloaded update Home's card is for: its id while one is waiting
+ *  to start and it wasn't dismissed; a newer one shows again. */
+export function readyCard(p: { isUpdatePending: boolean; downloadedUpdate?: { updateId?: string | null } | null }, dismissed: string | null): string | null {
+  if (!p.isUpdatePending) return null;
+  const id = p.downloadedUpdate?.updateId ?? "pending";
+  return id === dismissed ? null : id;
 }

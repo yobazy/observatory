@@ -28,5 +28,5 @@ export function LeadChatLink({ hostId, lead, machine }: { hostId: string; lead: 
 }
 
 const styles = StyleSheet.create({
-  machine: { color: C.faint, fontSize: 12, paddingHorizontal: 32, marginTop: -4, marginBottom: 4 },
+  machine: { color: C.faint, fontSize: 12, paddingHorizontal: 32, marginTop: 4 },
 });

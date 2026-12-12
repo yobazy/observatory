@@ -26,6 +26,7 @@ import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Empty, Unpaired } from "@/components/Empty";
 import { PushOffer } from "@/components/HomeHead";
+import { UpdateCard } from "@/components/UpdateCard";
 import { UsageLine } from "@/components/UsageLine";
 import { listStyles } from "@/components/ProjectList";
 import { C } from "@/theme";
@@ -104,6 +105,7 @@ export default function Home() {
         ListHeaderComponent={
           <View style={styles.top}>
             <TabHeader title="Home" />
+            <UpdateCard />
             <UsageLine />
             {revoked.map((h) => (
               <Pressable key={h.id} onPress={() => router.push("/pair")} style={styles.revoked} accessibilityRole="button">
