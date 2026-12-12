@@ -107,6 +107,10 @@ observatory serve --name mac --peer pc=https://pc.<tailnet>.ts.net:7443
 uses it to check the other machine is up: each server answers `GET /alive`, and lets only its
 listed peers' pages read the answer.
 
+`scripts/serve-mac.sh` does all of this on the Mac in one go: it builds from the clone, installs
+to `~/Library/Application Support/Observatory/serve`, starts the LaunchAgent below, runs `tailscale
+serve`, and prints a pairing code for the iPhone app (`--stop` undoes it).
+
 On the Mac the server is the same binary as the app (`Observatory.app/Contents/MacOS/observatory
 serve`, once a release has it, or a release build from a clone), with `--web` pointing at a
 `dist-web/` built by `npm run build:web`. Run it as a LaunchAgent so it starts at login, in
