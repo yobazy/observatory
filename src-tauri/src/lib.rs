@@ -32,6 +32,7 @@ mod permission_hooks;
 mod permission_judge;
 mod permission_log;
 mod permissions;
+mod phone_serve;
 mod pick_shot;
 mod preview;
 mod reader_extras;
@@ -174,6 +175,11 @@ pub fn run() {
             machine_pair::machine_token,
             machine_pair::forget_machine,
             machine_pair::git_origin,
+            phone_serve::phone_serve_status,
+            phone_serve::phone_serve_set,
+            phone_serve::phone_pair_offer,
+            phone_serve::phone_devices,
+            phone_serve::phone_revoke,
             metrics::metrics_append,
             metrics::metrics_summary,
             metrics::metrics_off,

@@ -12,6 +12,11 @@
 # (--updates; mobile/scripts/publish-update.sh writes them). pc usually does that.
 #
 # Tailnet only: never Funnel. The Mac's threads are there only while it's awake.
+#
+# The usual way now is the Mac app's Settings › Machines › This Mac › "Let my
+# phone connect" (S74), which runs the same LaunchAgent from the app itself and
+# shows a QR code to pair with. This script stays for a build from a clone; the
+# switch adopts what it installs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

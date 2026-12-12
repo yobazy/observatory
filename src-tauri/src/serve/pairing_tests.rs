@@ -16,7 +16,7 @@ fn app(name: &str) -> App {
     let dir = std::env::temp_dir().join(format!("obs-pairing-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     App {
-        web: Arc::new(PathBuf::from("/nonexistent")),
+        web: Arc::new(Some(PathBuf::from("/nonexistent"))),
         owner: Arc::new(OWNER.into()),
         push: None,
         devices: Arc::new(Devices::open(&dir)),
@@ -368,4 +368,46 @@ async fn hello_says_what_this_server_is_and_who_is_asking() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(got["device"]["id"], id.as_str());
     assert_eq!(got["device"]["name"], "iPhone");
+}
+
+#[tokio::test]
+async fn the_desktops_own_requests_get_past_the_owner_and_page_checks() {
+    // Settings › Machines › This Mac (S74) asks its own server on 127.0.0.1
+    // for a code and the devices, as tailscale serve would pass it on.
+    let app = app("desktop");
+    let asked = |public: Option<&str>| -> Vec<(String, String)> {
+        crate::phone_serve::admin_headers(7420, OWNER, public)
+            .into_iter()
+            .map(|(k, v)| (k.to_ascii_lowercase(), v))
+            .collect()
+    };
+    let with = asked(Some("mac.example.ts.net:7443"));
+    let pairs: Vec<(&str, &str)> = with.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    let (status, offer) = call(&app, "POST", "/pair/offer", &pairs, Value::Null).await;
+    assert_eq!(status, StatusCode::OK, "{offer}");
+    let link = offer["link"].as_str().unwrap();
+    assert!(
+        link.starts_with("observatory://pair?host=mac.example.ts.net:7443&code="),
+        "{link}"
+    );
+    let without = asked(None);
+    let pairs: Vec<(&str, &str)> = without
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let (status, list) = call(&app, "GET", "/pair/devices", &pairs, Value::Null).await;
+    assert_eq!((status, list), (StatusCode::OK, json!([])));
+    // Another login, the same way: refused.
+    let other: Vec<(&str, &str)> = pairs
+        .iter()
+        .map(|&(k, v)| {
+            if k == "tailscale-user-login" {
+                (k, "friend@example.com")
+            } else {
+                (k, v)
+            }
+        })
+        .collect();
+    let (status, _) = call(&app, "POST", "/pair/offer", &other, Value::Null).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }

@@ -51,3 +51,6 @@
 - S79: the web build opened from the Mac's own `observatory serve` keeps its metrics on the Mac; forward them to pc as the Tauri app's outbox does.
 - S76: the desktop logs React's "two children with the same key" for a selected thread's id in the river sidebar (seen in the s76 sandbox before any machine was paired); find the list that renders it twice.
 - S76 stage 3: the status bar's "need you" count, the Waiting card and Needs you count only this Mac's threads; count the paired machines' waiting threads too.
+- S74: bundle the web build in the Mac app (a Tauri resource, `Contents/Resources/dist-web`, built by `build:web` before `tauri build`), so the switch serves the web app without serve-mac.sh having installed one; the switch already looks there.
+- S74: pc's `tailscale serve` refuses this user (no `tailscale set --operator`); the switch on Linux says so, but setting the operator on pc is the user's call.
+- S74: a port setting in the pane (today `OBSERVATORY_SERVE_PORT` in the app's environment) for when 7420 is taken by something else.

@@ -96,9 +96,15 @@ Needs the paid Apple Developer Program.
 
 ## Pairing
 
-On the machine: `observatory pair`. It shows a code and an `observatory://pair?host=…&code=…`
-link. On the phone, open the link (or copy it and tap Paste link or code on the Pair screen, or
-type the address and code). The app trades the code for a token at `POST /pair`, keeps it in the
+On the Mac, the usual way: the Mac app's Settings › Machines › This Mac › **Let my phone connect**
+(it runs the Mac's server and puts it on the tailnet; docs/SERVE.md), then **Pair a phone**. Point
+the iPhone's Camera at the QR code: it opens this app's Pair screen with the Mac's address and the
+code filled in; tap Pair. The code works once, for 10 minutes. The same pane lists the paired
+phones, with Revoke.
+
+On pc, or any machine without the app: `observatory pair`. It shows a code and an
+`observatory://pair?host=…&code=…` link. On the phone, open the link (or copy it and tap Paste link
+or code on the Pair screen, or type the address and code). The app trades the code for a token at `POST /pair`, keeps it in the
 iOS keychain, and sends it as `Authorization: Bearer …` from then on. Tailscale has to be on:
 every machine is reached at its tailnet address (`pc.<tailnet>.ts.net:7443`).
 

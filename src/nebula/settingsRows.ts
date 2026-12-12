@@ -162,6 +162,12 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-run", label: "Run command", hint: "What Start runs in a worktree, e.g. npm run dev.", keywords: ["dev server", "nebula.json"] },
     { id: "project-open", label: "Open command", hint: "What the TUI's ⇧O runs to open a worktree.", keywords: ["nebula.json"] },
   ]),
+  ...rows("Machines", "This Mac", [
+    { id: "phone-serve", label: "Let my phone connect", hint: "Runs Observatory's server for the iPhone app on this Mac, on your tailnet only, and keeps it running.", keywords: ["phone", "iphone", "mobile", "serve", "tailscale", "server"] },
+    { id: "pair-phone", label: "Pair a phone", hint: "A QR code and a code for the iPhone app, good once for 10 minutes.", keywords: ["qr", "code", "mobile", "iphone"] },
+    { id: "paired-devices", label: "Paired devices", hint: "The phones that can reach this Mac, and Revoke.", keywords: ["revoke", "unpair", "phone", "mobile"] },
+    { id: "phone-updates", label: "App updates", hint: "Where the iPhone app takes its updates from: pc.", keywords: ["ota", "update", "phone"] },
+  ]),
   ...rows("Machines", "Other machines", [
     { id: "paired-machines", label: "Paired machines", hint: "Machines whose projects and threads show in the sidebar beside this Mac's. Pair one with observatory pair's code or link.", keywords: ["pair", "pc", "remote", "fleet", "code"] },
     { id: "machines", label: "Machines to switch to", hint: "Each one running observatory serve, as name=address, comma between them.", keywords: ["remote", "server", "pc"] },

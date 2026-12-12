@@ -17,7 +17,7 @@ fn app(name: &str) -> App {
     let dir = std::env::temp_dir().join(format!("obs-sockauth-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     App {
-        web: Arc::new(PathBuf::from("/nonexistent")),
+        web: Arc::new(Some(PathBuf::from("/nonexistent"))),
         owner: Arc::new(OWNER.into()),
         push: None,
         devices: Arc::new(devices::Devices::open(&dir)),

@@ -335,7 +335,7 @@ async fn subscribe(app: &super::super::App, headers: &[(&str, &str)]) -> StatusC
 async fn subscribing_takes_the_owner_on_this_servers_own_page() {
     let store = Arc::new(Store::open(&temp_dir("route")).unwrap());
     let app = super::super::App {
-        web: Arc::new(temp_dir("route-web")),
+        web: Arc::new(Some(temp_dir("route-web"))),
         owner: Arc::new("me@example.com".into()),
         push: Some(store.clone()),
         devices: Arc::new(super::super::devices::Devices::open(&temp_dir(
