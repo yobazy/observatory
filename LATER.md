@@ -35,3 +35,5 @@
 - iPhone app (S57+): leads (S29) show as ordinary threads, since which threads are leads is kept per device on the Mac; hide them once S42 moves that onto the hub.
 - iPhone app: the screen reader replays a thread's output at 100×40 when the phone hasn't sized it, so a question drawn for another width can misread; ask the server for the PTY's size if that bites.
 - iPhone app: the web build's dev-only same-origin host and plain-HTTP localhost pairing (EXPO_PUBLIC_DEV_SAME_ORIGIN) can go once there's a simulator or device loop.
+- iPhone app: a notification's Reply opens the app to send (so it goes over a live socket); sending from the background needs a background task holding the socket, or a reply route on the hub.
+- iPhone app: the phone has no queue (queue.ts), so a quick-command prompt to a thread waiting on you is refused rather than held until it's answered.

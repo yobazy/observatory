@@ -73,6 +73,8 @@ machine revokes this phone, the app says to pair again.
   questions (xterm headless), New task's request.
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
   `xterm.generated.ts`).
+- `src/push/`: notifications: permission, the token to each machine, the category's actions,
+  where a tap goes (`route.ts`, tested).
 
 Code shared with the desktop is imported, not copied: `@shared/…` is the repo's `src/` (Metro
 watches it; see metro.config.js). Only pure modules come that way: nebula's types, the thread
@@ -100,7 +102,14 @@ web app does, and may pair with `localhost` over plain HTTP. Neither is ever on 
 build. Haptics, the keychain and the WebView are stand-ins there (localStorage, an iframe).
 Only ever against the sandbox daemon.
 
-## Next round
+## Notifications and dictation
 
-Dictation (expo-audio to `/transcribe`), notifications (expo-notifications to `/push/apns`, the
-`THREAD_NEEDS_YOU` category's actions), and a thread's changes and files.
+Notifications need the machine to send them: run `observatory serve` there with an APNs key
+(`--apns-key AuthKey_XXXX.p8 --apns-key-id XXXX --apns-team-id YYYY`; docs/SERVE.md), made in
+the Apple Developer site under Keys with Apple Push Notifications on. A build installed from the
+Mac is signed for development, so its notes go through APNs' sandbox; the app tells the machine
+which when it registers. After the first pairing the home offers to turn them on; later, Machines
+› ⋯ › Turn on notifications, then Send a test notification.
+
+The mic shows when the machine was started with `--whisper` (docs/SERVE.md). It records m4a and
+sends it to `/transcribe`; the words land in the reply box, unsent.

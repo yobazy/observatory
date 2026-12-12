@@ -751,11 +751,11 @@ Acceptance criteria:
 
 Status: built 2026-12-11 on `yobazy/phone-pairing` (`src-tauri/src/serve/apns.rs`, the fan-out in `push.rs`; tests in `apns_tests.rs`, `push_tests.rs`). Checked against the sandbox with a throwaway P-256 key: the server started with "Apple notifications on, for dev.bazil.observatory.mobile", `/hello` said `apns: true`, and a paired device's `POST /push/apns` kept its token (`--list` says notifications yes). Not checked: anything against Apple (no real .p8 key or app), and whether the app's category and actions work.
 
-## The iPhone app (S57 to S63)
+## The iPhone app (S57 to S67)
 
 Problem: the phone web app (S41, S48–S54) works, but it's the desktop's React app in one column inside Safari: no keychain, no real sheets or haptics, the keyboard fights the terminal, and a home-screen app can't be handed a link to pair with. Pairing (S55, branch `yobazy/phone-pairing`) gives a native app a token to reach `observatory serve` with.
 
-So a native iPhone app in `mobile/` (React Native, Expo SDK 58, expo-router), modelled on Orca's mobile companion (pc:/data/ref/orca/mobile/): one WebSocket to the paired machine with the web app's protocol, the desktop's pure modules shared through `@shared/…` instead of copied, the terminal as xterm in a WebView. Built on the Mac with Xcode (`mobile/scripts/ios.sh`), not a cloud build (2026-12-11). No change to nebula's protocol, so `types.ts` stays the same. Dictation, notifications (APNs) and a thread's changes and files come in the next round.
+So a native iPhone app in `mobile/` (React Native, Expo SDK 58, expo-router), modelled on Orca's mobile companion (pc:/data/ref/orca/mobile/): one WebSocket to the paired machine with the web app's protocol, the desktop's pure modules shared through `@shared/…` instead of copied, the terminal as xterm in a WebView. Built on the Mac with Xcode (`mobile/scripts/ios.sh`), not a cloud build (2026-12-11). No change to nebula's protocol, so `types.ts` stays the same. Round 2 (S64–S67) adds notifications (APNs), dictation, a thread's changes and files, and quick commands.
 
 ### S57: The app builds on the Mac and shares the desktop's code
 As a user, I want an Observatory app on my iPhone that I build on my Mac, so that I have a real app rather than a web page.
@@ -794,7 +794,7 @@ Acceptance criteria:
 - Given the world, then the lists, their order, priorities and search are as above (unit tests).
 - Given the sandbox's two waiting threads, then both lead the home with "Bash command · gh pr checks 114 --watch · Do you want to proceed?" (web build, sandbox).
 
-Status: built 2026-12-11. Unit tests for the lists and the why line. Seen against the sandbox in the dev web build (Chromium, iPhone 15 size): both waiting threads first with their question, then demo-api's threads; search "checks" left agent-17. Not checked on an iPhone.
+Status: built 2026-12-11. Unit tests for the lists and the why line. Seen against the sandbox in the dev web build (Chromium, iPhone 15 size): both waiting threads first with their question, then demo-api's threads; search "checks" left agent-17. Not checked on an iPhone. Round 2: the machine's name and whether it's reached moved from beside the title to a line under it (a tap lists the machines), where iOS puts such things.
 
 ### S61: A thread: read it, reply, answer it, stop it
 As a user, I want to open a thread and read what it said, reply, pick an answer to its question with a button, or stop it, so that I can run an agent from my phone.
@@ -823,3 +823,40 @@ Acceptance criteria:
 - Given a project and a task, when Start is tapped, then the thread appears and opens (web build, sandbox).
 
 Status: built 2026-12-11. Unit test for the body. Against the sandbox in the dev web build: "write a haiku about the night sky" in demo-api started agent-18, which opened, and its terminal showed the fake agent up. Not checked on an iPhone.
+
+### S64: The phone buzzes when a thread needs you
+As a user, I want my iPhone to buzz when a thread waits on me, and to answer from the notification, so that I don't have to keep the app open.
+Notes: asked for once, after the first pairing, by a card on the home (Turn on / Not now), never at launch; Machines › ⋯ › Turn on notifications later, and Send a test notification once on. The APNs device token goes to `POST /push/apns {deviceToken, sandbox}` (sandbox from the build's aps-environment, expo-application), and again at each start in case it changed. THREAD_NEEDS_YOU (apns.rs) gets Open and Reply (a text field in the notification; it opens the app so the reply goes over a live connection). A tap, or Open, switches to the machine named by `machine` and opens `thread` (or the one in `link`); Reply sends the text once that thread is loaded. In front, a note for the thread on screen shows no banner. The badge is the number of threads needing you on the current machine. Removing a machine sends `DELETE /push/apns` first. app.json: expo-notifications (aps-environment development; Xcode's App Store export signs it production).
+Acceptance criteria:
+- Given apns.rs's payload, a link-only one, or the test note, then the tap's thread and machine, the host picked, and a typed reply vs an empty one are as above (unit tests).
+- Given the sandbox server with a throwaway key, when a paired device registers, buzzes and unregisters, then 200 `{apns:true}`, APNs' own refusal of the key, and 200 (curl).
+- Given an iPhone, when a thread starts waiting, then it buzzes and Reply answers it (on the phone).
+
+Status: built 2026-12-11 (`mobile/src/push/`). Unit tests for the routing. Against the sandbox server (its own config folder, a throwaway P-256 key): register 200 `{"apns":true}`; `/push/apns/test` reached Apple's sandbox, which answered 403 InvalidProviderToken (502 back), as a made-up key should; DELETE 200; a bad token 401. The offer card and Machines' Turn on notifications seen in the dev web build. Prebuild writes `aps-environment` development. Not checked on an iPhone: permission, the token, a real buzz, the Reply field.
+
+### S65: Dictate a reply on the phone
+As a user, I want a mic beside the reply box and on the terminal's key row, so that I can talk an answer instead of typing it.
+Notes: shown only when `/hello` says `features.dictation`. Tap to record (expo-audio, m4a/AAC on iPhone), ✕ to throw it away, ■ to stop: the recording goes to `POST /transcribe` with the bearer token, typed as `audio/m4a`, which transcribe.rs names `audio.m4a` for Whisper (no server change needed). The words go after what's in the reply box, unsent; on the terminal they're typed in, and ⏎ sends them. The mic permission text says it listens only while you dictate; no background audio.
+Acceptance criteria:
+- Given heard words, then they join the reply once spaced, and an iPhone recording goes as `audio/m4a` (unit tests).
+- Given the sandbox server with a stand-in Whisper, when an m4a body is posted with the token, then `{text}` comes back and Whisper got `audio.m4a` (curl).
+- Given the dev web build with a fake mic, when the mic records and stops, then the reply box holds the words (web build, sandbox).
+
+Status: built 2026-12-11 (`mobile/src/components/Mic.tsx`, `src/lib/dictation.ts`). Unit tests pass. curl with the token and `audio/m4a`: 200 `{"text":"run the tests and fix what fails"}`, the stand-in Whisper got `audio.m4a`. In Chromium with a fake mic: the recording bar counted, ■ sent 34 KB of WebM, and the reply box filled with the words. Not checked on an iPhone: the mic prompt and m4a from a real recording.
+
+### S66: A thread's changes and files
+As a user, I want to see what a thread changed and read its files from the phone, so that I can check its work before saying go.
+Notes: ⋯ › Changes: the checkout's branch, ahead/behind and last commit (`git_status`), then each changed file (status letter, +/−), a tap opening its diff from `git_diff`, parsed by the desktop's `diffParse.ts` (moved out of diff.ts unchanged to share it): numbered, coloured lines that scroll sideways. Uncommitted or "Branch vs main" for a checkout that isn't main. ⋯ › Files: the checkout's folders to tap through (`list_dir`, ignored files hidden) and Find a file (`quick_open`); a file opens through `open_preview` / `read_preview_text`, numbered with some colour (`syntax.ts`), Markdown as Read or Source. Pictures and PDFs say to open them on the Mac.
+Acceptance criteria:
+- Given a patch and untracked files, then they're one list by path with numbered lines (unit test); given code, its comments, strings, numbers and keywords are coloured (unit tests).
+- Given a sandbox checkout with a change and a new file, then Changes lists both with their diffs, Files finds `ship` → shipping.ts and shows it, and README.md reads as Markdown (web build, sandbox).
+
+Status: built 2026-12-11. Unit tests pass; the root build, tests and line ratchet pass after moving the parser. Against the sandbox (a README line and a new src/lib/shipping.ts made in demo-api for it, then undone): Changes showed 3 files +200 −0 with both diffs; Files listed .claude, src, README.md, found shipping.ts, and showed it coloured; README.md read as Markdown. Not checked on an iPhone.
+
+### S67: Quick commands from a thread
+As a user, I want the quick commands I set on the Mac a tap away on the phone, so that I can send the usual prompts without typing them.
+Notes: ⋯ › Quick commands lists the desktop's (`quickCommands` in its prefs, read by the shared quickCommands.ts: this project's first, then every project's). Each is routed as the desktop's Read view does (quickRoute): a prompt is sent (a thread asleep is woken first; one waiting on you is left alone, with a note, since the phone has no queue), terminal text typed (Enter or not), and one left unsent goes into the reply box.
+Acceptance criteria:
+- Given the sandbox, when Git status is picked on a sleeping thread, then it wakes and its terminal shows `! git status` (web build, sandbox).
+
+Status: built 2026-12-11. Against the sandbox: agent-17, asleep, woke and its terminal showed `! git status` and the fake agent running it. The list there is the two examples, since the sandbox server's config folder had no desktop prefs. Not checked on an iPhone.
