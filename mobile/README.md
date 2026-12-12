@@ -123,6 +123,10 @@ machine revokes this phone, the app says to pair again.
   wires it in and asks each project's origin once (`git_origin`, `gh_repo_slug`), and
   `projectGroups.ts` groups projects across machines as Orca does (GitHub owner/repo, else the
   canonical remote, else one per machine).
+- A lead's thread opens as its project's chat, as on the desktop (`components/LeadChat.tsx`;
+  `nebula/leads.ts` finds the leads, `leadFeed.ts` reads its tasks and asks from its transcript,
+  `leadOutbox.ts` holds what you say until its turn ends). What a thread's terminal asks is
+  answered from the reader (`nebula/terminalAsk.ts`, `components/AskPanel.tsx`, `TypeIn.tsx`).
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
   `xterm.generated.ts`).
 - `src/push/`: notifications: permission, the token to each machine, the category's actions,

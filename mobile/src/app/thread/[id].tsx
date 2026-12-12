@@ -9,11 +9,11 @@ import { doingLine, liveStep, type Entry } from "@shared/nebula/transcript";
 import { useApp } from "@/nebula/store";
 import { invoke, send } from "@/nebula/client";
 import { useTranscript } from "@/nebula/useTranscript";
-import { useScreen } from "@/nebula/useScreen";
+import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { threadActions } from "@/nebula/threadActions";
 import { statusWord } from "@/nebula/home";
 import { EntryView } from "@/components/Entry";
-import { AskPanel, asksOnScreen } from "@/components/AskPanel";
+import { AskPanel } from "@/components/AskPanel";
 import { Composer } from "@/components/Composer";
 import { StatusDot } from "@/components/StatusDot";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -44,8 +44,8 @@ function Thread({ id }: { id: string }) {
   const up = useApp((s) => s.socket === "up");
   const insets = useSafeAreaInsets();
   const transcript = useTranscript(agent);
-  const waiting = agent?.status === "needs_feedback";
-  const screen = useScreen(agent, waiting);
+  // What its terminal asks while it's on screen (S78): answered here.
+  const { ask } = useTerminalAsk(agent);
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<Pr | null>(null);
@@ -84,7 +84,6 @@ function Thread({ id }: { id: string }) {
       </>
     );
 
-  const asking = waiting && asksOnScreen(screen);
   const where = [project?.name, wt && !wt.is_main ? wt.branch : null].filter(Boolean).join(" · ");
 
   return (
@@ -157,8 +156,7 @@ function Thread({ id }: { id: string }) {
           ListEmptyComponent={<Text style={styles.state}>{transcript === undefined ? "Reading…" : "Nothing said yet."}</Text>}
         />
       )}
-      {asking && screen ? <AskPanel agent={agent} screen={screen} /> : null}
-      {!asking && <Composer agent={agent} bottom={insets.bottom} />}
+      {ask ? <AskPanel key={agent.id} agent={agent} ask={ask} /> : <Composer agent={agent} bottom={insets.bottom} />}
       <Sheet
         open={menu}
         title={agent.name}

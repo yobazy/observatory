@@ -13,11 +13,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
 import { chatItems, leadActivity, runStarts, splitAsks, type ChatItem } from "@shared/nebula/projectChat";
-import { findQuestion } from "@shared/nebula/question";
 import { useApp } from "@/nebula/store";
 import { errText, send } from "@/nebula/client";
 import { useTranscript } from "@/nebula/useTranscript";
-import { useScreen } from "@/nebula/useScreen";
+import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { useDraft } from "@/nebula/drafts";
 import { leadFeed } from "@/nebula/leadFeed";
 import { markSeen } from "@/nebula/leadSeen";
@@ -29,7 +28,7 @@ import { setShownThread } from "@/push/push";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { mix } from "@/lib/colors";
-import { AskPanel, asksOnScreen } from "./AskPanel";
+import { AskPanel } from "./AskPanel";
 import { AskRow, DayLine, EventLine, Mine, Question, SaidText, TaskCard, tintOf, Typing } from "./ChatParts";
 import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
 import { Mic, useDictation } from "./Mic";
@@ -75,12 +74,12 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const queued = useOutbox(agent.id);
   useEffect(() => noteTurnEnded(agent.id, t?.turnEndedAt), [agent.id, t?.turnEndedAt]);
 
-  // A prompt in its terminal: a permission, a menu, or before its first
-  // turn a question its hooks can't report (whether to trust the folder).
+  // A prompt in its terminal (S78): a permission, a menu, or before its
+  // first turn a question its hooks can't report (whether to trust the
+  // folder), answered from the chat.
   const waiting = agent.status === "needs_feedback";
-  const beforeFirst = agent.status === "running" && !items.some((it) => it.kind === "pet");
-  const screen = useScreen(agent, waiting || beforeFirst);
-  const early = beforeFirst && !!screen && !!findQuestion(screen);
+  const { ask } = useTerminalAsk(agent);
+  const early = !waiting && !!ask;
   // Its turn over with only subagents out: at rest, as the desktop has it.
   const status0 = agent.status === "running" && atRest(agent) ? "finished" : agent.status;
   const activity = leadActivity({ status: status0, queued: queued.length, sending: sent.length, onScreen: early });
@@ -201,7 +200,7 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   }, [items, sent, queued, working, lead, agents, latest, agent]);
 
   const tint = tintOf(lead);
-  const asking = waiting && !!screen && asksOnScreen(screen);
+  const asking = !!ask;
   const placeholder = answering && openAsk ? `Your answer: ${answering}` : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
 
   return (
@@ -254,8 +253,8 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           <Text style={styles.empty}>{t === undefined ? "Reading the lead's thread…" : t === null ? "Its conversation shows here once it writes some." : "Nothing said yet. Say hello, or give it a task."}</Text>
         }
       />
-      {asking && screen ? (
-        <AskPanel agent={agent} screen={screen} />
+      {ask ? (
+        <AskPanel key={agent.id} agent={agent} ask={ask} />
       ) : activity === "prompt" ? (
         <View style={styles.prompt} accessibilityRole="alert">
           <Text style={styles.promptText}>{early ? `${lead.title} is waiting on this in its terminal before it starts.` : `${lead.title} is waiting on a prompt in its terminal.`}</Text>
