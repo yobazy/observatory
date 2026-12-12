@@ -35,6 +35,9 @@ export default function Layout() {
             <Stack.Screen name="index" options={{ title: "Observatory", headerLargeTitle: true }} />
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
             <Stack.Screen name="terminal/[id]" options={{ title: "Terminal" }} />
+            <Stack.Screen name="changes/[id]" options={{ title: "Changes" }} />
+            <Stack.Screen name="files/[id]" options={{ title: "Files" }} />
+            <Stack.Screen name="file" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
             <Stack.Screen name="hosts" options={{ title: "Machines", presentation: "modal" }} />
             <Stack.Screen name="new" options={{ title: "New task", presentation: "formSheet", sheetGrabberVisible: true, sheetAllowedDetents: [0.75, 1] }} />

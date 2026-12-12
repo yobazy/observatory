@@ -1,0 +1,74 @@
+// A file from a thread's checkout, to read: numbered, coloured lines that
+// scroll sideways; Markdown can be read as Markdown.
+import { useEffect, useMemo, useState } from "react";
+import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useApp } from "@/nebula/store";
+import { errText } from "@/nebula/client";
+import { readFile } from "@/nebula/changes";
+import { CodeLine } from "@/components/CodeLine";
+import { Markdown } from "@/components/Markdown";
+import { Segmented } from "@/components/Segmented";
+import { C, MONO } from "@/theme";
+
+export default function FileScreen() {
+  const { id, path = "" } = useLocalSearchParams<{ id: string; path: string }>();
+  const agent = useApp((s) => s.world.agents[id]);
+  const root = useApp((s) => (agent ? s.world.worktrees[agent.worktree_id]?.path : undefined));
+  const up = useApp((s) => s.socket === "up");
+  const insets = useSafeAreaInsets();
+  const [file, setFile] = useState<{ text: string; kind: string } | null>(null);
+  const [error, setError] = useState("");
+  const [mode, setMode] = useState<"read" | "source">("read");
+
+  useEffect(() => {
+    if (!root || !up || !path) return;
+    readFile(root, path).then(setFile, (e) => setError(errText(e)));
+  }, [root, path, up]);
+
+  const lines = useMemo(() => {
+    const t = file?.text ?? "";
+    return (t.endsWith("\n") ? t.slice(0, -1) : t).split("\n");
+  }, [file]);
+  const markdown = file?.kind === "markdown";
+  const name = path.split("/").pop() ?? path;
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.term }}>
+      <Stack.Screen options={{ title: name, headerStyle: { backgroundColor: C.term } }} />
+      <Text style={styles.path} numberOfLines={1}>
+        {path}
+        {file ? `  ·  ${lines.length} lines` : ""}
+      </Text>
+      {markdown && (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+          <Segmented<"read" | "source"> value={mode} onChange={setMode} options={[{ id: "read", label: "Read" }, { id: "source", label: "Source" }]} />
+        </View>
+      )}
+      {error ? <Text style={styles.error}>{error}</Text> : !file ? <Text style={styles.none}>Reading…</Text> : null}
+      {file && markdown && mode === "read" ? (
+        <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24 }}>
+          <Markdown text={file.text} />
+        </ScrollView>
+      ) : file ? (
+        <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ minWidth: "100%" }} showsHorizontalScrollIndicator={false}>
+          <FlatList
+            data={lines}
+            keyExtractor={(_, i) => String(i)}
+            initialNumToRender={60}
+            windowSize={12}
+            contentContainerStyle={{ paddingVertical: 8, paddingBottom: insets.bottom + 24 }}
+            renderItem={({ item, index }) => <CodeLine n={index + 1} text={item} path={path} width={String(lines.length).length} />}
+          />
+        </ScrollView>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  path: { color: C.faint, fontFamily: MONO, fontSize: 12, paddingHorizontal: 16, paddingVertical: 8 },
+  error: { color: C.error, fontSize: 14, padding: 16 },
+  none: { color: C.faint, fontSize: 14, padding: 16 },
+});
