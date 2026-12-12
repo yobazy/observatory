@@ -29,8 +29,8 @@ test('a switch is changed only when it reads other than its default, however it 
 test('a typed command, a picked number and a segmented choice each compare with their own default', () => {
   assert.equal(changed('router', { prefs: { routerCommand: 'codex exec' } }), true);
   assert.equal(changed('router', { prefs: { routerCommand: '' } }), false);
-  assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 3 } }), false);
-  assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 7 } }), true);
+  assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 7 } }), false);
+  assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 3 } }), true);
   assert.equal(changed('task-budget', { prefs: { taskBudget: 25 } }), true);
   // The cap is read as the app reads it: nonsense is the default, 4.
   assert.equal(changed('dispatch-cap', { prefs: { dispatchCap: 4 } }), false);

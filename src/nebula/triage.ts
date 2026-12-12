@@ -33,7 +33,7 @@ export const BATCH_SIZE = 10;
 export const TAIL_CHARS = 3000;
 export const NEED_CHARS = 100;
 export const PROMPT_CHARS = 500;
-export const DEFAULT_STALE_DAYS = 3;
+export const DEFAULT_STALE_DAYS = 7;
 /** Matches router.rs's TRIAGE_COMMAND: a cheap model, no saved session, no tools. */
 export const DEFAULT_TRIAGE_COMMAND = 'claude -p --model haiku --no-session-persistence --tools ""';
 

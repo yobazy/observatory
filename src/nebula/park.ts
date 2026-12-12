@@ -14,7 +14,7 @@ import type { Idea, Priority } from "./ideaList";
 import type { TriageLabel } from "./triage";
 import type { Agent, AgentStatus } from "./types";
 
-export const DEFAULT_PARK_DAYS = 3;
+export const DEFAULT_PARK_DAYS = 14;
 const DAY = 24 * 3600_000;
 export const parkMs = (days: number | undefined) => (days && days > 0 ? days : DEFAULT_PARK_DAYS) * DAY;
 

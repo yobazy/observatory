@@ -42,11 +42,12 @@ const session = (id, status, idleDays, over = {}) => ({
 const guards = (over = {}) => ({ pinned: new Set(), inBatch: new Set(), held: new Set(), kept: {}, ...over });
 
 test('given sessions idle past the park threshold, toPark returns them, never running, waiting, pinned or in an unsettled batch', () => {
-  assert.equal(DEFAULT_PARK_DAYS, 3);
-  assert.equal(parkMs(undefined), 3 * DAY, 'default 3 days');
-  assert.equal(parkMs(7), 7 * DAY, 'editable');
-  // Its own pref, not the stale threshold's: both start at 3, set apart.
-  assert.equal(DEFAULT_STALE_DAYS, 3);
+  assert.equal(DEFAULT_PARK_DAYS, 14);
+  assert.equal(parkMs(undefined), 14 * DAY, 'default 14 days');
+  assert.equal(parkMs(3), 3 * DAY, 'editable');
+  // Its own pref, not the stale threshold's: a thread sits stale for a week
+  // before it's parked.
+  assert.equal(DEFAULT_STALE_DAYS, 7);
 
   const sessions = [
     session('old-finished', 'finished', 10),
