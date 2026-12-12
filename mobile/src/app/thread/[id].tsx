@@ -22,12 +22,21 @@ import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
+import { LeadChat } from "@/components/LeadChat";
+import { useLeadOf } from "@/nebula/useLeads";
 import { C, R } from "@/theme";
 
 type Pr = { number: number; url: string };
 
-export default function Thread() {
+/** A lead's thread is its project's chat (S77), as on the desktop. */
+export default function ThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const agent = useApp((s) => s.world.agents[id]);
+  const lead = useLeadOf(id);
+  return lead && agent ? <LeadChat key={id} lead={lead} agent={agent} /> : <Thread key={id} id={id} />;
+}
+
+function Thread({ id }: { id: string }) {
   const agent = useApp((s) => s.world.agents[id]);
   const wt = useApp((s) => (agent ? s.world.worktrees[agent.worktree_id] : undefined));
   const project = useApp((s) => (wt ? s.world.projects[wt.project_id] : undefined));

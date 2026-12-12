@@ -12,6 +12,7 @@ import { sessionKey } from "@shared/nebula/types";
 import type { Transcript } from "@shared/nebula/transcript";
 import { EMPTY, reduce, withLink } from "./reducer";
 import { getApp, setApp } from "./store";
+import { readRoster, readTopLead } from "./leads";
 import { decodeBase64 } from "@/lib/base64";
 
 /** Long enough for a slow `git worktree add`, short enough to notice a hung daemon. */
@@ -117,15 +118,21 @@ export async function refresh(): Promise<void> {
   await openDaemon(true);
 }
 
-/** The desktop's priorities, so the phone orders as the Mac does. */
+/** The desktop's priorities, so the phone orders as the Mac does, and its
+ *  leads (S77), so their threads show as their projects' chats. */
 async function loadPrefs() {
-  const prefs = await invoke<Record<string, unknown>>("read_desktop_prefs").catch(() => null);
+  const [prefs, roster] = await Promise.all([
+    invoke<Record<string, unknown>>("read_desktop_prefs").catch(() => null),
+    invoke<unknown>("lead_roster").catch(() => null),
+  ]);
   if (!prefs) return;
   setApp({
     prefs: {
       taskPriorities: (prefs.taskPriorities as Record<string, string>) ?? undefined,
       projectPriorities: (prefs.projectPriorities as Record<string, string>) ?? undefined,
       quickCommands: prefs.quickCommands,
+      topLead: readTopLead(prefs.topLead),
+      leadRoster: readRoster(roster),
     },
   });
 }

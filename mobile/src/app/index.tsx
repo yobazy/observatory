@@ -3,7 +3,9 @@
 // search narrows both. The machine's name at the top switches machines; ＋
 // starts a task or adds a project, which is then scrolled to and marked;
 // Projects lists every machine's projects (S69). A project's ⋯ starts a task
-// in it or opens a terminal in one of its checkouts (S71).
+// in it or opens a terminal in one of its checkouts (S71). A project with a
+// lead starts with its chat, and the top lead's "All projects" chat sits at
+// the top; the leads' own threads aren't listed (S77).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -22,13 +24,17 @@ import { Sheet, type SheetAction } from "@/components/Sheet";
 import { Empty, Unpaired } from "@/components/Empty";
 import { MachineLine, PushOffer } from "@/components/HomeHead";
 import { UsageLine } from "@/components/UsageLine";
+import { LeadChatRow } from "@/components/LeadChatRow";
+import { useLeadRows, useLeads } from "@/nebula/useLeads";
+import { leadIdsOf } from "@/nebula/leads";
+import type { LeadEntry } from "@shared/nebula/leadChat";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
 
 /** Checkouts a project's ⋯ offers a terminal in, so the sheet fits. */
 const MAX_CHECKOUTS = 6;
 
-type Section = { key: string; title: string; waiting?: number; data: Row[]; needs?: boolean };
+type Section = { key: string; title: string; waiting?: number; data: Row[]; needs?: boolean; lead?: LeadEntry };
 
 export default function Home() {
   const world = useApp((s) => s.world);
@@ -45,14 +51,23 @@ export default function Home() {
   const focus = useApp((s) => s.focus);
   const list = useRef<SectionList<Row, Section>>(null);
 
-  const home = useMemo(() => buildHome(world, prefs, query), [world, prefs, query]);
+  const leads = useLeads();
+  const leadRows = useLeadRows(leads);
+  const topLead = leads.find((l) => l.projectId === null);
+  const home = useMemo(() => buildHome(world, prefs, query, leadIdsOf(leads)), [world, prefs, query, leads]);
   const questions = useQuestions(useMemo(() => home.needsYou.map((r) => r.agent), [home.needsYou]));
   const sections: Section[] = useMemo(
     () => [
       ...(home.needsYou.length ? [{ key: "needs", title: "Needs you", data: home.needsYou, needs: true }] : []),
-      ...home.projects.map((p) => ({ key: p.project.id, title: p.project.name, waiting: p.waiting, data: p.threads })),
+      ...home.projects.map((p) => ({
+        key: p.project.id,
+        title: p.project.name,
+        waiting: p.waiting,
+        data: p.threads,
+        lead: leads.find((l) => l.projectId === p.project.id),
+      })),
     ],
-    [home],
+    [home, leads],
   );
 
   // A project just added, or opened from Projects: scroll to it once it's in
@@ -99,6 +114,12 @@ export default function Home() {
     haptic.tap();
     router.push(`/thread/${a.id}`);
   }, []);
+
+  // A lead's thread opens as its project's chat (thread/[id].tsx).
+  const openChat = (l: LeadEntry) => {
+    haptic.tap();
+    router.push(`/thread/${l.agentId}`);
+  };
 
   const header = (
     <Stack.Screen
@@ -174,21 +195,33 @@ export default function Home() {
               returnKeyType="search"
               accessibilityLabel="Search threads"
             />
+            {topLead && !query ? (
+              <View style={styles.topChat}>
+                <LeadChatRow lead={topLead} row={leadRows[topLead.agentId]} onPress={() => openChat(topLead)} />
+              </View>
+            ) : null}
           </View>
         }
         renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, section.needs && { color: C.waiting }, section.key === focus?.id && { color: C.accent }]} numberOfLines={1}>
-              {section.title}
-            </Text>
-            {section.key === focus?.id ? <Text style={styles.added}>{focus.note}</Text> : null}
-            {!section.needs && section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
-            {!section.needs ? (
-              <Pressable onPress={() => setProjectMenu(section.key)} hitSlop={10} accessibilityLabel={`${section.title}: actions`} style={styles.sectionMore}>
-                <Text style={styles.sectionMoreText}>⋯</Text>
-              </Pressable>
+          <>
+            <View style={styles.sectionHead}>
+              <Text style={[styles.sectionTitle, section.needs && { color: C.waiting }, section.key === focus?.id && { color: C.accent }]} numberOfLines={1}>
+                {section.title}
+              </Text>
+              {section.key === focus?.id ? <Text style={styles.added}>{focus.note}</Text> : null}
+              {!section.needs && section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
+              {!section.needs ? (
+                <Pressable onPress={() => setProjectMenu(section.key)} hitSlop={10} accessibilityLabel={`${section.title}: actions`} style={styles.sectionMore}>
+                  <Text style={styles.sectionMoreText}>⋯</Text>
+                </Pressable>
+              ) : null}
+            </View>
+            {section.lead ? (
+              <View style={styles.chat}>
+                <LeadChatRow lead={section.lead} row={leadRows[section.lead.agentId]} onPress={() => openChat(section.lead!)} />
+              </View>
             ) : null}
-          </View>
+          </>
         )}
         renderItem={({ item, section, index }) => (
           <View style={[styles.card, index === 0 && styles.cardTop, index === section.data.length - 1 && styles.cardBottom]}>
@@ -279,6 +312,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
   },
   card: { marginHorizontal: 16, backgroundColor: C.panel },
+  chat: { marginBottom: 8 },
+  // The search row's padding is the row's own margin.
+  topChat: { marginHorizontal: -16 },
   cardTop: { borderTopLeftRadius: R.card, borderTopRightRadius: R.card },
   cardBottom: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, overflow: "hidden" },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 38 },
