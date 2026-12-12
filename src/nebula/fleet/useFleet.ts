@@ -9,7 +9,7 @@ import { getState, subscribe, useAppState } from "../store";
 import { savePrefs } from "../theme";
 import { IS_WEB } from "../../web/platform";
 import type { WsLike } from "../../hub/socket.ts";
-import { RemoteFleet, remoteSocket, type HelloAnswer, type PairedMachine, type RemoteMachine } from "./remote.ts";
+import { pairedTwice, RemoteFleet, remoteSocket, type HelloAnswer, type PairedMachine, type RemoteMachine } from "./remote.ts";
 import { Origins } from "./origins.ts";
 import { LOCAL, localMachine, type FleetMachine } from "./local.ts";
 import { acrossMachines, NONE, type Across } from "./across.ts";
@@ -60,7 +60,9 @@ export function useRemoteMachines(): RemoteMachine[] {
   );
 }
 
-const noOrigins = () => ({});
+// One object, so React sees the same snapshot each time it asks.
+const NO_ORIGINS = {};
+const noOrigins = () => NO_ORIGINS;
 const noSubscribe = () => () => {};
 
 /** A machine's world as the grouping reads it; a machine never reached has none. */
@@ -83,7 +85,19 @@ export function useAcross(): Across {
   const known = useSyncExternalStore(origins ? (l) => origins!.subscribe(l) : noSubscribe, origins ? () => origins!.get() : noOrigins);
   if (!remotes.length) return NONE;
   return cached([s.projects, s.worktrees, s.agents, s.link, s.loaded, s.prefs, remotes, known], () => {
-    const others = remotes.filter((m) => m.live.world.loaded).map(asMachine);
+    // A machine not reached shows as last seen, greyed; one that removed
+    // this Mac doesn't show at all.
+    // One machine paired twice (two addresses) shows once, as its first.
+    const twice = pairedTwice(remotes);
+    const seen = new Set<string>();
+    const first = (m: RemoteMachine) => {
+      const name = m.helloName?.toLowerCase() ?? "";
+      if (!twice.has(m.machine.id)) return true;
+      if (seen.has(name)) return false;
+      seen.add(name);
+      return true;
+    };
+    const others = remotes.filter((m) => m.live.world.loaded && m.status !== "revoked" && first(m)).map(asMachine);
     if (!others.length) return NONE;
     const local = localMachine(s);
     // Where each project came from, asked once: the grouping is redone as

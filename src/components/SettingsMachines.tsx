@@ -65,7 +65,7 @@ function PairedRow({ m, twice, onPairAgain }: { m: RemoteMachine; twice: string 
           Remove
         </button>
       </span>
-      {twice && <span className="paired-warn">Paired twice: this and {twice} are the same machine. Remove one.</span>}
+      {twice && <span className="paired-warn">Paired twice: this and the one at {twice} are the same machine. Remove one.</span>}
     </li>
   );
 }
@@ -81,7 +81,7 @@ function PairedMachines() {
   const twice = pairedTwice(machines);
   const offered = unpairedPeers(parsePeers(prefs.machines), prefs.pairedMachines ?? []);
   const otherOf = (m: RemoteMachine) =>
-    machines.find((o) => o.machine.id !== m.machine.id && o.helloName?.toLowerCase() === m.helloName?.toLowerCase())?.machine.name ?? null;
+    machines.find((o) => o.machine.id !== m.machine.id && o.helloName?.toLowerCase() === m.helloName?.toLowerCase())?.machine.url ?? null;
   const pairAgain = (url: string) => {
     setAddress(url);
     setCode("");

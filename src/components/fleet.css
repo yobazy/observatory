@@ -126,3 +126,7 @@
   font-size: 12px;
   color: var(--st-error);
 }
+/* The projects only elsewhere follow this Mac's without a gap. */
+.project-list.is-loose:has(+ .remote-projects) {
+  padding-bottom: 0;
+}

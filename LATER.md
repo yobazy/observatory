@@ -49,3 +49,5 @@
 - Phone previews (S81): a dev server's page (the desktop's `web` kind) through the machine, since its localhost isn't the phone's.
 - S79: the desktop's reply-card taps aren't in the metrics (Reader.tsx is at its line limit); split it, then note `card.option` / `card.send` there as the phone does.
 - S79: the web build opened from the Mac's own `observatory serve` keeps its metrics on the Mac; forward them to pc as the Tauri app's outbox does.
+- S76: the desktop logs React's "two children with the same key" for a selected thread's id in the river sidebar (seen in the s76 sandbox before any machine was paired); find the list that renders it twice.
+- S76 stage 3: the status bar's "need you" count, the Waiting card and Needs you count only this Mac's threads; count the paired machines' waiting threads too.
