@@ -29,12 +29,10 @@ The first run asks which phone. It signs with the team of the Developer ID certi
 keychain (or `APPLE_TEAM_ID=…`), and Xcode registers the bundle id `dev.bazil.observatory.mobile`
 with Push Notifications under that team. "No Accounts" means Xcode › Settings › Accounts has no
 Apple ID yet. A free Personal Team can't have push: build with `scripts/ios.sh --no-push`. If Xcode
-says the id is taken, change it in app.json and run `scripts/ios.sh --clean`. A debug build loads its JavaScript from Metro on the Mac, so keep the
-terminal open, phone and Mac on the same network. For a build that runs on its own:
-
-```sh
-npm run ios:release    # scripts/ios.sh --release
-```
+says the id is taken, change it in app.json and run `scripts/ios.sh --clean`. It installs a release build, which carries its JavaScript and runs without the Mac.
+From Xcode, set Product › Scheme › Edit Scheme › Run › Build Configuration to Release for the
+same. A debug build (`npm run ios:debug`) loads its JavaScript from Metro on the Mac instead:
+keep that terminal open, phone and Mac on the same network.
 
 `ios/` is generated from app.json and isn't committed. `scripts/ios.sh --clean` makes it afresh
 (after changing app.json or adding a native module).

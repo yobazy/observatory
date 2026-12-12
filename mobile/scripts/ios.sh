@@ -2,8 +2,9 @@
 # Build Observatory for iPhone on this Mac and install it on a phone over
 # USB or Wi-Fi: Xcode does the signing, no cloud build. See README.md.
 #
-#   scripts/ios.sh            pick the phone from the list and install a debug build
-#   scripts/ios.sh --release  a release build (no Metro needed once installed)
+#   scripts/ios.sh            pick the phone and install a release build: it carries its
+#                             JavaScript, so it runs without the Mac
+#   scripts/ios.sh --debug    a debug build that loads its JavaScript from Metro on this Mac
 #   scripts/ios.sh --clean    regenerate ios/ from app.json first
 #   scripts/ios.sh --open     regenerate if needed, then open the workspace in Xcode
 #                             (Product › Archive from there for TestFlight)
@@ -19,10 +20,11 @@ cd "$(dirname "$0")/.."
 [[ "$(uname)" == Darwin ]] || { echo "This builds with Xcode, so it runs on a Mac." >&2; exit 1; }
 command -v xcodebuild >/dev/null || { echo "Install Xcode (and open it once to finish setup)." >&2; exit 1; }
 
-release=0 clean=0 open=0 nopush=0
+release=1 clean=0 open=0 nopush=0
 for a in "$@"; do
   case "$a" in
     --release) release=1 ;;
+    --debug) release=0 ;;
     --clean) clean=1 ;;
     --open) open=1 ;;
     --no-push) nopush=1 ;;

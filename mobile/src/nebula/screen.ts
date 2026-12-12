@@ -3,6 +3,7 @@
 // as plain lines. From those the shared question reader (question.ts) finds
 // a permission prompt or a menu to answer with buttons. As the desktop's
 // screen.ts, with xterm's headless build, which needs no DOM.
+import "./navigatorShim";
 import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";

@@ -48,7 +48,7 @@
     "export:web": "expo export -p web",
     "export:web:dev": "EXPO_PUBLIC_DEV_SAME_ORIGIN=1 expo export -p web",
     "export:ios": "expo export -p ios",
-    "ios:release": "scripts/ios.sh --release",
+    "ios:debug": "scripts/ios.sh --debug",
     "ios:xcode": "scripts/ios.sh --open"
   },
   "private": true
