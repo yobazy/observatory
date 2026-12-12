@@ -29,12 +29,17 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
-import { AskRow, DayLine, EventLine, Mine, Question, SaidText, TaskCard, tintOf, Typing } from "./ChatParts";
+import { AskRow, DayLine, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
 import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
 import { Mic, useDictation } from "./Mic";
 import { OfflineBar } from "./OfflineBar";
 import { Sheet } from "./Sheet";
 import { C, R } from "@/theme";
+// S80: a lead's reply written as a card, its decisions answered with taps.
+import { useThreadCards } from "@/nebula/useCards";
+import { eventLines } from "@/nebula/replyCards";
+import { ReplyEntry } from "./ReplyEntry";
+import { AnswerBar } from "./AnswerBar";
 
 type Row = { key: string; view: () => React.ReactNode };
 
@@ -61,6 +66,8 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
   const items = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, ...feed, name: (id) => agents[id]?.name }), [entries, feed, agent.id, agents]);
   const reply = useMemo(() => lastReply(entries), [entries]);
+  const cards = useThreadCards(agent.id, entries, eventLines); // S80
+  const toLead = useMemo(() => (text: string) => sendToLead(agent, text), [agent]);
   useEffect(() => {
     if (reply) markSeen(agent.id, reply.n, reply.at);
   }, [agent.id, reply?.n, reply?.at]);
@@ -174,7 +181,19 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           const { body, asks } = splitAsks(it.text);
           const live = it.n === latest && !sent.length;
           return [
-            ...(body ? [{ key: it.key, view: () => <SaidText lead={lead} first={first} text={body} /> }] : []),
+            ...(body
+              ? [
+                  {
+                    key: it.key,
+                    view: () => (
+                      <Said lead={lead} first={first}>
+                        {/* S80: Markdown, or a card with its buttons. */}
+                        <ReplyEntry agent={agent} e={{ n: it.n, kind: "claude", text: body, at: it.at, steps: [] }} cards={cards} deliver={toLead} />
+                      </Said>
+                    ),
+                  },
+                ]
+              : []),
             ...asks.map((q, i) => ({
               key: `${it.key}.q${i}`,
               view: () => (
@@ -197,7 +216,7 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         }
       }
     }
-  }, [items, sent, queued, working, lead, agents, latest, agent]);
+  }, [items, sent, queued, working, lead, agents, latest, agent, cards, toLead]);
 
   const tint = tintOf(lead);
   const asking = !!ask;
@@ -263,7 +282,19 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           </Pressable>
         </View>
       ) : null}
-      {!asking && (
+      {!asking && cards.card ? (
+        // S80: its latest reply asks you to decide: Send 1 A · 2 B.
+        <AnswerBar
+          agent={agent}
+          at={{ n: cards.live, card: cards.card }}
+          bottom={insets.bottom}
+          deliver={toLead}
+          skip={eventLines}
+          placeholder={placeholder}
+          sendWord={working || waiting ? "Queue" : "Send"}
+        />
+      ) : null}
+      {!asking && !cards.card && (
         <View style={[styles.bar, { paddingBottom: insets.bottom + 8 }]}>
           <TextInput
             ref={input}

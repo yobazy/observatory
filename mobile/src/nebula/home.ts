@@ -56,8 +56,10 @@ export function matches(row: ThreadRow, query: string): boolean {
 }
 
 /** `hide`: the leads' threads, which are their projects' chats (S77), not
- *  threads, as on the desktop. */
-export function buildHome(w: World, prefs: Prefs = {}, query = "", hide: ReadonlySet<string> = new Set()): Home {
+ *  threads, as on the desktop. `asking`: threads whose turn ended on a card
+ *  that asks you to decide (S80), which wait on you too. */
+export function buildHome(w: World, prefs: Prefs = {}, query = "", hide: ReadonlySet<string> = new Set(), asking: ReadonlySet<string> = new Set()): Home {
+  const waits = (a: Agent) => needsYou(a) || (!a.archived && asking.has(a.id));
   const rowOf = (agent: Agent): ThreadRow => {
     const worktree = w.worktrees[agent.worktree_id] ?? null;
     return { agent, worktree, project: worktree ? (w.projects[worktree.project_id] ?? null) : null };
@@ -65,7 +67,7 @@ export function buildHome(w: World, prefs: Prefs = {}, query = "", hide: Readonl
   const live = Object.values(w.agents).filter((a) => !a.archived && !hide.has(a.id));
   const rows = live.map(rowOf).filter((r) => matches(r, query));
   const needs = rows
-    .filter((r) => needsYou(r.agent))
+    .filter((r) => waits(r.agent))
     .sort(
       (a, b) =>
         rank(prefs.taskPriorities?.[a.agent.id]) - rank(prefs.taskPriorities?.[b.agent.id]) ||
@@ -88,7 +90,7 @@ export function buildHome(w: World, prefs: Prefs = {}, query = "", hide: Readonl
         list.map((r) => r.agent),
         prefs.taskPriorities,
       ).map((a) => list.find((r) => r.agent.id === a.id)!);
-      return { project, threads: ordered, waiting: ordered.filter((r) => needsYou(r.agent)).length };
+      return { project, threads: ordered, waiting: ordered.filter((r) => waits(r.agent)).length };
     })
     // While searching, only projects with a match; otherwise every project,
     // so a new one is there to start a task in.

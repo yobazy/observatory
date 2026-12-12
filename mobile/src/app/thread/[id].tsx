@@ -24,6 +24,10 @@ import { setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
 import { LeadChat } from "@/components/LeadChat";
 import { useLeadOf } from "@/nebula/useLeads";
+// S80: replies read as cards, their decisions answered with taps.
+import { ReplyEntry, typeInto } from "@/components/ReplyEntry";
+import { AnswerBar } from "@/components/AnswerBar";
+import { useThreadCards } from "@/nebula/useCards";
 import { C, R } from "@/theme";
 
 type Pr = { number: number; url: string };
@@ -46,6 +50,7 @@ function Thread({ id }: { id: string }) {
   const transcript = useTranscript(agent);
   // What its terminal asks while it's on screen (S78): answered here.
   const { ask } = useTerminalAsk(agent);
+  const cards = useThreadCards(id, transcript?.entries); // S80
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<Pr | null>(null);
@@ -137,7 +142,11 @@ function Thread({ id }: { id: string }) {
           inverted
           data={entries}
           keyExtractor={(e: Entry) => String(e.n)}
-          renderItem={({ item, index }) => <EntryView e={item} last={index === 0} />}
+          extraData={cards}
+          renderItem={({ item, index }) =>
+            // S80: a reply written as a card reads as one.
+            item.kind === "claude" ? <ReplyEntry agent={agent} e={item} cards={cards} deliver={typeInto(agent)} /> : <EntryView e={item} last={index === 0} />
+          }
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
           keyboardDismissMode="interactive"
@@ -156,7 +165,14 @@ function Thread({ id }: { id: string }) {
           ListEmptyComponent={<Text style={styles.state}>{transcript === undefined ? "Reading…" : "Nothing said yet."}</Text>}
         />
       )}
-      {ask ? <AskPanel key={agent.id} agent={agent} ask={ask} /> : <Composer agent={agent} bottom={insets.bottom} />}
+      {ask ? (
+        <AskPanel key={agent.id} agent={agent} ask={ask} />
+      ) : cards.card && agent.status !== "running" ? (
+        // S80: the latest reply asks you to decide: Send 1 A · 2 B.
+        <AnswerBar agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={typeInto(agent)} />
+      ) : (
+        <Composer agent={agent} bottom={insets.bottom} />
+      )}
       <Sheet
         open={menu}
         title={agent.name}

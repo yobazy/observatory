@@ -30,6 +30,10 @@ import { leadIdsOf } from "@/nebula/leads";
 import type { LeadEntry } from "@shared/nebula/leadChat";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
+// S80: a thread whose reply asks you to decide waits here, answered in place.
+import { useWaitingCards } from "@/nebula/useCards";
+import { cardWhy } from "@/nebula/replyCards";
+import { CardAnswer } from "@/components/ReplyEntry";
 
 /** Checkouts a project's ⋯ offers a terminal in, so the sheet fits. */
 const MAX_CHECKOUTS = 6;
@@ -54,8 +58,12 @@ export default function Home() {
   const leads = useLeads();
   const leadRows = useLeadRows(leads);
   const topLead = leads.find((l) => l.projectId === null);
-  const home = useMemo(() => buildHome(world, prefs, query, leadIdsOf(leads)), [world, prefs, query, leads]);
-  const questions = useQuestions(useMemo(() => home.needsYou.map((r) => r.agent), [home.needsYou]));
+  const hidden = useMemo(() => leadIdsOf(leads), [leads]);
+  const cards = useWaitingCards(world.agents, hidden); // S80
+  const asking = useMemo(() => new Set(Object.keys(cards)), [cards]);
+  const home = useMemo(() => buildHome(world, prefs, query, hidden, asking), [world, prefs, query, hidden, asking]);
+  // Only threads at a prompt have a question on screen (S80: a card's waits in its reply).
+  const questions = useQuestions(useMemo(() => home.needsYou.map((r) => r.agent).filter((a) => a.status === "needs_feedback"), [home.needsYou]));
   const sections: Section[] = useMemo(
     () => [
       ...(home.needsYou.length ? [{ key: "needs", title: "Needs you", data: home.needsYou, needs: true }] : []),
@@ -228,7 +236,7 @@ export default function Home() {
             {index > 0 && <View style={styles.sep} />}
             <ThreadRow
               row={item}
-              why={section.needs ? questions[item.agent.id] : undefined}
+              why={section.needs ? (questions[item.agent.id] ?? (cards[item.agent.id] ? cardWhy(cards[item.agent.id].card) : undefined)) : undefined}
               showProject={section.needs}
               onPress={() => open(item.agent)}
               onLongPress={() => {
@@ -236,6 +244,7 @@ export default function Home() {
                 setHeld(item.agent);
               }}
             />
+            {section.needs && cards[item.agent.id] ? <CardAnswer agent={item.agent} n={cards[item.agent.id].n} card={cards[item.agent.id].card} /> : null}
           </View>
         )}
         renderSectionFooter={({ section }) =>
