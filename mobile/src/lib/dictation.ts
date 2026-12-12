@@ -1,5 +1,5 @@
 // Dictated words into a reply: where they go and how they're spaced, as the
-// web app's dictation.ts does. Pure, so its tests run under Node.
+// web app's dictationText.ts does. Pure, so its tests run under Node.
 
 /** `text` with `heard` added at the end, a space between them when neither
  *  side has one. */

@@ -1,8 +1,8 @@
 // The keys a phone keyboard doesn't have, in a row over the terminal (S49's
-// row, shared from src/web/termKeys.ts): Esc, Tab, ⇧Tab, the arrows, ^C,
+// row, shared from src/web/termKeyBytes.ts): Esc, Tab, ⇧Tab, the arrows, ^C,
 // ^D, ⏎, a sticky Ctrl for the next letter, and the text size.
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { TERM_KEYS, type TermKeyId } from "@shared/web/termKeys";
+import { TERM_KEYS, type TermKeyId } from "@shared/web/termKeyBytes";
 import { haptic } from "@/lib/haptics";
 import { C, MONO } from "@/theme";
 

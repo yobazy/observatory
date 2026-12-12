@@ -6,7 +6,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-na
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { keyBytes, readScale, scaledSize, stepScale, typedWithCtrl, type TermKeyId } from "@shared/web/termKeys";
+import { keyBytes, readScale, scaledSize, stepScale, typedWithCtrl, type TermKeyId } from "@shared/web/termKeyBytes";
 import { useApp } from "@/nebula/store";
 import { attach, detach, onExit, onPty, resize, sendInput } from "@/nebula/client";
 import { noteSize } from "@/nebula/screen";

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TERM_KEYS, keyBytes, readScale, scaledSize, stepScale, typedWithCtrl } from '../src/web/termKeys.ts';
+import { TERM_KEYS, keyBytes, readScale, scaledSize, stepScale, typedWithCtrl } from '../src/web/termKeyBytes.ts';
 
 test('each key in the row sends the bytes a terminal keyboard sends', () => {
   const sent = Object.fromEntries(TERM_KEYS.map((k) => [k.label, keyBytes(k.id)]));

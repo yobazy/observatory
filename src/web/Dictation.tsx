@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash } from "../nebula/store";
-import { clock, insertHeard, recordingType, type Anchor } from "./dictation";
+import { clock, insertHeard, recordingType, type Anchor } from "./dictationText";
 import "./dictation.css";
 
 let offered: Promise<boolean> | null = null;

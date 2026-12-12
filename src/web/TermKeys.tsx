@@ -5,7 +5,7 @@
 // ends where the keyboard begins, phone.css). A tap never takes the focus
 // from the terminal, so the keyboard stays up.
 import { useSyncExternalStore, type ReactNode } from "react";
-import { TERM_KEYS, readScale, stepScale, typedWithCtrl, SCALE_MAX, SCALE_MIN, type TermKeyId } from "./termKeys";
+import { TERM_KEYS, readScale, stepScale, typedWithCtrl, SCALE_MAX, SCALE_MIN, type TermKeyId } from "./termKeyBytes";
 import "./termKeys.css";
 
 const listeners = new Set<() => void>();

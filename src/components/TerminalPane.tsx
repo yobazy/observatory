@@ -24,7 +24,7 @@ import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
 import { useIsPhone } from "../web/phone";
 import { TermKeys, ctrlTyped, useTermScale } from "../web/TermKeys";
-import { keyBytes, scaledSize } from "../web/termKeys";
+import { keyBytes, scaledSize } from "../web/termKeyBytes";
 
 const THEME = {
   // The eyepiece well's color (styles.css .pane-body::before): --term, darkened.

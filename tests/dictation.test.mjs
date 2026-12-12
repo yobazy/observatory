@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, insertHeard, recordingType } from '../src/web/dictation.ts';
+import { clock, insertHeard, recordingType } from '../src/web/dictationText.ts';
 
 test('dictated words land at the cursor, spaced from the words around them', () => {
   const draft = 'please then commit';
