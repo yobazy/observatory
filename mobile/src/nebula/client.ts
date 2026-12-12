@@ -25,7 +25,7 @@ const tails = new Map<number, (t: Tail) => void>();
 const ptyHandlers = new Map<string, (chunk: PtyChunk) => void>();
 const exitHandlers = new Map<string, (code: number | null) => void>();
 
-const openWs: WsFactory = (url, headers) =>
+export const openWs: WsFactory = (url, headers) =>
   // React Native's WebSocket takes headers as a third argument; a browser's
   // takes none (the dev-only same-origin host has none to send).
   Platform.OS === "web"

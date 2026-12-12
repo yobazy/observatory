@@ -7,6 +7,7 @@ import { connectTo, disconnect, retryNow } from "./client";
 import { getApp, setApp } from "./store";
 import { startPush } from "@/push/push";
 import { startUpdates } from "@/lib/updater";
+import { startFleet } from "./fleet";
 
 /** DEV ONLY: the web build's stand-in host, the server the page came from. */
 const DEV_HOST: Host = { id: "dev-same-origin", name: "this hub (dev)", address: "", token: null, deviceId: null, pairedAt: 0, sameOrigin: true };
@@ -24,6 +25,8 @@ export async function boot() {
   startPush();
   startUpdates();
   if (host) connectTo(host);
+  // The other paired machines, quietly, for Projects (S69).
+  startFleet();
   // A phone drops the socket while it's locked: back at once when the app is.
   AppState.addEventListener("change", (s) => {
     if (s === "active") retryNow();

@@ -112,6 +112,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "list_folders" => res(super::folders::list_folders(arg(a, "path")?)),
         // The phone's Clone from URL (clone.rs).
         "git_clone" => res(super::clone::git_clone(arg(a, "url")?, arg(a, "parent")?).await),
+        // Where a checkout was cloned from, for grouping a project's machines.
+        "git_origin" => ok(super::clone::git_origin(arg(a, "path")?).await),
 
         // The Read view.
         "thread_transcript" => res(crate::transcript::thread_transcript(

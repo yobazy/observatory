@@ -2,7 +2,8 @@
 //! or a git URL, cloned into a folder on this machine, named for the repo.
 //! Never prompts (no terminal to answer it): a refusal, such as a private
 //! repo without credentials, comes back as git's own message. Only the owner
-//! gets this far (auth.rs).
+//! gets this far (auth.rs). And the other way (S69): where a checkout was
+//! cloned from, so the phone can tell the same project on two machines.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -71,6 +72,31 @@ fn clone_into(input: &str, parent: &Path) -> Result<PathBuf, String> {
         &[("GIT_TERMINAL_PROMPT", "0"), ("GIT_SSH_COMMAND", &ssh)],
     )?;
     std::fs::canonicalize(&target).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// The URL a checkout's `origin` is set to, as written in its config (not
+/// rewritten by an `insteadOf`), so the phone can group one project across
+/// machines. None when there's no origin, or `path` isn't a checkout.
+pub async fn git_origin(path: PathBuf) -> Option<String> {
+    tauri::async_runtime::spawn_blocking(move || origin_of(&path))
+        .await
+        .ok()
+        .flatten()
+}
+
+fn origin_of(path: &Path) -> Option<String> {
+    if !path.is_dir() {
+        return None;
+    }
+    let out = crate::git::run_git(
+        path,
+        &["config", "--get", "remote.origin.url"],
+        Duration::from_secs(10),
+        &[],
+    )
+    .ok()?;
+    let url = out.trim();
+    (!url.is_empty()).then(|| url.to_string())
 }
 
 #[cfg(test)]
@@ -172,5 +198,32 @@ mod tests {
         assert!(!parent.join("missing").exists());
         assert!(clone_into("--upload-pack=x", &parent).is_err());
         std::fs::remove_dir_all(parent).unwrap();
+    }
+
+    #[test]
+    fn a_checkouts_origin_is_the_url_it_was_given_and_none_without_one() {
+        let root = temp("origin");
+        let git = |args: &[&str]| {
+            let ok = Command::new("git")
+                .arg("-C")
+                .arg(&root)
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success();
+            assert!(ok, "git {args:?}");
+        };
+        git(&["init", "-q"]);
+        assert_eq!(origin_of(&root), None);
+        git(&["remote", "add", "origin", "git@github.com:acme/garden.git"]);
+        // A rewrite for fetching doesn't change which project it is.
+        git(&["config", "url./srv/mirror/.insteadOf", "git@github.com:"]);
+        assert_eq!(
+            origin_of(&root).as_deref(),
+            Some("git@github.com:acme/garden.git")
+        );
+        assert_eq!(origin_of(&root.join("missing")), None);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }
