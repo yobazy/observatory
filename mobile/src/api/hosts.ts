@@ -15,6 +15,11 @@ export interface Host {
   token: string | null;
   /** This phone's id on that machine, for revoking it there. */
   deviceId: string | null;
+  /** The machine's own `--name` (from `/hello`): what its notifications say
+   *  they're from, whatever the list calls it. */
+  machine?: string | null;
+  /** This phone's APNs token is registered there (`POST /push/apns`). */
+  push?: boolean;
   pairedAt: number;
   /** Dev-only: the web build talking to the server it was served from,
    *  the way the web app does, before pairing lands on the server. */
@@ -61,7 +66,7 @@ export async function addHost(host: Host): Promise<Host[]> {
 
 /** Rename it or point it at another address (home LAN vs tailnet): this
  *  only changes where this phone connects, never the pairing. */
-export async function updateHost(id: string, change: Partial<Pick<Host, "name" | "address">>): Promise<Host[]> {
+export async function updateHost(id: string, change: Partial<Pick<Host, "name" | "address" | "machine" | "push">>): Promise<Host[]> {
   const hosts = (await loadHosts()).map((h) => (h.id === id ? { ...h, ...change } : h));
   await saveList(hosts);
   return hosts;

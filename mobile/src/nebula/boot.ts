@@ -5,6 +5,7 @@ import { addHost, currentHostId, loadHosts, setCurrentHost, type Host } from "@/
 import { DEV_SAME_ORIGIN } from "@/api/api";
 import { connectTo, disconnect, retryNow } from "./client";
 import { getApp, setApp } from "./store";
+import { startPush } from "@/push/push";
 
 /** DEV ONLY: the web build's stand-in host, the server the page came from. */
 const DEV_HOST: Host = { id: "dev-same-origin", name: "this hub (dev)", address: "", token: null, deviceId: null, pairedAt: 0, sameOrigin: true };
@@ -19,6 +20,7 @@ export async function boot() {
   const id = await currentHostId();
   const host = hosts.find((h) => h.id === id) ?? hosts[0] ?? null;
   setApp({ booted: true, hosts, host });
+  startPush();
   if (host) connectTo(host);
   // A phone drops the socket while it's locked: back at once when the app is.
   AppState.addEventListener("change", (s) => {

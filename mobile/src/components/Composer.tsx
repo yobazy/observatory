@@ -1,6 +1,7 @@
 // The reply box: type a follow-up and send it into the thread's terminal,
 // or Stop the turn under way.
 import { useState } from "react";
+import { useDraft } from "@/nebula/drafts";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { reply, stopTurn } from "@/nebula/screen";
@@ -8,12 +9,15 @@ import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
+import { Mic, useDictation } from "./Mic";
+import { withHeard } from "@/lib/dictation";
 
 export function Composer({ agent, bottom }: { agent: Agent; bottom: number }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(agent.id);
   const [busy, setBusy] = useState(false);
   const running = agent.status === "running";
   const canSend = !!text.trim() && !busy && !agent.archived;
+  const dictation = useDictation() && !agent.archived;
 
   const send = async () => {
     if (!canSend) return;
@@ -55,6 +59,7 @@ export function Composer({ agent, bottom }: { agent: Agent; bottom: number }) {
         style={styles.input}
         accessibilityLabel={`Reply to ${agent.name}`}
       />
+      {dictation && <Mic onText={(heard) => setText((t) => withHeard(t, heard))} />}
       {running && !text.trim() ? (
         <Pressable onPress={() => void stop()} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel="Stop">
           <View style={styles.square} />

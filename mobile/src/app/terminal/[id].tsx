@@ -15,6 +15,7 @@ import type { FromPage } from "@/terminal/page";
 import { TermKeys } from "@/components/TermKeys";
 import { OfflineBar } from "@/components/OfflineBar";
 import { C } from "@/theme";
+import { Mic, useDictation } from "@/components/Mic";
 
 const BASE_FONT = 12;
 const SCALE_KEY = "observatory.termScale";
@@ -35,6 +36,7 @@ export default function Terminal() {
   const [ended, setEnded] = useState<number | null | undefined>(undefined);
   const [keyboard, setKeyboard] = useState(false);
   const session = { Agent: id };
+  const dictation = useDictation();
 
   useEffect(() => {
     void AsyncStorage.getItem(SCALE_KEY).then((v) => setScale(readScale(v)));
@@ -114,7 +116,14 @@ export default function Terminal() {
         <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}. Send a reply to start it again.`}</Text>
       )}
       {scale === null ? <View style={{ flex: 1 }} /> : <TerminalView ref={term} fontSize={scaledSize(BASE_FONT, scale)} onMessage={onMessage} />}
-      <View style={{ paddingBottom: keyboard ? 0 : insets.bottom, backgroundColor: C.panel }}>
+      <View style={{ paddingBottom: keyboard ? 0 : insets.bottom, backgroundColor: C.panel, flexDirection: "row", alignItems: "center" }}>
+        {dictation && (
+          <View style={{ paddingLeft: 8 }}>
+            {/* What's said is typed into the terminal, not sent: ⏎ sends it. */}
+            <Mic size={36} onText={(heard) => void sendInput(session, heard)} />
+          </View>
+        )}
+        <View style={{ flex: 1 }}>
         <TermKeys
           ctrl={ctrlOn}
           onCtrl={() => {
@@ -128,6 +137,7 @@ export default function Terminal() {
             setKeyboard(!keyboard);
           }}
         />
+        </View>
       </View>
     </KeyboardAvoidingView>
   );

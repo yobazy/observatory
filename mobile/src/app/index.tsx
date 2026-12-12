@@ -15,6 +15,7 @@ import { ThreadRow } from "@/components/ThreadRow";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
 import { Empty, Unpaired } from "@/components/Empty";
+import { MachineLine, PushOffer } from "@/components/HomeHead";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
 
@@ -56,14 +57,6 @@ export default function Home() {
   const header = (
     <Stack.Screen
       options={{
-        headerLeft: () => (
-          <Pressable onPress={() => router.push("/hosts")} hitSlop={10} accessibilityLabel={`Machines. Now ${host?.name ?? "none"}`} style={styles.machine}>
-            <View style={[styles.machineDot, { backgroundColor: socket === "up" ? C.done : socket === "connecting" ? C.amber : C.error }]} />
-            <Text style={styles.machineName} numberOfLines={1}>
-              {host?.name ?? "Machines"}
-            </Text>
-          </Pressable>
-        ),
         headerRight: () =>
           host ? (
             <Pressable onPress={() => router.push("/new")} hitSlop={10} accessibilityLabel="New task" style={styles.plus}>
@@ -104,6 +97,8 @@ export default function Home() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.searchWrap}>
+            <MachineLine />
+            <PushOffer />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -158,12 +153,9 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  machine: { flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 4, maxWidth: 180 },
-  machineDot: { width: 8, height: 8, borderRadius: 4 },
-  machineName: { color: C.muted, fontSize: 15, fontWeight: "600" },
   plus: { paddingHorizontal: 6 },
   plusText: { color: C.accent, fontSize: 26, lineHeight: 28 },
-  searchWrap: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
+  searchWrap: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 6, gap: 10 },
   search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
   sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, flexShrink: 1 },

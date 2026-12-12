@@ -1,0 +1,125 @@
+// The mic (S65): tap to record, tap again to stop, and what was said comes
+// back as text from the machine's Whisper (`POST /transcribe`). Only when
+// the machine says it has dictation (`/hello` features.dictation).
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
+import { transcribe } from "@/api/api";
+import { errText } from "@/nebula/client";
+import { useApp, getApp } from "@/nebula/store";
+import { toast } from "@/nebula/toast";
+import { audioType, recClock } from "@/lib/dictation";
+import { haptic } from "@/lib/haptics";
+import { C, R } from "@/theme";
+
+export function useDictation(): boolean {
+  return useApp((s) => s.hello?.features?.dictation === true);
+}
+
+export function Mic({ onText, size = 40 }: { onText(text: string): void; size?: number }) {
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const [state, setState] = useState<"idle" | "rec" | "busy">("idle");
+  const [since, setSince] = useState(0);
+  const [, tick] = useState(0);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (timer.current) clearInterval(timer.current);
+    },
+    [],
+  );
+
+  const start = async () => {
+    const p = await requestRecordingPermissionsAsync();
+    if (!p.granted) {
+      haptic.warn();
+      return toast("The mic is off for Observatory in Settings.");
+    }
+    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    await recorder.prepareToRecordAsync();
+    recorder.record();
+    haptic.press();
+    setSince(Date.now());
+    setState("rec");
+    timer.current = setInterval(() => tick((n) => n + 1), 500);
+  };
+
+  const stop = async (keep: boolean) => {
+    if (timer.current) clearInterval(timer.current);
+    timer.current = null;
+    setState(keep ? "busy" : "idle");
+    try {
+      await recorder.stop();
+      await setAudioModeAsync({ allowsRecording: false });
+      const uri = recorder.uri;
+      const host = getApp().host;
+      if (!keep || !uri || !host) return;
+      haptic.tap();
+      const blob = await (await fetch(uri)).blob();
+      const text = await transcribe(host, blob, audioType(uri, blob.type));
+      if (text) {
+        haptic.ok();
+        onText(text);
+      } else toast("Nothing heard");
+    } catch (e) {
+      haptic.warn();
+      toast(errText(e));
+    } finally {
+      setState("idle");
+    }
+  };
+
+  if (state === "rec")
+    return (
+      <View style={styles.rec}>
+        <Pressable onPress={() => void stop(false)} accessibilityRole="button" accessibilityLabel="Cancel the recording" hitSlop={6}>
+          <Text style={styles.cancel}>✕</Text>
+        </Pressable>
+        <View style={styles.redDot} />
+        <Text style={styles.clock}>{recClock(Date.now() - since)}</Text>
+        <Pressable
+          onPress={() => void stop(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Stop and type what I said"
+          style={[styles.btn, { width: size, height: size, backgroundColor: C.error }]}
+        >
+          <View style={styles.square} />
+        </Pressable>
+      </View>
+    );
+  return (
+    <Pressable
+      onPress={() => void start().catch((e) => toast(errText(e)))}
+      disabled={state === "busy"}
+      accessibilityRole="button"
+      accessibilityLabel="Dictate"
+      style={({ pressed }) => [styles.btn, { width: size, height: size }, pressed && { backgroundColor: C.press }]}
+    >
+      {state === "busy" ? <ActivityIndicator color={C.muted} size="small" /> : <MicGlyph />}
+    </Pressable>
+  );
+}
+
+/** A mic, drawn: no icon font needed. */
+function MicGlyph() {
+  return (
+    <View style={{ alignItems: "center" }}>
+      <View style={styles.capsule} />
+      <View style={styles.cup} />
+      <View style={styles.stem} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  btn: { borderRadius: R.pill, alignItems: "center", justifyContent: "center", backgroundColor: C.raised },
+  capsule: { width: 8, height: 12, borderRadius: 4, backgroundColor: C.text },
+  cup: { width: 14, height: 7, borderBottomLeftRadius: 7, borderBottomRightRadius: 7, borderWidth: 1.6, borderTopWidth: 0, borderColor: C.text, marginTop: -4 },
+  stem: { width: 1.6, height: 3, backgroundColor: C.text },
+  rec: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cancel: { color: C.muted, fontSize: 16, paddingHorizontal: 4 },
+  redDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: C.error },
+  clock: { color: C.text, fontSize: 14, fontVariant: ["tabular-nums"], minWidth: 34 },
+  square: { width: 12, height: 12, borderRadius: 2, backgroundColor: C.text },
+});

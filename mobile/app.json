@@ -17,7 +17,10 @@
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "Observatory connects to your own machines over your tailnet."
       },
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "entitlements": {
+        "aps-environment": "development"
+      }
     },
     "android": {
       "package": "dev.bazil.observatory.mobile"
@@ -37,7 +40,22 @@
           "resizeMode": "contain",
           "backgroundColor": "#0f1320"
         }
-      ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "mode": "development"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Observatory listens only while you dictate, to type what you say into a reply.",
+          "enableBackgroundPlayback": false,
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": false

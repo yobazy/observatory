@@ -37,7 +37,7 @@ const openWs: WsFactory = (url, headers) =>
 /** Connect to `host`, dropping any other. */
 export function connectTo(host: Host) {
   disconnect();
-  setApp({ host, world: EMPTY, socket: "connecting", reason: "" });
+  setApp({ host, world: EMPTY, socket: "connecting", reason: "", hello: null });
   const s = new HubSocket(socketFor(host), authHeaders(host), openWs);
   socket = s;
   offs = [
@@ -65,8 +65,17 @@ export function connectTo(host: Host) {
       }
       if (st === "up") {
         void openDaemon(false);
-        // The dev-only host has no name of its own: the server's.
-        if (host.sameOrigin) void hello(host).then((h) => updateHost(host.id, { name: h.name }).then(hostsChanged), () => {});
+        void hello(host).then(
+          (h) => {
+            if (getApp().host?.id !== host.id) return;
+            setApp({ hello: h });
+            // The dev-only host has no name of its own: the server's. Every
+            // host learns the machine's name its notifications carry.
+            if (host.sameOrigin && host.name !== h.name) void updateHost(host.id, { name: h.name, machine: h.name }).then(hostsChanged);
+            else if (host.machine !== h.name) void updateHost(host.id, { machine: h.name }).then(hostsChanged);
+          },
+          () => {},
+        );
       }
     }),
   ];
@@ -116,6 +125,7 @@ async function loadPrefs() {
     prefs: {
       taskPriorities: (prefs.taskPriorities as Record<string, string>) ?? undefined,
       projectPriorities: (prefs.projectPriorities as Record<string, string>) ?? undefined,
+      quickCommands: prefs.quickCommands,
     },
   });
 }

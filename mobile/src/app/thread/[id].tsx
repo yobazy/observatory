@@ -20,6 +20,8 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
+import { setShownThread } from "@/push/push";
+import { quickList, runQuick } from "@/nebula/quick";
 import { C, R } from "@/theme";
 
 type Pr = { number: number; url: string };
@@ -36,7 +38,14 @@ export default function Thread() {
   const waiting = agent?.status === "needs_feedback";
   const screen = useScreen(agent, waiting);
   const [menu, setMenu] = useState(false);
+  const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<Pr | null>(null);
+
+  // Its own notifications don't show as banners while it's on screen.
+  useEffect(() => {
+    setShownThread(id);
+    return () => setShownThread(null);
+  }, [id]);
 
   // Opened here counts as seen, as on the desktop.
   useEffect(() => {
@@ -141,7 +150,20 @@ export default function Thread() {
       )}
       {asking && screen ? <AskPanel agent={agent} screen={screen} /> : null}
       {!asking && <Composer agent={agent} bottom={insets.bottom} />}
-      <Sheet open={menu} title={agent.name} groups={threadActions(agent, { here: "thread", pr })} onClose={() => setMenu(false)} />
+      <Sheet
+        open={menu}
+        title={agent.name}
+        groups={threadActions(agent, { here: "thread", pr, onQuick: () => setTimeout(() => setQuick(true), 350) })}
+        onClose={() => setMenu(false)}
+      />
+      <Sheet
+        open={quick}
+        title="Quick commands"
+        groups={[quickList(agent).map((c) => ({ label: c.name, onPress: () => void runQuick(c, agent) }))]}
+        onClose={() => setQuick(false)}
+      >
+        {quickList(agent).length === 0 ? <Text style={styles.state}>No quick commands. Add them in the Mac app's Settings.</Text> : null}
+      </Sheet>
     </KeyboardAvoidingView>
   );
 }

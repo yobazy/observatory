@@ -7,7 +7,8 @@
 //   GET  /hello                    → {name, version, protocol, features, …}
 //   POST /push/apns {deviceToken, sandbox?} → {apns}       (next round; also
 //                                    DELETE /push/apns, POST /push/apns/test)
-//   POST /transcribe, /upload, GET /preview/…               (next round)
+//   POST /transcribe (the recording as the body)  → {text}
+//   POST /upload, GET /preview/…                            (later)
 //   wss://<address>/ws             the app's commands and events (socket.ts)
 //
 // Every request but /pair carries `Authorization: Bearer <token>`. A token
@@ -92,15 +93,15 @@ async function failure(res: Response, what: string): Promise<Error> {
  *  or it isn't. */
 const TIMEOUT_MS = 15_000;
 
-async function call(url: string, init: RequestInit, what: string): Promise<Response> {
+async function call(url: string, init: RequestInit, what: string, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const res = await fetch(url, { ...init, signal: ctl.signal });
     if (!res.ok) throw await failure(res, what);
     return res;
   } catch (e) {
-    if (e instanceof Error && e.name === "AbortError") throw new Error(`${what}: no answer in ${TIMEOUT_MS / 1000}s. Is Tailscale on?`);
+    if (e instanceof Error && e.name === "AbortError") throw new Error(`${what}: no answer in ${timeoutMs / 1000}s. Is Tailscale on?`);
     if (e instanceof TypeError) throw new Error(`${what}: can't reach it. Is Tailscale on, and the address right?`);
     throw e;
   } finally {
@@ -126,7 +127,8 @@ export async function hello(host: Host): Promise<Hello> {
   return (await res.json()) as Hello;
 }
 
-/** Register this phone for Apple notifications (next round: push). */
+/** Register this phone for Apple notifications; says whether the machine
+ *  has APNs set up to send them. */
 export async function registerApns(host: Host, deviceToken: string, sandbox: boolean): Promise<boolean> {
   const res = await call(
     `${base(host)}/push/apns`,
@@ -134,4 +136,27 @@ export async function registerApns(host: Host, deviceToken: string, sandbox: boo
     "Notifications",
   );
   return ((await res.json()) as { apns?: boolean }).apns === true;
+}
+
+/** Stop Apple notifications to this phone (removing the machine). */
+export async function unregisterApns(host: Host): Promise<void> {
+  await call(`${base(host)}/push/apns`, { method: "DELETE", headers: authHeaders(host) }, "Notifications");
+}
+
+/** Ask the machine to buzz this phone now. */
+export async function testApns(host: Host): Promise<void> {
+  await call(`${base(host)}/push/apns/test`, { method: "POST", headers: authHeaders(host) }, "Test notification");
+}
+
+/** Dictation: a recording (m4a from iOS) to the machine's Whisper, by way of
+ *  `POST /transcribe`; the words heard. */
+export async function transcribe(host: Host, audio: Blob, type: string): Promise<string> {
+  const res = await call(
+    `${base(host)}/transcribe`,
+    { method: "POST", headers: { ...authHeaders(host), "Content-Type": type }, body: audio },
+    "Dictation",
+    90_000,
+  );
+  const body = (await res.json()) as { text?: unknown };
+  return typeof body.text === "string" ? body.text.trim() : "";
 }

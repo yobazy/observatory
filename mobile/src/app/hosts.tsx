@@ -11,6 +11,10 @@ import { hostsChanged, switchHost } from "@/nebula/boot";
 import { useApp } from "@/nebula/store";
 import { Sheet } from "@/components/Sheet";
 import { haptic } from "@/lib/haptics";
+import { disablePush, enablePush } from "@/push/push";
+import { testApns } from "@/api/api";
+import { errText } from "@/nebula/client";
+import { toast } from "@/nebula/toast";
 import { C, R } from "@/theme";
 
 export default function Hosts() {
@@ -44,6 +48,7 @@ export default function Hosts() {
                     <Text style={styles.name}>{h.name}</Text>
                     <Text style={styles.addr} numberOfLines={1}>
                       {h.sameOrigin ? "Same origin (dev only)" : h.address}
+                      {h.push ? "  ·  notifications on" : ""}
                     </Text>
                   </View>
                   {on && <Text style={styles.check}>✓</Text>}
@@ -67,12 +72,21 @@ export default function Hosts() {
         groups={
           menu
             ? [
-                [{ label: "Edit name and address", onPress: () => setTimeout(() => setEditing(menu), 350) }],
+                [
+                  { label: "Edit name and address", onPress: () => setTimeout(() => setEditing(menu), 350) },
+                  ...(menu.token
+                    ? [
+                        menu.push
+                          ? { label: "Send a test notification", onPress: () => void testApns(menu).then(() => toast("Sent. It should buzz now."), (e) => toast(errText(e))) }
+                          : { label: "Turn on notifications", onPress: () => void enablePush(menu).then(toast, (e) => toast(errText(e))) },
+                      ]
+                    : []),
+                ],
                 [
                   {
                     label: "Remove from this phone",
                     destructive: true,
-                    onPress: () => void removeHost(menu.id).then(hostsChanged),
+                    onPress: () => void disablePush(menu).then(() => removeHost(menu.id)).then((h) => hostsChanged(h)),
                   },
                 ],
               ]

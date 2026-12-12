@@ -11,6 +11,8 @@ import type { World } from "./reducer";
 export interface Prefs {
   taskPriorities?: Record<string, string>;
   projectPriorities?: Record<string, string>;
+  /** Quick commands (quickCommands.ts reads them). */
+  quickCommands?: unknown;
 }
 
 export interface ThreadRow {

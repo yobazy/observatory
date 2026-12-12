@@ -56,7 +56,7 @@ export default function Pair() {
       const paired = await pair(where, cleanCode(code), name.trim() || DEVICE_NAME);
       const host: Host = { id: newHostId(), name: shortName(addr), address: where, token: paired.token, deviceId: paired.id, pairedAt: Date.now() };
       const said = await hello(host).catch(() => null);
-      if (said?.name) host.name = said.name;
+      if (said?.name) host.name = host.machine = said.name;
       hostsChanged(await addHost(host), host.id);
       haptic.ok();
       router.dismissTo("/");

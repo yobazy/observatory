@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { SocketState } from "@/api/socket";
 import type { Host } from "@/api/hosts";
+import type { Hello } from "@/api/api";
 import { EMPTY, type World } from "./reducer";
 import type { Prefs } from "./home";
 
@@ -16,11 +17,14 @@ export interface AppState {
   prefs: Prefs;
   host: Host | null;
   hosts: Host[];
+  /** What the current machine said at `/hello`: its name and features
+   *  (dictation, Apple notifications). Null until it answers. */
+  hello: Hello | null;
   /** The hosts list has been read from the keychain. */
   booted: boolean;
 }
 
-let state: AppState = { world: EMPTY, socket: "down", reason: "", downSince: null, prefs: {}, host: null, hosts: [], booted: false };
+let state: AppState = { world: EMPTY, socket: "down", reason: "", downSince: null, prefs: {}, host: null, hosts: [], hello: null, booted: false };
 const subs = new Set<() => void>();
 
 export const getApp = () => state;

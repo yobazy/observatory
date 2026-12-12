@@ -1,7 +1,7 @@
 // A thread's actions, for its ⋯ in the top bar and a long press on its row:
 // what the web phone's ThreadSheet.tsx offers where the hub supports it from
-// a phone (its terminal, its pull request, a link, Restart, Archive, Stop).
-// Changes, Files and quick commands come with the next round.
+// a phone (its terminal, its changes and files, its pull request, a link,
+// Restart, Archive, Stop).
 import { Linking } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -28,12 +28,15 @@ async function act(what: string, run: () => Promise<unknown>) {
 
 export function threadActions(
   agent: Agent,
-  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null },
+  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null; onQuick?: () => void },
 ): SheetAction[][] {
   const live = !agent.archived;
   const view: SheetAction[] = [];
+  if (live && opts.onQuick) view.push({ label: "Quick commands", detail: "›", onPress: opts.onQuick });
   if (opts.here !== "thread") view.push({ label: "Conversation", onPress: () => router.push(`/thread/${agent.id}`) });
   if (opts.here !== "terminal") view.push({ label: "Terminal", onPress: () => router.push(`/terminal/${agent.id}`) });
+  view.push({ label: "Changes", onPress: () => router.push(`/changes/${agent.id}`) });
+  view.push({ label: "Files", onPress: () => router.push(`/files/${agent.id}`) });
   if (opts.pr) view.push({ label: "Pull request", detail: `#${opts.pr.number}`, onPress: () => void Linking.openURL(opts.pr!.url) });
   view.push({
     label: "Copy link",
