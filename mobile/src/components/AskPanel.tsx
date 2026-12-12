@@ -6,7 +6,8 @@
 // can't read with the arrow keys and ⏎; anything else with its last rows
 // and a line to type. "Type into terminal" and the key row are under every
 // one of them, and a choice that opens a line for your own answer opens it
-// here.
+// here. S83: the Decisions tab shows it under a thread's card, and takes
+// the card away once it's answered (`onAnswered`).
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -29,7 +30,7 @@ async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: s
   await conn(hostId).sendInput({ Agent: agent.id }, `${word}\r`);
 }
 
-export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent; ask: TerminalAsk }) {
+export function AskPanel({ hostId, agent, ask, onAnswered }: { hostId: string; agent: Agent; ask: TerminalAsk; onAnswered?: () => void }) {
   const [busy, setBusy] = useState(false);
   // The line to type on: open for a prompt only a typed line answers, or
   // once you ask for it, or once a choice opens one.
@@ -74,7 +75,7 @@ export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent;
         setOwnAnswer(true);
         setTyping(true);
         setTimeout(() => input.current?.focus(), 100);
-      }
+      } else onAnswered?.();
     });
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
@@ -113,10 +114,10 @@ export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent;
           <Text style={styles.tail}>{ask.tail.join("\n")}</Text>
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
-              <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes))} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
+              <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), onAnswered)} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
                 <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : "Yes"}</Text>
               </Pressable>
-              <Pressable disabled={busy} onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no))} accessibilityRole="button" style={[styles.btn, busy && { opacity: 0.5 }]}>
+              <Pressable disabled={busy} onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), onAnswered)} accessibilityRole="button" style={[styles.btn, busy && { opacity: 0.5 }]}>
                 <Text style={styles.btnText}>{going === "No" ? "Sending…" : "No"}</Text>
               </Pressable>
             </View>
@@ -129,7 +130,7 @@ export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent;
       )}
       {typing || ask.kind === "menu" ? <KeyRow hostId={hostId} agent={agent} /> : null}
       {typing ? (
-        <TypeIn ref={input} hostId={hostId} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => setOwnAnswer(false)} />
+        <TypeIn ref={input} hostId={hostId} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => (setOwnAnswer(false), onAnswered?.())} />
       ) : null}
       <View style={styles.foot}>
         {!typing ? (

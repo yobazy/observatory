@@ -115,11 +115,15 @@ Home and Settings say to pair it again.
 
 ## What's in it
 
-- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's four (S75): Home (what needs
-  you on every machine, then Recent), Projects (each project once, its threads from every machine
-  it's on, `components/ProjectList.tsx`), Usage (plan limits per machine, one card per account)
-  and Settings (Machines, Notifications per machine, App: version, updates). A machine's
-  screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
+- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's four (S75, S83): Home (the
+  overview: the usage line, "N decisions waiting", then Working and Recent across machines),
+  Decisions (every open decision on every machine, answered in place card after card: a reply's
+  card with its buttons and Send, or a prompt in its terminal; swipe or ⋯ to put one away;
+  `nebula/decisions.ts`, `components/DecisionCard.tsx`, the desktop's rules from the shared
+  `src/nebula/waiting.ts`), Projects (each project once, its threads from every machine it's on,
+  `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Usage, App:
+  version, updates). `usage` is the plan limits per machine, one card per account, opened from
+  Settings › Usage or Home's usage line. A machine's screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
   thread's, or a terminal tab's with `?kind=terminal`, such as a shell from a project's or a
   machine's ⋯: `nebula/shell.ts`), `changes/[id]`, `files/[id]`, `file`. `thread/[id]` takes an
   old `observatory://thread/<id>` link to the machine with that thread. `new` (New task: the
@@ -146,7 +150,7 @@ Home and Settings say to pair it again.
 - A reply written as a card reads as one, its decisions' lettered options as buttons and one
   "Send 1 A · 2 B" for them all (`components/ReplyCard.tsx`, `AnswerBar.tsx`, `ReplyEntry.tsx`;
   `nebula/replyCards.ts`, `cardPicks.ts`, `useCards.ts`, the desktop's `replycard.ts` shared); a
-  card that asks you waits under Home's Needs you, answered there when it's short.
+  card that asks you waits on the Decisions tab, answered there.
 - What a thread made opens full screen at `h/[host]/preview` (`components/Previewer.tsx`,
   `PreviewBody.tsx`, `PageView.tsx`, `FileChips.tsx`): pictures with Before / After from git
   (`git_file_before`), Markdown, pages, PDFs and videos over `GET /preview/…`, CSV and text; it
@@ -156,7 +160,7 @@ Home and Settings say to pair it again.
   moment is earned and the once-per-event rule, tween arithmetic; tested), `lib/motion.ts` (Reduce
   Motion followed live, layout changes animated, Settings › App › Celebrations),
   `components/Motion.tsx` (press, pop, sparks, ripple, breathing, rolling counts, placeholders)
-  and `Moments.tsx` (All clear and a newly paired machine on Home). React Native's Animated on
+  and `Moments.tsx` (All clear on Decisions, a newly paired machine on Home). React Native's Animated on
   the native driver only, so no native module and the runtime version stays as it is.
 - What you send a thread (S84): `src/nebula/outbox.ts` takes it at the tap and shows it at once
   (Sending…, Sent, Goes when its turn ends, Not sent with Retry and Edit;

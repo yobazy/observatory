@@ -1,5 +1,7 @@
-// Usage (S73, S75): each machine's plan limits, a card per machine (one for
-// machines signed in to the same account, usageCards.ts), each with a block
+// Usage (S73, S75; opened from Settings › Usage and Home's usage line since
+// S83, when it stopped being a tab): each machine's plan limits, a card per
+// machine (one for machines signed in to the same account, usageCards.ts),
+// each with a block
 // per provider (most used first) and Orca's meters: the window, how much is
 // used and left, a bar in the desktop's colours and when it resets. Pull to
 // read them again. S82: a meter that changes while you look eases to its new
@@ -26,8 +28,6 @@ import { loadAllLimits, useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useApp } from "@/nebula/store";
 import { usageCards } from "@/nebula/usageCards";
 import { namesOf } from "@/components/OfflineBar";
-import { TabHeader } from "@/components/TabHeader";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
 import { tweenMs } from "@/lib/joy";
@@ -49,8 +49,7 @@ export default function Usage() {
   const read = Math.max(0, ...cards.flatMap((c) => c.report.providers.map((p) => p.updatedAt)));
   return (
     <ScrollView
-      style={{ paddingTop: insets.top }}
-      contentContainerStyle={[styles.page, { paddingBottom: TAB_BAR_HEIGHT + 40 }]}
+      contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 40 }]}
       refreshControl={
         <RefreshControl
           refreshing={pulling}
@@ -64,7 +63,6 @@ export default function Usage() {
         />
       }
     >
-      <TabHeader title="Usage" />
       {cards.map((c) => (
         <View key={c.hostIds.join(",")} style={styles.machine}>
           <Text style={styles.lead}>{c.hostIds.length > 1 ? `${namesOf(c.hostIds.map(nameOf))} · the same account` : `On ${nameOf(c.hostIds[0])}`}</Text>

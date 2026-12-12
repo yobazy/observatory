@@ -1,0 +1,136 @@
+// What's waiting on you to decide, for the desktop's Decisions (decisions.ts,
+// Inbox.tsx) and the phone's Decisions tab (S83), so both lists agree: a
+// thread whose latest reply's card asks you something, or one stopped on a
+// prompt in its terminal. Which threads can take an answer, the order, and
+// what you put away are here; reading each thread's transcript is the app's.
+// Pure, so its tests run under Node.
+import type { Agent } from "./types";
+import { asksYou, pendingCard, promptContext, type Card, type Pending } from "./replycard.ts";
+import { rowOf, threadKey, type HostThread, type ThreadMachine } from "./projectThreads.ts";
+
+/** A thread waiting on you: its latest reply's decisions, or a choice its
+ *  terminal is showing (`prompt`), which can come up before any card. */
+export interface Waiting extends Omit<Pending, "card"> {
+  agent: Agent;
+  /** Its latest reply's card: always there unless it's a `prompt`. */
+  card: Card | null;
+  /** It stopped on a prompt in its terminal: a permission, a question. */
+  prompt: boolean;
+  /** What it said this turn before the prompt came up. */
+  said: string;
+}
+
+type Entries = { n: number; kind: string; text: string }[];
+
+/** What `agent` waits on you for, from its transcript's entries; null when
+ *  nothing. */
+export function waitingFrom(agent: Agent, entries: Entries): Waiting | null {
+  const prompt = agent.status === "needs_feedback";
+  const got = pendingCard(entries);
+  if (prompt) {
+    // Its terminal waits whatever the transcript says; the card, if any,
+    // is only context.
+    const { asked, said } = promptContext(entries);
+    return { agent, prompt, said, n: got?.n ?? -1, card: got?.card ?? null, asked, earlier: [] };
+  }
+  return got && { ...got, agent, prompt, said: "" };
+}
+
+/** A prompt, before (or without) its transcript being read. */
+export const promptOnly = (agent: Agent): Waiting => ({ agent, prompt: true, said: "", n: -1, card: null, asked: "", earlier: [] });
+
+/** Finished threads quiet this long aren't read: what they asked is stale. */
+export const STALE_MS = 14 * 24 * 3600_000;
+
+/** A thread that can take an answer now: a turn ended, or a prompt up. One
+ *  working, stopped or cut off can't; a finished one with an answer queued
+ *  (`queued`) already has it. A prompt still needs answering even with a
+ *  reply queued behind it. */
+export const canAnswer = (a: Agent, queued: boolean, now: number) =>
+  !a.archived && !!a.session_id && (a.status === "needs_feedback" || (a.status === "finished" && !queued && now - a.status_changed_at < STALE_MS));
+
+/** The desktop's Decisions order: waiting on a prompt first, since it holds
+ *  up a turn under way, then the newest. */
+export const byWaiting = (a: Agent, b: Agent) =>
+  Number(b.status === "needs_feedback") - Number(a.status === "needs_feedback") || b.status_changed_at - a.status_changed_at;
+
+/** One decision, as `thread:entry` (the desktop's thread is its agent id,
+ *  the phone's `hostId/agentId`): its latest reply's entry, or `p` and when
+ *  the prompt came up. */
+export const decisionKey = (thread: string, w: Pick<Waiting, "prompt" | "n" | "agent">) =>
+  `${thread}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
+
+/** Without what you put away (`away`, decisionKey()s): a whole decision, or
+ *  earlier replies' left-open ones; null when that was all. */
+export function withoutPutAway(w: Waiting, away: ReadonlySet<string>, thread = w.agent.id): Waiting | null {
+  if (away.has(decisionKey(thread, w))) return null;
+  if (w.prompt) return w;
+  const earlier = w.earlier.filter((d) => !away.has(`${thread}:${d.entry}`));
+  if (!earlier.length && !(w.card && asksYou(w.card))) return null;
+  return { ...w, earlier };
+}
+
+/** The keys a put-away decision keeps away: its own, and each earlier
+ *  reply's it carried, so they stay away when the next reply asks anew. */
+export const putAwayKeys = (thread: string, w: Waiting) => [decisionKey(thread, w), ...w.earlier.map((d) => `${thread}:${d.entry}`)];
+
+/** The newest few hundred: enough for any thread still around. */
+export const PUT_AWAY_MAX = 300;
+
+/** The stored put-away keys, read back; nothing from something unreadable. */
+export function readPutAway(raw: string | null | undefined): Set<string> {
+  try {
+    const v: unknown = JSON.parse(raw ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((k): k is string => typeof k === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** The list to store with `add` put away too, the oldest dropped past the cap. */
+export function withPutAway(keys: Iterable<string>, add: readonly string[], max = PUT_AWAY_MAX): string[] {
+  const all = new Set(keys);
+  for (const k of add) all.add(k);
+  return [...all].slice(-max);
+}
+
+// ---- Across machines (the phone) -----------------------------------------
+
+/** A decision on one machine: its thread's row and what it waits on. */
+export interface Decision extends HostThread {
+  w: Waiting;
+  /** decisionKey() with the thread's `hostId/agentId`. */
+  id: string;
+}
+
+/** The threads on each machine to read for decisions: those that can take
+ *  an answer, not `hide` (leads' threads, by threadKey: their chats). */
+export function toRead(machines: ThreadMachine[], now: number, hide: ReadonlySet<string> = new Set()): HostThread[] {
+  return machines.flatMap((m) =>
+    Object.values(m.world.agents)
+      .filter((a) => canAnswer(a, false, now) && !hide.has(threadKey(m.hostId, a.id)))
+      .map((a) => rowOf(m, a)),
+  );
+}
+
+/** Every open decision on every machine, in the desktop's order (then the
+ *  machines' order): a prompt at once, read or not; a reply once `found`
+ *  (by threadKey, read at the thread's current status) says its card asks
+ *  you. Without what's put away. */
+export function decisionsAcross(
+  machines: ThreadMachine[],
+  found: ReadonlyMap<string, Waiting | null>,
+  away: ReadonlySet<string>,
+  now: number,
+  hide: ReadonlySet<string> = new Set(),
+): Decision[] {
+  const at = new Map(machines.map((m, i) => [m.hostId, i]));
+  return toRead(machines, now, hide)
+    .flatMap((row) => {
+      const got = found.get(row.key);
+      const w = got ? { ...got, agent: row.agent } : row.agent.status === "needs_feedback" ? promptOnly(row.agent) : null;
+      const shown = w && withoutPutAway(w, away, row.key);
+      return shown ? [{ ...row, w: shown, id: decisionKey(row.key, shown) }] : [];
+    })
+    .sort((a, b) => byWaiting(a.agent, b.agent) || (at.get(a.hostId) ?? 0) - (at.get(b.hostId) ?? 0) || a.key.localeCompare(b.key));
+}

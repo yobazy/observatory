@@ -3,10 +3,11 @@
 // in its first project's main checkout, since nebula keeps every terminal in
 // a checkout), renames it, changes its address (the same machine at another
 // address; the pairing stays) or removes it from this phone; ＋ pairs
-// another), Notifications (each machine's on or off, and a test buzz), and
-// App (its version, what it's running, Check for updates, and the workflow
-// metrics, S79; Celebrations, S82). (The edit sheet waits for the menu's to close: iOS shows
-// one modal at a time.)
+// another), Notifications (each machine's on or off, and a test buzz), Usage
+// (S83: the plan limits' line, opening the meters that were a tab), and App
+// (its version, what it's running, Check for updates, and the workflow
+// metrics, S79; Celebrations, S82). (The edit sheet waits for the menu's to
+// close: iOS shows one modal at a time.)
 import { useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabHeader } from "@/components/TabHeader";
@@ -21,6 +22,7 @@ import { Sheet } from "@/components/Sheet";
 import { AppUpdate } from "@/components/AppUpdate";
 import { MetricsSetting } from "@/components/MetricsSetting";
 import { CelebrationsSetting } from "@/components/CelebrationsSetting";
+import { UsageRow } from "@/components/UsageLine";
 import { haptic } from "@/lib/haptics";
 import { disablePush, enablePush, turnOffPush } from "@/push/push";
 import { testApns } from "@/api/api";
@@ -139,6 +141,9 @@ export default function Hosts() {
           </View>
         ))}
       </View>
+
+      <Text style={styles.section}>Usage</Text>
+      <UsageRow />
 
       <Text style={styles.section}>App</Text>
       <AppUpdate />

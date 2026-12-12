@@ -1,9 +1,12 @@
 // The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
-// four tabs (Home, Projects, Usage, Settings) with drawn glyphs (no icon library: lucide needs
+// four tabs (Home, Decisions, Projects, Settings; S83 put Decisions where
+// Usage was) with drawn glyphs (no icon library: lucide needs
 // react-native-svg, a native module), outlined when idle and filled when
-// on, Home badged with what needs you and Settings with the machines not
-// reached and an update ready; and the tab's one creating action floating above it, ＋: New
-// task, Add project or a terminal on Home and Projects, Pair on Settings.
+// on, Decisions badged with the open decisions and Settings with the
+// machines not reached and an update ready; and the tab's one creating
+// action floating above it, ＋: New task, Add project or a terminal on Home
+// and Projects, Pair on Settings, none on Decisions (its cards' Sends are
+// at the foot).
 // Both step aside while the keyboard is up. S82: a tab's icon springs as it's
 // chosen, and ＋ gives under the finger.
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +14,7 @@ import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View } from 
 import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { useApp } from "@/nebula/store";
-import { badgeCount } from "@/push/route";
+import { useDecisions } from "@/nebula/decisions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { Sheet, type SheetAction } from "./Sheet";
@@ -20,8 +23,8 @@ import { haptic } from "@/lib/haptics";
 import { useUpdateReady } from "@/lib/updater";
 import { C } from "@/theme";
 
-type TabId = "index" | "projects" | "usage" | "settings";
-const LABEL: Record<TabId, string> = { index: "Home", projects: "Projects", usage: "Usage", settings: "Settings" };
+type TabId = "index" | "decisions" | "projects" | "settings";
+const LABEL: Record<TabId, string> = { index: "Home", decisions: "Decisions", projects: "Projects", settings: "Settings" };
 export const TAB_BAR_HEIGHT = 52;
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
@@ -29,10 +32,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   const hosts = useApp((s) => s.hosts);
   const keyboard = useKeyboardUp();
   const update = useUpdateReady();
+  const decisions = useDecisions().list.length;
   const [menu, setMenu] = useState(false);
   const active = state.routes[state.index]?.name as TabId;
   const badges: Partial<Record<TabId, number>> = {
-    index: badgeCount(live),
+    decisions,
     settings:
       hosts.filter((h) => {
         const st = live[h.id]?.socket;
@@ -52,7 +56,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       onPress: () => (live[h.id]?.socket === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
     })),
   ];
-  const fab = !hosts.length ? null : active === "settings" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "usage" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
+  const fab = !hosts.length ? null : active === "settings" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "decisions" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
 
   if (keyboard) return null;
   return (
@@ -165,12 +169,13 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
         <View style={[styles.cardFront, line, fill ?? { backgroundColor: C.night }]} />
       </View>
     );
-  if (id === "usage")
+  if (id === "decisions")
+    // A card with a tick: something to decide.
     return (
-      <View style={{ width: 24, height: 24, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 3, paddingBottom: 2 }}>
-        {[8, 14, 19].map((h) => (
-          <View key={h} style={[{ width: 5, height: h, borderRadius: 1.5 }, line, fill]} />
-        ))}
+      <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
+        <View style={[{ width: 19, height: 17, borderRadius: 4 }, line, fill]} />
+        <View style={{ position: "absolute", left: 7, top: 11, width: 2, height: 5, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "-45deg" }] }} />
+        <View style={{ position: "absolute", left: 11, top: 7.5, width: 2, height: 9, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "40deg" }] }} />
       </View>
     );
   // Settings: a gear, its teeth four bars across a ring.

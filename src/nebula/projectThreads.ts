@@ -1,6 +1,6 @@
 // Threads across machines (S75): a project that lives on the pc and the Mac
 // lists both machines' threads together, and Home's Recent is every
-// machine's. Thread ids are only unique on their own machine (both may have
+// machine's. What waits on you across them is waiting.ts's (S83). Thread ids are only unique on their own machine (both may have
 // an `agent-1`), so each row carries its machine and is keyed by both. Pure,
 // so its tests run under Node; the phone app imports it.
 import type { Agent, Project, Worktree } from "./types";
@@ -35,7 +35,7 @@ export interface HostThread {
 
 export const threadKey = (hostId: string, agentId: string) => `${hostId}/${agentId}`;
 
-function rowOf(m: ThreadMachine, agent: Agent): HostThread {
+export function rowOf(m: ThreadMachine, agent: Agent): HostThread {
   const worktree = m.world.worktrees[agent.worktree_id] ?? null;
   const project = worktree ? (m.world.projects[worktree.project_id] ?? null) : null;
   return { key: threadKey(m.hostId, agent.id), hostId: m.hostId, hostName: m.name, agent, worktree, project };
@@ -69,28 +69,6 @@ export function groupThreads(locations: { hostId: string; projectId: string }[],
     }
   }
   return rows.sort(byOrder(machines));
-}
-
-/** Waiting on you: a question, a permission prompt, a menu. */
-const waiting = (a: Agent) => !a.archived && a.status === "needs_feedback";
-
-/** What needs you on every machine: its machine's priority first, then the
- *  newest wait. `asking`: threads (by threadKey) whose turn ended on a reply
- *  that asks you to decide (the phone's S80), which wait on you too. */
-export function needsYouAcross(machines: ThreadMachine[], asking: ReadonlySet<string> = new Set()): HostThread[] {
-  const prio = new Map(machines.map((m) => [m.hostId, m.taskPriorities]));
-  return machines
-    .flatMap((m) =>
-      Object.values(m.world.agents)
-        .filter((a) => waiting(a) || (!a.archived && asking.has(threadKey(m.hostId, a.id))))
-        .map((a) => rowOf(m, a)),
-    )
-    .sort(
-      (a, b) =>
-        rank(prio.get(a.hostId)?.[a.agent.id]) - rank(prio.get(b.hostId)?.[b.agent.id]) ||
-        b.agent.status_changed_at - a.agent.status_changed_at ||
-        a.key.localeCompare(b.key),
-    );
 }
 
 export const RECENT_MS = 24 * 60 * 60_000;
