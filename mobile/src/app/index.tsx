@@ -2,7 +2,8 @@
 // every project with its threads. Pull down to connect to the daemon afresh;
 // search narrows both. The machine's name at the top switches machines; ＋
 // starts a task or adds a project, which is then scrolled to and marked;
-// Projects lists every machine's projects (S69).
+// Projects lists every machine's projects (S69). A project's ⋯ starts a task
+// in it or opens a terminal in one of its checkouts (S71).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -13,14 +14,19 @@ import { buildHome, type ThreadRow as Row } from "@/nebula/home";
 import { refresh } from "@/nebula/client";
 import { useQuestions } from "@/nebula/useQuestions";
 import { threadActions } from "@/nebula/threadActions";
+import { checkouts } from "@/nebula/newTask";
+import { openShellAt } from "@/nebula/shellNav";
 import { ThreadRow } from "@/components/ThreadRow";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet } from "@/components/Sheet";
+import { Sheet, type SheetAction } from "@/components/Sheet";
 import { Empty, Unpaired } from "@/components/Empty";
 import { MachineLine, PushOffer } from "@/components/HomeHead";
 import { UsageLine } from "@/components/UsageLine";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
+
+/** Checkouts a project's ⋯ offers a terminal in, so the sheet fits. */
+const MAX_CHECKOUTS = 6;
 
 type Section = { key: string; title: string; waiting?: number; data: Row[]; needs?: boolean };
 
@@ -35,6 +41,7 @@ export default function Home() {
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<Agent | null>(null);
   const [menu, setMenu] = useState(false);
+  const [projectMenu, setProjectMenu] = useState<string | null>(null);
   const focus = useApp((s) => s.focus);
   const list = useRef<SectionList<Row, Section>>(null);
 
@@ -72,6 +79,21 @@ export default function Home() {
     await refresh().catch(() => {});
     setTimeout(() => setPulling(false), 400);
   }, []);
+
+  /** A project's ⋯: New task in it, then a terminal in each checkout (main first). */
+  const projectActions = (id: string): SheetAction[][] => {
+    const trees = checkouts(Object.values(world.worktrees), id).slice(0, MAX_CHECKOUTS);
+    return [
+      [{ label: "New task", onPress: () => router.push({ pathname: "/new", params: { project: id } }) }],
+      host
+        ? trees.map((w) => ({
+            label: `Terminal in ${w.branch}`,
+            detail: w.is_main ? "main checkout" : undefined,
+            onPress: () => void openShellAt({ hostId: host.id, hostName: host.name, where: { worktree: w.id } }),
+          }))
+        : [],
+    ];
+  };
 
   const open = useCallback((a: Agent) => {
     haptic.tap();
@@ -161,6 +183,11 @@ export default function Home() {
             </Text>
             {section.key === focus?.id ? <Text style={styles.added}>{focus.note}</Text> : null}
             {!section.needs && section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
+            {!section.needs ? (
+              <Pressable onPress={() => setProjectMenu(section.key)} hitSlop={10} accessibilityLabel={`${section.title}: actions`} style={styles.sectionMore}>
+                <Text style={styles.sectionMoreText}>⋯</Text>
+              </Pressable>
+            ) : null}
           </View>
         )}
         renderItem={({ item, section, index }) => (
@@ -217,6 +244,12 @@ export default function Home() {
           ],
         ]}
       />
+      <Sheet
+        open={!!projectMenu}
+        title={projectMenu ? world.projects[projectMenu]?.name : undefined}
+        onClose={() => setProjectMenu(null)}
+        groups={projectMenu ? projectActions(projectMenu) : []}
+      />
       <Sheet open={!!held} title={held?.name} groups={held ? threadActions(held, { here: "list" }) : []} onClose={() => setHeld(null)} />
     </View>
   );
@@ -232,6 +265,8 @@ const styles = StyleSheet.create({
   search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
   sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, flexShrink: 1 },
+  sectionMore: { marginLeft: "auto", paddingLeft: 8 },
+  sectionMoreText: { color: C.muted, fontSize: 18, lineHeight: 18 },
   badge: {
     color: C.accentInk,
     backgroundColor: C.waiting,

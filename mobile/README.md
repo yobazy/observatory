@@ -107,7 +107,8 @@ machine revokes this phone, the app says to pair again.
 ## What's in it
 
 - `src/app/`: the screens (expo-router): home, `thread/[id]`, `terminal/[id]` (a thread's, or a
-  terminal tab's with `?kind=terminal`), `new` (New task: the project, the machine it runs on, a new
+  terminal tab's with `?kind=terminal`, such as a shell opened from a project's or a machine's ⋯:
+  `nebula/shell.ts`), `new` (New task: the project, the machine it runs on, a new
   worktree or a checkout, an agent or a terminal), `add` (Add
   project: open a folder, clone, or a new one, on a paired machine), `projects` (every machine's
   projects, one row each with the machines it's on), `pair`, `hosts`.

@@ -2,8 +2,9 @@
 // however many machines have it, as Orca shows a project's hosts. Its
 // locations are chips, the current machine first, one that isn't reached
 // greyed; a tap opens the project on Home on that machine (switching to it).
-// ⋯ adds it to another machine (S68's clone, prefilled with its origin) or
-// removes it from this one. Pull down to ask the machines for origins again.
+// ⋯ opens a terminal on one of its machines in its main checkout (S71), adds
+// it to another machine (S68's clone, prefilled with its origin) or removes
+// it from this one. Pull down to ask the machines for origins again.
 import { useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -17,6 +18,7 @@ import { needsYou } from "@/nebula/home";
 import type { World } from "@/nebula/reducer";
 import { Sheet, type SheetAction } from "@/components/Sheet";
 import { toast } from "@/nebula/toast";
+import { openShellAt } from "@/nebula/shellNav";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
 
@@ -67,6 +69,12 @@ export default function Projects() {
     const here = g.locations.find((l) => l.current);
     const others = elsewhere(g);
     return [
+      g.locations.map((l) => ({
+        label: `Terminal on ${l.hostName}${g.locations.filter((o) => o.hostId === l.hostId).length > 1 ? ` (${l.name})` : ""}`,
+        detail: l.online ? undefined : "not reached",
+        onPress: () =>
+          l.online ? void openShellAt({ hostId: l.hostId, hostName: l.hostName, where: { project: l.projectId } }) : toast(`Can't reach ${l.hostName} now`),
+      })),
       g.source && others.length
         ? [
             {

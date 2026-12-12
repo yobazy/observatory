@@ -1,6 +1,8 @@
 // The paired machines, as Orca's host list: tap one to switch to it, ⋯ to
-// rename it, change its address (the same machine at another address; the
-// pairing stays) or remove it from this phone. (The edit sheet waits for
+// open a terminal on it (S71: in its first project's main checkout, since
+// nebula keeps every terminal in a checkout), rename it, change its address
+// (the same machine at another address; the pairing stays) or remove it from
+// this phone. (The edit sheet waits for
 // the menu's to close: iOS shows one modal at a time.)
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -16,6 +18,10 @@ import { disablePush, enablePush } from "@/push/push";
 import { testApns } from "@/api/api";
 import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
+import { useMachines } from "@/nebula/fleet";
+import { machineShellProject } from "@/nebula/shell";
+import { openShellAt } from "@/nebula/shellNav";
+import type { SheetAction } from "@/components/Sheet";
 import { C, R } from "@/theme";
 
 export default function Hosts() {
@@ -24,6 +30,23 @@ export default function Hosts() {
   const socket = useApp((s) => s.socket);
   const [menu, setMenu] = useState<Host | null>(null);
   const [editing, setEditing] = useState<Host | null>(null);
+  const machines = useMachines();
+
+  /** Terminal, said where it opens. */
+  const terminal = (h: Host): SheetAction => {
+    const m = machines.find((x) => x.hostId === h.id);
+    const p = m ? machineShellProject(m.world) : null;
+    const open = () => {
+      // Out of this sheet, then out of Machines, then the terminal.
+      setTimeout(() => {
+        router.back();
+        void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" });
+      }, 350);
+    };
+    if (!m?.online) return { label: "Terminal", detail: "not reached", onPress: () => toast(`Can't reach ${h.name} now`) };
+    if (!p) return { label: "Terminal", detail: "needs a project", onPress: () => toast(`No projects on ${h.name} yet: a terminal opens in a project's folder. Add one first.`) };
+    return { label: "Terminal", detail: `in ${p.name}`, onPress: open };
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.wrap}>
@@ -74,6 +97,7 @@ export default function Hosts() {
         groups={
           menu
             ? [
+                [terminal(menu)],
                 [
                   { label: "Edit name and address", onPress: () => setTimeout(() => setEditing(menu), 350) },
                   ...(menu.token

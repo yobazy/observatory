@@ -1,15 +1,20 @@
 // A thread's terminal, or a terminal tab of its own (`kind=terminal`, from
-// New task's Terminal only): xterm in a WebView, fed by the daemon's pty
-// events for the session, with the key row under it. Attached while shown,
-// sized to the phone; the Mac's own terminal sizes it back when it looks.
+// New task's Terminal only or a shell opened on a machine, shell.ts): xterm
+// in a WebView, fed by the daemon's pty events for the session, with the key
+// row under it. Attached while shown, sized to the phone; the Mac's own
+// terminal sizes it back when it looks. A tab's ⋯ closes it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { keyBytes, readScale, scaledSize, stepScale, typedWithCtrl, type TermKeyId } from "@shared/web/termKeyBytes";
 import { useApp } from "@/nebula/store";
-import { attach, detach, onExit, onPty, resize, sendInput } from "@/nebula/client";
+import { attach, detach, errText, onExit, onPty, request, resize, sendInput } from "@/nebula/client";
+import { shellPlace } from "@/nebula/shell";
+import { toast } from "@/nebula/toast";
+import { Sheet } from "@/components/Sheet";
+import { haptic } from "@/lib/haptics";
 import { noteSize } from "@/nebula/screen";
 import { TerminalView, type TerminalHandle } from "@/terminal/TerminalView";
 import type { FromPage } from "@/terminal/page";
@@ -24,7 +29,9 @@ const SCALE_KEY = "observatory.termScale";
 export default function Terminal() {
   const { id, kind } = useLocalSearchParams<{ id: string; kind?: string }>();
   const tab = kind === "terminal";
-  const name = useApp((s) => (tab ? s.world.terminals[id]?.name : s.world.agents[id]?.name));
+  // A tab is titled by where it is (its name is "phone" or the Mac's).
+  const name = useApp((s) => (tab ? (shellPlace(s.world, s.world.terminals[id]) ?? s.world.terminals[id]?.name) : s.world.agents[id]?.name));
+  const [menu, setMenu] = useState(false);
   const up = useApp((s) => s.socket === "up" && s.world.loaded);
   const insets = useSafeAreaInsets();
   const term = useRef<TerminalHandle>(null);
@@ -103,6 +110,17 @@ export default function Terminal() {
   );
 
   const press = (k: TermKeyId) => void sendInput(session, keyBytes(k, appCursor.current));
+  const close = async () => {
+    try {
+      await request("CloseTerminal", { id });
+      haptic.ok();
+      if (router.canGoBack()) router.back();
+    } catch (e) {
+      haptic.warn();
+      toast(errText(e));
+    }
+  };
+
   const size_ = (dir: 1 | -1) => {
     const next = stepScale(scale ?? 100, dir);
     setScale(next);
@@ -112,7 +130,20 @@ export default function Terminal() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
-      <Stack.Screen options={{ title: name ?? "Terminal", headerStyle: { backgroundColor: C.term } }} />
+      <Stack.Screen
+        options={{
+          title: name ?? "Terminal",
+          headerStyle: { backgroundColor: C.term },
+          headerRight: tab
+            ? () => (
+                <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="Terminal: actions" style={styles.more}>
+                  <Text style={styles.moreText}>⋯</Text>
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
+      <Sheet open={menu} title={name ?? "Terminal"} onClose={() => setMenu(false)} groups={[[{ label: "Close terminal", destructive: true, onPress: () => void close() }]]} />
       <OfflineBar />
       {ended !== undefined && (
         <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}.${tab ? "" : " Send a reply to start it again."}`}</Text>
@@ -146,5 +177,7 @@ export default function Terminal() {
 }
 
 const styles = StyleSheet.create({
+  more: { paddingHorizontal: 6 },
+  moreText: { color: C.muted, fontSize: 22 },
   ended: { color: C.muted, fontSize: 13, padding: 10, backgroundColor: C.panel, textAlign: "center" },
 });
