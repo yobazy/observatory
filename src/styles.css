@@ -15549,3 +15549,22 @@ button.status-row:focus-visible {
   color: var(--muted);
   font-size: 12px;
 }
+
+/* The Metrics view (MetricsView.tsx), on the Usage view's cards and bars. */
+.metrics-funnel + .metrics-funnel {
+  margin-top: 14px;
+}
+.metrics-funnel h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.metrics .task-table + .task-table,
+.metrics .task-table + .usage-empty,
+.metrics .usage-empty + .task-table {
+  margin-top: 14px;
+}
+.metrics .usage-card .usage-empty {
+  padding: 8px 0;
+}

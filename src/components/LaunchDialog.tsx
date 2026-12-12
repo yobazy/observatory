@@ -7,6 +7,7 @@ import { suggestBranch } from "../nebula/branches";
 import { capNote, globalCap, queueNewTask, useBatches, workingNow } from "../nebula/batch";
 import { withAskLine } from "../nebula/leadAsk";
 import { newWorktree } from "../nebula/worktrees";
+import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
@@ -58,6 +59,7 @@ export function LaunchDialog({
   /** The thread being moved here (moveThread.ts): archived once this starts, unless kept. */
   moving?: { agentId: string; name: string; origin?: Origin } | null;
 }) {
+  useMetricsScreen("new_task");
   const state = useAppState();
   const projects = useMemo(() => sortedProjects(state), [state]);
   // Derived on every render rather than frozen at mount, so a selection that
@@ -157,6 +159,8 @@ export function LaunchDialog({
     }
     setBusy(true);
     setError(null);
+    // Where a failed Start stopped, for the metrics (S79).
+    let step = "form";
     try {
       // Starting it anywhere means you want to see it there.
       setState({ selectedProject: projectId });
@@ -177,7 +181,9 @@ export function LaunchDialog({
           settings,
           issueUrl: issue.linked?.url ?? null,
         });
+        step = "agent";
         if (failed.length && !group.worktrees.length) throw new Error(failed.join("; "));
+        track("action", "task.start", { ok: true, kind: "fanout", c: group.worktrees.length });
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
         onClose();
         if (group.worktrees.length > 1) openCompare(group.id);
@@ -188,8 +194,11 @@ export function LaunchDialog({
         const name = effectiveBranch.trim();
         if (!name) throw new Error("Name the new branch, or pick an existing one.");
         const base = settings.worktree_base_branch;
+        step = "worktree";
         worktree = await newWorktree(projectId, name, typeof base === "string" && base ? base : null);
+        track("action", "worktree.new", { ok: true });
       }
+      step = "agent";
 
       // A task with a lead to ask is told to ask it before asking you.
       const prompt = task.trim() ? withAskLine(withCareLine(task, care), askLineNow(projectId)) : task;
@@ -202,6 +211,7 @@ export function LaunchDialog({
         origin: moving?.origin,
         issueUrl: issue.linked?.url ?? null,
       });
+      trackStart(agent, kind);
       if (care && agent) await setThreadCare(agent, care);
       onStarted?.(agent);
       if (moving) {
@@ -214,6 +224,8 @@ export function LaunchDialog({
       }
       onClose();
     } catch (e) {
+      if (step === "worktree") track("action", "worktree.new", { ok: false });
+      track("action", "task.start", { ok: false, step, kind: fanning ? "fanout" : kind });
       setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     }

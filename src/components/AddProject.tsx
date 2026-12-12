@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { inspectFolder, pickFolder, request } from "../nebula/client";
 import { clearNotice, flash, getState, setState, useAppState } from "../nebula/store";
+import { track } from "../nebula/metricsDesktop";
 import { Scrim } from "./Scrim";
 
 /** What the add-project flow stopped to ask about, or the daemon's refusal. */
@@ -38,8 +39,10 @@ async function register(path: string, createMissing: boolean): Promise<AddStep |
     if (created && "Project" in created) {
       setState({ selectedProject: created.Project, selectedSession: null });
     }
+    track("action", "project.add", { ok: true, kind: createMissing ? "new" : "folder" });
     return null;
   } catch (e) {
+    track("action", "project.add", { ok: false, kind: createMissing ? "new" : "folder" });
     return { kind: "error", path, message: e instanceof Error ? e.message : String(e) };
   }
 }

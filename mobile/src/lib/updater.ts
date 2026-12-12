@@ -10,6 +10,7 @@ import { useSyncExternalStore } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Updates from "expo-updates";
 import { shouldCheck } from "./appUpdate";
+import { flushMetrics, track } from "@/metrics/track";
 
 export const updatesOn = Platform.OS === "ios" && !__DEV__ && Updates.isEnabled;
 
@@ -41,7 +42,12 @@ export function startUpdates() {
   });
 }
 
-export const restartIntoUpdate = () => Updates.reloadAsync();
+/** Restart into the update, the metrics sent first (S79). */
+export async function restartIntoUpdate() {
+  track("action", "update.apply");
+  await flushMetrics();
+  await Updates.reloadAsync();
+}
 
 /** An update has downloaded and waits to start (the Settings tab's badge).
  *  `updatesOn` is fixed for a build, so the hook is always or never called. */

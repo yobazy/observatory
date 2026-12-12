@@ -18,6 +18,7 @@ import { Platform } from "react-native";
 import { httpBase, socketUrl } from "./address";
 import type { Host } from "./hosts";
 import { REVOKED_REASON } from "./socket";
+import { track } from "@/metrics/track";
 
 /** What `GET /hello` says about a machine. */
 export interface Hello {
@@ -111,6 +112,17 @@ async function call(url: string, init: RequestInit, what: string, timeoutMs = TI
 
 /** Trade a pairing code for this phone's token. */
 export async function pair(address: string, code: string, name: string): Promise<Paired> {
+  try {
+    const paired = await pairNow(address, code, name);
+    track("action", "pair", { ok: true });
+    return paired;
+  } catch (e) {
+    track("action", "pair", { ok: false });
+    throw e;
+  }
+}
+
+async function pairNow(address: string, code: string, name: string): Promise<Paired> {
   const res = await call(
     `${httpOf(address)}/pair`,
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name }) },
@@ -156,7 +168,11 @@ export async function transcribe(host: Host, audio: Blob, type: string): Promise
     { method: "POST", headers: { ...authHeaders(host), "Content-Type": type }, body: audio },
     "Dictation",
     90_000,
-  );
+  ).catch((e) => {
+    track("action", "dictation", { ok: false }, host.id);
+    throw e;
+  });
+  track("action", "dictation", { ok: true }, host.id);
   const body = (await res.json()) as { text?: unknown };
   return typeof body.text === "string" ? body.text.trim() : "";
 }

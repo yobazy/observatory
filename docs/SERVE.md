@@ -306,6 +306,31 @@ the folder and reach the server: HTTPS to `pc.<tailnet>.ts.net` from `tailscale 
 checks it's pc), the tailnet, and the owner check. Keep the folder writable only by you, and never
 put the server behind Funnel.
 
+## Workflow metrics (S79)
+
+The desktop app, the web build and the phone app note how they're used: screens and the time on
+them, actions (a task started, a reply sent, a prompt answered from the reader or the terminal…),
+friction (a fall back to the raw terminal, errors, reconnects) and timings. No content: every
+string in an event is a short lowercase token, and anything else is dropped, by the apps and again
+here. They stay on your machines and are never sent anywhere else.
+
+`observatory serve` keeps what it's sent in the app's config folder, `metrics/YYYY-MM-DD.jsonl`
+(one file per UTC day, append-only; days older than 90 are deleted on the next write):
+
+- the phone and the web build send batches over the socket (`metrics_append`);
+- the Mac app writes its own events to the same folder on the Mac and, when Settings names
+  another machine, posts them there from an outbox: `POST /metrics` with `{batch, events}`, by curl
+  through `tailscale serve` (the owner, no Origin; a page must be this server's, a token must be
+  paired). A batch id seen lately is taken once.
+
+`GET /metrics/summary?days=7[&app=phone][&machine=pc]` (and the socket's `metrics_summary`) answers
+what they add up to, as the Metrics view shows it. On pc, for an agent starting an improvement round:
+
+```sh
+observatory metrics            # the last 7 days, as markdown
+observatory metrics --days 30
+```
+
 ## Trying it without tailscale serve
 
 The server needs the `Tailscale-User-Login` header, so a plain browser on the machine gets

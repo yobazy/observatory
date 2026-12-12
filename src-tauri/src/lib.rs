@@ -22,6 +22,7 @@ mod limits;
 mod link_preview;
 mod machine_window;
 mod markup;
+mod metrics;
 mod moments;
 mod nebula_setup;
 mod notes;
@@ -110,6 +111,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(serve::PAIR_FLAG) {
         std::process::exit(serve::run_pair_cli(&args[1..]));
     }
+    // The workflow metrics' report, for an agent on pc (metrics/report.rs).
+    if args.first().map(String::as_str) == Some(metrics::FLAG) {
+        std::process::exit(metrics::run_cli(&args[1..]));
+    }
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));
@@ -163,6 +168,9 @@ pub fn run() {
             board::open_board,
             machine_window::machine_alive,
             machine_window::open_machine,
+            metrics::metrics_append,
+            metrics::metrics_summary,
+            metrics::metrics_off,
             workspace_hooks::workspace_hook,
             daemon::connect,
             daemon::send,

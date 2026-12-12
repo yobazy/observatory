@@ -119,6 +119,7 @@ fn app(name: &str, updates: Option<PathBuf>) -> App {
         devices: Arc::new(Devices::open(&temp(&format!("{name}-devices")))),
         apns: None,
         updates: updates.map(Arc::new),
+        metrics: Arc::new(temp(&format!("{name}-metrics"))),
     }
 }
 

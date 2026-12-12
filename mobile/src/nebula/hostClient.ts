@@ -9,6 +9,7 @@ import { sessionKey } from "@shared/nebula/types";
 import type { Transcript } from "@shared/nebula/transcript";
 import type { FleetSocket } from "@shared/hub/fleet";
 import { decodeBase64 } from "@/lib/base64";
+import { track } from "@/metrics/track";
 
 /** Long enough for a slow `git worktree add`, short enough to notice a hung daemon. */
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -16,6 +17,16 @@ const REQUEST_TIMEOUT_MS = 60_000;
 export type Tail = { end_seq: number; data: Uint8Array } | null;
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+type InputTap = (hostId: string, session: SessionRef, data: string) => void;
+const inputTaps = new Set<InputTap>();
+
+/** Hear every key and line sent to any machine's sessions (the metrics'
+ *  answers, S79). */
+export function onAnyHostInput(tap: InputTap): () => void {
+  inputTaps.add(tap);
+  return () => inputTaps.delete(tap);
+}
 
 export class HostClient {
   readonly hostId: string;
@@ -74,6 +85,16 @@ export class HostClient {
 
   /** A nebula request answered by Ack (its created id) or Error. */
   request(variant: string, body: Record<string, unknown>): Promise<EntityId | null> {
+    const asked = this.ask(variant, body);
+    // Adding a project, from any screen, for the metrics (S79).
+    if (variant === "AddProject") {
+      const note = (ok: boolean) => track("action", "project.add", { ok, kind: body.create_missing ? "new" : "folder" }, this.hostId);
+      asked.then(() => note(true), () => note(false));
+    }
+    return asked;
+  }
+
+  private ask(variant: string, body: Record<string, unknown>): Promise<EntityId | null> {
     const req_id = this.nextReqId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -92,6 +113,7 @@ export class HostClient {
   }
 
   sendInput(session: SessionRef, data: string): Promise<void> {
+    inputTaps.forEach((t) => t(this.hostId, session, data));
     return this.invoke("send_input", { session, data });
   }
 

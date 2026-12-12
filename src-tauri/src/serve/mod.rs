@@ -23,6 +23,7 @@ mod files;
 mod folders;
 mod leads;
 pub mod machines;
+mod metrics;
 mod pair_cli;
 mod pairing;
 mod push;
@@ -232,6 +233,8 @@ struct App {
     apns: Option<Arc<apns::Apns>>,
     /// The phone app's updates (updates.rs); none unless `--updates` is given.
     updates: Option<Arc<PathBuf>>,
+    /// Where workflow metrics are kept (metrics/, serve/metrics.rs).
+    metrics: Arc<PathBuf>,
 }
 
 async fn serve(opts: Options) -> Result<(), String> {
@@ -275,6 +278,7 @@ async fn serve(opts: Options) -> Result<(), String> {
         devices,
         apns,
         updates: opts.updates.map(Arc::new),
+        metrics: Arc::new(crate::metrics::default_dir()?),
     };
     let router = Router::new().fallback(handle).with_state(app);
     axum::serve(listener, router)
@@ -302,7 +306,10 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
     // The phone trading its code has no token yet, and no page: only a page
     // that says where it's from must be this server's.
     let pair_page = path == "/pair" && req.headers().contains_key(header::ORIGIN);
-    let same_origin = websocket || upload || push || dictation || pair_admin || pair_page;
+    // Metrics come from the desktop's curl (no page), a page or the phone.
+    let metrics_page = metrics::is_route(&path) && req.headers().contains_key(header::ORIGIN);
+    let same_origin =
+        websocket || upload || push || dictation || pair_admin || pair_page || metrics_page;
     let device = match auth::admit(
         req.headers(),
         &app.owner,
@@ -352,6 +359,9 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
     if path.starts_with(updates::PREFIX) {
         let root = app.updates.as_deref().map(PathBuf::as_path);
         return updates::route(req.method(), &path, req.headers(), root).await;
+    }
+    if metrics::is_route(&path) {
+        return metrics::route(req, &app.metrics).await;
     }
     if req.uri().path() == "/alive" {
         return alive(req.headers());
@@ -506,6 +516,7 @@ mod tests {
             )),
             apns: None,
             updates: None,
+            metrics: Arc::new(std::env::temp_dir().join("obs-dictation-metrics")),
         };
         let post = |pairs: &[(&str, &str)]| {
             let mut req = Request::builder().method("POST").uri("/transcribe");

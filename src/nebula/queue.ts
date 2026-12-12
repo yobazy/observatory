@@ -11,6 +11,7 @@ import * as gate from "./queuegate";
 import { endRun, startRun } from "./shellruns";
 import { flash, getState, setState } from "./store";
 import { isReport } from "./typed";
+import { track } from "./metricsDesktop";
 import type { Agent } from "./types";
 
 export interface Queued {
@@ -127,7 +128,18 @@ async function type(agent: Agent, text: string, select: boolean) {
 export async function enqueue(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean } = {},
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; by?: "reader" } = {},
+): Promise<"sent" | "queued"> {
+  const how = await enqueueAs(agent, text, opts);
+  // A reply you typed, for the metrics (S79): sent now or queued.
+  if (opts.by) track("action", "reply.send", { ok: true, via: opts.by, kind: how });
+  return how;
+}
+
+async function enqueueAs(
+  agent: Agent,
+  text: string,
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean },
 ): Promise<"sent" | "queued"> {
   const was = getState().agents[agent.id] ?? agent;
   // Not handed the log's turn ending (Decisions, the palette, menus): read

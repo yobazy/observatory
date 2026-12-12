@@ -343,6 +343,7 @@ async fn subscribing_takes_the_owner_on_this_servers_own_page() {
         ))),
         apns: None,
         updates: None,
+        metrics: Arc::new(std::env::temp_dir().join("obs-push-metrics")),
     };
     let login = ("tailscale-user-login", "me@example.com");
     let host = ("host", "pc.example.ts.net:7443");

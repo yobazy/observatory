@@ -12,6 +12,7 @@ import { getApp, setApp } from "./store";
 import { startPush } from "@/push/push";
 import { startUpdates } from "@/lib/updater";
 import { startFleet } from "./fleet";
+import { startMetrics } from "@/metrics/phone";
 
 /** DEV ONLY: the web build's stand-in host, the server the page came from. */
 const DEV_HOST: Host = { id: "dev-same-origin", name: "this hub (dev)", address: "", token: null, deviceId: null, pairedAt: 0, sameOrigin: true };
@@ -33,6 +34,8 @@ useConns(conns);
 export async function boot() {
   if (started) return;
   started = true;
+  // First, so its going to the background sends before the sockets close.
+  startMetrics();
   let hosts = await loadHosts();
   if (DEV_SAME_ORIGIN && !hosts.some((h) => h.sameOrigin)) hosts = await addHost(DEV_HOST);
   // The machine the app was on before S75 is the last used one now.

@@ -22,6 +22,7 @@ fn app(name: &str) -> App {
         devices: Arc::new(Devices::open(&dir)),
         apns: None,
         updates: None,
+        metrics: Arc::new(std::env::temp_dir().join("obs-pairing-metrics")),
     }
 }
 

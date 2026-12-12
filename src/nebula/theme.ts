@@ -170,6 +170,12 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs,
   topLead?: TopLead;
   /** Note what you do in the app to a file on this Mac (uselog.ts); off unless on. */
   keepUseLog?: boolean;
+  /** Note how the app is used, without content, for pc's Metrics view and
+   *  report (S79, metricsDesktop.ts); on unless turned off. */
+  keepMetrics?: boolean;
+  /** Which of `machines` the metrics go to; unset is the first, "" this
+   *  machine only. */
+  metricsTo?: string;
   /** Pre-accept an agent CLI's "trust this folder?" prompt in worktrees the
    *  app creates (launch.ts, trust.rs); off unless true, since it writes to
    *  the CLI's own config (Claude Code's ~/.claude.json). */

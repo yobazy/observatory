@@ -55,7 +55,7 @@ export interface State {
   /** Git state per worktree id, from `useGitPolling`. */
   git: Record<string, GitState>;
   /** Which main view fills the space right of the sidebar. */
-  view: "sessions" | "usage" | "activity" | "automations" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox";
+  view: "sessions" | "usage" | "activity" | "automations" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics";
   /** The checkout the review view shows (Review.tsx). */
   review: string | null;
   /** The thread a review was opened from, whose turn tops it. */

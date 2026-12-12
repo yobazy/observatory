@@ -24,6 +24,7 @@ import { useGitPolling } from "./nebula/git";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
+import { MetricsView } from "./components/MetricsView";
 import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
 import { IdeasView } from "./components/Ideas";
@@ -474,6 +475,7 @@ export default function App() {
         {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
       {view === "usage" && <UsageView />}
+      {view === "metrics" && <MetricsView />}
       {view === "activity" && <ActivityView />}
       {view === "automations" && <AutomationsView />}
       {view === "ideas" && (

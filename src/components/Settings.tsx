@@ -36,8 +36,6 @@ import { chosenEditor, useEditors } from "./Editor";
 import { getVersion } from "@tauri-apps/api/app";
 import { isPreview, pickFolder } from "../nebula/client";
 import { checkForUpdates, restartToUpdate, useUpdateState } from "../nebula/updates";
-import { clearUseLog, useLogPath } from "../nebula/uselog";
-import { momentsDir } from "../nebula/moments";
 import { leadState } from "../nebula/lead";
 import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
 import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
@@ -50,6 +48,7 @@ import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { AgentCliUpdates, Drafting, Handoffs, MachinesSetting, PhoneNotifications, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 import { QuickCommandsSettings } from "./SettingsQuick";
+import { PrivacySettings } from "./SettingsPrivacy";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -179,7 +178,7 @@ export function SettingsView() {
         </Group>
       </>
     ) : t === "Privacy" ? (
-      <UsageLog />
+      <PrivacySettings />
     ) : t === "Shortcuts" ? (
       <Shortcuts />
     ) : (
@@ -785,74 +784,6 @@ function Updates() {
             Check for updates
           </button>
         )}
-      </Setting>
-    </Group>
-  );
-}
-
-/** The usage log (uselog.ts): on or off, and the file it keeps. */
-function UsageLog() {
-  const { prefs } = useAppState();
-  const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-  const reveal = async () => {
-    try {
-      const { revealItemInDir } = await import("@tauri-apps/plugin-opener");
-      await revealItemInDir(await useLogPath());
-    } catch (e) {
-      flash(`Couldn't show the log: ${errText(e)}`);
-    }
-  };
-  const showMoments = async () => {
-    try {
-      const { openPath } = await import("@tauri-apps/plugin-opener");
-      await openPath(await momentsDir());
-    } catch (e) {
-      flash(`Couldn't show moments: ${errText(e)}`);
-    }
-  };
-  const clear = () =>
-    void clearUseLog()
-      .then(() => flash("Usage log deleted"))
-      .catch((e) => flash(`Couldn't delete the log: ${errText(e)}`));
-  return (
-    <Group title="Usage log">
-      <Setting id="use-log">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-use-log">
-            Keep a usage log
-          </label>
-          <span className="setting-hint">
-            Notes what you click, the views and dialogs you open and for how long, the shortcuts you press and the
-            errors you hit, in a file on this Mac. Never what you type. Nothing is sent anywhere.
-          </span>
-        </div>
-        <Switch id="set-use-log" on={prefs.keepUseLog === true} onChange={(on) => void savePrefs({ ...prefs, keepUseLog: on })} />
-      </Setting>
-      <Setting id="use-log-file">
-        <div className="setting-text">
-          <span className="setting-label">The log</span>
-          <span className="setting-hint">One JSON line per event, in usage-log.jsonl.</span>
-        </div>
-        <div className="setting-inline">
-          <button className="btn" onClick={() => void reveal()}>
-            Show in Finder
-          </button>
-          <button className="btn" onClick={clear}>
-            Delete
-          </button>
-        </div>
-      </Setting>
-      <Setting id="moments">
-        <div className="setting-text">
-          <span className="setting-label">Marked moments</span>
-          <span className="setting-hint">
-            <kbd>⇧⌘M</kbd> saves the last minute of this log, what’s on screen and a screenshot to a folder,
-            and copies its path. Kept in memory until you press it, whether or not the log is on.
-          </span>
-        </div>
-        <button className="btn" onClick={() => void showMoments()}>
-          Show in Finder
-        </button>
       </Setting>
     </Group>
   );

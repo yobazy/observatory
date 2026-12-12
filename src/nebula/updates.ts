@@ -6,6 +6,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { flushMetrics, track } from "./metricsDesktop";
 import { isPreview } from "./client";
 import { flash } from "./store";
 
@@ -89,6 +90,8 @@ export function noteLines(body: string | undefined): string[] {
 
 export async function restartToUpdate(): Promise<void> {
   try {
+    track("action", "update.apply");
+    await flushMetrics();
     await relaunch();
   } catch (e) {
     flash(`Couldn't restart: ${e instanceof Error ? e.message : String(e)}. Quit and reopen Observatory to finish updating.`);

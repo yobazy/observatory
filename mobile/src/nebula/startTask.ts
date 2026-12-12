@@ -6,6 +6,7 @@
 import type { AgentKind, EntityId } from "@shared/nebula/types";
 import { KIND_LABEL } from "@shared/nebula/harnesses";
 import { createAgentBody, createTerminalBody } from "./newTask";
+import { taskStarted, track } from "@/metrics/track";
 
 type Settings = Record<string, unknown>;
 
@@ -46,7 +47,26 @@ export class StartError extends Error {
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Start, noted for the metrics (S79): how it went, the step a failure
+ *  stopped at, and the thread, so its coming on screen is timed. */
 export async function startTask(plan: StartPlan, deps: StartDeps): Promise<Started> {
+  const kind = plan.run === "terminal" ? "terminal" : plan.run.kind;
+  const fresh = "branch" in plan.where;
+  try {
+    const started = await start(plan, deps);
+    if (fresh) track("action", "worktree.new", { ok: true }, plan.hostId);
+    track("action", "task.start", { ok: true, kind }, plan.hostId);
+    taskStarted(`${plan.hostId}/${"thread" in started ? started.thread : started.terminal}`);
+    return started;
+  } catch (e) {
+    const step = e instanceof StartError ? e.step : "agent";
+    if (fresh && (step === "worktree" || (e instanceof StartError && e.worktree))) track("action", "worktree.new", { ok: step !== "worktree" }, plan.hostId);
+    track("action", "task.start", { ok: false, step, kind }, plan.hostId);
+    throw e;
+  }
+}
+
+async function start(plan: StartPlan, deps: StartDeps): Promise<Started> {
   try {
     await deps.whenReady(plan.hostId);
   } catch (e) {

@@ -137,6 +137,8 @@ const HAND: Record<string, Default> = {
   },
   "menu-bar": pref("keepInMenuBar", true),
   // Privacy
+  metrics: pref("keepMetrics", true),
+  "metrics-to": { read: (c) => c.prefs.metricsTo ?? null, def: null, reset: () => ({ kind: "prefs", prefs: { metricsTo: undefined } }) },
   "use-log": pref("keepUseLog", false),
   // Shortcuts
   "quick-capture": pref("quickCapture", QUICK_CAPTURE_DEFAULT),

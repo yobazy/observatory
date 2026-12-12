@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash } from "../nebula/store";
+import { track } from "../nebula/metricsDesktop";
 import { clock, insertHeard, recordingType, type Anchor } from "./dictationText";
 import "./dictation.css";
 
@@ -20,6 +21,7 @@ type Phase = { at: "idle" } | { at: "recording"; since: number } | { at: "hearin
 async function hear(audio: Blob): Promise<string> {
   const res = await fetch("/transcribe", { method: "POST", body: audio, headers: { "Content-Type": audio.type || "audio/webm" } });
   if (res.status === 503) offered = Promise.resolve(false);
+  track("action", "dictation", { ok: res.ok });
   if (!res.ok) throw new Error((await res.text()) || `dictation failed (${res.status})`);
   return ((await res.json()) as { text: string }).text;
 }

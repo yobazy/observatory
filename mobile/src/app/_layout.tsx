@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { boot } from "@/nebula/boot";
 import { Toast } from "@/components/Toast";
+import { useMetricsNav } from "@/metrics/phone";
 import { C } from "@/theme";
 
 const theme = {
@@ -16,6 +17,7 @@ const theme = {
 };
 
 export default function Layout() {
+  useMetricsNav();
   useEffect(() => {
     void boot();
   }, []);

@@ -10,6 +10,7 @@ import { findQuestion, type Choice, type Question } from "@shared/nebula/questio
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
 import { guessSize } from "./terminalAsk";
+import { track } from "@/metrics/track";
 
 /** The grid the agent's PTY was last drawn for, by `hostId/agentId`: what
  *  its output says (guessSize(): the width of the last full-width rule it
@@ -78,6 +79,16 @@ export async function deliverPrompt(hostId: string, agent: Agent, prompt: string
  *  attaching it, and gets the prompt once its CLI has had a moment to come
  *  up, as the desktop's followUp does. */
 export async function reply(hostId: string, agent: Agent, text: string) {
+  try {
+    await replyNow(hostId, agent, text);
+    track("action", "reply.send", { ok: true, via: "reader" }, hostId);
+  } catch (e) {
+    track("action", "reply.send", { ok: false, via: "reader" }, hostId);
+    throw e;
+  }
+}
+
+async function replyNow(hostId: string, agent: Agent, text: string) {
   const live = () => liveOf(getApp(), hostId).world.agents[agent.id] ?? agent;
   if (live().alive) return deliverPrompt(hostId, live(), text);
   const session = { Agent: agent.id };

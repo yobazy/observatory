@@ -176,6 +176,11 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Notifications", "Menu bar", [
     { id: "menu-bar", label: "Keep running in the menu bar", hint: "Closing the window hides it. The menu bar icon counts tasks waiting on you.", keywords: ["badge", "count"] },
   ]),
+  ...rows("Privacy", "Workflow metrics", [
+    { id: "metrics", label: "Note how I use Observatory", hint: "The views you open, what you start, answer and try again, terminal fallbacks and errors by kind, for the Metrics view. Never what you type.", keywords: ["metrics", "analytics", "workflows", "telemetry"] },
+    { id: "metrics-to", label: "Kept on", hint: "This machine, and the machine they're sent to (pc).", keywords: ["metrics"] },
+    { id: "metrics-view", label: "Metrics", hint: "Top workflows, funnels, time to answer, terminal fallbacks and errors.", keywords: ["metrics", "report"] },
+  ]),
   ...rows("Privacy", "Usage log", [
     { id: "use-log", label: "Keep a usage log", hint: "Notes what you click, the views and dialogs you open, the shortcuts you press and the errors you hit." },
     { id: "use-log-file", label: "The log", hint: "One JSON line per event, in usage-log.jsonl." },

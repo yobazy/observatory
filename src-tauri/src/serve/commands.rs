@@ -312,6 +312,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "append_use_log" => res(uselog::append_use_log(arg(a, "events")?)),
         "use_log_path" => res(uselog::use_log_path()),
         "clear_use_log" => res(uselog::clear_use_log()),
+        // Workflow metrics (S79): the phone's and the web build's, kept here.
+        "metrics_append" => res(super::metrics::append(&crate::metrics::default_dir()?, a)),
+        "metrics_summary" => res(super::metrics::summary(
+            &crate::metrics::default_dir()?,
+            arg::<Option<i64>>(a, "days")?.unwrap_or(7),
+            arg(a, "app")?,
+            arg(a, "machine")?,
+        )),
 
         _ => Err(not_here(cmd)),
     }

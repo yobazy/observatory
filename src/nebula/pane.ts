@@ -29,6 +29,9 @@ export function paneMode(): PaneMode {
 
 let mode: PaneMode | null = null;
 
+/** Hear the mode change (metricsDesktop.ts). */
+export const onPaneMode = watch;
+
 export function setPaneMode(m: PaneMode) {
   mode = m;
   try {

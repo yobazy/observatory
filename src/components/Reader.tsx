@@ -2342,7 +2342,7 @@ export function Reader({
     const after = t?.entries.length ? t.entries[t.entries.length - 1].n : -1;
     setOutbox({ text, after, sent: false });
     try {
-      const how = await enqueue(agent, text, { turnEndedAt });
+      const how = await enqueue(agent, text, { turnEndedAt, by: "reader" });
       setQueued({ entry: latest, picks, text, how });
       // A queued one shows in the queue instead, a command on the working line.
       setOutbox(how === "queued" || commandOf(text) !== null ? null : { text, after, sent: true });

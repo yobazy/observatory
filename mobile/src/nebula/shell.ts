@@ -8,6 +8,7 @@
 import type { EntityId, Project, TerminalTab, Worktree } from "@shared/nebula/types";
 import type { World } from "./reducer";
 import { checkouts } from "./newTask";
+import { track } from "@/metrics/track";
 
 /** What the phone's terminal tabs are called. */
 export const PHONE_TERMINAL = "phone";
@@ -82,6 +83,17 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Its machine reached, then the checkout's phone tab, made if there's none. */
 export async function openShell(at: ShellAt, deps: ShellDeps): Promise<Shell> {
+  try {
+    const shell = await open(at, deps);
+    track("action", "terminal.new", { ok: true, kind: shell.reused ? "reused" : "new" }, at.hostId);
+    return shell;
+  } catch (e) {
+    track("action", "terminal.new", { ok: false }, at.hostId);
+    throw e;
+  }
+}
+
+async function open(at: ShellAt, deps: ShellDeps): Promise<Shell> {
   try {
     await deps.whenReady(at.hostId);
   } catch (e) {

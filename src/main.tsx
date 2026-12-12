@@ -28,6 +28,7 @@ import "./styles.css";
 import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { startUseLog } from "./nebula/uselog";
+import { startMetrics } from "./nebula/metricsDesktop";
 import { startMoments } from "./nebula/moments";
 import { startLinks } from "./nebula/links";
 
@@ -47,6 +48,7 @@ startAnimationClock();
 if (!board) {
   registerServiceWorker();
   startUseLog();
+  startMetrics();
   startMoments();
   startLinks();
   // The control socket an agent drives the dev build with (control.ts); a
