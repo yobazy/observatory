@@ -12,7 +12,7 @@
 //! serve` vouches came from the machine's owner (auth.rs). A native phone app
 //! pairs once (devices.rs, pairing.rs, `observatory pair`) for a token that
 //! stands in for a page's same origin, and can get Apple notifications
-//! (apns.rs).
+//! (apns.rs) and updates to its code (updates.rs).
 
 mod apns;
 mod auth;
@@ -26,6 +26,7 @@ mod pair_cli;
 mod pairing;
 mod push;
 mod transcribe;
+mod updates;
 mod uploads;
 mod webpush;
 
@@ -52,6 +53,7 @@ const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LO
                           [--whisper URL] [--whisper-model MODEL]
                           [--apns-key P8 --apns-key-id ID --apns-team-id ID
                            [--apns-topic BUNDLE] [--apns-sandbox]]
+                          [--updates DIR]
 
   --port   the port on 127.0.0.1 (OBSERVATORY_SERVE_PORT; default 7420)
   --web    the web build, dist-web/ (OBSERVATORY_WEB_DIR; default: the
@@ -76,6 +78,8 @@ const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LO
            dev.bazil.observatory.mobile)
   --apns-sandbox  send to APNs' sandbox, for a development build of the app
            (OBSERVATORY_APNS_SANDBOX=1)
+  --updates  the iPhone app's updates, as mobile/scripts/publish-update.sh
+           writes them (OBSERVATORY_UPDATES_DIR; default: none)
 
 Pair a phone with `observatory pair`. Reach it through `tailscale serve`; see docs/SERVE.md.";
 
@@ -84,6 +88,7 @@ struct Options {
     web: PathBuf,
     owner: String,
     apns: Option<apns::Apns>,
+    updates: Option<PathBuf>,
 }
 
 /// The state the app keeps between calls (state_commands.rs), shared by
@@ -189,6 +194,7 @@ fn options(args: &[String]) -> Result<Options, String> {
         web,
         owner,
         apns,
+        updates: flag(args, "--updates", "OBSERVATORY_UPDATES_DIR").map(PathBuf::from),
     })
 }
 
@@ -222,6 +228,8 @@ struct App {
     devices: Arc<devices::Devices>,
     /// Apple notifications (apns.rs); none unless `--apns-key` is given.
     apns: Option<Arc<apns::Apns>>,
+    /// The phone app's updates (updates.rs); none unless `--updates` is given.
+    updates: Option<Arc<PathBuf>>,
 }
 
 async fn serve(opts: Options) -> Result<(), String> {
@@ -248,6 +256,9 @@ async fn serve(opts: Options) -> Result<(), String> {
     if let Some(a) = &apns {
         println!("Apple notifications on, for {}", a.topic);
     }
+    if let Some(dir) = &opts.updates {
+        println!("App updates from {}", dir.display());
+    }
     if push.is_some() || apns.is_some() {
         tokio::spawn(push::watch(push::Targets {
             web: push.clone(),
@@ -261,6 +272,7 @@ async fn serve(opts: Options) -> Result<(), String> {
         push,
         devices,
         apns,
+        updates: opts.updates.map(Arc::new),
     };
     let router = Router::new().fallback(handle).with_state(app);
     axum::serve(listener, router)
@@ -334,6 +346,10 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
                 "Notifications aren't set up on this machine.".into(),
             ),
         };
+    }
+    if path.starts_with(updates::PREFIX) {
+        let root = app.updates.as_deref().map(PathBuf::as_path);
+        return updates::route(req.method(), &path, req.headers(), root).await;
     }
     if req.uri().path() == "/alive" {
         return alive(req.headers());
@@ -487,6 +503,7 @@ mod tests {
                 &std::env::temp_dir().join(format!("obs-dictation-devices-{}", std::process::id())),
             )),
             apns: None,
+            updates: None,
         };
         let post = |pairs: &[(&str, &str)]| {
             let mut req = Request::builder().method("POST").uri("/transcribe");

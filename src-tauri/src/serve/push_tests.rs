@@ -342,6 +342,7 @@ async fn subscribing_takes_the_owner_on_this_servers_own_page() {
             "route-devices",
         ))),
         apns: None,
+        updates: None,
     };
     let login = ("tailscale-user-login", "me@example.com");
     let host = ("host", "pc.example.ts.net:7443");

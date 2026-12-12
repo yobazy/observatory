@@ -37,6 +37,48 @@ keep that terminal open, phone and Mac on the same network.
 `ios/` is generated from app.json and isn't committed. `scripts/ios.sh --clean` makes it afresh
 (after changing app.json or adding a native module).
 
+### Updates over the air
+
+After one install from Xcode, the app takes its JavaScript and pictures from pc over the tailnet,
+so a change that's only JavaScript reaches the phone without the Mac. No Expo account, no EAS: pc's
+`observatory serve --updates DIR` serves them (docs/SERVE.md, "The iPhone app's updates").
+
+Once, on the Mac (the install that puts expo-updates in), from this repo up to date:
+
+```sh
+cd mobile
+npm ci
+OBSERVATORY_UPDATES_URL=https://pc.<tailnet>.ts.net:7443 npm run ios   # a release build
+```
+
+`scripts/ios.sh` says "Updates over the air from …/updates/manifest" and makes `ios/` afresh for
+it. Without `OBSERVATORY_UPDATES_URL` the build never looks for updates. Set it again for every
+later Xcode install (or put it in your shell's profile). pc's server needs `--updates`.
+
+Then, on pc, after a change to the app's JavaScript:
+
+```sh
+cd mobile && scripts/publish-update.sh /data/observatory/updates
+```
+
+The app looks when it starts and whenever it comes to the front (at most once a minute), and
+downloads in the background. Machines then shows **Update ready · Restart**; otherwise it starts
+the next time the app is opened from cold. Under that, Machines says what's running (the update's
+id and date, or the installed build) and the build's runtime version. A debug build and the web
+build do none of this.
+
+A native change still needs Xcode: a new native module, a plugin, an app.json field that goes into
+the iOS project (permissions, entitlements, icon, bundle id), or an Expo SDK upgrade. The runtime
+version is a fingerprint of all that (`fingerprint.config.js`), worked out the same way by the Xcode
+build and by `publish-update.sh`, so an update made after such a change has another runtime
+version and never reaches a build it doesn't fit. To check the two agree, compare `npx
+expo-updates runtimeversion:resolve --platform ios` on the Mac with what `publish-update.sh`
+printed, or with Machines on the phone. A `--no-push` build has its own runtime version: publish
+for it with `OBSERVATORY_NO_PUSH=1 scripts/publish-update.sh …`.
+
+If an update fails to start, expo-updates goes back to the one before it (or the installed build)
+and looks for a newer one.
+
 ### TestFlight, through Xcode
 
 Needs the paid Apple Developer Program.
@@ -75,6 +117,8 @@ machine revokes this phone, the app says to pair again.
   `xterm.generated.ts`).
 - `src/push/`: notifications: permission, the token to each machine, the category's actions,
   where a tap goes (`route.ts`, tested).
+- `src/lib/updater.ts`, `appUpdate.ts`, `components/AppUpdate.tsx`: updates over the air;
+  `scripts/publish-update.sh` and `update-manifest.mjs` publish them.
 
 Code shared with the desktop is imported, not copied: `@shared/…` is the repo's `src/` (Metro
 watches it; see metro.config.js). Only pure modules come that way: nebula's types, the thread
@@ -85,6 +129,7 @@ order, priorities, ages, the transcript helpers, the question reader, the termin
 ```sh
 npm run check          # tsc --noEmit, then the unit tests (vitest)
 npx expo export -p ios # the iOS bundle builds
+npx expo-doctor        # the dependencies fit the SDK
 ```
 
 ## Without a phone: the web build (dev only)

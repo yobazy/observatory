@@ -8,6 +8,13 @@
     "scheme": "observatory",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0f1320",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "ios": {
       "bundleIdentifier": "dev.bazil.observatory.mobile",
       "supportsTablet": true,
