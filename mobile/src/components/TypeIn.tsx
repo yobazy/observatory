@@ -6,7 +6,7 @@ import { forwardRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { keyBytes, TERM_KEYS, type TermKeyId } from "@shared/web/termKeyBytes";
-import { errText, sendInput } from "@/nebula/client";
+import { conn, errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R } from "@/theme";
@@ -15,17 +15,19 @@ import { C, MONO, R } from "@/theme";
 const KEYS = TERM_KEYS.filter((k) => k.id !== "backtab" && k.id !== "ctrlD");
 
 /** Type `text` into the terminal, then Enter on its own, as a prompt reads it. */
-export async function typeLine(agent: Agent, text: string) {
+export async function typeLine(hostId: string, agent: Agent, text: string) {
   const session = { Agent: agent.id };
+  const sendInput = (s: typeof session, d: string) => conn(hostId).sendInput(s, d);
   if (text) await sendInput(session, text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
   await new Promise((r) => setTimeout(r, 120));
   await sendInput(session, "\r");
 }
 
-export function KeyRow({ agent, onKey }: { agent: Agent; onKey?: () => void }) {
+export function KeyRow({ hostId, agent, onKey }: { hostId: string; agent: Agent; onKey?: () => void }) {
   const press = (id: TermKeyId) => {
     haptic.tap();
-    sendInput({ Agent: agent.id }, keyBytes(id)).then(onKey, (e) => toast(errText(e)));
+    conn(hostId)
+      .sendInput({ Agent: agent.id }, keyBytes(id)).then(onKey, (e) => toast(errText(e)));
   };
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.keys}>
@@ -39,8 +41,8 @@ export function KeyRow({ agent, onKey }: { agent: Agent; onKey?: () => void }) {
 }
 
 /** "Type into terminal": a line and Send, which types it and presses Enter. */
-export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { agent: Agent; placeholder?: string; onSent?: () => void }>(function TypeIn(
-  { agent, placeholder, onSent },
+export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId: string; agent: Agent; placeholder?: string; onSent?: () => void }>(function TypeIn(
+  { hostId, agent, placeholder, onSent },
   ref,
 ) {
   const [text, setText] = useState("");
@@ -49,7 +51,7 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { agent: 
     setBusy(true);
     haptic.press();
     try {
-      await typeLine(agent, text);
+      await typeLine(hostId, agent, text);
       setText("");
       haptic.ok();
       onSent?.();

@@ -11,10 +11,10 @@ import { readAsk, type TerminalAsk } from "./terminalAsk";
 
 const sameAsk = (a: TerminalAsk | null, b: TerminalAsk | null) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 
-export function useTerminalAsk(agent: Agent | undefined): { screen: string[] | null | undefined; ask: TerminalAsk | null } {
+export function useTerminalAsk(hostId: string, agent: Agent | undefined): { screen: string[] | null | undefined; ask: TerminalAsk | null } {
   const waiting = agent?.status === "needs_feedback";
   const working = agent?.status === "running" && !!agent.alive;
-  const screen = useScreen(agent, waiting || working, waiting ? 1_500 : 3_000);
+  const screen = useScreen(hostId, agent, waiting || working, waiting ? 1_500 : 3_000);
   const read = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
   // Each read is a new screen: a question counts once the one before agreed.
   const prev = useRef<TerminalAsk | null>(null);

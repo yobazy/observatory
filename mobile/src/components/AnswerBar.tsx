@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { typedAnswers, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
-import { useDraft } from "@/nebula/drafts";
+import { draftKey, useDraft } from "@/nebula/drafts";
 import { clearTaps, sendPicks, setTaps, useTaps } from "@/nebula/cardPicks";
 import { picksLine, type Skip } from "@/nebula/replyCards";
 import { errText } from "@/nebula/client";
@@ -18,6 +18,7 @@ import { Mic, useDictation } from "./Mic";
 import { C, R } from "@/theme";
 
 export function AnswerBar({
+  hostId,
   agent,
   at,
   bottom,
@@ -26,6 +27,7 @@ export function AnswerBar({
   sendWord = "Send",
   skip,
 }: {
+  hostId: string;
   agent: Agent;
   /** The card the taps answer. */
   at: { n: number; card: Card };
@@ -38,12 +40,13 @@ export function AnswerBar({
   /** Messages that aren't you speaking (a lead's event lines). */
   skip?: Skip;
 }) {
-  const [note, setNote] = useDraft(agent.id);
-  const taps = useTaps(agent.id);
+  const key = draftKey(hostId, agent.id);
+  const [note, setNote] = useDraft(key);
+  const taps = useTaps(key);
   const picks = taps?.n === at.n ? taps.picks : {};
   const line = picksLine(picks);
   const [busy, setBusy] = useState(false);
-  const dictation = useDictation() && !agent.archived;
+  const dictation = useDictation(hostId) && !agent.archived;
   const canSend = !busy && !agent.archived && (!!line || !!note.trim());
 
   const send = async () => {
@@ -51,7 +54,7 @@ export function AnswerBar({
     setBusy(true);
     haptic.press();
     try {
-      if (line) await sendPicks(agent, at, picks, note, deliver, skip);
+      if (line) await sendPicks(hostId, agent, at, picks, note, deliver, skip);
       else await deliver(note.trim());
       setNote("");
       haptic.ok();
@@ -68,7 +71,7 @@ export function AnswerBar({
     const got = typedAnswers(at.card, words);
     if (Object.keys(got.picks).length) {
       haptic.tap();
-      setTaps(agent.id, at.n, { ...picks, ...got.picks });
+      setTaps(key, at.n, { ...picks, ...got.picks });
       if (got.rest.trim()) setNote((t) => withHeard(t, got.rest));
     } else setNote((t) => withHeard(t, words));
   };
@@ -80,7 +83,7 @@ export function AnswerBar({
           <Pressable
             onPress={() => {
               haptic.tap();
-              clearTaps(agent.id);
+              clearTaps(key);
             }}
             hitSlop={8}
             style={styles.clear}
@@ -118,7 +121,7 @@ export function AnswerBar({
           style={styles.input}
           accessibilityLabel={line ? `A note with ${line}` : `Reply to ${agent.name}`}
         />
-        {dictation && <Mic onText={heard} />}
+        {dictation && <Mic hostId={hostId} onText={heard} />}
         {!line && (
           <Pressable onPress={() => void send()} disabled={!canSend} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
             {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.arrow}>↑</Text>}

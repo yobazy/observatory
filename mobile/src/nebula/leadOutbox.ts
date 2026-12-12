@@ -5,12 +5,13 @@
 // it's at rest, everything waiting joined into one message. A turn its log
 // says has ended counts as rest though nebula still says running (its
 // subagents are out), as the desktop's queue has it (heldAtPrompt()). Kept
-// while the app runs; the chat shows what's waiting.
+// while the app runs; the chat shows what's waiting. Keyed by
+// `hostId/agentId`: each machine has its own leads (S75).
 import { useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt } from "@shared/nebula/transcript";
 import { reply } from "./screen";
-import { getApp, subscribe } from "./store";
+import { getApp, liveOf, subscribe } from "./store";
 import { errText } from "./client";
 import { toast } from "./toast";
 
@@ -24,44 +25,54 @@ const EMPTY: string[] = [];
 let watching = false;
 
 const changed = () => subs.forEach((f) => f());
+const keyOf = (hostId: string, agentId: string) => `${hostId}/${agentId}`;
+const split = (key: string) => {
+  const i = key.indexOf("/");
+  return { hostId: key.slice(0, i), agentId: key.slice(i + 1) };
+};
 
 /** Whether a message typed now would land as a new turn: not while it works
  *  on one, starts up, or sits on a prompt that typing would answer. */
-export const atRest = (a: Pick<Agent, "id" | "status" | "archived" | "status_changed_at">) =>
-  !a.archived && a.status !== "fresh" && a.status !== "needs_feedback" && (a.status !== "running" || heldAtPrompt(a, ended.get(a.id), sentAt.get(a.id) ?? 0));
+export const atRest = (hostId: string, a: Pick<Agent, "id" | "status" | "archived" | "status_changed_at">) =>
+  !a.archived &&
+  a.status !== "fresh" &&
+  a.status !== "needs_feedback" &&
+  (a.status !== "running" || heldAtPrompt(a, ended.get(keyOf(hostId, a.id)), sentAt.get(keyOf(hostId, a.id)) ?? 0));
 
 /** Its log says its turn ended at `at` (ms): what's waiting may go. */
-export function noteTurnEnded(agentId: string, at: number | null | undefined) {
-  if (!at || ended.get(agentId) === at) return;
-  ended.set(agentId, at);
+export function noteTurnEnded(hostId: string, agentId: string, at: number | null | undefined) {
+  const key = keyOf(hostId, agentId);
+  if (!at || ended.get(key) === at) return;
+  ended.set(key, at);
   if (queues.size) void flush();
 }
 
 /** What's waiting for `agentId`. */
-export const waitingFor = (agentId: string) => queues.get(agentId) ?? EMPTY;
+export const waitingFor = (hostId: string, agentId: string) => queues.get(keyOf(hostId, agentId)) ?? EMPTY;
 
-export function useOutbox(agentId: string): string[] {
+export function useOutbox(hostId: string, agentId: string): string[] {
   return useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
-    () => waitingFor(agentId),
-    () => waitingFor(agentId),
+    () => waitingFor(hostId, agentId),
+    () => waitingFor(hostId, agentId),
   );
 }
 
 /** Send `text` to the lead now, or keep it for the end of its turn. */
-export async function sendToLead(agent: Agent, text: string): Promise<"sent" | "queued"> {
-  const live = getApp().world.agents[agent.id] ?? agent;
-  if (atRest(live) && !waitingFor(agent.id).length && !sending.has(agent.id)) {
-    sending.add(agent.id);
+export async function sendToLead(hostId: string, agent: Agent, text: string): Promise<"sent" | "queued"> {
+  const key = keyOf(hostId, agent.id);
+  const live = liveOf(getApp(), hostId).world.agents[agent.id] ?? agent;
+  if (atRest(hostId, live) && !waitingFor(hostId, agent.id).length && !sending.has(key)) {
+    sending.add(key);
     try {
-      sentAt.set(agent.id, Date.now());
-      await reply(live, text);
+      sentAt.set(key, Date.now());
+      await reply(hostId, live, text);
       return "sent";
     } finally {
-      sending.delete(agent.id);
+      sending.delete(key);
     }
   }
-  queues.set(agent.id, [...waitingFor(agent.id), text]);
+  queues.set(key, [...waitingFor(hostId, agent.id), text]);
   changed();
   watch();
   return "queued";
@@ -69,27 +80,28 @@ export async function sendToLead(agent: Agent, text: string): Promise<"sent" | "
 
 /** Send what's waiting for each lead now at rest. Exported for the tests. */
 export async function flush() {
-  for (const [id, texts] of [...queues]) {
-    const a = getApp().world.agents[id];
+  for (const [key, texts] of [...queues]) {
+    const { hostId, agentId } = split(key);
+    const a = liveOf(getApp(), hostId).world.agents[agentId];
     if (!a || a.archived) {
-      queues.delete(id);
+      queues.delete(key);
       changed();
       continue;
     }
-    if (!atRest(a) || sending.has(id) || !texts.length) continue;
-    sending.add(id);
-    queues.delete(id);
+    if (!atRest(hostId, a) || sending.has(key) || !texts.length) continue;
+    sending.add(key);
+    queues.delete(key);
     changed();
     try {
-      sentAt.set(id, Date.now());
-      await reply(a, texts.join("\n\n"));
+      sentAt.set(key, Date.now());
+      await reply(hostId, a, texts.join("\n\n"));
     } catch (e) {
       // Back in front of anything said since, to try at its next rest.
-      queues.set(id, [...texts, ...waitingFor(id)]);
+      queues.set(key, [...texts, ...waitingFor(hostId, agentId)]);
       changed();
       toast(`Couldn't send to ${a.name}: ${errText(e)}`);
     } finally {
-      sending.delete(id);
+      sending.delete(key);
     }
   }
 }

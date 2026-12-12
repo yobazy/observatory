@@ -5,8 +5,8 @@
 import type { Worktree } from "@shared/nebula/types";
 import { parsePatch, untrackedFile, type DiffFile, type RawDiff } from "@shared/nebula/diffParse";
 import type { DirEntry, QuickMatch } from "@shared/nebula/fileText";
-import { invoke } from "./client";
-import { getApp } from "./store";
+import { conn } from "./client";
+import { getApp, liveOf } from "./store";
 
 export interface GitStatus {
   branch: string | null;
@@ -25,12 +25,12 @@ export interface GitStatus {
 
 /** The main checkout's branch, when `wt` is another: what "the whole
  *  branch" is measured from. */
-export function baseBranch(wt: Worktree): string | null {
-  const main = Object.values(getApp().world.worktrees).find((w) => w.project_id === wt.project_id && w.is_main);
+export function baseBranch(hostId: string, wt: Worktree): string | null {
+  const main = Object.values(liveOf(getApp(), hostId).world.worktrees).find((w) => w.project_id === wt.project_id && w.is_main);
   return main && main.id !== wt.id ? main.branch : null;
 }
 
-export const gitStatus = (wt: Worktree) => invoke<GitStatus>("git_status", { path: wt.path, base: baseBranch(wt) });
+export const gitStatus = (hostId: string, wt: Worktree) => conn(hostId).invoke<GitStatus>("git_status", { path: wt.path, base: baseBranch(hostId, wt) });
 
 export type Scope = "uncommitted" | "branch";
 
@@ -40,8 +40,8 @@ export interface Changes {
   against: string;
 }
 
-export async function loadChanges(wt: Worktree, scope: Scope): Promise<Changes> {
-  const raw = await invoke<RawDiff>("git_diff", { path: wt.path, base: scope === "branch" ? baseBranch(wt) : null });
+export async function loadChanges(hostId: string, wt: Worktree, scope: Scope): Promise<Changes> {
+  const raw = await conn(hostId).invoke<RawDiff>("git_diff", { path: wt.path, base: scope === "branch" ? baseBranch(hostId, wt) : null });
   return { files: filesOf(raw), truncated: raw.truncated, against: raw.against };
 }
 
@@ -50,13 +50,15 @@ export function filesOf(raw: RawDiff): DiffFile[] {
   return [...parsePatch(raw.patch), ...raw.untracked.map(untrackedFile)].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export const listDir = (root: string, dir: string) => invoke<DirEntry[]>("list_dir", { root, dir });
-export const quickOpen = (root: string, query: string) => invoke<QuickMatch[]>("quick_open", { root, query, recent: [], limit: 60 });
+export const listDir = (hostId: string, root: string, dir: string) => conn(hostId).invoke<DirEntry[]>("list_dir", { root, dir });
+export const quickOpen = (hostId: string, root: string, query: string) =>
+  conn(hostId).invoke<QuickMatch[]>("quick_open", { root, query, recent: [], limit: 60 });
 
 /** A file's text: the machine lets it be read once it's opened for preview. */
-export async function readFile(root: string, rel: string): Promise<{ path: string; text: string; kind: string }> {
-  const file = await invoke<{ path: string; kind: string; size: number }>("open_preview", { path: `${root}/${rel}` });
+export async function readFile(hostId: string, root: string, rel: string): Promise<{ path: string; text: string; kind: string }> {
+  const c = conn(hostId);
+  const file = await c.invoke<{ path: string; kind: string; size: number }>("open_preview", { path: `${root}/${rel}` });
   if (file.kind !== "text" && file.kind !== "markdown" && file.kind !== "csv" && file.kind !== "html")
     throw new Error(`${rel.split("/").pop()} is a ${file.kind} file: open it on the Mac.`);
-  return { path: file.path, kind: file.kind, text: await invoke<string>("read_preview_text", { path: file.path }) };
+  return { path: file.path, kind: file.kind, text: await c.invoke<string>("read_preview_text", { path: file.path }) };
 }

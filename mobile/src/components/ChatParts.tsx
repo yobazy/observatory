@@ -12,6 +12,7 @@ import type { AskAction } from "@shared/nebula/leadActions";
 import { Markdown } from "./Markdown";
 import { LeadFace } from "./LeadFace";
 import { mix } from "@/lib/colors";
+import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R } from "@/theme";
 
@@ -76,13 +77,13 @@ export function Question({ lead, first, text, onAnswer }: { lead: LeadEntry; fir
 }
 
 /** One of the app's [observatory] lines; one about a thread opens it. */
-export function EventLine({ text, thread }: { text: string; thread?: string }) {
+export function EventLine({ hostId, text, thread }: { hostId: string; text: string; thread?: string }) {
   if (!thread) return <Text style={styles.event}>{text}</Text>;
   return (
     <Pressable
       onPress={() => {
         haptic.tap();
-        router.push(`/thread/${thread}`);
+        router.push(threadHref(hostId, thread));
       }}
       accessibilityRole="link"
       style={styles.eventLink}
@@ -99,7 +100,7 @@ export function DayLine({ text }: { text: string }) {
 const TONE = { running: C.running, done: C.done, bad: C.error, quiet: C.faint } as const;
 
 /** A task the lead started, on the four steps: Queued, Running, PR, Merged. */
-export function TaskCard({ task }: { task: ChatTask }) {
+export function TaskCard({ hostId, task }: { hostId: string; task: ChatTask }) {
   const { step, text, tone } = taskStep(task);
   const color = TONE[tone];
   return (
@@ -122,7 +123,7 @@ export function TaskCard({ task }: { task: ChatTask }) {
         ))}
       </View>
       {task.agentId ? (
-        <Pressable onPress={() => router.push(`/thread/${task.agentId}`)} accessibilityRole="button" hitSlop={8} style={styles.open}>
+        <Pressable onPress={() => router.push(threadHref(hostId, task.agentId!))} accessibilityRole="button" hitSlop={8} style={styles.open}>
           <Text style={styles.openText}>Open its thread</Text>
         </Pressable>
       ) : null}

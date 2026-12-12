@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // The end of a terminal's output, as TailOutput would hand it over.
 let tail: Uint8Array | null = null;
 vi.mock("@/nebula/client", () => ({
-  tailOutput: async () => (tail ? { end_seq: tail.length, data: tail } : null),
-  sendInput: async () => {},
-  attach: async () => {},
-  detach: async () => {},
+  conn: () => ({
+    tailOutput: async () => (tail ? { end_seq: tail.length, data: tail } : null),
+    sendInput: async () => {},
+    attach: async () => {},
+    detach: async () => {},
+  }),
 }));
 
 import { readScreen } from "@/nebula/screen";
@@ -20,7 +22,7 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 const fromB64 = decodeBase64;
 const read = async (data: Uint8Array) => {
   tail = data;
-  const lines = await readScreen(agent("a1", "w1", { alive: true }));
+  const lines = await readScreen("pc", agent("a1", "w1", { alive: true }));
   return lines ? readAsk(lines) : null;
 };
 const question = (a: ReturnType<typeof readAsk>) => {

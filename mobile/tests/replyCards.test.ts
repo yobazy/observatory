@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { answerableInline, answeredCards, cardWhy, eventLines, liveReply, picksLine, quickReplies, replyFor, sameAsks, togglePick } from "@/nebula/replyCards";
-import { buildHome } from "@/nebula/home";
-import { EMPTY, type World } from "@/nebula/reducer";
+import { needsYouAcross } from "@shared/nebula/projectThreads";
 import { agent, project, worktree } from "./fixtures";
 
 // Replies as agents write them in the desktop's card format (the desktop's
@@ -112,21 +111,16 @@ describe("a reply's card on the phone", () => {
     expect(cardWhy(readCard("**Needs you**\n1. Ship **today**?  A yes · B no"))).toBe("Ship today?");
   });
 
-  it("Home lists a thread whose reply asks you to decide under Needs you, and counts it on its project", () => {
-    const w: World = {
-      ...EMPTY,
-      loaded: true,
-      projects: { p1: project("p1", "shop") },
-      worktrees: { w1: worktree("w1", "p1") },
-      agents: {
-        asks: agent("asks", "w1", { status: "finished", status_changed_at: 500 }),
-        done: agent("done", "w1", { status: "finished", status_changed_at: 400 }),
-        gone: agent("gone", "w1", { status: "finished", archived: true }),
-      },
-    };
-    const h = buildHome(w, {}, "", new Set(), new Set(["asks", "gone"]));
-    expect(h.needsYou.map((r) => r.agent.id)).toEqual(["asks"]);
-    expect(h.projects[0].waiting).toBe(1);
-    expect(buildHome(w).needsYou).toEqual([]);
+  it("Home lists a thread on any machine whose reply asks you to decide under Needs you, never an archived one", () => {
+    const machine = (hostId: string, agents: ReturnType<typeof agent>[]) => ({
+      hostId,
+      name: hostId,
+      world: { projects: { p1: project("p1", "shop") }, worktrees: { w1: worktree("w1", "p1") }, agents: Object.fromEntries(agents.map((a) => [a.id, a])) },
+    });
+    const pc = machine("pc", [agent("asks", "w1", { status: "finished", status_changed_at: 500 }), agent("done", "w1", { status: "finished", status_changed_at: 400 })]);
+    const mac = machine("mac", [agent("asks", "w1", { status: "finished", archived: true }), agent("prompt", "w1", { status: "needs_feedback", status_changed_at: 300 })]);
+    const rows = needsYouAcross([pc, mac], new Set(["pc/asks", "mac/asks"]));
+    expect(rows.map((r) => r.key)).toEqual(["pc/asks", "mac/prompt"]);
+    expect(needsYouAcross([pc, mac]).map((r) => r.key)).toEqual(["mac/prompt"]);
   });
 });

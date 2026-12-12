@@ -5,8 +5,10 @@
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// Big enough for any sane icon, small enough to keep in the prefs file.
 const MAX_BYTES: u64 = 512 * 1024;
@@ -81,6 +83,51 @@ pub fn project_logo(repo: PathBuf) -> Option<String> {
         .map(|c| repo.join(c))
         .find(|p| p.is_file() && data_url(p).is_ok())
         .and_then(|p| data_url(&p).ok())
+}
+
+/// The phone draws a project's logo small, without an SVG renderer (that
+/// would be a native module): a bitmap it can show, kept small.
+const PHONE_MAX_BYTES: u64 = 96 * 1024;
+/// How long the phone's answer for a repo stands before its folder is
+/// looked at again.
+const PHONE_CACHE_FOR: Duration = Duration::from_secs(10 * 60);
+
+type LogoCache = Mutex<HashMap<PathBuf, (Instant, Option<String>)>>;
+
+/// The repo's own logo as the phone can show it: the desktop's finder
+/// (the usual places, most specific first), keeping to bitmaps (png, jpg,
+/// gif, webp, ico; no SVG) of at most 96 KB.
+fn small_logo_in(repo: &Path) -> Option<String> {
+    CANDIDATES
+        .iter()
+        .map(|c| repo.join(c))
+        .filter(|p| mime(p).is_some_and(|m| m != "image/svg+xml"))
+        .filter(|p| {
+            std::fs::metadata(p)
+                .is_ok_and(|m| m.is_file() && m.len() > 0 && m.len() <= PHONE_MAX_BYTES)
+        })
+        .find_map(|p| data_url(&p).ok())
+}
+
+/// `small_logo_in`, answered from `cache` while it's fresh at `now`.
+fn small_logo_cached(cache: &LogoCache, repo: &Path, now: Instant) -> Option<String> {
+    if let Some((at, logo)) = cache.lock().ok()?.get(repo) {
+        if now.saturating_duration_since(*at) < PHONE_CACHE_FOR {
+            return logo.clone();
+        }
+    }
+    let logo = small_logo_in(repo);
+    if let Ok(mut c) = cache.lock() {
+        c.insert(repo.to_path_buf(), (now, logo.clone()));
+    }
+    logo
+}
+
+/// The phone's project icon when nothing was picked for it (S75): the
+/// repo's logo, small and as a bitmap, cached per repo for a while.
+pub fn project_logo_small(repo: PathBuf) -> Option<String> {
+    static CACHE: OnceLock<LogoCache> = OnceLock::new();
+    small_logo_cached(CACHE.get_or_init(Default::default), &repo, Instant::now())
 }
 
 /// Folders a scan never enters: dependencies and build output, full of
@@ -260,6 +307,53 @@ mod tests {
             "{paths:?}"
         );
         std::fs::remove_dir_all(&repo).unwrap();
+    }
+
+    #[test]
+    fn the_phone_gets_a_small_bitmap_logo_and_its_cache() {
+        let repo = std::env::temp_dir().join(format!("icons-phone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&repo);
+        std::fs::create_dir_all(repo.join("public")).unwrap();
+        // The desktop's pick would be the SVG; the phone can't draw it.
+        std::fs::write(repo.join("logo.svg"), b"<svg/>").unwrap();
+        std::fs::write(repo.join("public/favicon.png"), b"small png").unwrap();
+        assert_eq!(
+            small_logo_in(&repo).as_deref(),
+            Some("data:image/png;base64,c21hbGwgcG5n")
+        );
+        // One too big for the phone is passed over for the next place.
+        std::fs::write(
+            repo.join("icon.png"),
+            vec![1u8; PHONE_MAX_BYTES as usize + 1],
+        )
+        .unwrap();
+        assert_eq!(
+            small_logo_in(&repo).as_deref(),
+            Some("data:image/png;base64,c21hbGwgcG5n")
+        );
+        std::fs::write(repo.join("logo.png"), b"logo").unwrap();
+        assert_eq!(
+            small_logo_in(&repo).as_deref(),
+            Some("data:image/png;base64,bG9nbw==")
+        );
+
+        let cache = LogoCache::default();
+        let t0 = Instant::now();
+        let first = small_logo_cached(&cache, &repo, t0);
+        assert_eq!(first.as_deref(), Some("data:image/png;base64,bG9nbw=="));
+        std::fs::remove_file(repo.join("logo.png")).unwrap();
+        // Still the cached answer until it's stale, then the folder again.
+        assert_eq!(
+            small_logo_cached(&cache, &repo, t0 + Duration::from_secs(60)),
+            first
+        );
+        assert_eq!(
+            small_logo_cached(&cache, &repo, t0 + PHONE_CACHE_FOR).as_deref(),
+            Some("data:image/png;base64,c21hbGwgcG5n")
+        );
+
+        std::fs::remove_dir_all(&repo).unwrap();
+        assert_eq!(small_logo_in(&repo), None);
     }
 
     #[test]

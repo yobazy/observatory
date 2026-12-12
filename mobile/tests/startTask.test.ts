@@ -3,12 +3,12 @@ import type { EntityId } from "@shared/nebula/types";
 import { startTask, StartError, type StartDeps, type StartPlan } from "@/nebula/startTask";
 
 /** A fake machine: what was asked of it, in order, and the step to fail. */
-function machine(fail: Partial<Record<"switch" | "CreateWorktree" | "CreateAgent" | "CreateTerminal", string>> = {}) {
+function machine(fail: Partial<Record<"reach" | "CreateWorktree" | "CreateAgent" | "CreateTerminal", string>> = {}) {
   const asked: unknown[] = [];
   const deps: StartDeps = {
-    ensureOn: async (hostId) => {
+    whenReady: async (hostId) => {
       asked.push(["on", hostId]);
-      if (fail.switch) throw new Error(fail.switch);
+      if (fail.reach) throw new Error(fail.reach);
     },
     newWorktree: async (project, branch, base) => {
       asked.push(["CreateWorktree", { project, branch, base }]);
@@ -85,8 +85,8 @@ describe("Start on New task", () => {
   });
 
   it("each step's failure says which step, and keeps nothing it didn't make", async () => {
-    const sw = await failure(startTask(plan(), machine({ switch: "timed out" }).deps));
-    expect([sw.message, sw.step, sw.worktree]).toEqual(["Couldn't switch to sandbox-mac: timed out", "switch", null]);
+    const sw = await failure(startTask(plan(), machine({ reach: "timed out" }).deps));
+    expect([sw.message, sw.step, sw.worktree]).toEqual(["Couldn't reach sandbox-mac: timed out", "reach", null]);
     const wt = await failure(startTask(plan(), machine({ CreateWorktree: "branch exists" }).deps));
     expect([wt.message, wt.step, wt.worktree]).toEqual(["Couldn't make the worktree add-a-health-check: branch exists", "worktree", null]);
     const term = await failure(startTask(plan({ where: { worktree: "w-main" }, run: "terminal" }), machine({ CreateTerminal: "no pty" }).deps));

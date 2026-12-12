@@ -13,13 +13,14 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
 import { chatItems, leadActivity, runStarts, splitAsks, type ChatItem } from "@shared/nebula/projectChat";
-import { useApp } from "@/nebula/store";
-import { errText, send } from "@/nebula/client";
+import { liveOf, useApp } from "@/nebula/store";
+import { conn, errText } from "@/nebula/client";
+import { terminalHref } from "@/nebula/routes";
 import { useTranscript } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
-import { useDraft } from "@/nebula/drafts";
+import { draftKey, useDraft } from "@/nebula/drafts";
 import { leadFeed } from "@/nebula/leadFeed";
-import { markSeen } from "@/nebula/leadSeen";
+import { markSeen, seenKey } from "@/nebula/leadSeen";
 import { atRest, noteTurnEnded, sendToLead, useOutbox } from "@/nebula/leadOutbox";
 import { answerLeadAsk, useAnsweredHere } from "@/nebula/leadAsks";
 import { threadActions } from "@/nebula/threadActions";
@@ -43,34 +44,35 @@ import { AnswerBar } from "./AnswerBar";
 
 type Row = { key: string; view: () => React.ReactNode };
 
-export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
-  const agents = useApp((s) => s.world.agents);
-  const up = useApp((s) => s.socket === "up");
+export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEntry; agent: Agent }) {
+  const agents = useApp((s) => liveOf(s, hostId).world.agents);
+  const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
-  const t = useTranscript(agent);
+  const t = useTranscript(hostId, agent);
   const entries = t?.entries;
-  const here = useAnsweredHere();
+  const here = useAnsweredHere(hostId);
+  const hostName = useApp((s) => s.hosts.find((h) => h.id === hostId)?.machine ?? s.hosts.find((h) => h.id === hostId)?.name);
   const top = lead.projectId === null;
   const [menu, setMenu] = useState(false);
 
   // Its notifications don't show as banners while it's on screen; opening
   // it is seeing it, here and on the desktop.
   useEffect(() => {
-    setShownThread(agent.id);
+    setShownThread(`${hostId}/${agent.id}`);
     return () => setShownThread(null);
-  }, [agent.id]);
+  }, [hostId, agent.id]);
   useEffect(() => {
-    if (agent.unseen && up) void send("MarkAgentSeen", { id: agent.id }).catch(() => {});
-  }, [agent.id, agent.unseen, up]);
+    if (agent.unseen && up) void conn(hostId).send("MarkAgentSeen", { id: agent.id }).catch(() => {});
+  }, [hostId, agent.id, agent.unseen, up]);
 
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
   const items = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, ...feed, name: (id) => agents[id]?.name }), [entries, feed, agent.id, agents]);
   const reply = useMemo(() => lastReply(entries), [entries]);
-  const cards = useThreadCards(agent.id, entries, eventLines); // S80
-  const toLead = useMemo(() => (text: string) => sendToLead(agent, text), [agent]);
+  const cards = useThreadCards(hostId, agent.id, entries, eventLines); // S80
+  const toLead = useMemo(() => (text: string) => sendToLead(hostId, agent, text), [hostId, agent]);
   useEffect(() => {
-    if (reply) markSeen(agent.id, reply.n, reply.at);
-  }, [agent.id, reply?.n, reply?.at]);
+    if (reply) markSeen(seenKey(hostId, agent.id), reply.n, reply.at);
+  }, [hostId, agent.id, reply?.n, reply?.at]);
 
   // What you sent, shown at once, until its log has it.
   const [sent, setSent] = useState<{ text: string; after: number }[]>([]);
@@ -78,17 +80,17 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   useEffect(() => {
     if (entries) setSent((s) => s.filter((m) => !entries.some((e) => e.kind === "you" && e.n > m.after && e.text.trim() === m.text)));
   }, [entries]);
-  const queued = useOutbox(agent.id);
-  useEffect(() => noteTurnEnded(agent.id, t?.turnEndedAt), [agent.id, t?.turnEndedAt]);
+  const queued = useOutbox(hostId, agent.id);
+  useEffect(() => noteTurnEnded(hostId, agent.id, t?.turnEndedAt), [hostId, agent.id, t?.turnEndedAt]);
 
   // A prompt in its terminal (S78): a permission, a menu, or before its
   // first turn a question its hooks can't report (whether to trust the
   // folder), answered from the chat.
   const waiting = agent.status === "needs_feedback";
-  const { ask } = useTerminalAsk(agent);
+  const { ask } = useTerminalAsk(hostId, agent);
   const early = !waiting && !!ask;
   // Its turn over with only subagents out: at rest, as the desktop has it.
-  const status0 = agent.status === "running" && atRest(agent) ? "finished" : agent.status;
+  const status0 = agent.status === "running" && atRest(hostId, agent) ? "finished" : agent.status;
   const activity = leadActivity({ status: status0, queued: queued.length, sending: sent.length, onScreen: early });
   const working = activity === "working";
 
@@ -107,10 +109,10 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const status: FaceStatus = activity === "prompt" || openAsk || items.some((it) => it.kind === "ask" && !it.done) ? "calling" : working ? "working" : "idle";
   const frame = useBlink();
 
-  const [text, setText] = useDraft(agent.id);
+  const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const [answering, setAnswering] = useState<string | null>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
-  const dictation = useDictation();
+  const dictation = useDictation(hostId);
 
   const submit = async () => {
     const said = text.trim();
@@ -119,9 +121,9 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     setText("");
     setAnswering(null);
     const mine = { text: said, after: lastN };
-    if (atRest(agent) && !queued.length) setSent((s) => [...s, mine]);
+    if (atRest(hostId, agent) && !queued.length) setSent((s) => [...s, mine]);
     try {
-      const how = await sendToLead(agent, said);
+      const how = await sendToLead(hostId, agent, said);
       if (how === "queued") toast(`${lead.title} is busy; it gets this when its turn ends.`);
       haptic.ok();
     } catch (e) {
@@ -152,9 +154,9 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         case "me":
           return [{ key: it.key, view: () => <Mine text={it.text} /> }];
         case "event":
-          return [{ key: it.key, view: () => <EventLine text={it.text} thread={it.thread && agents[it.thread] && !agents[it.thread].archived ? it.thread : undefined} /> }];
+          return [{ key: it.key, view: () => <EventLine hostId={hostId} text={it.text} thread={it.thread && agents[it.thread] && !agents[it.thread].archived ? it.thread : undefined} /> }];
         case "task":
-          return [{ key: it.key, view: () => <TaskCard task={it.task} /> }];
+          return [{ key: it.key, view: () => <TaskCard hostId={hostId} task={it.task} /> }];
         case "ask":
           return [
             {
@@ -166,7 +168,7 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                   done={it.done}
                   threadName={it.ask.what === "archive" ? agents[it.ask.agentId]?.name : undefined}
                   onAnswer={(yes) =>
-                    answerLeadAsk(agent, lead.projectId, it.n, it.at, it.ask, yes).then(
+                    answerLeadAsk(hostId, agent, lead.projectId, it.n, it.at, it.ask, yes).then(
                       (line) => {
                         if (line && yes) toast(it.ask.what === "merge" ? `Merged #${it.ask.pr}` : "Archived");
                       },
@@ -188,7 +190,7 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
                     view: () => (
                       <Said lead={lead} first={first}>
                         {/* S80: Markdown, or a card with its buttons. */}
-                        <ReplyEntry agent={agent} e={{ n: it.n, kind: "claude", text: body, at: it.at, steps: [] }} cards={cards} deliver={toLead} />
+                        <ReplyEntry hostId={hostId} agent={agent} e={{ n: it.n, kind: "claude", text: body, at: it.at, steps: [] }} cards={cards} deliver={toLead} />
                       </Said>
                     ),
                   },
@@ -242,7 +244,7 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           ),
           headerRight: () => (
             <View style={styles.right}>
-              <Pressable onPress={() => router.push(`/terminal/${agent.id}`)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open its terminal, the raw session">
+              <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open its terminal, the raw session">
                 <Text style={styles.link}>Terminal</Text>
               </Pressable>
               <Pressable
@@ -273,11 +275,11 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
         }
       />
       {ask ? (
-        <AskPanel key={agent.id} agent={agent} ask={ask} />
+        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} />
       ) : activity === "prompt" ? (
         <View style={styles.prompt} accessibilityRole="alert">
           <Text style={styles.promptText}>{early ? `${lead.title} is waiting on this in its terminal before it starts.` : `${lead.title} is waiting on a prompt in its terminal.`}</Text>
-          <Pressable onPress={() => router.push(`/terminal/${agent.id}`)} accessibilityRole="button" style={styles.promptBtn}>
+          <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} accessibilityRole="button" style={styles.promptBtn}>
             <Text style={styles.promptBtnText}>Open terminal</Text>
           </Pressable>
         </View>
@@ -285,6 +287,7 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       {!asking && cards.card ? (
         // S80: its latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar
+          hostId={hostId}
           agent={agent}
           at={{ n: cards.live, card: cards.card }}
           bottom={insets.bottom}
@@ -307,13 +310,13 @@ export function LeadChat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             style={[styles.input, { borderColor: mix(tint, C.panel, 0.35) }]}
             accessibilityLabel={`Message ${lead.title}`}
           />
-          {dictation && <Mic onText={(heard) => setText((s) => withHeard(s, heard))} />}
+          {dictation && <Mic hostId={hostId} onText={(heard) => setText((s) => withHeard(s, heard))} />}
           <Pressable onPress={() => void submit()} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} accessibilityRole="button">
             <Text style={styles.sendText}>{working || waiting ? "Queue" : "Send"}</Text>
           </Pressable>
         </View>
       )}
-      <Sheet open={menu} title={lead.title} groups={threadActions(agent, { here: "thread" })} onClose={() => setMenu(false)} />
+      <Sheet open={menu} title={lead.title} groups={threadActions(hostId, agent, { here: "thread", machine: hostName })} onClose={() => setMenu(false)} />
     </KeyboardAvoidingView>
   );
 }

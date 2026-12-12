@@ -44,3 +44,5 @@
 - iPhone app New task (S70): From lists local branches, but nebula starts a worktree from origin's copy of the base; list the remote branches too, or say which it uses.
 - iPhone app terminal (S71): Home lists threads only, so terminal tabs (the phone's and the Mac's) are reached only through Terminal again; list a checkout's terminals on Home or in a project's ⋯.
 - iPhone app terminal (S71): a machine's Terminal opens in its first project's main checkout because nebula keeps every terminal in a checkout; open it in the home folder once nebula has a place for loose terminals.
+- iPhone app icons (S75): an SVG logo or picked SVG icon can't be drawn without react-native-svg (native), so the phone passes over it for the next choice; rasterize SVGs server-side in `project_logo_small` (e.g. resvg) if repos keep only SVG logos.
+- iPhone app Usage (S75): two machines count as the same account when their providers' numbers match; have `plan_limits` say which account it read (a hash of the account id) so the merge doesn't rest on numbers.

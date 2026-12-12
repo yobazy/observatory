@@ -1,6 +1,7 @@
-// A thread in a list: its dot, its name, where it runs and what it was last
-// asked, how long it's been as it is, and why it needs you when it does.
-import { memo } from "react";
+// A thread in a list: its dot, its name, where it runs (and on which
+// machine, when that needs saying) and what it was last asked, how long it's
+// been as it is, and why it needs you when it does.
+import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
 import type { ThreadRow as Row } from "@/nebula/home";
@@ -12,12 +13,18 @@ export const ThreadRow = memo(function ThreadRow({
   row,
   why,
   showProject,
+  machine,
+  mark,
   onPress,
   onLongPress,
 }: {
+  /** The project's icon, before where it is. */
+  mark?: ReactNode;
   row: Row;
   why?: string;
   showProject?: boolean;
+  /** The machine's name, to mark the row with. */
+  machine?: string;
   onPress(): void;
   onLongPress?(): void;
 }) {
@@ -30,7 +37,7 @@ export const ThreadRow = memo(function ThreadRow({
       onLongPress={onLongPress}
       delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}, ${statusWord(agent.status)}${why ? `: ${why}` : ""}`}
+      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${why ? `: ${why}` : ""}`}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
@@ -41,6 +48,11 @@ export const ThreadRow = memo(function ThreadRow({
           <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={1}>
             {agent.name}
           </Text>
+          {machine ? (
+            <Text style={styles.machine} numberOfLines={1}>
+              {machine}
+            </Text>
+          ) : null}
           <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
         </View>
         {why ? (
@@ -49,11 +61,14 @@ export const ThreadRow = memo(function ThreadRow({
           </Text>
         ) : null}
         {where || last ? (
-          <Text style={styles.sub} numberOfLines={1}>
-            {where ? <Text style={styles.where}>{where}</Text> : null}
-            {where && last ? "  " : ""}
-            {last}
-          </Text>
+          <View style={styles.subRow}>
+            {mark}
+            <Text style={styles.sub} numberOfLines={1}>
+              {where ? <Text style={styles.where}>{where}</Text> : null}
+              {where && last ? "  " : ""}
+              {last}
+            </Text>
+          </View>
         ) : null}
       </View>
     </Pressable>
@@ -65,10 +80,22 @@ const styles = StyleSheet.create({
   dot: { width: 30, alignItems: "center", paddingTop: 1 },
   body: { flex: 1, gap: 3 },
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { color: C.text, fontSize: 16, fontWeight: "500", flex: 1 },
+  name: { color: C.text, fontSize: 16, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
+  machine: {
+    color: C.muted,
+    fontSize: 11,
+    fontWeight: "600",
+    backgroundColor: C.raised,
+    borderRadius: 6,
+    overflow: "hidden",
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    maxWidth: 110,
+  },
   unseen: { fontWeight: "700" },
   age: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
   why: { color: C.waiting, fontSize: 14, lineHeight: 19 },
-  sub: { color: C.muted, fontSize: 14 },
+  subRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  sub: { color: C.muted, fontSize: 14, flexShrink: 1 },
   where: { color: C.faint },
 });

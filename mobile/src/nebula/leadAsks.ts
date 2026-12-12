@@ -3,31 +3,35 @@
 // among the project's checkouts, merged at the head the phone saw) or
 // archives the thread, No does nothing, and the lead hears which in the
 // desktop's words (reportLine()). Each ask is answered once; until the lead's
-// transcript has the line, the phone remembers it answered.
+// transcript has the line, the phone remembers it answered, per machine.
 import { useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { askKey, reportLine, type AskAction } from "@shared/nebula/leadActions";
-import { errText, invoke, request } from "./client";
-import { getApp } from "./store";
+import { conn, errText } from "./client";
+import { getApp, liveOf } from "./store";
 import { sendToLead } from "./leadOutbox";
 
-let answered = new Set<string>();
+let answered: Record<string, ReadonlySet<string>> = {};
 const subs = new Set<() => void>();
+const NONE: ReadonlySet<string> = new Set();
 
-export const answeredHere = (): ReadonlySet<string> => answered;
+/** What this phone answered on that machine. */
+export const answeredHere = (hostId: string): ReadonlySet<string> => answered[hostId] ?? NONE;
 
-export const useAnsweredHere = () =>
+/** Re-render when an answer is given; `hostId`'s set. */
+export const useAnsweredHere = (hostId = "") =>
   useSyncExternalStore(
     (f) => (subs.add(f), () => subs.delete(f)),
-    answeredHere,
-    answeredHere,
+    () => answeredHere(hostId),
+    () => answeredHere(hostId),
   );
 
 type GhPr = { kind: string; pr?: { number?: number; headOid?: string; state?: string } };
 
 /** Merge `#number`, opened from one of the project's checkouts. */
-async function mergeIn(projectId: string | null, number: number) {
-  const { worktrees } = getApp().world;
+async function mergeIn(hostId: string, projectId: string | null, number: number) {
+  const { worktrees } = liveOf(getApp(), hostId).world;
+  const invoke = <T>(cmd: string, args: Record<string, unknown>) => conn(hostId).invoke<T>(cmd, args);
   for (const w of Object.values(worktrees)) {
     if (w.project_id !== projectId || w.is_main) continue;
     const r = await invoke<GhPr>("gh_pr", { path: w.path }).catch(() => null);
@@ -42,22 +46,30 @@ async function mergeIn(projectId: string | null, number: number) {
 
 /** Answer the lead's ask in reply `n` (said at `at`). Resolves with the
  *  line the lead was sent, or null when it was already answered. */
-export async function answerLeadAsk(lead: Agent, projectId: string | null, n: number, at: number, ask: AskAction, yes: boolean): Promise<string | null> {
+export async function answerLeadAsk(
+  hostId: string,
+  lead: Agent,
+  projectId: string | null,
+  n: number,
+  at: number,
+  ask: AskAction,
+  yes: boolean,
+): Promise<string | null> {
   const key = askKey(lead.id, n, ask, at);
-  if (answered.has(key)) return null;
-  answered = new Set(answered).add(key);
+  if (answeredHere(hostId).has(key)) return null;
+  answered = { ...answered, [hostId]: new Set(answeredHere(hostId)).add(key) };
   subs.forEach((f) => f());
   let error: string | undefined;
   if (yes) {
     try {
-      if (ask.what === "merge") await mergeIn(projectId, ask.pr);
-      else await request("ArchiveAgent", { id: ask.agentId });
+      if (ask.what === "merge") await mergeIn(hostId, projectId, ask.pr);
+      else await conn(hostId).request("ArchiveAgent", { id: ask.agentId });
     } catch (e) {
       error = errText(e);
     }
   }
   const line = reportLine({ kind: "answered", ask, yes, ...(error ? { error } : {}) });
-  await sendToLead(lead, line);
+  await sendToLead(hostId, lead, line);
   if (error) throw new Error(error);
   return line;
 }

@@ -4,12 +4,12 @@
 // button under it is the caller's: "Add this folder", "Clone here".
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
-import { errText, invoke } from "@/nebula/client";
+import { conn, errText } from "@/nebula/client";
 import { shortcuts, type Listing } from "@/nebula/addProject";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R } from "@/theme";
 
-export function FolderBrowser({ home, start, onListing }: { home: Listing; start: string; onListing(l: Listing): void }) {
+export function FolderBrowser({ hostId, home, start, onListing }: { hostId: string; home: Listing; start: string; onListing(l: Listing): void }) {
   const [listing, setListing] = useState<Listing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -19,7 +19,7 @@ export function FolderBrowser({ home, start, onListing }: { home: Listing; start
       setBusy(true);
       setError("");
       try {
-        const l = await invoke<Listing>("list_folders", { path });
+        const l = await conn(hostId).invoke<Listing>("list_folders", { path });
         setListing(l);
         onListing(l);
       } catch (e) {
@@ -28,7 +28,7 @@ export function FolderBrowser({ home, start, onListing }: { home: Listing; start
         setBusy(false);
       }
     },
-    [onListing],
+    [hostId, onListing],
   );
 
   useEffect(() => {

@@ -2,7 +2,7 @@
 // the first pairing, never at launch. The device token goes to each machine
 // (`POST /push/apns`); a THREAD_NEEDS_YOU note offers Open and Reply (typed
 // in the notification); a tap opens its thread on the machine that sent it.
-// The app's badge is what needs you on the current machine.
+// The app's badge is what needs you, summed across the machines.
 import { AppState, Platform } from "react-native";
 import * as Notifications from "expo-notifications";
 import * as Application from "expo-application";
@@ -10,10 +10,11 @@ import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { registerApns, unregisterApns } from "@/api/api";
 import { updateHost, type Host } from "@/api/hosts";
-import { getApp, setApp, subscribe } from "@/nebula/store";
+import { getApp, liveOf, setApp, subscribe } from "@/nebula/store";
+import { threadHref } from "@/nebula/routes";
 import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
-import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, hostFor, intentOf, targetOf, type Intent } from "./route";
+import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, badgeCount, hostFor, intentOf, targetOf, type Intent } from "./route";
 
 const ASKED = "observatory.pushAsked";
 let started = false;
@@ -27,7 +28,8 @@ export function startPush() {
     // In front: a banner for another thread, nothing for the one on screen.
     handleNotification: async (n) => {
       const t = targetOf(n.request.content.data, payloadOf(n));
-      const open = t && currentThread() === t.thread;
+      const from = t && hostFor(getApp().hosts, t.machine);
+      const open = !!t && !!from && currentThread() === `${from.id}/${t.thread}`;
       return { shouldShowBanner: !open, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
     },
   });
@@ -56,10 +58,10 @@ const payloadOf = (n: Notifications.Notification) => {
   return trigger?.payload ?? null;
 };
 
-/** The thread on screen, from the route, if any. */
+/** The thread on screen (`hostId/agentId`), if any. */
 let shownThread: string | null = null;
-export function setShownThread(id: string | null) {
-  shownThread = id;
+export function setShownThread(key: string | null) {
+  shownThread = key;
 }
 const currentThread = () => shownThread;
 
@@ -68,36 +70,34 @@ async function respond(r: Notifications.NotificationResponse) {
   if (intent) await act(intent);
 }
 
-/** Switch to the machine the note came from, then open the thread (and send
- *  the typed reply once its world is in). */
+/** Open the thread on the machine the note came from (and send the typed
+ *  reply once that machine's world is in). A note this phone can't place
+ *  goes through the thread link, which finds the machine with that thread. */
 async function act(intent: Intent) {
-  const { hosts, host } = getApp();
-  const from = hostFor(hosts, intent.target.machine, host);
-  if (from && from.id !== host?.id) {
-    const { switchHost } = await import("@/nebula/boot");
-    await switchHost(from);
-  }
-  router.push(`/thread/${intent.target.thread}`);
+  const { thread, machine } = intent.target;
+  const from = hostFor(getApp().hosts, machine);
+  if (!from) return void router.push({ pathname: "/thread/[id]", params: machine ? { id: thread, machine } : { id: thread } });
+  router.push(threadHref(from.id, thread));
   if (intent.kind !== "reply") return;
-  const agent = await waitForThread(intent.target.thread);
-  if (!agent) return toast("That thread isn't on this machine");
+  const agent = await waitForThread(from.id, thread);
+  if (!agent) return toast(`That thread isn't on ${from.name}`);
   try {
     const { reply } = await import("@/nebula/screen");
-    await reply(agent, intent.text);
+    await reply(from.id, agent, intent.text);
     toast(`Replied to ${agent.name}`);
   } catch (e) {
     toast(errText(e));
   }
 }
 
-function waitForThread(id: string, ms = 15_000) {
+function waitForThread(hostId: string, id: string, ms = 15_000) {
   return new Promise<import("@shared/nebula/types").Agent | null>((resolve) => {
     const check = () => {
-      const s = getApp();
-      if (s.world.loaded && s.socket === "up") {
+      const l = liveOf(getApp(), hostId);
+      if (l.world.loaded && l.socket === "up") {
         off();
         clearTimeout(t);
-        resolve(s.world.agents[id] ?? null);
+        resolve(l.world.agents[id] ?? null);
       }
     };
     const off = subscribe(check);
@@ -106,13 +106,11 @@ function waitForThread(id: string, ms = 15_000) {
   });
 }
 
-/** The badge says how many threads need you on the current machine. */
+/** The badge says how many threads need you, on every machine. */
 function keepBadge() {
   let last = -1;
   subscribe(() => {
-    const s = getApp();
-    if (!s.world.loaded || s.socket !== "up") return;
-    const n = Object.values(s.world.agents).filter((a) => !a.archived && a.status === "needs_feedback").length;
+    const n = badgeCount(getApp().live);
     if (n === last) return;
     last = n;
     void Notifications.setBadgeCountAsync(n).catch(() => {});
@@ -162,6 +160,13 @@ async function refreshTokens() {
 /** Removing a machine: stop its notifications first, while the token works. */
 export async function disablePush(host: Host) {
   if (host.push && host.token) await unregisterApns(host).catch(() => {});
+}
+
+/** Settings › Notifications › off: this machine stops buzzing the phone. */
+export async function turnOffPush(host: Host): Promise<string> {
+  if (host.token) await unregisterApns(host);
+  await mark(host.id, false);
+  return `${host.name} won't buzz this phone any more.`;
 }
 
 async function mark(id: string, push: boolean) {

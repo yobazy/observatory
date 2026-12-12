@@ -14,21 +14,22 @@ import type { Agent } from "@shared/nebula/types";
 import { leavingProject, type Choice, type Question } from "@shared/nebula/question";
 import { answer, readScreen } from "@/nebula/screen";
 import { readAsk, type TerminalAsk } from "@/nebula/terminalAsk";
-import { errText, sendInput } from "@/nebula/client";
+import { conn, errText } from "@/nebula/client";
+import { terminalHref } from "@/nebula/routes";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R } from "@/theme";
 import { KeyRow, TypeIn } from "./TypeIn";
 
 /** y or n, after checking the same prompt is still up. */
-async function answerYesNo(agent: Agent, prompt: string, word: string) {
-  const lines = await readScreen(agent);
+async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: string) {
+  const lines = await readScreen(hostId, agent);
   const now = lines && readAsk(lines);
   if (now?.kind !== "yesno" || now.prompt !== prompt) throw new Error(`${agent.name} isn't asking that any more`);
-  await sendInput({ Agent: agent.id }, `${word}\r`);
+  await conn(hostId).sendInput({ Agent: agent.id }, `${word}\r`);
 }
 
-export function AskPanel({ agent, ask }: { agent: Agent; ask: TerminalAsk }) {
+export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent; ask: TerminalAsk }) {
   const [busy, setBusy] = useState(false);
   // The line to type on: open for a prompt only a typed line answers, or
   // once you ask for it, or once a choice opens one.
@@ -56,7 +57,7 @@ export function AskPanel({ agent, ask }: { agent: Agent; ask: TerminalAsk }) {
   };
 
   const pick = (q: Question, c: Choice) =>
-    run(c.label, () => answer(agent, q, c), () => {
+    run(c.label, () => answer(hostId, agent, q, c), () => {
       // Its own answer goes on a line it opened: type it here.
       if (c.typed) {
         setOwnAnswer(true);
@@ -101,10 +102,10 @@ export function AskPanel({ agent, ask }: { agent: Agent; ask: TerminalAsk }) {
           <Text style={styles.tail}>{ask.tail.join("\n")}</Text>
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
-              <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(agent, ask.prompt, ask.yes))} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
+              <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes))} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
                 <Text style={[styles.btnText, { color: C.accentInk }]}>Yes</Text>
               </Pressable>
-              <Pressable disabled={busy} onPress={() => void run("No", () => answerYesNo(agent, ask.prompt, ask.no))} accessibilityRole="button" style={[styles.btn, busy && { opacity: 0.5 }]}>
+              <Pressable disabled={busy} onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no))} accessibilityRole="button" style={[styles.btn, busy && { opacity: 0.5 }]}>
                 <Text style={styles.btnText}>No</Text>
               </Pressable>
             </View>
@@ -115,9 +116,9 @@ export function AskPanel({ agent, ask }: { agent: Agent; ask: TerminalAsk }) {
           )}
         </>
       )}
-      {typing || ask.kind === "menu" ? <KeyRow agent={agent} /> : null}
+      {typing || ask.kind === "menu" ? <KeyRow hostId={hostId} agent={agent} /> : null}
       {typing ? (
-        <TypeIn ref={input} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => setOwnAnswer(false)} />
+        <TypeIn ref={input} hostId={hostId} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => setOwnAnswer(false)} />
       ) : null}
       <View style={styles.foot}>
         {!typing ? (
@@ -125,7 +126,7 @@ export function AskPanel({ agent, ask }: { agent: Agent; ask: TerminalAsk }) {
             <Text style={styles.link}>Type into terminal</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={() => router.push(`/terminal/${agent.id}`)} hitSlop={8} accessibilityRole="button" style={{ marginLeft: "auto" }}>
+        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" style={{ marginLeft: "auto" }}>
           <Text style={styles.link}>Terminal</Text>
         </Pressable>
       </View>

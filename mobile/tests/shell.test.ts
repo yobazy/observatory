@@ -27,12 +27,12 @@ const world = (over: Partial<World> = {}): World => ({
 });
 
 /** A fake machine: what was asked of it, in order. */
-function machine(w: World, fail: { switch?: string; create?: string } = {}) {
+function machine(w: World, fail: { reach?: string; create?: string } = {}) {
   const asked: unknown[] = [];
   const deps: ShellDeps = {
-    ensureOn: async (hostId) => {
+    whenReady: async (hostId) => {
       asked.push(["on", hostId]);
-      if (fail.switch) throw new Error(fail.switch);
+      if (fail.reach) throw new Error(fail.reach);
     },
     world: () => w,
     request: async (variant, body): Promise<EntityId | null> => {
@@ -94,8 +94,8 @@ describe("a terminal on a machine from the phone", () => {
   });
 
   it("says which step failed", async () => {
-    await expect(openShell(at({ project: "p1" }), machine(world(), { switch: "sandbox-mac didn't answer in time." }).deps)).rejects.toThrow(
-      "Couldn't switch to sandbox-mac: sandbox-mac didn't answer in time.",
+    await expect(openShell(at({ project: "p1" }), machine(world(), { reach: "sandbox-mac didn't answer in time." }).deps)).rejects.toThrow(
+      "Couldn't reach sandbox-mac: sandbox-mac didn't answer in time.",
     );
     await expect(openShell(at({ project: "p1" }), machine(world(), { create: "no such worktree" }).deps)).rejects.toThrow(
       "Couldn't open a terminal: no such worktree",

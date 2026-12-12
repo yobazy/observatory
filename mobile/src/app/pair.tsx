@@ -9,7 +9,7 @@ import * as Clipboard from "expo-clipboard";
 import { cleanCode, formatAddress, parseAddress, pasted, shortName } from "@/api/address";
 import { hello, pair } from "@/api/api";
 import { addHost, newHostId, type Host } from "@/api/hosts";
-import { hostsChanged } from "@/nebula/boot";
+import { hostsChanged, usedHost } from "@/nebula/boot";
 import { errText } from "@/nebula/client";
 import { haptic } from "@/lib/haptics";
 import { C, MONO, R } from "@/theme";
@@ -57,7 +57,8 @@ export default function Pair() {
       const host: Host = { id: newHostId(), name: shortName(addr), address: where, token: paired.token, deviceId: paired.id, pairedAt: Date.now() };
       const said = await hello(host).catch(() => null);
       if (said?.name) host.name = host.machine = said.name;
-      hostsChanged(await addHost(host), host.id);
+      hostsChanged(await addHost(host));
+      usedHost(host.id);
       haptic.ok();
       router.dismissTo("/");
     } catch (e) {

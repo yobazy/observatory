@@ -1,7 +1,7 @@
 // The reply box: type a follow-up and send it into the thread's terminal,
 // or Stop the turn under way.
 import { useState } from "react";
-import { useDraft } from "@/nebula/drafts";
+import { draftKey, useDraft } from "@/nebula/drafts";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { reply, stopTurn } from "@/nebula/screen";
@@ -12,12 +12,12 @@ import { C, R } from "@/theme";
 import { Mic, useDictation } from "./Mic";
 import { withHeard } from "@/lib/dictation";
 
-export function Composer({ agent, bottom }: { agent: Agent; bottom: number }) {
-  const [text, setText] = useDraft(agent.id);
+export function Composer({ hostId, agent, bottom }: { hostId: string; agent: Agent; bottom: number }) {
+  const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const [busy, setBusy] = useState(false);
   const running = agent.status === "running";
   const canSend = !!text.trim() && !busy && !agent.archived;
-  const dictation = useDictation() && !agent.archived;
+  const dictation = useDictation(hostId) && !agent.archived;
 
   const send = async () => {
     if (!canSend) return;
@@ -26,7 +26,7 @@ export function Composer({ agent, bottom }: { agent: Agent; bottom: number }) {
     haptic.press();
     try {
       if (!agent.alive) toast(`Starting ${agent.name}…`);
-      await reply(agent, said);
+      await reply(hostId, agent, said);
       setText("");
       haptic.ok();
     } catch (e) {
@@ -40,7 +40,7 @@ export function Composer({ agent, bottom }: { agent: Agent; bottom: number }) {
   const stop = async () => {
     haptic.heavy();
     try {
-      await stopTurn(agent);
+      await stopTurn(hostId, agent);
       toast(`Stopped ${agent.name}`);
     } catch (e) {
       toast(errText(e));
@@ -59,7 +59,7 @@ export function Composer({ agent, bottom }: { agent: Agent; bottom: number }) {
         style={styles.input}
         accessibilityLabel={`Reply to ${agent.name}`}
       />
-      {dictation && <Mic onText={(heard) => setText((t) => withHeard(t, heard))} />}
+      {dictation && <Mic hostId={hostId} onText={(heard) => setText((t) => withHeard(t, heard))} />}
       {running && !text.trim() ? (
         <Pressable onPress={() => void stop()} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel="Stop">
           <View style={styles.square} />

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hostFor, intentOf, targetOf } from "@/push/route";
+import { badgeCount, hostFor, intentOf, machineWith, targetOf } from "@/push/route";
+import { agent } from "./fixtures";
 
 // The body apns.rs sends for a thread waiting on you.
 const payload = {
@@ -22,13 +23,36 @@ describe("a notification's tap", () => {
     expect(targetOf({ aps: { alert: { title: "Observatory on pc" } }, machine: "pc" })).toBeNull();
   });
 
-  it("picks the host by machine name, else the current one", () => {
+  it("picks the host by machine name, else the only one paired; with two and no match, none", () => {
     const pc = { id: "1", name: "home pc", machine: "pc" };
     const mac = { id: "2", name: "mac" };
-    expect(hostFor([pc, mac], "pc", mac)).toBe(pc);
-    expect(hostFor([pc, mac], "MAC", pc)).toBe(mac);
-    expect(hostFor([pc, mac], "laptop", mac)).toBe(mac);
-    expect(hostFor([pc, mac], null, null)).toBe(pc);
+    expect(hostFor([pc, mac], "pc")).toBe(pc);
+    expect(hostFor([pc, mac], "MAC")).toBe(mac);
+    expect(hostFor([pc, mac], "home pc")).toBe(pc);
+    expect(hostFor([pc, mac], "laptop")).toBeNull();
+    expect(hostFor([pc, mac], null)).toBeNull();
+    expect(hostFor([pc], "laptop")).toBe(pc);
+  });
+
+  it("an old thread link goes to the one machine with that thread, waits for one not in yet, and else nowhere", () => {
+    const pc = { id: "1", name: "pc" };
+    const mac = { id: "2", name: "mac" };
+    const world = (...ids: string[]) => ({ world: { loaded: true, agents: Object.fromEntries(ids.map((id) => [id, agent(id, "w")])) } });
+    expect(machineWith([pc, mac], { 1: world("agent-1"), 2: world("agent-7") }, "agent-7", null)).toBe(mac);
+    expect(machineWith([pc, mac], { 1: world("agent-1"), 2: world("agent-1") }, "agent-1", "pc")).toBe(pc);
+    // Both have an agent-1 and the link doesn't say: Home.
+    expect(machineWith([pc, mac], { 1: world("agent-1"), 2: world("agent-1") }, "agent-1", null)).toBeNull();
+    expect(machineWith([pc, mac], { 1: world("agent-1") }, "agent-7", null)).toBe("wait");
+    expect(machineWith([pc, mac], { 1: world("agent-1"), 2: world() }, "agent-7", null)).toBeNull();
+  });
+
+  it("the badge is what needs you on every machine", () => {
+    const w = (loaded: boolean, ...statuses: ("needs_feedback" | "running")[]) => ({
+      world: { loaded, agents: Object.fromEntries(statuses.map((status, i) => [`agent-${i}`, agent(`agent-${i}`, "w", { status })])) },
+    });
+    const archived = { world: { loaded: true, agents: { a: agent("a", "w", { status: "needs_feedback", archived: true }) } } };
+    expect(badgeCount({ pc: w(true, "needs_feedback", "running"), mac: w(true, "needs_feedback", "needs_feedback"), air: archived })).toBe(3);
+    expect(badgeCount({ pc: w(true, "needs_feedback"), mac: w(false, "needs_feedback") })).toBe(1);
   });
 
   it("a reply typed in the notification is sent; an empty one just opens", () => {

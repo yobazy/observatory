@@ -1,17 +1,18 @@
 // Cards in a thread and on Home (S80). The reader's: which reply can still
 // be answered and its card, and what each card was answered with (from your
 // message after it, or from this phone until its log has it). Home's: the
-// threads whose turn ended on a card that asks you something, read once per
-// status change as the desktop's Decisions does (decisions.ts), so they wait
-// under Needs you with their buttons.
+// threads on every machine whose turn ended on a card that asks you
+// something, read once per status change as the desktop's Decisions does
+// (decisions.ts), so they wait under Needs you with their buttons.
 import { useEffect, useMemo, useState } from "react";
 import { asksYou, pendingCard, readCard, type Card } from "@shared/nebula/replycard";
-import type { Agent } from "@shared/nebula/types";
+import { threadKey } from "@shared/nebula/projectThreads";
 import type { Entry } from "@shared/nebula/transcript";
 import { answeredCards, liveAsks, liveReply, quickReplies, type Picks, type Skip } from "./replyCards";
 import { useSent } from "./cardPicks";
-import { readTranscript } from "./client";
+import { conn } from "./client";
 import { useApp } from "./store";
+import type { HostMachine } from "./fleet";
 
 export interface ThreadCards {
   /** The reply whose buttons still answer; -1 when you spoke last. */
@@ -26,8 +27,8 @@ export interface ThreadCards {
 const NONE: Skip = () => false;
 
 /** `skip`: messages that aren't you speaking (a lead's event lines). */
-export function useThreadCards(agentId: string, entries: Entry[] | undefined, skip: Skip = NONE): ThreadCards {
-  const sent = useSent(agentId);
+export function useThreadCards(hostId: string, agentId: string, entries: Entry[] | undefined, skip: Skip = NONE): ThreadCards {
+  const sent = useSent(threadKey(hostId, agentId));
   return useMemo(() => {
     const list = entries ?? [];
     const answered = answeredCards(list, skip);
@@ -49,47 +50,58 @@ export function useThreadCards(agentId: string, entries: Entry[] | undefined, sk
 /** Finished threads quiet this long aren't read: what they asked is stale. */
 const STALE_MS = 3 * 24 * 3600_000;
 
+export interface WaitingCard {
+  hostId: string;
+  n: number;
+  card: Card;
+}
+
 const found = new Map<string, { at: number; got: { n: number; card: Card } | null }>();
 
-/** The threads (not `hide`) whose latest reply waits on you to decide, with
- *  that reply's card; read again when a thread's status moves. */
-export function useWaitingCards(agents: Record<string, Agent>, hide: ReadonlySet<string>): Record<string, { n: number; card: Card }> {
-  const up = useApp((s) => s.socket === "up");
+/** The threads on every reached machine (not `hide`, by threadKey) whose
+ *  latest reply waits on you to decide, with that reply's card, by
+ *  threadKey; read again when a thread's status moves. */
+export function useWaitingCards(machines: HostMachine[], hide: ReadonlySet<string>): Record<string, WaitingCard> {
+  const live = useApp((s) => s.live);
   const [ver, setVer] = useState(0);
-  const now = Date.now();
-  const idle = useMemo(
-    () => Object.values(agents).filter((a) => !a.archived && !hide.has(a.id) && a.session_id && a.status === "finished" && now - a.status_changed_at < STALE_MS),
-    // `now` moves every render; the agents and the hidden set are what matter.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [agents, hide],
-  );
-  const key = idle.map((a) => `${a.id}:${a.status_changed_at}`).join(",");
+  const idle = useMemo(() => {
+    const now = Date.now();
+    return machines.flatMap((m) =>
+      live[m.hostId]?.socket !== "up"
+        ? []
+        : Object.values(m.world.agents)
+            .filter((a) => !a.archived && a.session_id && a.status === "finished" && now - a.status_changed_at < STALE_MS)
+            .map((agent) => ({ hostId: m.hostId, agent, key: threadKey(m.hostId, agent.id) }))
+            .filter((t) => !hide.has(t.key)),
+    );
+  }, [machines, live, hide]);
+  const stamp = idle.map((t) => `${t.key}:${t.agent.status_changed_at}`).join(",");
   useEffect(() => {
-    if (!up) return;
-    let live = true;
-    const stale = idle.filter((a) => found.get(a.id)?.at !== a.status_changed_at);
+    let on = true;
+    const stale = idle.filter((t) => found.get(t.key)?.at !== t.agent.status_changed_at);
     void (async () => {
       // A few at a time, the list shown after each.
-      for (let i = 0; i < stale.length && live; i += 4) {
+      for (let i = 0; i < stale.length && on; i += 4) {
         const batch = stale.slice(i, i + 4);
-        const got = await Promise.all(batch.map((a) => readTranscript(a, null).catch(() => null)));
-        batch.forEach((a, j) => {
+        const got = await Promise.all(batch.map((t) => conn(t.hostId).readTranscript(t.agent, null).catch(() => null)));
+        batch.forEach((t, j) => {
           const p = got[j] ? pendingCard(got[j]!.entries) : null;
-          found.set(a.id, { at: a.status_changed_at, got: p && asksYou(p.card) ? { n: p.n, card: p.card } : null });
+          found.set(t.key, { at: t.agent.status_changed_at, got: p && asksYou(p.card) ? { n: p.n, card: p.card } : null });
         });
-        if (live) setVer((v) => v + 1);
+        if (on) setVer((v) => v + 1);
       }
     })();
     return () => {
-      live = false;
+      on = false;
     };
+    // The stamp says when what's read has moved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, up]);
+  }, [stamp]);
   return useMemo(() => {
-    const out: Record<string, { n: number; card: Card }> = {};
-    for (const a of idle) {
-      const f = found.get(a.id);
-      if (f?.at === a.status_changed_at && f.got) out[a.id] = f.got;
+    const out: Record<string, WaitingCard> = {};
+    for (const t of idle) {
+      const f = found.get(t.key);
+      if (f?.at === t.agent.status_changed_at && f.got) out[t.key] = { hostId: t.hostId, ...f.got };
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -5,22 +5,22 @@ import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { merge, type Transcript } from "@shared/nebula/transcript";
-import { readTranscript } from "./client";
+import { conn } from "./client";
 import { useApp } from "./store";
 
 const EVERY_MS = 2_500;
 
 /** undefined while the first read is out; null when there's no log. */
-export function useTranscript(agent: Agent | undefined): Transcript | null | undefined {
+export function useTranscript(hostId: string, agent: Agent | undefined): Transcript | null | undefined {
   const [got, setGot] = useState<Transcript | null | undefined>(undefined);
   const last = useRef<number | null>(null);
-  const up = useApp((s) => s.socket === "up");
+  const up = useApp((s) => s.live[hostId]?.socket === "up");
   const id = agent?.id;
   const session = agent?.session_id;
   useEffect(() => {
     last.current = null;
     setGot(undefined);
-  }, [id]);
+  }, [hostId, id]);
   useEffect(() => {
     if (!agent || !up) return;
     if (!session) return setGot(null);
@@ -29,7 +29,7 @@ export function useTranscript(agent: Agent | undefined): Transcript | null | und
       if (AppState.currentState !== "active") return;
       try {
         const from = last.current;
-        const t = await readTranscript(agent, from);
+        const t = await conn(hostId).readTranscript(agent, from);
         if (!live) return;
         if (!t) return setGot((prev) => prev ?? null);
         setGot((prev) => {
@@ -49,6 +49,6 @@ export function useTranscript(agent: Agent | undefined): Transcript | null | und
     };
     // The agent object changes on every update; its id and status are what matter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, session, up, agent?.status, agent?.status_changed_at]);
+  }, [hostId, id, session, up, agent?.status, agent?.status_changed_at]);
   return got;
 }

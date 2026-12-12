@@ -1,7 +1,9 @@
-// Usage (S73): this machine's plan limits, a card per provider (most used
-// first) with Orca's meters: the window, how much is used and left, a bar in
-// the desktop's colours and when it resets. Pull to read them again.
-import { useState } from "react";
+// Usage (S73, S75): each machine's plan limits, a card per machine (one for
+// machines signed in to the same account, usageCards.ts), each with a block
+// per provider (most used first) and Orca's meters: the window, how much is
+// used and left, a bar in the desktop's colours and when it resets. Pull to
+// read them again.
+import { useMemo, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -19,25 +21,32 @@ import {
   type ProviderLimits,
   type Section,
 } from "@shared/nebula/planLimits";
-import { loadLimits, useLimits, useLimitsWatch } from "@/nebula/limits";
+import { loadAllLimits, useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useApp } from "@/nebula/store";
+import { usageCards } from "@/nebula/usageCards";
+import { namesOf } from "@/components/OfflineBar";
+import { TabHeader } from "@/components/TabHeader";
+import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
 import { C, LEVEL_COLOR, R } from "@/theme";
 
 export default function Usage() {
   useLimitsWatch();
-  const { report, error } = useLimits();
-  const host = useApp((s) => s.host?.name ?? "this machine");
+  const byHost = useLimits();
+  const hosts = useApp((s) => s.hosts);
   const insets = useSafeAreaInsets();
-  const now = useNow(report);
+  const cards = useMemo(() => usageCards(hosts.map((h) => ({ hostId: h.id, report: byHost[h.id]?.report ?? null }))), [hosts, byHost]);
+  const all = useMemo(() => ({ providers: cards.flatMap((c) => c.report.providers) }), [cards]);
+  const now = useNow(all);
   const [pulling, setPulling] = useState(false);
-  const providers = report ? byMostUsed(report.providers) : [];
-  const read = Math.max(0, ...providers.map((p) => p.updatedAt));
+  const nameOf = (id: string) => hosts.find((h) => h.id === id)?.name ?? id;
+  const waiting = hosts.filter((h) => !byHost[h.id]?.report);
+  const read = Math.max(0, ...cards.flatMap((c) => c.report.providers.map((p) => p.updatedAt)));
   return (
     <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}
+      style={{ paddingTop: insets.top }}
+      contentContainerStyle={[styles.page, { paddingBottom: TAB_BAR_HEIGHT + 40 }]}
       refreshControl={
         <RefreshControl
           refreshing={pulling}
@@ -45,16 +54,25 @@ export default function Usage() {
           onRefresh={async () => {
             setPulling(true);
             haptic.press();
-            await loadLimits(true);
+            await loadAllLimits(true);
             setPulling(false);
           }}
         />
       }
     >
-      <Text style={styles.lead}>Plan limits on {host}</Text>
-      {!report && <Text style={styles.note}>{error ? `Couldn't read them: ${error}` : "Reading…"}</Text>}
-      {providers.map((p) => (
-        <Card key={p.provider} p={p} now={now} />
+      <TabHeader title="Usage" />
+      {cards.map((c) => (
+        <View key={c.hostIds.join(",")} style={styles.machine}>
+          <Text style={styles.lead}>{c.hostIds.length > 1 ? `${namesOf(c.hostIds.map(nameOf))} · the same account` : `On ${nameOf(c.hostIds[0])}`}</Text>
+          {byMostUsed(c.report.providers).map((p) => (
+            <Card key={p.provider} p={p} now={now} />
+          ))}
+        </View>
+      ))}
+      {waiting.map((h) => (
+        <Text key={h.id} style={styles.note}>
+          {byHost[h.id]?.error ? `Couldn't read ${h.name}'s: ${byHost[h.id]!.error}` : `Reading ${h.name}'s…`}
+        </Text>
       ))}
       {read > 0 && <Text style={styles.foot}>Read {now - read < 60_000 ? "just now" : `${resetDuration(now - read)} ago`}. Pull to read again.</Text>}
     </ScrollView>
@@ -102,7 +120,8 @@ function Meter({ s, now }: { s: Section; now: number }) {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: 16, gap: 12 },
+  page: { padding: 16, gap: 18 },
+  machine: { gap: 10 },
   lead: { color: C.faint, fontSize: 14, paddingHorizontal: 4 },
   card: { backgroundColor: C.panel, borderRadius: R.card, padding: 14, gap: 14 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },

@@ -1,4 +1,4 @@
-// New task's Start, step by step: onto the machine it runs on, a new
+// New task's Start, step by step: the machine it runs on reached, a new
 // worktree when asked for one, then the agent or the terminal. A failure
 // says which step failed; a worktree made before it is handed back, so the
 // form picks it as the checkout and a retry doesn't make another. The
@@ -22,8 +22,8 @@ export interface StartPlan {
 }
 
 export interface StartDeps {
-  /** Be on that machine, with its daemon's world in. */
-  ensureOn(hostId: string): Promise<void>;
+  /** Wait for that machine, with its daemon's world in. */
+  whenReady(hostId: string): Promise<void>;
   /** A phone newWorktree: CreateWorktree, then its row. Resolves with its id. */
   newWorktree(project: string, branch: string, base: string | null): Promise<string>;
   request(variant: string, body: Record<string, unknown>): Promise<EntityId | null>;
@@ -36,7 +36,7 @@ export type Started = { thread: string; worktree: string } | { terminal: string;
 export class StartError extends Error {
   constructor(
     message: string,
-    readonly step: "switch" | "worktree" | "agent" | "terminal",
+    readonly step: "reach" | "worktree" | "agent" | "terminal",
     /** A worktree made on the way: pick it for the retry. */
     readonly worktree: string | null,
   ) {
@@ -48,9 +48,9 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export async function startTask(plan: StartPlan, deps: StartDeps): Promise<Started> {
   try {
-    await deps.ensureOn(plan.hostId);
+    await deps.whenReady(plan.hostId);
   } catch (e) {
-    throw new StartError(`Couldn't switch to ${plan.hostName}: ${why(e)}`, "switch", null);
+    throw new StartError(`Couldn't reach ${plan.hostName}: ${why(e)}`, "reach", null);
   }
   let worktree: string;
   let made: string | null = null;

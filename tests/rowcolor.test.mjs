@@ -4,10 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+// The picker's colors (projectIcons.ts, pure since S75, so it imports here).
+import { PROJECT_COLORS } from '../src/nebula/projectIcons.ts';
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-// The picker's colors, read from icons.ts (which needs the app to import).
-const icons = readFileSync(new URL('../src/nebula/icons.ts', import.meta.url), 'utf8');
-const PROJECT_COLORS = [...icons.matchAll(/\{ name: "(\w+)", hue: (\d+) \}/g)].map((m) => ({ name: m[1], hue: Number(m[2]) }));
 assert.equal(PROJECT_COLORS.length, 8);
 const block = css.slice(css.indexOf('/* ---------- a picked color ---------- */'));
 

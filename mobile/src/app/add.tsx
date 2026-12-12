@@ -1,18 +1,19 @@
 // Add project (S68), as Orca's mobile Add project on Observatory's own
-// commands: which machine (the current one picked; another switches the app
-// to it), then Open folder (browse its folders, add one), Clone from URL
+// commands: which machine (the one it was opened for, else the last used,
+// else the first reached), then Open folder (browse its folders, add one), Clone from URL
 // (`git_clone` into a folder, then add it) or New project (a name and a
 // folder, created with git init). A folder outside git asks before git init,
 // as the desktop does; one already a project opens it. After any of them the
-// project is marked on Home. Projects' "Add to another machine…" opens it
-// with `clone` set: Clone from URL, its origin filled in.
+// project is marked on Projects. Projects' "Add to another machine…" opens
+// it with `host` and `clone` set: Clone from URL, its origin filled in.
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useApp, getApp, setApp } from "@/nebula/store";
-import { switchHost } from "@/nebula/boot";
-import { errText, invoke, request } from "@/nebula/client";
+import { getApp, liveOf, setApp, useApp, useLive } from "@/nebula/store";
+import { usedHost } from "@/nebula/boot";
+import { conn, errText } from "@/nebula/client";
+import { defaultHost } from "@/nebula/fleet";
 import { baseName, defaultParent, joinPath, nameProblem, planAdd, type FolderInfo, type Listing } from "@/nebula/addProject";
 import { MachinePick } from "@/components/MachinePick";
 import { FolderBrowser } from "@/components/FolderBrowser";
@@ -32,10 +33,14 @@ const ASK = {
 
 export default function AddProject() {
   const insets = useSafeAreaInsets();
-  const host = useApp((s) => s.host);
-  const up = useApp((s) => s.socket === "up");
-  const daemon = useApp((s) => s.world.loaded && s.world.link.state === "connected");
-  const { clone: cloneFrom } = useLocalSearchParams<{ clone?: string }>();
+  const params = useLocalSearchParams<{ clone?: string; host?: string }>();
+  const cloneFrom = params.clone;
+  const [hostId, setHostId] = useState(() => defaultHost(getApp(), params.host));
+  const host = useApp((s) => s.hosts.find((h) => h.id === hostId) ?? null);
+  const live = useLive(hostId);
+  const up = live.socket === "up";
+  const daemon = live.world.loaded && live.world.link.state === "connected";
+  const c = conn(hostId ?? "");
   const [mode, setMode] = useState<Mode>(cloneFrom ? "clone" : "folder");
   const [home, setHome] = useState<Listing | null>(null);
   const [here, setHere] = useState<Listing | null>(null);
@@ -52,7 +57,7 @@ export default function AddProject() {
   useEffect(() => {
     if (!up) return;
     let live = true;
-    invoke<Listing>("list_folders", { path: null }).then(
+    c.invoke<Listing>("list_folders", { path: null }).then(
       (l) => {
         if (!live) return;
         setHome(l);
@@ -63,22 +68,25 @@ export default function AddProject() {
     return () => {
       live = false;
     };
-  }, [host?.id, up]);
+  }, [hostId, up]);
 
   const onListing = useCallback((l: Listing) => setHere(l), []);
   const tilde = (p: string) => (home && (p === home.path || p.startsWith(`${home.path}/`)) ? `~${p.slice(home.path.length)}` : p);
 
   const done = (id: string, message: string) => {
     haptic.ok();
-    setApp({ focus: { id, note: "Added" } });
+    if (hostId) {
+      usedHost(hostId);
+      setApp({ focus: { hostId, projectId: id, note: "Added" } });
+    }
     toast(message);
-    router.dismissTo("/");
+    router.dismissTo("/projects");
   };
 
   const register = async (path: string, createMissing: boolean) => {
-    const created = await request("AddProject", { path, name: null, create_missing: createMissing });
-    if (created && "Project" in created) done(created.Project, `Added ${baseName(path)} on ${getApp().host?.name ?? "this machine"}`);
-    else router.dismissTo("/");
+    const created = await c.request("AddProject", { path, name: null, create_missing: createMissing });
+    if (created && "Project" in created) done(created.Project, `Added ${baseName(path)} on ${host?.name ?? "the machine"}`);
+    else router.dismissTo("/projects");
   };
 
   /** Run `step`, showing `label` meanwhile and its failure under the form. */
@@ -97,15 +105,15 @@ export default function AddProject() {
   };
 
   const addFolder = async (path: string) => {
-    const info = await invoke<FolderInfo>("inspect_folder", { path });
-    const plan = planAdd(getApp().world, info);
+    const info = await c.invoke<FolderInfo>("inspect_folder", { path });
+    const plan = planAdd(liveOf(getApp(), hostId).world, info);
     if (plan.kind === "known") done(plan.project.id, `${plan.project.name} is already a project, so it's open now`);
     else if (plan.kind === "add") await register(info.path, false);
     else setAsk({ kind: plan.kind, path: info.path });
   };
 
   const clone = async () => {
-    const path = await invoke<string>("git_clone", { url: url.trim(), parent });
+    const path = await c.invoke<string>("git_clone", { url: url.trim(), parent });
     try {
       await addFolder(path);
     } catch (e) {
@@ -115,7 +123,7 @@ export default function AddProject() {
 
   const create = async () => {
     const path = joinPath(parent!, name);
-    const info = await invoke<FolderInfo>("inspect_folder", { path });
+    const info = await c.invoke<FolderInfo>("inspect_folder", { path });
     if (info.exists) throw new Error(`${tilde(info.path)} already exists. Use Open folder to add it.`);
     await register(path, true);
   };
@@ -135,7 +143,7 @@ export default function AddProject() {
       <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
         <Text style={styles.label}>Machine</Text>
         <MachinePick
-          value={host?.id ?? null}
+          value={hostId}
           onPick={(h) => {
             if (busy) return;
             setHome(null);
@@ -143,7 +151,7 @@ export default function AddProject() {
             setParent(null);
             setPicking(false);
             setError("");
-            void switchHost(h);
+            setHostId(h.id);
           }}
         />
         <Segmented
@@ -165,7 +173,7 @@ export default function AddProject() {
             <Text style={styles.muted}>{up ? "Reading its folders…" : `Connecting to ${host?.name ?? "the machine"}…`}</Text>
           </View>
         ) : mode === "folder" || picking ? (
-          <FolderBrowser key={`${host?.id}-${mode}-${picking}`} home={home} start={picking ? parent ?? home.path : home.path} onListing={onListing} />
+          <FolderBrowser key={`${hostId}-${mode}-${picking}`} hostId={hostId ?? ""} home={home} start={picking ? parent ?? home.path : home.path} onListing={onListing} />
         ) : (
           <>
             {mode === "clone" ? (

@@ -7,6 +7,7 @@ import { isPreview } from "./client";
 import { loadSettings } from "./settings";
 import { getState, setState, subscribe } from "./store";
 import type { FolderPrefs } from "./folders";
+import type { ProjectIconChoice } from "./projectIcons";
 import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
 import type { CarePrefs } from "./care";
@@ -199,7 +200,7 @@ export interface TopLead {
   pet?: { kind: string; coat: string };
 }
 
-export type ProjectIconChoice = { kind: "emoji"; value: string } | { kind: "image"; value: string };
+export type { ProjectIconChoice };
 
 export async function loadPrefs(): Promise<DesktopPrefs> {
   if (isPreview()) {

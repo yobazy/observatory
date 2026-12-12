@@ -1,8 +1,9 @@
 # Observatory for iPhone
 
 The native phone app for Observatory, in React Native (Expo SDK 58, expo-router, the new
-architecture). It pairs with `observatory serve` on a machine (docs/SERVE.md), over the tailnet,
-and shows that machine's threads: what needs you, the conversation, the terminal, and New task.
+architecture). It pairs with `observatory serve` on each machine (docs/SERVE.md), over the
+tailnet, and shows every paired machine's threads at once, by project: what needs you, the
+conversation, the terminal, and New task.
 
 ## On the Mac: build and install on your iPhone
 
@@ -63,8 +64,9 @@ cd mobile && scripts/publish-update.sh /data/observatory/updates
 ```
 
 The app looks when it starts and whenever it comes to the front (at most once a minute), and
-downloads in the background. Machines then shows **Update ready · Restart**; otherwise it starts
-the next time the app is opened from cold. Under that, Machines says what's running (the update's
+downloads in the background. Home then shows **Update ready · Restart** (✕ puts it away until the
+next one), as does Settings › App; otherwise it starts the next time the app is opened from cold.
+Settings › App says what's running (the update's
 id and date, or the installed build) and the build's runtime version. A debug build and the web
 build do none of this.
 
@@ -74,7 +76,7 @@ version is a fingerprint of all that (`fingerprint.config.js`), worked out the s
 build and by `publish-update.sh`, so an update made after such a change has another runtime
 version and never reaches a build it doesn't fit. To check the two agree, compare `npx
 expo-updates runtimeversion:resolve --platform ios` on the Mac with what `publish-update.sh`
-printed, or with Machines on the phone. A `--no-push` build has its own runtime version: publish
+printed, or with Settings › App on the phone. A `--no-push` build has its own runtime version: publish
 for it with `OBSERVATORY_NO_PUSH=1 scripts/publish-update.sh …`.
 
 If an update fails to start, expo-updates goes back to the one before it (or the installed build)
@@ -100,33 +102,41 @@ type the address and code). The app trades the code for a token at `POST /pair`,
 iOS keychain, and sends it as `Authorization: Bearer …` from then on. Tailscale has to be on:
 every machine is reached at its tailnet address (`pc.<tailnet>.ts.net:7443`).
 
-Machines (the name at the top left of the home) lists the paired machines: tap one to switch,
-⋯ to rename it, give it another address (the same machine, still paired), or remove it. If the
-machine revokes this phone, the app says to pair again.
+Settings › Machines lists the paired machines, each with whether it's reached: ⋯ to open a terminal
+on it, rename it, give it another address (the same machine, still paired), or remove it. The app
+is connected to all of them at once; there's nothing to switch. If a machine revokes this phone,
+Home and Settings say to pair it again.
 
 ## What's in it
 
-- `src/app/`: the screens (expo-router): home, `thread/[id]`, `terminal/[id]` (a thread's, or a
-  terminal tab's with `?kind=terminal`, such as a shell opened from a project's or a machine's ⋯:
-  `nebula/shell.ts`), `new` (New task: the project, the machine it runs on, a new
-  worktree or a checkout, an agent or a terminal), `add` (Add
-  project: open a folder, clone, or a new one, on a paired machine), `projects` (every machine's
-  projects, one row each with the machines it's on), `pair`, `hosts`.
-- `src/api/`: everything said to the server: `api.ts` (HTTP: /pair, /hello, /push/apns),
-  `socket.ts` (the `/ws` protocol, backoff, ping, the 4401 revoked close), `hosts.ts` and the
-  keychain.
-- `src/nebula/`: the daemon's world (`reducer.ts`, from its events), the client (requests with
-  Ack/Error, terminal input and output, transcripts), the home's lists, the screen reader for
-  questions (xterm headless), New task's requests and steps (`newTask.ts`, `startTask.ts`,
-  `worktrees.ts`). `quiet.ts` keeps a quiet socket to each other
-  paired machine (`connect` and its world, no terminals; closed in the background), `fleet.ts`
-  wires it in and asks each project's origin once (`git_origin`, `gh_repo_slug`), and
-  `projectGroups.ts` groups projects across machines as Orca does (GitHub owner/repo, else the
-  canonical remote, else one per machine).
+- `src/app/`: the screens (expo-router). `(tabs)/` is the tab bar's four (S75): Home (what needs
+  you on every machine, then Recent), Projects (each project once, its threads from every machine
+  it's on, `components/ProjectList.tsx`), Usage (plan limits per machine, one card per account)
+  and Settings (Machines, Notifications per machine, App: version, updates). A machine's
+  screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
+  thread's, or a terminal tab's with `?kind=terminal`, such as a shell from a project's or a
+  machine's ⋯: `nebula/shell.ts`), `changes/[id]`, `files/[id]`, `file`. `thread/[id]` takes an
+  old `observatory://thread/<id>` link to the machine with that thread. `new` (New task: the
+  project, the machine it runs on, a new worktree or a checkout, an agent or a terminal), `add`
+  (Add project: open a folder, clone, or a new one, on a paired machine), `pair`.
+- `src/api/`: everything said to the server over HTTP: `api.ts` (/pair, /hello, /push/apns),
+  `hosts.ts` and the keychain. `socket.ts` (the `/ws` protocol, backoff, ping, the 4401 revoked
+  close) and `address.ts` are the repo's `src/hub/`, shared and tested at the root.
+- `src/nebula/`: a connection to every paired machine (`conns.ts`: the shared Fleet,
+  `src/hub/fleet.ts`, for the sockets and each machine's world, `src/hub/world.ts`; a
+  `HostClient` per machine, `hostClient.ts`, for requests with Ack/Error, terminal input and
+  output and transcripts; `conn(hostId)` reaches one). The store keeps each machine's world,
+  hello and desktop prefs under its host id; thread ids only mean something on their own machine,
+  so lists, drafts and questions key by `hostId/agentId`. Projects grouped across machines as Orca
+  does (`src/nebula/projectGroups.ts`: GitHub owner/repo, else the canonical remote, else one per
+  machine; `fleet.ts` asks each project's origin once) and their threads in one order
+  (`src/nebula/projectThreads.ts`); the screen reader for questions (xterm headless); New task's
+  requests and steps (`newTask.ts`, `startTask.ts`, `worktrees.ts`).
 - A lead's thread opens as its project's chat, as on the desktop (`components/LeadChat.tsx`;
-  `nebula/leads.ts` finds the leads, `leadFeed.ts` reads its tasks and asks from its transcript,
-  `leadOutbox.ts` holds what you say until its turn ends). What a thread's terminal asks is
-  answered from the reader (`nebula/terminalAsk.ts`, `components/AskPanel.tsx`, `TypeIn.tsx`).
+  `nebula/leads.ts` finds each machine's leads, `leadFeed.ts` reads its tasks and asks from its
+  transcript, `leadOutbox.ts` holds what you say until its turn ends). What a thread's terminal
+  asks is answered from the reader (`nebula/terminalAsk.ts`, `components/AskPanel.tsx`,
+  `TypeIn.tsx`). All of it per machine, keyed by host id.
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
   `xterm.generated.ts`).
 - `src/push/`: notifications: permission, the token to each machine, the category's actions,
@@ -168,8 +178,8 @@ Notifications need the machine to send them: run `observatory serve` there with 
 (`--apns-key AuthKey_XXXX.p8 --apns-key-id XXXX --apns-team-id YYYY`; docs/SERVE.md), made in
 the Apple Developer site under Keys with Apple Push Notifications on. A build installed from the
 Mac is signed for development, so its notes go through APNs' sandbox; the app tells the machine
-which when it registers. After the first pairing the home offers to turn them on; later, Machines
-› ⋯ › Turn on notifications, then Send a test notification.
+which when it registers. After the first pairing the home offers to turn them on; later, Settings ›
+Notifications: a switch per machine, and Test.
 
 The mic shows when the machine was started with `--whisper` (docs/SERVE.md). It records m4a and
 sends it to `/transcribe`; the words land in the reply box, unsent.

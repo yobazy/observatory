@@ -64,9 +64,9 @@ export function shellPlace(world: World, terminal: TerminalTab | undefined): str
 }
 
 export interface ShellDeps {
-  /** Be on that machine, with its daemon's world in. */
-  ensureOn(hostId: string): Promise<void>;
-  /** The current machine's world, once on it. */
+  /** Wait for that machine, with its daemon's world in. */
+  whenReady(hostId: string): Promise<void>;
+  /** That machine's world, once it's in. */
   world(): World;
   request(variant: string, body: Record<string, unknown>): Promise<EntityId | null>;
 }
@@ -80,12 +80,12 @@ export interface Shell {
 
 const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Onto the machine, then the checkout's phone tab, made if there's none. */
+/** Its machine reached, then the checkout's phone tab, made if there's none. */
 export async function openShell(at: ShellAt, deps: ShellDeps): Promise<Shell> {
   try {
-    await deps.ensureOn(at.hostId);
+    await deps.whenReady(at.hostId);
   } catch (e) {
-    throw new Error(`Couldn't switch to ${at.hostName}: ${why(e)}`);
+    throw new Error(`Couldn't reach ${at.hostName}: ${why(e)}`);
   }
   const world = deps.world();
   const wt = shellCheckout(world, at.where, at.hostName);

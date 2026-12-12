@@ -9,8 +9,9 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { keyBytes, readScale, scaledSize, stepScale, typedWithCtrl, type TermKeyId } from "@shared/web/termKeyBytes";
-import { useApp } from "@/nebula/store";
-import { attach, detach, errText, onExit, onPty, request, resize, sendInput } from "@/nebula/client";
+import { useLive } from "@/nebula/store";
+import { conn, errText } from "@/nebula/client";
+import { useHostId } from "@/nebula/routes";
 import { shellPlace } from "@/nebula/shell";
 import { toast } from "@/nebula/toast";
 import { Sheet } from "@/components/Sheet";
@@ -30,9 +31,12 @@ export default function Terminal() {
   const { id, kind } = useLocalSearchParams<{ id: string; kind?: string }>();
   const tab = kind === "terminal";
   // A tab is titled by where it is (its name is "phone" or the Mac's).
-  const name = useApp((s) => (tab ? (shellPlace(s.world, s.world.terminals[id]) ?? s.world.terminals[id]?.name) : s.world.agents[id]?.name));
+  const hostId = useHostId();
+  const c = conn(hostId);
+  const { world, socket } = useLive(hostId);
+  const name = tab ? (shellPlace(world, world.terminals[id]) ?? world.terminals[id]?.name) : world.agents[id]?.name;
   const [menu, setMenu] = useState(false);
-  const up = useApp((s) => s.socket === "up" && s.world.loaded);
+  const up = socket === "up" && world.loaded;
   const insets = useSafeAreaInsets();
   const term = useRef<TerminalHandle>(null);
   const size = useRef<{ cols: number; rows: number } | null>(null);
@@ -45,7 +49,7 @@ export default function Terminal() {
   const [ended, setEnded] = useState<number | null | undefined>(undefined);
   const [keyboard, setKeyboard] = useState(false);
   const session = tab ? { Terminal: id } : { Agent: id };
-  const dictation = useDictation();
+  const dictation = useDictation(hostId);
 
   useEffect(() => {
     void AsyncStorage.getItem(SCALE_KEY).then((v) => setScale(readScale(v)));
@@ -53,24 +57,24 @@ export default function Terminal() {
 
   // Output for this session goes straight to the page, still base64.
   useEffect(() => {
-    const offPty = onPty(session, (chunk) => term.current?.post({ type: "write", data: chunk.data }));
-    const offExit = onExit(session, (code) => setEnded(code));
+    const offPty = c.onPty(session, (chunk) => term.current?.post({ type: "write", data: chunk.data }));
+    const offExit = c.onExit(session, (code) => setEnded(code));
     return () => {
       offPty();
       offExit();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [hostId, id]);
 
   const doAttach = useCallback(() => {
     if (attachedRef.current || !size.current || !up) return;
     attachedRef.current = true;
     term.current?.post({ type: "reset" });
     setEnded(undefined);
-    void attach(session, size.current).catch(() => (attachedRef.current = false));
-    if (!tab) noteSize(id, size.current.cols, size.current.rows);
+    void c.attach(session, size.current).catch(() => (attachedRef.current = false));
+    if (!tab) noteSize(hostId, id, size.current.cols, size.current.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, up]);
+  }, [hostId, id, up]);
 
   // Attached while shown and the hub is up; a reconnect attaches afresh
   // (the old socket's attachment went with it).
@@ -80,10 +84,10 @@ export default function Terminal() {
   }, [up, doAttach]);
   useEffect(
     () => () => {
-      if (attachedRef.current) void detach(session).catch(() => {});
+      if (attachedRef.current) void c.detach(session).catch(() => {});
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [id],
+    [hostId, id],
   );
 
   const onMessage = useCallback(
@@ -93,8 +97,8 @@ export default function Terminal() {
         size.current = { cols: m.cols, rows: m.rows };
         if (first || !attachedRef.current) doAttach();
         else {
-          void resize(session, size.current);
-          if (!tab) noteSize(id, m.cols, m.rows);
+          void c.resize(session, size.current);
+          if (!tab) noteSize(hostId, id, m.cols, m.rows);
         }
       } else if (m.type === "input") {
         const t = typedWithCtrl(ctrl.current, m.data);
@@ -102,17 +106,17 @@ export default function Terminal() {
           ctrl.current = t.armed;
           setCtrlOn(t.armed);
         }
-        void sendInput(session, t.data);
+        void c.sendInput(session, t.data);
       } else if (m.type === "mode") appCursor.current = m.appCursor;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [id, doAttach],
+    [hostId, id, doAttach],
   );
 
-  const press = (k: TermKeyId) => void sendInput(session, keyBytes(k, appCursor.current));
+  const press = (k: TermKeyId) => void c.sendInput(session, keyBytes(k, appCursor.current));
   const close = async () => {
     try {
-      await request("CloseTerminal", { id });
+      await c.request("CloseTerminal", { id });
       haptic.ok();
       if (router.canGoBack()) router.back();
     } catch (e) {
@@ -144,7 +148,7 @@ export default function Terminal() {
         }}
       />
       <Sheet open={menu} title={name ?? "Terminal"} onClose={() => setMenu(false)} groups={[[{ label: "Close terminal", destructive: true, onPress: () => void close() }]]} />
-      <OfflineBar />
+      <OfflineBar hosts={[hostId]} />
       {ended !== undefined && (
         <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}.${tab ? "" : " Send a reply to start it again."}`}</Text>
       )}
@@ -153,7 +157,7 @@ export default function Terminal() {
         {dictation && (
           <View style={{ paddingLeft: 8 }}>
             {/* What's said is typed into the terminal, not sent: ⏎ sends it. */}
-            <Mic size={36} onText={(heard) => void sendInput(session, heard)} />
+            <Mic hostId={hostId} size={36} onText={(heard) => void c.sendInput(session, heard)} />
           </View>
         )}
         <View style={{ flex: 1 }}>

@@ -1,20 +1,25 @@
-// The paired machines, as Orca's host list: tap one to switch to it, ⋯ to
-// open a terminal on it (S71: in its first project's main checkout, since
-// nebula keeps every terminal in a checkout), rename it, change its address
-// (the same machine at another address; the pairing stays) or remove it from
-// this phone. (The edit sheet waits for
-// the menu's to close: iOS shows one modal at a time.)
+// Settings (S75), the fourth tab: Machines (the paired machines as Orca's
+// host list, each with whether it's reached; ⋯ opens a terminal on it (S71:
+// in its first project's main checkout, since nebula keeps every terminal in
+// a checkout), renames it, changes its address (the same machine at another
+// address; the pairing stays) or removes it from this phone; ＋ pairs
+// another), Notifications (each machine's on or off, and a test buzz), and
+// App (its version, what it's running, Check for updates). (The edit sheet
+// waits for the menu's to close: iOS shows one modal at a time.)
 import { useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TabHeader } from "@/components/TabHeader";
+import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { formatAddress, parseAddress } from "@/api/address";
 import { removeHost, updateHost, type Host } from "@/api/hosts";
-import { hostsChanged, switchHost } from "@/nebula/boot";
+import { hostsChanged } from "@/nebula/boot";
 import { useApp } from "@/nebula/store";
 import { Sheet } from "@/components/Sheet";
 import { AppUpdate } from "@/components/AppUpdate";
 import { haptic } from "@/lib/haptics";
-import { disablePush, enablePush } from "@/push/push";
+import { disablePush, enablePush, turnOffPush } from "@/push/push";
 import { testApns } from "@/api/api";
 import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
@@ -26,22 +31,19 @@ import { C, R } from "@/theme";
 
 export default function Hosts() {
   const hosts = useApp((s) => s.hosts);
-  const current = useApp((s) => s.host);
-  const socket = useApp((s) => s.socket);
+  const live = useApp((s) => s.live);
   const [menu, setMenu] = useState<Host | null>(null);
   const [editing, setEditing] = useState<Host | null>(null);
   const machines = useMachines();
+  const insets = useSafeAreaInsets();
 
   /** Terminal, said where it opens. */
   const terminal = (h: Host): SheetAction => {
     const m = machines.find((x) => x.hostId === h.id);
     const p = m ? machineShellProject(m.world) : null;
     const open = () => {
-      // Out of this sheet, then out of Machines, then the terminal.
-      setTimeout(() => {
-        router.back();
-        void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" });
-      }, 350);
+      // Out of this sheet, then the terminal.
+      setTimeout(() => void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }), 350);
     };
     if (!m?.online) return { label: "Terminal", detail: "not reached", onPress: () => toast(`Can't reach ${h.name} now`) };
     if (!p) return { label: "Terminal", detail: "needs a project", onPress: () => toast(`No projects on ${h.name} yet: a terminal opens in a project's folder. Add one first.`) };
@@ -49,10 +51,24 @@ export default function Hosts() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.wrap}>
+    <ScrollView style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
+      <TabHeader title="Settings" />
+      <Text style={styles.section}>Machines</Text>
       <View style={styles.group}>
         {hosts.map((h, i) => {
-          const on = h.id === current?.id;
+          const l = live[h.id];
+          const st = l?.socket;
+          const state =
+            st === "revoked"
+              ? "Removed this phone · pair again"
+              : st !== "up"
+                ? st === "connecting"
+                  ? "Connecting"
+                  : "Can't reach it"
+                : l?.world.link.state === "connected"
+                  ? "Connected"
+                  : "nebula isn't answering";
+          const dot = st === "up" && l?.world.link.state === "connected" ? C.done : st === "connecting" || st === "up" ? C.amber : C.error;
           return (
             <View key={h.id}>
               {i > 0 && <View style={styles.line} />}
@@ -60,22 +76,20 @@ export default function Hosts() {
                 <Pressable
                   style={styles.main}
                   accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`${h.name}, ${state}`}
                   onPress={() => {
                     haptic.tap();
-                    if (!on) void switchHost(h);
-                    router.back();
+                    if (st === "revoked") router.push("/pair");
+                    else setMenu(h);
                   }}
                 >
-                  <View style={[styles.dot, { backgroundColor: on ? (socket === "up" ? C.done : C.amber) : C.raised }]} />
+                  <View style={[styles.dot, { backgroundColor: dot }]} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name}>{h.name}</Text>
                     <Text style={styles.addr} numberOfLines={1}>
-                      {h.sameOrigin ? "Same origin (dev only)" : h.address}
-                      {h.push ? "  ·  notifications on" : ""}
+                      {state} · {h.sameOrigin ? "same origin (dev only)" : h.address}
                     </Text>
                   </View>
-                  {on && <Text style={styles.check}>✓</Text>}
                 </Pressable>
                 <Pressable hitSlop={8} onPress={() => setMenu(h)} accessibilityLabel={`${h.name}: actions`} style={styles.more}>
                   <Text style={styles.moreText}>⋯</Text>
@@ -88,6 +102,42 @@ export default function Hosts() {
       <Pressable style={({ pressed }) => [styles.group, styles.add, pressed && { backgroundColor: C.press }]} onPress={() => router.push("/pair")} accessibilityRole="button">
         <Text style={styles.addText}>Pair another machine</Text>
       </Pressable>
+
+      <Text style={styles.section}>Notifications</Text>
+      <View style={styles.group}>
+        {hosts.map((h, i) => (
+          <View key={h.id}>
+            {i > 0 && <View style={styles.line} />}
+            <View style={[styles.row, styles.setting]}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>{h.name}</Text>
+                <Text style={styles.addr}>{!h.token ? "Not for this machine (dev only)" : h.push ? "Buzzes this phone when a thread needs you" : "Off"}</Text>
+              </View>
+              {h.token && h.push ? (
+                <Pressable onPress={() => void testApns(h).then(() => toast("Sent. It should buzz now."), (e) => toast(errText(e)))} hitSlop={6} accessibilityRole="button" style={styles.pill}>
+                  <Text style={styles.pillText}>Test</Text>
+                </Pressable>
+              ) : null}
+              {h.token ? (
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    void (h.push ? turnOffPush(h) : enablePush(h)).then(toast, (e) => toast(errText(e)));
+                  }}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: !!h.push }}
+                  accessibilityLabel={`Notifications from ${h.name}`}
+                  style={[styles.switch, h.push && styles.switchOn]}
+                >
+                  <View style={[styles.knob, h.push && styles.knobOn]} />
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ))}
+      </View>
+
+      <Text style={styles.section}>App</Text>
       <AppUpdate />
 
       <Sheet
@@ -98,16 +148,7 @@ export default function Hosts() {
           menu
             ? [
                 [terminal(menu)],
-                [
-                  { label: "Edit name and address", onPress: () => setTimeout(() => setEditing(menu), 350) },
-                  ...(menu.token
-                    ? [
-                        menu.push
-                          ? { label: "Send a test notification", onPress: () => void testApns(menu).then(() => toast("Sent. It should buzz now."), (e) => toast(errText(e))) }
-                          : { label: "Turn on notifications", onPress: () => void enablePush(menu).then(toast, (e) => toast(errText(e))) },
-                      ]
-                    : []),
-                ],
+                [{ label: "Edit name and address", onPress: () => setTimeout(() => setEditing(menu), 350) }],
                 [
                   {
                     label: "Remove from this phone",
@@ -166,6 +207,14 @@ function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
 }
 
 const styles = StyleSheet.create({
+  section: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4, marginTop: 6, marginBottom: -6 },
+  setting: { paddingHorizontal: 16, paddingVertical: 10, gap: 10, minHeight: 60 },
+  pill: { backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 6 },
+  pillText: { color: C.accent, fontSize: 14, fontWeight: "600" },
+  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
+  switchOn: { backgroundColor: C.done },
+  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },
+  knobOn: { alignSelf: "flex-end" },
   wrap: { padding: 16, gap: 14 },
   group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center" },
@@ -173,7 +222,6 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { color: C.text, fontSize: 17, fontWeight: "600" },
   addr: { color: C.faint, fontSize: 13, marginTop: 2 },
-  check: { color: C.accent, fontSize: 18, fontWeight: "700" },
   more: { paddingHorizontal: 16, paddingVertical: 14 },
   moreText: { color: C.muted, fontSize: 22 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
