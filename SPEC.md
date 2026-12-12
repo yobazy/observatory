@@ -756,7 +756,7 @@ Acceptance criteria:
 - Given a fake socket, then answers, errors, events, the backoff and its cap, retry now, the dead ping, stop and the revoked close behave as above (unit tests).
 - Given the server stopped and started again, then the bar shows and goes, and the list comes back (web build, sandbox).
 
-Status: built 2026-12-11; the unit tests pass. The bar and its retry were seen working with the dev web build while the sandbox server restarted. Not checked on an iPhone: locking the phone, changing networks.
+Status: built 2026-12-11; the unit tests pass. With the dev web build open on the home, the sandbox's server was stopped for 9 s: the bar said "Can't reach sandbox · Retrying", the machine's dot went red and the waiting threads showed disconnected; with the server back, the bar went and the list came back with its question, no reload. Not checked on an iPhone: locking the phone, changing networks.
 
 ### S60: Home: what needs you first, then the projects
 As a user, I want the app to open on what's waiting on me, with why, then every project's threads, so that I answer what matters first.

@@ -57,7 +57,12 @@ export function connectTo(host: Host) {
         reason: st === "up" ? "" : (reason ?? a.reason),
         downSince: st === "up" ? null : (a.downSince ?? Date.now()),
       }));
-      if (st === "down") failPending(reason ?? "Lost the connection.");
+      if (st === "down" || st === "revoked") {
+        // The daemon link went with the socket, as the web app's socket.ts says.
+        const why = reason ?? "Lost the connection.";
+        setApp((a) => ({ world: withLink(a.world, { state: "disconnected", reason: why }) }));
+        failPending(why);
+      }
       if (st === "up") {
         void openDaemon(false);
         // The dev-only host has no name of its own: the server's.
