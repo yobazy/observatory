@@ -92,86 +92,6 @@ fn cleaning_drops_content_unknown_fields_bad_kinds_and_old_times_and_keeps_the_r
 }
 
 #[test]
-fn a_batch_goes_to_its_events_days_and_a_repeated_batch_once() {
-    let dir = temp("append");
-    let yesterday = DAY - 3_600_000;
-    let events = vec![
-        ev(NOW),
-        ev(yesterday),
-        with(NOW, "n", json!("Fix the bug")),
-        ev(NOW + 1),
-    ];
-    let done = append(&dir, Some("batch01"), &events, Some("Bazil's Mac"), NOW).unwrap();
-    assert_eq!(
-        done,
-        Appended {
-            kept: 3,
-            dropped: 1,
-            duplicate: false
-        }
-    );
-    let today = fs::read_to_string(dir.join("2026-12-12.jsonl")).unwrap();
-    assert_eq!(today.lines().count(), 2);
-    assert_eq!(
-        fs::read_to_string(dir.join("2026-12-11.jsonl"))
-            .unwrap()
-            .lines()
-            .count(),
-        1
-    );
-    // A phone's event names no machine of its own, and its version is its own.
-    assert!(!today.contains("bazil-s-mac") && !today.contains("\"v\""));
-
-    let again = append(&dir, Some("batch01"), &events, None, NOW).unwrap();
-    assert_eq!(
-        again,
-        Appended {
-            kept: 0,
-            dropped: 0,
-            duplicate: true
-        }
-    );
-    assert_eq!(
-        fs::read_to_string(dir.join("2026-12-12.jsonl"))
-            .unwrap()
-            .lines()
-            .count(),
-        2
-    );
-
-    // A desktop's event is filled in with this build's version and machine.
-    let desk = json!({ "t": NOW, "app": "desktop", "sid": "d1", "k": "screen", "n": "sessions", "ms": 900 });
-    append(&dir, None, &[desk], Some("Bazil's Mac"), NOW).unwrap();
-    let last: Value = serde_json::from_str(
-        fs::read_to_string(dir.join("2026-12-12.jsonl"))
-            .unwrap()
-            .lines()
-            .last()
-            .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(last["m"], "bazil-s-mac");
-    assert_eq!(last["v"], env!("CARGO_PKG_VERSION"));
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_day_past_90_goes_on_the_next_write_and_day_89_stays() {
-    let dir = temp("retention");
-    fs::create_dir_all(&dir).unwrap();
-    let old = |days: i64| dir.join(format!("{}.jsonl", day_of(NOW - days * DAY_MS)));
-    for d in [89, 90, 91, 200] {
-        fs::write(old(d), "{}\n").unwrap();
-    }
-    fs::write(dir.join("outbox.jsonl"), "{}\n").unwrap();
-    append(&dir, None, &[ev(NOW)], None, NOW).unwrap();
-    assert!(old(89).exists() && old(90).exists());
-    assert!(!old(91).exists() && !old(200).exists());
-    assert!(dir.join("outbox.jsonl").exists(), "only days are pruned");
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn durations_read_as_a_person_says_them() {
     assert_eq!(duration(850), "850ms");
     assert_eq!(duration(12_400), "12s");
@@ -612,4 +532,30 @@ fn only_a_machines_address_is_a_hub() {
     ] {
         assert!(forward::hub_url(bad).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn a_start_counts_for_the_new_task_it_was_made_from_not_one_left_just_before() {
+    let e = |t: i64, k: &str, n: &str, extra: Value| {
+        let mut v = json!({ "t": t, "app": "web", "sid": "w9", "k": k, "n": n });
+        v.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        v
+    };
+    let evs = vec![
+        // Left with Esc, then opened again a second later and started 2 s
+        // after that: within the first one's 5 s of grace, but not its.
+        e(at(1, 0), "screen", "new_task", json!({ "ms": 4000 })),
+        e(at(1, 3), "action", "task.start", json!({ "ok": true })),
+        e(at(1, 3), "screen", "new_task", json!({ "ms": 2000 })),
+        e(at(1, 4), "timing", "task.opened", json!({ "ms": 900 })),
+    ];
+    let s = summarize(&evs, 7, NOW - 7 * DAY_MS, NOW, None, None);
+    let steps: Vec<_> = s.funnels[0]
+        .steps
+        .iter()
+        .map(|x| (x.name.as_str(), x.count))
+        .collect();
+    assert_eq!(steps, [("opened", 2), ("started", 1), ("thread_opened", 1)]);
 }

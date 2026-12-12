@@ -15,6 +15,8 @@
 mod forward;
 pub mod report;
 mod rows;
+#[cfg(test)]
+mod store_tests;
 pub mod summary;
 #[cfg(test)]
 #[path = "tests.rs"]
@@ -163,7 +165,13 @@ pub fn append(
     let key = batch
         .filter(|b| is_token(b))
         .map(|b| format!("{}|{b}", dir.display()));
-    if key.as_ref().is_some_and(|k| seen.contains(k)) {
+    // Kept in the folder too, so a batch sent again after this server
+    // restarted (the answer lost with it) is still taken once.
+    let ids = dir.join(BATCHES_FILE);
+    let on_disk = |b: &str| fs::read_to_string(&ids).is_ok_and(|t| t.lines().any(|l| l == b));
+    if key.as_ref().is_some_and(|k| seen.contains(k))
+        || batch.is_some_and(|b| is_token(b) && on_disk(b))
+    {
         return Ok(Appended {
             duplicate: true,
             ..Appended::default()
@@ -197,6 +205,7 @@ pub fn append(
         if seen.len() > SEEN_BATCHES {
             seen.pop_front();
         }
+        remember_batch(&ids, batch.unwrap_or_default());
     }
     prune(dir, now);
     Ok(Appended {
@@ -204,6 +213,18 @@ pub fn append(
         dropped: events.len() - kept,
         duplicate: false,
     })
+}
+
+/// The batch ids taken lately, one a line, beside the days.
+const BATCHES_FILE: &str = "batches.txt";
+
+/// Add `id` to the ids on disk, keeping the last SEEN_BATCHES of them.
+fn remember_batch(path: &Path, id: &str) {
+    let old = fs::read_to_string(path).unwrap_or_default();
+    let mut ids: Vec<&str> = old.lines().filter(|l| !l.is_empty()).collect();
+    ids.push(id);
+    let keep = &ids[ids.len().saturating_sub(SEEN_BATCHES)..];
+    let _ = fs::write(path, format!("{}\n", keep.join("\n")));
 }
 
 /// The day a file is for, from its name.

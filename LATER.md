@@ -47,3 +47,5 @@
 - iPhone app icons (S75): an SVG logo or picked SVG icon can't be drawn without react-native-svg (native), so the phone passes over it for the next choice; rasterize SVGs server-side in `project_logo_small` (e.g. resvg) if repos keep only SVG logos.
 - iPhone app Usage (S75): two machines count as the same account when their providers' numbers match; have `plan_limits` say which account it read (a hash of the account id) so the merge doesn't rest on numbers.
 - Phone previews (S81): a dev server's page (the desktop's `web` kind) through the machine, since its localhost isn't the phone's.
+- S79: the desktop's reply-card taps aren't in the metrics (Reader.tsx is at its line limit); split it, then note `card.option` / `card.send` there as the phone does.
+- S79: the web build opened from the Mac's own `observatory serve` keeps its metrics on the Mac; forward them to pc as the Tauri app's outbox does.

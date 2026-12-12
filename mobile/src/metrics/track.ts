@@ -10,6 +10,8 @@ export interface MetricsSink {
   track(k: MetricKind, n: string, fields: MetricFields, hostId: string | null): void;
   taskStarted(key: string): void;
   flush(): Promise<void>;
+  /** The screen on show (screens.ts's names). */
+  where(): string | null;
 }
 
 let sink: MetricsSink | null = null;
@@ -23,6 +25,9 @@ export const track = (k: MetricKind, n: string, fields: MetricFields = {}, hostI
 
 /** Start made this thread (`hostId/id`): its coming on screen is timed. */
 export const taskStarted = (key: string) => sink?.taskStarted(key);
+
+/** The screen on show now, when the app is listening. */
+export const where = () => sink?.where() ?? null;
 
 /** Send what waits now (before a restart). */
 export const flushMetrics = () => sink?.flush() ?? Promise.resolve();

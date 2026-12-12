@@ -8,6 +8,8 @@ import { useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { commentPrompt, type CommentKind, type MockComment, type Target } from "@shared/nebula/commentText";
 import { sendToLead } from "./leadOutbox";
+import { track } from "@/metrics/track";
+import { kindOf } from "./previewFiles";
 
 const lists = new Map<string, MockComment[]>();
 const subs = new Set<() => void>();
@@ -33,6 +35,7 @@ export function useComments(hostId: string, path: string): MockComment[] {
 export function addComment(hostId: string, path: string, target: Target, note: string) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   write(keyOf(hostId, path), [...commentsOn(hostId, path), { id, target, note: note.trim(), sent: false }]);
+  track("action", "comment.pin", { kind: kindOf(path) }, hostId);
 }
 
 export function removeComment(hostId: string, path: string, id: string) {
@@ -51,7 +54,11 @@ export function clearComments(hostId: string, path: string) {
 export async function sendComments(hostId: string, path: string, kind: CommentKind, agent: Agent): Promise<{ how: "sent" | "queued"; n: number }> {
   const unsent = commentsOn(hostId, path).filter((c) => !c.sent);
   if (!unsent.length) return { how: "sent", n: 0 };
-  const how = await sendToLead(hostId, agent, commentPrompt(path, kind, unsent));
+  const how = await sendToLead(hostId, agent, commentPrompt(path, kind, unsent)).catch((e) => {
+    track("action", "comment.send", { ok: false, c: unsent.length, kind: kindOf(path) }, hostId);
+    throw e;
+  });
+  track("action", "comment.send", { ok: true, c: unsent.length, kind: kindOf(path), via: how }, hostId);
   write(
     keyOf(hostId, path),
     commentsOn(hostId, path).map((c) => (unsent.some((u) => u.id === c.id) ? { ...c, sent: true } : c)),

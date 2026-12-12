@@ -23,6 +23,7 @@ import { onAnyHostInput } from "@/nebula/hostClient";
 import { findLeads } from "@/nebula/leads";
 import { listen } from "./track";
 import { screenOf, threadOn } from "./screens";
+import { kindOf } from "@/nebula/previewFiles";
 
 const PREFS_KEY = "observatory.metrics";
 const QUEUE_KEY = "observatory.metrics.queue";
@@ -56,13 +57,18 @@ const queue = new MetricsQueue({
     if (!hostId) throw new Error("No machine to send to.");
     await conn(hostId).invoke("metrics_append", { ...batch });
   },
-  // Kept a second later, so a burst is written once.
-  save: (s) => {
+  // A batch made or sent is kept at once, so one sent again after a restart
+  // keeps its id and pc takes it once; new events a second later, so a
+  // burst is written once.
+  save: (s, now) => {
     saved = s;
-    saveTimer ??= setTimeout(() => {
+    const write = () => {
+      if (saveTimer) clearTimeout(saveTimer);
       saveTimer = null;
       void AsyncStorage.setItem(QUEUE_KEY, JSON.stringify(saved)).catch(() => {});
-    }, 1000);
+    };
+    if (now) write();
+    else saveTimer ??= setTimeout(write, 1000);
     changed();
   },
 });
@@ -104,6 +110,8 @@ function navigated(segments: readonly string[], params: Record<string, unknown>)
   current = name;
   if (!active) return;
   signals.setScreen(name);
+  // A file previewed (S81), by its kind, never its name.
+  if (name === "preview" && typeof params.path === "string") push("action", "preview.open", { kind: kindOf(params.path), from: from ?? undefined, m: hostId ? machineOf(hostId) : undefined });
   const t = threadOn(name, params);
   if (t) signals.threadShown(seen(t.hostId, liveOf(getApp(), t.hostId).world.agents[t.id], t.key), t.on, from);
   else signals.threadHidden();
@@ -131,6 +139,7 @@ export function startMetrics() {
     track: (k, n, f, hostId) => push(k, n, { ...f, m: f.m ?? (hostId ? machineOf(hostId) : undefined) }),
     taskStarted: (key) => signals.taskStarted(key),
     flush: () => queue.flush().then(() => {}),
+    where: () => current,
   });
   void Promise.all([AsyncStorage.getItem(PREFS_KEY), AsyncStorage.getItem(QUEUE_KEY)]).then(
     ([p, q]) => {

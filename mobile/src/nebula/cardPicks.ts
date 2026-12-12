@@ -8,6 +8,7 @@ import { readCard, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { liveReply, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
 import { conn } from "./client";
+import { track, where } from "@/metrics/track";
 
 export interface Taps {
   /** The reply the taps are on. */
@@ -38,6 +39,7 @@ export const useSent = (agentId: string) => useSyncExternalStore(listen, () => s
  *  `agentId` here and below is the thread's key, `hostId/agentId`. */
 export function pick(agentId: string, n: number, ask: number, letter: string) {
   const cur = taps.get(agentId);
+  track("action", "card.option", { from: where() ?? undefined }, agentId.split("/")[0]);
   setTaps(agentId, n, togglePick(cur?.n === n ? cur.picks : {}, ask, letter));
 }
 
@@ -69,14 +71,20 @@ export async function sendPicks(
     .readTranscript(agent, null)
     .catch(() => null);
   if (t) {
-    if (liveReply(t.entries, skip) !== at.n) throw new Error(`${agent.name} has said more since. Read it and pick again.`);
+    const stale = (why: string) => track("action", "card.send", { ok: false, step: why, from: where() ?? undefined }, hostId);
+    if (liveReply(t.entries, skip) !== at.n) {
+      stale("said_more");
+      throw new Error(`${agent.name} has said more since. Read it and pick again.`);
+    }
     const now = t.entries.find((e) => e.n === at.n);
     if (now && !sameAsks(at.card, readCard(now.text), picks)) {
+      stale("changed");
       clearTaps(key);
       throw new Error("That reply's decisions changed. Pick again.");
     }
   }
   await deliver(replyFor(picks, note));
+  track("action", "card.send", { ok: true, c: Object.keys(picks).length, kind: note.trim() ? "note" : undefined, from: where() ?? undefined }, hostId);
   sent.set(key, { n: at.n, picks });
   taps.delete(key);
   changed();
@@ -85,6 +93,9 @@ export async function sendPicks(
 /** Send a quick answer ("Go ahead") to the card at `n`. */
 export async function sendQuick(hostId: string, agent: Agent, n: number, text: string, deliver: (text: string) => Promise<unknown>) {
   await deliver(text);
+  // Go ahead or Yes from Home's row is its own workflow.
+  const from = where();
+  track("action", from === "home" ? "home.quick" : "card.quick", { ok: true, from: from ?? undefined }, hostId);
   const key = `${hostId}/${agent.id}`;
   sent.set(key, { n, picks: {}, said: text });
   taps.delete(key);

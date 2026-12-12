@@ -272,3 +272,22 @@ test("a dropped link is timed until it's back; one closed for the background isn
     { k: 'timing', n: 'first_content', ms: 900 },
   ]);
 });
+
+test('a batch is kept the moment it is made and sent, so a launch after sends nothing twice', async () => {
+  const kept = [];
+  const sent = [];
+  const q = new MetricsQueue({ send: async (b) => void sent.push(b), save: (s, now) => kept.push({ now, n: s.events.length, pending: s.pending?.batch ?? null }), now: () => NOW, random: () => 0.5 });
+  q.push(ev({ n: 'a' }));
+  await q.flush();
+  assert.deepEqual(kept, [
+    { now: false, n: 1, pending: null },
+    { now: true, n: 0, pending: 'b8888888888888888' },
+    { now: true, n: 0, pending: null },
+  ]);
+  // What a restart right after finds: nothing to send again.
+  const again = [];
+  const next = new MetricsQueue({ send: async (b) => void again.push(b), now: () => NOW });
+  next.restore({ events: [], pending: null });
+  await next.flush();
+  assert.deepEqual(again, []);
+});

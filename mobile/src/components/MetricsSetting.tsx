@@ -51,7 +51,7 @@ export function MetricsSetting() {
       </View>
       <Text style={styles.hint}>
         {m.on
-          ? `Kept only on ${to?.name ?? "your machine"}, for its Metrics view and \`observatory metrics\`.${m.waiting ? ` ${m.waiting} waiting to be sent.` : ""}`
+          ? `Kept only on ${to?.name ?? "your machine"}, for its Metrics view and its metrics report.${m.waiting ? ` ${m.waiting} waiting to be sent.` : ""}`
           : "Off: nothing is noted or sent."}
       </Text>
       <Sheet

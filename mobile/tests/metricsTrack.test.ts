@@ -1,12 +1,20 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The card and comment modules' machine side, which needs React Native.
+vi.mock("@/nebula/client", () => ({ conn: () => ({}) }));
+vi.mock("@/nebula/leadOutbox", () => ({ sendToLead: async () => "sent" }));
 import type { EntityId } from "@shared/nebula/types";
 import { startTask, type StartDeps, type StartPlan } from "@/nebula/startTask";
 import { listen } from "@/metrics/track";
+import { pick, sendQuick } from "@/nebula/cardPicks";
+import { addComment, sendComments } from "@/nebula/previewComments";
+import type { Agent } from "@shared/nebula/types";
 
 /** What the phone's action modules noted for the metrics (S79). */
-function noted() {
+function noted(screen: string | null = null) {
   const out: unknown[] = [];
   listen({
+    where: () => screen,
     track: (k, n, f, hostId) => out.push([k, n, f, hostId]),
     taskStarted: (key) => out.push(["started", key]),
     flush: async () => {},
@@ -63,5 +71,32 @@ describe("Start, as the metrics see it", () => {
 
   it("does nothing when nothing listens", async () => {
     await expect(startTask(plan, deps())).resolves.toEqual({ thread: "a-new", worktree: "w-new" });
+  });
+});
+
+describe("cards and comments, as the metrics see them", () => {
+  const agent = { id: "agent-2", name: "agent-2" } as Agent;
+
+  it("a tap, and a quick answer from Home or from the thread, each say where", async () => {
+    const home = noted("home");
+    pick("pc/agent-2", 4, 1, "B");
+    await sendQuick("pc", agent, 4, "Go ahead", async () => {});
+    expect(home).toEqual([
+      ["action", "card.option", { from: "home" }, "pc"],
+      ["action", "home.quick", { ok: true, from: "home" }, "pc"],
+    ]);
+    const thread = noted("thread");
+    await sendQuick("pc", agent, 4, "Yes", async () => {});
+    expect(thread).toEqual([["action", "card.quick", { ok: true, from: "thread" }, "pc"]]);
+  });
+
+  it("a pinned comment and a sent batch say the file's kind and how many, never its name or words", async () => {
+    const out = noted("preview");
+    addComment("pc", "/repo/mock/home.html", { selector: "h1", tag: "h1", text: "Welcome" }, "make it bigger");
+    await sendComments("pc", "/repo/mock/home.html", "page", agent);
+    expect(out).toEqual([
+      ["action", "comment.pin", { kind: "html" }, "pc"],
+      ["action", "comment.send", { ok: true, c: 1, kind: "html", via: "sent" }, "pc"],
+    ]);
   });
 });

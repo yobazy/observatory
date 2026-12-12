@@ -20,7 +20,10 @@ export interface QueueSaved {
 
 export interface QueueDeps {
   send(batch: Batch): Promise<void>;
-  save?(saved: QueueSaved): void;
+  /** Keep what waits. `now` when a batch was made, sent or dropped: that must
+   *  be kept before anything else happens, or a launch after could send its
+   *  events again under another id; a new event alone can wait a moment. */
+  save?(saved: QueueSaved, now: boolean): void;
   now?(): number;
   random?(): number;
   /** The most it holds (default 2000). */
@@ -81,8 +84,7 @@ export class MetricsQueue {
     const ev = cleanEvent(raw, this.now());
     if (!ev) return;
     this.events.push(ev);
-    this.trim();
-    this.save();
+    this.save(this.trim());
   }
 
   /** Send what waits, a batch at a time. Resolves true when all of it went,
@@ -115,13 +117,15 @@ export class MetricsQueue {
   }
 
   /** Past the cap the oldest go: a batch waiting to be sent is the oldest. */
-  private trim() {
-    if (this.size <= this.cap) return;
-    if (this.pending) this.pending = null;
+  private trim(): boolean {
+    if (this.size <= this.cap) return false;
+    const dropped = !!this.pending;
+    this.pending = null;
     if (this.events.length > this.cap) this.events = this.events.slice(this.events.length - this.cap);
+    return dropped;
   }
 
-  private save() {
-    this.deps.save?.({ events: this.events, pending: this.pending });
+  private save(now = true) {
+    this.deps.save?.({ events: this.events, pending: this.pending }, now);
   }
 }

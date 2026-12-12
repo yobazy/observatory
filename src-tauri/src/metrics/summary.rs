@@ -89,16 +89,31 @@ fn visits<'a>(evs: &'a [Ev], screen: &'a str) -> impl Iterator<Item = (&'a str, 
         .map(|e| (e.sid.as_str(), e.t - e.ms.unwrap_or(0), e.t))
 }
 
+/// Each visit with how far past its end something may still count for it:
+/// `grace`, but never into the next visit to the same screen in that
+/// session, so a Start after a New task left unfinished counts only for the
+/// one it was made from.
+fn windows<'a>(evs: &'a [Ev], screen: &'a str, grace: i64) -> Vec<(&'a str, i64, i64)> {
+    let all: Vec<_> = visits(evs, screen).collect();
+    all.iter()
+        .map(|&(sid, s, e)| {
+            let next = all
+                .iter()
+                .filter(|&&(o, os, _)| o == sid && os > s)
+                .map(|&(_, os, _)| os - 1)
+                .min()
+                .unwrap_or(i64::MAX);
+            (sid, s, (e + grace).min(next))
+        })
+        .collect()
+}
+
 /// Visits of `screen` that ended in `action` going through.
 fn finished(evs: &[Ev], screen: &str, action: &str) -> (usize, usize) {
-    let all: Vec<_> = visits(evs, screen).collect();
+    let all = windows(evs, screen, START_GRACE_MS);
     let done = all
         .iter()
-        .filter(|(sid, s, e)| {
-            any_in(evs, sid, "action", action, *s, e + START_GRACE_MS, |x| {
-                x.ok == Some(true)
-            })
-        })
+        .filter(|(sid, s, to)| any_in(evs, sid, "action", action, *s, *to, |x| x.ok == Some(true)))
         .count();
     (all.len(), done)
 }
@@ -178,33 +193,21 @@ pub fn summarize(
     workflows.truncate(20);
 
     // New task → started → thread opened, by each visit to New task.
-    let nt: Vec<_> = visits(&evs, "new_task").collect();
-    let started: Vec<_> = nt
-        .iter()
-        .filter(|(sid, s, e)| {
-            any_in(
-                &evs,
-                sid,
-                "action",
-                "task.start",
-                *s,
-                e + START_GRACE_MS,
-                |x| x.ok == Some(true),
-            )
+    let nt = windows(&evs, "new_task", START_GRACE_MS);
+    let long = windows(&evs, "new_task", OPENED_GRACE_MS);
+    let started: Vec<usize> = (0..nt.len())
+        .filter(|&i| {
+            let (sid, s, to) = nt[i];
+            any_in(&evs, sid, "action", "task.start", s, to, |x| {
+                x.ok == Some(true)
+            })
         })
         .collect();
     let opened = started
         .iter()
-        .filter(|(sid, s, e)| {
-            any_in(
-                &evs,
-                sid,
-                "timing",
-                "task.opened",
-                *s,
-                e + OPENED_GRACE_MS,
-                |_| true,
-            )
+        .filter(|&&i| {
+            let (sid, s, to) = long[i];
+            any_in(&evs, sid, "timing", "task.opened", s, to, |_| true)
         })
         .count();
     // Needs you opened → answered.
