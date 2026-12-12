@@ -80,7 +80,12 @@ export default function NewTask() {
             }}
           />
         ))}
-        {!projects.length && <Text style={styles.muted}>No projects on this machine. Add one on the Mac.</Text>}
+        {!projects.length && (
+          <>
+            <Text style={styles.muted}>No projects on this machine yet.</Text>
+            <Chip on label="Add a project" onPress={() => router.replace("/add")} />
+          </>
+        )}
       </View>
       {trees.length > 1 && (
         <>

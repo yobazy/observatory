@@ -56,7 +56,7 @@ pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// `git -C dir args…`, killed after `timeout`, with `env` set on top.
-fn run_git(
+pub(crate) fn run_git(
     dir: &Path,
     args: &[&str],
     timeout: Duration,

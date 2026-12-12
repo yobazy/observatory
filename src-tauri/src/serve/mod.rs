@@ -16,6 +16,7 @@
 
 mod apns;
 mod auth;
+mod clone;
 mod commands;
 mod devices;
 mod files;

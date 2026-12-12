@@ -110,6 +110,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         }
         "inspect_folder" => ok(daemon::inspect_folder(arg(a, "path")?)),
         "list_folders" => res(super::folders::list_folders(arg(a, "path")?)),
+        // The phone's Clone from URL (clone.rs).
+        "git_clone" => res(super::clone::git_clone(arg(a, "url")?, arg(a, "parent")?).await),
 
         // The Read view.
         "thread_transcript" => res(crate::transcript::thread_transcript(

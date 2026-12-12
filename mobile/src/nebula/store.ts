@@ -22,9 +22,11 @@ export interface AppState {
   hello: Hello | null;
   /** The hosts list has been read from the keychain. */
   booted: boolean;
+  /** A project just added, for Home to scroll to and mark. */
+  focus: string | null;
 }
 
-let state: AppState = { world: EMPTY, socket: "down", reason: "", downSince: null, prefs: {}, host: null, hosts: [], hello: null, booted: false };
+let state: AppState = { world: EMPTY, socket: "down", reason: "", downSince: null, prefs: {}, host: null, hosts: [], hello: null, booted: false, focus: null };
 const subs = new Set<() => void>();
 
 export const getApp = () => state;

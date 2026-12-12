@@ -1,12 +1,13 @@
 // Home: what needs you first, each with the question on its screen, then
 // every project with its threads. Pull down to connect to the daemon afresh;
-// search narrows both. The machine's name at the top switches machines.
-import { useCallback, useMemo, useState } from "react";
-import { Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
+// search narrows both. The machine's name at the top switches machines; ＋
+// starts a task or adds a project, which is then scrolled to and marked.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
-import { useApp } from "@/nebula/store";
+import { setApp, useApp } from "@/nebula/store";
 import { buildHome, type ThreadRow as Row } from "@/nebula/home";
 import { refresh } from "@/nebula/client";
 import { useQuestions } from "@/nebula/useQuestions";
@@ -31,6 +32,9 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<Agent | null>(null);
+  const [menu, setMenu] = useState(false);
+  const focus = useApp((s) => s.focus);
+  const list = useRef<SectionList<Row, Section>>(null);
 
   const home = useMemo(() => buildHome(world, prefs, query), [world, prefs, query]);
   const questions = useQuestions(useMemo(() => home.needsYou.map((r) => r.agent), [home.needsYou]));
@@ -41,6 +45,21 @@ export default function Home() {
     ],
     [home],
   );
+
+  // A project just added: scroll to it once it's in the list, mark it a while.
+  const focusAt = focus ? sections.findIndex((x) => x.key === focus) : -1;
+  const toFocus = useCallback(() => {
+    if (focusAt >= 0) list.current?.scrollToLocation({ sectionIndex: focusAt, itemIndex: 0, viewOffset: 40, animated: true });
+  }, [focusAt]);
+  useEffect(() => {
+    const t = setTimeout(toFocus, 300);
+    return () => clearTimeout(t);
+  }, [toFocus]);
+  useEffect(() => {
+    if (!focus) return;
+    const t = setTimeout(() => setApp({ focus: null }), 6_000);
+    return () => clearTimeout(t);
+  }, [focus]);
 
   const onRefresh = useCallback(async () => {
     setPulling(true);
@@ -59,7 +78,7 @@ export default function Home() {
       options={{
         headerRight: () =>
           host ? (
-            <Pressable onPress={() => router.push("/new")} hitSlop={10} accessibilityLabel="New task" style={styles.plus}>
+            <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="New task or project" style={styles.plus}>
               <Text style={styles.plusText}>＋</Text>
             </Pressable>
           ) : null,
@@ -87,6 +106,14 @@ export default function Home() {
       {header}
       <OfflineBar />
       <SectionList
+        ref={list}
+        // The dev web build's list never renders past its first batch: all at once there.
+        initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
+        // Not laid out yet: jump near it by the rows' average height, then again.
+        onScrollToIndexFailed={(info) => {
+          list.current?.getScrollResponder()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
+          setTimeout(toFocus, 250);
+        }}
         sections={sections}
         keyExtractor={(r) => r.agent.id}
         contentInsetAdjustmentBehavior="automatic"
@@ -115,9 +142,10 @@ export default function Home() {
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, section.needs && { color: C.waiting }]} numberOfLines={1}>
+            <Text style={[styles.sectionTitle, section.needs && { color: C.waiting }, section.key === focus && { color: C.accent }]} numberOfLines={1}>
               {section.title}
             </Text>
+            {section.key === focus ? <Text style={styles.added}>Added</Text> : null}
             {!section.needs && section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
           </View>
         )}
@@ -137,15 +165,43 @@ export default function Home() {
           </View>
         )}
         renderSectionFooter={({ section }) =>
-          section.data.length === 0 ? <Text style={styles.none}>No threads yet</Text> : null
+          section.data.length === 0 ? (
+            <View style={styles.noneRow}>
+              <Text style={styles.none}>No threads yet</Text>
+              {!query && (
+                <Pressable onPress={() => router.push({ pathname: "/new", params: { project: section.key } })} accessibilityRole="button" hitSlop={6}>
+                  <Text style={styles.link}>Start a task</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : null
         }
         ListEmptyComponent={
           world.loaded ? (
-            <Text style={styles.none}>{query ? "Nothing matches." : "No projects on this machine yet."}</Text>
+            query ? (
+              <Text style={styles.none}>Nothing matches.</Text>
+            ) : (
+              <View style={styles.noProjects}>
+                <Text style={styles.none}>No projects on {host?.name ?? "this machine"} yet.</Text>
+                <Pressable onPress={() => router.push("/add")} style={styles.addBtn} accessibilityRole="button">
+                  <Text style={styles.addText}>Add a project</Text>
+                </Pressable>
+              </View>
+            )
           ) : (
             <Text style={styles.none}>{socket === "up" ? "Loading…" : "Connecting…"}</Text>
           )
         }
+      />
+      <Sheet
+        open={menu}
+        onClose={() => setMenu(false)}
+        groups={[
+          [
+            { label: "New task", onPress: () => router.push("/new") },
+            { label: "Add project", detail: "Folder, clone or new", onPress: () => router.push("/add") },
+          ],
+        ]}
       />
       <Sheet open={!!held} title={held?.name} groups={held ? threadActions(held, { here: "list" }) : []} onClose={() => setHeld(null)} />
     </View>
@@ -175,4 +231,10 @@ const styles = StyleSheet.create({
   cardBottom: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, overflow: "hidden" },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 38 },
   none: { color: C.faint, fontSize: 14, paddingHorizontal: 20, paddingVertical: 8 },
+  noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 20 },
+  link: { color: C.accent, fontSize: 14 },
+  added: { color: C.accentInk, backgroundColor: C.accent, fontSize: 11, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
+  noProjects: { alignItems: "flex-start", gap: 6 },
+  addBtn: { marginHorizontal: 20, backgroundColor: C.accent, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 10 },
+  addText: { color: C.accentInk, fontSize: 16, fontWeight: "700" },
 });

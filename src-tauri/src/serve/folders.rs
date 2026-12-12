@@ -1,6 +1,7 @@
 //! The web build's folder picker (src/web/folderPicker.ts): the folders in
 //! one folder on this machine, since a browser can't pick from the hub's
-//! disk. Only the owner gets this far (auth.rs).
+//! disk, and the phone's Open folder (S68). Only the owner gets this far
+//! (auth.rs).
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,8 @@ pub struct Listing {
     pub folders: Vec<String>,
     /// Whether it's a git checkout, as a project usually is.
     pub repo: bool,
+    /// Which of `folders` are git checkouts, for the phone to mark.
+    pub checkouts: Vec<String>,
 }
 
 /// The folders in `path`, or in the home folder when none is given.
@@ -34,7 +37,13 @@ pub fn list_folders(path: Option<PathBuf>) -> Result<Listing, String> {
         .collect();
     folders.sort_by_key(|n| n.to_lowercase());
     folders.truncate(MAX);
+    let checkouts = folders
+        .iter()
+        .filter(|n| path.join(n).join(".git").exists())
+        .cloned()
+        .collect();
     Ok(Listing {
+        checkouts,
         parent: path.parent().map(Path::to_path_buf),
         repo: path.join(".git").exists(),
         folders,
@@ -56,6 +65,7 @@ mod tests {
         let got = list_folders(Some(dir.clone())).unwrap();
         assert_eq!(got.folders, ["Alpha", "beta", "gamma"]);
         assert!(!got.repo);
+        assert_eq!(got.checkouts, ["gamma"]);
         assert!(list_folders(Some(dir.join("gamma"))).unwrap().repo);
         assert_eq!(
             got.parent,

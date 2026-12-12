@@ -63,8 +63,8 @@ machine revokes this phone, the app says to pair again.
 
 ## What's in it
 
-- `src/app/`: the screens (expo-router): home, `thread/[id]`, `terminal/[id]`, `new`, `pair`,
-  `hosts`.
+- `src/app/`: the screens (expo-router): home, `thread/[id]`, `terminal/[id]`, `new`, `add` (Add
+  project: open a folder, clone, or a new one, on a paired machine), `pair`, `hosts`.
 - `src/api/`: everything said to the server: `api.ts` (HTTP: /pair, /hello, /push/apns),
   `socket.ts` (the `/ws` protocol, backoff, ping, the 4401 revoked close), `hosts.ts` and the
   keychain.
