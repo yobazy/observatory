@@ -277,6 +277,7 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
             {index > 0 && <View style={styles.sep} />}
             <ThreadRow
               row={item}
+              hostId={item.hostId}
               machine={section.many ? item.hostName : undefined}
               onPress={() => openThread(item)}
               onLongPress={() => {

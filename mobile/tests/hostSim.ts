@@ -1,0 +1,152 @@
+// Paired machines for the tests that send to threads (S84): the real
+// connections (conns.ts, HostClient, HubSocket) over fake sockets and a
+// hand-moved clock, a daemon that answers what's typed in when told to,
+// and the outbox's pauses taken out.
+import { HubSocket } from "@/api/socket";
+import type { Host } from "@/api/hosts";
+import type { Hello } from "@/api/api";
+import { createConns, useConns } from "@/nebula/conns";
+import { setApp } from "@/nebula/store";
+import { resetOutbox, timing } from "@/nebula/outbox";
+import { setDraft } from "@/nebula/drafts";
+import type { Entry } from "@shared/nebula/transcript";
+import type { Agent } from "@shared/nebula/types";
+import { FakeWs, clock } from "./fakeSocket";
+import { project, worktree } from "./fixtures";
+
+type Msg = { id: number; cmd: string; args: Record<string, unknown> };
+
+export const settle = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+};
+
+const host = (id: string): Host => ({ id, name: id, address: `${id}.ts.net:7443`, token: `t-${id}`, deviceId: null, pairedAt: 0 });
+
+/** Machines `ids`, paired, not yet reached. */
+export function machines(...ids: string[]) {
+  const made: FakeWs[] = [];
+  const c = clock();
+  let now = 1_000_000;
+  timing.now = () => now;
+  // A pause moves the clock and lets the rest of the test run.
+  timing.wait = (ms: number) => {
+    now += ms;
+    return new Promise((r) => setTimeout(r, 0));
+  };
+  resetOutbox();
+  for (const k of ["pc", "mac"]) for (const a of ["lead", "held", "agent-1", "agent-2"]) setDraft(`${k}/${a}`, "");
+  const conns = createConns({
+    make: (h) =>
+      new HubSocket(`wss://${h.address}/ws`, { Authorization: `Bearer ${h.token}` }, (u, hd) => {
+        const ws = new FakeWs(u, hd);
+        made.push(ws);
+        return ws;
+      }, c),
+    hello: async (h) => ({ app: "observatory", name: h.id, version: "0", protocol: 1, features: {} }) as Hello,
+  });
+  useConns(conns);
+  const hosts = ids.map(host);
+  setApp({ live: {}, hosts, focus: null, origins: {}, lastHost: null, booted: true });
+  conns.sync(hosts);
+
+  const sock = (id: string) => made.filter((w) => w.url === `wss://${id}.ts.net:7443/ws` && !w.closed).at(-1)!;
+  const msgs = (ws: FakeWs) => ws.sent.map((m) => JSON.parse(m) as Msg);
+  const answered = new WeakMap<FakeWs, Set<number>>();
+  const done = (ws: FakeWs) => answered.get(ws) ?? (answered.set(ws, new Set()), answered.get(ws)!);
+  /** Every key and line typed into `id`'s threads, on every socket it had: [thread, data]. */
+  const typedLog: Record<string, [string, string][]> = {};
+  const transcripts: Record<string, Entry[]> = {};
+
+  const sim = {
+    clock: c,
+    advance(ms: number) {
+      now += ms;
+      c.advance(ms);
+    },
+    /** Its socket up and its daemon in, with these threads. */
+    async up(id: string, agents: Agent[]) {
+      const ws = sock(id);
+      ws.open();
+      await settle();
+      const connect = msgs(ws).find((m) => m.cmd === "connect")!;
+      done(ws).add(connect.id);
+      ws.reply({ id: connect.id, ok: 7 });
+      sim.world(id, agents);
+      await settle();
+    },
+    /** A fresh Snapshot: the threads as they are now. */
+    world(id: string, agents: Agent[]) {
+      sock(id).reply({
+        event: "nebula://event",
+        payload: { Snapshot: { projects: [project("p1", "garden")], worktrees: [worktree("w1", "p1")], agents, terminals: [] } },
+      });
+    },
+    /** What `thread`'s transcript reads as, when it's asked. */
+    transcript(thread: string, entries: Entry[]) {
+      transcripts[thread] = entries;
+    },
+    /** Answer what's waiting: each key typed is taken (unless `refuse`
+     *  says why not), Attach and Detach are done, transcripts are read. */
+    async answer(id: string, refuse?: (data: string) => string | null) {
+      for (let round = 0; round < 10; round++) {
+        const ws = sock(id);
+        let any = false;
+        for (const m of msgs(ws)) {
+          if (done(ws).has(m.id)) continue;
+          if (m.cmd === "send_input") {
+            const no = refuse?.(String(m.args.data));
+            done(ws).add(m.id);
+            any = true;
+            if (no) ws.reply({ id: m.id, err: no });
+            else {
+              (typedLog[id] ??= []).push([(m.args.session as { Agent: string }).Agent, String(m.args.data)]);
+              ws.reply({ id: m.id, ok: null });
+            }
+          } else if (m.cmd === "send") {
+            done(ws).add(m.id);
+            any = true;
+            ws.reply({ id: m.id, ok: null });
+          } else if (m.cmd === "thread_transcript") {
+            done(ws).add(m.id);
+            any = true;
+            const session = String(m.args.session);
+            const entries = transcripts[session.replace(/^s-/, "")] ?? [];
+            ws.reply({ id: m.id, ok: { entries, dropped: 0, turnEndedAt: null } });
+          }
+        }
+        await settle();
+        if (!any) break;
+      }
+    },
+    /** Take the first key waiting to be typed, and only that. */
+    async answerOne(id: string) {
+      const ws = sock(id);
+      const m = msgs(ws).find((x) => x.cmd === "send_input" && !done(ws).has(x.id));
+      if (!m) throw new Error("nothing being typed");
+      done(ws).add(m.id);
+      (typedLog[id] ??= []).push([(m.args.session as { Agent: string }).Agent, String(m.args.data)]);
+      ws.reply({ id: m.id, ok: null });
+      await settle();
+    },
+    /** What's been sent to `id` and not answered yet. */
+    unanswered(id: string) {
+      const ws = sock(id);
+      return msgs(ws).filter((m) => !done(ws).has(m.id) && m.cmd !== "ping" && m.cmd !== "connect" && m.cmd !== "read_desktop_prefs" && m.cmd !== "lead_roster");
+    },
+    /** Everything typed into `id`, on every socket it had. */
+    typed: (id: string) => typedLog[id] ?? [],
+    /** The connection drops; the next socket is made after the backoff. */
+    drop(id: string) {
+      sock(id).drop();
+    },
+    /** Back after a drop, with these threads. */
+    async back(id: string, agents: Agent[]) {
+      sim.advance(10_000);
+      await sim.up(id, agents);
+    },
+  };
+  return sim;
+}
+
+/** An entry of a transcript: what you said, or its reply. */
+export const said = (n: number, text: string, kind: Entry["kind"] = "you"): Entry => ({ n, kind, text, at: n, steps: [] });

@@ -6,8 +6,9 @@
 import { useSyncExternalStore } from "react";
 import { readCard, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
-import { liveReply, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
-import { conn } from "./client";
+import { liveReply, picksLine, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
+import type { Deliver, OutItem } from "./outbox";
+import { conn } from "./conns";
 import { track, where } from "@/metrics/track";
 
 export interface Taps {
@@ -54,24 +55,30 @@ export function clearTaps(agentId: string) {
 }
 
 /** Send `picks` (and `note`) as one reply to the card at `n`, through
- *  `deliver` (the reader's reply, or the lead's outbox). The thread is read
- *  again first: if it has said more, or the card's decisions changed, nothing
- *  goes and you pick again, as on the desktop. */
-export async function sendPicks(
+ *  `deliver` (the reader's outbox, or the lead's). It's taken at the tap
+ *  (S84): the taps go, the card shows them as answered and the message is
+ *  on its way. Before a key goes the thread is read again: if it has said
+ *  more, or the card's decisions changed, nothing goes and the message says
+ *  Not sent; Edit puts the note and the picks back, as on the desktop. */
+export function sendPicks(
   hostId: string,
   agent: Agent,
   at: { n: number; card: Card },
   picks: Picks,
   note: string,
-  deliver: (text: string) => Promise<unknown>,
+  deliver: Deliver,
   skip?: Skip,
-) {
+  onSent?: () => void,
+): OutItem {
   const key = `${hostId}/${agent.id}`;
-  const t = await conn(hostId)
-    .readTranscript(agent, null)
-    .catch(() => null);
-  if (t) {
-    const stale = (why: string) => track("action", "card.send", { ok: false, step: why, from: where() ?? undefined }, hostId);
+  const from = where() ?? undefined;
+  let changedUnder = false;
+  const check = async () => {
+    const t = await conn(hostId)
+      .readTranscript(agent, null)
+      .catch(() => null);
+    if (!t) return;
+    const stale = (why: string) => track("action", "card.send", { ok: false, step: why, from }, hostId);
     if (liveReply(t.entries, skip) !== at.n) {
       stale("said_more");
       throw new Error(`${agent.name} has said more since. Read it and pick again.`);
@@ -79,25 +86,54 @@ export async function sendPicks(
     const now = t.entries.find((e) => e.n === at.n);
     if (now && !sameAsks(at.card, readCard(now.text), picks)) {
       stale("changed");
-      clearTaps(key);
+      changedUnder = true;
       throw new Error("That reply's decisions changed. Pick again.");
     }
-  }
-  await deliver(replyFor(picks, note));
-  track("action", "card.send", { ok: true, c: Object.keys(picks).length, kind: note.trim() ? "note" : undefined, from: where() ?? undefined }, hostId);
+  };
   sent.set(key, { n: at.n, picks });
   taps.delete(key);
   changed();
+  return deliver(replyFor(picks, note), {
+    after: at.n,
+    card: at.n,
+    label: picksLine(picks),
+    draft: note.trim(),
+    check,
+    onSent: () => {
+      track("action", "card.send", { ok: true, c: Object.keys(picks).length, kind: note.trim() ? "note" : undefined, from }, hostId);
+      onSent?.();
+    },
+    onFail: () => unsend(key, at.n),
+    onEdit: () => {
+      if (!changedUnder) setTaps(key, at.n, picks);
+    },
+  });
 }
 
-/** Send a quick answer ("Go ahead") to the card at `n`. */
-export async function sendQuick(hostId: string, agent: Agent, n: number, text: string, deliver: (text: string) => Promise<unknown>) {
-  await deliver(text);
+/** Send a quick answer ("Go ahead") to the card at `n`, taken at the tap. */
+export function sendQuick(hostId: string, agent: Agent, n: number, text: string, deliver: Deliver, onSent?: () => void): OutItem {
   // Go ahead or Yes from Home's row is its own workflow.
   const from = where();
-  track("action", from === "home" ? "home.quick" : "card.quick", { ok: true, from: from ?? undefined }, hostId);
   const key = `${hostId}/${agent.id}`;
   sent.set(key, { n, picks: {}, said: text });
   taps.delete(key);
+  changed();
+  return deliver(text, {
+    after: n,
+    card: n,
+    label: text,
+    via: from === "home" ? "home" : undefined,
+    onSent: () => {
+      track("action", from === "home" ? "home.quick" : "card.quick", { ok: true, from: from ?? undefined }, hostId);
+      onSent?.();
+    },
+    onFail: () => unsend(key, n),
+  });
+}
+
+/** It didn't go: the card takes taps again. */
+function unsend(key: string, n: number) {
+  if (sent.get(key)?.n !== n) return;
+  sent.delete(key);
   changed();
 }

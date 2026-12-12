@@ -4,8 +4,8 @@
 // simple enough to answer there gets its buttons and a Send under the row.
 // S82: its Send gives under the finger, and what went shows as a green
 // "✓ Sent …" for a moment (and on the row, rising in, until it leaves).
-import { memo, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { memo, useMemo } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard, type Card } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
 import type { Agent } from "@shared/nebula/types";
@@ -13,32 +13,27 @@ import { threadKey } from "@shared/nebula/projectThreads";
 import { pick, sendPicks, sendQuick, setTaps, useSent, useTaps } from "@/nebula/cardPicks";
 import { answerableInline, picksLine } from "@/nebula/replyCards";
 import type { ThreadCards } from "@/nebula/useCards";
-import { reply } from "@/nebula/screen";
-import { errText } from "@/nebula/client";
-import { sent as sentToast, toast } from "@/nebula/toast";
+import { replyDeliver, useOutbox, type Deliver } from "@/nebula/outbox";
+import { sent as sentToast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
 import { Appear, Press } from "./Motion";
+import { OutNote } from "./Outgoing";
 import { C, R } from "@/theme";
 
-/** A reply typed into the thread, woken first when it's asleep. */
-export const typeInto = (hostId: string, agent: Agent) => async (text: string) => {
-  if (!agent.alive) toast(`Starting ${agent.name}…`);
-  await reply(hostId, agent, text);
-};
+/** The reader's Deliver: a reply typed into the thread through the outbox
+ *  (S84), woken first when it's asleep. */
+export const typeInto = replyDeliver;
 
-async function quick(hostId: string, agent: Agent, n: number, text: string, deliver: (t: string) => Promise<unknown>) {
+/** Go ahead, Yes…: taken at the tap, its row or card answered at once. */
+function quick(hostId: string, agent: Agent, n: number, text: string, deliver: Deliver) {
   haptic.press();
-  try {
-    await sendQuick(hostId, agent, n, text, deliver);
+  sendQuick(hostId, agent, n, text, deliver, () => {
     haptic.ok();
     sentToast(`Sent ${text}`);
-  } catch (e) {
-    haptic.warn();
-    toast(errText(e), 4_000);
-  }
+  });
 }
 
 export const ReplyEntry = memo(function ReplyEntry({
@@ -53,7 +48,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   agent: Agent;
   e: Entry;
   cards: ThreadCards;
-  deliver(text: string): Promise<unknown>;
+  deliver: Deliver;
   /** S81: the files this reply names, to open full screen. */
   files?: string[];
 }) {
@@ -83,7 +78,7 @@ export const ReplyEntry = memo(function ReplyEntry({
         live={live}
         onPick={(n, letter) => pick(key, e.n, n, letter)}
         onSuggested={(p) => setTaps(key, e.n, p)}
-        onQuick={(text) => void quick(hostId, agent, e.n, text, deliver)}
+        onQuick={(text) => quick(hostId, agent, e.n, text, deliver)}
       />
       {chips}
     </View>
@@ -97,30 +92,37 @@ export function CardAnswer({ hostId, agent, n, card }: { hostId: string; agent: 
   const key = threadKey(hostId, agent.id);
   const taps = useTaps(key);
   const sent = useSent(key);
-  const [busy, setBusy] = useState(false);
+  // S84: what was sent from here, from the tap: Sending…, Sent, Not sent.
+  const out = useOutbox(hostId, agent.id).find((i) => i.card === n);
+  if (out)
+    return (
+      <Appear style={styles.outRow}>
+        {out.state === "failed" ? (
+          <OutNote item={out} />
+        ) : (
+          <Text style={[styles.sent, out.state !== "sent" && styles.going]}>
+            {out.state === "sent" ? `✓ Sent ${out.label ?? ""}` : `Sending ${out.label ?? ""}…`}
+          </Text>
+        )}
+      </Appear>
+    );
   if (sent?.n === n)
     return (
       <Appear>
-        <Text style={styles.sent}>✓ Sent {sent.said ?? picksLine(sent.picks)}</Text>
+        <Text style={[styles.sent, styles.outRow]}>✓ Sent {sent.said ?? picksLine(sent.picks)}</Text>
       </Appear>
     );
   if (!answerableInline(card)) return null;
   const picks = taps?.n === n ? taps.picks : {};
   const line = picksLine(picks);
   const deliver = typeInto(hostId, agent);
-  const send = async () => {
-    setBusy(true);
+  const send = () => {
+    if (!line) return;
     haptic.press();
-    try {
-      await sendPicks(hostId, agent, { n, card }, picks, "", deliver);
+    sendPicks(hostId, agent, { n, card }, picks, "", deliver, undefined, () => {
       haptic.ok();
       sentToast(`Sent ${line}`);
-    } catch (e) {
-      haptic.warn();
-      toast(errText(e), 4_000);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
   return (
     <View style={styles.inline}>
@@ -132,11 +134,11 @@ export function CardAnswer({ hostId, agent, n, card }: { hostId: string; agent: 
         live
         onPick={(a, letter) => pick(key, n, a, letter)}
         onSuggested={(p) => setTaps(key, n, p)}
-        onQuick={(text) => void quick(hostId, agent, n, text, deliver)}
+        onQuick={(text) => quick(hostId, agent, n, text, deliver)}
       />
       {line ? (
-        <Press onPress={() => void send()} disabled={busy} style={styles.send} accessibilityRole="button" accessibilityLabel={`Send ${line} to ${agent.name}`}>
-          {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.sendText}>Send {line}</Text>}
+        <Press onPress={send} style={styles.send} accessibilityRole="button" accessibilityLabel={`Send ${line} to ${agent.name}`}>
+          <Text style={styles.sendText}>Send {line}</Text>
         </Press>
       ) : null}
     </View>
@@ -148,5 +150,7 @@ const styles = StyleSheet.create({
   inline: { gap: 10, paddingLeft: 38, paddingRight: 16, paddingBottom: 12 },
   send: { height: 42, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
-  sent: { color: C.done, fontSize: 14, paddingLeft: 38, paddingBottom: 10 },
+  sent: { color: C.done, fontSize: 14 },
+  going: { color: C.muted },
+  outRow: { paddingLeft: 38, paddingRight: 16, paddingBottom: 10, alignItems: "flex-start" },
 });

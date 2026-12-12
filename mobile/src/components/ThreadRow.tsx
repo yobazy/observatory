@@ -1,12 +1,14 @@
 // A thread in a list: its dot, its name, where it runs (and on which
 // machine, when that needs saying) and what it was last asked, how long it's
-// been as it is, and why it needs you when it does.
+// been as it is, and why it needs you when it does. S84: a small mark while
+// a message you sent it is on its way, or didn't go.
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
 import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
 import { StatusDot } from "./StatusDot";
+import { useSendMark } from "@/nebula/outbox";
 import { C } from "@/theme";
 
 export const ThreadRow = memo(function ThreadRow({
@@ -15,9 +17,12 @@ export const ThreadRow = memo(function ThreadRow({
   showProject,
   machine,
   mark,
+  hostId,
   onPress,
   onLongPress,
 }: {
+  /** Its machine, for a message on its way to it (S84). */
+  hostId?: string;
   /** The project's icon, before where it is. */
   mark?: ReactNode;
   row: Row;
@@ -29,6 +34,7 @@ export const ThreadRow = memo(function ThreadRow({
   onLongPress?(): void;
 }) {
   const { agent, project, worktree } = row;
+  const sending = useSendMark(hostId, agent.id);
   const last = agent.recent_prompts[agent.recent_prompts.length - 1]?.text.replace(/\s+/g, " ").trim();
   const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? worktree.branch : null].filter(Boolean).join(" · ");
   return (
@@ -51,6 +57,11 @@ export const ThreadRow = memo(function ThreadRow({
           {machine ? (
             <Text style={styles.machine} numberOfLines={1}>
               {machine}
+            </Text>
+          ) : null}
+          {sending ? (
+            <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
+              {sending === "failed" ? "Not sent" : sending === "held" ? "↑ Queued" : "↑ Sending"}
             </Text>
           ) : null}
           <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
@@ -93,6 +104,7 @@ const styles = StyleSheet.create({
     maxWidth: 110,
   },
   unseen: { fontWeight: "700" },
+  sending: { color: C.accent, fontSize: 12, fontWeight: "600" },
   age: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
   why: { color: C.waiting, fontSize: 14, lineHeight: 19 },
   subRow: { flexDirection: "row", alignItems: "center", gap: 6 },

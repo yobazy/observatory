@@ -40,8 +40,15 @@ export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent;
     if (ask.kind === "text") setTyping(true);
   }, [ask.kind]);
 
+  // S84: the tapped choice says Sending… at once, and a second tap before
+  // the first is through does nothing.
+  const [going, setGoing] = useState<string | null>(null);
+  const once = useRef(false);
   const run = async (label: string, go: () => Promise<void>, after?: () => void) => {
+    if (once.current) return;
+    once.current = true;
     setBusy(true);
+    setGoing(label);
     haptic.press();
     try {
       await go();
@@ -52,7 +59,11 @@ export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent;
       haptic.warn();
       toast(errText(e));
     } finally {
-      setTimeout(() => setBusy(false), 800);
+      setGoing(null);
+      setTimeout(() => {
+        once.current = false;
+        setBusy(false);
+      }, 800);
     }
   };
 
@@ -86,12 +97,12 @@ export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent;
                 onPress={() => void pick(ask.q, c)}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: busy, checked: c.checked }}
-                style={({ pressed }) => [styles.choice, c.selected && styles.current, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.choice, c.selected && styles.current, pressed && { backgroundColor: C.press }, busy && going !== c.label && { opacity: 0.5 }]}
               >
                 <Text style={styles.key}>{c.checked === undefined ? (c.keys ? "" : c.key) : c.checked ? "☑" : "☐"}</Text>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>{c.label}</Text>
-                  {c.note ? <Text style={styles.note}>{c.note}</Text> : null}
+                  {going === c.label ? <Text style={styles.note}>Sending…</Text> : c.note ? <Text style={styles.note}>{c.note}</Text> : null}
                 </View>
               </Pressable>
             ))}
@@ -103,10 +114,10 @@ export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent;
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
               <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes))} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
-                <Text style={[styles.btnText, { color: C.accentInk }]}>Yes</Text>
+                <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : "Yes"}</Text>
               </Pressable>
               <Pressable disabled={busy} onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no))} accessibilityRole="button" style={[styles.btn, busy && { opacity: 0.5 }]}>
-                <Text style={styles.btnText}>No</Text>
+                <Text style={styles.btnText}>{going === "No" ? "Sending…" : "No"}</Text>
               </Pressable>
             </View>
           ) : ask.kind === "menu" ? (

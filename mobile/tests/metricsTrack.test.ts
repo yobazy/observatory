@@ -2,13 +2,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The card and comment modules' machine side, which needs React Native.
 vi.mock("@/nebula/client", () => ({ conn: () => ({}) }));
-vi.mock("@/nebula/leadOutbox", () => ({ sendToLead: async () => "sent" }));
+vi.mock("@/nebula/leadOutbox", () => ({ sendToLead: async (_h: string, _a: unknown, _t: string, o?: { onSent?: () => void }) => (o?.onSent?.(), "sent") }));
 import type { EntityId } from "@shared/nebula/types";
 import { startTask, type StartDeps, type StartPlan } from "@/nebula/startTask";
 import { listen } from "@/metrics/track";
 import { pick, sendQuick } from "@/nebula/cardPicks";
 import { addComment, sendComments } from "@/nebula/previewComments";
 import type { Agent } from "@shared/nebula/types";
+import type { Deliver, OutItem } from "@/nebula/outbox";
+
+/** A message the outbox delivered (S84: a quick answer is noted once it went). */
+const went: Deliver = (_text, o) => {
+  o?.onSent?.();
+  return {} as OutItem;
+};
 
 /** What the phone's action modules noted for the metrics (S79). */
 function noted(screen: string | null = null) {
@@ -80,13 +87,13 @@ describe("cards and comments, as the metrics see them", () => {
   it("a tap, and a quick answer from Home or from the thread, each say where", async () => {
     const home = noted("home");
     pick("pc/agent-2", 4, 1, "B");
-    await sendQuick("pc", agent, 4, "Go ahead", async () => {});
+    sendQuick("pc", agent, 4, "Go ahead", went);
     expect(home).toEqual([
       ["action", "card.option", { from: "home" }, "pc"],
       ["action", "home.quick", { ok: true, from: "home" }, "pc"],
     ]);
     const thread = noted("thread");
-    await sendQuick("pc", agent, 4, "Yes", async () => {});
+    sendQuick("pc", agent, 4, "Yes", went);
     expect(thread).toEqual([["action", "card.quick", { ok: true, from: "thread" }, "pc"]]);
   });
 

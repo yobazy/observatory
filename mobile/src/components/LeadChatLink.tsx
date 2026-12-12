@@ -8,10 +8,12 @@ import { useLeadRows } from "@/nebula/useLeads";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
 import { LeadChatRow } from "./LeadChatRow";
+import { useSendMark } from "@/nebula/outbox";
 import { C } from "@/theme";
 
 export function LeadChatLink({ hostId, lead, machine }: { hostId: string; lead: LeadEntry; machine?: string }) {
   const rows = useLeadRows(hostId, [lead]);
+  const sending = useSendMark(hostId, lead.agentId); // S84
   return (
     <View>
       <LeadChatRow
@@ -22,7 +24,13 @@ export function LeadChatLink({ hostId, lead, machine }: { hostId: string; lead: 
           router.push(threadHref(hostId, lead.agentId));
         }}
       />
-      {machine ? <Text style={styles.machine}>on {machine}</Text> : null}
+      {machine || sending ? (
+        <Text style={styles.machine}>
+          {machine ? `on ${machine}` : ""}
+          {machine && sending ? " · " : ""}
+          {sending ? <Text style={{ color: sending === "failed" ? C.error : C.accent }}>{sending === "failed" ? "Not sent" : sending === "held" ? "↑ Queued" : "↑ Sending"}</Text> : null}
+        </Text>
+      ) : null}
     </View>
   );
 }

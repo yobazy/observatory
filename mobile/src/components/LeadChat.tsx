@@ -21,7 +21,9 @@ import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { draftKey, useDraft } from "@/nebula/drafts";
 import { leadFeed } from "@/nebula/leadFeed";
 import { markSeen, seenKey } from "@/nebula/leadSeen";
-import { atRest, noteTurnEnded, sendToLead, useOutbox } from "@/nebula/leadOutbox";
+import { atRest, leadDeliver, noteTurnEnded } from "@/nebula/leadOutbox";
+import { noteTranscript, sendFromBox, useShownOutbox } from "@/nebula/outbox";
+import { OutNote } from "./Outgoing";
 import { answerLeadAsk, useAnsweredHere } from "@/nebula/leadAsks";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
@@ -70,18 +72,20 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
   const items = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, ...feed, name: (id) => agents[id]?.name }), [entries, feed, agent.id, agents]);
   const reply = useMemo(() => lastReply(entries), [entries]);
   const cards = useThreadCards(hostId, agent.id, entries, eventLines); // S80
-  const toLead = useMemo(() => (text: string) => sendToLead(hostId, agent, text), [hostId, agent]);
+  const toLead = useMemo(() => leadDeliver(hostId, agent), [hostId, agent]);
   useEffect(() => {
     if (reply) markSeen(seenKey(hostId, agent.id), reply.n, reply.at);
   }, [hostId, agent.id, reply?.n, reply?.at]);
 
-  // What you sent, shown at once, until its log has it.
-  const [sent, setSent] = useState<{ text: string; after: number }[]>([]);
+  // What you sent, shown at once, until its log has it (S84: the outbox's,
+  // so it goes on if you leave the chat).
+  const mine = useShownOutbox(hostId, agent.id);
   const lastN = entries?.length ? entries[entries.length - 1].n : -1;
-  useEffect(() => {
-    if (entries) setSent((s) => s.filter((m) => !entries.some((e) => e.kind === "you" && e.n > m.after && e.text.trim() === m.text)));
-  }, [entries]);
-  const queued = useOutbox(hostId, agent.id);
+  useEffect(() => noteTranscript(hostId, agent.id, t === null ? null : entries), [hostId, agent.id, t, entries, mine]);
+  const queued = mine.filter((o) => o.state === "held");
+  /** On its way or gone; a failed one waits on you instead. */
+  const sent = mine.filter((o) => o.state === "sending" || o.state === "sent");
+  const failed = mine.filter((o) => o.state === "failed");
   useEffect(() => noteTurnEnded(hostId, agent.id, t?.turnEndedAt), [hostId, agent.id, t?.turnEndedAt]);
 
   // A prompt in its terminal (S78): a permission, a menu, or before its
@@ -115,24 +119,11 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const dictation = useDictation(hostId);
 
-  const submit = async () => {
-    const said = text.trim();
-    if (!said) return;
+  // S84: taken at the tap, the box cleared in the same moment.
+  const submit = () => {
+    if (!sendFromBox(hostId, agent.id, toLead, { after: lastN })) return;
     haptic.press();
-    setText("");
     setAnswering(null);
-    const mine = { text: said, after: lastN };
-    if (atRest(hostId, agent) && !queued.length) setSent((s) => [...s, mine]);
-    try {
-      const how = await sendToLead(hostId, agent, said);
-      if (how === "queued") toast(`${lead.title} is busy; it gets this when its turn ends.`);
-      haptic.ok();
-    } catch (e) {
-      setSent((s) => s.filter((m) => m !== mine));
-      setText(said);
-      haptic.warn();
-      toast(`Couldn't send it: ${errText(e)}`);
-    }
   };
 
   const rows = useMemo((): Row[] => {
@@ -144,8 +135,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
       if (day) out.push({ key: `d${it.key}`, view: () => <DayLine text={day} /> });
       out.push(...itemRows(it, starts.has(it.key)));
     }
-    for (const [i, m] of sent.entries()) out.push({ key: `s${i}`, view: () => <Mine text={m.text} note="Sending…" /> });
-    for (const [i, q] of queued.entries()) out.push({ key: `q${i}`, view: () => <Mine text={q} note="Goes when its turn ends" /> });
+    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
     const lastIsPet = items.length > 0 && items[items.length - 1].kind === "pet" && !sent.length && !queued.length;
     if (working) out.push({ key: "typing", view: () => <Typing lead={lead} first={!lastIsPet} /> });
     return out;
@@ -219,7 +209,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
         }
       }
     }
-  }, [items, sent, queued, working, lead, agents, latest, agent, cards, toLead]);
+  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead]);
 
   const tint = tintOf(lead);
   const asking = !!ask;
@@ -314,7 +304,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
             accessibilityLabel={`Message ${lead.title}`}
           />
           {dictation && <Mic hostId={hostId} onText={(heard) => setText((s) => withHeard(s, heard))} />}
-          <Pressable onPress={() => void submit()} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} accessibilityRole="button">
+          <Pressable onPress={submit} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} accessibilityRole="button">
             <Text style={styles.sendText}>{working || waiting ? "Queue" : "Send"}</Text>
           </Pressable>
         </View>

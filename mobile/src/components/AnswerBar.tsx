@@ -3,16 +3,16 @@
 // the desktop's answerText writes it, with anything typed or dictated in the
 // box after them. "1 a, 2 b" said into the mic taps those options. With no
 // taps it's the ordinary reply box. S82: Send gives under the finger, and
-// what went shows as a green "✓ Sent 1 A · 2 B" for a moment.
-import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+// what went shows as a green "✓ Sent 1 A · 2 B" for a moment. S84: what
+// goes is taken at the tap and shows in the thread at once.
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { typedAnswers, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
-import { draftKey, useDraft } from "@/nebula/drafts";
-import { clearTaps, sendPicks, setTaps, useTaps } from "@/nebula/cardPicks";
+import { draftKey, draftOf, useDraft } from "@/nebula/drafts";
+import { clearTaps, sendPicks, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
+import { sendFromBox, type Deliver } from "@/nebula/outbox";
 import { picksLine, type Skip } from "@/nebula/replyCards";
-import { errText } from "@/nebula/client";
-import { sent, toast } from "@/nebula/toast";
+import { sent } from "@/nebula/toast";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { Mic, useDictation } from "./Mic";
@@ -34,8 +34,8 @@ export function AnswerBar({
   /** The card the taps answer. */
   at: { n: number; card: Card };
   bottom: number;
-  /** How a reply reaches the thread: typed into it, or a lead's outbox. */
-  deliver(text: string): Promise<unknown>;
+  /** How a reply reaches the thread: typed into it, or held for a lead's turn (outbox.ts). */
+  deliver: Deliver;
   placeholder?: string;
   /** "Queue" for a lead mid-turn. */
   sendWord?: string;
@@ -47,27 +47,27 @@ export function AnswerBar({
   const taps = useTaps(key);
   const picks = taps?.n === at.n ? taps.picks : {};
   const line = picksLine(picks);
-  const [busy, setBusy] = useState(false);
   const dictation = useDictation(hostId) && !agent.archived;
-  const canSend = !busy && !agent.archived && (!!line || !!note.trim());
+  const canSend = !agent.archived && (!!line || !!note.trim());
 
-  const send = async () => {
-    if (!canSend) return;
-    setBusy(true);
-    haptic.press();
-    try {
-      if (line) await sendPicks(hostId, agent, at, picks, note, deliver, skip);
-      else await deliver(note.trim());
+  // S84: taken at the tap. The picks and the note leave the bar in the same
+  // moment and the message shows in the thread at once; whatever is typed
+  // next is the next message.
+  const send = () => {
+    if (agent.archived) return;
+    const now = tapsOf(key);
+    const picked = now?.n === at.n ? now.picks : {};
+    const said = picksLine(picked);
+    const went = sendWord === "Send" ? "Sent" : `${sendWord}d`;
+    if (said) {
+      const text = draftOf(key);
       setNote("");
-      haptic.ok();
-      const went = sendWord === "Send" ? "Sent" : `${sendWord}d`;
-      sent(line ? `${went} ${line}` : went);
-    } catch (e) {
-      haptic.warn();
-      toast(errText(e), 4_000);
-    } finally {
-      setBusy(false);
-    }
+      sendPicks(hostId, agent, at, picked, text, deliver, skip, () => {
+        haptic.ok();
+        sent(`${went} ${said}`);
+      });
+    } else if (!sendFromBox(hostId, agent.id, deliver, { after: at.n })) return;
+    haptic.press();
   };
 
   // "1 a, 2 b, and ship it after" dictated: taps, then the rest as the note.
@@ -97,20 +97,16 @@ export function AnswerBar({
             <Text style={styles.clearText}>✕</Text>
           </Pressable>
           <Press
-            onPress={() => void send()}
+            onPress={send}
             disabled={!canSend}
             style={[styles.big, !canSend && { opacity: 0.5 }]}
             accessibilityRole="button"
             accessibilityLabel={`${sendWord} ${line}${note.trim() ? " with your note" : ""}`}
           >
-            {busy ? (
-              <ActivityIndicator color={C.accentInk} size="small" />
-            ) : (
-              <Text style={styles.bigText} numberOfLines={1}>
-                {sendWord} {line}
-                {note.trim() ? <Text style={styles.withNote}>  + note</Text> : null}
-              </Text>
-            )}
+            <Text style={styles.bigText} numberOfLines={1}>
+              {sendWord} {line}
+              {note.trim() ? <Text style={styles.withNote}>  + note</Text> : null}
+            </Text>
           </Press>
         </View>
       ) : null}
@@ -127,8 +123,8 @@ export function AnswerBar({
         />
         {dictation && <Mic hostId={hostId} onText={heard} />}
         {!line && (
-          <Press onPress={() => void send()} disabled={!canSend} scaleTo={0.9} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
-            {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.arrow}>↑</Text>}
+          <Press onPress={send} disabled={!canSend} scaleTo={0.9} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
+            <Text style={styles.arrow}>↑</Text>
           </Press>
         )}
       </View>

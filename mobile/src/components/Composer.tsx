@@ -1,41 +1,34 @@
 // The reply box: type a follow-up and send it into the thread's terminal,
-// or Stop the turn under way.
-import { useState } from "react";
+// or Stop the turn under way. S84: Send takes the words at the tap and
+// clears the box in the same moment; the message shows in the thread at
+// once and is the outbox's from then on (outbox.ts), so typing on, leaving
+// the thread or losing the connection never changes or loses what went.
 import { draftKey, useDraft } from "@/nebula/drafts";
-import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
-import { reply, stopTurn } from "@/nebula/screen";
+import { stopTurn } from "@/nebula/screen";
 import { errText } from "@/nebula/client";
+import { sendFromBox } from "@/nebula/outbox";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
 import { Mic, useDictation } from "./Mic";
 import { withHeard } from "@/lib/dictation";
 import { Press } from "./Motion";
+import { typeInto } from "./ReplyEntry";
 
-export function Composer({ hostId, agent, bottom }: { hostId: string; agent: Agent; bottom: number }) {
+/** `after`: the transcript's last entry on screen, so its copy of this message is found after it. */
+export function Composer({ hostId, agent, bottom, after }: { hostId: string; agent: Agent; bottom: number; after: number }) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
-  const [busy, setBusy] = useState(false);
   const running = agent.status === "running";
-  const canSend = !!text.trim() && !busy && !agent.archived;
+  const canSend = !!text.trim() && !agent.archived;
   const dictation = useDictation(hostId) && !agent.archived;
 
-  const send = async () => {
-    if (!canSend) return;
-    const said = text.trim();
-    setBusy(true);
+  const send = () => {
+    if (agent.archived) return;
+    // What's in the box now, not what this render saw: a second tap in the same frame finds it empty.
+    if (!sendFromBox(hostId, agent.id, typeInto(hostId, agent), { after })) return;
     haptic.press();
-    try {
-      if (!agent.alive) toast(`Starting ${agent.name}…`);
-      await reply(hostId, agent, said);
-      setText("");
-      haptic.ok();
-    } catch (e) {
-      haptic.warn();
-      toast(errText(e));
-    } finally {
-      setBusy(false);
-    }
   };
 
   const stop = async () => {
@@ -67,14 +60,14 @@ export function Composer({ hostId, agent, bottom }: { hostId: string; agent: Age
         </Press>
       ) : (
         <Press
-          onPress={() => void send()}
+          onPress={send}
           disabled={!canSend}
           scaleTo={0.9}
           style={[styles.btn, !canSend && { opacity: 0.35 }]}
           accessibilityRole="button"
           accessibilityLabel="Send"
         >
-          {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.arrow}>↑</Text>}
+          <Text style={styles.arrow}>↑</Text>
         </Press>
       )}
     </View>

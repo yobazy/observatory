@@ -150,8 +150,8 @@ export function Previewer({ hostId, path, thread, rev }: { hostId: string; path:
     try {
       const { how, n } = await sendComments(hostId, file, commentKind(info.kind), to);
       const many = n === 1 ? "comment" : "comments";
-      toast(how === "sent" ? `Sent ${n} ${many} to ${to.name}` : `${to.name} is busy: the ${n} ${many} go when its turn ends`, 3_500);
-      haptic.ok();
+      // S84: on its way from the tap; the thread shows it, and a failure says so and puts the pins back.
+      toast(how === "sent" ? `Sending ${n} ${many} to ${to.name}` : `${to.name} is busy: the ${n} ${many} go when its turn ends`, 3_500);
       setCommenting(false);
     } catch (e) {
       haptic.warn();

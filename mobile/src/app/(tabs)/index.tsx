@@ -149,6 +149,7 @@ export default function Home() {
             {index > 0 && <View style={listStyles.sep} />}
             <ThreadRow
               row={item}
+              hostId={item.hostId}
               why={section.key === "needs" ? (questions[item.key] ?? (cards[item.key] ? cardWhy(cards[item.key].card) : undefined)) : undefined}
               showProject
               machine={many ? item.hostName : undefined}

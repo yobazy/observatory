@@ -4,7 +4,7 @@
 import type { Agent } from "@shared/nebula/types";
 import { quickCommands, quickFor, quickRoute, type QuickCommand } from "@shared/nebula/quickCommands";
 import { conn, errText } from "./client";
-import { reply } from "./screen";
+import { enqueue } from "./outbox";
 import { draftKey, draftOf, setDraft } from "./drafts";
 import { getApp, liveOf } from "./store";
 import { toast } from "./toast";
@@ -35,8 +35,8 @@ export async function runQuick(hostId: string, cmd: QuickCommand, agent: Agent) 
     // A prompt. The desktop's queue holds it until a waiting thread is
     // answered; the phone has none, so it waits for you instead.
     if (agent.status === "needs_feedback") return toast(`${agent.name} is waiting on you: answer it first.`);
-    await reply(hostId, agent, cmd.text);
-    toast(`Sent “${cmd.name}” to ${agent.name}`);
+    // S84: through the outbox, shown in the thread at once.
+    enqueue(hostId, agent, cmd.text, { policy: "now", via: "quick" });
   } catch (e) {
     toast(errText(e));
   }

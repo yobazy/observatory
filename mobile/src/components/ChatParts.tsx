@@ -25,16 +25,18 @@ const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
 
 export const tintOf = (lead: LeadEntry) => petTint(lead.pet);
 
-/** Something you said: on the right. `note` under it says it hasn't gone yet. */
-export function Mine({ text, note }: { text: string; note?: string }) {
+/** Something you said: on the right. `note` under it says it hasn't gone
+ *  yet; `footer`, a message on its way, where it is (S84). */
+export function Mine({ text, note, footer, dim }: { text: string; note?: string; footer?: React.ReactNode; dim?: boolean }) {
   return (
     <View style={styles.mineWrap}>
-      <View style={[styles.mine, note ? { opacity: 0.7 } : null]}>
+      <View style={[styles.mine, note || dim ? { opacity: 0.7 } : null]}>
         <Text style={styles.mineText} selectable>
           {text}
         </Text>
       </View>
       {note ? <Text style={styles.note}>{note}</Text> : null}
+      {footer}
     </View>
   );
 }

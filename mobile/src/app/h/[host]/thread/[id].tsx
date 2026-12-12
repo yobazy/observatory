@@ -2,7 +2,9 @@
 // folded), what it's doing now, its question as buttons when it waits on
 // you, and a reply box. ⋯ in the top bar has its other actions. S82: a
 // thread just started from New task lands with a ring going out from its
-// dot, and its conversation loads behind pulsing placeholders.
+// dot, and its conversation loads behind pulsing placeholders. S84: a
+// message you send shows at once, marked Sending…, then Sent, until the
+// transcript's own copy takes its place.
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -36,9 +38,14 @@ import { useThreadFiles } from "@/nebula/useThreadFiles";
 import { FileChips } from "@/components/FileChips";
 import { Ripple, Skeleton } from "@/components/Motion";
 import { isStarted, takeStarted } from "@/lib/joy";
+// S84: what you send shows at once, and goes on if you leave.
+import { noteTranscript, useShownOutbox, type OutItem } from "@/nebula/outbox";
+import { OutBubble } from "@/components/Outgoing";
 import { C, R } from "@/theme";
 
 type Pr = { number: number; url: string };
+/** A row of the conversation: an entry of its transcript, or a message of yours on its way (S84). */
+type Row = Entry | { out: OutItem };
 
 /** A lead's thread is its project's chat (S77), as on the desktop. */
 export default function ThreadScreen() {
@@ -94,7 +101,11 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
     };
   }, [hostId, wt?.id, up]);
 
-  const entries = useMemo(() => [...(transcript?.entries ?? [])].reverse(), [transcript]);
+  // S84: what you sent, from the tap until the transcript has its copy.
+  const out = useShownOutbox(hostId, id);
+  useEffect(() => noteTranscript(hostId, id, transcript === null ? null : transcript?.entries), [hostId, id, transcript, out]);
+  const lastN = transcript?.entries.length ? transcript.entries[transcript.entries.length - 1].n : -1;
+  const entries = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(transcript?.entries ?? [])].reverse()], [transcript, out]);
   const step = agent?.status === "running" ? liveStep(transcript?.entries, false) : null;
 
   if (!agent)
@@ -170,14 +181,16 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         <FlatList
           inverted
           data={entries}
-          keyExtractor={(e: Entry) => String(e.n)}
+          keyExtractor={(e: Row) => ("out" in e ? e.out.id : String(e.n))}
           extraData={[cards, files]}
-          renderItem={({ item, index }) =>
-            // S80: a reply written as a card reads as one.
+          renderItem={({ item }) =>
+            "out" in item ? (
+              <OutBubble item={item.out} />
+            ) : // S80: a reply written as a card reads as one.
             item.kind === "claude" ? (
               <ReplyEntry hostId={hostId} agent={agent} e={item} cards={cards} deliver={typeInto(hostId, agent)} files={files.byEntry[item.n]} />
             ) : (
-              <EntryView e={item} last={index === 0} />
+              <EntryView e={item} last={item.n === lastN} />
             )
           }
           contentContainerStyle={styles.list}
@@ -204,7 +217,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         // S80: the latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={typeInto(hostId, agent)} />
       ) : (
-        <Composer hostId={hostId} agent={agent} bottom={insets.bottom} />
+        <Composer hostId={hostId} agent={agent} bottom={insets.bottom} after={lastN} />
       )}
       <Sheet
         open={menu}

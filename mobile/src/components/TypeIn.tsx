@@ -2,7 +2,7 @@
 // question panel has no button for: a line to send (Enter after it), and
 // the keys a prompt is driven with, from the terminal's own key row (S49's
 // TERM_KEYS, shared): Esc, Tab, the arrows, ⏎ and ^C.
-import { forwardRef, useState } from "react";
+import { forwardRef, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { keyBytes, TERM_KEYS, type TermKeyId } from "@shared/web/termKeyBytes";
@@ -47,18 +47,26 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
 ) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const going = useRef(false);
+  // S84: the line is taken at the tap and cleared in the same moment; a
+  // second tap waits for the first. If it fails, it comes back to the line.
   const send = async () => {
+    if (going.current) return;
+    going.current = true;
+    const line = text;
+    setText("");
     setBusy(true);
     haptic.press();
     try {
-      await typeLine(hostId, agent, text);
-      setText("");
+      await typeLine(hostId, agent, line);
       haptic.ok();
       onSent?.();
     } catch (e) {
       haptic.warn();
-      toast(errText(e));
+      setText((now) => (now ? `${line}${now}` : line));
+      toast(`Not typed: ${errText(e)}`);
     } finally {
+      going.current = false;
       setBusy(false);
     }
   };
@@ -78,7 +86,7 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
         accessibilityLabel={`Type into ${agent.name}'s terminal`}
       />
       <Pressable onPress={() => void send()} disabled={busy} accessibilityRole="button" accessibilityLabel="Send, then Return" style={[styles.send, busy && { opacity: 0.5 }]}>
-        <Text style={styles.sendText}>{text ? "Send" : "⏎"}</Text>
+        <Text style={styles.sendText}>{busy ? "Sending…" : text ? "Send" : "⏎"}</Text>
       </Pressable>
     </View>
   );

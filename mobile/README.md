@@ -158,6 +158,12 @@ Home and Settings say to pair it again.
   `components/Motion.tsx` (press, pop, sparks, ripple, breathing, rolling counts, placeholders)
   and `Moments.tsx` (All clear and a newly paired machine on Home). React Native's Animated on
   the native driver only, so no native module and the runtime version stays as it is.
+- What you send a thread (S84): `src/nebula/outbox.ts` takes it at the tap and shows it at once
+  (Sending…, Sent, Goes when its turn ends, Not sent with Retry and Edit;
+  `components/Outgoing.tsx`), goes on if you leave the thread or the connection drops, never
+  types it twice, and lets the transcript's copy take its bubble's place. Per machine and thread;
+  S77's lead outbox is a layer over it. Tested through the real connection to a fake socket
+  (`tests/outbox.test.ts`, `tests/hostSim.ts`).
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
   `xterm.generated.ts`).
 - `src/push/`: notifications: permission, the token to each machine, the category's actions,
