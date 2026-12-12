@@ -7,24 +7,52 @@
 #   scripts/ios.sh --clean    regenerate ios/ from app.json first
 #   scripts/ios.sh --open     regenerate if needed, then open the workspace in Xcode
 #                             (Product › Archive from there for TestFlight)
+#   scripts/ios.sh --no-push  leave Apple notifications out (a free Personal Team
+#                             can't have them)
+#
+# It signs with APPLE_TEAM_ID, or else the team of the Developer ID certificate
+# in your keychain (the one scripts/release.sh uses). Xcode needs your Apple ID
+# under Xcode › Settings › Accounts.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 [[ "$(uname)" == Darwin ]] || { echo "This builds with Xcode, so it runs on a Mac." >&2; exit 1; }
 command -v xcodebuild >/dev/null || { echo "Install Xcode (and open it once to finish setup)." >&2; exit 1; }
 
-release=0 clean=0 open=0
+release=0 clean=0 open=0 nopush=0
 for a in "$@"; do
   case "$a" in
     --release) release=1 ;;
     --clean) clean=1 ;;
     --open) open=1 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --no-push) nopush=1 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "Unknown option $a" >&2; exit 2 ;;
   esac
 done
 
 [[ -d node_modules ]] || npm ci
+
+if [[ -z "${APPLE_TEAM_ID:-}" ]]; then
+  APPLE_TEAM_ID="$(security find-identity -v -p codesigning 2>/dev/null \
+    | sed -n 's/.*"Developer ID Application: .*(\([A-Z0-9]\{10\}\))"$/\1/p' | head -1)"
+fi
+if [[ -n "$APPLE_TEAM_ID" ]]; then
+  echo "Signing with team $APPLE_TEAM_ID"
+  export APPLE_TEAM_ID
+else
+  echo "No team found: pick one in Xcode (Signing & Capabilities), or set APPLE_TEAM_ID." >&2
+fi
+[[ $nopush == 1 ]] && export OBSERVATORY_NO_PUSH=1
+
+# A team or push choice the generated project doesn't have yet means making it afresh.
+if [[ -d ios && $clean == 0 ]]; then
+  pbx=(ios/*.xcodeproj/project.pbxproj)
+  ents="$(cat ios/*/*.entitlements 2>/dev/null || true)"
+  if [[ -n "${APPLE_TEAM_ID:-}" ]] && ! grep -q "DEVELOPMENT_TEAM = $APPLE_TEAM_ID" "${pbx[@]}"; then clean=1; fi
+  if [[ $nopush == 1 && "$ents" == *aps-environment* ]]; then clean=1; fi
+  if [[ $nopush == 0 && "$ents" != *aps-environment* ]]; then clean=1; fi
+fi
 
 # ios/ is generated from app.json (Continuous Native Generation) and not
 # committed: make it when it's missing, or afresh with --clean.

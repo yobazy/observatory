@@ -25,9 +25,11 @@ npm ci                 # also bundles xterm for the terminal (postinstall)
 npm run ios            # scripts/ios.sh: makes ios/ if needed, builds, installs on the phone you pick
 ```
 
-The first run asks which phone and which signing team (the team is set in app.json's bundle id
-`dev.bazil.observatory.mobile`; if Xcode says the id is taken, change it there and run
-`scripts/ios.sh --clean`). A debug build loads its JavaScript from Metro on the Mac, so keep the
+The first run asks which phone. It signs with the team of the Developer ID certificate in your
+keychain (or `APPLE_TEAM_ID=…`), and Xcode registers the bundle id `dev.bazil.observatory.mobile`
+with Push Notifications under that team. "No Accounts" means Xcode › Settings › Accounts has no
+Apple ID yet. A free Personal Team can't have push: build with `scripts/ios.sh --no-push`. If Xcode
+says the id is taken, change it in app.json and run `scripts/ios.sh --clean`. A debug build loads its JavaScript from Metro on the Mac, so keep the
 terminal open, phone and Mac on the same network. For a build that runs on its own:
 
 ```sh
