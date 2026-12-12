@@ -1,0 +1,146 @@
+// The paired machines, as Orca's host list: tap one to switch to it, ⋯ to
+// rename it, change its address (the same machine at another address; the
+// pairing stays) or remove it from this phone. (The edit sheet waits for
+// the menu's to close: iOS shows one modal at a time.)
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { router } from "expo-router";
+import { formatAddress, parseAddress } from "@/api/address";
+import { removeHost, updateHost, type Host } from "@/api/hosts";
+import { hostsChanged, switchHost } from "@/nebula/boot";
+import { useApp } from "@/nebula/store";
+import { Sheet } from "@/components/Sheet";
+import { haptic } from "@/lib/haptics";
+import { C, R } from "@/theme";
+
+export default function Hosts() {
+  const hosts = useApp((s) => s.hosts);
+  const current = useApp((s) => s.host);
+  const socket = useApp((s) => s.socket);
+  const [menu, setMenu] = useState<Host | null>(null);
+  const [editing, setEditing] = useState<Host | null>(null);
+
+  return (
+    <ScrollView contentContainerStyle={styles.wrap}>
+      <View style={styles.group}>
+        {hosts.map((h, i) => {
+          const on = h.id === current?.id;
+          return (
+            <View key={h.id}>
+              {i > 0 && <View style={styles.line} />}
+              <View style={styles.row}>
+                <Pressable
+                  style={styles.main}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => {
+                    haptic.tap();
+                    if (!on) void switchHost(h);
+                    router.back();
+                  }}
+                >
+                  <View style={[styles.dot, { backgroundColor: on ? (socket === "up" ? C.done : C.amber) : C.raised }]} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name}>{h.name}</Text>
+                    <Text style={styles.addr} numberOfLines={1}>
+                      {h.sameOrigin ? "Same origin (dev only)" : h.address}
+                    </Text>
+                  </View>
+                  {on && <Text style={styles.check}>✓</Text>}
+                </Pressable>
+                <Pressable hitSlop={8} onPress={() => setMenu(h)} accessibilityLabel={`${h.name}: actions`} style={styles.more}>
+                  <Text style={styles.moreText}>⋯</Text>
+                </Pressable>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+      <Pressable style={({ pressed }) => [styles.group, styles.add, pressed && { backgroundColor: C.press }]} onPress={() => router.push("/pair")} accessibilityRole="button">
+        <Text style={styles.addText}>Pair another machine</Text>
+      </Pressable>
+
+      <Sheet
+        open={!!menu}
+        title={menu?.name}
+        onClose={() => setMenu(null)}
+        groups={
+          menu
+            ? [
+                [{ label: "Edit name and address", onPress: () => setTimeout(() => setEditing(menu), 350) }],
+                [
+                  {
+                    label: "Remove from this phone",
+                    destructive: true,
+                    onPress: () => void removeHost(menu.id).then(hostsChanged),
+                  },
+                ],
+              ]
+            : []
+        }
+      />
+      {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
+    </ScrollView>
+  );
+}
+
+function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
+  const [name, setName] = useState(host.name);
+  const [address, setAddress] = useState(host.address);
+  const keepPort = Number(host.address.split(":")[1]) || undefined;
+  const parsed = host.sameOrigin ? null : parseAddress(address, keepPort);
+  const ok = !!name.trim() && (host.sameOrigin || !!parsed);
+  const save = async () => {
+    if (!ok) return;
+    haptic.ok();
+    hostsChanged(await updateHost(host.id, { name: name.trim(), ...(parsed ? { address: formatAddress(parsed) } : {}) }));
+    onClose();
+  };
+  return (
+    <Sheet open title="Edit machine" onClose={onClose}>
+      <View style={styles.group}>
+        <TextInput value={name} onChangeText={setName} style={styles.input} placeholder="Name" placeholderTextColor={C.faint} accessibilityLabel="Name" />
+        {!host.sameOrigin && (
+          <>
+            <View style={styles.line} />
+            <TextInput
+              value={address}
+              onChangeText={setAddress}
+              style={styles.input}
+              placeholder="host:port"
+              placeholderTextColor={C.faint}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              accessibilityLabel="Address"
+            />
+          </>
+        )}
+      </View>
+      <Text style={styles.hint}>Changing the address only changes where this phone connects. It stays paired.</Text>
+      <Pressable disabled={!ok} onPress={() => void save()} style={[styles.save, !ok && { opacity: 0.4 }]} accessibilityRole="button">
+        <Text style={styles.saveText}>Save</Text>
+      </Pressable>
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { padding: 16, gap: 14 },
+  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  row: { flexDirection: "row", alignItems: "center" },
+  main: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 16, paddingVertical: 12, minHeight: 60 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  name: { color: C.text, fontSize: 17, fontWeight: "600" },
+  addr: { color: C.faint, fontSize: 13, marginTop: 2 },
+  check: { color: C.accent, fontSize: 18, fontWeight: "700" },
+  more: { paddingHorizontal: 16, paddingVertical: 14 },
+  moreText: { color: C.muted, fontSize: 22 },
+  line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
+  add: { minHeight: 52, justifyContent: "center", paddingHorizontal: 16 },
+  addText: { color: C.accent, fontSize: 17 },
+  input: { color: C.text, fontSize: 17, paddingHorizontal: 16, height: 50 },
+  hint: { color: C.faint, fontSize: 13, marginVertical: 10, paddingHorizontal: 4 },
+  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", height: 50, marginBottom: 6 },
+  saveText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
+});

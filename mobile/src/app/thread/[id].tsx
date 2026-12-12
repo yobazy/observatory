@@ -1,0 +1,160 @@
+// A thread: its conversation (what you said, what it said, its tool calls
+// folded), what it's doing now, its question as buttons when it waits on
+// you, and a reply box. ⋯ in the top bar has its other actions.
+import { useEffect, useMemo, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { router, Stack, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { doingLine, liveStep, type Entry } from "@shared/nebula/transcript";
+import { useApp } from "@/nebula/store";
+import { invoke, send } from "@/nebula/client";
+import { useTranscript } from "@/nebula/useTranscript";
+import { useScreen } from "@/nebula/useScreen";
+import { threadActions } from "@/nebula/threadActions";
+import { statusWord } from "@/nebula/home";
+import { EntryView } from "@/components/Entry";
+import { AskPanel, asksOnScreen } from "@/components/AskPanel";
+import { Composer } from "@/components/Composer";
+import { StatusDot } from "@/components/StatusDot";
+import { OfflineBar } from "@/components/OfflineBar";
+import { Sheet } from "@/components/Sheet";
+import { Empty } from "@/components/Empty";
+import { haptic } from "@/lib/haptics";
+import { C, R } from "@/theme";
+
+type Pr = { number: number; url: string };
+
+export default function Thread() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const agent = useApp((s) => s.world.agents[id]);
+  const wt = useApp((s) => (agent ? s.world.worktrees[agent.worktree_id] : undefined));
+  const project = useApp((s) => (wt ? s.world.projects[wt.project_id] : undefined));
+  const loaded = useApp((s) => s.world.loaded);
+  const up = useApp((s) => s.socket === "up");
+  const insets = useSafeAreaInsets();
+  const transcript = useTranscript(agent);
+  const waiting = agent?.status === "needs_feedback";
+  const screen = useScreen(agent, waiting);
+  const [menu, setMenu] = useState(false);
+  const [pr, setPr] = useState<Pr | null>(null);
+
+  // Opened here counts as seen, as on the desktop.
+  useEffect(() => {
+    if (agent?.unseen && up) void send("MarkAgentSeen", { id: agent.id }).catch(() => {});
+  }, [agent?.id, agent?.unseen, up]);
+
+  // Its pull request, for ⋯.
+  useEffect(() => {
+    if (!wt || wt.is_main || !up) return;
+    let live = true;
+    invoke<{ kind: string; pr?: { number?: number; url?: string } }>("gh_pr", { path: wt.path })
+      .then((r) => live && r.kind === "found" && r.pr?.url && setPr({ number: Number(r.pr.number) || 0, url: r.pr.url }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [wt?.id, up]);
+
+  const entries = useMemo(() => [...(transcript?.entries ?? [])].reverse(), [transcript]);
+  const step = agent?.status === "running" ? liveStep(transcript?.entries, false) : null;
+
+  if (!agent)
+    return (
+      <>
+        <Stack.Screen options={{ title: "" }} />
+        <Empty title={loaded ? "Not on this machine" : "Loading…"} body={loaded ? "That thread isn't here any more." : "Connecting to the machine."} />
+      </>
+    );
+
+  const asking = waiting && asksOnScreen(screen);
+  const where = [project?.name, wt && !wt.is_main ? wt.branch : null].filter(Boolean).join(" · ");
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+      <Stack.Screen
+        options={{
+          headerTitle: () => (
+            <View style={styles.title} accessibilityRole="header">
+              <View style={styles.titleRow}>
+                <StatusDot status={agent.status} size={8} />
+                <Text style={styles.name} numberOfLines={1}>
+                  {agent.name}
+                </Text>
+              </View>
+              {where ? (
+                <Text style={styles.where} numberOfLines={1}>
+                  {where}
+                </Text>
+              ) : null}
+            </View>
+          ),
+          headerRight: () => (
+            <Pressable
+              hitSlop={10}
+              onPress={() => {
+                haptic.tap();
+                setMenu(true);
+              }}
+              accessibilityLabel={`${agent.name}: actions`}
+              style={styles.more}
+            >
+              <Text style={styles.moreText}>⋯</Text>
+            </Pressable>
+          ),
+        }}
+      />
+      <OfflineBar />
+      {transcript === null ? (
+        <Empty
+          title={agent.status === "fresh" || agent.status === "running" ? "Nothing to read yet" : "No conversation to read"}
+          body={
+            agent.status === "fresh" || agent.status === "running"
+              ? "Its conversation shows here once it writes some. The terminal shows it now."
+              : "This thread has no log the hub can read. Its terminal has everything."
+          }
+          action="Open the terminal"
+          onAction={() => router.push(`/terminal/${agent.id}`)}
+        />
+      ) : (
+        <FlatList
+          inverted
+          data={entries}
+          keyExtractor={(e: Entry) => String(e.n)}
+          renderItem={({ item, index }) => <EntryView e={item} last={index === 0} />}
+          contentContainerStyle={styles.list}
+          ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
+          keyboardDismissMode="interactive"
+          ListHeaderComponent={
+            agent.status === "running" ? (
+              <View style={styles.working} accessibilityLiveRegion="polite">
+                <StatusDot status="running" size={7} />
+                <Text style={styles.workingText} numberOfLines={1}>
+                  {step ? doingLine(step) : "Working"}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.state}>{statusWord(agent.status)}</Text>
+            )
+          }
+          ListEmptyComponent={<Text style={styles.state}>{transcript === undefined ? "Reading…" : "Nothing said yet."}</Text>}
+        />
+      )}
+      {asking && screen ? <AskPanel agent={agent} screen={screen} /> : null}
+      {!asking && <Composer agent={agent} bottom={insets.bottom} />}
+      <Sheet open={menu} title={agent.name} groups={threadActions(agent, { here: "thread", pr })} onClose={() => setMenu(false)} />
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  title: { alignItems: "center", maxWidth: 240 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  name: { color: C.text, fontSize: 16, fontWeight: "600", flexShrink: 1 },
+  where: { color: C.faint, fontSize: 12 },
+  more: { paddingHorizontal: 6 },
+  moreText: { color: C.accent, fontSize: 24, lineHeight: 26 },
+  list: { paddingHorizontal: 16, paddingVertical: 14 },
+  working: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 14, alignSelf: "flex-start", backgroundColor: C.panel, borderRadius: R.pill, paddingRight: 12 },
+  workingText: { color: C.running, fontSize: 14 },
+  state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },
+});
