@@ -3,6 +3,8 @@ import { projectAgents, useAppState } from "../nebula/store";
 import { Plate } from "./Plate";
 import { useLeads } from "../nebula/leadCalls";
 import { LeadPetButton } from "./ProjectChat";
+/** The other machines' threads in a project (S76), under this Mac's. */
+export { RemoteThreads } from "./SidebarFleet";
 
 export function BranchGlyph() {
   return (

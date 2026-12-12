@@ -1,6 +1,7 @@
 // The desktop app's look: nebula's shared `theme` setting picks the accent
 // (the same ten names the TUI cycles, so changing it in either app changes
 // both), and a desktop-only mode picks the surfaces.
+import type { PairedMachine } from "./fleet/remote.ts";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
@@ -54,6 +55,9 @@ export interface DesktopPrefs extends TermFontPrefs, FolderPrefs, PriorityPrefs,
   /** Other machines' Observatory pages for the machine switch, as
    *  `name=https://host:port` lines (machines.ts). */
   machines?: string;
+  /** Machines paired with this one (S76, fleet/remote.ts): their projects
+   *  and threads show in the sidebar. Tokens are in the Keychain, not here. */
+  pairedMachines?: PairedMachine[];
   /** The system-wide quick-capture hotkey, in the global-shortcut plugin's
    *  syntax, or "off". Unset is QUICK_CAPTURE_DEFAULT. */
   quickCapture?: string;

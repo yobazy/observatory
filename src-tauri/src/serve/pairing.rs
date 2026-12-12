@@ -215,6 +215,10 @@ pub fn hello(device: Option<&Device>, features: Features) -> Response {
             "protocol": PROTOCOL,
             "nebulaProtocol": nebula_core::PROTOCOL_VERSION,
             "socket": "/ws",
+            // How a client that can't set a header on a WebSocket (the
+            // desktop's webview, S76) sends its token: as this subprotocol
+            // beside `bearer.<token>`. An older server doesn't say it.
+            "socketProtocol": super::auth::SUBPROTOCOL,
             "peers": machines.peers,
             "features": {
                 "webPush": features.web_push,

@@ -46,7 +46,7 @@ import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
-import { AgentCliUpdates, Drafting, Handoffs, MachinesSetting, PhoneNotifications, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
 
@@ -164,7 +164,7 @@ export function SettingsView() {
       <ProjectTab settings={settings} pid={pid} onPick={setPickedProject} onChange={reload} />
     ) : t === "Machines" ? (
       <>
-        <MachinesSetting />
+        <MachinesPane />
         <Group title="Over ssh">{rows(MACHINE_ROWS)}</Group>
       </>
     ) : t === "Updates" ? (

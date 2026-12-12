@@ -41,7 +41,7 @@ import { reorderKey, useReorder } from "./useReorder";
 import { Plate } from "./Plate";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BranchGlyph, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
+import { BranchGlyph, ProjectLeadPet, ProjectPlate, RemoteThreads, ShellGlyph, UpGlyph } from "./SessionsParts";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -337,7 +337,6 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
           <kbd>⌘F</kbd>
         )}
       </div>}
-
       <PicksContext.Provider value={picks}>
       <div className="bands" ref={bandsRef} data-preview onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
         {worktrees.map((wt) => (
@@ -350,6 +349,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
             onDelete={rowMenu.deleteWorktree}
           />
         ))}
+        {!filtering(filter) && <RemoteThreads projectId={project.id} />}
         {on.length > 0 && !firstMatch ? (
           <p className="sessions-no-match">
             No threads tagged {on.map((t) => `#${t}`).join(" and ")}

@@ -163,6 +163,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-open", label: "Open command", hint: "What the TUI's ⇧O runs to open a worktree.", keywords: ["nebula.json"] },
   ]),
   ...rows("Machines", "Other machines", [
+    { id: "paired-machines", label: "Paired machines", hint: "Machines whose projects and threads show in the sidebar beside this Mac's. Pair one with observatory pair's code or link.", keywords: ["pair", "pc", "remote", "fleet", "code"] },
     { id: "machines", label: "Machines to switch to", hint: "Each one running observatory serve, as name=address, comma between them.", keywords: ["remote", "server", "pc"] },
   ]),
   ...rows("Updates", "Updates", [

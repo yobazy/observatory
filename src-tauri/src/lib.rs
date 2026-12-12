@@ -20,6 +20,7 @@ mod git;
 mod icons;
 mod limits;
 mod link_preview;
+mod machine_pair;
 mod machine_window;
 mod markup;
 mod metrics;
@@ -168,6 +169,11 @@ pub fn run() {
             board::open_board,
             machine_window::machine_alive,
             machine_window::open_machine,
+            machine_pair::pair_machine,
+            machine_pair::machine_hello,
+            machine_pair::machine_token,
+            machine_pair::forget_machine,
+            machine_pair::git_origin,
             metrics::metrics_append,
             metrics::metrics_summary,
             metrics::metrics_off,

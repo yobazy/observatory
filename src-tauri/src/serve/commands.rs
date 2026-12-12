@@ -53,6 +53,10 @@ const WINDOW_ONLY: &[&str] = &[
     "watch_files",
     "unwatch_files",
     "read_preview_bytes",
+    "pair_machine",
+    "machine_hello",
+    "machine_token",
+    "forget_machine",
 ];
 
 pub fn not_here(cmd: &str) -> Value {

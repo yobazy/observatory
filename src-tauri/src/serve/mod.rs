@@ -17,7 +17,7 @@
 mod apns;
 mod auth;
 mod before;
-mod clone;
+pub(crate) mod clone;
 mod commands;
 mod devices;
 mod files;
@@ -315,6 +315,7 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
         req.headers(),
         &app.owner,
         same_origin,
+        websocket,
         &app.devices,
         pairing::now(),
     ) {
@@ -371,6 +372,9 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
         let (mut parts, _) = req.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
             Ok(upgrade) => upgrade
+                // A webview's socket sends its token as a subprotocol
+                // (auth.rs); the answer names `observatory`, never the token.
+                .protocols([auth::SUBPROTOCOL])
                 .max_message_size(64 << 20)
                 .on_upgrade(move |socket| client(socket, device.map(|d| d.id)))
                 .into_response(),
@@ -491,6 +495,10 @@ async fn answer(text: &str, session: &Session) -> String {
     }
     .to_string()
 }
+
+#[cfg(test)]
+#[path = "socket_auth_tests.rs"]
+mod socket_auth_tests;
 
 #[cfg(test)]
 mod tests {

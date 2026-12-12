@@ -7,6 +7,10 @@
 //! site open on the phone could open one, and the proxy would vouch for it.
 //! A paired native app (devices.rs) sends no `Origin`; its device token, as
 //! `Authorization: Bearer …`, stands in for that check, never for the owner's.
+//! A webview can't put a header on a WebSocket, so on `/ws` alone the token
+//! may come as a subprotocol instead (S76: the desktop reaching another
+//! machine): `Sec-WebSocket-Protocol: observatory, bearer.<token>`, answered
+//! with `observatory`.
 
 use super::devices::{Device, Devices};
 use axum::http::HeaderMap;
@@ -87,18 +91,46 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     Some(token.trim()).filter(|t| scheme.eq_ignore_ascii_case("bearer") && !t.is_empty())
 }
 
+/// The subprotocol a socket's answer names, and the prefix of the one that
+/// carries a device token.
+pub const SUBPROTOCOL: &str = "observatory";
+const TOKEN_PROTOCOL: &str = "bearer.";
+
+/// The token in `Sec-WebSocket-Protocol: observatory, bearer.<token>`, if
+/// one was sent. Only with `observatory` offered too, so the answer can name
+/// a protocol the client asked for.
+pub fn socket_bearer(headers: &HeaderMap) -> Option<&str> {
+    let offered: Vec<&str> = headers
+        .get_all("sec-websocket-protocol")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(str::trim)
+        .collect();
+    if !offered.contains(&SUBPROTOCOL) {
+        return None;
+    }
+    offered
+        .iter()
+        .find_map(|p| p.strip_prefix(TOKEN_PROTOCOL))
+        .filter(|t| !t.is_empty())
+}
+
 /// `check`, for a request that may carry a device token: the owner always,
 /// then a token that's sent must be paired, and a paired device passes where
-/// `needs_page` would want the same origin. The device, when there is one.
+/// `needs_page` would want the same origin. `websocket` (`/ws` only) takes
+/// the token from the subprotocol too. The device, when there is one.
 pub fn admit(
     headers: &HeaderMap,
     owner: &str,
     needs_page: bool,
+    websocket: bool,
     devices: &Devices,
     now: u64,
 ) -> Result<Option<Device>, Refusal> {
     check(headers, owner, false)?;
-    let device = match bearer(headers) {
+    let sent = bearer(headers).or_else(|| websocket.then(|| socket_bearer(headers)).flatten());
+    let device = match sent {
         Some(token) => Some(devices.verify(token, now).ok_or(Refusal::BadToken)?),
         None => None,
     };

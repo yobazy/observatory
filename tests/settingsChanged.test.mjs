@@ -123,6 +123,7 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'lead-answers',
     'ask-line',
     'project',
+    'paired-machines',
     'updates',
     'metrics-view',
     'use-log-file',
