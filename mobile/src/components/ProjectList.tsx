@@ -7,8 +7,14 @@
 // another machine (S68's clone, prefilled with its origin) or removes it
 // from one. Pull down for fresh worlds and origins. A project with a lead
 // starts with its chat (one per machine that has one); the leads' own
-// threads aren't listed (S77).
+// threads aren't listed (S77). A tap on a project's header folds it to
+// that line (kept on the phone, collapse.ts); an open one shows its first
+// threads and "Show N more"; the header's ⋯ folds or opens them all; a
+// search opens every match for as long as it lasts.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
+import { TabHeader } from "./TabHeader";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
@@ -31,12 +37,25 @@ import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
 
-type Section = { key: string; group: ProjectGroup; many: boolean; waiting: number; data: HostThread[]; leads: { hostId: string; hostName: string; lead: LeadEntry }[] };
+type Section = {
+  key: string;
+  group: ProjectGroup;
+  many: boolean;
+  waiting: number;
+  /** All its threads (shown or not). */
+  total: number;
+  folded: boolean;
+  more: number;
+  data: HostThread[];
+  leads: { hostId: string; hostName: string; lead: LeadEntry }[];
+};
+
+const FOLDED = "observatory.projectsFolded";
 type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: ProjectGroup } | { kind: "remove"; at: Location };
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
-export function ProjectList({ header, bottom }: { header?: React.ReactElement; bottom: number }) {
+export function ProjectList({ title, bottom }: { title: string; bottom: number }) {
   const groups = useProjectGroups();
   const machines = useMachines();
   const hosts = useApp((s) => s.hosts);
@@ -45,6 +64,16 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
   const [pulling, setPulling] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
   const [held, setHeld] = useState<HostThread | null>(null);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
+  const [allMenu, setAllMenu] = useState(false);
+  useEffect(() => {
+    void AsyncStorage.getItem(FOLDED).then((raw) => setFolded(readFolded(raw)));
+  }, []);
+  const fold = (next: Set<string>) => {
+    setFolded(next);
+    void AsyncStorage.setItem(FOLDED, JSON.stringify([...next])).catch(() => {});
+  };
   const list = useRef<SectionList<HostThread, Section>>(null);
   const later = (next: Open) => setTimeout(() => setOpen(next), 350);
   /** The machine's own name, as Copy link and notifications say it. */
@@ -57,15 +86,18 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
     return groups
       .map((group) => {
         const all = groupThreads(group.locations, machines).filter((r) => !hide.has(r.key));
-        const data = q ? all.filter((r) => matches(r, q)) : all;
+        const found = q ? all.filter((r) => matches(r, q)) : all;
+        const collapsed = isCollapsed(folded, group);
+        const { rows: data, more } = visibleRows(found, { collapsed, searching: !!q, showAll: showAll.has(group.key) });
         const many = new Set(group.locations.map((l) => l.hostId)).size > 1;
         const chats = group.locations.flatMap((l) =>
           (leads[l.hostId] ?? []).filter((x) => x.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, hostName: l.hostName, lead })),
         );
-        return { key: group.key, group, many, waiting: all.filter((r) => needsYou(r.agent)).length, data, leads: q ? [] : chats };
+        const folds = collapsed && !q;
+        return { key: group.key, group, many, waiting: all.filter((r) => needsYou(r.agent)).length, total: all.length, folded: folds, more, data, leads: q || folds ? [] : chats };
       })
       .filter((s) => !q || s.data.length > 0 || words(q).every((w) => s.group.name.toLowerCase().includes(w)));
-  }, [groups, machines, query, leads]);
+  }, [groups, machines, query, leads, folded, showAll]);
 
   // A project just added, or opened from elsewhere: scroll to it once it's
   // in the list (once its machine's projects have come), mark it a while.
@@ -166,7 +198,16 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            {header}
+            <TabHeader
+              title={title}
+              right={
+                groups.length ? (
+                  <Pressable onPress={() => setAllMenu(true)} hitSlop={10} accessibilityLabel="Projects: actions" style={styles.more}>
+                    <Text style={styles.moreText}>⋯</Text>
+                  </Pressable>
+                ) : null
+              }
+            />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -185,7 +226,18 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
           const marked = section.key === focusKey;
           return (
             <>
-            <View style={styles.sectionHead}>
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                fold(setCollapsed(folded, section.group, !section.folded));
+              }}
+              disabled={!!query.trim()}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: !section.folded }}
+              accessibilityLabel={`${section.group.name}, ${section.total} ${section.total === 1 ? "thread" : "threads"}${section.waiting ? `, ${section.waiting} waiting` : ""}. ${section.folded ? "Expand" : "Collapse"}`}
+              style={styles.sectionHead}
+            >
+              <Text style={styles.chev}>{section.folded ? "›" : "⌄"}</Text>
               <ProjectMark name={section.group.name} places={section.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={30} />
               <View style={styles.titleCol}>
                 <View style={styles.titleRow}>
@@ -194,6 +246,7 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
                   </Text>
                   {marked && focus ? <Text style={styles.added}>{focus.note}</Text> : null}
                   {section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
+                  {section.folded && section.total ? <Text style={styles.count}>{section.total}</Text> : null}
                 </View>
                 <Text style={styles.places} numberOfLines={1} accessibilityLabel={`On ${section.group.locations.map((l) => `${l.hostName}${l.online ? "" : ", not reached"}`).join(" and ")}`}>
                   {section.group.locations.map((l, i) => (
@@ -207,7 +260,7 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
               <Pressable onPress={() => setOpen({ kind: "menu", group: section.group })} hitSlop={10} accessibilityLabel={`${section.group.name}: actions`} style={styles.more}>
                 <Text style={styles.moreText}>⋯</Text>
               </Pressable>
-            </View>
+            </Pressable>
             {section.leads.map((c) => (
               <View key={`${c.hostId}/${c.lead.agentId}`} style={styles.chat}>
                 <LeadChatLink hostId={c.hostId} lead={c.lead} machine={section.many ? c.hostName : undefined} />
@@ -231,7 +284,19 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
           </View>
         )}
         renderSectionFooter={({ section }) =>
-          section.data.length === 0 ? (
+          section.more > 0 ? (
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                setShowAll((s) => new Set(s).add(section.key));
+              }}
+              accessibilityRole="button"
+              style={styles.showMore}
+              hitSlop={6}
+            >
+              <Text style={styles.link}>Show {section.more} more</Text>
+            </Pressable>
+          ) : section.folded ? null : section.data.length === 0 ? (
             <View style={styles.noneRow}>
               <Text style={styles.none}>No threads yet</Text>
               {!query && (
@@ -263,6 +328,17 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
             </Text>
           ) : undefined
         }
+      />
+      <Sheet
+        open={allMenu}
+        title="Projects"
+        onClose={() => setAllMenu(false)}
+        groups={[
+          [
+            { label: "Collapse all", onPress: () => fold(setAll(groups, true)) },
+            { label: "Expand all", onPress: () => (fold(setAll(groups, false)), setShowAll(new Set())) },
+          ],
+        ]}
       />
       <Sheet open={open?.kind === "menu"} title={open?.kind === "menu" ? open.group.name : undefined} onClose={() => setOpen(null)} groups={open?.kind === "menu" ? menu(open.group) : []} />
       <Sheet
@@ -311,6 +387,9 @@ const styles = StyleSheet.create({
   more: { paddingLeft: 8 },
   moreText: { color: C.muted, fontSize: 20, lineHeight: 20 },
   chat: { marginBottom: 8 },
+  chev: { color: C.faint, fontSize: 18, width: 14, textAlign: "center" },
+  count: { color: C.muted, fontSize: 12, fontWeight: "700", backgroundColor: C.raised, borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5 },
+  showMore: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
   noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 20 },
   link: { color: C.accent, fontSize: 14 },
   added: { color: C.accentInk, backgroundColor: C.accent, fontSize: 11, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
