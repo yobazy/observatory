@@ -1,7 +1,8 @@
 // Home: what needs you first, each with the question on its screen, then
 // every project with its threads. Pull down to connect to the daemon afresh;
 // search narrows both. The machine's name at the top switches machines; ＋
-// starts a task or adds a project, which is then scrolled to and marked.
+// starts a task or adds a project, which is then scrolled to and marked;
+// Projects lists every machine's projects (S69).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -46,8 +47,10 @@ export default function Home() {
     [home],
   );
 
-  // A project just added: scroll to it once it's in the list, mark it a while.
-  const focusAt = focus ? sections.findIndex((x) => x.key === focus) : -1;
+  // A project just added, or opened from Projects: scroll to it once it's in
+  // the list (after a switch, once the machine's projects have come), mark it a while.
+  const focusAt = focus ? sections.findIndex((x) => x.key === focus.id) : -1;
+  const shown = focusAt >= 0;
   const toFocus = useCallback(() => {
     if (focusAt >= 0) list.current?.scrollToLocation({ sectionIndex: focusAt, itemIndex: 0, viewOffset: 40, animated: true });
   }, [focusAt]);
@@ -57,9 +60,10 @@ export default function Home() {
   }, [toFocus]);
   useEffect(() => {
     if (!focus) return;
-    const t = setTimeout(() => setApp({ focus: null }), 6_000);
+    // Never shown (the machine didn't answer): let it go in a while anyway.
+    const t = setTimeout(() => setApp({ focus: null }), shown ? 6_000 : 30_000);
     return () => clearTimeout(t);
-  }, [focus]);
+  }, [focus, shown]);
 
   const onRefresh = useCallback(async () => {
     setPulling(true);
@@ -76,6 +80,12 @@ export default function Home() {
   const header = (
     <Stack.Screen
       options={{
+        headerLeft: () =>
+          host ? (
+            <Pressable onPress={() => router.push("/projects")} hitSlop={10} accessibilityRole="button" style={styles.projects}>
+              <Text style={styles.projectsText}>Projects</Text>
+            </Pressable>
+          ) : null,
         headerRight: () =>
           host ? (
             <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="New task or project" style={styles.plus}>
@@ -142,10 +152,10 @@ export default function Home() {
         }
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, section.needs && { color: C.waiting }, section.key === focus && { color: C.accent }]} numberOfLines={1}>
+            <Text style={[styles.sectionTitle, section.needs && { color: C.waiting }, section.key === focus?.id && { color: C.accent }]} numberOfLines={1}>
               {section.title}
             </Text>
-            {section.key === focus ? <Text style={styles.added}>Added</Text> : null}
+            {section.key === focus?.id ? <Text style={styles.added}>{focus.note}</Text> : null}
             {!section.needs && section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
           </View>
         )}
@@ -210,6 +220,8 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   plus: { paddingHorizontal: 6 },
+  projects: { paddingHorizontal: 6 },
+  projectsText: { color: C.accent, fontSize: 17 },
   plusText: { color: C.accent, fontSize: 26, lineHeight: 28 },
   searchWrap: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 6, gap: 10 },
   search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },

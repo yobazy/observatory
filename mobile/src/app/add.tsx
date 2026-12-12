@@ -4,10 +4,11 @@
 // (`git_clone` into a folder, then add it) or New project (a name and a
 // folder, created with git init). A folder outside git asks before git init,
 // as the desktop does; one already a project opens it. After any of them the
-// project is marked on Home.
+// project is marked on Home. Projects' "Add to another machine…" opens it
+// with `clone` set: Clone from URL, its origin filled in.
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp, getApp, setApp } from "@/nebula/store";
 import { switchHost } from "@/nebula/boot";
@@ -34,12 +35,13 @@ export default function AddProject() {
   const host = useApp((s) => s.host);
   const up = useApp((s) => s.socket === "up");
   const daemon = useApp((s) => s.world.loaded && s.world.link.state === "connected");
-  const [mode, setMode] = useState<Mode>("folder");
+  const { clone: cloneFrom } = useLocalSearchParams<{ clone?: string }>();
+  const [mode, setMode] = useState<Mode>(cloneFrom ? "clone" : "folder");
   const [home, setHome] = useState<Listing | null>(null);
   const [here, setHere] = useState<Listing | null>(null);
   const [parent, setParent] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [url, setUrl] = useState("");
+  const [url, setUrl] = useState(cloneFrom ?? "");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -68,7 +70,7 @@ export default function AddProject() {
 
   const done = (id: string, message: string) => {
     haptic.ok();
-    setApp({ focus: id });
+    setApp({ focus: { id, note: "Added" } });
     toast(message);
     router.dismissTo("/");
   };
