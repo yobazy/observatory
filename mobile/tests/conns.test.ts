@@ -64,11 +64,15 @@ describe("a connection to every paired machine", () => {
     expect(hellos.sort()).toEqual(["mac", "pc"]);
     expect(liveOf(getApp(), "mac").hello?.features?.dictation).toBe(true);
     expect(liveOf(getApp(), "pc").hello?.features?.dictation).toBe(false);
-    // Each asks its own desktop's prefs once its world is in.
-    const pcAsk = sent(sock("pc.ts.net:7443")).find((m) => m.cmd === "read_desktop_prefs")!;
-    sock("pc.ts.net:7443").reply({ id: pcAsk.id, ok: { taskPriorities: { "agent-1": "urgent" } } });
+    // Each asks its own desktop's prefs and leads once its world is in.
+    const pc = sock("pc.ts.net:7443");
+    const pcAsk = sent(pc).find((m) => m.cmd === "read_desktop_prefs")!;
+    const roster = sent(pc).find((m) => m.cmd === "lead_roster")!;
+    pc.reply({ id: pcAsk.id, ok: { taskPriorities: { "agent-1": "urgent" } } });
+    pc.reply({ id: roster.id, ok: { leads: [{ id: "agent-1", kind: "lead", project: "p1", level: 2 }] } });
     await flush();
     expect(liveOf(getApp(), "pc").prefs.taskPriorities).toEqual({ "agent-1": "urgent" });
+    expect(liveOf(getApp(), "pc").prefs.leadRoster).toEqual([{ id: "agent-1", kind: "lead", project: "p1", level: 2 }]);
     expect(liveOf(getApp(), "mac").prefs).toEqual({});
   });
 

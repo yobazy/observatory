@@ -1,36 +1,53 @@
-// What a waiting thread asks, answered with buttons: a permission prompt or
-// a menu read off its screen (question.ts, shared), with what it's about
-// above. A menu that can't be read sends you to the terminal instead, since
-// a typed reply would pick whatever row is lit.
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+// What a thread's terminal asks, answered from the reader (S78), so the
+// terminal is never needed for it: a question the desktop reads (question.ts,
+// shared: a permission prompt, a numbered menu, plan approval,
+// AskUserQuestion, an MCP server's row, the folder trust prompt) as its
+// choices, with what it's about above; a y/n prompt as Yes and No; a menu it
+// can't read with the arrow keys and ⏎; anything else with its last rows
+// and a line to type. "Type into terminal" and the key row are under every
+// one of them, and a choice that opens a line for your own answer opens it
+// here.
+import { useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
-import { findQuestion, lastRows, looksLikePicker, type Choice, type Question } from "@shared/nebula/question";
-import { answer } from "@/nebula/screen";
-import { errText } from "@/nebula/client";
+import { leavingProject, type Choice, type Question } from "@shared/nebula/question";
+import { answer, readScreen } from "@/nebula/screen";
+import { readAsk, type TerminalAsk } from "@/nebula/terminalAsk";
+import { conn, errText } from "@/nebula/client";
+import { terminalHref } from "@/nebula/routes";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
-import { terminalHref } from "@/nebula/routes";
 import { C, MONO, R } from "@/theme";
+import { KeyRow, TypeIn } from "./TypeIn";
 
-/** True when the screen holds a question or menu this panel takes over. */
-export function asksOnScreen(screen: string[] | null | undefined): boolean {
-  return !!screen && (!!findQuestion(screen) || looksLikePicker(screen));
+/** y or n, after checking the same prompt is still up. */
+async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: string) {
+  const lines = await readScreen(hostId, agent);
+  const now = lines && readAsk(lines);
+  if (now?.kind !== "yesno" || now.prompt !== prompt) throw new Error(`${agent.name} isn't asking that any more`);
+  await conn(hostId).sendInput({ Agent: agent.id }, `${word}\r`);
 }
 
-export function AskPanel({ hostId, agent, screen }: { hostId: string; agent: Agent; screen: string[] }) {
+export function AskPanel({ hostId, agent, ask }: { hostId: string; agent: Agent; ask: TerminalAsk }) {
   const [busy, setBusy] = useState(false);
-  const q = findQuestion(screen);
+  // The line to type on: open for a prompt only a typed line answers, or
+  // once you ask for it, or once a choice opens one.
+  const [typing, setTyping] = useState(ask.kind === "text");
+  const [ownAnswer, setOwnAnswer] = useState(false);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    if (ask.kind === "text") setTyping(true);
+  }, [ask.kind]);
 
-  const pick = async (question: Question, c: Choice) => {
+  const run = async (label: string, go: () => Promise<void>, after?: () => void) => {
     setBusy(true);
     haptic.press();
     try {
-      await answer(hostId, agent, question, c);
+      await go();
       haptic.ok();
-      if (c.typed) router.push(terminalHref(hostId, agent.id));
-      else toast(`Answered: ${c.label}`);
+      toast(`Answered: ${label}`);
+      after?.();
     } catch (e) {
       haptic.warn();
       toast(errText(e));
@@ -39,42 +56,79 @@ export function AskPanel({ hostId, agent, screen }: { hostId: string; agent: Age
     }
   };
 
-  if (!q)
-    return (
-      <View style={styles.panel}>
-        <Text style={styles.tail}>{lastRows(screen, 5).join("\n")}</Text>
-        <Text style={styles.muted}>It's showing a menu this can't read.</Text>
-        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} style={styles.open} accessibilityRole="button">
-          <Text style={styles.openText}>Answer in the terminal</Text>
-        </Pressable>
-      </View>
-    );
+  const pick = (q: Question, c: Choice) =>
+    run(c.label, () => answer(hostId, agent, q, c), () => {
+      // Its own answer goes on a line it opened: type it here.
+      if (c.typed) {
+        setOwnAnswer(true);
+        setTyping(true);
+        setTimeout(() => input.current?.focus(), 100);
+      }
+    });
 
+  const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
-    <View style={styles.panel} accessibilityRole="none" accessibilityLabel={`${agent.name} asks`}>
-      {q.detail?.some((l) => l.trim()) ? (
-        <Text style={styles.detail} numberOfLines={8}>
-          {q.detail.join("\n").trim()}
-        </Text>
-      ) : null}
-      {q.prompt ? <Text style={styles.prompt}>{q.prompt}</Text> : null}
-      <View style={styles.choices}>
-        {q.choices.map((c) => (
-          <Pressable
-            key={`${c.key}-${c.label}`}
-            disabled={busy}
-            onPress={() => void pick(q, c)}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy, checked: c.checked }}
-            style={({ pressed }) => [styles.choice, c.selected && styles.current, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}
-          >
-            <Text style={styles.key}>{c.checked === undefined ? c.key : c.checked ? "☑" : "☐"}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>{c.label}</Text>
-              {c.note ? <Text style={styles.note}>{c.note}</Text> : null}
+    <View style={styles.panel} accessibilityLabel={`${agent.name} asks`}>
+      {ask.kind === "question" ? (
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled">
+          {leaving ? <Text style={styles.leaving}>Leaving {leaving}</Text> : null}
+          {ask.q.detail?.some((l) => l.trim()) ? (
+            <Text style={styles.detail} numberOfLines={8}>
+              {ask.q.detail.join("\n").trim()}
+            </Text>
+          ) : null}
+          {ask.q.prompt ? <Text style={styles.prompt}>{ask.q.prompt}</Text> : null}
+          <View style={styles.choices}>
+            {ask.q.choices.map((c) => (
+              <Pressable
+                key={`${c.key}-${c.label}`}
+                disabled={busy}
+                onPress={() => void pick(ask.q, c)}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy, checked: c.checked }}
+                style={({ pressed }) => [styles.choice, c.selected && styles.current, pressed && { backgroundColor: C.press }, busy && { opacity: 0.5 }]}
+              >
+                <Text style={styles.key}>{c.checked === undefined ? (c.keys ? "" : c.key) : c.checked ? "☑" : "☐"}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>{c.label}</Text>
+                  {c.note ? <Text style={styles.note}>{c.note}</Text> : null}
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </ScrollView>
+      ) : (
+        <>
+          <Text style={styles.tail}>{ask.tail.join("\n")}</Text>
+          {ask.kind === "yesno" ? (
+            <View style={styles.row}>
+              <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes))} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
+                <Text style={[styles.btnText, { color: C.accentInk }]}>Yes</Text>
+              </Pressable>
+              <Pressable disabled={busy} onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no))} accessibilityRole="button" style={[styles.btn, busy && { opacity: 0.5 }]}>
+                <Text style={styles.btnText}>No</Text>
+              </Pressable>
             </View>
+          ) : ask.kind === "menu" ? (
+            <Text style={styles.muted}>A menu: move with ↑ ↓, pick with ⏎.</Text>
+          ) : (
+            <Text style={styles.muted}>It's waiting on this in its terminal.</Text>
+          )}
+        </>
+      )}
+      {typing || ask.kind === "menu" ? <KeyRow hostId={hostId} agent={agent} /> : null}
+      {typing ? (
+        <TypeIn ref={input} hostId={hostId} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => setOwnAnswer(false)} />
+      ) : null}
+      <View style={styles.foot}>
+        {!typing ? (
+          <Pressable onPress={() => setTyping(true)} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.link}>Type into terminal</Text>
           </Pressable>
-        ))}
+        ) : null}
+        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" style={{ marginLeft: "auto" }}>
+          <Text style={styles.link}>Terminal</Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -82,6 +136,10 @@ export function AskPanel({ hostId, agent, screen }: { hostId: string; agent: Age
 
 const styles = StyleSheet.create({
   panel: { gap: 10, padding: 14, backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  // A long question scrolls; the key row and the line under it stay put.
+  scroll: { maxHeight: 440, flexGrow: 0 },
+  scrolled: { gap: 10 },
+  leaving: { color: C.waiting, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
   detail: { fontFamily: MONO, fontSize: 13, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
   prompt: { color: C.waiting, fontSize: 16, fontWeight: "600" },
   choices: { gap: 8 },
@@ -101,8 +159,12 @@ const styles = StyleSheet.create({
   key: { color: C.faint, fontFamily: MONO, fontSize: 14, width: 18 },
   label: { color: C.text, fontSize: 16 },
   note: { color: C.faint, fontSize: 13, marginTop: 2 },
-  tail: { fontFamily: MONO, fontSize: 12, color: C.muted },
+  tail: { fontFamily: MONO, fontSize: 12, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
   muted: { color: C.muted, fontSize: 14 },
-  open: { alignSelf: "flex-start", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 9 },
-  openText: { color: C.accent, fontSize: 15, fontWeight: "600" },
+  row: { flexDirection: "row", gap: 8 },
+  btn: { borderRadius: R.pill, paddingHorizontal: 22, paddingVertical: 10, backgroundColor: C.raised },
+  yes: { backgroundColor: C.accent },
+  btnText: { color: C.text, fontSize: 16, fontWeight: "700" },
+  foot: { flexDirection: "row", alignItems: "center" },
+  link: { color: C.accent, fontSize: 15 },
 });

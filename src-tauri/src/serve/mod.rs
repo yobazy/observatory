@@ -21,6 +21,7 @@ mod commands;
 mod devices;
 mod files;
 mod folders;
+mod leads;
 pub mod machines;
 mod pair_cli;
 mod pairing;

@@ -217,6 +217,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
 
         // Settings: nebula's, and this server's own desktop.json.
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
+        // Which threads are leads, for the phone's project chats (leads.rs).
+        "lead_roster" => ok(super::leads::lead_roster()),
         "write_desktop_prefs" => res(settings::write_desktop_prefs(
             arg(a, "prefs")?,
             arg(a, "removed")?,

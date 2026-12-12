@@ -2,7 +2,9 @@
 // question on its screen, then Recent: the threads working or waiting, or
 // active in the last day, newest first. Rows say their machine when there's
 // more than one. A machine that removed this phone says so here. Pull down
-// for fresh worlds. The first tab (S75); ＋ is the tab bar's.
+// for fresh worlds. The first tab (S75); ＋ is the tab bar's. Each machine's
+// top lead is an "All projects" chat at the top; leads' own threads aren't
+// listed (S77).
 import { useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -12,6 +14,8 @@ import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
 import { useMachines, useProjectGroups } from "@/nebula/fleet";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
+import { LeadChatLink } from "@/components/LeadChatLink";
+import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import { useQuestions } from "@/nebula/useQuestions";
 import { threadActions } from "@/nebula/threadActions";
 import { threadHref } from "@/nebula/routes";
@@ -51,11 +55,14 @@ export default function Home() {
     }
     return m;
   }, [groups]);
-  const needs = useMemo(() => needsYouAcross(machines), [machines]);
+  const leads = useLeadsAcross();
+  const hide = useMemo(() => leadKeys(leads), [leads]);
+  const tops = hosts.flatMap((h) => (leads[h.id] ?? []).filter((l) => l.projectId === null).map((l) => ({ host: h, lead: l })));
+  const needs = useMemo(() => needsYouAcross(machines).filter((r) => !hide.has(r.key)), [machines, hide]);
   const recent = useMemo(() => {
     const waiting = new Set(needs.map((r) => r.key));
-    return recentThreads(machines, now).filter((r) => !waiting.has(r.key));
-  }, [machines, needs, now]);
+    return recentThreads(machines, now).filter((r) => !waiting.has(r.key) && !hide.has(r.key));
+  }, [machines, needs, now, hide]);
   const questions = useQuestions(needs);
   const sections: Section[] = useMemo(
     () => [...(needs.length ? [{ key: "needs" as const, title: "Needs you", data: needs }] : []), ...(recent.length ? [{ key: "recent" as const, title: "Recent", data: recent }] : [])],
@@ -106,6 +113,11 @@ export default function Home() {
               </Pressable>
             ))}
             <PushOffer />
+            {tops.map(({ host, lead }) => (
+              <View key={`${host.id}/${lead.agentId}`} style={styles.topChat}>
+                <LeadChatLink hostId={host.id} lead={lead} machine={tops.length > 1 ? host.name : undefined} />
+              </View>
+            ))}
           </View>
         }
         renderSectionHeader={({ section }) => (
@@ -156,5 +168,7 @@ const styles = StyleSheet.create({
   revoked: { backgroundColor: "#3a2430", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   revokedText: { color: C.waiting, fontSize: 14 },
   calm: { paddingTop: 30, alignItems: "center", gap: 4 },
+  // The header's padding is the row's own margin.
+  topChat: { marginHorizontal: -16 },
   calmTitle: { color: C.text, fontSize: 18, fontWeight: "600" },
 });

@@ -1,0 +1,95 @@
+// Typing into a thread's terminal from the reader (S78), for whatever its
+// question panel has no button for: a line to send (Enter after it), and
+// the keys a prompt is driven with, from the terminal's own key row (S49's
+// TERM_KEYS, shared): Esc, Tab, the arrows, ⏎ and ^C.
+import { forwardRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import type { Agent } from "@shared/nebula/types";
+import { keyBytes, TERM_KEYS, type TermKeyId } from "@shared/web/termKeyBytes";
+import { conn, errText } from "@/nebula/client";
+import { toast } from "@/nebula/toast";
+import { haptic } from "@/lib/haptics";
+import { C, MONO, R } from "@/theme";
+
+/** The keys a prompt is answered with; ⇧Tab and ^D stay on the terminal's row. */
+const KEYS = TERM_KEYS.filter((k) => k.id !== "backtab" && k.id !== "ctrlD");
+
+/** Type `text` into the terminal, then Enter on its own, as a prompt reads it. */
+export async function typeLine(hostId: string, agent: Agent, text: string) {
+  const session = { Agent: agent.id };
+  const sendInput = (s: typeof session, d: string) => conn(hostId).sendInput(s, d);
+  if (text) await sendInput(session, text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
+  await new Promise((r) => setTimeout(r, 120));
+  await sendInput(session, "\r");
+}
+
+export function KeyRow({ hostId, agent, onKey }: { hostId: string; agent: Agent; onKey?: () => void }) {
+  const press = (id: TermKeyId) => {
+    haptic.tap();
+    conn(hostId)
+      .sendInput({ Agent: agent.id }, keyBytes(id)).then(onKey, (e) => toast(errText(e)));
+  };
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.keys}>
+      {KEYS.map((k) => (
+        <Pressable key={k.id} onPress={() => press(k.id)} accessibilityRole="button" accessibilityLabel={k.name} style={({ pressed }) => [styles.key, pressed && { backgroundColor: C.press }]}>
+          <Text style={styles.keyText}>{k.label}</Text>
+        </Pressable>
+      ))}
+    </ScrollView>
+  );
+}
+
+/** "Type into terminal": a line and Send, which types it and presses Enter. */
+export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId: string; agent: Agent; placeholder?: string; onSent?: () => void }>(function TypeIn(
+  { hostId, agent, placeholder, onSent },
+  ref,
+) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    haptic.press();
+    try {
+      await typeLine(hostId, agent, text);
+      setText("");
+      haptic.ok();
+      onSent?.();
+    } catch (e) {
+      haptic.warn();
+      toast(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={styles.line}>
+      <TextInput
+        ref={ref}
+        value={text}
+        onChangeText={setText}
+        onSubmitEditing={() => void send()}
+        placeholder={placeholder ?? "Type into terminal"}
+        placeholderTextColor={C.faint}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="send"
+        style={styles.input}
+        accessibilityLabel={`Type into ${agent.name}'s terminal`}
+      />
+      <Pressable onPress={() => void send()} disabled={busy} accessibilityRole="button" accessibilityLabel="Send, then Return" style={[styles.send, busy && { opacity: 0.5 }]}>
+        <Text style={styles.sendText}>{text ? "Send" : "⏎"}</Text>
+      </Pressable>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  keys: { gap: 6 },
+  key: { minWidth: 40, height: 34, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  keyText: { color: C.text, fontSize: 15, fontFamily: MONO },
+  line: { flexDirection: "row", gap: 8, alignItems: "center" },
+  input: { flex: 1, color: C.text, fontFamily: MONO, fontSize: 15, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, height: 40 },
+  send: { height: 40, minWidth: 56, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
+});

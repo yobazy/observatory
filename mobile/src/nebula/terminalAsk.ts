@@ -1,0 +1,60 @@
+// What a thread's terminal is asking (S78), read off its screen so the
+// reader can answer it without the terminal: a question the desktop reads
+// (question.ts, shared: a permission prompt, a numbered menu, plan approval,
+// AskUserQuestion, an MCP server's row, the folder trust prompt), a y/n
+// prompt, a menu it can't read, or anything else it waits on, with its last
+// rows. And the grid its output was drawn for, since replaying it at another
+// width garbles the very rows a question is read from. Pure, so its tests
+// run under Node.
+import { findQuestion, lastRows, looksLikePicker, type Question } from "@shared/nebula/question";
+
+export type TerminalAsk =
+  /** A question with choices, as the desktop reads one. */
+  | { kind: "question"; q: Question }
+  /** A yes-or-no prompt a line answers: `[y/N]`, `(y/n)`, `(yes/no)`. */
+  | { kind: "yesno"; prompt: string; tail: string[]; yes: string; no: string }
+  /** A menu it couldn't read: the arrow keys and Enter answer it. */
+  | { kind: "menu"; tail: string[] }
+  /** Anything else: what it last printed, and a line to type. */
+  | { kind: "text"; tail: string[] };
+
+const YESNO = /(?:\[\s*(y)(?:es)?\s*\/\s*(n)(?:o)?\s*\]|\(\s*(y)(?:es)?\s*\/\s*(n)(?:o)?\s*\))\s*[:?]?\s*$/i;
+
+/** What the screen asks, or null for an empty one. */
+export function readAsk(lines: string[]): TerminalAsk | null {
+  const tail = lastRows(lines, 6);
+  if (!tail.length) return null;
+  const q = findQuestion(lines);
+  if (q) return { kind: "question", q };
+  if (looksLikePicker(lines)) return { kind: "menu", tail };
+  const last = tail[tail.length - 1].trim();
+  const m = YESNO.exec(last);
+  if (m) {
+    const full = /\(\s*yes\s*\/\s*no\s*\)|\[\s*yes\s*\/\s*no\s*\]/i.test(last);
+    return { kind: "yesno", prompt: last, tail, yes: full ? "yes" : "y", no: full ? "no" : "n" };
+  }
+  return { kind: "text", tail };
+}
+
+/** The narrowest rule that's a CLI's frame rather than an agent's own line. */
+const MIN_RULE = 40;
+// Read as bytes (one character a byte), since that's what comes over the
+// wire: ─ and ━ are E2 94 80 and E2 94 81 in UTF-8, ╭ ╮ ┌ ┐ E2 95 AD, E2 95
+// AE, E2 94 8C, E2 94 90. A rule starts a line, after any colour.
+const RULE = /(?:^|[\r\n]|\x1b\[1?G)(?:\x1b\[[\d;]*m)*((?:\xe2\x95\xad|\xe2\x94\x8c)?(?:\xe2\x94[\x80\x81]){20,}(?:\xe2\x95\xae|\xe2\x94\x90)?)/g;
+const MOVE = /\x1b\[(\d+);(\d+)[Hf]/g;
+
+/** The grid output was drawn for, as far as its bytes say: Claude Code and
+ *  its kind draw their rules and boxes the full width from the left edge,
+ *  so the last one gives the width; a full-screen program's cursor moves
+ *  (since its last clear) give the height. Null where they don't say. */
+export function guessSize(bytes: Uint8Array): { cols: number | null; rows: number | null } {
+  let data = "";
+  for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  let cols: number | null = null;
+  for (const m of data.matchAll(RULE)) if (m[1].length / 3 >= MIN_RULE) cols = m[1].length / 3;
+  let rows: number | null = null;
+  const clear = Math.max(data.lastIndexOf("\x1b[2J"), data.lastIndexOf("\x1b[H\x1b[J"));
+  for (const m of data.slice(Math.max(0, clear)).matchAll(MOVE)) rows = Math.max(rows ?? 0, Number(m[1]));
+  return { cols: cols && cols <= 400 ? cols : null, rows: rows && rows >= 10 && rows <= 200 ? rows : null };
+}

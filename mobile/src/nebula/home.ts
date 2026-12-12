@@ -5,6 +5,7 @@ import type { Agent, AgentStatus, Project, Worktree } from "@shared/nebula/types
 import { threadOrder } from "@shared/nebula/threadOrder";
 import { byPriority, rank } from "@shared/nebula/priority";
 import type { World } from "./reducer";
+import type { RosterLead, TopLeadPref } from "./leads";
 
 /** The desktop's own ordering prefs (read_desktop_prefs): priorities set on
  *  the Mac apply here too. */
@@ -18,6 +19,10 @@ export interface Prefs {
   projectIcons?: Record<string, { kind: "emoji" | "image"; value: string }>;
   /** Colours picked for projects, by repo path. */
   projectColors?: Record<string, string>;
+  /** The top lead (S77): its thread is the "All projects" chat. */
+  topLead?: TopLeadPref | null;
+  /** The machine's leads (`lead_roster`), for the project chats. */
+  leadRoster?: RosterLead[];
 }
 
 export interface ThreadRow {
@@ -55,12 +60,14 @@ export function matches(row: ThreadRow, query: string): boolean {
   return ws.every((w) => hay.includes(w));
 }
 
-export function buildHome(w: World, prefs: Prefs = {}, query = ""): Home {
+/** `hide`: the leads' threads, which are their projects' chats (S77), not
+ *  threads, as on the desktop. */
+export function buildHome(w: World, prefs: Prefs = {}, query = "", hide: ReadonlySet<string> = new Set()): Home {
   const rowOf = (agent: Agent): ThreadRow => {
     const worktree = w.worktrees[agent.worktree_id] ?? null;
     return { agent, worktree, project: worktree ? (w.projects[worktree.project_id] ?? null) : null };
   };
-  const live = Object.values(w.agents).filter((a) => !a.archived);
+  const live = Object.values(w.agents).filter((a) => !a.archived && !hide.has(a.id));
   const rows = live.map(rowOf).filter((r) => matches(r, query));
   const needs = rows
     .filter((r) => needsYou(r.agent))

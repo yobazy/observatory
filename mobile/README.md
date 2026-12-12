@@ -130,6 +130,11 @@ Home and Machines say to pair it again.
   machine; `fleet.ts` asks each project's origin once) and their threads in one order
   (`src/nebula/projectThreads.ts`); the screen reader for questions (xterm headless); New task's
   requests and steps (`newTask.ts`, `startTask.ts`, `worktrees.ts`).
+- A lead's thread opens as its project's chat, as on the desktop (`components/LeadChat.tsx`;
+  `nebula/leads.ts` finds each machine's leads, `leadFeed.ts` reads its tasks and asks from its
+  transcript, `leadOutbox.ts` holds what you say until its turn ends). What a thread's terminal
+  asks is answered from the reader (`nebula/terminalAsk.ts`, `components/AskPanel.tsx`,
+  `TypeIn.tsx`). All of it per machine, keyed by host id.
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
   `xterm.generated.ts`).
 - `src/push/`: notifications: permission, the token to each machine, the category's actions,

@@ -10,6 +10,7 @@ import { Fleet, isOnline, type FleetSocket, type Live } from "@shared/hub/fleet"
 import { HostClient } from "./hostClient";
 import { getApp, liveOf, NO_LIVE, setApp, setLive, subscribe, type HostLive } from "./store";
 import type { Prefs } from "./home";
+import { readRoster, readTopLead } from "./leads";
 
 export interface ConnDeps {
   make(host: Host): FleetSocket;
@@ -31,10 +32,14 @@ export interface Conns {
 }
 
 /** The desktop's prefs the phone uses: priorities (so it orders as the Mac
- *  does), quick commands, project icons and colours. */
-export function prefsOf(raw: Record<string, unknown> | null): Prefs {
+ *  does), quick commands, project icons and colours, and its leads (S77:
+ *  the top lead from the prefs, the rest from `lead_roster`), so their
+ *  threads show as their projects' chats. */
+export function prefsOf(raw: Record<string, unknown> | null, roster: unknown = null): Prefs {
   if (!raw) return {};
   return {
+    topLead: readTopLead(raw.topLead),
+    leadRoster: readRoster(roster),
     taskPriorities: (raw.taskPriorities as Record<string, string>) ?? undefined,
     projectPriorities: (raw.projectPriorities as Record<string, string>) ?? undefined,
     quickCommands: raw.quickCommands,
@@ -61,10 +66,10 @@ export function createConns(deps: ConnDeps): Conns {
       const c = clientOf(host.id);
       const offWire = c.wire(s, () => {
         // Each fresh world: its desktop's prefs again (they may have changed).
-        void c.invoke<Record<string, unknown>>("read_desktop_prefs").then(
-          (raw) => setLive(host.id, { prefs: prefsOf(raw) }),
-          () => {},
-        );
+        void Promise.all([
+          c.invoke<Record<string, unknown>>("read_desktop_prefs").catch(() => null),
+          c.invoke<unknown>("lead_roster").catch(() => null),
+        ]).then(([raw, roster]) => raw && setLive(host.id, { prefs: prefsOf(raw, roster) }));
       });
       const offUp = s.onState((st) => {
         if (st !== "up") return;

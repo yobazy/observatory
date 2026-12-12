@@ -10,7 +10,6 @@ import { LINE_PREFIX, RULES_END, VOICE_END } from "./lead.ts";
 import { actionName, askKey, withoutActions, type AskAction, type Outcome, type StartedState } from "./leadActions.ts";
 import { plainLine } from "./leadChat.ts";
 import type { Entry } from "./transcript";
-import type { UsageReport } from "./usageData";
 
 /** A task a lead started, as the chat shows it under its reply. */
 export interface ChatTask {
@@ -326,8 +325,10 @@ export function chatPreview(reply: string | null | undefined, max = 120): string
   return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`;
 }
 
-/** A usage report cut to today (local time), for "$0.42 today". */
-export function sinceToday(report: UsageReport | null, now = new Date()): UsageReport | null {
+/** A usage report cut to today (local time), for "$0.42 today". Typed by
+ *  its buckets alone, so the phone can import this file without the
+ *  desktop's store (usageData.ts's UsageReport is one of these). */
+export function sinceToday<R extends { buckets: { hour: number }[] }>(report: R | null, now = new Date()): R | null {
   if (!report) return null;
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
   return { ...report, buckets: report.buckets.filter((b) => b.hour >= start) };

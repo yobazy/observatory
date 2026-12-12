@@ -5,7 +5,9 @@
 // Search narrows the threads and projects. ⋯ starts a task in it, opens a
 // terminal on one of its machines in its main checkout (S71), adds it to
 // another machine (S68's clone, prefilled with its origin) or removes it
-// from one. Pull down for fresh worlds and origins.
+// from one. Pull down for fresh worlds and origins. A project with a lead
+// starts with its chat (one per machine that has one); the leads' own
+// threads aren't listed (S77).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -22,11 +24,14 @@ import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { ThreadRow } from "./ThreadRow";
 import { ProjectMark } from "./ProjectMark";
+import { LeadChatLink } from "./LeadChatLink";
+import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
+import type { LeadEntry } from "@shared/nebula/leadChat";
 import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
 
-type Section = { key: string; group: ProjectGroup; many: boolean; waiting: number; data: HostThread[] };
+type Section = { key: string; group: ProjectGroup; many: boolean; waiting: number; data: HostThread[]; leads: { hostId: string; hostName: string; lead: LeadEntry }[] };
 type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: ProjectGroup } | { kind: "remove"; at: Location };
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -45,17 +50,22 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
   /** The machine's own name, as Copy link and notifications say it. */
   const machineName = (id: string) => hosts.find((h) => h.id === id)?.machine ?? hosts.find((h) => h.id === id)?.name;
 
+  const leads = useLeadsAcross();
   const sections: Section[] = useMemo(() => {
     const q = query.trim();
+    const hide = leadKeys(leads);
     return groups
       .map((group) => {
-        const all = groupThreads(group.locations, machines);
+        const all = groupThreads(group.locations, machines).filter((r) => !hide.has(r.key));
         const data = q ? all.filter((r) => matches(r, q)) : all;
         const many = new Set(group.locations.map((l) => l.hostId)).size > 1;
-        return { key: group.key, group, many, waiting: all.filter((r) => needsYou(r.agent)).length, data };
+        const chats = group.locations.flatMap((l) =>
+          (leads[l.hostId] ?? []).filter((x) => x.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, hostName: l.hostName, lead })),
+        );
+        return { key: group.key, group, many, waiting: all.filter((r) => needsYou(r.agent)).length, data, leads: q ? [] : chats };
       })
       .filter((s) => !q || s.data.length > 0 || words(q).every((w) => s.group.name.toLowerCase().includes(w)));
-  }, [groups, machines, query]);
+  }, [groups, machines, query, leads]);
 
   // A project just added, or opened from elsewhere: scroll to it once it's
   // in the list (once its machine's projects have come), mark it a while.
@@ -174,6 +184,7 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
         renderSectionHeader={({ section }) => {
           const marked = section.key === focusKey;
           return (
+            <>
             <View style={styles.sectionHead}>
               <ProjectMark name={section.group.name} places={section.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={30} />
               <View style={styles.titleCol}>
@@ -197,6 +208,12 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
                 <Text style={styles.moreText}>⋯</Text>
               </Pressable>
             </View>
+            {section.leads.map((c) => (
+              <View key={`${c.hostId}/${c.lead.agentId}`} style={styles.chat}>
+                <LeadChatLink hostId={c.hostId} lead={c.lead} machine={section.many ? c.hostName : undefined} />
+              </View>
+            ))}
+            </>
           );
         }}
         renderItem={({ item, section, index }) => (
@@ -293,6 +310,7 @@ const styles = StyleSheet.create({
   off: { color: C.idle, opacity: 0.6 },
   more: { paddingLeft: 8 },
   moreText: { color: C.muted, fontSize: 20, lineHeight: 20 },
+  chat: { marginBottom: 8 },
   noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 20 },
   link: { color: C.accent, fontSize: 14 },
   added: { color: C.accentInk, backgroundColor: C.accent, fontSize: 11, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },

@@ -10,11 +10,11 @@ import { useApp, useHost, useLive } from "@/nebula/store";
 import { conn } from "@/nebula/client";
 import { terminalHref, useHostId } from "@/nebula/routes";
 import { useTranscript } from "@/nebula/useTranscript";
-import { useScreen } from "@/nebula/useScreen";
+import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { threadActions } from "@/nebula/threadActions";
 import { statusWord } from "@/nebula/home";
 import { EntryView } from "@/components/Entry";
-import { AskPanel, asksOnScreen } from "@/components/AskPanel";
+import { AskPanel } from "@/components/AskPanel";
 import { Composer } from "@/components/Composer";
 import { StatusDot } from "@/components/StatusDot";
 import { OfflineBar } from "@/components/OfflineBar";
@@ -23,13 +23,22 @@ import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
+import { LeadChat } from "@/components/LeadChat";
+import { useLeadOf } from "@/nebula/useLeads";
 import { C, R } from "@/theme";
 
 type Pr = { number: number; url: string };
 
-export default function Thread() {
+/** A lead's thread is its project's chat (S77), as on the desktop. */
+export default function ThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const hostId = useHostId();
+  const agent = useLive(hostId).world.agents[id];
+  const lead = useLeadOf(hostId, id);
+  return lead && agent ? <LeadChat key={`${hostId}/${id}`} hostId={hostId} lead={lead} agent={agent} /> : <Thread key={`${hostId}/${id}`} hostId={hostId} id={id} />;
+}
+
+function Thread({ hostId, id }: { hostId: string; id: string }) {
   const host = useHost(hostId);
   const { world, socket } = useLive(hostId);
   const agent = world.agents[id];
@@ -40,8 +49,8 @@ export default function Thread() {
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
   const transcript = useTranscript(hostId, agent);
-  const waiting = agent?.status === "needs_feedback";
-  const screen = useScreen(hostId, agent, waiting);
+  // What its terminal asks while it's on screen (S78): answered here.
+  const { ask } = useTerminalAsk(hostId, agent);
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<Pr | null>(null);
@@ -84,7 +93,6 @@ export default function Thread() {
       </>
     );
 
-  const asking = waiting && asksOnScreen(screen);
   // Which machine, when there's more than one to tell apart.
   const where = [project?.name, wt && !wt.is_main ? wt.branch : null, many ? host?.name : null].filter(Boolean).join(" · ");
 
@@ -158,8 +166,7 @@ export default function Thread() {
           ListEmptyComponent={<Text style={styles.state}>{transcript === undefined ? "Reading…" : "Nothing said yet."}</Text>}
         />
       )}
-      {asking && screen ? <AskPanel hostId={hostId} agent={agent} screen={screen} /> : null}
-      {!asking && <Composer hostId={hostId} agent={agent} bottom={insets.bottom} />}
+      {ask ? <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} /> : <Composer hostId={hostId} agent={agent} bottom={insets.bottom} />}
       <Sheet
         open={menu}
         title={agent.name}
