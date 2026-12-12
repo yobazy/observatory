@@ -11,6 +11,10 @@
 #   scripts/ios.sh --no-push  leave Apple notifications out (a free Personal Team
 #                             can't have them)
 #
+# With OBSERVATORY_UPDATES_URL (pc's address, https://pc.<tailnet>.ts.net:7443) a
+# release build updates itself from `observatory serve --updates` there; without
+# it, it never looks (README.md, "Updates over the air").
+#
 # It signs with APPLE_TEAM_ID, or else the team of the Developer ID certificate
 # in your keychain (the one scripts/release.sh uses). Xcode needs your Apple ID
 # under Xcode › Settings › Accounts.
@@ -28,7 +32,7 @@ for a in "$@"; do
     --clean) clean=1 ;;
     --open) open=1 ;;
     --no-push) nopush=1 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Unknown option $a" >&2; exit 2 ;;
   esac
 done
@@ -47,6 +51,15 @@ else
 fi
 [[ $nopush == 1 ]] && export OBSERVATORY_NO_PUSH=1
 
+updates_url=""
+if [[ -n "${OBSERVATORY_UPDATES_URL:-}" ]]; then
+  updates_url="$(node -p 'require("./scripts/updates-url.cjs").updatesBase(process.env.OBSERVATORY_UPDATES_URL)')/updates/manifest"
+  echo "Updates over the air from $updates_url"
+  export OBSERVATORY_UPDATES_URL
+else
+  echo "No OBSERVATORY_UPDATES_URL: this build won't update itself over the air."
+fi
+
 # A team or push choice the generated project doesn't have yet means making it afresh.
 if [[ -d ios && $clean == 0 ]]; then
   pbx=(ios/*.xcodeproj/project.pbxproj)
@@ -54,6 +67,11 @@ if [[ -d ios && $clean == 0 ]]; then
   if [[ -n "${APPLE_TEAM_ID:-}" ]] && ! grep -q "DEVELOPMENT_TEAM = $APPLE_TEAM_ID" "${pbx[@]}"; then clean=1; fi
   if [[ $nopush == 1 && "$ents" == *aps-environment* ]]; then clean=1; fi
   if [[ $nopush == 0 && "$ents" != *aps-environment* ]]; then clean=1; fi
+  # Where updates come from is in Expo.plist (and a project from before
+  # expo-updates has none of it).
+  plist=(ios/*/Supporting/Expo.plist)
+  if ! grep -q EXUpdatesRuntimeVersion "${plist[@]}" 2>/dev/null; then clean=1; fi
+  if [[ "$(plutil -extract EXUpdatesURL raw "${plist[0]}" 2>/dev/null || true)" != "$updates_url" ]]; then clean=1; fi
 fi
 
 # ios/ is generated from app.json (Continuous Native Generation) and not

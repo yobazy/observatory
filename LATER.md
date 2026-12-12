@@ -37,3 +37,6 @@
 - iPhone app: the web build's dev-only same-origin host and plain-HTTP localhost pairing (EXPO_PUBLIC_DEV_SAME_ORIGIN) can go once there's a simulator or device loop.
 - iPhone app: a notification's Reply opens the app to send (so it goes over a live socket); sending from the background needs a background task holding the socket, or a reply route on the hub.
 - iPhone app: the phone has no queue (queue.ts), so a quick-command prompt to a thread waiting on you is refused rather than held until it's answered.
+- Rust tests: `scope_guard::notes` "a task thread writes notes without asking…" fails on pc at e09f72d too (it depends on the real home folder); make it use a temp home.
+- iPhone app updates (S72): sign them (expo-updates `codeSigningCertificate`, the private key on pc) if the updates folder or the server ever sits somewhere less trusted than pc.
+- iPhone app updates (S72): a `--no-push` build has its own runtime version, so it only gets updates published with `OBSERVATORY_NO_PUSH=1`; publish both if that build is ever used for long.

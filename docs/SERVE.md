@@ -49,6 +49,9 @@ machine's config folder.
 - `--apns-key`, `--apns-key-id`, `--apns-team-id`, `--apns-topic`, `--apns-sandbox` (or
   `OBSERVATORY_APNS_KEY`, `…_KEY_ID`, `…_TEAM_ID`, `…_TOPIC`, `…_SANDBOX=1`): Apple notifications
   for the native phone app; see "Apple notifications" below. Without a key they're off.
+- `--updates` (or `OBSERVATORY_UPDATES_DIR`): the folder of the iPhone app's updates, as
+  `mobile/scripts/publish-update.sh` writes them; see "The iPhone app's updates" below. Without it
+  the app gets none from this machine.
 
 ### As a systemd user service
 
@@ -61,7 +64,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=%h/Programming/nebula-desktop
-ExecStart=%h/Programming/nebula-desktop/src-tauri/target/release/observatory serve --port 7420
+ExecStart=%h/Programming/nebula-desktop/src-tauri/target/release/observatory serve --port 7420 --updates /data/observatory/updates
 Restart=on-failure
 Nice=5
 
@@ -266,6 +269,42 @@ observatory serve --apns-key ~/.config/observatory/AuthKey_ABC123DEFG.p8 \
 It says "Apple notifications on, for <topic>" when it starts. The server signs an ES256 token
 with the key and reuses it for 50 minutes. The pushes go out over HTTP/2 through `curl` (macOS's
 and Ubuntu's both have it), with the token handed over on curl's stdin, not its command line.
+
+## The iPhone app's updates (S72)
+
+The iPhone app is installed once from Xcode on the Mac (mobile/README.md); after that its
+JavaScript and pictures come over the air from this server, with no Expo account and nothing in
+Expo's cloud. On pc:
+
+```sh
+cd mobile && scripts/publish-update.sh /data/observatory/updates
+```
+
+exports the iOS bundle, works out its runtime version (a fingerprint of the app's native side, the
+same one the Xcode build baked in), and moves it into `DIR/<runtime version>/<time>-<id>/` with an
+`update.json` listing each file, its SHA-256 and content type. It keeps the newest 5 per runtime
+version (`--keep N`). `observatory serve --updates DIR` then answers the app's expo-updates with
+the Expo Updates protocol v1:
+
+- `GET /updates/manifest`, with `expo-platform`, `expo-runtime-version` and
+  `expo-protocol-version`: the newest update for that platform and runtime version, as
+  multipart/mixed (or plain JSON when that's all the client accepts). None (a build older or newer
+  than anything published, or nothing published yet): 204 for protocol 1, 404 for protocol 0. A
+  missing or odd platform or runtime version gets 400.
+- `GET /updates/assets/<runtime>/<update>/<path>`: only the files that update's `update.json`
+  lists, with their content types, cached for good (a published update never changes).
+
+A build whose native side differs (another native module, an app.json native field) has another
+runtime version, so it never gets an update made for a different build; it needs Xcode again.
+
+Who gets in is the same as for the web app's files: the owner, through `tailscale serve`; a token
+that's sent must be a paired device's, but none is needed. The app sends none on purpose: the
+bundle is this repo's code, no secret, and expo-updates would keep a request header in the app's
+plain storage (UserDefaults), outside the keychain that holds the device token. **The updates aren't
+code-signed.** What the phone runs is what this folder holds, so what protects it is who can write
+the folder and reach the server: HTTPS to `pc.<tailnet>.ts.net` from `tailscale serve` (the phone
+checks it's pc), the tailnet, and the owner check. Keep the folder writable only by you, and never
+put the server behind Funnel.
 
 ## Trying it without tailscale serve
 

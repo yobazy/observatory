@@ -10,6 +10,7 @@ import { removeHost, updateHost, type Host } from "@/api/hosts";
 import { hostsChanged, switchHost } from "@/nebula/boot";
 import { useApp } from "@/nebula/store";
 import { Sheet } from "@/components/Sheet";
+import { AppUpdate } from "@/components/AppUpdate";
 import { haptic } from "@/lib/haptics";
 import { disablePush, enablePush } from "@/push/push";
 import { testApns } from "@/api/api";
@@ -64,6 +65,7 @@ export default function Hosts() {
       <Pressable style={({ pressed }) => [styles.group, styles.add, pressed && { backgroundColor: C.press }]} onPress={() => router.push("/pair")} accessibilityRole="button">
         <Text style={styles.addText}>Pair another machine</Text>
       </Pressable>
+      <AppUpdate />
 
       <Sheet
         open={!!menu}

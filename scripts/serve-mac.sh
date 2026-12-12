@@ -8,6 +8,9 @@
 #   scripts/serve-mac.sh --no-build  install what's already built
 #   scripts/serve-mac.sh --stop      stop it and take it off the tailnet
 #
+# OBSERVATORY_UPDATES_DIR=DIR also serves the iPhone app's updates from DIR
+# (--updates; mobile/scripts/publish-update.sh writes them). pc usually does that.
+#
 # Tailnet only: never Funnel. The Mac's threads are there only while it's awake.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,6 +21,7 @@ PORT="${OBSERVATORY_SERVE_PORT:-7420}"
 HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-7443}"
 PC_URL="${OBSERVATORY_PC_URL:-https://pc.taila3582d.ts.net:7443}"
 WHISPER="${OBSERVATORY_WHISPER_URL:-https://pc.taila3582d.ts.net:9000}"
+UPDATES="${OBSERVATORY_UPDATES_DIR:-}"
 HOME_DIR="$HOME/Library/Application Support/Observatory/serve"
 LABEL=dev.bazil.observatory.serve
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -49,6 +53,13 @@ mkdir -p "$HOME_DIR" "$(dirname "$PLIST")"
 cp src-tauri/target/release/observatory "$HOME_DIR/observatory"
 rm -rf "$HOME_DIR/web" && cp -R dist-web "$HOME_DIR/web"
 
+updates_args=""
+if [[ -n "$UPDATES" ]]; then
+  mkdir -p "$UPDATES"
+  UPDATES="$(cd "$UPDATES" && pwd)"
+  updates_args="<string>--updates</string><string>$UPDATES</string>"
+fi
+
 cat >"$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -62,6 +73,7 @@ cat >"$PLIST" <<EOF
     <string>--name</string><string>mac</string>
     <string>--peer</string><string>pc=$PC_URL</string>
     <string>--whisper</string><string>$WHISPER</string>
+    $updates_args
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>

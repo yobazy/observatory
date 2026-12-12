@@ -21,6 +21,7 @@ fn app(name: &str) -> App {
         push: None,
         devices: Arc::new(Devices::open(&dir)),
         apns: None,
+        updates: None,
     }
 }
 
