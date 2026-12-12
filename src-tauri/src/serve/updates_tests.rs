@@ -113,7 +113,7 @@ fn published(name: &str) -> PathBuf {
 
 fn app(name: &str, updates: Option<PathBuf>) -> App {
     App {
-        web: Arc::new(PathBuf::from("/nonexistent")),
+        web: Arc::new(Some(PathBuf::from("/nonexistent"))),
         owner: Arc::new(OWNER.into()),
         push: None,
         devices: Arc::new(Devices::open(&temp(&format!("{name}-devices")))),

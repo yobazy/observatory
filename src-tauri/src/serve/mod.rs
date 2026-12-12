@@ -25,6 +25,7 @@ mod folders;
 mod leads;
 pub mod machines;
 mod metrics;
+mod options;
 mod pair_cli;
 mod pairing;
 mod push;
@@ -33,7 +34,9 @@ mod updates;
 mod uploads;
 mod webpush;
 
-pub use pair_cli::{run as run_pair_cli, FLAG as PAIR_FLAG};
+pub use auth::owner_from_status;
+use options::{flag, options, Options, USAGE};
+pub use pair_cli::{run as run_pair_cli, serve_host, FLAG as PAIR_FLAG};
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;
@@ -50,49 +53,6 @@ use tokio::sync::mpsc;
 /// `observatory serve …` runs this instead of the app.
 pub const FLAG: &str = "serve";
 const DEFAULT_PORT: u16 = 7420;
-
-const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LOGIN]
-                          [--name NAME] [--peer NAME=URL]...
-                          [--whisper URL] [--whisper-model MODEL]
-                          [--apns-key P8 --apns-key-id ID --apns-team-id ID
-                           [--apns-topic BUNDLE] [--apns-sandbox]]
-                          [--updates DIR]
-
-  --port   the port on 127.0.0.1 (OBSERVATORY_SERVE_PORT; default 7420)
-  --web    the web build, dist-web/ (OBSERVATORY_WEB_DIR; default: the
-           repo's dist-web beside this binary's target/ folder, or ./dist-web)
-  --owner  the tailnet login allowed in (OBSERVATORY_OWNER; default: this
-           machine's owner, from `tailscale status --json`)
-  --name   what the machine switch calls this machine (OBSERVATORY_NAME;
-           default: the short host name)
-  --peer   another machine's Observatory page, to switch to, such as
-           mac=https://mac.example.ts.net:7443 (repeatable;
-           OBSERVATORY_PEERS, comma-separated)
-  --whisper  an OpenAI-compatible Whisper server, such as
-           https://pc.example.ts.net:9000, for dictating replies
-           (OBSERVATORY_WHISPER_URL; default: none, and no mic)
-  --whisper-model  the model it uses (OBSERVATORY_WHISPER_MODEL; default
-           deepdml/faster-whisper-large-v3-turbo-ct2)
-  --apns-key  the .p8 key for Apple notifications to the paired app
-           (OBSERVATORY_APNS_KEY; default: none, and no Apple notifications)
-  --apns-key-id, --apns-team-id  its key id and team id
-           (OBSERVATORY_APNS_KEY_ID, OBSERVATORY_APNS_TEAM_ID)
-  --apns-topic  the app's bundle id (OBSERVATORY_APNS_TOPIC; default
-           dev.bazil.observatory.mobile)
-  --apns-sandbox  send to APNs' sandbox, for a development build of the app
-           (OBSERVATORY_APNS_SANDBOX=1)
-  --updates  the iPhone app's updates, as mobile/scripts/publish-update.sh
-           writes them (OBSERVATORY_UPDATES_DIR; default: none)
-
-Pair a phone with `observatory pair`. Reach it through `tailscale serve`; see docs/SERVE.md.";
-
-struct Options {
-    port: u16,
-    web: PathBuf,
-    owner: String,
-    apns: Option<apns::Apns>,
-    updates: Option<PathBuf>,
-}
 
 /// The state the app keeps between calls (state_commands.rs), shared by
 /// every web client.
@@ -131,77 +91,6 @@ impl Sink for SocketSink {
     }
 }
 
-/// The value after `--name`, else the environment's, else none.
-fn flag(args: &[String], name: &str, env: &str) -> Option<String> {
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1).cloned())
-        .or_else(|| std::env::var(env).ok().filter(|v| !v.trim().is_empty()))
-}
-
-/// Where the web build is when none is given: dist-web/ at the root of the
-/// repo whose `src-tauri/target/<profile>/` holds this binary, else in the
-/// current folder.
-fn default_web() -> PathBuf {
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.ancestors().nth(4).map(|repo| repo.join("dist-web")));
-    match beside {
-        Some(dir) if dir.join("index.html").is_file() => dir,
-        _ => PathBuf::from("dist-web"),
-    }
-}
-
-fn options(args: &[String]) -> Result<Options, String> {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
-        return Err(String::new());
-    }
-    let port = match flag(args, "--port", "OBSERVATORY_SERVE_PORT") {
-        Some(p) => p.parse().map_err(|_| format!("Not a port: {p}"))?,
-        None => DEFAULT_PORT,
-    };
-    let web = flag(args, "--web", "OBSERVATORY_WEB_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(default_web);
-    if !web.join("index.html").is_file() {
-        return Err(format!(
-            "No web build in {} (run `npm run build:web`, or pass --web).",
-            web.display()
-        ));
-    }
-    let owner = match flag(args, "--owner", "OBSERVATORY_OWNER") {
-        Some(o) => o.trim().to_string(),
-        None => auth::owner_from_tailscale()
-            .map_err(|e| format!("{e}. Pass --owner with your tailnet login."))?,
-    };
-    machines::set(machines::Machines {
-        here: flag(args, "--name", "OBSERVATORY_NAME").unwrap_or_else(machines::here_default),
-        peers: machines::peers(args)?,
-    });
-    transcribe::set(transcribe::parse(
-        flag(args, "--whisper", "OBSERVATORY_WHISPER_URL"),
-        flag(args, "--whisper-model", "OBSERVATORY_WHISPER_MODEL"),
-    )?);
-    let apns = apns::parse(apns::Config {
-        key: flag(args, "--apns-key", "OBSERVATORY_APNS_KEY"),
-        key_id: flag(args, "--apns-key-id", "OBSERVATORY_APNS_KEY_ID"),
-        team_id: flag(args, "--apns-team-id", "OBSERVATORY_APNS_TEAM_ID"),
-        topic: flag(args, "--apns-topic", "OBSERVATORY_APNS_TOPIC"),
-        sandbox: if args.iter().any(|a| a == "--apns-sandbox") {
-            Some("1".into())
-        } else {
-            std::env::var("OBSERVATORY_APNS_SANDBOX").ok()
-        },
-    })?;
-    Ok(Options {
-        port,
-        web,
-        owner,
-        apns,
-        updates: flag(args, "--updates", "OBSERVATORY_UPDATES_DIR").map(PathBuf::from),
-    })
-}
-
 pub fn run_cli(args: &[String]) -> i32 {
     let opts = match options(args) {
         Ok(o) => o,
@@ -224,7 +113,8 @@ pub fn run_cli(args: &[String]) -> i32 {
 
 #[derive(Clone)]
 struct App {
-    web: Arc<PathBuf>,
+    /// The web build; none with `--no-web`.
+    web: Arc<Option<PathBuf>>,
     owner: Arc<String>,
     /// Notifications (push.rs); none when its files couldn't be made.
     push: Option<Arc<push::Store>>,
@@ -246,7 +136,11 @@ async fn serve(opts: Options) -> Result<(), String> {
     println!(
         "Observatory on http://{addr} for {} (web build {}, nebula socket {})",
         opts.owner,
-        opts.web.display(),
+        opts.web
+            .as_deref()
+            .map_or("none: the iPhone app only".into(), |w| w
+                .display()
+                .to_string()),
         nebula_core::paths::socket_path().display()
     );
     let push = match push::Store::open_default() {
@@ -393,7 +287,13 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
     if req.uri().path().starts_with("/preview/") {
         return uploads::preview(req, &shared().preview).await;
     }
-    static_file(&app.web, req.uri().path()).await
+    match app.web.as_deref() {
+        Some(web) => static_file(web, req.uri().path()).await,
+        None => refuse(
+            StatusCode::NOT_FOUND,
+            "This machine's Observatory has no web app: connect from the iPhone app.".into(),
+        ),
+    }
 }
 
 /// Answers a peer's machine switch (machines.rs), which asks whether this
@@ -517,7 +417,7 @@ mod tests {
     #[tokio::test]
     async fn dictation_from_another_origin_or_user_is_refused() {
         let app = App {
-            web: Arc::new(PathBuf::from("/nonexistent")),
+            web: Arc::new(Some(PathBuf::from("/nonexistent"))),
             owner: Arc::new("me@example.com".into()),
             push: None,
             devices: Arc::new(devices::Devices::open(
@@ -562,6 +462,32 @@ mod tests {
         )
         .await;
         assert_ne!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn without_a_web_build_the_page_says_to_use_the_iphone_app() {
+        let app = App {
+            web: Arc::new(None),
+            owner: Arc::new("me@example.com".into()),
+            push: None,
+            devices: Arc::new(devices::Devices::open(
+                &std::env::temp_dir().join(format!("obs-noweb-devices-{}", std::process::id())),
+            )),
+            apns: None,
+            updates: None,
+            metrics: Arc::new(std::env::temp_dir().join("obs-noweb-metrics")),
+        };
+        let req = Request::builder()
+            .uri("/")
+            .header(auth::LOGIN, "me@example.com")
+            .body(Body::empty())
+            .unwrap();
+        let res = handle(State(app), req).await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let body = axum::body::to_bytes(res.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("iPhone app"));
     }
 
     #[tokio::test]

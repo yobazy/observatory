@@ -19,7 +19,7 @@ fn app(name: &str) -> (App, PathBuf) {
     let dir = std::env::temp_dir().join(format!("obs-serve-metrics-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let app = App {
-        web: Arc::new(PathBuf::from("/nonexistent")),
+        web: Arc::new(Some(PathBuf::from("/nonexistent"))),
         owner: Arc::new(OWNER.into()),
         push: None,
         devices: Arc::new(Devices::open(&dir.join("devices"))),

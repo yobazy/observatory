@@ -3,7 +3,7 @@
 // how each is reached, and pairing one more with the code (or the link)
 // `observatory pair` gives there. S47's machine switch addresses follow;
 // each not paired yet is offered as "Not paired · Pair" with its address
-// filled in. ("This Mac" for other machines to pair with is S74, later.)
+// filled in. "This Mac", above it, lets a phone connect to this Mac (S74).
 import { useState } from "react";
 import { savePrefs } from "../nebula/theme";
 import { flash, useAppState } from "../nebula/store";
@@ -12,6 +12,8 @@ import { pairInput, unpairedPeers } from "../nebula/fleet/pairing";
 import { pairedTwice, type RemoteMachine } from "../nebula/fleet/remote";
 import { pairMachine, recheckMachine, removeMachine, useRemoteMachines } from "../nebula/fleet/useFleet";
 import { Group, Setting, TextSetting } from "./SettingsKit";
+import { ThisMacGroup } from "./SettingsThisMac";
+import { IS_WEB } from "../web/platform";
 import "./fleet.css";
 
 function stateOf(m: RemoteMachine): { text: string; tone: "up" | "down" | "checking" | "bad" } {
@@ -197,9 +199,13 @@ function MachinesSetting() {
 
 export function MachinesPane() {
   return (
-    <Group title="Other machines">
-      <PairedMachines />
-      <MachinesSetting />
-    </Group>
+    <>
+      {/* The web build is served by the machine it shows: nothing to switch on. */}
+      {!IS_WEB && <ThisMacGroup />}
+      <Group title="Other machines">
+        <PairedMachines />
+        <MachinesSetting />
+      </Group>
+    </>
   );
 }

@@ -123,6 +123,11 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'lead-answers',
     'ask-line',
     'project',
+    // This Mac's phone server (S74): the system's state, not a pref.
+    'phone-serve',
+    'pair-phone',
+    'paired-devices',
+    'phone-updates',
     'paired-machines',
     'updates',
     'metrics-view',

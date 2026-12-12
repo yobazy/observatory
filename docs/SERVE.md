@@ -33,7 +33,7 @@ src-tauri/target/release/observatory serve [--port 7420] [--web DIR] [--owner LO
 
 - `--port` (or `OBSERVATORY_SERVE_PORT`): the port on 127.0.0.1. Default 7420.
 - `--web` (or `OBSERVATORY_WEB_DIR`): the web build. Default: `dist-web/` in the repo the binary
-  was built in.
+  was built in. `--no-web` serves no page, only the iPhone app (a page load gets a note).
 - `--owner` (or `OBSERVATORY_OWNER`): the tailnet login let in, such as `you@example.com`.
   Default: this machine's owner, from `tailscale status --json`.
 
@@ -110,9 +110,41 @@ observatory serve --name mac --peer pc=https://pc.<tailnet>.ts.net:7443
 uses it to check the other machine is up: each server answers `GET /alive`, and lets only its
 listed peers' pages read the answer.
 
-`scripts/serve-mac.sh` does all of this on the Mac in one go: it builds from the clone, installs
-to `~/Library/Application Support/Observatory/serve`, starts the LaunchAgent below, runs `tailscale
-serve`, and prints a pairing code for the iPhone app (`--stop` undoes it).
+### On the Mac: Settings › Machines › This Mac
+
+The usual way now (S74): in the Mac app, Settings › Machines › This Mac › **Let my phone connect**.
+Turning it on runs the app's own binary as `observatory serve` with the flags below (`--owner` from
+`tailscale status`, `--name mac`, `--peer pc=…` and `--whisper` for pc found on the tailnet as
+`scripts/lib/tailnet.sh` finds it, `--web` from a web build beside the app, the clone's
+`dist-web/` for a build from a clone, or the one `serve-mac.sh` installed, else `--no-web` and only
+the iPhone app connects), handed to the LaunchAgent below, so launchd restarts it if it stops and
+starts it at login: it keeps running after the app quits. Then it runs `tailscale serve --bg
+--https=7443 http://127.0.0.1:7420` (tailnet only; it never turns on Funnel, and says so if Funnel
+is on for that address). The line under the switch says `Running · reachable at <mac>.<tailnet>:7443`,
+or what's wrong: Tailscale missing or logged out, the port taken by another program, :7443 already
+going elsewhere. A server already there, the one `serve-mac.sh` installed included, is adopted as
+it is, not started twice. Turning it off boots the LaunchAgent out, removes its plist and takes
+:7443 off `tailscale serve` (only when that address serves this and nothing else).
+
+Below it, **Pair a phone** shows a QR code of the `observatory://pair?host=…&code=…` link (from
+`POST /pair/offer`) with the code in big letters and its 10 minutes counting down: the iPhone's
+Camera opens it in the app's Pair screen. **Paired devices** lists the phones (`GET /pair/devices`)
+with when each paired and was last seen, and Revoke (asked twice). **App updates** says where the
+iPhone app takes its updates from: pc, fixed when it was built (`OBSERVATORY_UPDATES_URL`); the Mac
+doesn't serve them.
+
+On Linux the switch does the same with a systemd user unit, `observatory-serve.service`, written into
+the app's data folder and linked with `systemctl --user enable`. A unit by that name that the app
+didn't write (pc's, set up by hand as above) is used as it is and never changed or removed.
+`OBSERVATORY_SERVE_PORT` and `OBSERVATORY_HTTPS_PORT` in the app's environment move both ports (and
+the LaunchAgent or unit gets its own name, `…serve-<port>`, so a sandbox never meets the real one).
+
+### By hand
+
+`scripts/serve-mac.sh` still does it from a clone in one go: it builds, installs to
+`~/Library/Application Support/Observatory/serve`, starts the same LaunchAgent, runs `tailscale
+serve`, and prints a pairing code for the iPhone app (`--stop` undoes it). The switch then shows it
+as on and looks after it.
 
 On the Mac the server is the same binary as the app (`Observatory.app/Contents/MacOS/observatory
 serve`, once a release has it, or a release build from a clone), with `--web` pointing at a
@@ -222,7 +254,7 @@ observatory pair --revoke <id>
 
 `observatory pair` prints the code (`ABCD-EFGH`), and an `observatory://pair?host=…&code=…` link
 with the `tailscale serve` address that proxies to `--port` (pass `--host pc.<tailnet>.ts.net:7443`
-when it can't find one). No QR code yet. The page (or a paired app) can ask for one with
+when it can't find one). On a Mac, Settings › Machines › This Mac shows the same as a QR code. The page (or a paired app) can ask for one with
 `POST /pair/offer`, which answers `{code, host, link, expires}`.
 
 The app then sends `POST /pair` with `{"code": "ABCD-EFGH", "name": "Bazil's iPhone"}` and gets
