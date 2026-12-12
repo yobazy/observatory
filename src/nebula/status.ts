@@ -1,6 +1,9 @@
 import { getState } from "./store.ts";
 import { oneLine, pickLive, reasonText, shown, type Reason } from "./programStatus.ts";
-import type { Agent, AgentKind, AgentStatus } from "./types";
+import { KIND_LABEL } from "./harnesses.ts";
+import type { Agent, AgentStatus } from "./types";
+
+export { KIND_LABEL, settingsStem } from "./harnesses.ts";
 
 export const STATUS_LABEL: Record<AgentStatus, string> = {
   needs_feedback: "Waiting on you",
@@ -44,22 +47,6 @@ export function statusLabel(a: Agent): string {
   if (r === "interrupted") return "Interrupted";
   if (r === "error") return "Ended with an error";
   return r ? `${STATUS_LABEL[a.status]}: ${reasonText(r)}` : STATUS_LABEL[a.status];
-}
-
-export const KIND_LABEL: Record<AgentKind, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  cursor: "Cursor",
-  pi: "Pi",
-  muse: "Muse",
-  grok: "Grok",
-  open_code: "OpenCode",
-  custom: "Custom",
-};
-
-/** The settings-key stem nebula uses for a harness (`claude_model`, …). */
-export function settingsStem(kind: AgentKind): string {
-  return kind === "open_code" ? "opencode" : kind;
 }
 
 export function agentSpec(a: Agent): string {

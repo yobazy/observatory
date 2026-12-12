@@ -106,7 +106,9 @@ machine revokes this phone, the app says to pair again.
 
 ## What's in it
 
-- `src/app/`: the screens (expo-router): home, `thread/[id]`, `terminal/[id]`, `new`, `add` (Add
+- `src/app/`: the screens (expo-router): home, `thread/[id]`, `terminal/[id]` (a thread's, or a
+  terminal tab's with `?kind=terminal`), `new` (New task: the project, the machine it runs on, a new
+  worktree or a checkout, an agent or a terminal), `add` (Add
   project: open a folder, clone, or a new one, on a paired machine), `projects` (every machine's
   projects, one row each with the machines it's on), `pair`, `hosts`.
 - `src/api/`: everything said to the server: `api.ts` (HTTP: /pair, /hello, /push/apns),
@@ -114,7 +116,8 @@ machine revokes this phone, the app says to pair again.
   keychain.
 - `src/nebula/`: the daemon's world (`reducer.ts`, from its events), the client (requests with
   Ack/Error, terminal input and output, transcripts), the home's lists, the screen reader for
-  questions (xterm headless), New task's request. `quiet.ts` keeps a quiet socket to each other
+  questions (xterm headless), New task's requests and steps (`newTask.ts`, `startTask.ts`,
+  `worktrees.ts`). `quiet.ts` keeps a quiet socket to each other
   paired machine (`connect` and its world, no terminals; closed in the background), `fleet.ts`
   wires it in and asks each project's origin once (`git_origin`, `gh_repo_slug`), and
   `projectGroups.ts` groups projects across machines as Orca does (GitHub owner/repo, else the
@@ -128,7 +131,8 @@ machine revokes this phone, the app says to pair again.
 
 Code shared with the desktop is imported, not copied: `@shared/…` is the repo's `src/` (Metro
 watches it; see metro.config.js). Only pure modules come that way: nebula's types, the thread
-order, priorities, ages, the transcript helpers, the question reader, the terminal keys.
+order, priorities, ages, the transcript helpers, the question reader, the terminal keys, branch
+names and the harnesses Settings has on.
 
 ## Checks
 

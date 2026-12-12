@@ -1,5 +1,6 @@
-// A thread's terminal: xterm in a WebView, fed by the daemon's pty events
-// for the thread's session, with the key row under it. Attached while shown,
+// A thread's terminal, or a terminal tab of its own (`kind=terminal`, from
+// New task's Terminal only): xterm in a WebView, fed by the daemon's pty
+// events for the session, with the key row under it. Attached while shown,
 // sized to the phone; the Mac's own terminal sizes it back when it looks.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from "react-native";
@@ -21,8 +22,9 @@ const BASE_FONT = 12;
 const SCALE_KEY = "observatory.termScale";
 
 export default function Terminal() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const agent = useApp((s) => s.world.agents[id]);
+  const { id, kind } = useLocalSearchParams<{ id: string; kind?: string }>();
+  const tab = kind === "terminal";
+  const name = useApp((s) => (tab ? s.world.terminals[id]?.name : s.world.agents[id]?.name));
   const up = useApp((s) => s.socket === "up" && s.world.loaded);
   const insets = useSafeAreaInsets();
   const term = useRef<TerminalHandle>(null);
@@ -35,7 +37,7 @@ export default function Terminal() {
   const [scale, setScale] = useState<number | null>(null);
   const [ended, setEnded] = useState<number | null | undefined>(undefined);
   const [keyboard, setKeyboard] = useState(false);
-  const session = { Agent: id };
+  const session = tab ? { Terminal: id } : { Agent: id };
   const dictation = useDictation();
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export default function Terminal() {
     term.current?.post({ type: "reset" });
     setEnded(undefined);
     void attach(session, size.current).catch(() => (attachedRef.current = false));
-    noteSize(id, size.current.cols, size.current.rows);
+    if (!tab) noteSize(id, size.current.cols, size.current.rows);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, up]);
 
@@ -85,7 +87,7 @@ export default function Terminal() {
         if (first || !attachedRef.current) doAttach();
         else {
           void resize(session, size.current);
-          noteSize(id, m.cols, m.rows);
+          if (!tab) noteSize(id, m.cols, m.rows);
         }
       } else if (m.type === "input") {
         const t = typedWithCtrl(ctrl.current, m.data);
@@ -110,10 +112,10 @@ export default function Terminal() {
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.term }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
-      <Stack.Screen options={{ title: agent?.name ?? "Terminal", headerStyle: { backgroundColor: C.term } }} />
+      <Stack.Screen options={{ title: name ?? "Terminal", headerStyle: { backgroundColor: C.term } }} />
       <OfflineBar />
       {ended !== undefined && (
-        <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}. Send a reply to start it again.`}</Text>
+        <Text style={styles.ended}>{`The session ended${ended === null ? "" : ` (exit ${ended})`}.${tab ? "" : " Send a reply to start it again."}`}</Text>
       )}
       {scale === null ? <View style={{ flex: 1 }} /> : <TerminalView ref={term} fontSize={scaledSize(BASE_FONT, scale)} onMessage={onMessage} />}
       <View style={{ paddingBottom: keyboard ? 0 : insets.bottom, backgroundColor: C.panel, flexDirection: "row", alignItems: "center" }}>

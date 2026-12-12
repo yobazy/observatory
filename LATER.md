@@ -40,3 +40,5 @@
 - Rust tests: `scope_guard::notes` "a task thread writes notes without asking…" fails on pc at e09f72d too (it depends on the real home folder); make it use a temp home.
 - iPhone app updates (S72): sign them (expo-updates `codeSigningCertificate`, the private key on pc) if the updates folder or the server ever sits somewhere less trusted than pc.
 - iPhone app updates (S72): a `--no-push` build has its own runtime version, so it only gets updates published with `OBSERVATORY_NO_PUSH=1`; publish both if that build is ever used for long.
+- iPhone app New task (S70): a worktree made from the phone skips the desktop's setup script and folder-trust preflight (both read the Mac's local project cards); run `workspace_hook` from the phone once cards live on the hub.
+- iPhone app New task (S70): From lists local branches, but nebula starts a worktree from origin's copy of the base; list the remote branches too, or say which it uses.
