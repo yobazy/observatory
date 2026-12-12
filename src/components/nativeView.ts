@@ -9,7 +9,7 @@ import { overlaps, type Box } from "../nebula/browserText";
 
 /** Anything drawn over the app that the webview, drawn above the app, would hide. */
 const OVERLAYS =
-  ".scrim, .gate, .welcome, .notice, .menu, [role='menu'], [role='dialog'], [role='listbox'], .fpv-card, .files-panel, .comment-box, .palette";
+  ".scrim, .gate, .welcome, .notice, .menu, [role='menu'], [role='dialog'], [role='listbox'], .fpv-card, .files-panel, .comment-box, .palette, .cli-update, .live-pop, .status-pop, .insp-scrim, .inspector.is-sheet";
 
 /** Whether a menu, dialog or card is over `box` right now. */
 function coveredAt(box: Box): boolean {
