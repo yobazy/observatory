@@ -20,7 +20,7 @@ use tauri::{Manager, Runtime, State, UriSchemeContext};
 pub struct PreviewScope(Mutex<Vec<PathBuf>>);
 
 impl PreviewScope {
-    fn allows(&self, path: &Path) -> bool {
+    pub(crate) fn allows(&self, path: &Path) -> bool {
         // `starts_with` reads `root/../x` as inside `root`, but the read
         // goes to `x`: a path that climbs is never inside.
         if path.components().any(|c| c == Component::ParentDir) {

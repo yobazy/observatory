@@ -32,6 +32,10 @@ import { listStyles } from "@/components/ProjectList";
 import { C } from "@/theme";
 import { haptic } from "@/lib/haptics";
 import { useNow } from "@/lib/useNow";
+// S80: a thread whose reply asks you to decide waits here, answered in place.
+import { useWaitingCards } from "@/nebula/useCards";
+import { cardWhy } from "@/nebula/replyCards";
+import { CardAnswer } from "@/components/ReplyEntry";
 
 type Section = { key: "needs" | "recent"; title: string; data: HostThread[] };
 
@@ -59,12 +63,15 @@ export default function Home() {
   const leads = useLeadsAcross();
   const hide = useMemo(() => leadKeys(leads), [leads]);
   const tops = hosts.flatMap((h) => (leads[h.id] ?? []).filter((l) => l.projectId === null).map((l) => ({ host: h, lead: l })));
-  const needs = useMemo(() => needsYouAcross(machines).filter((r) => !hide.has(r.key)), [machines, hide]);
+  const cards = useWaitingCards(machines, hide); // S80
+  const asking = useMemo(() => new Set(Object.keys(cards)), [cards]);
+  const needs = useMemo(() => needsYouAcross(machines, asking).filter((r) => !hide.has(r.key)), [machines, hide, asking]);
   const recent = useMemo(() => {
     const waiting = new Set(needs.map((r) => r.key));
     return recentThreads(machines, now).filter((r) => !waiting.has(r.key) && !hide.has(r.key));
   }, [machines, needs, now, hide]);
-  const questions = useQuestions(needs);
+  // Only threads at a prompt have a question on screen (S80: a card's is in its reply).
+  const questions = useQuestions(useMemo(() => needs.filter((r) => r.agent.status === "needs_feedback"), [needs]));
   const sections: Section[] = useMemo(
     () => [...(needs.length ? [{ key: "needs" as const, title: "Needs you", data: needs }] : []), ...(recent.length ? [{ key: "recent" as const, title: "Recent", data: recent }] : [])],
     [needs, recent],
@@ -130,7 +137,7 @@ export default function Home() {
             {index > 0 && <View style={listStyles.sep} />}
             <ThreadRow
               row={item}
-              why={section.key === "needs" ? questions[item.key] : undefined}
+              why={section.key === "needs" ? (questions[item.key] ?? (cards[item.key] ? cardWhy(cards[item.key].card) : undefined)) : undefined}
               showProject
               machine={many ? item.hostName : undefined}
               mark={(() => {
@@ -146,6 +153,7 @@ export default function Home() {
                 setHeld(item);
               }}
             />
+            {section.key === "needs" && cards[item.key] ? <CardAnswer hostId={item.hostId} agent={item.agent} n={cards[item.key].n} card={cards[item.key].card} /> : null}
           </View>
         )}
         ListEmptyComponent={

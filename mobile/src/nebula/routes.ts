@@ -17,3 +17,12 @@ export function useHostId(): string {
   const { host } = useLocalSearchParams<{ host?: string }>();
   return host ?? "";
 }
+
+/** A file to preview full screen (S81): `thread` is the one it came from
+ *  (who comments go to, and whose files the strip shows); `rev` what Before
+ *  compares with (HEAD when none). */
+export const previewHref = (hostId: string, path: string, thread?: string, rev?: string) =>
+  ({
+    pathname: "/h/[host]/preview",
+    params: { host: hostId, path, ...(thread ? { thread } : {}), ...(rev ? { rev } : {}) },
+  }) as const;

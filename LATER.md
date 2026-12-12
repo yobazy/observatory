@@ -46,3 +46,4 @@
 - iPhone app terminal (S71): a machine's Terminal opens in its first project's main checkout because nebula keeps every terminal in a checkout; open it in the home folder once nebula has a place for loose terminals.
 - iPhone app icons (S75): an SVG logo or picked SVG icon can't be drawn without react-native-svg (native), so the phone passes over it for the next choice; rasterize SVGs server-side in `project_logo_small` (e.g. resvg) if repos keep only SVG logos.
 - iPhone app Usage (S75): two machines count as the same account when their providers' numbers match; have `plan_limits` say which account it read (a hash of the account id) so the merge doesn't rest on numbers.
+- Phone previews (S81): a dev server's page (the desktop's `web` kind) through the machine, since its localhost isn't the phone's.

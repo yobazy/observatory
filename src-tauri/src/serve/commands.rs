@@ -151,6 +151,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "open_preview" => res(preview::open_preview(arg(a, "path")?, &shared.preview)),
         "read_preview_text" => res(preview::read_preview_text(arg(a, "path")?, &shared.preview)),
         "preview_modified" => ok(preview::preview_modified(arg(a, "paths")?)),
+        // A changed picture as git had it, for the phone's Before / After (before.rs).
+        "git_file_before" => {
+            res(
+                super::before::git_file_before(arg(a, "path")?, arg(a, "rev")?, &shared.preview)
+                    .await,
+            )
+        }
         "missing_dirs" => ok(relocate::missing_dirs(arg(a, "paths")?)),
         "carry_project_state" => res(relocate::carry_project_state(
             arg(a, "repo")?,

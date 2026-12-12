@@ -1,0 +1,161 @@
+// The reply box under a card that asks you to decide (S80): the options you
+// tapped wait in a "Send 1 A · 2 B" bar that sends them as one reply, the way
+// the desktop's answerText writes it, with anything typed or dictated in the
+// box after them. "1 a, 2 b" said into the mic taps those options. With no
+// taps it's the ordinary reply box.
+import { useState } from "react";
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { typedAnswers, type Card } from "@shared/nebula/replycard";
+import type { Agent } from "@shared/nebula/types";
+import { draftKey, useDraft } from "@/nebula/drafts";
+import { clearTaps, sendPicks, setTaps, useTaps } from "@/nebula/cardPicks";
+import { picksLine, type Skip } from "@/nebula/replyCards";
+import { errText } from "@/nebula/client";
+import { toast } from "@/nebula/toast";
+import { withHeard } from "@/lib/dictation";
+import { haptic } from "@/lib/haptics";
+import { Mic, useDictation } from "./Mic";
+import { C, R } from "@/theme";
+
+export function AnswerBar({
+  hostId,
+  agent,
+  at,
+  bottom,
+  deliver,
+  placeholder,
+  sendWord = "Send",
+  skip,
+}: {
+  hostId: string;
+  agent: Agent;
+  /** The card the taps answer. */
+  at: { n: number; card: Card };
+  bottom: number;
+  /** How a reply reaches the thread: typed into it, or a lead's outbox. */
+  deliver(text: string): Promise<unknown>;
+  placeholder?: string;
+  /** "Queue" for a lead mid-turn. */
+  sendWord?: string;
+  /** Messages that aren't you speaking (a lead's event lines). */
+  skip?: Skip;
+}) {
+  const key = draftKey(hostId, agent.id);
+  const [note, setNote] = useDraft(key);
+  const taps = useTaps(key);
+  const picks = taps?.n === at.n ? taps.picks : {};
+  const line = picksLine(picks);
+  const [busy, setBusy] = useState(false);
+  const dictation = useDictation(hostId) && !agent.archived;
+  const canSend = !busy && !agent.archived && (!!line || !!note.trim());
+
+  const send = async () => {
+    if (!canSend) return;
+    setBusy(true);
+    haptic.press();
+    try {
+      if (line) await sendPicks(hostId, agent, at, picks, note, deliver, skip);
+      else await deliver(note.trim());
+      setNote("");
+      haptic.ok();
+    } catch (e) {
+      haptic.warn();
+      toast(errText(e), 4_000);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // "1 a, 2 b, and ship it after" dictated: taps, then the rest as the note.
+  const heard = (words: string) => {
+    const got = typedAnswers(at.card, words);
+    if (Object.keys(got.picks).length) {
+      haptic.tap();
+      setTaps(key, at.n, { ...picks, ...got.picks });
+      if (got.rest.trim()) setNote((t) => withHeard(t, got.rest));
+    } else setNote((t) => withHeard(t, words));
+  };
+
+  return (
+    <View style={[styles.bar, { paddingBottom: bottom + 8 }]}>
+      {line ? (
+        <View style={styles.sendRow}>
+          <Pressable
+            onPress={() => {
+              haptic.tap();
+              clearTaps(key);
+            }}
+            hitSlop={8}
+            style={styles.clear}
+            accessibilityRole="button"
+            accessibilityLabel="Clear the picks"
+          >
+            <Text style={styles.clearText}>✕</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void send()}
+            disabled={!canSend}
+            style={({ pressed }) => [styles.big, pressed && { opacity: 0.8 }, !canSend && { opacity: 0.5 }]}
+            accessibilityRole="button"
+            accessibilityLabel={`${sendWord} ${line}${note.trim() ? " with your note" : ""}`}
+          >
+            {busy ? (
+              <ActivityIndicator color={C.accentInk} size="small" />
+            ) : (
+              <Text style={styles.bigText} numberOfLines={1}>
+                {sendWord} {line}
+                {note.trim() ? <Text style={styles.withNote}>  + note</Text> : null}
+              </Text>
+            )}
+          </Pressable>
+        </View>
+      ) : null}
+      <View style={styles.row}>
+        <TextInput
+          value={note}
+          onChangeText={setNote}
+          placeholder={line ? "Add a note (optional)" : (placeholder ?? "Reply, or tap the options above…")}
+          placeholderTextColor={C.faint}
+          multiline
+          editable={!agent.archived}
+          style={styles.input}
+          accessibilityLabel={line ? `A note with ${line}` : `Reply to ${agent.name}`}
+        />
+        {dictation && <Mic hostId={hostId} onText={heard} />}
+        {!line && (
+          <Pressable onPress={() => void send()} disabled={!canSend} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
+            {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.arrow}>↑</Text>}
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: { gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  sendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  clear: { width: 40, height: 44, alignItems: "center", justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
+  clearText: { color: C.muted, fontSize: 16, fontWeight: "700" },
+  big: { flex: 1, height: 44, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  bigText: { color: C.accentInk, fontSize: 16, fontWeight: "800" },
+  withNote: { fontWeight: "600", fontSize: 14 },
+  row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  input: {
+    flex: 1,
+    color: C.text,
+    fontSize: 16,
+    lineHeight: 21,
+    backgroundColor: C.panel,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: C.line,
+    paddingHorizontal: 14,
+    paddingTop: 9,
+    paddingBottom: 9,
+    minHeight: 40,
+    maxHeight: 140,
+  },
+  btn: { width: 40, height: 40, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  arrow: { color: C.accentInk, fontSize: 21, fontWeight: "800", marginTop: -2 },
+});

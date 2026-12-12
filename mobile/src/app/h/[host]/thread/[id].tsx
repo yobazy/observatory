@@ -25,6 +25,13 @@ import { setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
 import { LeadChat } from "@/components/LeadChat";
 import { useLeadOf } from "@/nebula/useLeads";
+// S80: replies read as cards, their decisions answered with taps.
+import { ReplyEntry, typeInto } from "@/components/ReplyEntry";
+import { AnswerBar } from "@/components/AnswerBar";
+import { useThreadCards } from "@/nebula/useCards";
+// S81: what it made, to preview full screen.
+import { useThreadFiles } from "@/nebula/useThreadFiles";
+import { FileChips } from "@/components/FileChips";
 import { C, R } from "@/theme";
 
 type Pr = { number: number; url: string };
@@ -51,6 +58,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const transcript = useTranscript(hostId, agent);
   // What its terminal asks while it's on screen (S78): answered here.
   const { ask } = useTerminalAsk(hostId, agent);
+  const cards = useThreadCards(hostId, id, transcript?.entries); // S80
+  const files = useThreadFiles(hostId, id, transcript?.entries, wt?.path); // S81
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<Pr | null>(null);
@@ -131,6 +140,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         }}
       />
       <OfflineBar hosts={[hostId]} />
+      {files.all.length ? (
+        // S81: the files it made or showed, newest first.
+        <View style={styles.strip}>
+          <FileChips hostId={hostId} paths={files.all} thread={agent.id} />
+        </View>
+      ) : null}
       {transcript === null ? (
         <Empty
           title={agent.status === "fresh" || agent.status === "running" ? "Nothing to read yet" : "No conversation to read"}
@@ -147,7 +162,15 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           inverted
           data={entries}
           keyExtractor={(e: Entry) => String(e.n)}
-          renderItem={({ item, index }) => <EntryView e={item} last={index === 0} />}
+          extraData={[cards, files]}
+          renderItem={({ item, index }) =>
+            // S80: a reply written as a card reads as one.
+            item.kind === "claude" ? (
+              <ReplyEntry hostId={hostId} agent={agent} e={item} cards={cards} deliver={typeInto(hostId, agent)} files={files.byEntry[item.n]} />
+            ) : (
+              <EntryView e={item} last={index === 0} />
+            )
+          }
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
           keyboardDismissMode="interactive"
@@ -166,7 +189,14 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           ListEmptyComponent={<Text style={styles.state}>{transcript === undefined ? "Reading…" : "Nothing said yet."}</Text>}
         />
       )}
-      {ask ? <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} /> : <Composer hostId={hostId} agent={agent} bottom={insets.bottom} />}
+      {ask ? (
+        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} />
+      ) : cards.card && agent.status !== "running" ? (
+        // S80: the latest reply asks you to decide: Send 1 A · 2 B.
+        <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={typeInto(hostId, agent)} />
+      ) : (
+        <Composer hostId={hostId} agent={agent} bottom={insets.bottom} />
+      )}
       <Sheet
         open={menu}
         title={agent.name}
@@ -193,6 +223,7 @@ const styles = StyleSheet.create({
   more: { paddingHorizontal: 6 },
   moreText: { color: C.accent, fontSize: 24, lineHeight: 26 },
   list: { paddingHorizontal: 16, paddingVertical: 14 },
+  strip: { paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   working: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 14, alignSelf: "flex-start", backgroundColor: C.panel, borderRadius: R.pill, paddingRight: 12 },
   workingText: { color: C.running, fontSize: 14 },
   state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },

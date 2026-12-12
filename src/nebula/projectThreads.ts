@@ -75,11 +75,16 @@ export function groupThreads(locations: { hostId: string; projectId: string }[],
 const waiting = (a: Agent) => !a.archived && a.status === "needs_feedback";
 
 /** What needs you on every machine: its machine's priority first, then the
- *  newest wait. */
-export function needsYouAcross(machines: ThreadMachine[]): HostThread[] {
+ *  newest wait. `asking`: threads (by threadKey) whose turn ended on a reply
+ *  that asks you to decide (the phone's S80), which wait on you too. */
+export function needsYouAcross(machines: ThreadMachine[], asking: ReadonlySet<string> = new Set()): HostThread[] {
   const prio = new Map(machines.map((m) => [m.hostId, m.taskPriorities]));
   return machines
-    .flatMap((m) => Object.values(m.world.agents).filter(waiting).map((a) => rowOf(m, a)))
+    .flatMap((m) =>
+      Object.values(m.world.agents)
+        .filter((a) => waiting(a) || (!a.archived && asking.has(threadKey(m.hostId, a.id))))
+        .map((a) => rowOf(m, a)),
+    )
     .sort(
       (a, b) =>
         rank(prio.get(a.hostId)?.[a.agent.id]) - rank(prio.get(b.hostId)?.[b.agent.id]) ||

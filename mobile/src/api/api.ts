@@ -51,9 +51,20 @@ export const DEV_SAME_ORIGIN = Platform.OS === "web" && process.env.EXPO_PUBLIC_
 const devPlain = (address: string) => DEV_SAME_ORIGIN && /^(localhost|127\.0\.0\.1)(:|$)/.test(address);
 const httpOf = (address: string) => (devPlain(address) ? `http://${address}` : httpBase(address));
 
-function base(host: Host): string {
+/** Where `host` serves HTTP (the page itself for the dev-only host). */
+export function base(host: Host): string {
   if (host.sameOrigin) return typeof location === "undefined" ? "" : location.origin;
   return httpOf(host.address);
+}
+
+/** Where a file opened for preview is served (`GET /preview/<path>`, S81):
+ *  each segment encoded on its own, so a page's relative links resolve
+ *  against its folder; `rev` busts the cache after a change, `pick` adds
+ *  comment mode's script to a page. */
+export function previewUrl(host: Host, path: string, q: { rev?: number; pick?: boolean } = {}): string {
+  const url = `${base(host)}/preview${path.split("/").map(encodeURIComponent).join("/")}`;
+  const query = [q.rev ? `rev=${q.rev}` : "", q.pick ? "pick=1" : ""].filter(Boolean).join("&");
+  return query ? `${url}?${query}` : url;
 }
 
 export function authHeaders(host: Host): Record<string, string> {

@@ -137,6 +137,15 @@ Home and Settings say to pair it again.
   transcript, `leadOutbox.ts` holds what you say until its turn ends). What a thread's terminal
   asks is answered from the reader (`nebula/terminalAsk.ts`, `components/AskPanel.tsx`,
   `TypeIn.tsx`). All of it per machine, keyed by host id.
+- A reply written as a card reads as one, its decisions' lettered options as buttons and one
+  "Send 1 A · 2 B" for them all (`components/ReplyCard.tsx`, `AnswerBar.tsx`, `ReplyEntry.tsx`;
+  `nebula/replyCards.ts`, `cardPicks.ts`, `useCards.ts`, the desktop's `replycard.ts` shared); a
+  card that asks you waits under Home's Needs you, answered there when it's short.
+- What a thread made opens full screen at `h/[host]/preview` (`components/Previewer.tsx`,
+  `PreviewBody.tsx`, `PageView.tsx`, `FileChips.tsx`): pictures with Before / After from git
+  (`git_file_before`), Markdown, pages, PDFs and videos over `GET /preview/…`, CSV and text; it
+  reloads when the file changes, and comments pinned on it go back to the thread as one prompt
+  (`nebula/previewFiles.ts`, `previewComments.ts`, the desktop's `commentText.ts`).
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
   `xterm.generated.ts`).
 - `src/push/`: notifications: permission, the token to each machine, the category's actions,

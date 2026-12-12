@@ -7,7 +7,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { DirEntry, QuickMatch } from "@shared/nebula/fileText";
 import { hitSegments } from "@shared/nebula/fileText";
 import { useLive } from "@/nebula/store";
-import { fileHref, filesHref, useHostId } from "@/nebula/routes";
+import { fileHref, filesHref, previewHref, useHostId } from "@/nebula/routes";
+import { kindOf } from "@/nebula/previewFiles";
 import { errText } from "@/nebula/client";
 import { listDir, quickOpen } from "@/nebula/changes";
 import { Empty } from "@/components/Empty";
@@ -51,7 +52,9 @@ export default function FilesScreen() {
   if (!wt || !root) return <Empty title="No checkout" body="This thread's checkout isn't on this machine any more." />;
   const openFile = (rel: string) => {
     haptic.tap();
-    router.push(fileHref(hostId, id, rel));
+    // S81: pictures, PDFs and videos open in the previewer.
+    const k = kindOf(rel);
+    router.push(k === "image" || k === "pdf" || k === "video" ? previewHref(hostId, `${root}/${rel}`, id) : fileHref(hostId, id, rel));
   };
 
   return (
