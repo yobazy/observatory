@@ -1,4 +1,6 @@
-// The app's frame: dark, native stack navigation, and the paired machines read from the keychain at start.
+// The app's frame: dark, native stack navigation over the tabs (S75), and
+// the paired machines read from the keychain at start. A machine's thread,
+// terminal, changes and files sit on this stack, above the tab bar.
 import { useEffect } from "react";
 import { View } from "react-native";
 import { DarkTheme, Stack, ThemeProvider } from "expo-router";
@@ -32,17 +34,15 @@ export default function Layout() {
               headerBackButtonDisplayMode: "minimal",
             }}
           >
-            <Stack.Screen name="index" options={{ title: "Observatory", headerLargeTitle: true }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
+            <Stack.Screen name="h/[host]/thread/[id]" options={{ title: "" }} />
+            <Stack.Screen name="h/[host]/terminal/[id]" options={{ title: "Terminal" }} />
+            <Stack.Screen name="h/[host]/changes/[id]" options={{ title: "Changes" }} />
+            <Stack.Screen name="h/[host]/files/[id]" options={{ title: "Files" }} />
+            <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
-            <Stack.Screen name="terminal/[id]" options={{ title: "Terminal" }} />
-            <Stack.Screen name="changes/[id]" options={{ title: "Changes" }} />
-            <Stack.Screen name="files/[id]" options={{ title: "Files" }} />
-            <Stack.Screen name="file" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
-            <Stack.Screen name="hosts" options={{ title: "Machines", presentation: "modal" }} />
-            <Stack.Screen name="projects" options={{ title: "Projects" }} />
             <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal" }} />
-            <Stack.Screen name="usage" options={{ title: "Usage" }} />
             <Stack.Screen name="new" options={{ title: "New task", presentation: "formSheet", sheetGrabberVisible: true, sheetAllowedDetents: [0.75, 1] }} />
           </Stack>
           <Toast />

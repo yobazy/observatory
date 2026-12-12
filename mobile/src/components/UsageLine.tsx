@@ -23,7 +23,7 @@ export function UsageLine() {
     <Pressable
       onPress={() => {
         haptic.tap();
-        router.push("/usage");
+        router.navigate("/usage");
       }}
       accessibilityRole="button"
       accessibilityLabel={top ? `Usage limits. ${top.text}` : "Usage limits"}

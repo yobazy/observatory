@@ -3,9 +3,12 @@
 // tap or ⋯ opens its actions: a terminal on it (S71: in its first project's main checkout, since
 // nebula keeps every terminal in a checkout), rename it, change its address
 // (the same machine at another address; the pairing stays) or remove it from
-// this phone. (The edit sheet waits for
-// the menu's to close: iOS shows one modal at a time.)
+// this phone. The fourth tab (S75); ＋ pairs another. (The edit sheet waits
+// for the menu's to close: iOS shows one modal at a time.)
 import { useState } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { TabHeader } from "@/components/TabHeader";
+import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { formatAddress, parseAddress } from "@/api/address";
@@ -31,17 +34,15 @@ export default function Hosts() {
   const [menu, setMenu] = useState<Host | null>(null);
   const [editing, setEditing] = useState<Host | null>(null);
   const machines = useMachines();
+  const insets = useSafeAreaInsets();
 
   /** Terminal, said where it opens. */
   const terminal = (h: Host): SheetAction => {
     const m = machines.find((x) => x.hostId === h.id);
     const p = m ? machineShellProject(m.world) : null;
     const open = () => {
-      // Out of this sheet, then out of Machines, then the terminal.
-      setTimeout(() => {
-        router.back();
-        void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" });
-      }, 350);
+      // Out of this sheet, then the terminal.
+      setTimeout(() => void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }), 350);
     };
     if (!m?.online) return { label: "Terminal", detail: "not reached", onPress: () => toast(`Can't reach ${h.name} now`) };
     if (!p) return { label: "Terminal", detail: "needs a project", onPress: () => toast(`No projects on ${h.name} yet: a terminal opens in a project's folder. Add one first.`) };
@@ -49,7 +50,8 @@ export default function Hosts() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.wrap}>
+    <ScrollView style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
+      <TabHeader title="Machines" />
       <View style={styles.group}>
         {hosts.map((h, i) => {
           const l = live[h.id];

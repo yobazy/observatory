@@ -80,13 +80,13 @@ export default function AddProject() {
       setApp({ focus: { hostId, projectId: id, note: "Added" } });
     }
     toast(message);
-    router.dismissTo("/");
+    router.dismissTo("/projects");
   };
 
   const register = async (path: string, createMissing: boolean) => {
     const created = await c.request("AddProject", { path, name: null, create_missing: createMissing });
     if (created && "Project" in created) done(created.Project, `Added ${baseName(path)} on ${host?.name ?? "the machine"}`);
-    else router.dismissTo("/");
+    else router.dismissTo("/projects");
   };
 
   /** Run `step`, showing `label` meanwhile and its failure under the form. */

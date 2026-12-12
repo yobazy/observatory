@@ -1,0 +1,220 @@
+// The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
+// four tabs with drawn glyphs (no icon library: lucide needs
+// react-native-svg, a native module), outlined when idle and filled when
+// on, Home badged with what needs you and Machines with the machines not
+// reached; and the tab's one creating action floating above it, ＋: New
+// task, Add project or a terminal on Home and Projects, Pair on Machines.
+// Both step aside while the keyboard is up.
+import { useEffect, useRef, useState } from "react";
+import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import type { BottomTabBarProps } from "expo-router/js-tabs";
+import { useApp } from "@/nebula/store";
+import { badgeCount } from "@/push/route";
+import { openShellAt } from "@/nebula/shellNav";
+import { toast } from "@/nebula/toast";
+import { Sheet, type SheetAction } from "./Sheet";
+import { haptic } from "@/lib/haptics";
+import { C } from "@/theme";
+
+type TabId = "index" | "projects" | "usage" | "machines";
+const LABEL: Record<TabId, string> = { index: "Home", projects: "Projects", usage: "Usage", machines: "Machines" };
+export const TAB_BAR_HEIGHT = 52;
+
+export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const live = useApp((s) => s.live);
+  const hosts = useApp((s) => s.hosts);
+  const keyboard = useKeyboardUp();
+  const [menu, setMenu] = useState(false);
+  const active = state.routes[state.index]?.name as TabId;
+  const badges: Partial<Record<TabId, number>> = {
+    index: badgeCount(live),
+    machines: hosts.filter((h) => {
+      const st = live[h.id]?.socket;
+      return st === "down" || st === "revoked";
+    }).length,
+  };
+  const bottom = Math.max(insets.bottom, 12);
+
+  const plus: SheetAction[][] = [
+    [
+      { label: "New task", onPress: () => router.push("/new") },
+      { label: "Add project", detail: "Folder, clone or new", onPress: () => router.push("/add") },
+    ],
+    hosts.map((h) => ({
+      label: `Terminal on ${h.name}`,
+      detail: live[h.id]?.socket === "up" ? undefined : "not reached",
+      onPress: () => (live[h.id]?.socket === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
+    })),
+  ];
+  const fab = !hosts.length ? null : active === "machines" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "usage" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
+
+  if (keyboard) return null;
+  return (
+    <View>
+      <Fab visible={!!fab} label={fab?.label ?? ""} bottom={TAB_BAR_HEIGHT + bottom + 14} onPress={() => (haptic.press(), fab?.run())} />
+      <View style={[styles.bar, { paddingBottom: bottom }]} accessibilityRole={Platform.OS === "ios" ? "tabbar" : "tablist"}>
+        {state.routes.map((route, i) => {
+          const id = route.name as TabId;
+          const on = i === state.index;
+          const n = badges[id] ?? 0;
+          const label = (descriptors[route.key]?.options.title as string | undefined) ?? LABEL[id] ?? route.name;
+          const tint = on ? C.text : C.faint;
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityLabel={n > 0 ? `${label}, ${n}` : label}
+              accessibilityState={{ selected: on }}
+              onPress={() => {
+                const e = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
+                if (!on && !e.defaultPrevented) {
+                  haptic.tap();
+                  navigateToTab(route.key);
+                }
+              }}
+              style={({ pressed }) => [styles.tab, pressed && { opacity: 0.6 }]}
+            >
+              <View style={styles.icon}>
+                <Glyph id={id} color={tint} on={on} />
+                <Badge count={n} />
+              </View>
+              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Sheet open={menu} onClose={() => setMenu(false)} groups={plus} />
+    </View>
+  );
+}
+
+/** Whether the keyboard is up (the bar and ＋ step aside for it). */
+function useKeyboardUp(): boolean {
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setUp(true));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setUp(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return up;
+}
+
+/** A tab's count, fading in and out rather than popping. */
+function Badge({ count }: { count: number }) {
+  const shown = count > 0;
+  const [last, setLast] = useState(count);
+  if (shown && count !== last) setLast(count);
+  const fade = useRef(new Animated.Value(shown ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(fade, { toValue: shown ? 1 : 0, duration: shown ? 150 : 120, useNativeDriver: Platform.OS !== "web" }).start();
+  }, [fade, shown]);
+  if (!shown && !last) return null;
+  return (
+    <Animated.View style={[styles.badgeAt, { opacity: fade }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text style={styles.badge}>{shown ? count : last}</Text>
+    </Animated.View>
+  );
+}
+
+/** The tab's creating action, bottom right above the bar; it fades and grows
+ *  in when a tab has one and fades out when it hasn't. */
+function Fab({ visible, label, bottom, onPress }: { visible: boolean; label: string; bottom: number; onPress(): void }) {
+  const shown = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  useEffect(() => {
+    Animated.timing(shown, { toValue: visible ? 1 : 0, duration: visible ? 220 : 140, useNativeDriver: Platform.OS !== "web" }).start();
+  }, [shown, visible]);
+  const scale = shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
+  return (
+    <Animated.View style={[styles.fabAt, { bottom, opacity: shown, transform: [{ scale }] }]} pointerEvents={visible ? "box-none" : "none"}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityElementsHidden={!visible}
+        hitSlop={6}
+        style={({ pressed }) => [styles.fab, pressed && { opacity: 0.85 }]}
+      >
+        <View style={styles.plusH} />
+        <View style={styles.plusV} />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+/** The tabs' glyphs, drawn: outlined when idle, filled when on. */
+function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
+  const line = { borderColor: color, borderWidth: 1.6 };
+  const fill = on ? { backgroundColor: color } : null;
+  if (id === "index")
+    return (
+      <View style={{ alignItems: "center", width: 24, height: 24, justifyContent: "flex-end" }}>
+        <View style={[styles.roof, { borderColor: color }, on && { backgroundColor: color }]} />
+        <View style={[styles.house, line, fill]} />
+      </View>
+    );
+  if (id === "projects")
+    return (
+      <View style={{ width: 24, height: 24 }}>
+        <View style={[styles.cardBack, line]} />
+        <View style={[styles.cardFront, line, fill ?? { backgroundColor: C.night }]} />
+      </View>
+    );
+  if (id === "usage")
+    return (
+      <View style={{ width: 24, height: 24, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 3, paddingBottom: 2 }}>
+        {[8, 14, 19].map((h) => (
+          <View key={h} style={[{ width: 5, height: h, borderRadius: 1.5 }, line, fill]} />
+        ))}
+      </View>
+    );
+  return (
+    <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center", gap: 2 }}>
+      <View style={[{ width: 21, height: 14, borderRadius: 3 }, line, fill]} />
+      <View style={{ width: 9, height: 2, borderRadius: 1, backgroundColor: color }} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: "row",
+    paddingTop: 6,
+    paddingHorizontal: 4,
+    backgroundColor: C.night,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.line,
+  },
+  tab: { flex: 1, minHeight: 44, alignItems: "center", gap: 3, paddingTop: 2 },
+  icon: { width: 30, height: 26, alignItems: "center", justifyContent: "center" },
+  label: { fontSize: 11, fontWeight: "600" },
+  badgeAt: { position: "absolute", top: -4, left: 19 },
+  badge: {
+    color: C.accentInk,
+    backgroundColor: C.waiting,
+    fontSize: 11,
+    fontWeight: "700",
+    minWidth: 17,
+    height: 17,
+    lineHeight: 17,
+    borderRadius: 9,
+    overflow: "hidden",
+    textAlign: "center",
+    paddingHorizontal: 4,
+    borderWidth: 1.5,
+    borderColor: C.night,
+  },
+  fabAt: { position: "absolute", right: 18 },
+  fab: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  plusH: { position: "absolute", width: 22, height: 2.6, borderRadius: 1.3, backgroundColor: C.accentInk },
+  plusV: { position: "absolute", width: 2.6, height: 22, borderRadius: 1.3, backgroundColor: C.accentInk },
+  roof: { width: 13, height: 13, borderTopWidth: 1.6, borderLeftWidth: 1.6, transform: [{ rotate: "45deg" }], marginBottom: -8, borderTopLeftRadius: 2 },
+  house: { width: 16, height: 11, borderTopWidth: 0, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
+  cardBack: { position: "absolute", left: 5, top: 2, width: 17, height: 14, borderRadius: 3 },
+  cardFront: { position: "absolute", left: 1, top: 7, width: 17, height: 14, borderRadius: 3 },
+});

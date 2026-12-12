@@ -25,6 +25,8 @@ import { loadAllLimits, useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useApp } from "@/nebula/store";
 import { usageCards } from "@/nebula/usageCards";
 import { namesOf } from "@/components/OfflineBar";
+import { TabHeader } from "@/components/TabHeader";
+import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
 import { C, LEVEL_COLOR, R } from "@/theme";
@@ -43,8 +45,8 @@ export default function Usage() {
   const read = Math.max(0, ...cards.flatMap((c) => c.report.providers.map((p) => p.updatedAt)));
   return (
     <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[styles.page, { paddingBottom: insets.bottom + 24 }]}
+      style={{ paddingTop: insets.top }}
+      contentContainerStyle={[styles.page, { paddingBottom: TAB_BAR_HEIGHT + 40 }]}
       refreshControl={
         <RefreshControl
           refreshing={pulling}
@@ -58,6 +60,7 @@ export default function Usage() {
         />
       }
     >
+      <TabHeader title="Usage" />
       {cards.map((c) => (
         <View key={c.hostIds.join(",")} style={styles.machine}>
           <Text style={styles.lead}>{c.hostIds.length > 1 ? `${namesOf(c.hostIds.map(nameOf))} · the same account` : `On ${nameOf(c.hostIds[0])}`}</Text>

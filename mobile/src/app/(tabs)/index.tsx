@@ -2,10 +2,10 @@
 // question on its screen, then Recent: the threads working or waiting, or
 // active in the last day, newest first. Rows say their machine when there's
 // more than one. A machine that removed this phone says so here. Pull down
-// for fresh worlds.
+// for fresh worlds. The first tab (S75); ＋ is the tab bar's.
 import { useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
-import { router, Stack } from "expo-router";
+import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { needsYouAcross, recentThreads, type HostThread } from "@shared/nebula/projectThreads";
 import { useApp } from "@/nebula/store";
@@ -17,6 +17,8 @@ import { threadHref } from "@/nebula/routes";
 import { ThreadRow } from "@/components/ThreadRow";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
+import { TabHeader } from "@/components/TabHeader";
+import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Empty, Unpaired } from "@/components/Empty";
 import { PushOffer } from "@/components/HomeHead";
 import { UsageLine } from "@/components/UsageLine";
@@ -36,7 +38,6 @@ export default function Home() {
   const now = useNow(null);
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<HostThread | null>(null);
-  const [menu, setMenu] = useState(false);
   const many = hosts.length > 1;
 
   const needs = useMemo(() => needsYouAcross(machines), [machines]);
@@ -59,59 +60,32 @@ export default function Home() {
     setTimeout(() => setPulling(false), 400);
   }, [hosts]);
 
-  const header = (
-    <Stack.Screen
-      options={{
-        headerLeft: () =>
-          hosts.length ? (
-            <Pressable onPress={() => router.push("/projects")} hitSlop={10} accessibilityRole="button" style={styles.headBtn}>
-              <Text style={styles.headText}>Projects</Text>
-            </Pressable>
-          ) : null,
-        headerRight: () =>
-          hosts.length ? (
-            <Pressable onPress={() => setMenu(true)} hitSlop={10} accessibilityLabel="New task or project" style={styles.headBtn}>
-              <Text style={styles.plusText}>＋</Text>
-            </Pressable>
-          ) : null,
-      }}
-    />
-  );
-
   if (booted && !hosts.length)
     return (
-      <>
-        {header}
+      <View style={{ flex: 1, paddingTop: insets.top }}>
         <Empty title="Pair a machine" body="Run `observatory pair` on the machine that runs your agents, then open its link here or type its code." action="Pair" onAction={() => router.push("/pair")} />
-      </>
+      </View>
     );
   if (hosts.length && revoked.length === hosts.length)
     return (
-      <>
-        {header}
+      <View style={{ flex: 1, paddingTop: insets.top }}>
         <Unpaired />
-      </>
+      </View>
     );
 
   return (
-    <View style={{ flex: 1 }}>
-      {header}
+    <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
       <SectionList
         initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
         sections={sections}
         keyExtractor={(r) => r.key}
-        contentInsetAdjustmentBehavior="automatic"
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingBottom: TAB_BAR_HEIGHT + 90 }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <Pressable onPress={() => router.push("/hosts")} accessibilityRole="button" style={styles.machines} hitSlop={6}>
-              <Text style={styles.machinesText} numberOfLines={1}>
-                {hosts.length === 1 ? hosts[0].name : `${hosts.length} machines`} ›
-              </Text>
-            </Pressable>
+            <TabHeader title="Home" />
             <UsageLine />
             {revoked.map((h) => (
               <Pressable key={h.id} onPress={() => router.push("/pair")} style={styles.revoked} accessibilityRole="button">
@@ -156,28 +130,13 @@ export default function Home() {
           )
         }
       />
-      <Sheet
-        open={menu}
-        onClose={() => setMenu(false)}
-        groups={[
-          [
-            { label: "New task", onPress: () => router.push("/new") },
-            { label: "Add project", detail: "Folder, clone or new", onPress: () => router.push("/add") },
-          ],
-        ]}
-      />
       <Sheet open={!!held} title={held ? `${held.agent.name} · ${held.hostName}` : undefined} groups={held ? threadActions(held.hostId, held.agent, { here: "list" }) : []} onClose={() => setHeld(null)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  headBtn: { paddingHorizontal: 6 },
-  headText: { color: C.accent, fontSize: 17 },
-  plusText: { color: C.accent, fontSize: 26, lineHeight: 28 },
   top: { paddingHorizontal: 16, paddingBottom: 6, gap: 10 },
-  machines: { alignSelf: "flex-start", paddingHorizontal: 4 },
-  machinesText: { color: C.muted, fontSize: 14 },
   sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
   revoked: { backgroundColor: "#3a2430", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   revokedText: { color: C.waiting, fontSize: 14 },
