@@ -4,6 +4,7 @@
 // reply's own pick marked), a quiet Decline, Go ahead / Yes buttons for a
 // card asking one yes/no question, Details folded, and the close verdict set
 // apart at the foot. Once answered, the buttons show what you picked.
+// S82: buttons give under the finger, a picked option pops, Details folds.
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { DECLINE, suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
@@ -11,7 +12,9 @@ import { parseInline } from "@/lib/markdown";
 import { quickReplies, picksLine, type Picks } from "@/nebula/replyCards";
 import { haptic } from "@/lib/haptics";
 import { alpha } from "@/lib/colors";
+import { layoutNext } from "@/lib/motion";
 import { Markdown } from "./Markdown";
+import { Press } from "./Motion";
 import { C, MONO, R } from "@/theme";
 
 export const TONE_COLOR: Record<Tone, string> = { done: C.done, wait: C.amber, bad: C.error, idle: C.idle };
@@ -78,15 +81,9 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
           {quick.length > 0 && p.onQuick && (
             <View style={styles.opts}>
               {quick.map((q, i) => (
-                <Pressable
-                  key={q.label}
-                  onPress={() => p.onQuick!(q.text)}
-                  style={({ pressed }) => [styles.quick, i > 0 && styles.quickNo, pressed && { opacity: 0.7 }]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Answer: ${q.text}`}
-                >
+                <Press key={q.label} onPress={() => p.onQuick!(q.text)} style={[styles.quick, i > 0 && styles.quickNo]} accessibilityRole="button" accessibilityLabel={`Answer: ${q.text}`}>
                   <Text style={[styles.quickText, i > 0 && { color: C.text }]}>{q.label}</Text>
-                </Pressable>
+                </Press>
               ))}
             </View>
           )}
@@ -108,7 +105,12 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
       )}
       {!compact && card.details ? (
         <View>
-          <Pressable onPress={() => setDetails(!details)} style={styles.fold} accessibilityRole="button" accessibilityState={{ expanded: details }}>
+          <Pressable
+            onPress={() => {
+              layoutNext();
+              setDetails(!details);
+            }}
+            style={styles.fold} accessibilityRole="button" accessibilityState={{ expanded: details }}>
             <Text style={styles.foldText}>{details ? "▾" : "▸"} Details</Text>
           </Pressable>
           {details ? <Markdown text={card.details} /> : null}
@@ -168,18 +170,12 @@ function AskView({
             const on = pick === o.letter;
             const isDef = !pick && def === o.letter && !answered;
             return (
-              <Pressable
+              <Press
                 key={o.letter}
                 onPress={() => tap(o.letter)}
                 disabled={!canTap}
-                style={({ pressed }) => [
-                  styles.opt,
-                  small && styles.optSmall,
-                  isDef && styles.optDef,
-                  on && (answered ? styles.optSent : styles.optOn),
-                  !on && answered && { opacity: 0.45 },
-                  pressed && { opacity: 0.75 },
-                ]}
+                pop={on && !answered}
+                style={[styles.opt, small && styles.optSmall, isDef && styles.optDef, on && (answered ? styles.optSent : styles.optOn), !on && answered && { opacity: 0.45 }]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on, disabled: !canTap }}
                 accessibilityLabel={`${ask.n} ${o.letter}: ${o.label}${isDef ? ", its pick" : ""}`}
@@ -189,13 +185,13 @@ function AskView({
                   {o.letter}
                 </Text>
                 {o.label ? <Inline text={o.label} style={[styles.optText, small && { fontSize: 14 }, on && !answered && { color: C.accentInk }]} /> : null}
-              </Pressable>
+              </Press>
             );
           })}
           {canTap && (
-            <Pressable onPress={() => tap(DECLINE)} style={[styles.decline, pick === DECLINE && styles.declineOn]} accessibilityRole="button" accessibilityLabel={`${ask.n}: decline`}>
+            <Press onPress={() => tap(DECLINE)} pop={pick === DECLINE} style={[styles.decline, pick === DECLINE && styles.declineOn]} accessibilityRole="button" accessibilityLabel={`${ask.n}: decline`}>
               <Text style={[styles.declineText, pick === DECLINE && { color: C.text }]}>Decline</Text>
-            </Pressable>
+            </Press>
           )}
           {answered && pick === DECLINE ? <Text style={styles.declineText}>Declined</Text> : null}
         </View>

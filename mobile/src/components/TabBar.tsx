@@ -4,7 +4,8 @@
 // on, Home badged with what needs you and Settings with the machines not
 // reached and an update ready; and the tab's one creating action floating above it, ＋: New
 // task, Add project or a terminal on Home and Projects, Pair on Settings.
-// Both step aside while the keyboard is up.
+// Both step aside while the keyboard is up. S82: a tab's icon springs as it's
+// chosen, and ＋ gives under the finger.
 import { useEffect, useRef, useState } from "react";
 import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -14,6 +15,7 @@ import { badgeCount } from "@/push/route";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { Sheet, type SheetAction } from "./Sheet";
+import { Pop, Press } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { useUpdateReady } from "@/lib/updater";
 import { C } from "@/theme";
@@ -79,7 +81,9 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               style={({ pressed }) => [styles.tab, pressed && { opacity: 0.6 }]}
             >
               <View style={styles.icon}>
-                <Glyph id={id} color={tint} on={on} />
+                <Pop on={on}>
+                  <Glyph id={id} color={tint} on={on} />
+                </Pop>
                 <Badge count={n} />
               </View>
               <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
@@ -135,17 +139,10 @@ function Fab({ visible, label, bottom, onPress }: { visible: boolean; label: str
   const scale = shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] });
   return (
     <Animated.View style={[styles.fabAt, { bottom, opacity: shown, transform: [{ scale }] }]} pointerEvents={visible ? "box-none" : "none"}>
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityElementsHidden={!visible}
-        hitSlop={6}
-        style={({ pressed }) => [styles.fab, pressed && { opacity: 0.85 }]}
-      >
+      <Press onPress={onPress} scaleTo={0.92} accessibilityRole="button" accessibilityLabel={label} accessibilityElementsHidden={!visible} hitSlop={6} style={styles.fab}>
         <View style={styles.plusH} />
         <View style={styles.plusV} />
-      </Pressable>
+      </Press>
     </Animated.View>
   );
 }

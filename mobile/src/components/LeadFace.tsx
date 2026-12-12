@@ -3,10 +3,11 @@
 // `blink`) frame at whole pixels. Plain Views, a run of same-coloured
 // pixels a View, since the app has no SVG.
 import { memo, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { FACE, faceRows, petTint, type FaceFrame, type LeadPet } from "@shared/nebula/leadChat";
 import { coatFor, EAR, EYE, NOSE, SHINE, type Coat } from "@shared/vendor/pixel-pets/frames";
 import { mix } from "@/lib/colors";
+import { useReduceMotion } from "@/lib/motion";
 import { C } from "@/theme";
 
 /** What the header's dot says: quiet, working, or something for you. */
@@ -71,13 +72,10 @@ const DOT: Record<FaceStatus, { backgroundColor: string }> = {
 };
 
 /** The face's frame: sitting, with a blink now and then, unless Reduce
- *  Motion is on. */
+ *  Motion is on (followed as it changes, S82). */
 export function useBlink(on = true): FaceFrame {
   const [blink, setBlink] = useState(false);
-  const [still, setStill] = useState(false);
-  useEffect(() => {
-    void AccessibilityInfo.isReduceMotionEnabled().then(setStill, () => {});
-  }, []);
+  const still = useReduceMotion();
   useEffect(() => {
     if (!on || still) return;
     let t: ReturnType<typeof setTimeout>;

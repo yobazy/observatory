@@ -2,7 +2,8 @@
 // tapped wait in a "Send 1 A · 2 B" bar that sends them as one reply, the way
 // the desktop's answerText writes it, with anything typed or dictated in the
 // box after them. "1 a, 2 b" said into the mic taps those options. With no
-// taps it's the ordinary reply box.
+// taps it's the ordinary reply box. S82: Send gives under the finger, and
+// what went shows as a green "✓ Sent 1 A · 2 B" for a moment.
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { typedAnswers, type Card } from "@shared/nebula/replycard";
@@ -11,10 +12,11 @@ import { draftKey, useDraft } from "@/nebula/drafts";
 import { clearTaps, sendPicks, setTaps, useTaps } from "@/nebula/cardPicks";
 import { picksLine, type Skip } from "@/nebula/replyCards";
 import { errText } from "@/nebula/client";
-import { toast } from "@/nebula/toast";
+import { sent, toast } from "@/nebula/toast";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { Mic, useDictation } from "./Mic";
+import { Press } from "./Motion";
 import { C, R } from "@/theme";
 
 export function AnswerBar({
@@ -58,6 +60,8 @@ export function AnswerBar({
       else await deliver(note.trim());
       setNote("");
       haptic.ok();
+      const went = sendWord === "Send" ? "Sent" : `${sendWord}d`;
+      sent(line ? `${went} ${line}` : went);
     } catch (e) {
       haptic.warn();
       toast(errText(e), 4_000);
@@ -92,10 +96,10 @@ export function AnswerBar({
           >
             <Text style={styles.clearText}>✕</Text>
           </Pressable>
-          <Pressable
+          <Press
             onPress={() => void send()}
             disabled={!canSend}
-            style={({ pressed }) => [styles.big, pressed && { opacity: 0.8 }, !canSend && { opacity: 0.5 }]}
+            style={[styles.big, !canSend && { opacity: 0.5 }]}
             accessibilityRole="button"
             accessibilityLabel={`${sendWord} ${line}${note.trim() ? " with your note" : ""}`}
           >
@@ -107,7 +111,7 @@ export function AnswerBar({
                 {note.trim() ? <Text style={styles.withNote}>  + note</Text> : null}
               </Text>
             )}
-          </Pressable>
+          </Press>
         </View>
       ) : null}
       <View style={styles.row}>
@@ -123,9 +127,9 @@ export function AnswerBar({
         />
         {dictation && <Mic hostId={hostId} onText={heard} />}
         {!line && (
-          <Pressable onPress={() => void send()} disabled={!canSend} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
+          <Press onPress={() => void send()} disabled={!canSend} scaleTo={0.9} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
             {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.arrow}>↑</Text>}
-          </Pressable>
+          </Press>
         )}
       </View>
     </View>

@@ -1,9 +1,10 @@
 // A whole screen's worth of nothing, with the one thing to do about it.
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
 import { REVOKED_REASON } from "@/api/socket";
+import { Press } from "./Motion";
 
 export function Empty({ title, body, action, onAction }: { title: string; body: string; action?: string; onAction?(): void }) {
   return (
@@ -11,16 +12,16 @@ export function Empty({ title, body, action, onAction }: { title: string; body: 
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.body}>{body}</Text>
       {action && onAction ? (
-        <Pressable
+        <Press
           accessibilityRole="button"
           onPress={() => {
             haptic.press();
             onAction();
           }}
-          style={({ pressed }) => [styles.btn, pressed && { opacity: 0.8 }]}
+          style={styles.btn}
         >
           <Text style={styles.btnText}>{action}</Text>
-        </Pressable>
+        </Press>
       ) : null}
     </View>
   );

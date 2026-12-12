@@ -2,9 +2,10 @@
 // machines signed in to the same account, usageCards.ts), each with a block
 // per provider (most used first) and Orca's meters: the window, how much is
 // used and left, a bar in the desktop's colours and when it resets. Pull to
-// read them again.
-import { useMemo, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+// read them again. S82: a meter that changes while you look eases to its new
+// number and length rather than jumping.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Animated, Easing, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   byMostUsed,
@@ -29,6 +30,9 @@ import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
+import { tweenMs } from "@/lib/joy";
+import { native, useReduceMotion } from "@/lib/motion";
+import { useTween } from "@/components/Motion";
 import { C, LEVEL_COLOR, R } from "@/theme";
 
 export default function Usage() {
@@ -102,14 +106,29 @@ function Meter({ s, now }: { s: Section; now: number }) {
   const used = s.window.usedPercent;
   const color = LEVEL_COLOR[level(used)];
   const when = resetsIn(s.window, now);
+  const still = useReduceMotion();
+  const shown = useTween(used, still);
+  // The fill is the track's width, slid left by what isn't used: a transform,
+  // so it moves on the native side.
+  const [w, setW] = useState(0);
+  const x = useRef(new Animated.Value(clampPercent(used))).current;
+  const last = useRef(clampPercent(used));
+  useEffect(() => {
+    const to = clampPercent(used);
+    const ms = tweenMs(last.current, to, still);
+    last.current = to;
+    if (!ms) return x.setValue(to);
+    Animated.timing(x, { toValue: to, duration: ms, easing: Easing.out(Easing.cubic), useNativeDriver: native }).start();
+  }, [used, still, x]);
+  const slide = x.interpolate({ inputRange: [0, 100], outputRange: [-w, 0] });
   return (
     <View style={styles.meter} accessibilityLabel={`${s.title}: ${percentText(used)} used${when ? `, ${when}` : ""}`}>
       <View style={styles.row}>
         <Text style={styles.what}>{s.title}</Text>
-        <Text style={styles.pct}>{percentText(used)}</Text>
+        <Text style={styles.pct}>{percentText(shown)}</Text>
       </View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${clampPercent(used)}%`, backgroundColor: color }]} />
+      <View style={styles.track} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+        {w > 0 ? <Animated.View style={[styles.fill, { width: w, backgroundColor: color, transform: [{ translateX: slide }] }]} /> : null}
       </View>
       <View style={styles.row}>
         <Text style={styles.sub}>{leftText(used)}</Text>

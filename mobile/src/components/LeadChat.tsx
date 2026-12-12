@@ -5,7 +5,7 @@
 // app's [observatory] lines as small event lines, under a reply the tasks it
 // started and its asks with Yes and No, and a reply box. A message sent
 // while it's busy waits on the phone and goes when its turn ends. Terminal,
-// in the top bar, is its raw session.
+// in the top bar, is its raw session. S82: its face breathes while it works.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -33,6 +33,7 @@ import { AskPanel } from "./AskPanel";
 import { AskRow, DayLine, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
 import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
 import { Mic, useDictation } from "./Mic";
+import { Breathe } from "./Motion";
 import { OfflineBar } from "./OfflineBar";
 import { Sheet } from "./Sheet";
 import { C, R } from "@/theme";
@@ -230,7 +231,9 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
         options={{
           headerTitle: () => (
             <View style={styles.title} accessibilityRole="header" accessibilityLabel={`${top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}>
-              <LeadFace pet={lead.pet} size={32} frame={frame} status={status} />
+              <Breathe on={working}>
+                <LeadFace pet={lead.pet} size={32} frame={frame} status={status} />
+              </Breathe>
               <View style={{ flexShrink: 1 }}>
                 <Text style={[styles.name, { color: mix(tint, C.text, 0.5) }]} numberOfLines={1}>
                   {lead.name}

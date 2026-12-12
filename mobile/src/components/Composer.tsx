@@ -2,7 +2,7 @@
 // or Stop the turn under way.
 import { useState } from "react";
 import { draftKey, useDraft } from "@/nebula/drafts";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { reply, stopTurn } from "@/nebula/screen";
 import { errText } from "@/nebula/client";
@@ -11,6 +11,7 @@ import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
 import { Mic, useDictation } from "./Mic";
 import { withHeard } from "@/lib/dictation";
+import { Press } from "./Motion";
 
 export function Composer({ hostId, agent, bottom }: { hostId: string; agent: Agent; bottom: number }) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
@@ -61,19 +62,20 @@ export function Composer({ hostId, agent, bottom }: { hostId: string; agent: Age
       />
       {dictation && <Mic hostId={hostId} onText={(heard) => setText((t) => withHeard(t, heard))} />}
       {running && !text.trim() ? (
-        <Pressable onPress={() => void stop()} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel="Stop">
+        <Press onPress={() => void stop()} scaleTo={0.9} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel="Stop">
           <View style={styles.square} />
-        </Pressable>
+        </Press>
       ) : (
-        <Pressable
+        <Press
           onPress={() => void send()}
           disabled={!canSend}
+          scaleTo={0.9}
           style={[styles.btn, !canSend && { opacity: 0.35 }]}
           accessibilityRole="button"
           accessibilityLabel="Send"
         >
           {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.arrow}>↑</Text>}
-        </Pressable>
+        </Press>
       )}
     </View>
   );

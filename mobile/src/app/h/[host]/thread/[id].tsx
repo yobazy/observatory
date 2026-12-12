@@ -1,6 +1,8 @@
 // A thread: its conversation (what you said, what it said, its tool calls
 // folded), what it's doing now, its question as buttons when it waits on
-// you, and a reply box. ⋯ in the top bar has its other actions.
+// you, and a reply box. ⋯ in the top bar has its other actions. S82: a
+// thread just started from New task lands with a ring going out from its
+// dot, and its conversation loads behind pulsing placeholders.
 import { useEffect, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -32,6 +34,8 @@ import { useThreadCards } from "@/nebula/useCards";
 // S81: what it made, to preview full screen.
 import { useThreadFiles } from "@/nebula/useThreadFiles";
 import { FileChips } from "@/components/FileChips";
+import { Ripple, Skeleton } from "@/components/Motion";
+import { isStarted, takeStarted } from "@/lib/joy";
 import { C, R } from "@/theme";
 
 type Pr = { number: number; url: string };
@@ -63,6 +67,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<Pr | null>(null);
+  const [fresh] = useState(() => isStarted(`${hostId}/${id}`));
+  useEffect(() => void takeStarted(`${hostId}/${id}`), [hostId, id]);
 
   // Its own notifications don't show as banners while it's on screen.
   useEffect(() => {
@@ -112,7 +118,10 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           headerTitle: () => (
             <View style={styles.title} accessibilityRole="header">
               <View style={styles.titleRow}>
-                <StatusDot status={agent.status} size={8} />
+                <View style={styles.dotAt}>
+                  {fresh ? <Ripple size={14} /> : null}
+                  <StatusDot status={agent.status} size={8} />
+                </View>
                 <Text style={styles.name} numberOfLines={1}>
                   {agent.name}
                 </Text>
@@ -186,7 +195,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
               <Text style={styles.state}>{statusWord(agent.status)}</Text>
             )
           }
-          ListEmptyComponent={<Text style={styles.state}>{transcript === undefined ? "Reading…" : "Nothing said yet."}</Text>}
+          ListEmptyComponent={transcript === undefined ? <Skeleton rows={4} kind="bubbles" label="Reading" /> : <Text style={styles.state}>Nothing said yet.</Text>}
         />
       )}
       {ask ? (
@@ -218,6 +227,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 const styles = StyleSheet.create({
   title: { alignItems: "center", maxWidth: 240 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
+  dotAt: { alignItems: "center", justifyContent: "center" },
   name: { color: C.text, fontSize: 16, fontWeight: "600", flexShrink: 1 },
   where: { color: C.faint, fontSize: 12 },
   more: { paddingHorizontal: 6 },

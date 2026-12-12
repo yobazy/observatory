@@ -2,7 +2,8 @@
 // them: your messages on the right, the lead's replies on the left in its
 // tint (its face beside the first of a run), a question it passes on to you
 // with Answer, the app's [observatory] lines as small centred lines, a task
-// it started on four steps, and an ask with Yes and No.
+// it started on four steps, and an ask with Yes and No. S82: a task reaching
+// Merged while you watch gets a burst of sparks and a buzz, once.
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -14,6 +15,9 @@ import { LeadFace } from "./LeadFace";
 import { mix } from "@/lib/colors";
 import { threadHref } from "@/nebula/routes";
 import { haptic } from "@/lib/haptics";
+import { justMerged } from "@/lib/joy";
+import { celebrate } from "@/lib/motion";
+import { Burst } from "./Motion";
 import { C, MONO, R } from "@/theme";
 
 const FACE = 30;
@@ -103,8 +107,15 @@ const TONE = { running: C.running, done: C.done, bad: C.error, quiet: C.faint } 
 export function TaskCard({ hostId, task }: { hostId: string; task: ChatTask }) {
   const { step, text, tone } = taskStep(task);
   const color = TONE[tone];
+  const before = useRef<number | null>(null);
+  const [burst, setBurst] = useState(false);
+  useEffect(() => {
+    if (justMerged(before.current, { step, tone }) && celebrate(`merged:${hostId}/${task.agentId ?? task.branch}`, "merged", { hostId })) setBurst(true);
+    before.current = step;
+  }, [step, tone, hostId, task.agentId, task.branch]);
   return (
     <View style={styles.task}>
+      {burst ? <Burst radius={90} /> : null}
       <View style={styles.taskLine}>
         <Text style={styles.taskWord}>Started</Text>
         <Text style={styles.branch} numberOfLines={1}>

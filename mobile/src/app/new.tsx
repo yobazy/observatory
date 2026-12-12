@@ -26,6 +26,7 @@ import { ProjectMark } from "@/components/ProjectMark";
 import { Mic, useDictation } from "@/components/Mic";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
+import { markStarted } from "@/lib/joy";
 import { C, MONO, R } from "@/theme";
 
 type Settings = Record<string, unknown>;
@@ -139,7 +140,10 @@ export default function NewTask() {
       );
       haptic.ok();
       usedHost(at.hostId);
-      if ("thread" in started) router.replace(threadHref(at.hostId, started.thread));
+      if ("thread" in started) {
+        markStarted(`${at.hostId}/${started.thread}`); // S82: it lands with a pulse
+        router.replace(threadHref(at.hostId, started.thread));
+      }
       else router.replace(terminalHref(at.hostId, started.terminal, "terminal"));
     } catch (e) {
       haptic.warn();

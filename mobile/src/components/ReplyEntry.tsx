@@ -2,8 +2,10 @@
 // written as one (replycard.ts), its decisions' buttons live while it's the
 // latest reply, else Markdown as before. Also Home's Needs you rows: a card
 // simple enough to answer there gets its buttons and a Send under the row.
+// S82: its Send gives under the finger, and what went shows as a green
+// "✓ Sent …" for a moment (and on the row, rising in, until it leaves).
 import { memo, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { isCard, readCard, type Card } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
 import type { Agent } from "@shared/nebula/types";
@@ -13,11 +15,12 @@ import { answerableInline, picksLine } from "@/nebula/replyCards";
 import type { ThreadCards } from "@/nebula/useCards";
 import { reply } from "@/nebula/screen";
 import { errText } from "@/nebula/client";
-import { toast } from "@/nebula/toast";
+import { sent as sentToast, toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
+import { Appear, Press } from "./Motion";
 import { C, R } from "@/theme";
 
 /** A reply typed into the thread, woken first when it's asleep. */
@@ -31,6 +34,7 @@ async function quick(hostId: string, agent: Agent, n: number, text: string, deli
   try {
     await sendQuick(hostId, agent, n, text, deliver);
     haptic.ok();
+    sentToast(`Sent ${text}`);
   } catch (e) {
     haptic.warn();
     toast(errText(e), 4_000);
@@ -94,7 +98,12 @@ export function CardAnswer({ hostId, agent, n, card }: { hostId: string; agent: 
   const taps = useTaps(key);
   const sent = useSent(key);
   const [busy, setBusy] = useState(false);
-  if (sent?.n === n) return <Text style={styles.sent}>Sent {sent.said ?? picksLine(sent.picks)}</Text>;
+  if (sent?.n === n)
+    return (
+      <Appear>
+        <Text style={styles.sent}>✓ Sent {sent.said ?? picksLine(sent.picks)}</Text>
+      </Appear>
+    );
   if (!answerableInline(card)) return null;
   const picks = taps?.n === n ? taps.picks : {};
   const line = picksLine(picks);
@@ -105,6 +114,7 @@ export function CardAnswer({ hostId, agent, n, card }: { hostId: string; agent: 
     try {
       await sendPicks(hostId, agent, { n, card }, picks, "", deliver);
       haptic.ok();
+      sentToast(`Sent ${line}`);
     } catch (e) {
       haptic.warn();
       toast(errText(e), 4_000);
@@ -125,9 +135,9 @@ export function CardAnswer({ hostId, agent, n, card }: { hostId: string; agent: 
         onQuick={(text) => void quick(hostId, agent, n, text, deliver)}
       />
       {line ? (
-        <Pressable onPress={() => void send()} disabled={busy} style={({ pressed }) => [styles.send, pressed && { opacity: 0.8 }]} accessibilityRole="button" accessibilityLabel={`Send ${line} to ${agent.name}`}>
+        <Press onPress={() => void send()} disabled={busy} style={styles.send} accessibilityRole="button" accessibilityLabel={`Send ${line} to ${agent.name}`}>
           {busy ? <ActivityIndicator color={C.accentInk} size="small" /> : <Text style={styles.sendText}>Send {line}</Text>}
-        </Pressable>
+        </Press>
       ) : null}
     </View>
   );

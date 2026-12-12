@@ -1,8 +1,13 @@
 // A bottom sheet of actions, as the web phone's Sheet.tsx: a grabber, rows
 // big enough for a thumb in rounded groups, anything destructive in red at
-// the bottom, and Cancel. A tap above it or Cancel closes it.
-import type { ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+// the bottom, and Cancel. A tap above it or Cancel closes it. S82: the dim
+// fades while the sheet slides up and settles, and back down on closing
+// (interruptible: opened again mid-way, it turns round); at once under
+// Reduce Motion.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { DUR, SPRING } from "@/lib/joy";
+import { native, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
@@ -28,10 +33,35 @@ export function Sheet({
   children?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
+  const still = useReduceMotion();
+  // Kept on screen while it slides away; `t` is 1 in place, 0 below the edge.
+  const [shown, setShown] = useState(open);
+  const t = useRef(new Animated.Value(open ? 1 : 0)).current;
+  const [height, setHeight] = useState(480);
+  useEffect(() => {
+    if (open) {
+      setShown(true);
+      if (still) t.setValue(1);
+      else Animated.spring(t, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
+    } else if (still) {
+      t.setValue(0);
+      setShown(false);
+    } else {
+      Animated.timing(t, { toValue: 0, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setShown(false));
+    }
+  }, [open, still, t]);
+  const y = t.interpolate({ inputRange: [0, 1], outputRange: [height + 40, 0] });
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
-      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]} accessibilityViewIsModal>
+    <Modal visible={shown} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: t }]}>
+        <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+      </Animated.View>
+      <View style={{ flex: 1 }} pointerEvents="box-none" />
+      <Animated.View
+        onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateY: y }] }]}
+        accessibilityViewIsModal
+      >
         <View style={styles.grabber} />
         {title ? (
           <Text style={styles.title} numberOfLines={1}>
@@ -65,7 +95,7 @@ export function Sheet({
             <Text style={[styles.label, { fontWeight: "600" }]}>Cancel</Text>
           </Pressable>
         )}
-      </View>
+      </Animated.View>
     </Modal>
   );
 }

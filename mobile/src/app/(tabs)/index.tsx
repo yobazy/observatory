@@ -4,7 +4,8 @@
 // more than one. A machine that removed this phone says so here. Pull down
 // for fresh worlds. The first tab (S75); ＋ is the tab bar's. Each machine's
 // top lead is an "All projects" chat at the top; leads' own threads aren't
-// listed (S77).
+// listed (S77). S82: rows coming and going from Needs you move rather than
+// jump, its count rolls, and answering the last one gets an "All clear".
 import { useCallback, useMemo, useState } from "react";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -36,6 +37,10 @@ import { useNow } from "@/lib/useNow";
 import { useWaitingCards } from "@/nebula/useCards";
 import { cardWhy } from "@/nebula/replyCards";
 import { CardAnswer } from "@/components/ReplyEntry";
+import { TOP_PET } from "@shared/nebula/leadChat";
+import { HomeMoments } from "@/components/Moments";
+import { RollingCount, Skeleton } from "@/components/Motion";
+import { useLayoutOnChange } from "@/lib/motion";
 
 type Section = { key: "needs" | "recent"; title: string; data: HostThread[] };
 
@@ -78,6 +83,9 @@ export default function Home() {
   );
   const revoked = hosts.filter((h) => live[h.id]?.socket === "revoked");
   const loaded = machines.some((m) => m.world.loaded);
+  // S82: which machines are counted, so one dropping out isn't "all clear".
+  const reached = hosts.filter((h) => live[h.id]?.socket === "up" && live[h.id]?.world.loaded).map((h) => h.id).join(",");
+  useLayoutOnChange(needs.map((r) => r.key).join("\n"));
 
   const onRefresh = useCallback(async () => {
     setPulling(true);
@@ -122,6 +130,7 @@ export default function Home() {
               </Pressable>
             ))}
             <PushOffer />
+            <HomeMoments needs={needs.length} reached={reached} pet={tops[0]?.lead.pet ?? TOP_PET} />
             {tops.map(({ host, lead }) => (
               <View key={`${host.id}/${lead.agentId}`} style={styles.topChat}>
                 <LeadChatLink hostId={host.id} lead={lead} machine={tops.length > 1 ? host.name : undefined} />
@@ -130,7 +139,10 @@ export default function Home() {
           </View>
         }
         renderSectionHeader={({ section }) => (
-          <Text style={[styles.sectionTitle, section.key === "needs" && { color: C.waiting }]}>{section.title}</Text>
+          <View style={styles.sectionHead}>
+            <Text style={[styles.sectionTitle, section.key === "needs" && { color: C.waiting }]}>{section.title}</Text>
+            {section.key === "needs" ? <RollingCount value={section.data.length} style={[styles.sectionTitle, styles.count]} /> : null}
+          </View>
         )}
         renderItem={({ item, section, index }) => (
           <View style={[listStyles.card, index === 0 && listStyles.cardTop, index === section.data.length - 1 && listStyles.cardBottom]}>
@@ -163,7 +175,7 @@ export default function Home() {
               <Text style={listStyles.none}>No thread has done anything in the last day. Projects has them all.</Text>
             </View>
           ) : (
-            <Text style={listStyles.none}>Connecting…</Text>
+            <Skeleton rows={4} label="Connecting" />
           )
         }
       />
@@ -174,7 +186,9 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 6, gap: 10 },
-  sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
+  sectionHead: { flexDirection: "row", alignItems: "baseline", paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 7 },
+  sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  count: { color: C.waiting, opacity: 0.75, fontVariant: ["tabular-nums"] },
   revoked: { backgroundColor: "#3a2430", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   revokedText: { color: C.waiting, fontSize: 14 },
   calm: { paddingTop: 30, alignItems: "center", gap: 4 },

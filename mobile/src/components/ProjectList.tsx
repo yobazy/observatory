@@ -10,11 +10,13 @@
 // threads aren't listed (S77). A tap on a project's header folds it to
 // that line (kept on the phone, collapse.ts); an open one shows its first
 // threads and "Show N more"; the header's ⋯ folds or opens them all; a
-// search opens every match for as long as it lasts.
+// search opens every match for as long as it lasts. S82: a fold, and Show N
+// more, ease open and shut.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
 import { TabHeader } from "./TabHeader";
+import { layoutNext } from "@/lib/motion";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
@@ -71,6 +73,7 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
     void AsyncStorage.getItem(FOLDED).then((raw) => setFolded(readFolded(raw)));
   }, []);
   const fold = (next: Set<string>) => {
+    layoutNext();
     setFolded(next);
     void AsyncStorage.setItem(FOLDED, JSON.stringify([...next])).catch(() => {});
   };
@@ -288,6 +291,7 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
             <Pressable
               onPress={() => {
                 haptic.tap();
+                layoutNext();
                 setShowAll((s) => new Set(s).add(section.key));
               }}
               accessibilityRole="button"
