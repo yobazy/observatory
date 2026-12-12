@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Observatory",
+    "slug": "observatory-mobile",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "scheme": "observatory",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0f1320",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0f1320"
+    },
+    "ios": {
+      "bundleIdentifier": "dev.bazil.observatory.mobile",
+      "supportsTablet": true,
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Observatory connects to your own machines over your tailnet."
+      }
+    },
+    "android": {
+      "package": "dev.bazil.observatory.mobile"
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

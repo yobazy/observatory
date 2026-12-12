@@ -1,0 +1,131 @@
+// Everything this app says to `observatory serve` over HTTP, and how it
+// opens the socket: one small module, so the shapes can follow the server's
+// pairing work (S55) as it settles.
+//
+//   POST /pair {code, name}        → {id, name, token, device}  (no token yet;
+//                                    a bad code is 403, five cancel the codes)
+//   GET  /hello                    → {name, version, protocol, features, …}
+//   POST /push/apns {deviceToken, sandbox?} → {apns}       (next round; also
+//                                    DELETE /push/apns, POST /push/apns/test)
+//   POST /transcribe, /upload, GET /preview/…               (next round)
+//   wss://<address>/ws             the app's commands and events (socket.ts)
+//
+// Every request but /pair carries `Authorization: Bearer <token>`. A token
+// the machine doesn't know gets 401 everywhere, and a socket whose pairing is
+// revoked closes with 4401 (socket.ts).
+import { Platform } from "react-native";
+import { httpBase, socketUrl } from "./address";
+import type { Host } from "./hosts";
+import { REVOKED_REASON } from "./socket";
+
+/** What `GET /hello` says about a machine. */
+export interface Hello {
+  app: "observatory";
+  name: string;
+  version: string;
+  protocol: number;
+  nebulaProtocol?: number;
+  socket?: string;
+  features?: { webPush?: boolean; apns?: boolean; apnsTopic?: string | null; dictation?: boolean };
+  device?: { id: string; name: string } | null;
+}
+
+export interface Paired {
+  id: string;
+  name: string;
+  token: string;
+}
+
+/** DEV ONLY. The web build, served by `observatory serve --web mobile/dist`
+ *  behind a header proxy, talks to the server it came from the way the web
+ *  app does (same origin, no token). Only when exported with
+ *  EXPO_PUBLIC_DEV_SAME_ORIGIN=1, and never on a phone. Goes once pairing is
+ *  on the server. */
+export const DEV_SAME_ORIGIN = Platform.OS === "web" && process.env.EXPO_PUBLIC_DEV_SAME_ORIGIN === "1";
+
+function base(host: Host): string {
+  if (host.sameOrigin) return typeof location === "undefined" ? "" : location.origin;
+  return httpBase(host.address);
+}
+
+export function authHeaders(host: Host): Record<string, string> {
+  return host.token ? { Authorization: `Bearer ${host.token}` } : {};
+}
+
+/** The socket's address for `host`. */
+export function socketFor(host: Host): string {
+  if (host.sameOrigin && typeof location !== "undefined")
+    return `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+  return socketUrl(host.address);
+}
+
+/** This phone's token was revoked on the machine (or never was): pair again. */
+export class Unpaired extends Error {
+  constructor() {
+    super(REVOKED_REASON);
+    this.name = "Unpaired";
+  }
+}
+
+/** The server's words for a refusal: its JSON string, its text, or the status. */
+async function failure(res: Response, what: string): Promise<Error> {
+  // A token the machine no longer knows: every route says 401.
+  if (res.status === 401) return new Unpaired();
+  const text = await res.text().catch(() => "");
+  let said = text;
+  try {
+    const v: unknown = JSON.parse(text);
+    if (typeof v === "string") said = v;
+  } catch {
+    // Plain text.
+  }
+  return new Error(said.trim() || `${what} failed (${res.status})`);
+}
+
+/** How long a request waits before giving up: the tailnet is either there
+ *  or it isn't. */
+const TIMEOUT_MS = 15_000;
+
+async function call(url: string, init: RequestInit, what: string): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { ...init, signal: ctl.signal });
+    if (!res.ok) throw await failure(res, what);
+    return res;
+  } catch (e) {
+    if (e instanceof Error && e.name === "AbortError") throw new Error(`${what}: no answer in ${TIMEOUT_MS / 1000}s. Is Tailscale on?`);
+    if (e instanceof TypeError) throw new Error(`${what}: can't reach it. Is Tailscale on, and the address right?`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Trade a pairing code for this phone's token. */
+export async function pair(address: string, code: string, name: string): Promise<Paired> {
+  const res = await call(
+    `${httpBase(address)}/pair`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, name }) },
+    "Pairing",
+  );
+  const body = (await res.json()) as Partial<Paired>;
+  if (typeof body.token !== "string" || typeof body.id !== "string") throw new Error("The machine didn't send a token back.");
+  return { id: body.id, name: body.name ?? name, token: body.token };
+}
+
+/** Who the machine is, and that the token still works. */
+export async function hello(host: Host): Promise<Hello> {
+  const res = await call(`${base(host)}/hello`, { headers: authHeaders(host) }, "Hello");
+  return (await res.json()) as Hello;
+}
+
+/** Register this phone for Apple notifications (next round: push). */
+export async function registerApns(host: Host, deviceToken: string, sandbox: boolean): Promise<boolean> {
+  const res = await call(
+    `${base(host)}/push/apns`,
+    { method: "POST", headers: { ...authHeaders(host), "Content-Type": "application/json" }, body: JSON.stringify({ deviceToken, sandbox }) },
+    "Notifications",
+  );
+  return ((await res.json()) as { apns?: boolean }).apns === true;
+}

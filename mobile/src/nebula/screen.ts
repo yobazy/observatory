@@ -1,0 +1,89 @@
+// What an agent's terminal shows right now, without attaching to it: the end
+// of its output (TailOutput) played into an off-screen xterm, then read back
+// as plain lines. From those the shared question reader (question.ts) finds
+// a permission prompt or a menu to answer with buttons. As the desktop's
+// screen.ts, with xterm's headless build, which needs no DOM.
+import { Terminal } from "@xterm/headless";
+import type { Agent, SessionRef } from "@shared/nebula/types";
+import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
+import { attach, detach, sendInput, tailOutput } from "./client";
+import { getApp } from "./store";
+
+/** The grid the agent's PTY was last drawn for. The phone doesn't know the
+ *  Mac's, so it reads at the desktop's default; a picker's rows still land
+ *  on rows of their own. */
+const sizes = new Map<string, { cols: number; rows: number }>();
+const DEFAULT = { cols: 100, rows: 40 };
+
+export const noteSize = (agentId: string, cols: number, rows: number) => sizes.set(agentId, { cols, rows });
+
+export async function readScreen(agent: Agent, maxBytes = 48_000): Promise<string[] | null> {
+  if (!agent.alive) return null;
+  const tail = await tailOutput({ Agent: agent.id }, maxBytes);
+  if (!tail) return null;
+  const { cols, rows } = sizes.get(agent.id) ?? DEFAULT;
+  const term = new Terminal({ cols, rows, scrollback: 200, allowProposedApi: true });
+  try {
+    await new Promise<void>((r) => term.write(tail.data, r));
+    const buf = term.buffer.active;
+    const lines: string[] = [];
+    for (let i = 0; i < buf.length; i++) lines.push(buf.getLine(i)?.translateToString(true) ?? "");
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+    return lines.slice(-rows);
+  } finally {
+    term.dispose();
+  }
+}
+
+/** Pick a choice, after checking the same question is still on screen: the
+ *  agent may have moved on, or you answered it on the Mac. */
+export async function answer(agent: Agent, q: Question, choice: Choice): Promise<void> {
+  const lines = await readScreen(agent);
+  const now = lines && findQuestion(lines);
+  const same = now && now.prompt === q.prompt && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
+  if (!same) throw new Error(`${agent.name} isn't asking that any more`);
+  await sendChoice({ Agent: agent.id }, same);
+}
+
+/** Its key, or its arrow keys then Enter one at a time, so the CLI reads
+ *  each as its own press. */
+export async function sendChoice(ref: SessionRef, choice: Choice): Promise<void> {
+  if (!choice.keys) return sendInput(ref, choice.key);
+  for (const [n, k] of choice.keys.entries()) {
+    if (n) await new Promise((r) => setTimeout(r, 60));
+    await sendInput(ref, k);
+  }
+}
+
+/** Type a reply and submit it as the desktop's deliverPrompt does: one line
+ *  as keystrokes, several as a bracketed paste, then Enter on its own. */
+export async function deliverPrompt(agent: Agent, prompt: string) {
+  const session = { Agent: agent.id };
+  await sendInput(session, prompt.includes("\n") ? `\x1b[200~${prompt}\x1b[201~` : prompt);
+  await new Promise((r) => setTimeout(r, 150));
+  await sendInput(session, "\r");
+}
+
+/** Send a follow-up. A thread that's asleep (reaped when idle) is woken by
+ *  attaching it, and gets the prompt once its CLI has had a moment to come
+ *  up, as the desktop's followUp does. */
+export async function reply(agent: Agent, text: string) {
+  const live = () => getApp().world.agents[agent.id] ?? agent;
+  if (live().alive) return deliverPrompt(live(), text);
+  const session = { Agent: agent.id };
+  void attach(session, sizes.get(agent.id) ?? DEFAULT).catch(() => {});
+  try {
+    const deadline = Date.now() + 20_000;
+    while (!live().alive) {
+      if (Date.now() > deadline) throw new Error(`${agent.name} didn't start; try again once it's up`);
+      await new Promise((r) => setTimeout(r, 300));
+    }
+    await new Promise((r) => setTimeout(r, 2_500));
+    await deliverPrompt(live(), text);
+  } finally {
+    void detach(session).catch(() => {});
+  }
+}
+
+/** Stop the turn under way: Esc, which Claude Code and Codex read as stop. */
+export const stopTurn = (agent: Agent) => sendInput({ Agent: agent.id }, "\x1b");
