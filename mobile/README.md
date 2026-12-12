@@ -48,12 +48,13 @@ Once, on the Mac (the install that puts expo-updates in), from this repo up to d
 ```sh
 cd mobile
 npm ci
-OBSERVATORY_UPDATES_URL=https://pc.<tailnet>.ts.net:7443 npm run ios   # a release build
+npm run ios   # a release build that updates itself from pc
 ```
 
 `scripts/ios.sh` says "Updates over the air from …/updates/manifest" and makes `ios/` afresh for
-it. Without `OBSERVATORY_UPDATES_URL` the build never looks for updates. Set it again for every
-later Xcode install (or put it in your shell's profile). pc's server needs `--updates`.
+it. It finds pc on the tailnet by itself; `OBSERVATORY_UPDATES_URL=https://…:7443` points it
+elsewhere, and `OBSERVATORY_UPDATES_URL=` (empty) builds one that never looks. pc's server needs
+`--updates`.
 
 Then, on pc, after a change to the app's JavaScript:
 

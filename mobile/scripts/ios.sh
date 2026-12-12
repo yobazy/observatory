@@ -11,9 +11,10 @@
 #   scripts/ios.sh --no-push  leave Apple notifications out (a free Personal Team
 #                             can't have them)
 #
-# With OBSERVATORY_UPDATES_URL (pc's address, https://pc.<tailnet>.ts.net:7443) a
-# release build updates itself from `observatory serve --updates` there; without
-# it, it never looks (README.md, "Updates over the air").
+# A release build updates itself from `observatory serve --updates` at
+# OBSERVATORY_UPDATES_URL; unset, that's pc's address found on the tailnet
+# (OBSERVATORY_UPDATES_HOST names another machine), and set to "" it never
+# looks (README.md, "Updates over the air").
 #
 # It signs with APPLE_TEAM_ID, or else the team of the Developer ID certificate
 # in your keychain (the one scripts/release.sh uses). Xcode needs your Apple ID
@@ -52,6 +53,12 @@ fi
 [[ $nopush == 1 ]] && export OBSERVATORY_NO_PUSH=1
 
 updates_url=""
+# Unset: pc's tailscale serve address, found on the tailnet ("" turns it off).
+if [[ -z "${OBSERVATORY_UPDATES_URL+set}" ]]; then
+  source "$(dirname "$0")/../../scripts/lib/tailnet.sh"
+  pc_dns="$(tailnet_dns "${OBSERVATORY_UPDATES_HOST:-pc}")"
+  [[ -n "$pc_dns" ]] && OBSERVATORY_UPDATES_URL="https://$pc_dns:7443"
+fi
 if [[ -n "${OBSERVATORY_UPDATES_URL:-}" ]]; then
   updates_url="$(node -p 'require("./scripts/updates-url.cjs").updatesBase(process.env.OBSERVATORY_UPDATES_URL)')/updates/manifest"
   echo "Updates over the air from $updates_url"

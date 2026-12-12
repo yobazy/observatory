@@ -19,17 +19,15 @@ cd "$(dirname "$0")/.."
 
 PORT="${OBSERVATORY_SERVE_PORT:-7420}"
 HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-7443}"
-PC_URL="${OBSERVATORY_PC_URL:-https://pc.taila3582d.ts.net:7443}"
-WHISPER="${OBSERVATORY_WHISPER_URL:-https://pc.taila3582d.ts.net:9000}"
+source "$(dirname "$0")/lib/tailnet.sh"
+PC_DNS="$(tailnet_dns pc)"
+PC_URL="${OBSERVATORY_PC_URL:-${PC_DNS:+https://$PC_DNS:7443}}"
+WHISPER="${OBSERVATORY_WHISPER_URL:-${PC_DNS:+https://$PC_DNS:9000}}"
+[[ -n "$PC_URL" ]] || { echo "pc isn't on this tailnet: set OBSERVATORY_PC_URL and OBSERVATORY_WHISPER_URL." >&2; exit 1; }
 UPDATES="${OBSERVATORY_UPDATES_DIR:-}"
 HOME_DIR="$HOME/Library/Application Support/Observatory/serve"
 LABEL=dev.bazil.observatory.serve
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
-
-ts() {
-  if command -v tailscale >/dev/null; then tailscale "$@"
-  else /Applications/Tailscale.app/Contents/MacOS/Tailscale "$@"; fi
-}
 
 if [[ "${1:-}" == --stop ]]; then
   launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
