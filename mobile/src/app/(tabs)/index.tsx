@@ -10,7 +10,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { needsYouAcross, recentThreads, type HostThread } from "@shared/nebula/projectThreads";
 import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
-import { useMachines } from "@/nebula/fleet";
+import { useMachines, useProjectGroups } from "@/nebula/fleet";
+import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
 import { useQuestions } from "@/nebula/useQuestions";
 import { threadActions } from "@/nebula/threadActions";
 import { threadHref } from "@/nebula/routes";
@@ -40,6 +41,16 @@ export default function Home() {
   const [held, setHeld] = useState<HostThread | null>(null);
   const many = hosts.length > 1;
 
+  const groups = useProjectGroups();
+  /** Where each machine's project lives, for its icon (a pick on another machine counts). */
+  const placesOf = useMemo(() => {
+    const m = new Map<string, { name: string; places: MarkPlace[] }>();
+    for (const g of groups) {
+      const v = { name: g.name, places: g.locations.map((l) => ({ hostId: l.hostId, path: l.path })) };
+      for (const l of g.locations) m.set(`${l.hostId}\n${l.projectId}`, v);
+    }
+    return m;
+  }, [groups]);
   const needs = useMemo(() => needsYouAcross(machines), [machines]);
   const recent = useMemo(() => {
     const waiting = new Set(needs.map((r) => r.key));
@@ -108,6 +119,10 @@ export default function Home() {
               why={section.key === "needs" ? questions[item.key] : undefined}
               showProject
               machine={many ? item.hostName : undefined}
+              mark={(() => {
+                const p = item.project && placesOf.get(`${item.hostId}\n${item.project.id}`);
+                return p ? <ProjectMark name={p.name} places={p.places} size={16} /> : undefined;
+              })()}
               onPress={() => {
                 haptic.tap();
                 router.push(threadHref(item.hostId, item.agent.id));
@@ -130,7 +145,7 @@ export default function Home() {
           )
         }
       />
-      <Sheet open={!!held} title={held ? `${held.agent.name} · ${held.hostName}` : undefined} groups={held ? threadActions(held.hostId, held.agent, { here: "list" }) : []} onClose={() => setHeld(null)} />
+      <Sheet open={!!held} title={held ? `${held.agent.name} · ${held.hostName}` : undefined} groups={held ? threadActions(held.hostId, held.agent, { here: "list", machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []} onClose={() => setHeld(null)} />
     </View>
   );
 }

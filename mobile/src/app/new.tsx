@@ -22,6 +22,7 @@ import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "@/ne
 import { startTask, StartError } from "@/nebula/startTask";
 import { newWorktree } from "@/nebula/worktrees";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
+import { ProjectMark } from "@/components/ProjectMark";
 import { Mic, useDictation } from "@/components/Mic";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
@@ -182,11 +183,17 @@ export default function NewTask() {
     <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ headerRight: () => startButton }} />
       <PickGroup>
-        <PickRow first label="Project" value={group.name} open={open === "project"} onPress={groups.length > 1 ? () => toggle("project") : undefined}>
+        <PickRow
+          first
+          label="Project"
+          value={group.name}
+          icon={<ProjectMark name={group.name} places={group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={22} />}
+          open={open === "project"} onPress={groups.length > 1 ? () => toggle("project") : undefined}>
           {groups.map((g) => (
             <Option
               key={g.key}
               label={g.name}
+              icon={<ProjectMark name={g.name} places={g.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={24} />}
               detail={g.locations.map((l) => l.hostName).join(" · ")}
               on={g.key === group.key}
               onPress={() => {

@@ -21,6 +21,7 @@ import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { ThreadRow } from "./ThreadRow";
+import { ProjectMark } from "./ProjectMark";
 import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
 import { C, R } from "@/theme";
@@ -41,6 +42,8 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
   const [held, setHeld] = useState<HostThread | null>(null);
   const list = useRef<SectionList<HostThread, Section>>(null);
   const later = (next: Open) => setTimeout(() => setOpen(next), 350);
+  /** The machine's own name, as Copy link and notifications say it. */
+  const machineName = (id: string) => hosts.find((h) => h.id === id)?.machine ?? hosts.find((h) => h.id === id)?.name;
 
   const sections: Section[] = useMemo(() => {
     const q = query.trim();
@@ -172,6 +175,7 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
           const marked = section.key === focusKey;
           return (
             <View style={styles.sectionHead}>
+              <ProjectMark name={section.group.name} places={section.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={30} />
               <View style={styles.titleCol}>
                 <View style={styles.titleRow}>
                   <Text style={[styles.sectionTitle, marked && { color: C.accent }]} numberOfLines={1}>
@@ -261,7 +265,7 @@ export function ProjectList({ header, bottom }: { header?: React.ReactElement; b
       <Sheet
         open={!!held}
         title={held ? `${held.agent.name} · ${held.hostName}` : undefined}
-        groups={held ? threadActions(held.hostId, held.agent as Agent, { here: "list" }) : []}
+        groups={held ? threadActions(held.hostId, held.agent as Agent, { here: "list", machine: machineName(held.hostId) }) : []}
         onClose={() => setHeld(null)}
       />
     </>

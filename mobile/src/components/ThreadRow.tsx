@@ -1,7 +1,7 @@
 // A thread in a list: its dot, its name, where it runs (and on which
 // machine, when that needs saying) and what it was last asked, how long it's
 // been as it is, and why it needs you when it does.
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
 import type { ThreadRow as Row } from "@/nebula/home";
@@ -14,9 +14,12 @@ export const ThreadRow = memo(function ThreadRow({
   why,
   showProject,
   machine,
+  mark,
   onPress,
   onLongPress,
 }: {
+  /** The project's icon, before where it is. */
+  mark?: ReactNode;
   row: Row;
   why?: string;
   showProject?: boolean;
@@ -58,11 +61,14 @@ export const ThreadRow = memo(function ThreadRow({
           </Text>
         ) : null}
         {where || last ? (
-          <Text style={styles.sub} numberOfLines={1}>
-            {where ? <Text style={styles.where}>{where}</Text> : null}
-            {where && last ? "  " : ""}
-            {last}
-          </Text>
+          <View style={styles.subRow}>
+            {mark}
+            <Text style={styles.sub} numberOfLines={1}>
+              {where ? <Text style={styles.where}>{where}</Text> : null}
+              {where && last ? "  " : ""}
+              {last}
+            </Text>
+          </View>
         ) : null}
       </View>
     </Pressable>
@@ -89,6 +95,7 @@ const styles = StyleSheet.create({
   unseen: { fontWeight: "700" },
   age: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
   why: { color: C.waiting, fontSize: 14, lineHeight: 19 },
-  sub: { color: C.muted, fontSize: 14 },
+  subRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  sub: { color: C.muted, fontSize: 14, flexShrink: 1 },
   where: { color: C.faint },
 });

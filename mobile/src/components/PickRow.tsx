@@ -14,6 +14,7 @@ export function PickGroup({ children }: { children: ReactNode }) {
 export function PickRow({
   label,
   value,
+  icon,
   open,
   onPress,
   first,
@@ -21,6 +22,8 @@ export function PickRow({
 }: {
   label: string;
   value: string;
+  /** Beside the value (a project's icon). */
+  icon?: ReactNode;
   open: boolean;
   /** Absent when there's nothing else to pick. */
   onPress?: () => void;
@@ -44,6 +47,7 @@ export function PickRow({
         <Text style={styles.value} numberOfLines={1}>
           {value}
         </Text>
+        {icon}
         {onPress ? <Text style={styles.chev}>{open ? "⌃" : "›"}</Text> : null}
       </Pressable>
       {open ? <View style={styles.open}>{children}</View> : null}
@@ -54,6 +58,7 @@ export function PickRow({
 export function Option({
   label,
   detail,
+  icon,
   on,
   disabled,
   accent,
@@ -61,6 +66,8 @@ export function Option({
 }: {
   label: string;
   detail?: string;
+  /** Before the label (a project's icon). */
+  icon?: ReactNode;
   on?: boolean;
   disabled?: boolean;
   /** An action rather than a value (Set up on…). */
@@ -79,6 +86,7 @@ export function Option({
       style={({ pressed }) => [styles.option, pressed && { backgroundColor: C.press }, disabled && { opacity: 0.45 }]}
     >
       <Text style={styles.check}>{on ? "✓" : ""}</Text>
+      {icon ? <View style={styles.icon}>{icon}</View> : null}
       <View style={{ flex: 1 }}>
         <Text style={[styles.optLabel, accent && { color: C.accent }]} numberOfLines={1}>
           {label}
@@ -103,6 +111,7 @@ const styles = StyleSheet.create({
   open: { backgroundColor: C.night, paddingVertical: 4 },
   option: { flexDirection: "row", alignItems: "center", minHeight: 44, paddingRight: 14, paddingVertical: 6 },
   check: { color: C.accent, fontSize: 16, width: 36, textAlign: "center" },
+  icon: { marginRight: 10 },
   optLabel: { color: C.text, fontSize: 16 },
   optDetail: { color: C.faint, fontSize: 13, marginTop: 1 },
 });

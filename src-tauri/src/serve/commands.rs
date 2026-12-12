@@ -298,6 +298,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "traffic_read" => ok(traffic::traffic_read(arg(a, "limit")?)),
         "local_ports_open" => ok(serving::local_ports_open(arg(a, "ports")?).await),
         "project_logo" => ok(icons::project_logo(arg(a, "repo")?)),
+        "project_logo_small" => ok(icons::project_logo_small(arg(a, "repo")?)),
         "project_images" => ok(icons::project_images(arg(a, "repo")?).await),
         "read_icon" => res(icons::read_icon(arg(a, "path")?)),
         "read_card_sources" => res(cards::read_card_sources(arg(a, "path")?).await),
