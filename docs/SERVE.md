@@ -46,6 +46,9 @@ machine's config folder.
   mic, and the phone keyboard's own dictation still works.
 - `--whisper-model` (or `OBSERVATORY_WHISPER_MODEL`): the model it's asked for. Default
   `deepdml/faster-whisper-large-v3-turbo-ct2`.
+- `--apns-key`, `--apns-key-id`, `--apns-team-id`, `--apns-topic`, `--apns-sandbox` (or
+  `OBSERVATORY_APNS_KEY`, `…_KEY_ID`, `…_TEAM_ID`, `…_TOPIC`, `…_SANDBOX=1`): Apple notifications
+  for the native phone app; see "Apple notifications" below. Without a key they're off.
 
 ### As a systemd user service
 
@@ -195,6 +198,70 @@ Not yet (later stories):
   own daemon. S43 moves it onto the hub.
 - Queues, tags, active marks, decisions and lead cards are kept per device. S42 moves them onto the
   hub.
+
+## A native phone app: pairing (S55)
+
+The web page proves where it's from with its `Origin`; a native app sends none, so it pairs once
+for a device token instead. The token only stands in for the same-origin check: every request
+still has to come through `tailscale serve` from the owner, so the tailnet stays the outer wall.
+
+On the machine the server runs on:
+
+```sh
+observatory pair            # a code, good once, for 10 minutes, and its link
+observatory pair --list     # the paired devices: id, name, paired, last seen, notifications
+observatory pair --revoke <id>
+```
+
+`observatory pair` prints the code (`ABCD-EFGH`), and an `observatory://pair?host=…&code=…` link
+with the `tailscale serve` address that proxies to `--port` (pass `--host pc.<tailnet>.ts.net:7443`
+when it can't find one). No QR code yet. The page (or a paired app) can ask for one with
+`POST /pair/offer`, which answers `{code, host, link, expires}`.
+
+The app then sends `POST /pair` with `{"code": "ABCD-EFGH", "name": "Bazil's iPhone"}` and gets
+`{id, name, token}`; from then on it sends `Authorization: Bearer <token>` with every request,
+the `/ws` upgrade included. `GET /hello` tells it the server's name, version, protocol, features
+(Web Push, Apple notifications and their topic, dictation), the other machines and which device is
+asking. A token that isn't paired (any more) gets 401; anything else refused gets 403.
+
+The hub keeps only a hash of each token, in `paired-devices.json` beside `desktop.json` (open codes
+hashed too, in `pair-offers.json`), readable only by you. Five wrong codes call off every open
+one. `--revoke` (or `DELETE /pair/devices/<id>` from the page or a paired app) stops the token at
+once and closes that device's open sockets within a couple of seconds, with close code 4401.
+`GET /pair/devices` lists them. For a lost phone: revoke it here, on every machine it paired with.
+Revoking doesn't erase anything already on the phone.
+
+## Apple notifications (S56)
+
+A paired app registers its APNs device token with `POST /push/apns` and
+`{"deviceToken": "<hex>", "sandbox": true}` (`sandbox` for a development build; left out,
+`--apns-sandbox` decides). `DELETE /push/apns` forgets it; `POST /push/apns/test` buzzes it. Each
+note the Web Push rules send (waiting on you, finished, stopped with an error) goes to those
+devices too: title and body, the waiting count as the badge, grouped by project (`thread-id`), the
+category `THREAD_NEEDS_YOU` on "waiting on you" for the app's buttons, and `thread`, `link`
+(`/?thread=<id>`) and `machine` beside `aps`. A token Apple says is gone (410, or 400
+BadDeviceToken) is dropped; the device stays paired.
+
+It needs an APNs key from the Apple developer site:
+
+1. developer.apple.com › Account › Certificates, Identifiers & Profiles › Keys › +.
+2. Name it, tick Apple Push Notifications service (APNs), Continue, Register.
+3. Download the `AuthKey_<KEYID>.p8` (Apple lets you download it once). The key id is in its name
+   and on the key's page; the team id is under Membership details.
+4. The app's identifier (`dev.bazil.observatory.mobile`) needs the Push Notifications capability,
+   under Identifiers.
+
+Keep the key with the server's other files, readable only by you, then:
+
+```sh
+chmod 600 ~/.config/observatory/AuthKey_ABC123DEFG.p8
+observatory serve --apns-key ~/.config/observatory/AuthKey_ABC123DEFG.p8 \
+  --apns-key-id ABC123DEFG --apns-team-id TEAM123456 [--apns-topic dev.bazil.observatory.mobile]
+```
+
+It says "Apple notifications on, for <topic>" when it starts. The server signs an ES256 token
+with the key and reuses it for 50 minutes. The pushes go out over HTTP/2 through `curl` (macOS's
+and Ubuntu's both have it), with the token handed over on curl's stdin, not its command line.
 
 ## Trying it without tailscale serve
 

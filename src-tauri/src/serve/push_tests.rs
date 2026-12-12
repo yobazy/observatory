@@ -74,6 +74,8 @@ fn a_thread_waiting_on_you_says_its_name_and_project() {
             body: "demo-api".into(),
             thread: Some("a1".into()),
             waiting: 1,
+            project: Some("p1".into()),
+            needs_you: true,
         })
     );
     // On a branch, the body names it.
@@ -264,6 +266,8 @@ async fn a_subscription_the_push_service_says_is_gone_is_dropped() {
         body: "b".into(),
         thread: None,
         waiting: 0,
+        project: None,
+        needs_you: false,
     };
     send_all(store.clone(), note).await;
     rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
@@ -334,6 +338,10 @@ async fn subscribing_takes_the_owner_on_this_servers_own_page() {
         web: Arc::new(temp_dir("route-web")),
         owner: Arc::new("me@example.com".into()),
         push: Some(store.clone()),
+        devices: Arc::new(super::super::devices::Devices::open(&temp_dir(
+            "route-devices",
+        ))),
+        apns: None,
     };
     let login = ("tailscale-user-login", "me@example.com");
     let host = ("host", "pc.example.ts.net:7443");
@@ -394,14 +402,36 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
     fake_daemon(&dir).await;
     let (url, rx) = fake_push_service(201);
     let (store, private, public, auth) = store_with("watch", &url);
-    let watcher = tokio::spawn(watch_with(store, || json!({})));
-    let (_, body) =
+    // A paired phone with an APNs token, too.
+    let (apns_url, apns_rx) = crate::serve::apns::tests::fake_apns(200, "");
+    let (pem, _) = crate::serve::apns::tests::test_key();
+    let apns = super::super::apns::Apns::new(&pem, "K", "T", "dev.example.app", &apns_url).unwrap();
+    let devices = Arc::new(super::super::devices::Devices::open(&dir.join("devices")));
+    let (phone, _) = devices
+        .pair(&devices.offer(1).unwrap(), "Phone", 1)
+        .unwrap();
+    devices
+        .set_apns(&phone.id, Some("cd".repeat(32)), None)
+        .unwrap();
+    let targets = Targets {
+        web: Some(store),
+        apns: Some((Arc::new(apns), devices)),
+        here: "pc".into(),
+    };
+    let watcher = tokio::spawn(watch_with(targets, || json!({})));
+    let wait = |rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>| {
         tokio::task::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(10)))
-            .await
-            .unwrap()
-            .unwrap();
+    };
+    let (_, body) = wait(rx).await.unwrap().unwrap();
+    let (head, apple) = wait(apns_rx).await.unwrap().unwrap();
     watcher.abort();
     let said: Value = serde_json::from_slice(&decrypt(private, &public, &auth, &body)).unwrap();
     // The archived thread's change came first and sent nothing.
     assert_eq!(said["title"], "agent-1 is waiting on you");
+    assert!(head.starts_with(&format!("POST /3/device/{} ", "cd".repeat(32))));
+    let apple: Value = serde_json::from_slice(&apple).unwrap();
+    assert_eq!(apple["aps"]["alert"]["title"], "agent-1 is waiting on you");
+    assert_eq!(apple["aps"]["category"], "THREAD_NEEDS_YOU");
+    assert_eq!(apple["aps"]["thread-id"], "p1");
+    assert_eq!(apple["thread"], "a1");
 }

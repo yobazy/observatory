@@ -5,7 +5,10 @@
 //! request without that header, or from another tailnet user, is refused.
 //! A WebSocket must also come from a page this server served: otherwise any
 //! site open on the phone could open one, and the proxy would vouch for it.
+//! A paired native app (devices.rs) sends no `Origin`; its device token, as
+//! `Authorization: Bearer …`, stands in for that check, never for the owner's.
 
+use super::devices::{Device, Devices};
 use axum::http::HeaderMap;
 use serde_json::Value;
 
@@ -18,6 +21,8 @@ pub enum Refusal {
     NotOwner(String),
     /// A WebSocket opened by a page from another origin.
     CrossOrigin,
+    /// A device token that isn't (or is no longer) paired.
+    BadToken,
 }
 
 impl Refusal {
@@ -28,6 +33,9 @@ impl Refusal {
             }
             Refusal::NotOwner(login) => format!("{login} isn't this Observatory's owner."),
             Refusal::CrossOrigin => "This connection didn't come from Observatory's page.".into(),
+            Refusal::BadToken => {
+                "This device isn't paired with Observatory (any more). Pair it again.".into()
+            }
         }
     }
 }
@@ -47,27 +55,57 @@ fn origin_host(origin: &str) -> Option<&str> {
     Some(rest.split('/').next().unwrap_or(rest)).filter(|h| !h.is_empty())
 }
 
+/// Whether the request came from a page this server served.
+fn same_origin(headers: &HeaderMap) -> bool {
+    let Some(origin) = header(headers, "origin").and_then(origin_host) else {
+        return false;
+    };
+    // tailscale serve passes the Host on, and says it again in
+    // X-Forwarded-Host.
+    ["host", "x-forwarded-host"]
+        .iter()
+        .filter_map(|h| header(headers, h))
+        .any(|h| h.eq_ignore_ascii_case(origin))
+}
+
 /// Whether the request may go on. `websocket` adds the same-origin check.
 pub fn check(headers: &HeaderMap, owner: &str, websocket: bool) -> Result<(), Refusal> {
     let login = header(headers, LOGIN).ok_or(Refusal::NoLogin)?;
     if !login.eq_ignore_ascii_case(owner) {
         return Err(Refusal::NotOwner(login.to_string()));
     }
-    if websocket {
-        let origin = header(headers, "origin")
-            .and_then(origin_host)
-            .ok_or(Refusal::CrossOrigin)?;
-        // tailscale serve passes the Host on, and says it again in
-        // X-Forwarded-Host.
-        let same = ["host", "x-forwarded-host"]
-            .iter()
-            .filter_map(|h| header(headers, h))
-            .any(|h| h.eq_ignore_ascii_case(origin));
-        if !same {
-            return Err(Refusal::CrossOrigin);
-        }
+    if websocket && !same_origin(headers) {
+        return Err(Refusal::CrossOrigin);
     }
     Ok(())
+}
+
+/// The token in `Authorization: Bearer …`, if one was sent.
+pub fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let value = header(headers, "authorization")?;
+    let (scheme, token) = value.split_once(' ')?;
+    Some(token.trim()).filter(|t| scheme.eq_ignore_ascii_case("bearer") && !t.is_empty())
+}
+
+/// `check`, for a request that may carry a device token: the owner always,
+/// then a token that's sent must be paired, and a paired device passes where
+/// `needs_page` would want the same origin. The device, when there is one.
+pub fn admit(
+    headers: &HeaderMap,
+    owner: &str,
+    needs_page: bool,
+    devices: &Devices,
+    now: u64,
+) -> Result<Option<Device>, Refusal> {
+    check(headers, owner, false)?;
+    let device = match bearer(headers) {
+        Some(token) => Some(devices.verify(token, now).ok_or(Refusal::BadToken)?),
+        None => None,
+    };
+    if needs_page && device.is_none() && !same_origin(headers) {
+        return Err(Refusal::CrossOrigin);
+    }
+    Ok(device)
 }
 
 /// The login of the user this machine belongs to, from `tailscale status

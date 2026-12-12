@@ -9,17 +9,26 @@
 //! socket gets its own daemon connection, as each app window has.
 //!
 //! It listens on 127.0.0.1 only, and answers only requests that `tailscale
-//! serve` vouches came from the machine's owner (auth.rs).
+//! serve` vouches came from the machine's owner (auth.rs). A native phone app
+//! pairs once (devices.rs, pairing.rs, `observatory pair`) for a token that
+//! stands in for a page's same origin, and can get Apple notifications
+//! (apns.rs).
 
+mod apns;
 mod auth;
 mod commands;
+mod devices;
 mod files;
 mod folders;
 pub mod machines;
+mod pair_cli;
+mod pairing;
 mod push;
 mod transcribe;
 mod uploads;
 mod webpush;
+
+pub use pair_cli::{run as run_pair_cli, FLAG as PAIR_FLAG};
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;
@@ -40,6 +49,8 @@ const DEFAULT_PORT: u16 = 7420;
 const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LOGIN]
                           [--name NAME] [--peer NAME=URL]...
                           [--whisper URL] [--whisper-model MODEL]
+                          [--apns-key P8 --apns-key-id ID --apns-team-id ID
+                           [--apns-topic BUNDLE] [--apns-sandbox]]
 
   --port   the port on 127.0.0.1 (OBSERVATORY_SERVE_PORT; default 7420)
   --web    the web build, dist-web/ (OBSERVATORY_WEB_DIR; default: the
@@ -56,13 +67,22 @@ const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LO
            (OBSERVATORY_WHISPER_URL; default: none, and no mic)
   --whisper-model  the model it uses (OBSERVATORY_WHISPER_MODEL; default
            deepdml/faster-whisper-large-v3-turbo-ct2)
+  --apns-key  the .p8 key for Apple notifications to the paired app
+           (OBSERVATORY_APNS_KEY; default: none, and no Apple notifications)
+  --apns-key-id, --apns-team-id  its key id and team id
+           (OBSERVATORY_APNS_KEY_ID, OBSERVATORY_APNS_TEAM_ID)
+  --apns-topic  the app's bundle id (OBSERVATORY_APNS_TOPIC; default
+           dev.bazil.observatory.mobile)
+  --apns-sandbox  send to APNs' sandbox, for a development build of the app
+           (OBSERVATORY_APNS_SANDBOX=1)
 
-Reach it through `tailscale serve`; see docs/SERVE.md.";
+Pair a phone with `observatory pair`. Reach it through `tailscale serve`; see docs/SERVE.md.";
 
 struct Options {
     port: u16,
     web: PathBuf,
     owner: String,
+    apns: Option<apns::Apns>,
 }
 
 /// The state the app keeps between calls (state_commands.rs), shared by
@@ -152,7 +172,23 @@ fn options(args: &[String]) -> Result<Options, String> {
         flag(args, "--whisper", "OBSERVATORY_WHISPER_URL"),
         flag(args, "--whisper-model", "OBSERVATORY_WHISPER_MODEL"),
     )?);
-    Ok(Options { port, web, owner })
+    let apns = apns::parse(apns::Config {
+        key: flag(args, "--apns-key", "OBSERVATORY_APNS_KEY"),
+        key_id: flag(args, "--apns-key-id", "OBSERVATORY_APNS_KEY_ID"),
+        team_id: flag(args, "--apns-team-id", "OBSERVATORY_APNS_TEAM_ID"),
+        topic: flag(args, "--apns-topic", "OBSERVATORY_APNS_TOPIC"),
+        sandbox: if args.iter().any(|a| a == "--apns-sandbox") {
+            Some("1".into())
+        } else {
+            std::env::var("OBSERVATORY_APNS_SANDBOX").ok()
+        },
+    })?;
+    Ok(Options {
+        port,
+        web,
+        owner,
+        apns,
+    })
 }
 
 pub fn run_cli(args: &[String]) -> i32 {
@@ -181,6 +217,10 @@ struct App {
     owner: Arc<String>,
     /// Notifications (push.rs); none when its files couldn't be made.
     push: Option<Arc<push::Store>>,
+    /// Paired phones (devices.rs).
+    devices: Arc<devices::Devices>,
+    /// Apple notifications (apns.rs); none unless `--apns-key` is given.
+    apns: Option<Arc<apns::Apns>>,
 }
 
 async fn serve(opts: Options) -> Result<(), String> {
@@ -195,20 +235,31 @@ async fn serve(opts: Options) -> Result<(), String> {
         nebula_core::paths::socket_path().display()
     );
     let push = match push::Store::open_default() {
-        Ok(store) => {
-            let store = Arc::new(store);
-            tokio::spawn(push::watch(store.clone()));
-            Some(store)
-        }
+        Ok(store) => Some(Arc::new(store)),
         Err(e) => {
-            eprintln!("observatory serve: no notifications: {e}");
+            eprintln!("observatory serve: no web notifications: {e}");
             None
         }
     };
+    let devices = Arc::new(devices::Devices::open_default()?);
+    tokio::spawn(pairing::watch_revocations(devices.clone()));
+    let apns = opts.apns.map(Arc::new);
+    if let Some(a) = &apns {
+        println!("Apple notifications on, for {}", a.topic);
+    }
+    if push.is_some() || apns.is_some() {
+        tokio::spawn(push::watch(push::Targets {
+            web: push.clone(),
+            apns: apns.clone().map(|a| (a, devices.clone())),
+            here: machines::get().here,
+        }));
+    }
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),
         push,
+        devices,
+        apns,
     };
     let router = Router::new().fallback(handle).with_state(app);
     axum::serve(listener, router)
@@ -221,16 +272,58 @@ fn refuse(status: StatusCode, message: String) -> Response {
 }
 
 async fn handle(State(app): State<App>, req: Request) -> Response {
-    let websocket = req.uri().path() == "/ws";
+    let path = req.uri().path().to_string();
+    let websocket = path == "/ws";
     // An upload writes to disk, and dictation sends a recording on to
-    // Whisper, so like the socket they must come from this server's own page.
-    let upload = req.uri().path() == "/upload";
+    // Whisper, so like the socket they must come from this server's own page
+    // (or a paired app).
+    let upload = path == "/upload";
     // So does subscribing a device to notifications, or buzzing it.
-    let push = req.uri().path().starts_with("/push/");
-    let dictation = req.uri().path() == "/transcribe";
-    let same_origin = websocket || upload || push || dictation;
-    if let Err(refusal) = auth::check(req.headers(), &app.owner, same_origin) {
-        return refuse(StatusCode::FORBIDDEN, refusal.message());
+    let push = path.starts_with("/push/");
+    let dictation = path == "/transcribe";
+    // And making a pairing code or revoking a device, which change who gets in.
+    let pair_admin = path == "/pair/offer"
+        || (path.starts_with("/pair/devices/") && req.method() == axum::http::Method::DELETE);
+    // The phone trading its code has no token yet, and no page: only a page
+    // that says where it's from must be this server's.
+    let pair_page = path == "/pair" && req.headers().contains_key(header::ORIGIN);
+    let same_origin = websocket || upload || push || dictation || pair_admin || pair_page;
+    let device = match auth::admit(
+        req.headers(),
+        &app.owner,
+        same_origin,
+        &app.devices,
+        pairing::now(),
+    ) {
+        Ok(device) => device,
+        Err(auth::Refusal::BadToken) => {
+            let mut res = refuse(StatusCode::UNAUTHORIZED, auth::Refusal::BadToken.message());
+            res.headers_mut()
+                .insert(header::WWW_AUTHENTICATE, "Bearer".parse().unwrap());
+            return res;
+        }
+        Err(refusal) => return refuse(StatusCode::FORBIDDEN, refusal.message()),
+    };
+    if path == "/push/apns" || path.starts_with("/push/apns/") {
+        let Some(device) = device else {
+            return refuse(
+                StatusCode::FORBIDDEN,
+                "Only a paired app registers for Apple notifications.".into(),
+            );
+        };
+        let here = machines::get().here;
+        return apns::route(req, app.devices.clone(), device, app.apns.clone(), here).await;
+    }
+    if path == "/pair" || path.starts_with("/pair/") {
+        return pairing::route(req, &app.devices, pairing::now()).await;
+    }
+    if path == "/hello" {
+        let features = pairing::Features {
+            web_push: app.push.is_some(),
+            apns: app.apns.as_ref().map(|a| a.topic.clone()),
+            dictation: transcribe::available(),
+        };
+        return pairing::hello(device.as_ref(), features);
     }
     if push {
         return match app.push.clone() {
@@ -249,7 +342,7 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
         return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
             Ok(upgrade) => upgrade
                 .max_message_size(64 << 20)
-                .on_upgrade(client)
+                .on_upgrade(move |socket| client(socket, device.map(|d| d.id)))
                 .into_response(),
             Err(e) => e.into_response(),
         };
@@ -306,8 +399,17 @@ async fn static_file(root: &std::path::Path, path: &str) -> Response {
     }
 }
 
-/// One web client, until its socket closes.
-async fn client(mut socket: WebSocket) {
+/// One web client, until its socket closes, or until `device` (a paired
+/// app's) is revoked.
+async fn client(mut socket: WebSocket, device: Option<String>) {
+    let held = device.as_deref().map(pairing::hold_socket);
+    let revoked = async {
+        match &held {
+            Some(h) => h.kick.notified().await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::pin!(revoked);
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let session = Arc::new(Session {
         daemon: DaemonState::default(),
@@ -331,6 +433,14 @@ async fn client(mut socket: WebSocket) {
                 if socket.send(Message::Text(out.into())).await.is_err() {
                     break;
                 }
+            }
+            () = &mut revoked => {
+                let close = axum::extract::ws::CloseFrame {
+                    code: 4401,
+                    reason: "This device was unpaired.".into(),
+                };
+                let _ = socket.send(Message::Close(Some(close))).await;
+                break;
             }
         }
     }
@@ -372,6 +482,10 @@ mod tests {
             web: Arc::new(PathBuf::from("/nonexistent")),
             owner: Arc::new("me@example.com".into()),
             push: None,
+            devices: Arc::new(devices::Devices::open(
+                &std::env::temp_dir().join(format!("obs-dictation-devices-{}", std::process::id())),
+            )),
+            apns: None,
         };
         let post = |pairs: &[(&str, &str)]| {
             let mut req = Request::builder().method("POST").uri("/transcribe");

@@ -105,6 +105,10 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(serve::FLAG) {
         std::process::exit(serve::run_cli(&args[1..]));
     }
+    // Pairing a phone with it, and the paired devices (serve/pair_cli.rs).
+    if args.first().map(String::as_str) == Some(serve::PAIR_FLAG) {
+        std::process::exit(serve::run_pair_cli(&args[1..]));
+    }
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));

@@ -54,7 +54,7 @@ pub struct Store {
 
 /// Write `bytes` readable by this user only: the key signs our pushes, and an
 /// endpoint lets anyone who has it buzz the phone.
-fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn write_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = path.with_extension("tmp");
@@ -154,6 +154,13 @@ pub struct Note {
     pub thread: Option<String>,
     /// Threads waiting on you, for the app's badge.
     pub waiting: usize,
+    /// The thread's project id, which groups Apple notifications (apns.rs).
+    /// Web Push's payload stays as it was.
+    #[serde(skip)]
+    pub project: Option<String>,
+    /// Waiting on you, which gives an Apple notification its category.
+    #[serde(skip)]
+    pub needs_you: bool,
 }
 
 /// Minutes since midnight for "HH:MM".
@@ -202,6 +209,11 @@ impl Threads {
             .values()
             .filter(|a| !a.archived && a.status == AgentStatus::NeedsFeedback)
             .count()
+    }
+
+    fn project_id(&self, agent: &Agent) -> Option<String> {
+        let wt = self.worktrees.get(agent.worktree_id.as_str())?;
+        Some(wt.project_id.0.clone())
     }
 
     /// The project, and the branch when it isn't the main checkout.
@@ -265,8 +277,10 @@ impl Threads {
                 Some(Note {
                     title,
                     body: self.place(&a),
+                    project: self.project_id(&a),
                     thread: Some(a.id.0),
                     waiting: self.waiting(),
+                    needs_you: status == AgentStatus::NeedsFeedback,
                 })
             }
             _ => None,
@@ -379,14 +393,36 @@ impl Sink for Events {
     }
 }
 
+/// Where a note goes: Web Push's subscriptions, and paired devices with an
+/// APNs token (apns.rs) when APNs is set up.
+#[derive(Clone)]
+pub struct Targets {
+    pub web: Option<Arc<Store>>,
+    pub apns: Option<(Arc<super::apns::Apns>, Arc<super::devices::Devices>)>,
+    /// This machine's name, which an Apple notification carries.
+    pub here: String,
+}
+
+impl Targets {
+    fn send(&self, note: Note) {
+        if let Some(store) = &self.web {
+            tokio::spawn(send_all(store.clone(), note.clone()));
+        }
+        if let Some((apns, devices)) = &self.apns {
+            let (a, d) = (apns.clone(), devices.clone());
+            tokio::spawn(super::apns::send_all(a, d, note, self.here.clone()));
+        }
+    }
+}
+
 /// Watch the daemon for as long as the server runs, reconnecting when it
 /// goes, and push what the rules say to.
-pub async fn watch(store: Arc<Store>) {
-    watch_with(store, crate::settings::read_desktop_prefs).await
+pub async fn watch(targets: Targets) {
+    watch_with(targets, crate::settings::read_desktop_prefs).await
 }
 
 /// `watch`, with the prefs (for quiet hours) from `prefs`.
-async fn watch_with(store: Arc<Store>, prefs: fn() -> Value) {
+async fn watch_with(targets: Targets, prefs: fn() -> Value) {
     loop {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let state = DaemonState::default();
@@ -410,7 +446,7 @@ async fn watch_with(store: Arc<Store>, prefs: fn() -> Value) {
                 let hushed = matches!(ev, ServerEvent::StatusChanged { .. })
                     && quiet(&prefs(), local_minutes());
                 if let Some(note) = threads.apply(ev, hushed) {
-                    tokio::spawn(send_all(store.clone(), note));
+                    targets.send(note);
                 }
             }
             state.close().await;
@@ -468,6 +504,8 @@ pub async fn route(req: Request, store: Arc<Store>, here: String) -> Response {
                 body: "Notifications work on this phone.".into(),
                 thread: None,
                 waiting: 0,
+                project: None,
+                needs_you: false,
             };
             let st = store.clone();
             let sent = tokio::task::spawn_blocking(move || send_one(&st.vapid, &sub, &note))
