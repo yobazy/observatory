@@ -94,10 +94,10 @@ export const TypeIn = forwardRef<React.ComponentRef<typeof TextInput>, { hostId:
 
 const styles = StyleSheet.create({
   keys: { gap: 6 },
-  key: { minWidth: 40, height: 34, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  key: { minWidth: 40, minHeight: 36, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   keyText: { color: C.text, fontSize: 15, fontFamily: MONO },
   line: { flexDirection: "row", gap: 8, alignItems: "center" },
-  input: { flex: 1, color: C.text, fontFamily: MONO, fontSize: 15, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, height: 40 },
-  send: { height: 40, minWidth: 56, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  input: { flex: 1, color: C.text, fontFamily: MONO, fontSize: 15, backgroundColor: C.term, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, minHeight: 44 },
+  send: { minHeight: 44, minWidth: 56, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
 });

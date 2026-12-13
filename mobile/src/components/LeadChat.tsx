@@ -268,7 +268,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
         }
       />
       {ask ? (
-        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} />
+        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} bottom={insets.bottom} />
       ) : activity === "prompt" ? (
         <View style={styles.prompt} accessibilityRole="alert">
           <Text style={styles.promptText}>{early ? `${lead.title} is waiting on this in its terminal before it starts.` : `${lead.title} is waiting on a prompt in its terminal.`}</Text>
@@ -361,6 +361,6 @@ const styles = StyleSheet.create({
     minHeight: 40,
     maxHeight: 140,
   },
-  send: { height: 40, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  send: { minHeight: 44, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
 });

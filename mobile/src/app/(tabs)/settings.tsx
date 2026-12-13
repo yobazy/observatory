@@ -237,8 +237,8 @@ const styles = StyleSheet.create({
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   add: { minHeight: 52, justifyContent: "center", paddingHorizontal: 16 },
   addText: { color: C.accent, fontSize: 17 },
-  input: { color: C.text, fontSize: 17, paddingHorizontal: 16, height: 50 },
+  input: { color: C.text, fontSize: 17, paddingHorizontal: 16, minHeight: 50 },
   hint: { color: C.faint, fontSize: 13, marginVertical: 10, paddingHorizontal: 4 },
-  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", height: 50, marginBottom: 6 },
+  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50, marginBottom: 6 },
   saveText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
 });

@@ -70,8 +70,8 @@ export function FileChips({
 
 const styles = StyleSheet.create({
   row: { gap: 8, paddingVertical: 2 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: 220, height: 36, paddingLeft: 4, paddingRight: 12, borderRadius: R.pill, backgroundColor: C.raised },
-  big: { height: 52, borderRadius: R.row, paddingLeft: 6 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: 220, minHeight: 36, paddingLeft: 4, paddingRight: 12, borderRadius: R.pill, backgroundColor: C.raised },
+  big: { minHeight: 52, borderRadius: R.row, paddingLeft: 6 },
   on: { borderWidth: 1, borderColor: C.accent },
   thumb: { width: 28, height: 28, borderRadius: 14, backgroundColor: C.panel },
   thumbBig: { width: 40, height: 40, borderRadius: 8, backgroundColor: C.panel },

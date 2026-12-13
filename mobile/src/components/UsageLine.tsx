@@ -60,7 +60,7 @@ export function UsageLine() {
       accessibilityRole="button"
       accessibilityLabel={top ? `Usage limits. ${top.text}` : "Usage limits"}
       style={({ pressed }) => [styles.line, pressed && { opacity: 0.7 }]}
-      hitSlop={6}
+      hitSlop={12}
     >
       <View style={[styles.dot, { backgroundColor: top ? LEVEL_COLOR[top.level] : C.idle }]} />
       <Text style={styles.text} numberOfLines={1}>

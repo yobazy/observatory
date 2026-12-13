@@ -123,7 +123,7 @@ export function AnswerBar({
         />
         {dictation && <Mic hostId={hostId} onText={heard} />}
         {!line && (
-          <Press onPress={send} disabled={!canSend} scaleTo={0.9} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
+          <Press onPress={send} disabled={!canSend} hitSlop={4} scaleTo={0.9} style={[styles.btn, !canSend && { opacity: 0.35 }]} accessibilityRole="button" accessibilityLabel={sendWord}>
             <Text style={styles.arrow}>↑</Text>
           </Press>
         )}
@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
   sendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   clear: { width: 40, height: 44, alignItems: "center", justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
   clearText: { color: C.muted, fontSize: 16, fontWeight: "700" },
-  big: { flex: 1, height: 44, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  big: { flex: 1, minHeight: 44, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   bigText: { color: C.accentInk, fontSize: 16, fontWeight: "800" },
   withNote: { fontWeight: "600", fontSize: 14 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },

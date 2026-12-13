@@ -205,7 +205,7 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
               title={title}
               right={
                 groups.length ? (
-                  <Pressable onPress={() => setAllMenu(true)} hitSlop={10} accessibilityLabel="Projects: actions" style={styles.more}>
+                  <Pressable onPress={() => setAllMenu(true)} hitSlop={12} accessibilityLabel="Projects: actions" style={styles.more}>
                     <Text style={styles.moreText}>⋯</Text>
                   </Pressable>
                 ) : null
@@ -260,7 +260,7 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
                   ))}
                 </Text>
               </View>
-              <Pressable onPress={() => setOpen({ kind: "menu", group: section.group })} hitSlop={10} accessibilityLabel={`${section.group.name}: actions`} style={styles.more}>
+              <Pressable onPress={() => setOpen({ kind: "menu", group: section.group })} hitSlop={12} accessibilityLabel={`${section.group.name}: actions`} style={styles.more}>
                 <Text style={styles.moreText}>⋯</Text>
               </Pressable>
             </Pressable>
@@ -377,7 +377,7 @@ export const listStyles = StyleSheet.create({
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 38 },
   badge: { color: C.accentInk, backgroundColor: C.waiting, fontSize: 12, fontWeight: "700", borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5 },
   none: { color: C.faint, fontSize: 14, paddingHorizontal: 20, paddingVertical: 8 },
-  search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, height: 38, fontSize: 16 },
+  search: { backgroundColor: C.raised, color: C.text, borderRadius: 10, paddingHorizontal: 12, minHeight: 38, fontSize: 16 },
 });
 
 const styles = StyleSheet.create({

@@ -30,7 +30,8 @@ async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: s
   await conn(hostId).sendInput({ Agent: agent.id }, `${word}\r`);
 }
 
-export function AskPanel({ hostId, agent, ask, onAnswered }: { hostId: string; agent: Agent; ask: TerminalAsk; onAnswered?: () => void }) {
+/** `bottom`: the safe area under it, when it sits at the foot of the screen. */
+export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostId: string; agent: Agent; ask: TerminalAsk; onAnswered?: () => void; bottom?: number }) {
   const [busy, setBusy] = useState(false);
   // The line to type on: open for a prompt only a typed line answers, or
   // once you ask for it, or once a choice opens one.
@@ -80,7 +81,7 @@ export function AskPanel({ hostId, agent, ask, onAnswered }: { hostId: string; a
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
-    <View style={styles.panel} accessibilityLabel={`${agent.name} asks`}>
+    <View style={[styles.panel, bottom ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
       {ask.kind === "question" ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled">
           {leaving ? <Text style={styles.leaving}>Leaving {leaving}</Text> : null}
@@ -134,17 +135,20 @@ export function AskPanel({ hostId, agent, ask, onAnswered }: { hostId: string; a
       ) : null}
       <View style={styles.foot}>
         {!typing ? (
-          <Pressable onPress={() => setTyping(true)} hitSlop={8} accessibilityRole="button">
+          <Pressable onPress={() => setTyping(true)} hitSlop={LINK_SLOP} accessibilityRole="button">
             <Text style={styles.link}>Type into terminal</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" style={{ marginLeft: "auto" }}>
+        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={LINK_SLOP} accessibilityRole="button" style={{ marginLeft: "auto" }}>
           <Text style={styles.link}>Terminal</Text>
         </Pressable>
       </View>
     </View>
   );
 }
+
+/** A text link's reach: 44pt tall over its one line. */
+const LINK_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
 
 const styles = StyleSheet.create({
   panel: { gap: 10, padding: 14, backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
@@ -174,7 +178,7 @@ const styles = StyleSheet.create({
   tail: { fontFamily: MONO, fontSize: 12, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
   muted: { color: C.muted, fontSize: 14 },
   row: { flexDirection: "row", gap: 8 },
-  btn: { borderRadius: R.pill, paddingHorizontal: 22, paddingVertical: 10, backgroundColor: C.raised },
+  btn: { borderRadius: R.pill, paddingHorizontal: 22, minHeight: 44, justifyContent: "center", backgroundColor: C.raised },
   yes: { backgroundColor: C.accent },
   btnText: { color: C.text, fontSize: 16, fontWeight: "700" },
   foot: { flexDirection: "row", alignItems: "center" },

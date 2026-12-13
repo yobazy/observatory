@@ -224,7 +224,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         />
       )}
       {ask ? (
-        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} />
+        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} bottom={insets.bottom} />
       ) : cards.card && agent.status !== "running" ? (
         // S80: the latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={typeInto(hostId, agent)} />

@@ -47,7 +47,7 @@ export function FolderBrowser({ hostId, home, start, onListing }: { hostId: stri
     <View style={{ gap: 10 }}>
       <View style={styles.shortcuts}>
         {shortcuts(home).map((s) => (
-          <Pressable key={s.path} onPress={() => tap(s.path)} style={[styles.short, listing?.path === s.path && styles.shortOn]} accessibilityRole="button">
+          <Pressable key={s.path} onPress={() => tap(s.path)} hitSlop={{ top: 7, bottom: 7 }} style={[styles.short, listing?.path === s.path && styles.shortOn]} accessibilityRole="button">
             <Text style={[styles.shortText, listing?.path === s.path && { color: C.accentInk }]}>{s.label}</Text>
           </Pressable>
         ))}

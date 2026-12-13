@@ -76,7 +76,7 @@ export default function Pair() {
           On the machine, run <Text style={styles.mono}>observatory pair</Text>. Open the link it shows on this phone, or enter its address and code.
         </Text>
 
-        <Pressable onPress={() => void paste()} style={({ pressed }) => [styles.paste, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+        <Pressable onPress={() => void paste()} hitSlop={{ top: 4, bottom: 4 }} style={({ pressed }) => [styles.paste, pressed && { opacity: 0.8 }]} accessibilityRole="button">
           <Text style={styles.pasteText}>Paste link or code</Text>
         </Pressable>
 
@@ -155,6 +155,6 @@ const styles = StyleSheet.create({
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   hint: { color: C.faint, fontSize: 13, lineHeight: 18, paddingHorizontal: 4 },
   error: { color: C.error, fontSize: 15, lineHeight: 21, paddingHorizontal: 4 },
-  go: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", height: 50, marginTop: 6 },
+  go: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50, marginTop: 6 },
   goText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
 });

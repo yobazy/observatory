@@ -95,6 +95,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
                 p.onSuggested!(recommended);
               }}
               style={styles.suggest}
+              hitSlop={{ top: 10, bottom: 10, right: 12 }}
               accessibilityRole="button"
             >
               <Text style={styles.suggestText}>Take its picks: {picksLine(recommended)}</Text>
@@ -221,7 +222,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    minHeight: 40,
+    minHeight: 44,
     maxWidth: "100%",
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -230,13 +231,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.line,
   },
-  optSmall: { minHeight: 34, paddingVertical: 5, paddingHorizontal: 10 },
+  optSmall: { minHeight: 44, paddingVertical: 5, paddingHorizontal: 10 },
   optDef: { borderColor: alpha(C.accent, 0.7), borderStyle: "dashed" },
   optOn: { backgroundColor: C.accent, borderColor: C.accent },
   optSent: { backgroundColor: alpha(C.done, 0.18), borderColor: alpha(C.done, 0.6) },
   letter: { color: C.accent, fontSize: 15, fontWeight: "800", fontFamily: MONO },
   optText: { color: C.text, fontSize: 15, lineHeight: 20, flexShrink: 1 },
-  decline: { minHeight: 40, justifyContent: "center", paddingHorizontal: 10, borderRadius: R.row },
+  decline: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10, borderRadius: R.row },
   declineOn: { backgroundColor: C.raised },
   declineText: { color: C.faint, fontSize: 14 },
   quick: { minHeight: 44, minWidth: 96, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },

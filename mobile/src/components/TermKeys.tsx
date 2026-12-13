@@ -50,7 +50,7 @@ export function TermKeys({
 const styles = StyleSheet.create({
   bar: { backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   row: { gap: 6, paddingHorizontal: 8, paddingVertical: 7 },
-  key: { minWidth: 42, height: 36, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  key: { minWidth: 42, minHeight: 40, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   on: { backgroundColor: C.accent },
   label: { color: C.text, fontSize: 15, fontFamily: MONO },
 });

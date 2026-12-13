@@ -41,7 +41,7 @@ export function MachinePick({ value, onPick }: { value: string | null; onPick(ho
 
 const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 14, paddingVertical: 8, maxWidth: "100%" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 7, borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, maxWidth: "100%" },
   on: { backgroundColor: C.accent },
   dot: { width: 7, height: 7, borderRadius: 4 },
   label: { color: C.text, fontSize: 15, flexShrink: 1 },

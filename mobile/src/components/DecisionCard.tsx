@@ -124,7 +124,7 @@ export const DecisionCard = memo(function DecisionCard({
               {agent.name}
             </Text>
           </Pressable>
-          <Pressable onPress={onMore} hitSlop={10} style={styles.more} accessibilityRole="button" accessibilityLabel={`${agent.name}: more`}>
+          <Pressable onPress={onMore} hitSlop={12} style={styles.more} accessibilityRole="button" accessibilityLabel={`${agent.name}: more`}>
             <Text style={styles.moreText}>⋯</Text>
           </Pressable>
         </View>
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   panel: { marginHorizontal: -14, marginBottom: -14 },
   sendRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   note: { flex: 1, minHeight: 42, maxHeight: 120, color: C.text, fontSize: 15, backgroundColor: C.raised, borderRadius: 21, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10 },
-  send: { minHeight: 42, minWidth: 74, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  send: { minHeight: 44, minWidth: 74, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   sendIdle: { backgroundColor: C.raised },
   sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
   going: { color: C.muted, fontSize: 14, fontWeight: "600" },

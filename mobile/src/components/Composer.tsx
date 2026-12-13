@@ -55,13 +55,14 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
       />
       {dictation && <Mic hostId={hostId} onText={(heard) => setText((t) => withHeard(t, heard))} />}
       {running && !text.trim() ? (
-        <Press onPress={() => void stop()} scaleTo={0.9} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel="Stop">
+        <Press onPress={() => void stop()} hitSlop={4} scaleTo={0.9} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel="Stop">
           <View style={styles.square} />
         </Press>
       ) : (
         <Press
           onPress={send}
           disabled={!canSend}
+          hitSlop={4}
           scaleTo={0.9}
           style={[styles.btn, !canSend && { opacity: 0.35 }]}
           accessibilityRole="button"
