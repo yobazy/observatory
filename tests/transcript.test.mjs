@@ -64,6 +64,7 @@ test('the step under way is said as what it is doing', async () => {
 test('working lines skip the cd and shorten mcp names', async () => {
   const { doingLine } = await import('../src/nebula/transcript.ts');
   assert.equal(doingLine({ tool: 'Bash', target: 'cd /a/b && npm test', ok: null }), 'Running npm test');
+  assert.equal(stepsLine([{ tool: 'Read', target: '/a/b/x.ts', ok: true }, { tool: 'Bash', target: 'cd /a/b && npm test', ok: true }]), 'Read 1 file, ran npm test');
   assert.equal(doingLine({ tool: 'mcp__claude_ai_Gmail__send_message', target: '', ok: null }), 'Using send message');
 });
 

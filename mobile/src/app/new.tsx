@@ -1,13 +1,15 @@
 // New task (S70), as Orca's new workspace: the project (one entry however
-// many machines have it), where it runs, a new worktree or a checkout it
-// has, which agent or a plain terminal, and the task. Everything but the
-// task has a default, so Project · Task · Start is enough; each row opens
-// its choices under it. Where it runs defaults to the machine it was opened
-// from, else the last used, else the first reached. Start waits for that
-// machine, makes the worktree, then starts the agent or the terminal and
-// opens it (startTask.ts).
+// many machines have it), the task, then where it runs, a new worktree or a
+// checkout it has, which agent or a plain terminal. Everything but the task
+// has a default, so open · type or dictate · Start is enough; each row opens
+// its choices under it. Round 1: it opens on the project it came from, else
+// the draft's, else the one last started in or read (taskMemory.ts), with
+// that project's last machine, place and agent picked; what's typed is kept
+// if you leave before Start; and Start rides above the keyboard. Start
+// waits for that machine, makes the worktree, then starts the agent or the
+// terminal and opens it (startTask.ts).
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, InputAccessoryView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { AgentKind } from "@shared/nebula/types";
@@ -21,6 +23,8 @@ import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "@/nebula/newTask";
 import { startTask, StartError } from "@/nebula/startTask";
 import { newWorktree } from "@/nebula/worktrees";
+import { afterStart, openOn, placeFor, runFor, type At } from "@/nebula/taskMemory";
+import { dropDraftWrite, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { ProjectMark } from "@/components/ProjectMark";
 import { Mic, useDictation } from "@/components/Mic";
@@ -33,11 +37,9 @@ type Settings = Record<string, unknown>;
 type Run = AgentKind | "terminal";
 type Row = "project" | "runOn" | "where" | "base" | "agent";
 const NEW = "new";
+/** Ties the task box to the bar iOS shows over the keyboard. */
+const KEYS_BAR = "new-task-keys";
 
-/** Where a group runs unless you pick: on the default machine when it's
- *  there and reached, else the first reached, else its first. */
-const defaultAt = (g: ProjectGroup, prefer: string | null): Location =>
-  g.locations.find((l) => l.online && l.hostId === prefer) ?? g.locations.find((l) => l.online) ?? g.locations[0];
 const sameAt = (l: Location, sel: { hostId: string; projectId: string } | null) => !!sel && l.hostId === sel.hostId && l.projectId === sel.projectId;
 
 export default function NewTask() {
@@ -48,14 +50,20 @@ export default function NewTask() {
   const hosts = useApp((s) => s.hosts);
   const [prefer] = useState(() => defaultHost(getApp(), params.host));
 
-  const [sel, setSel] = useState<{ hostId: string; projectId: string } | null>(
-    params.project && params.host ? { hostId: params.host, projectId: params.project } : null,
-  );
+  const { memory, loaded } = useTaskMemory();
+  const from = params.project && params.host ? { hostId: params.host, projectId: params.project } : null;
+  // What you picked here; until then, where it came from or what it remembers.
+  const [picked, setPicked] = useState<At | null>(null);
+  const sel = picked ?? openOn(groups, from, memory);
   // Held while Start runs: switching machines empties the list a moment.
   const [pinned, setPinned] = useState<{ group: ProjectGroup; at: Location } | null>(null);
   const found = groups.find((g) => g.locations.some((l) => sameAt(l, sel))) ?? groups[0];
   const group = pinned?.group ?? found;
-  const at = pinned?.at ?? (group ? (group.locations.find((l) => sameAt(l, sel)) ?? defaultAt(group, prefer)) : null);
+  const habit = group ? memory.habits[group.key] : undefined;
+  // A remembered place not reached now gives way to one that is; one you
+  // came from or picked stays, saying it isn't reached.
+  const named = group?.locations.find((l) => sameAt(l, sel) && (l.online || !!picked || sameAt(l, from)));
+  const at = pinned?.at ?? (group ? (named ?? placeFor(group, habit, prefer)) : null);
   const dictation = useDictation(at?.hostId);
   const world = machines.find((m) => m.hostId === at?.hostId)?.world;
   const allTrees = useMemo(() => Object.values(world?.worktrees ?? {}), [world]);
@@ -63,11 +71,12 @@ export default function NewTask() {
 
   const [settingsBy, setSettingsBy] = useState<Record<string, Settings>>({});
   const [localBy, setLocalBy] = useState<Record<string, string[]>>({});
-  const [where, setWhere] = useState<string>(NEW);
-  const [typed, setTyped] = useState("");
+  // null: the habit's (the main checkout, or a new worktree).
+  const [where, setWhere] = useState<string | null>(null);
+  const [typed, setTyped] = useState(() => memory.draft?.branch ?? "");
   const [base, setBase] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
-  const [task, setTask] = useState("");
+  const [task, setTask] = useState(() => memory.draft?.task ?? "");
   const [open, setOpen] = useState<Row | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -88,18 +97,35 @@ export default function NewTask() {
   }, [atKey, at?.online]);
   // Another project or machine: its own checkouts and base.
   useEffect(() => {
-    setWhere(NEW);
+    setWhere(null);
     setBase(null);
   }, [atKey]);
+  // The draft, when the stored copy came in after the form opened.
+  const [restored, setRestored] = useState(loaded);
+  useEffect(() => {
+    if (!loaded || restored) return;
+    setRestored(true);
+    if (memory.draft && !task && !typed) {
+      setTask(memory.draft.task);
+      setTyped(memory.draft.branch);
+    }
+  }, [loaded, restored, memory.draft, task, typed]);
+  // What's typed is kept until Start, so leaving the form loses nothing.
+  useEffect(() => {
+    if (restored && !busy) keepDraft({ task, branch: typed, at: picked ?? from });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task, typed, picked, restored]);
 
   const settings = (at && settingsBy[at.hostId]) ?? {};
   const kinds = kindsOffered(settings);
-  const chosen: Run = run ?? kinds[0];
+  const chosen: Run = run ?? runFor(habit, kinds);
   const local = localBy[atKey] ?? [];
-  const checkout = where === NEW ? null : (trees.find((t) => t.id === where) ?? null);
+  const main = trees.find((t) => t.is_main);
+  const wherePicked = where ?? (habit?.where === "main" && main ? main.id : NEW);
+  const checkout = wherePicked === NEW ? null : (trees.find((t) => t.id === wherePicked) ?? null);
   const isNew = !checkout;
   const branch = at ? freeBranch(wantedBranch(task, typed), allTrees, at.projectId, local) : "";
-  const defaultBase = baseFor(settings, null) ?? trees.find((t) => t.is_main)?.branch ?? "the default branch";
+  const defaultBase = baseFor(settings, null) ?? main?.branch ?? "the default branch";
   const ready = !!at && at.online && !busy && (!isNew || !!branch);
   const toggle = (r: Row) => setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r));
   const others = group ? hosts.filter((h) => !group.locations.some((l) => l.hostId === h.id)) : [];
@@ -111,22 +137,30 @@ export default function NewTask() {
 
   const start = async () => {
     if (!ready || !at || !group) return;
-    setSel({ hostId: at.hostId, projectId: at.projectId });
+    setPicked({ hostId: at.hostId, projectId: at.projectId });
     setPinned({ group, at });
     setBusy(true);
     setError("");
     setOpen(null);
     haptic.press();
+    dropDraftWrite();
     try {
+      // Started before they came in: Settings › Agents and the branches
+      // taken, so the model and a free branch name are the right ones.
+      const c = conn(at.hostId);
+      const settingsNow = settingsBy[at.hostId] ?? ((await c.invoke<Settings>("read_settings").catch(() => null)) || {});
+      const localNow = localBy[atKey] ?? (checkout ? [] : ((await c.invoke<string[]>("local_branches", { repo: at.path }).catch(() => null)) ?? []));
+      const branchNow = freeBranch(wantedBranch(task, typed), allTrees, at.projectId, localNow);
+      const runNow: Run = run ?? runFor(habit, kindsOffered(settingsNow));
       const started = await startTask(
         {
           hostId: at.hostId,
           hostName: at.hostName,
           project: at.projectId,
-          where: checkout ? { worktree: checkout.id } : { branch, base: baseFor(settings, base) },
-          run: chosen === "terminal" ? "terminal" : { kind: chosen },
+          where: checkout ? { worktree: checkout.id } : { branch: branchNow, base: baseFor(settingsNow, base) },
+          run: runNow === "terminal" ? "terminal" : { kind: runNow },
           prompt: task,
-          settings,
+          settings: settingsNow,
         },
         {
           whenReady: (id) => whenReady(id),
@@ -140,6 +174,8 @@ export default function NewTask() {
       );
       haptic.ok();
       usedHost(at.hostId);
+      // Next time in this project: this machine, this kind of place, this agent.
+      void updateTaskMemory((m) => afterStart(m, group.key, { hostId: at.hostId, projectId: at.projectId }, { where: checkout?.is_main ? "main" : "new", run: runNow }, Date.now()));
       if ("thread" in started) {
         markStarted(`${at.hostId}/${started.thread}`); // S82: it lands with a pulse
         router.replace(threadHref(at.hostId, started.thread));
@@ -152,6 +188,7 @@ export default function NewTask() {
       setError(errText(e));
       setPinned(null);
       setBusy(false);
+      keepDraft({ task, branch: typed, at: { hostId: at.hostId, projectId: at.projectId } });
     }
   };
 
@@ -183,8 +220,18 @@ export default function NewTask() {
     );
   }
 
+  const startLabel = hosts.length > 1 ? `Start on ${at.hostName}` : "Start";
+  // Said on the bar over the keyboard, so what Start does is in view.
+  const summary = [group.name, hosts.length > 1 ? at.hostName : null, checkout ? (checkout.is_main ? "main checkout" : checkout.branch) : "new worktree", chosen === "terminal" ? "terminal" : KIND_LABEL[chosen]]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+    >
       <Stack.Screen options={{ headerRight: () => startButton }} />
       <PickGroup>
         <PickRow
@@ -201,14 +248,40 @@ export default function NewTask() {
               detail={g.locations.map((l) => l.hostName).join(" · ")}
               on={g.key === group.key}
               onPress={() => {
-                const to = defaultAt(g, prefer);
-                setSel({ hostId: to.hostId, projectId: to.projectId });
+                const to = placeFor(g, memory.habits[g.key], prefer);
+                setPicked({ hostId: to.hostId, projectId: to.projectId });
                 setOpen(null);
               }}
             />
           ))}
         </PickRow>
+      </PickGroup>
+
+      {chosen === "terminal" ? (
+        <Text style={styles.muted}>Opens a shell in {checkout ? checkout.branch : `the new worktree ${branch}`} on {at.hostName}.</Text>
+      ) : (
+        <View>
+          <TextInput
+            value={task}
+            onChangeText={setTask}
+            placeholder="What should it do? Leave it empty to start it idle."
+            placeholderTextColor={C.faint}
+            multiline
+            autoFocus
+            style={styles.prompt}
+            accessibilityLabel="Task"
+            inputAccessoryViewID={Platform.OS === "ios" ? KEYS_BAR : undefined}
+          />
+          {dictation && (
+            <View style={styles.mic}>
+              <Mic hostId={at.hostId} size={36} onText={(heard) => setTask((t) => withHeard(t, heard))} />
+            </View>
+          )}
+        </View>
+      )}
+      <PickGroup>
         <PickRow
+          first
           label="Run on"
           value={at.online ? at.hostName : `${at.hostName} (not reached)`}
           open={open === "runOn"}
@@ -222,7 +295,7 @@ export default function NewTask() {
               on={sameAt(l, { hostId: at.hostId, projectId: at.projectId })}
               disabled={!l.online}
               onPress={() => {
-                setSel({ hostId: l.hostId, projectId: l.projectId });
+                setPicked({ hostId: l.hostId, projectId: l.projectId });
                 setOpen(null);
               }}
             />
@@ -284,31 +357,22 @@ export default function NewTask() {
         </PickRow>
       </PickGroup>
 
-      {chosen === "terminal" ? (
-        <Text style={styles.muted}>Opens a shell in {checkout ? checkout.branch : `the new worktree ${branch}`} on {at.hostName}.</Text>
-      ) : (
-        <View>
-          <TextInput
-            value={task}
-            onChangeText={setTask}
-            placeholder="What should it do? Leave it empty to start it idle."
-            placeholderTextColor={C.faint}
-            multiline
-            autoFocus
-            style={styles.prompt}
-            accessibilityLabel="Task"
-          />
-          {dictation && (
-            <View style={styles.mic}>
-              <Mic hostId={at.hostId} size={36} onText={(heard) => setTask((t) => withHeard(t, heard))} />
-            </View>
-          )}
-        </View>
-      )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable disabled={!ready} onPress={() => void start()} style={[styles.go, !ready && { opacity: 0.4 }]} accessibilityRole="button">
-        {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.goText}>{hosts.length > 1 ? `Start on ${at.hostName}` : "Start"}</Text>}
+        {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.goText}>{startLabel}</Text>}
       </Pressable>
+      {Platform.OS === "ios" ? (
+        <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel}>
+          <View style={styles.keysBar}>
+            <Text style={styles.keysSummary} numberOfLines={1}>
+              {summary}
+            </Text>
+            <Pressable disabled={!ready} onPress={() => void start()} style={[styles.keysGo, !ready && { opacity: 0.4 }]} accessibilityRole="button" accessibilityLabel={startLabel}>
+              {busy ? <ActivityIndicator color={C.accentInk} /> : <Text style={styles.keysGoText}>Start</Text>}
+            </Pressable>
+          </View>
+        </InputAccessoryView>
+      ) : null}
     </ScrollView>
   );
 }
@@ -338,6 +402,10 @@ const styles = StyleSheet.create({
   headStart: { color: C.accent, fontSize: 17, fontWeight: "600", paddingHorizontal: 6 },
   muted: { color: C.faint, fontSize: 14, lineHeight: 20 },
   error: { color: C.error, fontSize: 15, lineHeight: 21 },
-  go: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", height: 50, paddingHorizontal: 24, alignSelf: "stretch" },
+  keysBar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  keysSummary: { flex: 1, color: C.muted, fontSize: 14 },
+  keysGo: { backgroundColor: C.accent, borderRadius: R.pill, minHeight: 44, minWidth: 88, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
+  keysGoText: { color: C.accentInk, fontSize: 16, fontWeight: "700" },
+  go: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50, paddingHorizontal: 24, alignSelf: "stretch" },
   goText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
 });

@@ -152,6 +152,9 @@ const TENSE: Record<string, string> = {
   "updated the plan": "updating the plan",
 };
 
+/** "cd /long/path && npm test" says what it runs, not where. */
+const withoutCd = (command: string) => command.replace(/^cd\s+\S+\s*&&\s*/, "");
+
 function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
   const say = (done: string) => (live ? (TENSE[done] ?? done) : done);
   const edited = [...new Set(steps.filter((s) => EDITS.has(s.tool)).map((s) => base(s.target)))];
@@ -175,7 +178,7 @@ function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
   if (looked) parts.push(`${say("read")} ${n(looked, "file")}`);
   if (edited.length) parts.push(`${say("edited")} ${edited.length <= 2 ? edited.join(" and ") : n(edited.length, "file")}`);
   if (commands.length)
-    parts.push(commands.length === 1 ? `${say("ran")} ${commands[0].target.split("\n")[0]}` : `${say("ran")} ${n(commands.length, "command")}`);
+    parts.push(commands.length === 1 ? `${say("ran")} ${withoutCd(commands[0].target.split("\n")[0])}` : `${say("ran")} ${n(commands.length, "command")}`);
   if (failed && withFailed) parts.push(`${failed} failed`);
   if (web) parts.push(say("searched the web"));
   if (subagents) parts.push(`${say("sent")} ${n(subagents, "subagent")}`);
@@ -202,8 +205,7 @@ export function doingLine(s: TStep): string {
   if (EDITS.has(s.tool)) return `Editing ${base(s.target)}`;
   if (s.tool === "Read") return `Reading ${base(s.target)}`;
   if (LOOKS.has(s.tool)) return "Looking through files";
-  // "cd /long/path && npm test" says what it runs, not where.
-  const command = first.replace(/^cd\s+\S+\s*&&\s*/, "");
+  const command = withoutCd(first);
   if (s.tool === "Bash") return command ? `Running ${command}` : "Running a command";
   if (s.tool === "WebFetch" || s.tool === "WebSearch") return "Searching the web";
   if (s.tool === "Agent" || s.tool === "Task") return "Waiting on a subagent";

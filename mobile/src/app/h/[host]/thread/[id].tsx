@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { doingLine, liveStep, type Entry } from "@shared/nebula/transcript";
+import { liveStep, type Entry } from "@shared/nebula/transcript";
 import { useApp, useHost, useLive } from "@/nebula/store";
 import { conn } from "@/nebula/client";
 import { terminalHref, useHostId } from "@/nebula/routes";
@@ -41,7 +41,10 @@ import { isStarted, takeStarted } from "@/lib/joy";
 // S84: what you send shows at once, and goes on if you leave.
 import { noteTranscript, useShownOutbox, type OutItem } from "@/nebula/outbox";
 import { OutBubble } from "@/components/Outgoing";
-import { C, R } from "@/theme";
+import { LiveLine } from "@/components/LiveLine";
+import { readLive } from "@/nebula/liveLine";
+import { useReadIn } from "@/nebula/useTaskMemory";
+import { C } from "@/theme";
 
 type Pr = { number: number; url: string };
 /** A row of the conversation: an entry of its transcript, or a message of yours on its way (S84). */
@@ -51,8 +54,12 @@ type Row = Entry | { out: OutItem };
 export default function ThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const hostId = useHostId();
-  const agent = useLive(hostId).world.agents[id];
+  const { agents, worktrees } = useLive(hostId).world;
+  const agent = agents[id];
   const lead = useLeadOf(hostId, id);
+  // New task opens on this project next (round 1).
+  const projectId = agent ? worktrees[agent.worktree_id]?.project_id : undefined;
+  useReadIn(projectId ? { hostId, projectId } : null);
   return lead && agent ? <LeadChat key={`${hostId}/${id}`} hostId={hostId} lead={lead} agent={agent} /> : <Thread key={`${hostId}/${id}`} hostId={hostId} id={id} />;
 }
 
@@ -68,7 +75,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const insets = useSafeAreaInsets();
   const transcript = useTranscript(hostId, agent);
   // What its terminal asks while it's on screen (S78): answered here.
-  const { ask } = useTerminalAsk(hostId, agent);
+  const { ask, screen } = useTerminalAsk(hostId, agent);
   const cards = useThreadCards(hostId, id, transcript?.entries); // S80
   const files = useThreadFiles(hostId, id, transcript?.entries, wt?.path); // S81
   const [menu, setMenu] = useState(false);
@@ -107,6 +114,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const lastN = transcript?.entries.length ? transcript.entries[transcript.entries.length - 1].n : -1;
   const entries = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(transcript?.entries ?? [])].reverse()], [transcript, out]);
   const step = agent?.status === "running" ? liveStep(transcript?.entries, false) : null;
+  // Round 1: what its terminal shows while it works, so there's no need to peek.
+  const live = useMemo(() => (agent?.status === "running" && screen ? readLive(screen) : null), [agent?.status, screen]);
 
   if (!agent)
     return (
@@ -170,14 +179,22 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         <Empty
           title={agent.status === "fresh" || agent.status === "running" ? "Nothing to read yet" : "No conversation to read"}
           body={
-            agent.status === "fresh" || agent.status === "running"
-              ? "Its conversation shows here once it writes some. The terminal shows it now."
-              : "This thread has no log the hub can read. Its terminal has everything."
+            agent.status === "running"
+              ? "Its conversation shows here once it writes some. Below is what its terminal shows now."
+              : agent.status === "fresh"
+                ? "Its conversation shows here once it writes some. The terminal shows it now."
+                : "This thread has no log the hub can read. Its terminal has everything."
           }
           action="Open the terminal"
           onAction={() => router.push(terminalHref(hostId, agent.id))}
         />
-      ) : (
+      ) : null}
+      {transcript === null && agent.status === "running" ? (
+        <View style={styles.liveAlone}>
+          <LiveLine hostId={hostId} agentId={agent.id} step={null} live={live} />
+        </View>
+      ) : null}
+      {transcript === null ? null : (
         <FlatList
           inverted
           data={entries}
@@ -198,12 +215,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           keyboardDismissMode="interactive"
           ListHeaderComponent={
             agent.status === "running" ? (
-              <View style={styles.working} accessibilityLiveRegion="polite">
-                <StatusDot status="running" size={7} />
-                <Text style={styles.workingText} numberOfLines={1}>
-                  {step ? doingLine(step) : "Working"}
-                </Text>
-              </View>
+              <LiveLine hostId={hostId} agentId={agent.id} step={step} live={live} />
             ) : (
               <Text style={styles.state}>{statusWord(agent.status)}</Text>
             )
@@ -247,7 +259,6 @@ const styles = StyleSheet.create({
   moreText: { color: C.accent, fontSize: 24, lineHeight: 26 },
   list: { paddingHorizontal: 16, paddingVertical: 14 },
   strip: { paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
-  working: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 14, alignSelf: "flex-start", backgroundColor: C.panel, borderRadius: R.pill, paddingRight: 12 },
-  workingText: { color: C.running, fontSize: 14 },
+  liveAlone: { paddingHorizontal: 16, paddingBottom: 12 },
   state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },
 });

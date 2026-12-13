@@ -127,7 +127,8 @@ Home and Settings say to pair it again.
   thread's, or a terminal tab's with `?kind=terminal`, such as a shell from a project's or a
   machine's ⋯: `nebula/shell.ts`), `changes/[id]`, `files/[id]`, `file`. `thread/[id]` takes an
   old `observatory://thread/<id>` link to the machine with that thread. `new` (New task: the
-  project, the machine it runs on, a new worktree or a checkout, an agent or a terminal), `add`
+  project, the task, the machine it runs on, a new worktree or a checkout, an agent or a terminal;
+  each project's last choices and an unsent draft kept, `nebula/taskMemory.ts`), `add`
   (Add project: open a folder, clone, or a new one, on a paired machine), `pair`.
 - `src/api/`: everything said to the server over HTTP: `api.ts` (/pair, /hello, /push/apns),
   `hosts.ts` and the keychain. `socket.ts` (the `/ws` protocol, backoff, ping, the 4401 revoked
@@ -144,7 +145,8 @@ Home and Settings say to pair it again.
   requests and steps (`newTask.ts`, `startTask.ts`, `worktrees.ts`).
 - A lead's thread opens as its project's chat, as on the desktop (`components/LeadChat.tsx`;
   `nebula/leads.ts` finds each machine's leads, `leadFeed.ts` reads its tasks and asks from its
-  transcript, `leadOutbox.ts` holds what you say until its turn ends). What a thread's terminal
+  transcript, `leadOutbox.ts` holds what you say until its turn ends). While a thread works, its live line says what
+  it's doing and what its terminal last printed (`nebula/liveLine.ts`, `components/LiveLine.tsx`). What a thread's terminal
   asks is answered from the reader (`nebula/terminalAsk.ts`, `components/AskPanel.tsx`,
   `TypeIn.tsx`). All of it per machine, keyed by host id.
 - A reply written as a card reads as one, its decisions' lettered options as buttons and one
