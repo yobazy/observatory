@@ -43,7 +43,7 @@ const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Pr
 export const DEFAULTS_PAGE = "defaults";
 
 /** The rows on that page; every other Projects row is on a project's page. */
-export const PROJECT_DEFAULT_ROWS = ["permissions-default", "care-default"];
+export const PROJECT_DEFAULT_ROWS = ["projects-folder", "permissions-default", "care-default"];
 
 /** The rows Home's plain folder page has (ProjectPage.tsx): no commands,
  *  worktrees, care, scope, checks, budget or lead, since it isn't a project. */
@@ -183,6 +183,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "ask-line", label: "Ask a lead first", hint: "Dispatch's tasks and Start task get this line when a lead is running." },
   ]),
   ...rows("Projects", "Defaults for every project", [
+    { id: "projects-folder", label: "Where new projects go", hint: "The folder Add a project clones into and creates new projects in.", keywords: ["projects folder", "clone", "create", "programming", "parent"] },
     { id: "permissions-default", label: "Permissions", hint: "How threads get their tool calls approved in a project that doesn't set its own.", keywords: ["run free", "reviewer approves", "ask me", "global"] },
     { id: "care-default", label: "Care", hint: "The care a thread gets when neither it nor its project picks one.", keywords: ["quick", "standard", "careful", "global"] },
   ]),

@@ -3,6 +3,7 @@
 // under Node; organize.ts runs it on every write.
 import type { State } from "./store";
 import type { DesktopPrefs } from "./theme";
+import { liveNotes } from "./branchNotes.ts";
 
 /** What `pruned` reads of the app's state. */
 export type PruneState = Pick<State, "loaded" | "agents" | "worktrees" | "projects"> & Partial<Pick<State, "hubs">>;
@@ -33,6 +34,7 @@ export function pruned(s: PruneState, prefs: DesktopPrefs): DesktopPrefs {
     projectAliases: ofRepo(prefs.projectAliases),
     projectTags: ofRepo(prefs.projectTags),
     projectPriorities: ofRepo(prefs.projectPriorities),
+    hiddenProjects: ofRepo(prefs.hiddenProjects),
     threadTagLists: ofRepo(prefs.threadTagLists),
     threadTagColors: ofRepo(prefs.threadTagColors),
     pinnedTasks,
@@ -47,5 +49,7 @@ export function pruned(s: PruneState, prefs: DesktopPrefs): DesktopPrefs {
     parkKeep: keep(prefs.parkKeep),
     // "Continued from" links (continuation.ts), by the thread that continues.
     continuedFrom: keep(prefs.continuedFrom),
+    // Branch notes (branchNotes.ts), once their worktree is deleted.
+    worktreeNotes: liveNotes(prefs.worktreeNotes, new Set(Object.values(s.worktrees).map((w) => w.path))),
   };
 }

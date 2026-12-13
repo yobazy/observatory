@@ -1,0 +1,250 @@
+/* Add a project (AddProjectDialog.tsx, AddClone.tsx, AddCreate.tsx). */
+
+.dialog.add-project {
+  width: min(520px, calc(100vw - 32px));
+}
+.add-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 28px;
+}
+.add-head h2 {
+  margin-right: auto;
+}
+.add-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.add-on-label {
+  color: var(--faint);
+}
+.add-on .segmented button {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.add-on .segmented button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The three ways: Browse as the main one, the other two under a small head. */
+.add-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.add-other {
+  margin: 10px 0 4px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.add-way {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  color: var(--text);
+  outline: none;
+}
+.add-way.is-main {
+  padding: 13px 12px;
+  background: var(--night);
+  border-color: var(--line);
+}
+.add-way.is-cursor {
+  background: var(--shade-selected);
+  box-shadow: var(--ring-cursor);
+}
+.add-way.is-main.is-cursor {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  box-shadow: none;
+}
+.add-way-glyph {
+  flex: none;
+  color: var(--muted);
+}
+.add-way.is-cursor .add-way-glyph {
+  color: var(--accent);
+}
+.add-way-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.add-way-title {
+  font-weight: 600;
+}
+.add-way-note {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A way's form. */
+.add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.add-form .field {
+  grid-template-columns: 110px 1fr;
+}
+.add-form .field.add-folder-field {
+  grid-template-columns: auto 1fr;
+}
+.add-indent {
+  margin-left: 122px;
+}
+.add-path {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.add-parent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.add-parent-row .add-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.add-live {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--night);
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.add-live.is-bad {
+  color: var(--st-waiting);
+}
+
+/* Create's "Git repository in ~/Programming", with the path as you type. */
+.add-where {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--night);
+}
+.add-where-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.add-where-path {
+  font-size: 13px;
+}
+.add-where-path.is-placeholder {
+  color: var(--faint);
+}
+
+/* A clone's progress. */
+.add-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.add-progress-line {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.add-bar {
+  display: block;
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  overflow: hidden;
+}
+.add-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--dur-enter) var(--ease-enter);
+}
+.add-bar-fill.is-waiting {
+  opacity: 0.35;
+  animation: add-pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes add-pulse {
+  to {
+    opacity: 0.7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .add-bar-fill {
+    transition: none;
+  }
+  .add-bar-fill.is-waiting {
+    animation: none;
+  }
+}
+
+/* Import repositories' checklist. */
+.add-repos {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--night);
+}
+.add-repos label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+}
+.add-repos label:hover {
+  background: var(--shade-hover);
+}
+.add-repos label.is-known {
+  color: var(--faint);
+}
+.add-repo-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.add-repo-note {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--faint);
+}
+.add-back {
+  padding-left: 8px;
+}

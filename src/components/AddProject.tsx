@@ -1,73 +1,27 @@
 import { useEffect, useRef, useState } from "react";
-import { inspectFolder, pickFolder, request } from "../nebula/client";
-import { clearNotice, flash, getState, setState, useAppState } from "../nebula/store";
-import { track } from "../nebula/metricsDesktop";
+import { clearNotice, useAppState } from "../nebula/store";
+import { addAndOpen } from "../nebula/addProjectOps";
 import { Scrim } from "./Scrim";
 
-/** What the add-project flow stopped to ask about, or the daemon's refusal. */
-export type AddStep =
+/** What Browse folder stopped to ask about (AddProjectDialog.tsx), or the
+ *  daemon's refusal, on the machine it was browsing. */
+export type AddStep = (
   | { kind: "create"; path: string }
   | { kind: "init"; path: string }
-  | { kind: "error"; path: string; message: string };
+  | { kind: "error"; path: string; message: string }
+) & { machine: string | null };
 
-function parentOf(path: string): string | undefined {
-  const cut = path.replace(/\/+$/, "").lastIndexOf("/");
-  return cut > 0 ? path.slice(0, cut) : undefined;
-}
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The project that already owns `path`: it, or a folder above it, is a
- *  project's repo or one of its checkouts (the TUI's `project_at_path`). */
-function projectAt(path: string) {
-  const s = getState();
-  const owners = new Map<string, string>();
-  for (const p of Object.values(s.projects)) owners.set(p.repo_path, p.id);
-  for (const w of Object.values(s.worktrees)) owners.set(w.path, w.project_id);
-  for (let dir: string | undefined = path; dir; dir = parentOf(dir)) {
-    const id = owners.get(dir);
-    if (id && s.projects[id]) return s.projects[id];
-  }
-  return undefined;
-}
-
-async function register(path: string, createMissing: boolean): Promise<AddStep | null> {
+/** Add the folder, making it or running git init in it first (nebula's
+ *  create_missing); a refusal comes back as the next step. */
+async function register(step: AddStep): Promise<AddStep | null> {
   try {
-    const created = await request("AddProject", {
-      path,
-      name: null,
-      create_missing: createMissing,
-    });
-    if (created && "Project" in created) {
-      setState({ selectedProject: created.Project, selectedSession: null });
-    }
-    track("action", "project.add", { ok: true, kind: createMissing ? "new" : "folder" });
+    await addAndOpen(step.machine, step.path, "new", true);
     return null;
   } catch (e) {
-    track("action", "project.add", { ok: false, kind: createMissing ? "new" : "folder" });
-    return { kind: "error", path, message: e instanceof Error ? e.message : String(e) };
+    return { kind: "error", path: step.path, message: errText(e), machine: step.machine };
   }
-}
-
-/** Pick a folder and add it, the way the TUI's open-project prompt does: a
- *  folder that is already a project opens that project; a missing one or one
- *  outside any git repository comes back as a step to confirm first. */
-export async function addProject(): Promise<AddStep | null> {
-  const s = getState();
-  const current = s.selectedProject ? s.projects[s.selectedProject] : undefined;
-  // Projects tend to live side by side, so start beside the one in view.
-  const picked = await pickFolder(current && parentOf(current.repo_path));
-  if (!picked) return null;
-
-  const folder = await inspectFolder(picked);
-  if (!folder.exists) return { kind: "create", path: picked };
-
-  const known = projectAt(folder.path);
-  if (known) {
-    setState({ selectedProject: known.id });
-    flash(`${known.name} is already a project, so it's open now`);
-    return null;
-  }
-  if (!folder.inGitRepo) return { kind: "init", path: picked };
-  return register(picked, false);
 }
 
 const COPY = {
@@ -88,7 +42,8 @@ const COPY = {
   },
 };
 
-export function AddProjectDialog({
+/** A browsed folder that's missing or outside git: make it a project? */
+export function AddConfirmDialog({
   step,
   onDone,
 }: {
@@ -119,7 +74,7 @@ export function AddProjectDialog({
           e.preventDefault();
           if (step.kind === "error" || busy) return;
           setBusy(true);
-          onDone(await register(step.path, true));
+          onDone(await register(step));
         }}
       >
         <h2 id="add-project-title">{copy.title}</h2>

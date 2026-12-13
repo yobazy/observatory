@@ -15,7 +15,8 @@ import { useMoveRequests } from "./nebula/moveThread";
 import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
-import { AddProjectDialog, Notice, addProject, type AddStep } from "./components/AddProject";
+import { Notice } from "./components/AddProject";
+import { AddProjectHost, openAddProject as openAdd, type AddWay } from "./components/AddProjectDialog";
 import { pickFolder, readCardSources, start } from "./nebula/client";
 import { startHubs } from "./nebula/hubs";
 import { watchAway } from "./nebula/away";
@@ -194,12 +195,7 @@ export default function App() {
   // A lead's thread shows as its project's chat (S29).
   const chatLead = useChatLead();
 
-  const [addStep, setAddStep] = useState<AddStep | null>(null);
-  const openAddProject = useCallback(() => {
-    void addProject()
-      .then(setAddStep)
-      .catch((e) => flash(`Couldn't open the folder picker: ${e instanceof Error ? e.message : String(e)}`));
-  }, []);
+  const openAddProject = useCallback((way: AddWay = "start") => openAdd(way), []);
 
   useEffect(() => {
     void start();
@@ -307,7 +303,7 @@ export default function App() {
       newIdea: () => setNewIdea(true),
       pickHome: () => void pickHome().catch((e) => flash(`Couldn't open the folder picker: ${e instanceof Error ? e.message : String(e)}`)),
       editHome,
-      addProject: openAddProject,
+      addProject: () => openAddProject(),
       toggleProjects: () => setHideProjects((h) => !h),
       showProjects: () => setHideProjects(false),
       toggleTasks: () => setHideTasks((h) => !h),
@@ -532,7 +528,7 @@ export default function App() {
       <ParkConfirm />
       <LeadDialogHost />
       {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
-      {addStep && <AddProjectDialog step={addStep} onDone={setAddStep} />}
+      <AddProjectHost />
       {palette && <Palette ctx={paletteCtx} onClose={() => setPalette(false)} />}
       {quickOpen === "files" && <QuickOpen onClose={() => setQuickOpen(null)} />}
       {quickOpen === "search" && <FindInFiles onClose={() => setQuickOpen(null)} />}

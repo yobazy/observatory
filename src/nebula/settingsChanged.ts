@@ -135,6 +135,7 @@ const HAND: Record<string, Default> = {
   "status-hooks": pref("statusHooks", true),
   "agent-cli-check": pref("agentCliCheck", true),
   // Projects: the defaults page, then the shown project's
+  "projects-folder": pref("projectsFolder", ""),
   "permissions-default": pref("permissionsDefault", PERMISSIONS_DEFAULT),
   "care-default": pref("careDefault", "standard"),
   "project-run": projectCommand("run_command"),

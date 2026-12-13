@@ -19,6 +19,7 @@ import { LevelPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
 import { Group, Setting } from "./SettingsKit";
+import { ProjectsFolderRow } from "./ProjectsFolderSetting";
 
 const LEVELS: PermissionLevel[] = ["ask", "review", "free"];
 
@@ -185,6 +186,7 @@ export function ProjectDefaults() {
   return (
     <Group title="Defaults for every project" note="a project can set its own on its page">
       {confirm && <ConfirmDialog d={confirm} onClose={() => setConfirm(null)} />}
+      <ProjectsFolderRow />
       <Setting id="permissions-default" stack>
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-perms-default">

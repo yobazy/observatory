@@ -8,6 +8,8 @@ import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
 import { useThreadIndex } from "../nebula/threadIndex";
 import { homeShort, startedAt } from "../nebula/rowLine";
+import { noteOf } from "../nebula/branchNotes";
+import "./branchNote.css";
 
 const DELAY_MS = 600;
 const POLL_MS = 2_000;
@@ -127,6 +129,8 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   const question = screen ? findQuestion(screen) : null;
   const cost = agent.session_id ? costs.get(sessionKey(agent.kind, agent.session_id)) : undefined;
   const started = startedAt(prompts);
+  // The branch's note (S94): where things stood when it was left.
+  const note = noteOf(state.prefs, wt?.path);
 
   // Beside the row, on whichever side has room, kept inside the window.
   const left = rect.right + 10 + WIDTH < window.innerWidth ? rect.right + 10 : Math.max(8, rect.left - WIDTH - 10);
@@ -146,6 +150,12 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
             <dd>{wt.is_main ? `${wt.branch}, the main checkout` : wt.branch}</dd>
             <dt>Worktree</dt>
             <dd className="preview-path">{homeShort(wt.path)}</dd>
+          </>
+        )}
+        {note && (
+          <>
+            <dt>Note</dt>
+            <dd className="preview-note">{note}</dd>
           </>
         )}
         <dt>Agent</dt>

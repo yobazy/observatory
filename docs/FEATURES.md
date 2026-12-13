@@ -53,8 +53,17 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
-  **Recent**. `⌘O` adds a project from a folder, with the TUI's checks (already a project, missing
-  folder, not a git repo).
+  **Recent**.
+- **Add a project** (`⌘O`, the sidebar's ＋, the palette): **Browse folder** picks a folder, with
+  the TUI's checks (already a project opens it; a missing folder or one outside git offers to
+  create it or run git init); a folder that holds repos instead lists them (three levels down, up
+  to 100, build and package folders skipped) to tick and **Import separately** or **Import as
+  folder** in the sidebar. **Clone from URL** takes an https or ssh URL or GitHub's `owner/repo`,
+  shows "Clones into ~/Programming/repo" as you type, offers `repo-owner` (then `repo-2`) when that
+  folder's taken, and shows git's progress with Cancel. **Create new project** makes a folder with
+  `git init` and an empty first commit. Both go in Settings › Projects' **Where new projects go**
+  (`~/Programming` when there's one, else home), and with machines paired, **On** picks where. The
+  ＋'s menu opens each way directly. The new project opens, with "Added <name>".
 - **Waiting on you**: every session blocked on a permission prompt or a question, across all
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without
@@ -281,6 +290,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 - **Folders, names and tags for projects**, from a project's right-click menu. Folders fold away
   and still show what inside needs you. Tags filter the list, and so does typing `#tag`.
+- **Hide a project** you're not working on, from its right-click menu: it leaves the list and
+  `⌘1`–`⌘9` without being removed, and waits under **Hidden (N)** at the list's foot, where
+  **Unhide** brings it back. Its threads still reach the Inbox, Decisions and notifications, and
+  while one waits on you the project shows under Hidden (N), folded or not, with its badge.
+- **A note on a branch** ("blocked on the API key; next: migrations"), from a thread's or a
+  branch's right-click menu or the thread's top band `…`: one muted line under the branch, which
+  you click to edit, and a line on its threads' hover cards. It goes when the worktree does.
 - **Priority** (urgent, high, low) on threads and projects moves them up or down their list. On a
   selected thread, `P` steps through them. Within a priority, a branch's threads go newest prompt
   first; a thread finishing, waiting on you or being read doesn't move it.
