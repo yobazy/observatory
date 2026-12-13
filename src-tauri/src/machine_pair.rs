@@ -11,7 +11,7 @@ use crate::serve::machines::parse_peer;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 const TIMEOUT_SECS: u32 = 10;
@@ -199,6 +199,7 @@ mod store {
 #[cfg(not(target_os = "macos"))]
 mod store {
     use super::*;
+    use std::path::PathBuf;
 
     fn file() -> Result<PathBuf, String> {
         crate::app_dirs::config_dir().map(|d| d.join("machine-tokens.json"))
