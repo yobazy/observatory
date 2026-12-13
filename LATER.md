@@ -75,7 +75,9 @@
 - Merge with 0.22.0: S76's sidebar gave way to S44's one list, which matches a project across machines by its folder name (`remote.ts` `twins`); S76 matched by git origin (https and ssh alike, asked once per project with `git_origin`). Bring origin matching to `twins` if two clones of one repo under different folder names show apart.
 - Merge with 0.22.0: a pc thread in the Mac's list shows no context meter (S85): `threads_health` is asked of this Mac only. Ask each machine's serve over its hub socket and key the answers by machine.
 - Merge with 0.22.0: on the phone web build, S51's tab bar (Threads, Waiting, Usage, Settings) and 0.22.0's app rail as a row in the dock both show; fold the rail's other pages (Inbox, Ideas, Automations, Activity) into the tab bar or a More tab and drop the row.
-- S89 found: a project card's worktree scripts (`setupCommand`, `archiveCommand`, `useOrcaYaml`) aren't in `cards.ts`'s `normalize()`, so saving the card drops them and Setup never runs; keep them there (and test a save round-trip).
 - S89: the phone's New task doesn't use a project's "Start new work from" (cards live in the desktop's localStorage); share the base through the prefs or the serve when the phone starts worktrees.
 - S89: a task started on a pull request's branch goes through nebula's CreatePrAgent, which makes the worktree with the agent, so the folder-trust preflight (Settings › Agents) can't run first and the CLI may ask once.
 - S89: From lists origin's branches as last fetched; fetch in the background when New task opens if branches pushed meanwhile go missing.
+- S86, the Matrix on the phone: scores and Do next in the phone app (the scores are already in the desktop prefs it reads). Why: the story kept to the desktop (2026-12-13).
+- S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
+- S86: the matrix's dots answer the mouse only (hover, click); ↑/↓ through Do next is the keyboard way. Make the dots reachable by Tab if that matters.

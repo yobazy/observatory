@@ -224,6 +224,7 @@ pub fn run() {
             router::tag_threads,
             router::triage_threads,
             router::suggest_next,
+            router::score_ideas,
             agent_cli::agent_cli_versions,
             agent_cli::agent_cli_update,
             review::review_state,

@@ -5,7 +5,8 @@
 import { useSyncExternalStore } from "react";
 import { flash, getState, setState } from "./store";
 import { savePrefs } from "./theme";
-import type { Idea } from "./ideaList";
+import { patched, type Idea } from "./ideaList";
+import { accepted, withField, type Field } from "./rice";
 
 async function save(change: (ideas: Idea[]) => Idea[]): Promise<boolean> {
   const prefs = getState().prefs;
@@ -36,7 +37,7 @@ export async function addIdeas(list: Omit<Idea, "id" | "createdAt">[]): Promise<
 }
 
 export function updateIdea(id: string, patch: Partial<Idea>) {
-  return save((all) => all.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  return save((all) => patched(all, [id], patch));
 }
 
 export function deleteIdeas(ids: string[]) {
@@ -46,12 +47,40 @@ export function deleteIdeas(ids: string[]) {
 /** Done by hand, or back to open. */
 export function setDone(ids: string[], done: boolean) {
   const at = done ? Date.now() : null;
-  return save((all) => all.map((i) => (ids.includes(i.id) ? { ...i, doneAt: at, ...(done ? {} : { startedAs: null }) } : i)));
+  return save((all) => patched(all, ids, { doneAt: at, ...(done ? {} : { startedAs: null }) }));
 }
 
 /** Started as a task (the agent's id), or sent to Dispatch. */
 export function markStarted(ids: string[], as: string) {
-  return save((all) => all.map((i) => (ids.includes(i.id) ? { ...i, startedAs: as } : i)));
+  return save((all) => patched(all, ids, { startedAs: as }));
+}
+
+/** One RICE field set by hand (the Matrix, rice.ts); undefined clears it. */
+export function setScore(id: string, field: Field, value: number | undefined) {
+  return save((all) => patched(all, [id], (i) => ({ rice: withField(i.rice, field, value) })));
+}
+
+/** Suggested scores kept as they are, yours now. */
+export function acceptScores(ids: string[]) {
+  return save((all) => patched(all, ids, (i) => ({ rice: accepted(i.rice) })));
+}
+
+/** Lay a change over every idea at once (Suggest scores' merge). */
+export function changeIdeas(change: (ideas: Idea[]) => Idea[]) {
+  return save(change);
+}
+
+/** A project's Reach, which its ideas inherit; undefined clears it. */
+export async function setProjectReach(repo: string, value: number | undefined) {
+  const prefs = getState().prefs;
+  const projectReach = { ...prefs.projectReach };
+  if (value === undefined) delete projectReach[repo];
+  else projectReach[repo] = value;
+  try {
+    await savePrefs({ ...prefs, projectReach });
+  } catch (e) {
+    flash(`Couldn't save the project's reach: ${e instanceof Error ? e.message : e}`);
+  }
 }
 
 // ---- which project the view opens on ----

@@ -40,7 +40,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 - **App rail**: a thin column of icons down the window's left edge holds the app's pages:
   **Threads**, **Inbox**, **Decisions**, **Map**, **Dispatch** (and its board once you've
-  dispatched), **Ideas**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
+  dispatched), **Ideas**, **Matrix**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
   **Settings** at the foot. Hover one for its name and shortcut. Threads and Inbox pick what the
   list beside the rail shows (`⇧⌘S` flips between them); the rest open their page, and a second
   click closes it. On the phone the same pages, all but Map, sit in a row under the list.
@@ -290,6 +290,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
   Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all, ready to start as a
   task.
+- **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
+  once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
+  on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
+  **Do next**, ranked by score, sooner when a deadline is near. Pick a row (or ↑/↓) to change its
+  scores in place (R, I, C or E, then a digit), see its score worked out under the chart, and
+  start it or send several to Dispatch. **Suggest scores** asks your agent CLI to score the rest,
+  dashed until you accept them. The Projects tab ranks the projects by their best three ideas,
+  beside what's live in each. Ideas gains a Score sort, and `⌘I` an optional score row.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.

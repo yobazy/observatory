@@ -282,6 +282,7 @@ export const SHORTCUTS: [string, string][] = [
   ["⌘J", "Next in the triage queue, or the next session waiting on you"],
   ["⌘I", "Write an idea down for later"],
   ["⇧⌘I", "Ideas: everything written down to start later"],
+  ["⇧⌘R", "Matrix: what to do next, across projects"],
   ["⌘U", "Agent usage"],
   ["⌘,", "Settings"],
   ["⌘+ ⌘− ⌘0", "Terminal text: larger, smaller, back to normal"],
