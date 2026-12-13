@@ -1,0 +1,168 @@
+// The Matrix's lists (S86): Do next, the scored open ideas by score, and
+// under it the unscored ones with Suggest scores. The row with the cursor
+// (↑/↓, or a dot clicked) opens to its four fields as chip pickers; the
+// others show them in one short line.
+import { useEffect, useRef } from "react";
+import { due, dueLabel, type Idea } from "../nebula/ideaList";
+import { acceptScores, setDone, setScore } from "../nebula/ideas";
+import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant, type Score } from "../nebula/rice";
+import { suggestScores, useSuggesting } from "../nebula/riceRunner";
+import { FieldChips, fieldsOf, RiceSummary, ScoreChip } from "./RiceFields";
+
+export interface Row {
+  idea: Idea;
+  score: Score | null;
+  quadrant: Quadrant | null;
+  /** Its place in Do next, from 1; none while unscored. */
+  rank: number | null;
+}
+
+interface Shared {
+  cursor: string | null;
+  onCursor: (id: string) => void;
+  ticked: Set<string>;
+  onTick: (id: string) => void;
+  /** The field R, I, C or E picked, waiting for a digit. */
+  keyField: Field | null;
+  projectReach: Record<string, number> | undefined;
+  today: string;
+  /** A project's name and hue (null: Unsorted, no color). */
+  projectOf: (repo: string | null) => { name: string; hue: number | null };
+  onStart: (idea: Idea) => void;
+}
+
+export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined }) {
+  const suggesting = useSuggesting();
+  const suggested = rows.filter((r) => r.score?.suggested).map((r) => r.idea.id);
+  return (
+    <div className="mx-lists">
+      <section className="mx-list" aria-labelledby="mx-next">
+        <header className="mx-list-head">
+          <h2 id="mx-next">Do next</h2>
+          <span className="mx-list-note">{rows.length ? "by score: value for your time, sooner when a deadline is near" : ""}</span>
+          {suggested.length > 0 && (
+            <button className="btn btn-sm" onClick={() => void acceptScores(suggested)} title="Keep every suggested score as it is">
+              Accept all ({suggested.length})
+            </button>
+          )}
+        </header>
+        {rows.length ? (
+          <ol className="mx-rows">
+            {rows.map((r) => (
+              <MatrixRow key={r.idea.id} row={r} {...shared} />
+            ))}
+          </ol>
+        ) : (
+          <p className="mx-empty">Nothing scored yet. Pick a row below and give it an impact, a confidence and an effort, or Suggest scores.</p>
+        )}
+      </section>
+      {unscored.length > 0 && (
+        <section className="mx-list is-unscored" aria-labelledby="mx-unscored">
+          <header className="mx-list-head">
+            <h2 id="mx-unscored">
+              Unscored <span className="ideas-count">{unscored.length}</span>
+            </h2>
+            <span className="mx-list-note">not on the matrix until they have impact, confidence and effort</span>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={suggesting}
+              onClick={() => void suggestScores(focus)}
+              title="Ask the agent CLI (Settings › Thread tagging, else Claude Haiku) to score these from their words and their project's card. Its scores show dashed until you accept them."
+            >
+              {suggesting ? "Suggesting…" : "Suggest scores"}
+            </button>
+          </header>
+          <ul className="mx-rows">
+            {unscored.map((r) => (
+              <MatrixRow key={r.idea.id} row={r} {...shared} />
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart }: Shared & { row: Row }) {
+  const { idea, score, quadrant, rank } = row;
+  const on = cursor === idea.id;
+  const li = useRef<HTMLLIElement>(null);
+  const { values, soft } = fieldsOf(idea, projectReach);
+  const project = projectOf(idea.project);
+  const when = due(idea, today);
+  useEffect(() => {
+    if (on) li.current?.scrollIntoView({ block: "nearest" });
+  }, [on]);
+  return (
+    <li
+      ref={li}
+      className={`mx-row${on ? " is-cursor" : ""}${score?.suggested ? " is-suggested" : ""}`}
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest("button, input")) onCursor(idea.id);
+      }}
+      aria-current={on || undefined}
+    >
+      <input type="checkbox" checked={ticked.has(idea.id)} onChange={() => onTick(idea.id)} aria-label={`Tick “${idea.text}”`} title="Tick it, to send several to Dispatch" />
+      {rank !== null ? (
+        <span className="mx-rank" aria-label={`Number ${rank}`}>
+          {rank}
+        </span>
+      ) : (
+        <span className="mx-rank is-none" aria-hidden />
+      )}
+      <div className="mx-row-main">
+        <button className="mx-row-text" onClick={() => onCursor(idea.id)} title={idea.text}>
+          {idea.text}
+        </button>
+        <div className="mx-row-meta">
+          <span className="mx-proj" style={project.hue === null ? undefined : ({ "--pc": project.hue } as React.CSSProperties)}>
+            <span className={`mx-proj-dot${project.hue === null ? " is-unsorted" : ""}`} aria-hidden />
+            {project.name}
+          </span>
+          {quadrant && (
+            <span className={`mx-quad-tag q-${quadrant}`} title={QUADRANT_HINT[quadrant]}>
+              {QUADRANT_LABEL[quadrant]}
+            </span>
+          )}
+          {idea.deadline && <span className={`mx-due${when ? ` is-${when}` : ""}`}>{dueLabel(idea.deadline, today)}</span>}
+          {score?.suggested && <span className="mx-suggested">suggested</span>}
+          {!on && <RiceSummary values={values} soft={soft} />}
+        </div>
+        {on && (
+          <div className="mx-fields">
+            {FIELDS.map((f) => (
+              <FieldChips
+                key={f}
+                field={f}
+                value={values[f]}
+                soft={!!soft[f]}
+                softWhy={soft[f]}
+                keyHint={keyField === f}
+                onPick={(v) => void setScore(idea.id, f, v)}
+              />
+            ))}
+            <span className="mx-keys">
+              {keyField ? `${FIELD_LABEL[keyField]}: press 1 to ${keyField === "reach" ? 4 : keyField === "confidence" ? 3 : 5}` : "R I C E, then a digit · ↵ starts"}
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="mx-row-end">
+        {score && quadrant && <ScoreChip score={score} quadrant={quadrant} big />}
+        <div className="mx-row-actions">
+          {score?.suggested && (
+            <button className="btn btn-sm" onClick={() => void acceptScores([idea.id])} title="Keep the suggested scores as they are">
+              Accept
+            </button>
+          )}
+          <button className="btn btn-sm" onClick={() => onStart(idea)} title="Start it as a task: the new-task box opens with it written in (↵)">
+            Start
+          </button>
+          <button className="icon-btn" onClick={() => void setDone([idea.id], true)} aria-label="Mark done" title="Done, without starting it">
+            ✓
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}

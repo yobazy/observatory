@@ -78,3 +78,6 @@
 - S88: New task's "Not set up on pc" (`RunOnField.tsx` `NotSetUp`) still offers a clone command to copy; it can now run the clone on pc itself with `clone_start`/`clone_poll` over the hub, as Add a project's On pc does.
 - S88: the phone's Clone (`mobile/src/app/add.tsx`) still waits on `git_clone` with no progress; it could use `clone_start`/`clone_poll`/`clone_cancel` for the same bar and Cancel the desktop has, and offer Import repositories for a folder of repos (`scan_repos`).
 - S88: `scripts/sandbox.sh` fixes the runtime dir (`/tmp/observatory-sandbox`) and so the daemon socket and control socket, so two sandboxes on one machine (parallel builders on pc) share one daemon and one app's control socket. Let `NEBULA_SANDBOX` pick its own runtime dir too (S88 ran its check from a copy with its own).
+- S86, the Matrix on the phone: scores and Do next in the phone app (the scores are already in the desktop prefs it reads). Why: the story kept to the desktop (2026-12-13).
+- S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
+- S86: the matrix's dots answer the mouse only (hover, click); ↑/↓ through Do next is the keyboard way. Make the dots reachable by Tab if that matters.

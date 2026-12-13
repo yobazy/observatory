@@ -192,6 +192,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         )),
         "save_note" => res(notes::save_note(arg(a, "name")?, arg(a, "text")?)),
         "suggest_next" => res(router::suggest_next(arg(a, "prompt")?).await),
+        "score_ideas" => res(router::score_ideas(arg(a, "prompt")?).await),
 
         // Git and pull requests on a thread's checkout.
         "git_status" => res(git::git_status(arg(a, "path")?, arg(a, "base")?).await),

@@ -129,6 +129,8 @@ export interface DesktopPrefs
   followUpOrder?: "newest" | "oldest";
   /** Ideas not started yet, newest first (ideas.ts). */
   ideas?: Idea[];
+  /** Each project's RICE Reach, by repo path, which its ideas inherit (rice.ts). */
+  projectReach?: Record<string, number>;
   /** Which of those the app flagged itself, when a turn ended while you
    *  weren't looking (followupRules.ts); they clear once you act. */
   autoFollowUps?: Record<string, true>;
