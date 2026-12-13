@@ -31,6 +31,20 @@ test("a project's shared files are kept with its card across a reload, and chang
   assert.equal(cards.cardFor('p1').permissions, 'free');
 });
 
+test("a project's worktree scripts are kept with its card across a reload", () => {
+  localStorage.setItem(
+    'observatory.cards',
+    JSON.stringify({ cards: { p: { description: 'x', setupCommand: 'npm ci', archiveCommand: 'make clean', useOrcaYaml: true }, q: { description: 'y', setupCommand: 7, useOrcaYaml: 'yes' } } }),
+  );
+  cards.reloadCards();
+  assert.equal(cards.cardFor('p').setupCommand, 'npm ci');
+  assert.equal(cards.cardFor('p').archiveCommand, 'make clean');
+  assert.equal(cards.cardFor('p').useOrcaYaml, true);
+  // Anything else stored there is left out.
+  assert.equal('setupCommand' in cards.cardFor('q'), false);
+  assert.equal('useOrcaYaml' in cards.cardFor('q'), false);
+});
+
 test('a stored list is read without the entries a hand edit could break', () => {
   localStorage.setItem(
     'observatory.cards',

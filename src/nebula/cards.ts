@@ -326,6 +326,9 @@ function normalize(x: unknown): ProjectCard | null {
     ...(permissionOf(c.permissions) ? { permissions: permissionOf(c.permissions) } : {}),
     ...(careDefaultOf(c.care) ? { care: careDefaultOf(c.care) } : {}),
     ...(c.scopeOff === true ? { scopeOff: true } : {}),
+    ...(typeof c.setupCommand === "string" && c.setupCommand.trim() ? { setupCommand: c.setupCommand } : {}),
+    ...(typeof c.archiveCommand === "string" && c.archiveCommand.trim() ? { archiveCommand: c.archiveCommand } : {}),
+    ...(c.useOrcaYaml === true ? { useOrcaYaml: true } : {}),
     ...(leadOf(c.lead) ? { lead: leadOf(c.lead)! } : {}),
     ...(sharedFilesOf(c).length ? { sharedFiles: sharedFilesOf(c) } : {}),
   };
