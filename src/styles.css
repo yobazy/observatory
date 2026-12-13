@@ -1943,6 +1943,42 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
+/* New task's From (StartFrom.tsx): the list drops under its box. */
+.from-pick {
+  position: relative;
+  min-width: 0;
+}
+.from-pick input {
+  width: 100%;
+}
+.from-list {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin-top: 0;
+  max-height: 260px;
+}
+.from-heading {
+  margin: 6px 8px 2px;
+  color: var(--faint);
+  font-size: 11px;
+}
+.from-list .is-picked .issue-title {
+  color: var(--accent);
+}
+.from-note {
+  margin-top: -6px;
+  padding-left: 102px;
+}
+.row-stack {
+  display: inline-flex;
+  gap: 5px;
+  flex: none;
+  color: var(--faint);
+  white-space: nowrap;
+}
 .issue-results .palette-empty {
   padding: 8px 10px;
   font-size: 12px;

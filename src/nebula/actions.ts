@@ -8,7 +8,7 @@ import { flash, getState, setState, type State } from "./store";
 import { remoteOf, type GitStatus, type ShipKind } from "./git";
 import { BOOTING_MS } from "./queuegate";
 import { createAgentFields, type LaunchOptions } from "./launch.ts";
-import { preflightTrust } from "./worktrees";
+import { adoptWorktreeOf, preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
 import type { Agent, AgentKind, AgentPreset } from "./types";
 import { withCareLine, type CareDefault } from "./care";
@@ -24,6 +24,7 @@ export { HARNESSES, defaultKind, enabledKinds } from "./harnesses";
  *  with its id. `origin` is who started it, for the record of who started
  *  each thread (lineage.ts); unset is you. */
 export async function createAgent(opts: {
+  /** Unused with `pr`: nebula finds or makes the pull request's worktree. */
   worktree: string;
   kind: AgentKind;
   settings: Settings;
@@ -38,18 +39,25 @@ export async function createAgent(opts: {
   /** The care it starts with, when picked (New task); unset is its project's
    *  default, else the app's. A Careful one is asked to keep its PRs draft. */
   care?: CareDefault;
+  /** Start it on a pull request's own branch (startFrom.ts): nebula's
+   *  CreatePrAgent checks `head` out in a worktree of its own (a fork's
+   *  fetched as `pull/N/head`), or takes the one already on it. */
+  pr?: { project: string; url: string; head: string };
 }): Promise<string | null> {
-  const { worktree, settings, preset } = opts;
+  const { settings, preset, pr } = opts;
   const kind = preset?.kind ?? opts.kind;
   // What nebula passes to the CLI today (launch.ts): model and effort.
   const fields = createAgentFields(kind, {
     model: opts.launch?.model ?? preset?.model ?? launchModel(settings, kind, "model"),
     effort: opts.launch?.effort ?? preset?.effort ?? launchModel(settings, kind, "effort"),
   });
-  await preflightTrust(kind, worktree);
-  // A lead is never checked, so it isn't told to wait for the check.
+  // A PR's worktree may not exist yet, so its trust prompt shows as before.
   const s = getState();
-  const care = preset?.name === "Lead" ? undefined : (opts.care ?? newThreadCareLine(s, s.worktrees[worktree]?.project_id));
+  const prTree = pr && Object.values(s.worktrees).find((w) => w.project_id === pr.project && w.branch === pr.head);
+  const worktree = pr ? prTree?.id : opts.worktree;
+  if (!pr) await preflightTrust(kind, opts.worktree);
+  // A lead is never checked, so it isn't told to wait for the check.
+  const care = preset?.name === "Lead" ? undefined : (opts.care ?? newThreadCareLine(s, pr?.project ?? s.worktrees[opts.worktree]?.project_id));
   const composed = [preset?.prefix ?? "", withCareLine(opts.prompt ?? "", care), preset?.postfix ?? ""]
     .map((s) => s.trim())
     .filter(Boolean)
@@ -57,21 +65,22 @@ export async function createAgent(opts: {
   const taken = Object.values(getState().agents)
     .filter((a) => a.worktree_id === worktree)
     .map((a) => a.name);
-
-  const created = await request("CreateAgent", {
-    worktree,
+  const common = {
     name: defaultAgentName(taken),
     kind,
     custom_harness: preset?.custom_harness ?? null,
     model: fields.model,
     effort: fields.effort,
     auto_title: true,
-    cloud_prompt: null,
     starting_prompt: composed || null,
-    issue_url: opts.issueUrl ?? null,
-  });
+  };
+
+  const created = pr
+    ? await request("CreatePrAgent", { ...common, project: pr.project, pr_url: pr.url, head: pr.head })
+    : await request("CreateAgent", { ...common, worktree, cloud_prompt: null, issue_url: opts.issueUrl ?? null });
   if (created && "Agent" in created) {
     recordStart(created.Agent, opts.origin);
+    if (pr && !prTree) void adoptWorktreeOf(created.Agent);
     if (opts.select !== false) setState({ selectedSession: { Agent: created.Agent } });
     return created.Agent;
   }

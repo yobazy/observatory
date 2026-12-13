@@ -198,6 +198,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Projects", "How tasks run", [
     { id: "project-where", label: "Where tasks run", hint: "Each task in its own worktree, or side by side in the main checkout.", keywords: ["policy", "worktree", "shared", "isolated", "concurrency"] },
+    { id: "project-base", label: "Start new work from", hint: "The branch new worktrees are cut from: New task, Dispatch and the lead.", keywords: ["base", "branch", "worktree", "develop"] },
     { id: "project-push", label: "Push after every turn", hint: "Push the branch each time a thread's turn ends. Fast-forward only.", keywords: ["git"] },
     { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
   ]),
@@ -282,6 +283,7 @@ export const SHORTCUTS: [string, string][] = [
   ["⌘J", "Next in the triage queue, or the next session waiting on you"],
   ["⌘I", "Write an idea down for later"],
   ["⇧⌘I", "Ideas: everything written down to start later"],
+  ["⇧⌘R", "Matrix: what to do next, across projects"],
   ["⌘U", "Agent usage"],
   ["⌘,", "Settings"],
   ["⌘+ ⌘− ⌘0", "Terminal text: larger, smaller, back to normal"],

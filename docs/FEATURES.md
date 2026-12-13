@@ -40,7 +40,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 - **App rail**: a thin column of icons down the window's left edge holds the app's pages:
   **Threads**, **Inbox**, **Decisions**, **Map**, **Dispatch** (and its board once you've
-  dispatched), **Ideas**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
+  dispatched), **Ideas**, **Matrix**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
   **Settings** at the foot. Hover one for its name and shortcut. Threads and Inbox pick what the
   list beside the rail shows (`⇧⌘S` flips between them); the rest open their page, and a second
   click closes it. On the phone the same pages, all but Map, sit in a row under the list.
@@ -156,6 +156,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   title, body and last few comments, quoted as data rather than instructions, suggests a branch
   (`123-short-title`) on a new worktree, and links the thread to it: **Open issue** in its menu, and
   a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
+- **Start from the right branch**: a new worktree starts from the project's base (its page's
+  **Start new work from**: Default, which is Settings' base or else origin's default branch, or a
+  branch picked from the list), and so do Dispatch's and a lead's tasks. New task's **From**, beside
+  the branch name, picks another: the base, any branch on origin, an agent's branch (the new branch
+  is cut from its tip, unpushed commits too, and the thread's row says "on top of" it), or an open
+  pull request, which starts the thread on the pull request's own branch rather than a new one (a
+  fork's fetched from `pull/N/head`). Typing in From filters it; a pull request linked from the task
+  box is picked there too.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -298,6 +306,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Ideas**: `⌘I` writes an idea down without leaving what you're doing, filed under a project or
   Unsorted, with a priority and a deadline if you want. `⇧⌘I` shows them all, ready to start as a
   task.
+- **Matrix** (`⇧⌘R`): what to do next, across projects. Score an idea by Reach (who it helps, set
+  once per project), Impact, Confidence and Effort (your own time, not the agent's), and it lands
+  on a value-against-effort chart split into Quick wins, Big bets, Fill-ins and Time sinks, beside
+  **Do next**, ranked by score, sooner when a deadline is near. Pick a row (or ↑/↓) to change its
+  scores in place (R, I, C or E, then a digit), see its score worked out under the chart, and
+  start it or send several to Dispatch. **Suggest scores** asks your agent CLI to score the rest,
+  dashed until you accept them. The Projects tab ranks the projects by their best three ideas,
+  beside what's live in each. Ideas gains a Score sort, and `⌘I` an optional score row.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.
@@ -418,7 +434,7 @@ narrow window, or on the phone, the list becomes a menu above the settings.
 
 **Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
 folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
-commands, where tasks run, push after every turn, worktree scripts, Permissions (ask me, reviewer
+commands, where tasks run and the branch new work starts from, push after every turn, worktree scripts, Permissions (ask me, reviewer
 approves, run free), Care, keeping threads to the project, its checks, a daily budget, its lead and
 its level, and Home. Each saves as you change it; a project without settings yet shows the ones drafted
 from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
