@@ -22,6 +22,8 @@ import { getSidebarPrefs, togglePinned } from "../nebula/sidebarLayout";
 import { FolderDialog, ProjectDetailsDialog } from "./ProjectOrganize";
 import { locateProject } from "../nebula/relocate";
 import { useCards } from "../nebula/cards";
+import { syncActions } from "../nebula/mainSync";
+import { moveCommits, setSyncMode, stopSyncing, syncNow, syncOf } from "../nebula/mainSyncRunner";
 import { openLeadSettings } from "./LeadDialog";
 import { Plate } from "./Plate";
 import { Scrim } from "./Scrim";
@@ -237,6 +239,12 @@ export function useProjectMenu() {
       label: "Lead…",
       run: () => openLeadSettings(project.id),
     });
+    // Its main branch, when the last sync skipped it (S87).
+    const sync = syncActions(syncOf(project.repo_path));
+    if (sync.syncNow) items.push({ label: "Sync now", run: () => void syncNow(project), separated: true });
+    if (sync.moveCommits) items.push({ label: "Move my commits to a branch and match origin", run: () => void moveCommits(project) });
+    if (sync.stop) items.push({ label: "Stop syncing this project", run: () => void stopSyncing(project) });
+    if (sync.resume) items.push({ label: "Keep main up to date again", run: () => void setSyncMode(project.repo_path, "default"), separated: !sync.syncNow });
     const pinned = getSidebarPrefs().pinned.includes(project.id);
     items.push({ label: pinned ? "Unpin" : "Pin", run: () => togglePinned(project.id), separated: true });
     items.push({ label: "Name and tags…", run: () => setDetails(project) });

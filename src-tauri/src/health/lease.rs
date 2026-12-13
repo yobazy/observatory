@@ -30,6 +30,11 @@ fn lock(file: &File, op: i32) -> bool {
     unsafe { flock(file.as_raw_fd(), op) == 0 }
 }
 
+/// Take `file`'s exclusive lock if no one has it; it goes when the file closes.
+pub fn try_lock(file: &File) -> bool {
+    lock(file, LOCK_EX | LOCK_NB)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
     Serve,

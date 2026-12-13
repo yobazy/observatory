@@ -263,6 +263,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
+- **Each project's main branch keeps up with origin on its own.** 30 s after the app or `observatory
+  serve` starts, then every 15 minutes, on window focus (at most every 5 minutes a project), right
+  after a PR the app watches merges, and before New task makes a worktree (waited on for 10 s at
+  most), it fetches origin's default branch and fast-forwards the local one: with `update-ref` when
+  no checkout has it, else `merge --ff-only` in its checkout with hooks off. Only when that's safe:
+  never with uncommitted changes to tracked files, commits origin lacks, the branch checked out in
+  two places, a rebase, merge, cherry-pick or bisect under way, or a shallow clone; untracked files
+  don't stop it. A project it skipped shows a small ↓N on its sidebar row with why on hover, and
+  its menu offers **Sync now**, **Stop syncing this project**, and, for a main with commits of its
+  own, **Move my commits to a branch and match origin** (kept on `observatory/backup-main-…`, with
+  **Undo**). Otherwise the only sign is the row's hover: "main synced 4 min ago". pc's serve does
+  the same for pc's projects with the lid closed. Settings › Projects › Defaults › **Keep main up to
+  date** (on), and Default · On · Off on each project's page.
 - **Review** on a band's "N files changed" line opens the inspector on **Changes** for a thread on
   that branch. **Review changes** opens a branch's diff, or the uncommitted work a turn left, as a
   full page (from a thread's menu, the turn summary, ⌘K or the inspector's **Review…**). Comment on lines

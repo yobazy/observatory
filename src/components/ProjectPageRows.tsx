@@ -19,6 +19,7 @@ import { LevelPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
 import { Group, Setting } from "./SettingsKit";
+import { MainSyncDefault } from "./SyncSettings";
 import { ProjectsFolderRow } from "./ProjectsFolderSetting";
 
 const LEVELS: PermissionLevel[] = ["ask", "review", "free"];
@@ -239,6 +240,7 @@ export function ProjectDefaults() {
           <OwnValues of={(c) => (careDefaultOf(c.care) ? careDefaultLabel(c.care!) : null)} />
         </span>
       </Setting>
+      <MainSyncDefault />
     </Group>
   );
 }

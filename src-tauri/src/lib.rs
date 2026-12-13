@@ -53,6 +53,7 @@ mod stale;
 mod start_points;
 mod state_commands;
 mod status_hooks;
+mod sync;
 mod thread_edits;
 mod title;
 mod traffic;
@@ -162,6 +163,9 @@ pub fn run() {
             // auto-continue.
             health::global().subscribe(std::sync::Arc::new(app.handle().clone()));
             tauri::async_runtime::spawn(health::watch::run(health::lease::Role::App));
+            // Each project's main branch, kept up to date (sync/).
+            sync::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(sync::watch::run());
             // Scheduled tasks (schedules/): their runs, unless a serve runs
             // for this daemon, and the page hears when they change.
             schedules::global().subscribe(std::sync::Arc::new(app.handle().clone()));
@@ -276,6 +280,11 @@ pub fn run() {
             health::session_health_settings,
             health::set_session_health,
             health::set_thread_health,
+            sync::sync_project,
+            sync::sync_status,
+            sync::set_main_sync,
+            sync::sync_move_commits,
+            sync::sync_undo_move,
             schedules::schedules_list,
             schedules::schedules_save,
             schedules::schedules_pause,

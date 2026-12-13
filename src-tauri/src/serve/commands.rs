@@ -361,6 +361,18 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "noCompact")?,
             arg(a, "noContinue")?,
         )),
+        // Keeping each project's main branch up to date (S87, sync/).
+        "sync_project" => res(crate::sync::sync_project(arg(a, "repo")?, arg(a, "why")?).await),
+        "sync_status" => ok(crate::sync::sync_status(arg(a, "repos")?)),
+        "set_main_sync" => res(crate::sync::set_main_sync(
+            arg(a, "on")?,
+            arg(a, "repo")?,
+            arg(a, "mode")?,
+        )),
+        "sync_move_commits" => res(crate::sync::sync_move_commits(arg(a, "repo")?).await),
+        "sync_undo_move" => {
+            res(crate::sync::sync_undo_move(arg(a, "repo")?, arg(a, "matched")?).await)
+        }
         // Scheduled tasks (S93, schedules/).
         "schedules_list" => ok(crate::schedules::schedules_list()),
         "schedules_save" => res(crate::schedules::schedules_save(arg(a, "task")?)),
