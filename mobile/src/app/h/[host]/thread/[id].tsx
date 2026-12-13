@@ -45,6 +45,8 @@ import { LiveLine } from "@/components/LiveLine";
 import { readLive } from "@/nebula/liveLine";
 import { useReadIn } from "@/nebula/useTaskMemory";
 import { track } from "@/metrics/track";
+// S85: how full its context is, idle compactions, auto-continue.
+import { AutoContinueCard, ContextMeter, IdleDivider } from "@/components/Health";
 import { C } from "@/theme";
 
 type Pr = { number: number; url: string };
@@ -161,6 +163,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
                   {where}
                 </Text>
               ) : null}
+              <ContextMeter hostId={hostId} agentId={agent.id} />
             </View>
           ),
           headerRight: () => (
@@ -217,6 +220,11 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
             ) : // S80: a reply written as a card reads as one.
             item.kind === "claude" ? (
               <ReplyEntry hostId={hostId} agent={agent} e={item} cards={cards} deliver={typeInto(hostId, agent)} files={files.byEntry[item.n]} />
+            ) : item.kind === "summary" ? (
+              <View>
+                <IdleDivider hostId={hostId} agentId={agent.id} entry={item} />
+                <EntryView e={item} last={item.n === lastN} />
+              </View>
             ) : (
               <EntryView e={item} last={item.n === lastN} />
             )
@@ -225,11 +233,14 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
           keyboardDismissMode="interactive"
           ListHeaderComponent={
-            agent.status === "running" ? (
-              <LiveLine hostId={hostId} agentId={agent.id} step={step} live={live} onSeen={onLiveSeen} />
-            ) : (
-              <Text style={styles.state}>{statusWord(agent.status)}</Text>
-            )
+            <>
+              <AutoContinueCard hostId={hostId} agentId={agent.id} />
+              {agent.status === "running" ? (
+                <LiveLine hostId={hostId} agentId={agent.id} step={step} live={live} onSeen={onLiveSeen} />
+              ) : (
+                <Text style={styles.state}>{statusWord(agent.status)}</Text>
+              )}
+            </>
           }
           ListEmptyComponent={transcript === undefined ? <Skeleton rows={4} kind="bubbles" label="Reading" /> : <Text style={styles.state}>Nothing said yet.</Text>}
         />

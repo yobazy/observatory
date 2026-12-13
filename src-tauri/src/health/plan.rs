@@ -1,0 +1,177 @@
+//! What the lease holder does about one thread on a tick (S85): settle a
+//! `/compact` it typed against the log, decide whether to compact now, and
+//! keep the thread's auto-continue record. Pure over the store, the log's
+//! scan and the time, so the tests drive it with fixed clocks; watch.rs does
+//! the reading and the typing.
+
+use super::context::{Scan, Stop};
+use super::rules::{self, ContinueFacts, IdleFacts, Screen, Verdict, ZoneOffset, MINUTE};
+use super::store::{Compaction, Continue, Pending, Store};
+
+/// A `/compact` that Claude Code never logged is let go after this long.
+const PENDING_FOR: i64 = 10 * MINUTE;
+
+/// A thread as the daemon says it.
+#[derive(Clone, Debug, Default)]
+pub struct Thread {
+    pub id: String,
+    pub name: String,
+    /// "claude", "codex", …
+    pub kind: String,
+    pub session: Option<String>,
+    pub model: Option<String>,
+    pub archived: bool,
+    pub alive: bool,
+    pub status: String,
+    pub status_changed_at: i64,
+    /// The newest prompt nebula saw submitted, ms.
+    pub last_prompt_at: i64,
+}
+
+/// A switch turned off (or back on) for a continue still to come.
+pub fn switch(c: &mut Continue, on: bool, why: &str) {
+    if c.state == "sent" {
+        return;
+    }
+    if !on && c.state == "scheduled" {
+        c.state = "skipped".into();
+        c.why = Some(why.into());
+    } else if on && c.state == "skipped" && c.why.as_deref() == Some(why) {
+        c.state = "scheduled".into();
+        c.why = None;
+    }
+}
+
+/// Take a `/compact` typed earlier as done once the log has its boundary
+/// (or let it go), and firm up a compaction's size after once a request
+/// has gone.
+pub fn settle(store: &mut Store, agent: &str, scan: &Scan, now: i64) {
+    if let Some(p) = store.pending.get(agent).cloned() {
+        if let Some(b) = scan.boundary_since(p.sent_at - 5_000) {
+            let (after, estimated) = scan.after(b);
+            let before = if b.before > 0 { b.before } else { p.before };
+            store.add_compaction(
+                agent,
+                Compaction {
+                    at: b.at,
+                    before,
+                    after,
+                    estimated,
+                    sent_at: p.sent_at,
+                },
+            );
+            store.pending.remove(agent);
+        } else if now - p.sent_at > PENDING_FOR {
+            store.pending.remove(agent);
+        }
+    }
+    if let Some(c) = store
+        .compactions
+        .get_mut(agent)
+        .and_then(|l| l.last_mut())
+        .filter(|c| c.estimated)
+    {
+        if let Some(b) = scan.boundaries.iter().find(|b| b.at == c.at) {
+            (c.after, c.estimated) = scan.after(b);
+        }
+    }
+}
+
+/// Whether to compact `t` now. `screen` is None until its terminal is read
+/// (asked for with `Verdict::Look`).
+pub fn compaction(
+    store: &Store,
+    t: &Thread,
+    scan: &Scan,
+    auto_compact_on: bool,
+    screen: Option<Screen>,
+    now: i64,
+) -> Verdict {
+    if t.kind != "claude" {
+        return Verdict::Skip("Claude threads only");
+    }
+    let Some(u) = scan.usage.as_ref() else {
+        return Verdict::Skip("nothing logged yet");
+    };
+    if scan.boundaries.last().is_some_and(|b| b.at > u.at) {
+        return Verdict::Skip("compacted since");
+    }
+    let facts = IdleFacts {
+        enabled: store.idle_compaction,
+        opted_out: store.opts(&t.id).no_compact,
+        auto_compact_on,
+        archived: t.archived,
+        alive: t.alive,
+        status: t.status.clone(),
+        status_changed_at: t.status_changed_at,
+        last_prompt_at: t.last_prompt_at.max(scan.last_prompt_at),
+        last_logged_at: scan.last_at,
+        sent: store.compacted_for.get(&t.id) == Some(&u.at) || store.pending.contains_key(&t.id),
+        screen,
+    };
+    rules::compaction_verdict(rules::compaction_due(u), &facts, now)
+}
+
+/// `/compact` was typed into `agent` at `now`.
+pub fn compacted(store: &mut Store, agent: &str, scan: &Scan, now: i64) {
+    if let Some(u) = &scan.usage {
+        store.compacted_for.insert(agent.to_string(), u.at);
+        store.pending.insert(
+            agent.to_string(),
+            Pending {
+                sent_at: now,
+                before: u.tokens,
+            },
+        );
+    }
+}
+
+/// The thread's auto-continue record for its stop (none when it isn't
+/// stopped at a limit, or no reset time can be read), and whether to send
+/// "Continue…" now. `still`: the limit is still its last word.
+pub fn continuation(
+    store: &Store,
+    t: &Thread,
+    stop: Option<&Stop>,
+    log_prompt_at: i64,
+    now: i64,
+    offset: ZoneOffset,
+) -> (Option<Continue>, bool) {
+    let prev = store.continues.get(&t.id);
+    let Some(stop) = stop else {
+        return (None, false);
+    };
+    if let Some(p) = prev.filter(|p| p.stop_at == stop.at && p.state == "sent") {
+        return (Some(p.clone()), false);
+    }
+    let Some(reset_at) = rules::parse_reset(&stop.text, stop.at, offset) else {
+        return (None, false);
+    };
+    let at = rules::continue_at(reset_at);
+    let facts = ContinueFacts {
+        enabled: store.auto_continue,
+        opted_out: store.opts(&t.id).no_continue,
+        archived: t.archived,
+        stop_at: stop.at,
+        still_stopped: true,
+        last_prompt_at: t.last_prompt_at.max(log_prompt_at),
+        sent: false,
+    };
+    let record = |state: &str, why: Option<&str>, sent_at: Option<i64>| Continue {
+        stop_at: stop.at,
+        text: stop.text.clone(),
+        reset_at,
+        at,
+        state: state.into(),
+        why: why.map(String::from),
+        sent_at,
+    };
+    match rules::continue_verdict(&facts, at, now) {
+        Verdict::Wait | Verdict::Look => (Some(record("scheduled", None, None)), false),
+        Verdict::Send => (Some(record("sent", None, Some(now))), true),
+        Verdict::Skip(why @ ("off" | "off for this thread")) => {
+            (Some(record("skipped", Some(why), None)), false)
+        }
+        Verdict::Skip(_) => (None, false),
+    }
+}

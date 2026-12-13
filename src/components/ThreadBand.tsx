@@ -21,6 +21,7 @@ import { AgentServerLink } from "./Run";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { CareButton } from "./Care";
+import { ContextMeter } from "./HealthParts";
 import { RenameableTitle } from "./RenameableTitle";
 import { toggleTree } from "./FileTree";
 import type { MenuItem } from "./Menu";
@@ -114,6 +115,7 @@ export function ThreadBand({
             <span className="band-wide">{harnessLabel(agent)}</span>
           )}
           {agent && <CareButton agent={agent} />}
+          {agent && <ContextMeter agent={agent.id} />}
           {where && (
             <span className="band-where" title={about}>
               {where}

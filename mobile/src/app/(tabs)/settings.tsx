@@ -24,6 +24,7 @@ import { AppUpdate } from "@/components/AppUpdate";
 import { MetricsSetting } from "@/components/MetricsSetting";
 import { CelebrationsSetting } from "@/components/CelebrationsSetting";
 import { UsageRow } from "@/components/UsageLine";
+import { SessionsSetting } from "@/components/Health";
 import { haptic } from "@/lib/haptics";
 import { disablePush, enablePush, turnOffPush } from "@/push/push";
 import { testApns } from "@/api/api";
@@ -153,6 +154,9 @@ export default function Hosts() {
 
       <Text style={styles.section}>Usage</Text>
       <UsageRow />
+
+      <Text style={styles.section}>Sessions</Text>
+      <SessionsSetting />
 
       <Text style={styles.section}>App</Text>
       <AppUpdate />

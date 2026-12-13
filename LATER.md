@@ -68,3 +68,7 @@
 - Decisions round 1 (phone): check on an iPhone the swipe right against the list's scroll, the Undo bar on the native driver, holding a chip, the haptics and Older opening with LayoutAnimation; the web build can't show them.
 - Decisions round 1 (phone): the tab's badge and Home's "N decisions waiting" still count Older too; count only Waiting now if the user would rather the number mean "needs me now".
 - Readability, outside Decisions (phone): the reader's reply card still draws each option as a full-width pill with its whole paragraph and "(recommended …)" written out, and Decline beside the last; give it the Decisions chips' short text and ★, with the whole option on a hold.
+- S85: a 1M-context Claude thread reads against 200k until it passes 200k or its model (or Claude Code's settings) says `[1m]`; the TUI's log doesn't say the window. Read it from somewhere that does (a status-line hook's `context_window`) if the early meter matters.
+- S85: a Claude limit line with no reset time in it isn't auto-continued; the plan's own reset (`plan_limits`' `resets_at` for the full window) could stand in.
+- S85: idle compaction leaves a thread nebula put to sleep alone (Orca wakes it to compact, then lets it go); revisit if long idle threads are usually reaped before 54 minutes.
+- S85: a Codex thread's limit is read off its screen only while it's alive, and its stop time is when the watcher first saw the line.
