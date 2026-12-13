@@ -7,6 +7,8 @@ import { flash, openSettings, setState, sortedProjects, useAppState } from "../n
 import { ago, jobList, runAction, toneOf, until, worstHealth, type Job, type RestartConfirm } from "../nebula/automations";
 import { fixJob, fixProject, logForPreview, readStatus, refreshAutomations, runJob } from "../nebula/automationsLoad";
 import { baseName, openPreview } from "../nebula/preview";
+import type { ScheduleForm } from "../nebula/schedules";
+import { ScheduledTasks } from "./Schedules";
 
 /** The rows as of this minute; null until the first read lands. */
 function useJobs() {
@@ -44,6 +46,8 @@ export function AutomationsView() {
   /** The project picked for each job's fix, where it differs from fixProject's. */
   const [fixTo, setFixTo] = useState<Record<string, string>>({});
   const [fixing, setFixing] = useState<Set<string>>(new Set());
+  /** The scheduled task in its form: a new one, or one being edited. */
+  const [editing, setEditing] = useState<ScheduleForm | "new" | null>(null);
   const projects = useMemo(() => sortedProjects(state), [state.projects]);
   const controls = useRef<HTMLDivElement>(null);
   useOverlayKeys(controls);
@@ -142,6 +146,9 @@ export function AutomationsView() {
           </p>
         </div>
         <div className="usage-controls" ref={controls}>
+          <button className="btn btn-sm btn-primary" onClick={() => setEditing("new")} title="A prompt that runs in a project on a schedule, as a thread">
+            New automation
+          </button>
           <button className="btn btn-sm" onClick={() => void refreshAutomations()} title="Read every job again now">
             Refresh
           </button>
@@ -152,6 +159,8 @@ export function AutomationsView() {
       </header>
 
       <div className="usage-body">
+        <ScheduledTasks editing={editing} setEditing={setEditing} />
+        <h2 className="sched-jobs-title">Background jobs</h2>
         {state.automationsError && (
           <p className="usage-empty" role="alert">
             Couldn't read your jobs: {state.automationsError}

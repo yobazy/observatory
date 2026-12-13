@@ -285,6 +285,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. A job that starts failing
   puts up a banner; in quiet hours it waits until they end, and skips it if the job has recovered.
+- **Scheduled tasks**, at the top of Automations: **New automation** saves a prompt that runs in a
+  project every day, on weekdays, every few hours or weekly, as an ordinary thread named
+  "Nightly triage · Dec 13", tagged `automation`, that lands in your Inbox when it's done. Pick
+  the agent, where it works (the main checkout, a new worktree each run, or one worktree it comes
+  back to) and an optional **Only if** command that runs first; a non-zero exit skips the run.
+  Each shows its next run, its last run and its thread, with Run now, Edit and Pause. The machine
+  runs them, so on pc they go on with the Mac closed; a run missed while nothing was running
+  starts once if it's under 12 hours late.
 
 ## Organizing
 

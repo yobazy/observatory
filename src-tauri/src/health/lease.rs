@@ -75,9 +75,15 @@ pub struct Lease {
 
 impl Lease {
     pub fn new(dir: &Path, key: &str, role: Role) -> Lease {
+        Lease::named(dir, "session-health", key, role)
+    }
+
+    /// Another job's lease, by the same rules: `name` keeps its files apart
+    /// (scheduled tasks hold `schedules-…`, S93), so one process can hold both.
+    pub fn named(dir: &Path, name: &str, key: &str, role: Role) -> Lease {
         Lease {
-            lock_path: dir.join(format!("session-health-{key}.lock")),
-            serve_path: dir.join(format!("session-health-{key}.serve")),
+            lock_path: dir.join(format!("{name}-{key}.lock")),
+            serve_path: dir.join(format!("{name}-{key}.serve")),
             role,
             held: None,
         }
@@ -152,7 +158,12 @@ impl Drop for Lease {
 
 /// Which kind of process holds the lease for `key` now, if any.
 pub fn holder(dir: &Path, key: &str) -> Option<Role> {
-    let path = dir.join(format!("session-health-{key}.lock"));
+    holder_named(dir, "session-health", key)
+}
+
+/// `holder`, for the lease called `name`.
+pub fn holder_named(dir: &Path, name: &str, key: &str) -> Option<Role> {
+    let path = dir.join(format!("{name}-{key}.lock"));
     let mut file = File::open(&path).ok()?;
     if lock(&file, LOCK_SH | LOCK_NB) {
         let _ = lock(&file, LOCK_UN);
