@@ -2,10 +2,12 @@
 // you were typing, kept if you leave the form before Start, and, for each
 // project, where you last started one (the machine, a new worktree or the
 // main checkout, the agent), so the next opens with those picked. Which
-// project it opens on: the one it was opened from, else a draft's, else
-// whichever came last of the project you last started a task in and the
-// thread you last read. Pure, with the phone's storage handed in, so its
-// tests run under Node.
+// project it opens on: the one it was opened from, else the newest draft's,
+// else whichever came last of the project you last started a task in and
+// the thread you last read. Round 3: a draft per project (one per project
+// however many machines have it), so typing or starting in one never
+// touches another's; a worktree a failed Start made is kept with it. Pure,
+// with the phone's storage handed in, so its tests run under Node.
 import type { ProjectGroup } from "./projectGroups";
 import type { KeyValue } from "./putAway";
 
@@ -31,11 +33,21 @@ export interface TaskDraft {
   task: string;
   /** A branch name typed for the new worktree. */
   branch: string;
-  at: At | null;
+  /** The machine's project it was typed for; its key in `drafts`. */
+  at: At;
+  /** A worktree a failed Start made, picked again for the retry. */
+  worktree?: string;
+  /** When it was last written (ms). */
+  t: number;
 }
 
+/** What a form keeps: a draft without its place and time. */
+export type DraftText = Pick<TaskDraft, "task" | "branch" | "worktree">;
+
 export interface TaskMemory {
-  draft: TaskDraft | null;
+  /** Unsent tasks by the machine's project they were typed for (`habitKey`),
+   *  at most one per project. */
+  drafts: Record<string, TaskDraft>;
   /** Habits by the machine's project they were started in (`habitKey`):
    *  a group's key changes once its origin is known, a machine's project
    *  id doesn't. */
@@ -46,7 +58,12 @@ export interface TaskMemory {
   read: (At & { t: number }) | null;
 }
 
-export const EMPTY: TaskMemory = { draft: null, habits: {}, started: null, read: null };
+export const EMPTY: TaskMemory = { drafts: {}, habits: {}, started: null, read: null };
+
+/** Drafts kept: none older than this, and at most `DRAFTS_MAX`, newest
+ *  first, so a removed project's doesn't stay forever. */
+export const DRAFT_DAYS = 30;
+export const DRAFTS_MAX = 20;
 
 const str = (v: unknown): v is string => typeof v === "string";
 const isAt = (v: unknown): v is At => !!v && typeof v === "object" && str((v as At).hostId) && str((v as At).projectId);
@@ -54,8 +71,19 @@ const stamped = (v: unknown): (At & { t: number }) | null => {
   const t = (v as { t?: unknown } | null)?.t;
   return isAt(v) && typeof t === "number" ? { hostId: v.hostId, projectId: v.projectId, t } : null;
 };
+const hasText = (d: DraftText) => !!(d.task.trim() || d.branch.trim() || d.worktree);
 
-/** The stored memory, with anything unreadable left out. */
+function readDraft(v: unknown): TaskDraft | null {
+  if (!v || typeof v !== "object") return null;
+  const d = v as Record<string, unknown>;
+  if (!isAt(d.at)) return null;
+  const draft: TaskDraft = { task: str(d.task) ? d.task : "", branch: str(d.branch) ? d.branch : "", at: { hostId: d.at.hostId, projectId: d.at.projectId }, t: typeof d.t === "number" ? d.t : 0 };
+  if (str(d.worktree) && d.worktree) draft.worktree = d.worktree;
+  return hasText(draft) ? draft : null;
+}
+
+/** The stored memory, with anything unreadable left out. Round 2's one
+ *  `draft` becomes its project's. */
 export function readMemory(raw: string | null): TaskMemory {
   let v: Record<string, unknown>;
   try {
@@ -64,48 +92,53 @@ export function readMemory(raw: string | null): TaskMemory {
     return EMPTY;
   }
   if (!v || typeof v !== "object") return EMPTY;
-  const d = v.draft as Record<string, unknown> | undefined;
-  const task = d && str(d.task) ? d.task : "";
-  const branch = d && str(d.branch) ? d.branch : "";
-  const draft = task.trim() || branch.trim() ? { task, branch, at: isAt(d?.at) ? { hostId: d.at.hostId, projectId: d.at.projectId } : null } : null;
+  const drafts: Record<string, TaskDraft> = {};
+  for (const d of [readDraft(v.draft), ...Object.values((v.drafts as Record<string, unknown>) ?? {}).map(readDraft)]) if (d) drafts[habitKey(d.at)] = d;
   const habits: Record<string, Habit> = {};
   for (const [k, h] of Object.entries((v.habits as Record<string, Partial<Habit>>) ?? {})) {
     if (h && str(h.hostId) && (h.where === "new" || h.where === "main") && str(h.run)) habits[k] = { hostId: h.hostId, where: h.where, run: h.run, t: typeof h.t === "number" ? h.t : 0 };
   }
-  return { draft, habits, started: stamped(v.started), read: stamped(v.read) };
+  return { drafts, habits, started: stamped(v.started), read: stamped(v.read) };
 }
 
 const groupAt = (groups: ProjectGroup[], at: At | null | undefined) => (at ? groups.find((g) => g.locations.some((l) => l.hostId === at.hostId && l.projectId === at.projectId)) : undefined);
 
-/** Where a habit is kept: the machine's project it was started in. */
+/** Where a habit or a draft is kept: the machine's project. */
 export const habitKey = (at: At) => `${at.hostId}/${at.projectId}`;
 
-/** A project's habit: the newest started in any of its places. */
+/** A project's habit: the newest started in any of its places. Round 1
+ *  kept them by the group's key; one still there counts too. */
 export function habitOf(m: TaskMemory, g: ProjectGroup): Habit | undefined {
   let best: Habit | undefined;
-  for (const l of g.locations) {
-    const h = m.habits[habitKey(l)];
+  for (const h of [...g.locations.map((l) => m.habits[habitKey(l)]), m.habits[g.key]]) {
     if (h && (!best || h.t > best.t)) best = h;
   }
   return best;
 }
 
-/** The draft to fill the form with: the one kept, unless the form was
- *  opened from another project (its Start a task), which starts empty and
- *  leaves that draft where it is. */
-export function draftFor(groups: ProjectGroup[], from: At | null, m: TaskMemory): TaskDraft | null {
-  if (!m.draft || !from) return m.draft;
-  const mine = groupAt(groups, m.draft.at);
-  return mine && mine === groupAt(groups, from) ? m.draft : null;
+/** A project's unsent task: the newest typed in any of its places. The
+ *  form shows only the draft of the project it's on, so another project's
+ *  (a removed one's too) never fills it. */
+export function draftOf(m: TaskMemory, g: ProjectGroup | null | undefined): TaskDraft | null {
+  let best: TaskDraft | null = null;
+  for (const l of g?.locations ?? []) {
+    const d = m.drafts[habitKey(l)];
+    if (d && (!best || d.t > best.t)) best = d;
+  }
+  return best;
 }
 
 /** The project and machine New task opens on: the one it was opened from
- *  (a project's Start a task), else the draft's, else the newer of the last
- *  started and the last read, else none (the form takes its first). The
- *  machine is the one named; a project you only chose a group for gets its
- *  habit's machine from `placeFor`. */
+ *  (a project's Start a task), else the newest draft's, else the newer of
+ *  the last started and the last read, else none (the form takes its
+ *  first). The machine is the one named; a project you only chose a group
+ *  for gets its habit's machine from `placeFor`. */
 export function openOn(groups: ProjectGroup[], from: At | null, memory: TaskMemory): At | null {
-  for (const at of [from, memory.draft?.at]) if (groupAt(groups, at)) return at!;
+  if (groupAt(groups, from)) return from;
+  const drafted = Object.values(memory.drafts)
+    .filter((d) => groupAt(groups, d.at))
+    .sort((a, b) => b.t - a.t)[0];
+  if (drafted) return drafted.at;
   const recent = [memory.started, memory.read].filter((a): a is At & { t: number } => !!a && !!groupAt(groups, a)).sort((a, b) => b.t - a.t)[0];
   return recent ? { hostId: recent.hostId, projectId: recent.projectId } : null;
 }
@@ -124,21 +157,52 @@ export function runFor<T extends string>(habit: Habit | undefined, offered: read
   return offered.find((k) => k === habit?.run) ?? offered[0];
 }
 
-/** Memory after a Start: the habit noted, the draft gone. */
+/** Old and surplus drafts dropped (DRAFT_DAYS, DRAFTS_MAX); round 2's,
+ *  which has no time, only by the count. */
+function pruned(drafts: Record<string, TaskDraft>, now: number): Record<string, TaskDraft> {
+  const kept = Object.entries(drafts)
+    .filter(([, d]) => !d.t || now - d.t < DRAFT_DAYS * 86_400_000)
+    .sort(([, a], [, b]) => b.t - a.t)
+    .slice(0, DRAFTS_MAX);
+  return Object.fromEntries(kept);
+}
+
+/** Memory with what a form typed kept for `to` (none: its draft gone).
+ *  `clear`: other places whose draft this replaces (the place it was
+ *  typed for before the form moved, its project's other machines). Every
+ *  other project's draft stays as it was. */
+export function putDraft(m: TaskMemory, to: At, draft: DraftText | null, clear: At[], now: number): TaskMemory {
+  const drafts = { ...m.drafts };
+  for (const c of clear) delete drafts[habitKey(c)];
+  if (draft && hasText(draft)) {
+    const d: TaskDraft = { task: draft.task, branch: draft.branch, at: { hostId: to.hostId, projectId: to.projectId }, t: now };
+    if (draft.worktree) d.worktree = draft.worktree;
+    drafts[habitKey(to)] = d;
+  } else delete drafts[habitKey(to)];
+  return { ...m, drafts: pruned(drafts, now) };
+}
+
+/** Memory after a Start: the habit noted, its own draft gone. */
 export function afterStart(m: TaskMemory, at: At, habit: Pick<Habit, "where" | "run">, now: number): TaskMemory {
-  return { ...m, draft: null, habits: { ...m.habits, [habitKey(at)]: { hostId: at.hostId, ...habit, t: now } }, started: { ...at, t: now } };
+  const drafts = { ...m.drafts };
+  delete drafts[habitKey(at)];
+  return { ...m, drafts, habits: { ...m.habits, [habitKey(at)]: { hostId: at.hostId, ...habit, t: now } }, started: { ...at, t: now } };
 }
 
 /** Keeps the memory in the phone's storage; writes go after the stored copy
  *  is read, so one made before it never writes over what was there. A read
  *  that fails is tried again at the next change, and nothing is written
- *  until one succeeds: what's changed meanwhile lasts this run. */
+ *  until one succeeds: what's changed meanwhile lasts this run. A draft
+ *  set or cleared before the read stays as it was set, so a Start's
+ *  cleared draft doesn't come back from the stored copy. */
 export class TaskMemoryStore {
   private m: TaskMemory = EMPTY;
   /** The stored copy has been read, or a read failed: the form goes on. */
   ready = false;
   /** The stored copy has been read, so writing keeps it. */
   private read = false;
+  /** Drafts set or cleared before the stored copy was read. */
+  private early = new Set<string>();
   private loading: Promise<void> | null = null;
   private readonly subs = new Set<() => void>();
   private readonly store: KeyValue;
@@ -158,8 +222,14 @@ export class TaskMemoryStore {
         this.read = true;
         this.ready = true;
         // What changed before it was read wins over what was stored.
+        const drafts = { ...stored.drafts };
+        for (const k of this.early) {
+          if (this.m.drafts[k]) drafts[k] = this.m.drafts[k];
+          else delete drafts[k];
+        }
+        this.early.clear();
         this.set({
-          draft: this.m.draft ?? stored.draft,
+          drafts,
           habits: { ...stored.habits, ...this.m.habits },
           started: newer(this.m.started, stored.started),
           read: newer(this.m.read, stored.read),
@@ -175,7 +245,9 @@ export class TaskMemoryStore {
   }
 
   async update(f: (m: TaskMemory) => TaskMemory): Promise<void> {
+    const before = this.m.drafts;
     this.set(f(this.m));
+    if (!this.read) for (const k of new Set([...Object.keys(before), ...Object.keys(this.m.drafts)])) if (before[k] !== this.m.drafts[k]) this.early.add(k);
     await this.load();
     if (!this.read) return;
     await this.store.setItem(TASK_MEMORY_KEY, JSON.stringify(this.m)).catch(() => {

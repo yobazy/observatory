@@ -15,7 +15,7 @@ import { alpha } from "@/lib/colors";
 import { layoutNext } from "@/lib/motion";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
-import { C, MONO, R, SLOP } from "@/theme";
+import { C, MONO, R, SLOP, TAP } from "@/theme";
 
 export const TONE_COLOR: Record<Tone, string> = { done: C.done, wait: C.amber, bad: C.error, idle: C.idle };
 
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    minHeight: 44,
+    minHeight: TAP,
     maxWidth: "100%",
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -231,16 +231,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.line,
   },
-  optSmall: { minHeight: 44, paddingVertical: 5, paddingHorizontal: 10 },
+  optSmall: { minHeight: TAP, paddingVertical: 5, paddingHorizontal: 10 },
   optDef: { borderColor: alpha(C.accent, 0.7), borderStyle: "dashed" },
   optOn: { backgroundColor: C.accent, borderColor: C.accent },
   optSent: { backgroundColor: alpha(C.done, 0.18), borderColor: alpha(C.done, 0.6) },
   letter: { color: C.accent, fontSize: 15, fontWeight: "800", fontFamily: MONO },
   optText: { color: C.text, fontSize: 15, lineHeight: 20, flexShrink: 1 },
-  decline: { minHeight: 44, justifyContent: "center", paddingHorizontal: 10, borderRadius: R.row },
+  decline: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 10, borderRadius: R.row },
   declineOn: { backgroundColor: C.raised },
   declineText: { color: C.faint, fontSize: 14 },
-  quick: { minHeight: 44, minWidth: 96, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },
+  quick: { minHeight: TAP, minWidth: 96, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },
   quickNo: { backgroundColor: C.raised },
   quickText: { color: C.accentInk, fontSize: 16, fontWeight: "800" },
   saidLine: { color: C.done, fontSize: 14 },

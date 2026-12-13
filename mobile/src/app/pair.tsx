@@ -12,7 +12,7 @@ import { addHost, newHostId, type Host } from "@/api/hosts";
 import { hostsChanged, usedHost } from "@/nebula/boot";
 import { errText } from "@/nebula/client";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, SLOP } from "@/theme";
 
 const DEVICE_NAME = Platform.OS === "ios" ? "iPhone" : "Phone";
 
@@ -76,7 +76,7 @@ export default function Pair() {
           On the machine, run <Text style={styles.mono}>observatory pair</Text>. Open the link it shows on this phone, or enter its address and code.
         </Text>
 
-        <Pressable onPress={() => void paste()} hitSlop={{ top: 4, bottom: 4 }} style={({ pressed }) => [styles.paste, pressed && { opacity: 0.8 }]} accessibilityRole="button">
+        <Pressable onPress={() => void paste()} hitSlop={SLOP} style={({ pressed }) => [styles.paste, pressed && { opacity: 0.8 }]} accessibilityRole="button">
           <Text style={styles.pasteText}>Paste link or code</Text>
         </Pressable>
 

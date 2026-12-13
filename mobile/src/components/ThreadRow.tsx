@@ -9,7 +9,7 @@ import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
 import { StatusDot } from "./StatusDot";
 import { useSendMark } from "@/nebula/outbox";
-import { C } from "@/theme";
+import { C, T } from "@/theme";
 
 export const ThreadRow = memo(function ThreadRow({
   row,
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   name: { color: C.text, fontSize: 16, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
   machine: {
     color: C.muted,
-    fontSize: 11,
+    fontSize: T.tiny,
     fontWeight: "600",
     backgroundColor: C.raised,
     borderRadius: 6,

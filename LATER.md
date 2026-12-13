@@ -60,6 +60,7 @@
 - S83: the iPhone's app badge (`badgeCount`, push.ts) still counts threads on a prompt only; make it the Decisions tab's open count (cards too, less what's put away) so the two agree.
 - Round 1 (phone): show a working thread's live line on Home's Working rows too, so a glance at Home says what each agent is doing; it needs a screen or transcript read per row, so batch or slow it.
 - Round 1 (phone): New task's Start bar over the keyboard (InputAccessoryView) and the full-height modal are unchecked on an iPhone; look at both, and at the form with the largest text size.
-- Round 2 (phone): the reply box (Composer) and the answer bar (AnswerBar) keep the home indicator's room while they sit on the keyboard; drop it there too with `lib/keyboard.ts` as AskPanel now does.
-- Round 2 (phone): New task keeps one draft; typing in one project's form replaces another project's unsent draft. Keep one per project if that bites.
 - Round 2 (phone): New task's freeze once you type (project, machine, place) is unchecked against a slow origin or a machine coming in late; the sandbox's come in too fast to see it move.
+- Round 3 (phone): a second action toast replaces a first still showing (only a plain toast over one is held back); queue them if two Starts finishing together ever lose one.
+- Round 3 (phone): a failed Start's toast Edit pushes another New task when the form is still open under where you went; bring that one forward instead.
+- Round 3 (phone): habits round 1 kept under a `local:…` group key aren't found once the project's origin turns its key to `github:…` (round 2's machine-project keys are); they fade as new starts are noted.

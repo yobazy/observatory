@@ -67,6 +67,8 @@ export const T = {
   body: 16,
   /** Buttons and a screen's own title. */
   title: 17,
+  /** A row's › chevron. */
+  chevron: 18,
   /** An empty screen's heading. */
   heading: 20,
 };

@@ -19,7 +19,7 @@ import { draftOf, useDraft } from "@/nebula/drafts";
 import { useOutbox } from "@/nebula/outbox";
 import { useHost } from "@/nebula/store";
 import { liveAsks, picksLine, quickReplies } from "@/nebula/replyCards";
-import { readAsk } from "@/nebula/terminalAsk";
+import { readAsk, screenEvery, WAITING_EVERY_MS } from "@/nebula/terminalAsk";
 import { useScreen } from "@/nebula/useScreen";
 import { threadHref } from "@/nebula/routes";
 import { sent as sentToast } from "@/nebula/toast";
@@ -32,7 +32,7 @@ import { Press, Skeleton } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { DUR } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
-import { C, R } from "@/theme";
+import { C, R, TAP } from "@/theme";
 
 /** How far left a swipe goes before letting go puts it away. */
 const SWIPE_AWAY = 110;
@@ -135,9 +135,11 @@ export const DecisionCard = memo(function DecisionCard({
 });
 
 /** A prompt in its terminal: what it said before it, then the prompt's own
- *  buttons, read off its screen every few seconds. */
+ *  buttons, read off its screen every moment while it waits. */
 function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
-  const screen = useScreen(d.hostId, d.agent, true, 2_500);
+  // As the reader reads it: every moment while it waits, from the screen in front only.
+  const every = screenEvery(d.agent, WAITING_EVERY_MS);
+  const screen = useScreen(d.hostId, d.agent, every !== null, every ?? undefined);
   const ask = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
   const said = d.w.said.trim().split(/\n\s*\n/).pop()?.trim();
   return (
@@ -285,7 +287,7 @@ const styles = StyleSheet.create({
   panel: { marginHorizontal: -14, marginBottom: -14 },
   sendRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   note: { flex: 1, minHeight: 42, maxHeight: 120, color: C.text, fontSize: 15, backgroundColor: C.raised, borderRadius: 21, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10 },
-  send: { minHeight: 44, minWidth: 74, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  send: { minHeight: TAP, minWidth: 74, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   sendIdle: { backgroundColor: C.raised },
   sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
   going: { color: C.muted, fontSize: 14, fontWeight: "600" },

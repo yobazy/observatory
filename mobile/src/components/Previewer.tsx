@@ -27,7 +27,7 @@ import { Empty } from "./Empty";
 import { FileChips } from "./FileChips";
 import { PageView } from "./PageView";
 import { CsvView, DocView, ImageView, TextView } from "./PreviewBody";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, TAP } from "@/theme";
 
 /** Bigger than this, a picture is left to the Mac. */
 const MAX_PICTURE = 40 * 1024 * 1024;
@@ -358,10 +358,10 @@ const styles = StyleSheet.create({
   noteRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   input: { flex: 1, color: C.text, fontSize: 16, backgroundColor: C.panel, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 9, minHeight: 40, maxHeight: 120 },
   btns: { flexDirection: "row", gap: 8, justifyContent: "flex-end" },
-  ghost: { minHeight: 44, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
+  ghost: { minHeight: TAP, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
   ghostText: { color: C.text, fontSize: 15, fontWeight: "600" },
-  primary: { minHeight: 44, paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent, justifyContent: "center", alignItems: "center" },
-  sendBtn: { minHeight: 44 },
+  primary: { minHeight: TAP, paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent, justifyContent: "center", alignItems: "center" },
+  sendBtn: { minHeight: TAP },
   primaryText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
   comment: { flexDirection: "row", alignItems: "center", gap: 8 },
   num: { minWidth: 22, height: 22, borderRadius: 11, overflow: "hidden", backgroundColor: C.accent, color: C.accentInk, fontSize: 12, fontWeight: "800", textAlign: "center", lineHeight: 22 },

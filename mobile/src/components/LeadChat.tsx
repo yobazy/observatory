@@ -38,7 +38,8 @@ import { Mic, useDictation } from "./Mic";
 import { Breathe } from "./Motion";
 import { OfflineBar } from "./OfflineBar";
 import { Sheet } from "./Sheet";
-import { C, R } from "@/theme";
+import { useKeyboardUp } from "@/lib/keyboard";
+import { C, R, TAP } from "@/theme";
 // S80: a lead's reply written as a card, its decisions answered with taps.
 import { useThreadCards } from "@/nebula/useCards";
 import { eventLines } from "@/nebula/replyCards";
@@ -51,6 +52,8 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
   const agents = useApp((s) => liveOf(s, hostId).world.agents);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
+  // The reply bar drops the home indicator's room while it sits on the keyboard.
+  const keyboard = useKeyboardUp();
   const t = useTranscript(hostId, agent);
   const entries = t?.entries;
   const here = useAnsweredHere(hostId);
@@ -291,7 +294,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
         />
       ) : null}
       {!asking && !cards.card && (
-        <View style={[styles.bar, { paddingBottom: insets.bottom + 8 }]}>
+        <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : insets.bottom) + 8 }]}>
           <TextInput
             ref={input}
             value={text}
@@ -361,6 +364,6 @@ const styles = StyleSheet.create({
     minHeight: 40,
     maxHeight: 140,
   },
-  send: { minHeight: 44, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  send: { minHeight: TAP, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
 });

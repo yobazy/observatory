@@ -72,4 +72,24 @@ describe("a working thread's live line, read off its terminal", () => {
       line: "Updated src/health.ts with 12 additions",
     });
   });
+  it("a 15-item todo list under the spinner still leaves the spinner and what it printed in reach", () => {
+    const todos = Array.from({ length: 15 }, (_, i) => `${i === 0 ? "  ⎿  " : "     "}${i < 4 ? "☒" : "☐"} Step ${i + 1} of the plan`);
+    const screen = [
+      "● Bash(npm test -- --watch=false)",
+      "  ⎿  PASS src/plot04.test.ts (5 tests)",
+      "",
+      "✻ Running the tests… (38s · esc to interrupt)",
+      ...todos,
+      "",
+      ...box,
+      "  ? for shortcuts",
+    ];
+    expect(readLive(screen)).toEqual({ busy: "Running the tests…", took: "38s", line: "PASS src/plot04.test.ts (5 tests)" });
+  });
+
+  it("between the spinner's frames a todo list isn't what it printed, and a test runner's ✓ line still is", () => {
+    const todos = ["  ⎿  ✔ Read the router", "     ◼ Add the health check", "     ◻ Write its test"];
+    const screen = ["● Bash(npx vitest run)", "  ⎿  ✓ src/health.test.ts (3 tests) 12ms", "", ...todos, "", ...box, "  ? for shortcuts"];
+    expect(readLive(screen)).toEqual({ busy: null, took: null, line: "✓ src/health.test.ts (3 tests) 12ms" });
+  });
 });

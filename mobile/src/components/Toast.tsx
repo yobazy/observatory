@@ -1,14 +1,20 @@
 // S82: the toast rises in and fades out rather than popping, keeping its
 // words while it goes; it simply shows and goes under Reduce Motion. A sent
-// reply's is green. One with an action is a button: "Started agent-3 · Open".
+// reply's is green. One with an action is a button: "Started agent-3 · Open",
+// the whole pill tappable and at least TAP tall (round 3). It sits clear of
+// the tab bar and its ＋ (and of a thread's reply box, lower than those).
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, Text } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dismissToast, useToast, type ToastAction } from "@/nebula/toast";
+import { dismissToast, setScreenReader, useToast, type ToastAction } from "@/nebula/toast";
 import { DUR, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
-import { C, T, TAP } from "@/theme";
+import { C, R, T, TAP } from "@/theme";
+import { fabTop } from "./TabBar";
+
+/** Room between ＋ and the toast. */
+const GAP = 12;
 
 export function Toast() {
   const t = useToast();
@@ -18,6 +24,12 @@ export function Toast() {
   const [ok, setOk] = useState(false);
   const [action, setAction] = useState<ToastAction | undefined>(undefined);
   const v = useRef(new Animated.Value(t ? 1 : 0)).current;
+  // An action toast stays longer with a screen reader on (toast.ts).
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled?.().then(setScreenReader, () => {});
+    const sub = AccessibilityInfo.addEventListener?.("screenReaderChanged", setScreenReader);
+    return () => sub?.remove();
+  }, []);
   useEffect(() => {
     if (t) {
       setText(t.text);
@@ -37,7 +49,7 @@ export function Toast() {
   return (
     <Animated.View
       pointerEvents={action && t ? "box-none" : "none"}
-      style={[styles.wrap, ok && styles.ok, { bottom: insets.bottom + 90, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
+      style={[styles.wrap, { bottom: fabTop(insets.bottom) + GAP, opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }]}
       accessibilityLiveRegion="polite"
     >
       {action ? (
@@ -49,32 +61,35 @@ export function Toast() {
           }}
           accessibilityRole="button"
           accessibilityLabel={`${text}. ${action.label}`}
-          style={styles.withAction}
+          style={({ pressed }) => [styles.pill, styles.withAction, pressed && styles.pressed]}
         >
-          <Text style={styles.text}>{text}</Text>
+          <Text style={[styles.text, styles.grow]}>{text}</Text>
           <Text style={styles.action}>{action.label}</Text>
         </Pressable>
       ) : (
-        <Text style={[styles.text, ok && styles.okText]}>{text}</Text>
+        <View style={[styles.pill, ok && styles.ok]}>
+          <Text style={[styles.text, ok && styles.okText]}>{text}</Text>
+        </View>
       )}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    position: "absolute",
-    alignSelf: "center",
+  wrap: { position: "absolute", left: 16, right: 16, alignItems: "center" },
+  pill: {
     backgroundColor: C.raised,
-    borderRadius: 999,
+    borderRadius: R.pill,
     paddingHorizontal: 16,
     paddingVertical: 9,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: C.line,
   },
+  withAction: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: TAP, paddingRight: 18 },
+  pressed: { backgroundColor: C.press },
+  grow: { flexShrink: 1 },
   text: { color: C.text, fontSize: T.small, fontWeight: "500" },
-  withAction: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: TAP - 18 },
   action: { color: C.accent, fontSize: T.label, fontWeight: "700" },
   ok: { backgroundColor: C.done, borderColor: C.done },
-  okText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
+  okText: { color: C.accentInk, fontSize: T.label, fontWeight: "800" },
 });

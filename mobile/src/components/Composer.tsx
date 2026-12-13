@@ -16,6 +16,7 @@ import { Mic, useDictation } from "./Mic";
 import { withHeard } from "@/lib/dictation";
 import { Press } from "./Motion";
 import { typeInto } from "./ReplyEntry";
+import { useKeyboardUp } from "@/lib/keyboard";
 
 /** `after`: the transcript's last entry on screen, so its copy of this message is found after it. */
 export function Composer({ hostId, agent, bottom, after }: { hostId: string; agent: Agent; bottom: number; after: number }) {
@@ -23,6 +24,8 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   const running = agent.status === "running";
   const canSend = !!text.trim() && !agent.archived;
   const dictation = useDictation(hostId) && !agent.archived;
+  // On the keyboard the home indicator's room isn't there.
+  const keyboard = useKeyboardUp();
 
   const send = () => {
     if (agent.archived) return;
@@ -42,7 +45,7 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   };
 
   return (
-    <View style={[styles.bar, { paddingBottom: bottom + 8 }]}>
+    <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
       <TextInput
         value={text}
         onChangeText={setText}

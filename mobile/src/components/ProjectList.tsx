@@ -37,7 +37,7 @@ import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
 import type { LeadEntry } from "@shared/nebula/leadChat";
 import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
-import { C, R } from "@/theme";
+import { C, R, T } from "@/theme";
 
 type Section = {
   key: string;
@@ -392,12 +392,12 @@ const styles = StyleSheet.create({
   more: { paddingLeft: 8 },
   moreText: { color: C.muted, fontSize: 20, lineHeight: 20 },
   chat: { marginBottom: 8 },
-  chev: { color: C.faint, fontSize: 18, width: 14, textAlign: "center" },
+  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
   count: { color: C.muted, fontSize: 12, fontWeight: "700", backgroundColor: C.raised, borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5 },
   showMore: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
   noneRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 20 },
   link: { color: C.accent, fontSize: 14 },
-  added: { color: C.accentInk, backgroundColor: C.accent, fontSize: 11, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
+  added: { color: C.accentInk, backgroundColor: C.accent, fontSize: T.tiny, fontWeight: "700", borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 1 },
   noProjects: { alignItems: "flex-start", gap: 6 },
   addBtn: { marginHorizontal: 20, backgroundColor: C.accent, borderRadius: R.pill, paddingHorizontal: 20, paddingVertical: 10 },
   addText: { color: C.accentInk, fontSize: 16, fontWeight: "700" },

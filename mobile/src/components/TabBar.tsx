@@ -22,11 +22,18 @@ import { Pop, Press } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { useUpdateReady } from "@/lib/updater";
 import { useKeyboardUp } from "@/lib/keyboard";
-import { C } from "@/theme";
+import { C, T, TAP } from "@/theme";
 
 type TabId = "index" | "decisions" | "projects" | "settings";
 const LABEL: Record<TabId, string> = { index: "Home", decisions: "Decisions", projects: "Projects", settings: "Settings" };
 export const TAB_BAR_HEIGHT = 52;
+/** The tab bar's height over the screen's foot, its safe area included. */
+export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(insetBottom, 12);
+const FAB = 56;
+/** ＋'s room over the tab bar. */
+const FAB_LIFT = 14;
+/** The top of ＋ over the screen's foot: a toast sits clear of it. */
+export const fabTop = (insetBottom: number) => tabBarTop(insetBottom) + FAB_LIFT + FAB;
 
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const live = useApp((s) => s.live);
@@ -44,7 +51,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
         return st === "down" || st === "revoked";
       }).length + (update ? 1 : 0),
   };
-  const bottom = Math.max(insets.bottom, 12);
+  const bottom = tabBarTop(insets.bottom) - TAB_BAR_HEIGHT;
 
   const plus: SheetAction[][] = [
     [
@@ -62,7 +69,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   if (keyboard) return null;
   return (
     <View>
-      <Fab visible={!!fab} label={fab?.label ?? ""} bottom={TAB_BAR_HEIGHT + bottom + 14} onPress={() => (haptic.press(), fab?.run())} />
+      <Fab visible={!!fab} label={fab?.label ?? ""} bottom={tabBarTop(insets.bottom) + FAB_LIFT} onPress={() => (haptic.press(), fab?.run())} />
       <View style={[styles.bar, { paddingBottom: bottom }]} accessibilityRole={Platform.OS === "ios" ? "tabbar" : "tablist"}>
         {state.routes.map((route, i) => {
           const id = route.name as TabId;
@@ -186,14 +193,14 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: C.line,
   },
-  tab: { flex: 1, minHeight: 44, alignItems: "center", gap: 3, paddingTop: 2 },
+  tab: { flex: 1, minHeight: TAP, alignItems: "center", gap: 3, paddingTop: 2 },
   icon: { width: 30, height: 26, alignItems: "center", justifyContent: "center" },
-  label: { fontSize: 11, fontWeight: "600" },
+  label: { fontSize: T.tiny, fontWeight: "600" },
   badgeAt: { position: "absolute", top: -4, left: 19 },
   badge: {
     color: C.accentInk,
     backgroundColor: C.waiting,
-    fontSize: 11,
+    fontSize: T.tiny,
     fontWeight: "700",
     minWidth: 17,
     height: 17,
@@ -206,7 +213,7 @@ const styles = StyleSheet.create({
     borderColor: C.night,
   },
   fabAt: { position: "absolute", right: 18 },
-  fab: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  fab: { width: FAB, height: FAB, borderRadius: FAB / 2, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   plusH: { position: "absolute", width: 22, height: 2.6, borderRadius: 1.3, backgroundColor: C.accentInk },
   plusV: { position: "absolute", width: 2.6, height: 22, borderRadius: 1.3, backgroundColor: C.accentInk },
   roof: { width: 13, height: 13, borderTopWidth: 1.6, borderLeftWidth: 1.6, transform: [{ rotate: "45deg" }], marginBottom: -8, borderTopLeftRadius: 2 },

@@ -13,7 +13,7 @@ import { errText } from "@/nebula/client";
 import { listDir, quickOpen } from "@/nebula/changes";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
-import { C, MONO } from "@/theme";
+import { C, MONO, T } from "@/theme";
 
 export default function FilesScreen() {
   const { id, dir = "" } = useLocalSearchParams<{ id: string; dir?: string }>();
@@ -139,5 +139,5 @@ const styles = StyleSheet.create({
   icon: { color: C.faint, fontSize: 14, width: 12, textAlign: "center" },
   name: { color: C.text, fontSize: 15 },
   dir: { color: C.faint, fontSize: 12, marginTop: 2, fontFamily: MONO },
-  chev: { color: C.faint, fontSize: 18 },
+  chev: { color: C.faint, fontSize: T.chevron },
 });

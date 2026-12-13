@@ -12,7 +12,12 @@
 // stays put as projects, origins and the stored memory come in; a draft
 // fills the form only in its own project (or from the tab bar); and a Start
 // that finishes after you've left says so in a toast instead of taking you.
-import { useEffect, useMemo, useRef, useState } from "react";
+// Round 3: a draft per project, so typing, picking or starting in one never
+// touches another's; picking a project shows its own draft, or takes what's
+// typed along when it has none; a picked project that's gone says so rather
+// than giving way to the first; a failed Start keeps the worktree it made
+// with the draft, and its toast leads back to the form.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, InputAccessoryView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,8 +33,8 @@ import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { baseFor, checkouts, freeBranch, kindsOffered, wantedBranch } from "@/nebula/newTask";
 import { startTask, StartError, type StartWhat } from "@/nebula/startTask";
 import { newWorktree } from "@/nebula/worktrees";
-import { afterStart, draftFor, habitOf, openOn, placeFor, runFor, type At } from "@/nebula/taskMemory";
-import { dropDraftWrite, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
+import { afterStart, draftOf, habitOf, openOn, placeFor, runFor, type At, type DraftText } from "@/nebula/taskMemory";
+import { flushDraft, keepDraft, updateTaskMemory, useTaskMemory } from "@/nebula/useTaskMemory";
 import { Option, PickGroup, PickRow } from "@/components/PickRow";
 import { ProjectMark } from "@/components/ProjectMark";
 import { Mic, useDictation } from "@/components/Mic";
@@ -45,7 +50,8 @@ const NEW = "new";
 /** Ties the task box to the bar iOS shows over the keyboard. */
 const KEYS_BAR = "new-task-keys";
 
-const sameAt = (l: Location, sel: { hostId: string; projectId: string } | null) => !!sel && l.hostId === sel.hostId && l.projectId === sel.projectId;
+const sameAt = (l: At, sel: At | null) => !!sel && l.hostId === sel.hostId && l.projectId === sel.projectId;
+const placeOf = (l: At): At => ({ hostId: l.hostId, projectId: l.projectId });
 
 export default function NewTask() {
   const params = useLocalSearchParams<{ project?: string; host?: string }>();
@@ -62,13 +68,19 @@ export default function NewTask() {
   const sel = picked ?? openOn(groups, from, memory);
   // Held while Start runs: switching machines empties the list a moment.
   const [pinned, setPinned] = useState<{ group: ProjectGroup; at: Location } | null>(null);
-  const found = groups.find((g) => g.locations.some((l) => sameAt(l, sel))) ?? groups[0];
-  const group = pinned?.group ?? found;
+  const found = groups.find((g) => g.locations.some((l) => sameAt(l, sel)));
+  // A project you picked (or typed in) that's left the list stays shown,
+  // saying it's gone, with Start off until another is picked; only a form
+  // nobody has touched takes the first project instead.
+  const shown = useRef<{ group: ProjectGroup; at: Location } | null>(null);
+  const gone = !pinned && !!picked && !found && !!shown.current;
+  const group = pinned?.group ?? (gone ? shown.current!.group : (found ?? groups[0]));
   const habit = group ? habitOf(memory, group) : undefined;
   // A remembered place not reached now gives way to one that is; one you
   // came from or picked stays, saying it isn't reached.
   const named = group?.locations.find((l) => sameAt(l, sel) && (l.online || !!picked || sameAt(l, from)));
-  const at = pinned?.at ?? (group ? (named ?? placeFor(group, habit, prefer)) : null);
+  const at = pinned?.at ?? (gone ? shown.current!.at : group ? (named ?? placeFor(group, habit, prefer)) : null);
+  if (group && at && !gone) shown.current = { group, at };
   const dictation = useDictation(at?.hostId);
   const world = machines.find((m) => m.hostId === at?.hostId)?.world;
   const allTrees = useMemo(() => Object.values(world?.worktrees ?? {}), [world]);
@@ -76,15 +88,21 @@ export default function NewTask() {
 
   const [settingsBy, setSettingsBy] = useState<Record<string, Settings>>({});
   const [localBy, setLocalBy] = useState<Record<string, string[]>>({});
+  // The project's draft, when the form opens with the memory in.
+  const [first] = useState(() => (loaded ? draftOf(memory, group) : null));
   // null: the habit's (the main checkout, or a new worktree).
-  const [where, setWhere] = useState<string | null>(null);
-  const [typed, setTyped] = useState(() => draftFor(groups, from, memory)?.branch ?? "");
+  const [where, setWhere] = useState<string | null>(first?.worktree ?? null);
+  const [typed, setTyped] = useState(first?.branch ?? "");
   const [base, setBase] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
-  const [task, setTask] = useState(() => draftFor(groups, from, memory)?.task ?? "");
+  const [task, setTask] = useState(first?.task ?? "");
+  // A worktree a failed Start made: picked for the retry, and kept with the draft.
+  const [made, setMade] = useState<string | null>(first?.worktree ?? null);
   const [open, setOpen] = useState<Row | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // The place whose draft this form's text is (where it came from or was last kept).
+  const owner = useRef<At | null>(first?.at ?? null);
 
   const atKey = at ? `${at.hostId}\n${at.projectId}` : "";
   // Each machine's Settings › Agents, and the project's branches there.
@@ -100,24 +118,28 @@ export default function NewTask() {
     void conn(at.hostId)
       .invoke<string[]>("local_branches", { repo: at.path }).then((b) => setLocalBy((m) => ({ ...m, [key]: b ?? [] })), () => {});
   }, [atKey, at?.online]);
-  // Another project or machine: its own checkouts and base.
-  useEffect(() => {
-    setWhere(null);
+  // Typed or picked here: from then on what's shown stays put (the project,
+  // its machine, the place) rather than moving as projects, origins and the
+  // stored memory come in, and what's typed is kept.
+  const touched = useRef(false);
+  // Until then the form shows the draft of the project it's on (none:
+  // empty), as projects and the stored copy come in and move it; never
+  // another project's. A pick sets these itself (moveTo).
+  const showing = useRef(`${first ? `${group?.key}|${atKey}` : ""}`);
+  useLayoutEffect(() => {
+    if (touched.current || pinned || !loaded || !group) return;
+    const key = `${group.key}|${atKey}`;
+    if (showing.current === key) return;
+    showing.current = key;
+    const d = draftOf(memory, group);
+    owner.current = d?.at ?? null;
+    setTask(d?.task ?? "");
+    setTyped(d?.branch ?? "");
+    setWhere(d?.worktree ?? null);
+    setMade(d?.worktree ?? null);
     setBase(null);
-  }, [atKey]);
-  // The draft, when the stored copy came in after the form opened: only
-  // its own project's (draftFor), so another's is left where it is.
-  const [restored, setRestored] = useState(loaded);
-  useEffect(() => {
-    if (!loaded || restored) return;
-    setRestored(true);
-    const draft = draftFor(groups, from, memory);
-    if (draft && !task && !typed) {
-      setTask(draft.task);
-      setTyped(draft.branch);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, restored]);
+  }, [loaded, group?.key, atKey]);
 
   const settings = (at && settingsBy[at.hostId]) ?? {};
   const kinds = kindsOffered(settings);
@@ -129,28 +151,61 @@ export default function NewTask() {
   const isNew = !checkout;
   const branch = at ? freeBranch(wantedBranch(task, typed), allTrees, at.projectId, local) : "";
   const defaultBase = baseFor(settings, null) ?? main?.branch ?? "the default branch";
-  const ready = !!at && at.online && !busy && (!isNew || !!branch);
+  const ready = !!at && at.online && !busy && !gone && (!isNew || !!branch);
   const toggle = (r: Row) => setOpen((o) => (o === r || (r === "where" && o === "base") ? null : r));
   const others = group ? hosts.filter((h) => !group.locations.some((l) => l.hostId === h.id)) : [];
 
-  // Typed or picked here: from then on what's shown stays put (the project,
-  // its machine, the place) rather than moving as projects, origins and the
-  // stored memory come in, and what's typed is kept.
-  const touched = useRef(false);
   const touch = () => {
     if (touched.current) return;
     touched.current = true;
-    if (!picked && at) setPicked({ hostId: at.hostId, projectId: at.projectId });
+    if (!picked && at) setPicked(placeOf(at));
     if (where === null) setWhere(wherePicked);
   };
+  // The made worktree goes with the draft while it's the one picked.
+  const keptTree = made && wherePicked === made ? made : undefined;
+  // What it replaces when kept for `to`: the place it was kept for before,
+  // and the project's other machines (one draft a project).
+  const clearFor = (g: ProjectGroup, to: At) => [...(owner.current && !sameAt(owner.current, to) ? [owner.current] : []), ...g.locations.filter((l) => !sameAt(l, to)).map(placeOf)];
   // What's typed is kept until Start, so leaving the form loses nothing:
-  // with the project and machine it's for, as shown. Not before a key or a
-  // pick: opening the form changes nothing.
-  useEffect(() => {
-    if (!touched.current || !restored || busy) return;
-    keepDraft({ task, branch: typed, at: at ? { hostId: at.hostId, projectId: at.projectId } : null });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [task, typed, atKey, restored]);
+  // with the project and machine it's for, as shown. Only on a key or a
+  // pick: opening the form, or picking with nothing typed, writes nothing.
+  const keep = (d: DraftText, to: At | null = at, g: ProjectGroup | undefined = group) => {
+    if (!to || !g) return;
+    keepDraft(placeOf(to), d, clearFor(g, to));
+    owner.current = placeOf(to);
+  };
+  const typeTask = (t: string) => {
+    touch();
+    setTask(t);
+    keep({ task: t, branch: typed, worktree: keptTree });
+  };
+  // A checkout picked: the made worktree stays with the draft only while it's the one.
+  const pickWhere = (id: string) => {
+    touch();
+    setWhere(id);
+    if (made) keep({ task, branch: typed, worktree: id === made ? made : undefined });
+  };
+  // Another project or machine. Another project with a draft of its own
+  // shows that (what's typed here stays kept where it was); else what's
+  // typed goes along to it.
+  const moveTo = (g: ProjectGroup, to: Location) => {
+    touched.current = true;
+    setOpen(null);
+    setPicked(placeOf(to));
+    setBase(null);
+    setMade(null);
+    const theirs = group && g.key !== group.key ? draftOf(memory, g) : null;
+    if (theirs) {
+      owner.current = theirs.at;
+      setTask(theirs.task);
+      setTyped(theirs.branch);
+      setWhere(theirs.worktree ?? null);
+      setMade(theirs.worktree ?? null);
+      return;
+    }
+    setWhere(null);
+    if (task.trim() || typed.trim()) keep({ task, branch: typed }, to, g);
+  };
 
   // A Start that ends after you've left the form (Back, the tab bar) says
   // so in a toast rather than taking you from where you went.
@@ -169,15 +224,23 @@ export default function NewTask() {
     router.replace({ pathname: "/add", params: { clone: group.source, host: hostId } });
   };
 
+  // One Start at a time: the header's and the keyboard bar's, tapped twice
+  // before the spinner shows, would start two.
+  const starting = useRef(false);
   const start = async () => {
-    if (!ready || !at || !group) return;
-    setPicked({ hostId: at.hostId, projectId: at.projectId });
+    if (!ready || !at || !group || starting.current) return;
+    starting.current = true;
+    const place = placeOf(at);
+    setPicked(place);
     setPinned({ group, at });
     setBusy(true);
     setError("");
     setOpen(null);
     haptic.press();
-    dropDraftWrite();
+    // Kept as typed until it's started: a Start that fails, or never ends, loses nothing.
+    flushDraft();
+    // The form goes once it opens what started; until then it comes back.
+    let leaving = false;
     try {
       // Started before they came in: Settings › Agents and the branches
       // taken are read once the machine is reached, so the model and a
@@ -213,24 +276,44 @@ export default function NewTask() {
       haptic.ok();
       usedHost(at.hostId);
       // Next time in this project: this machine, this kind of place, this agent.
-      void updateTaskMemory((m) => afterStart(m, { hostId: at.hostId, projectId: at.projectId }, { where: checkout?.is_main ? "main" : "new", run: started.run }, Date.now()));
+      void updateTaskMemory((m) => afterStart(m, place, { where: checkout?.is_main ? "main" : "new", run: started.run }, Date.now()));
       const href = "thread" in started ? threadHref(at.hostId, started.thread) : terminalHref(at.hostId, started.terminal, "terminal");
       if (!here.current) {
+        // Left but still open under what you went to: empty, as a new form would be.
+        owner.current = null;
+        setTask("");
+        setTyped("");
+        setMade(null);
         const what = "thread" in started ? `Started ${started.name}` : "Opened a terminal";
         toast(`${what} in ${group.name}`, 6_000, false, { label: "Open", run: () => router.push(href) });
         return;
       }
       if ("thread" in started) markStarted(`${at.hostId}/${started.thread}`); // S82: it lands with a pulse
+      leaving = true;
       router.replace(href);
     } catch (e) {
       haptic.warn();
-      // The worktree it made stays: the retry starts in it.
-      if (e instanceof StartError && e.worktree) setWhere(e.worktree);
+      // The worktree it made stays, kept with the draft: the retry starts in it.
+      const tree = e instanceof StartError && e.worktree ? e.worktree : keptTree;
+      if (tree) {
+        setWhere(tree);
+        setMade(tree);
+      }
       setError(errText(e));
-      setPinned(null);
-      setBusy(false);
-      keepDraft({ task, branch: typed, at: { hostId: at.hostId, projectId: at.projectId } });
-      if (!here.current) toast(`Didn't start in ${group.name}: ${errText(e)}`, 6_000);
+      keep({ task, branch: typed, worktree: tree }, at, group);
+      // Left: the toast leads back to the form, on this project and machine,
+      // where the draft (and the worktree it made) fill it again.
+      if (!here.current)
+        toast(`Didn't start in ${group.name}: ${errText(e)}`, 6_000, false, {
+          label: "Edit",
+          run: () => router.push({ pathname: "/new", params: { project: at.projectId, host: at.hostId } }),
+        });
+    } finally {
+      if (!leaving) {
+        starting.current = false;
+        setPinned(null);
+        setBusy(false);
+      }
     }
   };
 
@@ -264,8 +347,15 @@ export default function NewTask() {
   }
 
   const startLabel = hosts.length > 1 ? `Start on ${at.hostName}` : "Start";
+  // Until Settings › Agents are in, the agent Start would use isn't known
+  // (a guess could differ): said as pending rather than guessed.
+  const agentKnown = !!run || chosen === "terminal" || !!settingsBy[at.hostId];
+  const agentLabel = chosen === "terminal" ? "Terminal only" : agentKnown ? KIND_LABEL[chosen] : "Your default agent…";
+  // Said in place of the error, and on the keyboard bar.
+  const goneNote = gone ? `${group.name} is gone from ${at.hostName}. Pick another project to start in.` : "";
+  const problem = error || goneNote;
   // Said on the bar over the keyboard, so what Start does is in view.
-  const summary = [group.name, hosts.length > 1 ? at.hostName : null, checkout ? (checkout.is_main ? "main checkout" : checkout.branch) : "new worktree", chosen === "terminal" ? "terminal" : KIND_LABEL[chosen]]
+  const summary = [group.name, hosts.length > 1 ? at.hostName : null, checkout ? (checkout.is_main ? "main checkout" : checkout.branch) : "new worktree", chosen === "terminal" ? "terminal" : agentLabel]
     .filter(Boolean)
     .join(" · ");
 
@@ -290,12 +380,7 @@ export default function NewTask() {
               icon={<ProjectMark name={g.name} places={g.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={24} />}
               detail={g.locations.map((l) => l.hostName).join(" · ")}
               on={g.key === group.key}
-              onPress={() => {
-                const to = placeFor(g, habitOf(memory, g), prefer);
-                touched.current = true;
-                setPicked({ hostId: to.hostId, projectId: to.projectId });
-                setOpen(null);
-              }}
+              onPress={() => moveTo(g, placeFor(g, habitOf(memory, g), prefer))}
             />
           ))}
         </PickRow>
@@ -307,7 +392,8 @@ export default function NewTask() {
         <View>
           <TextInput
             value={task}
-            onChangeText={(t) => (touch(), setTask(t))}
+            onChangeText={typeTask}
+            editable={!busy}
             placeholder="What should it do? Leave it empty to start it idle."
             placeholderTextColor={C.faint}
             multiline
@@ -318,7 +404,7 @@ export default function NewTask() {
           />
           {dictation && (
             <View style={styles.mic}>
-              <Mic hostId={at.hostId} size={36} onText={(heard) => (touch(), setTask((t) => withHeard(t, heard)))} />
+              <Mic hostId={at.hostId} size={36} onText={(heard) => !busy && typeTask(withHeard(task, heard))} />
             </View>
           )}
         </View>
@@ -338,11 +424,7 @@ export default function NewTask() {
               detail={!l.online ? "Not reached now" : l.path}
               on={sameAt(l, { hostId: at.hostId, projectId: at.projectId })}
               disabled={!l.online}
-              onPress={() => {
-                touched.current = true;
-                setPicked({ hostId: l.hostId, projectId: l.projectId });
-                setOpen(null);
-              }}
+              onPress={() => moveTo(group, l)}
             />
           ))}
           {group.source
@@ -357,13 +439,18 @@ export default function NewTask() {
           open={open === "where" || open === "base"}
           onPress={() => toggle("where")}
         >
-          <Option label="New worktree" detail={`${branch} from ${base ?? defaultBase}`} on={isNew} onPress={() => (touch(), setWhere(NEW))} />
+          <Option label="New worktree" detail={`${branch} from ${base ?? defaultBase}`} on={isNew} onPress={() => pickWhere(NEW)} />
           {isNew ? (
             <View style={styles.fields}>
               <Text style={styles.fieldLabel}>Branch</Text>
               <TextInput
                 value={typed}
-                onChangeText={(t) => (touch(), setTyped(t))}
+                onChangeText={(t) => {
+                  touch();
+                  setTyped(t);
+                  keep({ task, branch: t, worktree: keptTree });
+                }}
+                editable={!busy}
                 placeholder={`Automatic: ${branch}`}
                 placeholderTextColor={C.faint}
                 autoCapitalize="none"
@@ -392,10 +479,10 @@ export default function NewTask() {
             </View>
           ) : null}
           {trees.map((t) => (
-            <Option key={t.id} label={t.is_main ? `${t.branch} (main)` : t.branch} detail="Existing checkout" on={t.id === checkout?.id} onPress={() => (touch(), setWhere(t.id), setOpen(null))} />
+            <Option key={t.id} label={t.is_main ? `${t.branch} (main)` : t.branch} detail="Existing checkout" on={t.id === checkout?.id} onPress={() => (pickWhere(t.id), setOpen(null))} />
           ))}
         </PickRow>
-        <PickRow label="Agent" value={chosen === "terminal" ? "Terminal only" : KIND_LABEL[chosen]} open={open === "agent"} onPress={() => toggle("agent")}>
+        <PickRow label="Agent" value={agentLabel} open={open === "agent"} onPress={() => toggle("agent")}>
           {kinds.map((k, i) => (
             <Option key={k} label={KIND_LABEL[k]} detail={i === 0 ? "Your default" : undefined} on={chosen === k} onPress={() => (setRun(k), setOpen(null))} />
           ))}
@@ -403,14 +490,14 @@ export default function NewTask() {
         </PickRow>
       </PickGroup>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {problem ? <Text style={styles.error}>{problem}</Text> : null}
       {Platform.OS === "ios" ? (
         <InputAccessoryView nativeID={KEYS_BAR} backgroundColor={C.panel}>
           <View style={styles.keysBar}>
             {/* A failed Start says why here too: the form's own line is under the keyboard. */}
-            {error ? (
+            {problem ? (
               <Text style={[styles.keysSummary, styles.keysError]} numberOfLines={2} accessibilityLiveRegion="polite">
-                {error}
+                {problem}
               </Text>
             ) : (
               <Text style={styles.keysSummary} numberOfLines={1}>
@@ -436,7 +523,7 @@ const styles = StyleSheet.create({
   field: { color: C.text, fontSize: T.body, fontFamily: MONO, backgroundColor: C.panel, borderRadius: R.row, paddingHorizontal: 12, paddingVertical: 10 },
   baseRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP },
   baseValue: { flex: 1, color: C.text, fontSize: T.label, fontFamily: MONO, textAlign: "right" },
-  chev: { color: C.faint, fontSize: 18, width: 14, textAlign: "center" },
+  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
   prompt: {
     color: C.text,
     fontSize: T.body,

@@ -7,7 +7,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { conn, errText } from "@/nebula/client";
 import { shortcuts, type Listing } from "@/nebula/addProject";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, SLOP } from "@/theme";
 
 export function FolderBrowser({ hostId, home, start, onListing }: { hostId: string; home: Listing; start: string; onListing(l: Listing): void }) {
   const [listing, setListing] = useState<Listing | null>(null);
@@ -47,7 +47,7 @@ export function FolderBrowser({ hostId, home, start, onListing }: { hostId: stri
     <View style={{ gap: 10 }}>
       <View style={styles.shortcuts}>
         {shortcuts(home).map((s) => (
-          <Pressable key={s.path} onPress={() => tap(s.path)} hitSlop={{ top: 7, bottom: 7 }} style={[styles.short, listing?.path === s.path && styles.shortOn]} accessibilityRole="button">
+          <Pressable key={s.path} onPress={() => tap(s.path)} hitSlop={SLOP} style={[styles.short, listing?.path === s.path && styles.shortOn]} accessibilityRole="button">
             <Text style={[styles.shortText, listing?.path === s.path && { color: C.accentInk }]}>{s.label}</Text>
           </Pressable>
         ))}

@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { haptic } from "@/lib/haptics";
-import { C, R } from "@/theme";
+import { C, R, T, TAP } from "@/theme";
 
 export function PickGroup({ children }: { children: ReactNode }) {
   return <View style={styles.group}>{children}</View>;
@@ -107,9 +107,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: 14, gap: 10 },
   label: { color: C.text, fontSize: 16 },
   value: { flex: 1, color: C.muted, fontSize: 16, textAlign: "right" },
-  chev: { color: C.faint, fontSize: 18, width: 14, textAlign: "center" },
+  chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
   open: { backgroundColor: C.night, paddingVertical: 4 },
-  option: { flexDirection: "row", alignItems: "center", minHeight: 44, paddingRight: 14, paddingVertical: 6 },
+  option: { flexDirection: "row", alignItems: "center", minHeight: TAP, paddingRight: 14, paddingVertical: 6 },
   check: { color: C.accent, fontSize: 16, width: 36, textAlign: "center" },
   icon: { marginRight: 10 },
   optLabel: { color: C.text, fontSize: 16 },

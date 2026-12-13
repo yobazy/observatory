@@ -18,7 +18,7 @@ import { haptic } from "@/lib/haptics";
 import { justMerged } from "@/lib/joy";
 import { celebrate } from "@/lib/motion";
 import { Burst } from "./Motion";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, T } from "@/theme";
 
 const FACE = 30;
 const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   steps: { flexDirection: "row", gap: 4 },
   stepCol: { flex: 1, gap: 3 },
   stepBar: { height: 4, borderRadius: 2, backgroundColor: C.raised },
-  stepLabel: { color: C.faint, fontSize: 11 },
+  stepLabel: { color: C.faint, fontSize: T.tiny },
   open: { alignSelf: "flex-start" },
   openText: { color: C.accent, fontSize: 14 },
   ask: { marginLeft: FACE + 8, gap: 6, padding: 12, borderRadius: R.row, borderWidth: 1, borderColor: C.line, backgroundColor: C.panel },

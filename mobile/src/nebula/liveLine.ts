@@ -30,6 +30,27 @@ const CHROME = [
   INPUT,
 ];
 const LONG = 160;
+/** Rows read: the whole of a 40-row screen, so a long todo list under the
+ *  spinner doesn't push it out of reach (round 3). */
+const ROWS = 40;
+/** A todo list's row: Claude Code's ☐ ☒ (older) and ◻ ◼ (newer), with
+ *  ✓ ✔ ☑ ■ □ for done ones. ✓ and ✔ also start a test runner's lines, so
+ *  those count only beside a row only a todo list has. */
+const TODO = /^(?:⎿\s*)?[☐☒☑◻◼□■✓✔]\s/;
+const TODO_ONLY = /^(?:⎿\s*)?[☐☒◻◼]\s/;
+
+/** Which rows are a todo list: runs of todo rows holding one only a list
+ *  has. A run starts again at a ⎿, which begins each block of output. */
+function todoRows(rows: string[]): Set<number> {
+  const out = new Set<number>();
+  for (let i = 0; i < rows.length; ) {
+    let j = i;
+    while (j < rows.length && TODO.test(rows[j]) && (j === i || !rows[j].startsWith("⎿"))) j++;
+    if (j > i && rows.slice(i, j).some((r) => TODO_ONLY.test(r))) for (let k = i; k < j; k++) out.add(k);
+    i = Math.max(j, i + 1);
+  }
+  return out;
+}
 
 const tidy = (s: string) =>
   s
@@ -52,9 +73,11 @@ function spinnerOf(r: string): { busy: string | null; took: string | null } | nu
  *  spinner is found first, over every row: under it Claude Code may show
  *  its todo list, a tip, the input box and a custom status line, none of
  *  them what it printed. What it printed is the last row above the
- *  spinner, or above the input box's furniture when there's no spinner. */
+ *  spinner, or above the input box's furniture when there's no spinner,
+ *  a todo list's rows passed over either way. */
 export function readLive(lines: string[]): LiveLine {
-  const rows = lastRows(lines, 18).map((r) => r.trim());
+  const rows = lastRows(lines, ROWS).map((r) => r.trim());
+  const todo = todoRows(rows);
   let at = rows.length;
   let spun: ReturnType<typeof spinnerOf> = null;
   for (let i = rows.length - 1; i >= 0 && !spun; i--) {
@@ -66,7 +89,7 @@ export function readLive(lines: string[]): LiveLine {
   let line: string | null = null;
   for (let i = at - 1; i >= 0 && !line; i--) {
     const r = rows[i];
-    if (spinnerOf(r) || CHROME.some((re) => re.test(r))) continue;
+    if (todo.has(i) || spinnerOf(r) || CHROME.some((re) => re.test(r))) continue;
     const said = tidy(r);
     if (said) line = said.length > LONG ? `${said.slice(0, LONG - 1)}…` : said;
   }

@@ -17,7 +17,8 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { Mic, useDictation } from "./Mic";
 import { Press } from "./Motion";
-import { C, R } from "@/theme";
+import { useKeyboardUp } from "@/lib/keyboard";
+import { C, R, TAP } from "@/theme";
 
 export function AnswerBar({
   hostId,
@@ -49,6 +50,8 @@ export function AnswerBar({
   const line = picksLine(picks);
   const dictation = useDictation(hostId) && !agent.archived;
   const canSend = !agent.archived && (!!line || !!note.trim());
+  // On the keyboard the home indicator's room isn't there.
+  const keyboard = useKeyboardUp();
 
   // S84: taken at the tap. The picks and the note leave the bar in the same
   // moment and the message shows in the thread at once; whatever is typed
@@ -81,7 +84,7 @@ export function AnswerBar({
   };
 
   return (
-    <View style={[styles.bar, { paddingBottom: bottom + 8 }]}>
+    <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
       {line ? (
         <View style={styles.sendRow}>
           <Pressable
@@ -135,9 +138,9 @@ export function AnswerBar({
 const styles = StyleSheet.create({
   bar: { gap: 8, paddingHorizontal: 12, paddingTop: 8, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   sendRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  clear: { width: 40, height: 44, alignItems: "center", justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
+  clear: { width: 40, height: TAP, alignItems: "center", justifyContent: "center", borderRadius: R.pill, backgroundColor: C.raised },
   clearText: { color: C.muted, fontSize: 16, fontWeight: "700" },
-  big: { flex: 1, minHeight: 44, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
+  big: { flex: 1, minHeight: TAP, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   bigText: { color: C.accentInk, fontSize: 16, fontWeight: "800" },
   withNote: { fontWeight: "600", fontSize: 14 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
