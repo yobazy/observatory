@@ -2,7 +2,8 @@
 // from the hub's disk, so this lists the hub's folders (`list_folders` in
 // serve/folders.rs) and you tap your way down. "Use this folder" picks the
 // one you're in; you can also type a path. Plain DOM, so the shim needs
-// nothing from the app.
+// nothing from the app. The Mac app uses it too, for a folder on another
+// machine (Add a project's On pc, S88), with that machine's `invoke`.
 import { invoke } from "./socket";
 import "./folderPicker.css";
 
@@ -15,14 +16,16 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: s
   return e;
 }
 
-export function pickFolderOnHub(defaultPath?: string, title = "Pick a folder"): Promise<string | null> {
+type Call = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
+
+export function pickFolderOnHub(defaultPath?: string, title = "Pick a folder", call: Call = invoke, where = "On the hub"): Promise<string | null> {
   return new Promise((resolve) => {
     const back = el("div", "fp-backdrop");
     const box = el("div", "fp");
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", title);
     const head = el("div", "fp-head");
-    head.append(el("div", "fp-title", title), el("div", "fp-sub", "On the hub"));
+    head.append(el("div", "fp-title", title), el("div", "fp-sub", where));
     const path = el("input", "fp-path");
     path.type = "text";
     path.autocapitalize = "off";
@@ -48,7 +51,7 @@ export function pickFolderOnHub(defaultPath?: string, title = "Pick a folder"): 
     const go = async (to?: string) => {
       note.textContent = "";
       try {
-        const got = await invoke<Listing>("list_folders", { path: to ?? null });
+        const got = await call<Listing>("list_folders", { path: to ?? null });
         current = got;
         path.value = got.path;
         note.textContent = got.repo ? "A git checkout" : "";

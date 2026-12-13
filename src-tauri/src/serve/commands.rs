@@ -120,6 +120,22 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "list_folders" => res(super::folders::list_folders(arg(a, "path")?)),
         // The phone's Clone from URL (clone.rs).
         "git_clone" => res(super::clone::git_clone(arg(a, "url")?, arg(a, "parent")?).await),
+        // Add a project's clone, new project and folder of repos (project_add/).
+        "clone_start" => {
+            ok(
+                crate::project_add::clone_start(arg(a, "url")?, arg(a, "parent")?, arg(a, "name")?)
+                    .await,
+            )
+        }
+        "clone_poll" => res(crate::project_add::clone_poll(arg(a, "id")?).await),
+        "clone_cancel" => {
+            crate::project_add::clone_cancel(arg(a, "id")?).await;
+            ok(())
+        }
+        "create_project" => {
+            res(crate::project_add::create_project(arg(a, "parent")?, arg(a, "name")?).await)
+        }
+        "scan_repos" => res(crate::project_add::scan_repos(arg(a, "path")?).await),
         // Where a checkout was cloned from, for grouping a project's machines.
         "git_origin" => ok(super::clone::git_origin(arg(a, "path")?).await),
 

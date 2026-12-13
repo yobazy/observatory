@@ -47,12 +47,12 @@ export function moveProject(repo: string, to: number, group?: string[]) {
 
 const folders = (prefs: DesktopPrefs) => prefs.projectFolders ?? [];
 
-/** A new folder, at the end, with `repo` in it when given. */
-export function createFolder(name: string, repo?: string) {
+/** A new folder, at the end, with `repos` in it when given. */
+export function createFolder(name: string, repos?: string | string[]) {
   const folder: ProjectFolder = { id: `f${Date.now().toString(36)}`, name, projects: [] };
   return save((prefs) => {
     const all = [...folders(prefs), folder];
-    return { ...prefs, projectFolders: repo ? placeIn(all, repo, folder.id) : all };
+    return { ...prefs, projectFolders: [repos ?? []].flat().reduce((fs, repo) => placeIn(fs, repo, folder.id), all) };
   });
 }
 

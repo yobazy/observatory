@@ -23,6 +23,8 @@ export interface Prefs {
   topLead?: TopLeadPref | null;
   /** The machine's leads (`lead_roster`), for the project chats. */
   leadRoster?: RosterLead[];
+  /** Where Add clones and creates new projects (the desktop's S88 setting). */
+  projectsFolder?: string;
 }
 
 export interface ThreadRow {

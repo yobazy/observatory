@@ -21,6 +21,7 @@ import { allTags, cleanTag, layout, matches, type ProjectFolder } from "../nebul
 import { carriedTags } from "../nebula/threadtags";
 import { FolderGlyph } from "./ProjectOrganize";
 import { ContextMenu, type MenuItem } from "./Menu";
+import type { AddWay } from "./AddProjectDialog";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { reorderKey, useReorder, type DropInto } from "./useReorder";
 import { LeadMark, LinkDot, TopLeadRow } from "./SidebarLead";
@@ -53,7 +54,7 @@ export function Sidebar({
   onHide,
   onNewTask,
 }: {
-  onAddProject: () => void;
+  onAddProject: (way?: AddWay) => void;
   onHide: () => void;
   onNewTask: (worktree?: string) => void;
 }) {
@@ -146,6 +147,7 @@ export function Sidebar({
     );
   };
 
+  const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
   const [folderDialog, setFolderDialog] = useState<TextDialogSpec | ConfirmDialogSpec | null>(null);
   const openFolderMenu = (e: React.MouseEvent, folder: ProjectFolder) => {
@@ -268,7 +270,16 @@ export function Sidebar({
           >
             <FolderGlyph plus />
           </button>
-          <button className="icon-btn" onClick={onAddProject} title="Add a project: a git folder for nebula to run agents in (⌘O)" aria-label="Add project">
+          <button
+            className="icon-btn"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setAddMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+            title="Add a project: browse to a folder, clone one, or create one (⌘O for the dialog)"
+            aria-label="Add project"
+            aria-haspopup="menu"
+          >
             +
           </button>
         </div>
@@ -374,7 +385,7 @@ export function Sidebar({
               ) : (
                 <>
                   <p>No projects yet.</p>
-                  <button className="btn" onClick={onAddProject}>
+                  <button className="btn" onClick={() => onAddProject()}>
                     Add a project <kbd>⌘O</kbd>
                   </button>
                 </>
@@ -388,6 +399,18 @@ export function Sidebar({
 
       {projectMenu.element}
       {folderMenu && <ContextMenu {...folderMenu} onClose={() => setFolderMenu(null)} />}
+      {addMenu && (
+        <ContextMenu
+          {...addMenu}
+          label="Add a project"
+          items={[
+            { label: "Browse folder…", run: () => onAddProject("browse") },
+            { label: "Clone from URL…", run: () => onAddProject("clone") },
+            { label: "Create new project…", run: () => onAddProject("create") },
+          ]}
+          onClose={() => setAddMenu(null)}
+        />
+      )}
       {folderDialog?.kind === "text" && <TextDialog d={folderDialog} onClose={() => setFolderDialog(null)} />}
       {folderDialog?.kind === "confirm" && <ConfirmDialog d={folderDialog} onClose={() => setFolderDialog(null)} />}
       <Pet on={state.prefs.pet !== false} />

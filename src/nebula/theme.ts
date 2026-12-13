@@ -98,6 +98,8 @@ export interface DesktopPrefs
   readerWidth?: "wide";
   /** Where Save as note writes a reply (notes.rs), such as an Obsidian vault. */
   notesFolder?: string;
+  /** Where Add a project clones and creates new projects (S88); unset, ~/Programming or home. */
+  projectsFolder?: string;
   /** Hovering a path in a terminal shows its preview card; on unless off. */
   previewOnHover?: boolean;
   /** Files an agent shows with `nebula open` open in the preview; on unless off. */
