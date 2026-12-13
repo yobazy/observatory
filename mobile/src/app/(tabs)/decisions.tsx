@@ -12,7 +12,7 @@ import { FlatList, Platform, RefreshControl, StyleSheet, Text, View } from "reac
 import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TOP_PET } from "@shared/nebula/leadChat";
-import { answered, putAway, recheck, useDecisions, type Decision } from "@/nebula/decisions";
+import { answered, putAway, recheck, setShown, useDecisions, type Decision } from "@/nebula/decisions";
 import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
 import { useProjectGroups } from "@/nebula/fleet";
@@ -31,8 +31,8 @@ import { useLayoutOnChange } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
 import { C } from "@/theme";
 
-/** While the tab is open, each listed thread is read again this often. */
-const RECHECK_MS = 60_000;
+/** While the tab is open, the waits' ages move on this often. */
+const AGES_MS = 60_000;
 
 export default function Decisions() {
   const { list, ready, reached } = useDecisions();
@@ -44,17 +44,19 @@ export default function Decisions() {
   const [now, setNow] = useState(() => Date.now());
   const many = hosts.length > 1;
 
-  // Read them again on coming here, and now and then while here (the
-  // waits' ages too).
+  // Read what came since on coming here (a reply can land without a status
+  // change); after that a thread is read when its status moves, not on a
+  // timer. The waits' ages move on while here.
   useEffect(() => {
     if (!focused) return;
+    setShown(true);
     recheck();
     setNow(Date.now());
-    const t = setInterval(() => {
-      recheck();
-      setNow(Date.now());
-    }, RECHECK_MS);
-    return () => clearInterval(t);
+    const t = setInterval(() => setNow(Date.now()), AGES_MS);
+    return () => {
+      setShown(false);
+      clearInterval(t);
+    };
   }, [focused]);
 
   const groups = useProjectGroups();

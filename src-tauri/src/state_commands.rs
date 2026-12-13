@@ -19,9 +19,11 @@ pub async fn thread_transcript(
     session: String,
     from: Option<u64>,
     kind: Option<String>,
+    last: Option<u64>,
+    talk: Option<bool>,
     state: State<'_, TranscriptState>,
 ) -> Result<Option<Transcript>, String> {
-    transcript::thread_transcript(session, from, kind, &state).await
+    transcript::thread_transcript(session, from, kind, last, talk, &state).await
 }
 
 #[tauri::command]

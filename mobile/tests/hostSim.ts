@@ -64,6 +64,9 @@ export function machines(...ids: string[]) {
   /** Commands each machine leaves unanswered, or answers with an error. */
   const held = new Set<string>();
   const errs: Record<string, string> = {};
+  /** Machines whose server cuts transcript reads to the tail. */
+  const tails = new Set<string>();
+  const transcriptBytes: Record<string, number> = {};
 
   const sim = {
     clock: c,
@@ -138,8 +141,16 @@ export function machines(...ids: string[]) {
             any = true;
             const session = String(m.args.session);
             const from = typeof m.args.from === "number" ? m.args.from : -1;
-            const entries = (transcripts[session.replace(/^s-/, "")] ?? []).filter((e) => e.n >= from);
-            ws.reply({ id: m.id, ok: { entries, dropped: 0, turnEndedAt: null } });
+            const all = transcripts[session.replace(/^s-/, "")] ?? [];
+            let entries = all.filter((e) => e.n >= from);
+            // A current server cuts to the newest `last` (of your messages
+            // and the replies, with `talk`) and says so; an older one sends all.
+            const last = typeof m.args.last === "number" && tails.has(id) ? m.args.last : undefined;
+            if (last !== undefined) entries = entries.filter((e) => !m.args.talk || e.kind === "you" || e.kind === "claude").slice(-last);
+            // A transcript set from entry n on has dropped the n before it.
+            const ok = { entries, dropped: all[0]?.n ?? 0, turnEndedAt: null, ...(last !== undefined ? { last } : {}) };
+            transcriptBytes[id] = (transcriptBytes[id] ?? 0) + JSON.stringify(ok).length;
+            ws.reply({ id: m.id, ok });
           }
         }
         await settle();
@@ -159,6 +170,12 @@ export function machines(...ids: string[]) {
     refuse(cmd: string, err: string) {
       errs[cmd] = err;
     },
+    /** `id` runs a server that cuts transcript reads to the tail. */
+    cutsTail(id: string) {
+      tails.add(id);
+    },
+    /** The transcripts `id` has sent, in bytes of JSON. */
+    transcriptBytes: (id: string) => transcriptBytes[id] ?? 0,
     /** What was asked of `id` with `cmd`, on its current socket. */
     asked: (id: string, cmd: string) => msgs(sock(id)).filter((m) => m.cmd === cmd),
     /** Take the first key waiting to be typed, and only that. */

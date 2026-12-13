@@ -2,13 +2,18 @@
 // machine, by the rules the desktop's Decisions uses (waiting.ts, shared): a
 // thread whose latest reply's card asks you, or one stopped on a prompt in
 // its terminal, in the desktop's order, without what you put away. Each
-// finished thread's transcript is read once per status change, a few at a
-// time, as the desktop's decisions.ts does; the tab, its badge and Home's
-// "N decisions waiting" row share this one list.
+// finished thread is read once per status change, as the desktop's
+// decisions.ts does, and only its newest messages, then only what came
+// since (decisionReads.ts); again on coming to the tab and on a pull, for a
+// reply that landed without a status change. Each machine's reads go one
+// or two at a time, and wait while something is being sent to it or the
+// app is in the background. The tab, its badge and Home's "N decisions
+// waiting" row share this one list.
 import { useSyncExternalStore } from "react";
+import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { decisionsAcross, putAwayKeys, toRead, waitingFrom, type Decision, type Waiting } from "@shared/nebula/waiting";
-import { threadKey } from "@shared/nebula/projectThreads";
+import { decisionsAcross, putAwayKeys, toRead, type Decision, type Waiting } from "@shared/nebula/waiting";
+import { threadKey, type HostThread } from "@shared/nebula/projectThreads";
 import { getApp, subscribe, type AppState } from "./store";
 import { machinesOf, type HostMachine } from "./fleet";
 import { findLeads } from "./leads";
@@ -16,6 +21,7 @@ import { conn } from "./client";
 import { PutAway } from "./putAway";
 import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
+import { inLanes, ThreadReads } from "./decisionReads";
 
 export type { Decision } from "@shared/nebula/waiting";
 
@@ -70,10 +76,42 @@ function publish(ready: boolean) {
   listeners.forEach((l) => l());
 }
 
+const reads = new ThreadReads((hostId, agent, from, win) => conn(hostId).readTranscript(agent, from, win));
+
+/** The tab is on screen. Off it, only a thread whose status moved is read
+ *  (for the badge and Home's count), one at a time. */
+let shown = false;
+
+/** Reads at once on one machine: two where each is a few messages and the
+ *  tab is open, else one (a whole log on an older server, or before it's
+ *  known). */
+const lanesOf = (hostId: string) => (shown && reads.tails.get(hostId) ? 2 : 1);
+
+let active = RNAppState.currentState === "active";
+/** Not now for this machine: a reply's keys go first, not behind reads on
+ *  a slow link (outbox.ts), and nothing is read in the background. */
+const held = (hostId: string) => !active || sendingTo(hostId);
+
 let timer: ReturnType<typeof setTimeout> | null = null;
 let scanning = false;
 let again = false;
 let firstDone = false;
+
+/** Read `rows` of one machine, `lanesOf` at a time; false when it was
+ *  held back before the end. */
+function readMachine(hostId: string, rows: HostThread[]): Promise<boolean> {
+  return inLanes(rows, lanesOf(hostId), () => held(hostId), async (r) => {
+    const f = found.get(r.key);
+    const changed = !f || f.at !== r.agent.status_changed_at || f.status !== r.agent.status;
+    const got = await reads.waiting(hostId, r.key, r.agent, changed).catch(() => undefined);
+    // Unreadable: a prompt still shows; a reply waits for the next read.
+    if (got !== undefined) {
+      found.set(r.key, { at: r.agent.status_changed_at, status: r.agent.status, got });
+      reread.delete(r.key);
+    }
+    publish(firstDone);
+  });
+}
 
 async function scan() {
   if (scanning) {
@@ -81,29 +119,22 @@ async function scan() {
     return;
   }
   scanning = true;
+  let later = false;
   try {
     const s = getApp();
     const machines = reachedOf(s);
-    // Not a machine something is being sent to: a reply's keys go first,
-    // not behind a batch of whole transcripts on a slow link (outbox.ts).
-    const rows = toRead(machines, Date.now(), leadsOf(s)).filter((r) => !sendingTo(r.hostId));
+    const rows = toRead(machines, Date.now(), leadsOf(s));
+    reads.keepOnly(new Set(rows.map((r) => r.key)));
     const stale = rows.filter((r) => {
       const f = found.get(r.key);
       return !f || f.at !== r.agent.status_changed_at || f.status !== r.agent.status || reread.has(r.key);
     });
-    for (const r of rows) reread.delete(r.key);
     publish(firstDone);
-    // A few at a time, the list shown after each.
-    for (let i = 0; i < stale.length; i += 4) {
-      const batch = stale.slice(i, i + 4);
-      const got = await Promise.all(batch.map((r) => conn(r.hostId).readTranscript(r.agent, null).catch(() => null)));
-      batch.forEach((r, j) => {
-        // Unreadable: a prompt still shows; a reply waits for the next read.
-        const t = got[j];
-        if (t) found.set(r.key, { at: r.agent.status_changed_at, status: r.agent.status, got: waitingFrom(r.agent, t.entries) });
-      });
-      publish(firstDone);
-    }
+    const by = new Map<string, HostThread[]>();
+    for (const r of stale) by.set(r.hostId, [...(by.get(r.hostId) ?? []), r]);
+    // The machines side by side, each at its own pace.
+    const done = await Promise.all([...by].map(([hostId, list]) => readMachine(hostId, list)));
+    later = done.includes(false);
     if (machines.length) firstDone = true;
     publish(firstDone);
   } finally {
@@ -111,9 +142,12 @@ async function scan() {
     if (again) {
       again = false;
       schedule();
-    }
+    } else if (later) schedule(HELD_MS);
   }
 }
+
+/** How soon a machine held back is looked at again. */
+const HELD_MS = 2_000;
 
 function schedule(ms = 300) {
   if (timer) clearTimeout(timer);
@@ -138,6 +172,10 @@ function start() {
   };
   subscribe(changed);
   changed();
+  RNAppState.addEventListener("change", (st) => {
+    active = st === "active";
+    if (active) schedule();
+  });
 }
 
 function listen(l: () => void) {
@@ -151,12 +189,17 @@ export function useDecisions(): Decisions {
   return useSyncExternalStore(listen, () => snap, () => snap);
 }
 
-/** Read again what's listed, and any thread named: for when the tab comes
- *  on screen, a pull, and now and then while it's open. */
+/** Read again what's listed (only what came since), and any thread named:
+ *  for when the tab comes on screen and a pull. */
 export function recheck(keys: string[] = []) {
   for (const d of snap.list) reread.add(d.key);
   for (const k of keys) reread.add(k);
   schedule(0);
+}
+
+/** The tab came on screen (true) or went (false). */
+export function setShown(on: boolean) {
+  shown = on;
 }
 
 /** Answered from here: it goes from the list at once. */

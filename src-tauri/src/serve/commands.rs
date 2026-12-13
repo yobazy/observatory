@@ -124,6 +124,9 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "session")?,
             arg(a, "from")?,
             arg(a, "kind")?,
+            // The phone's Decisions: the newest few messages (transcript.rs).
+            arg(a, "last")?,
+            arg(a, "talk")?,
             &shared.transcript,
         )
         .await),

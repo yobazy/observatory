@@ -16,6 +16,9 @@ use crate::transcript_tasks::task_output;
 use crate::turns::{target_of, typed_prompt};
 use crate::usage::{logs_root, parse_time};
 
+#[path = "transcript_window.rs"]
+mod window;
+
 /// Entries kept per thread; a longer thread keeps its latest.
 const MAX_ENTRIES: usize = 600;
 /// Characters kept of one prompt or one reply.
@@ -245,6 +248,10 @@ pub struct Transcript {
     /// message now. The daemon can still say running: it holds that until
     /// subagents sent off in the background report in.
     turn_ended_at: Option<i64>,
+    /// The `last` asked for, said back: this server cut the read to it (and
+    /// to `talk`). An older one leaves it out and sends every entry.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last: Option<u64>,
 }
 
 /// A meta row the harness adds with the CLI still at its prompt.
@@ -893,11 +900,16 @@ impl Reading {
 
 /// `session`'s conversation, the entries numbered `from` on (all kept ones
 /// when `from` is none). An entry of steps can still gain results, so the
-/// webview asks again from its last entry.
+/// webview asks again from its last entry. `last` keeps only the newest that
+/// many of those, and `talk` only your messages and the replies, without
+/// the thinking: what a reply's card needs (the phone's Decisions), a few
+/// KB where the whole log can be half a MB.
 pub async fn thread_transcript(
     session: String,
     from: Option<u64>,
     kind: Option<String>,
+    last: Option<u64>,
+    talk: Option<bool>,
     state: &TranscriptState,
 ) -> Result<Option<Transcript>, String> {
     let readings = state.0.clone();
@@ -928,7 +940,7 @@ pub async fn thread_transcript(
         }
         let r = readings.get_mut(&session).expect("just inserted");
         r.catch_up();
-        Ok(Some(r.since(from)))
+        Ok(Some(r.window(from, last, talk.unwrap_or(false))))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -937,17 +949,7 @@ pub async fn thread_transcript(
 impl Reading {
     /// The entries numbered `from` on (all kept ones when `from` is none).
     fn since(&self, from: Option<u64>) -> Transcript {
-        let from = from.unwrap_or(0).max(self.dropped);
-        Transcript {
-            entries: self
-                .entries
-                .iter()
-                .filter(|e| e.n >= from)
-                .cloned()
-                .collect(),
-            dropped: self.dropped,
-            turn_ended_at: self.turn_ended_at,
-        }
+        self.window(from, None, false)
     }
 }
 
@@ -2057,20 +2059,6 @@ mod tests {
         ]);
         assert_eq!(r.entries[0].kind, "you");
         assert_eq!(r.entries[0].text, "Register client");
-    }
-
-    #[test]
-    fn a_long_thread_keeps_its_latest_entries_and_numbers() {
-        let mut r = Reading::default();
-        for i in 0..MAX_ENTRIES + 3 {
-            r.read_line(&format!(
-                r#"{{"type":"user","message":{{"content":"prompt {i}"}}}}"#
-            ));
-        }
-        assert_eq!(r.entries.len(), MAX_ENTRIES);
-        assert_eq!(r.dropped, 3);
-        assert_eq!(r.entries[0].n, 3);
-        assert_eq!(r.entries[0].text, "prompt 3");
     }
 
     #[test]

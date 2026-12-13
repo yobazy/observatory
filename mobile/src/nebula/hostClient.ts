@@ -153,10 +153,13 @@ export class HostClient {
     };
   }
 
-  /** The thread as a conversation (transcript.rs), from entry `from` on. */
-  readTranscript(agent: Agent, from: number | null): Promise<Transcript | null> {
+  /** The thread as a conversation (transcript.rs), from entry `from` on;
+   *  with `win`, only the newest `last` of them, and only your messages and
+   *  the replies when `talk` (a server that does says `last` back; an older
+   *  one sends everything from `from`). */
+  readTranscript(agent: Agent, from: number | null, win?: { last: number; talk: boolean }): Promise<Transcript | null> {
     if (!agent.session_id) return Promise.resolve(null);
-    return this.invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from, kind: agent.kind });
+    return this.invoke<Transcript | null>("thread_transcript", { session: agent.session_id, from, kind: agent.kind, ...win });
   }
 
   /** Attach, Detach and Resize go in order, one after another. */

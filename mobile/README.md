@@ -120,7 +120,8 @@ Home and Settings say to pair it again.
   Decisions (every open decision on every machine, answered in place card after card: a reply's
   card with its buttons and Send, or a prompt in its terminal; swipe or ⋯ to put one away;
   `nebula/decisions.ts`, `components/DecisionCard.tsx`, the desktop's rules from the shared
-  `src/nebula/waiting.ts`), Projects (each project once, its threads from every machine it's on,
+  `src/nebula/waiting.ts`; each thread's newest messages only, then what came since,
+  `nebula/decisionReads.ts`), Projects (each project once, its threads from every machine it's on,
   `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Usage, App:
   version, updates). `usage` is the plan limits per machine, one card per account, opened from
   Settings › Usage or Home's usage line. A machine on an older Observatory says so on its
