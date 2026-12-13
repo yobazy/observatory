@@ -1,0 +1,374 @@
+/* The pane's cards (Canvas.tsx): hairline rounded cards 6px apart on a
+   canvas a step darker than they are. Only the focused card's edge lights,
+   and a lone card shows no edge or header at all: it's the pane as it was,
+   the eyepiece well of .pane-body showing through. (After Orca, MIT,
+   Copyright (c) 2026 Lovecast Inc.: src/renderer/src/assets/terminal.css.) */
+.canvas {
+  --card-bg: var(--term);
+  --canvas-bg: color-mix(in srgb, var(--term) 58%, #000);
+  --card-edge: var(--line);
+  --card-edge-on: color-mix(in srgb, var(--text) 42%, var(--line));
+  --card-well: color-mix(in srgb, var(--term) 70%, #000);
+  position: absolute;
+  inset: 0;
+}
+:root[data-mode="light"] .canvas {
+  --canvas-bg: var(--night);
+  --card-edge-on: color-mix(in srgb, var(--text) 40%, var(--line));
+  --card-well: var(--term);
+}
+:root[data-mode="black"] .canvas {
+  --canvas-bg: #000;
+  --card-well: #000;
+}
+.canvas:not(.is-lone) {
+  z-index: 2;
+  background: var(--canvas-bg);
+}
+.grid-view > .canvas {
+  position: relative;
+  inset: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+}
+.canvas:not(.is-lone) .card {
+  z-index: 0;
+  overflow: hidden;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--r-md);
+  background: var(--grain), var(--card-bg);
+  transition: border-color var(--dur-quick) ease;
+}
+.canvas:not(.is-lone) .card.is-focused {
+  border-color: var(--card-edge-on);
+}
+.card-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 3px 0 8px;
+  border-bottom: 1px solid var(--card-edge);
+  color: var(--faint);
+  font-size: 11.5px;
+  white-space: nowrap;
+  user-select: none;
+}
+.card.is-focused .card-head {
+  color: var(--muted);
+}
+.card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 20px;
+  margin-left: -5px;
+  padding: 0 6px 0 5px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  overflow: hidden;
+  cursor: pointer;
+}
+.card-title:hover,
+.card-title:focus-visible {
+  background: var(--shade-hover);
+  color: var(--text);
+  outline: none;
+}
+.card-title:focus-visible {
+  box-shadow: var(--ring-cursor);
+}
+.card-caret {
+  font-size: 8px;
+  opacity: 0.7;
+}
+.card-thread,
+.card-thread-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 600;
+}
+.card-where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--faint);
+}
+.card-head .pill {
+  flex: none;
+  font-size: 10.5px;
+  padding: 1px 7px;
+}
+.card-gap {
+  flex: 1;
+}
+/* A card's status dot holds still: the sidebar row and the band's plates
+   already move, and every running animation costs idle CPU. */
+.card-head .sdot,
+.card-head .sdot::before,
+.card-head .sdot::after,
+.card-head .sdot * {
+  animation: none !important;
+}
+.card-x {
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+}
+.card-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The open thread's terminal, laid over its card's body. */
+.self-term {
+  position: absolute;
+}
+.self-term.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+.xterm-slot {
+  display: contents;
+}
+.canvas:not(.is-lone) .self-term {
+  z-index: 1;
+}
+/* In a card, the terminal keeps a small well of its own. */
+.canvas:not(.is-lone) .self-term::before,
+.canvas:not(.is-lone) .card-term::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 7px;
+  background: var(--card-well);
+  pointer-events: none;
+}
+.canvas:not(.is-lone) .self-term .xterm-host,
+.canvas:not(.is-lone) .card-xterm {
+  inset: 10px 6px 8px 14px;
+}
+
+/* Another thread's terminal (ThreadTerm.tsx). */
+.card-term {
+  position: absolute;
+  inset: 0;
+}
+.card-xterm {
+  position: absolute;
+  inset: 20px 16px 14px 24px;
+}
+.card-term-exit {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 8px;
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* The preview, when a card shows it (PreviewHost.tsx). */
+.card-preview {
+  position: absolute;
+  inset: 0;
+}
+.card-preview:empty {
+  pointer-events: none;
+}
+.card-preview > .fpv {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-left: 0;
+}
+.card-preview .fpv-head {
+  padding-left: 12px;
+}
+.canvas:not(.is-lone) .card-preview .fpv-head {
+  height: 32px;
+  min-height: 32px;
+}
+.card-files {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.card-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.card-note p {
+  margin: 0;
+}
+
+/* An empty card: what to show in it. */
+.card-picker {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 16px;
+}
+.card-picker-lead {
+  margin: 0 0 8px 10px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.card-picker ul {
+  display: grid;
+  gap: 2px;
+  width: min(300px, 100%);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.card-picker button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.card-picker button:hover {
+  background: var(--shade-hover);
+}
+.card-picker button:focus-visible {
+  outline: none;
+  background: var(--shade-cursor);
+  box-shadow: var(--ring-cursor);
+}
+.card-picker-name {
+  font-weight: 600;
+}
+.card-picker-hint {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The strip between two cards. Its hit area reaches past the 6px gap. */
+.card-gutter {
+  position: absolute;
+  z-index: 4;
+  outline: none;
+  touch-action: none;
+}
+.card-gutter.is-row {
+  cursor: col-resize;
+}
+.card-gutter.is-col {
+  cursor: row-resize;
+}
+.card-gutter::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+.card-gutter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 2px;
+  transition: background-color var(--dur-quick) ease;
+}
+.card-gutter.is-row::after {
+  width: 2px;
+}
+.card-gutter.is-col::after {
+  height: 2px;
+}
+.card-gutter:hover::after,
+.card-gutter:focus-visible::after {
+  background: var(--accent);
+}
+body.is-resizing-cards {
+  user-select: none;
+}
+body.is-resizing-cards iframe,
+body.is-resizing-cards .xterm {
+  pointer-events: none;
+}
+
+/* A view dragged from the band: where it would land, and its label. */
+.card-drop {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
+  pointer-events: none;
+  transition:
+    left 90ms ease,
+    top 90ms ease,
+    width 90ms ease,
+    height 90ms ease;
+}
+.card-ghost {
+  position: fixed;
+  z-index: 1000;
+  padding: 3px 9px;
+  border-radius: var(--r-sm);
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+.canvas.is-dropping .card,
+.canvas.is-dropping .self-term {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-drop {
+    transition: none;
+  }
+}

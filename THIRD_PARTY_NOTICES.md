@@ -100,12 +100,20 @@ Adapted elsewhere:
   `src/main/github/client/fetch/pr-conversation-response.ts`,
   `src/main/github/client/update/resolve-review-thread.ts`,
   `src/main/github/client/merge/pr-auto-merge.ts`).
+- `src/components/ProjectPageRows.tsx`: a project setting that follows the app-wide default,
+  shown as "Use global (…)" first in its picker with the default named under it
+  (`src/renderer/src/components/settings/repository/worktrees/RepositoryWorktreeDefaultsSection.tsx`,
+  `src/renderer/src/components/settings/page/setting-ownership.ts`).
 - `src-tauri/src/files.rs`: quick open's ranking, files opened lately first in the order they
   were opened, then the rest by match (`file-actions/quick-open/quick-open-history-ranking.ts`).
 - `src-tauri/src/convo_search_said.rs`: a search hit's lead-in, trimmed to a word's start
   (`src/renderer/src/components/right-sidebar/ai-vault/search/AiVaultSearchEvidence.tsx`).
 - `src/styles.css`: the motion timings and the hover, selected and keyboard-cursor shading
   (`src/renderer/src/assets/main.css`).
+- `src/components/Canvas.tsx` and `src/components/canvas.css`: panes as hairline rounded cards
+  with gaps between them, only the focused card's border brightened and a lone card's hidden
+  (`src/renderer/src/assets/terminal.css`), and the empty split pane's short list of what to open
+  in it (`src/renderer/src/components/tab-group/landing/SplitPaneLanding.tsx`).
 - `src/nebula/animationClock.ts`: one clock for looping status animations, and stopping them out
   of sight (`src/renderer/src/components/ui/shared-animation-clock.ts`, `src/renderer/src/assets/main.css`).
 - `src/nebula/statusShape.ts` and `src/components/StatusDot.tsx`: a shape for each status as well
@@ -124,11 +132,32 @@ Adapted elsewhere:
 - `src/components/Palette.tsx`: the key-hint footer, live status and short ages on thread rows,
   and highlighted matches (`src/renderer/src/components/worktree-jump/worktree-jump-palette-surface.tsx`,
   `src/renderer/src/components/cmd-j/palette-live-status.tsx`, `src/renderer/src/components/cmd-j/palette-session-age.ts`).
+- `src/nebula/machineHealth.ts` and `src-tauri/src/machine_window.rs`: a machine's connection
+  states, with only a verdict of down getting the warning look
+  (`src/renderer/src/runtime/hosts/connections/runtime-host-connection-state.ts`), and
+  `src/components/StatusMachines.tsx`: the status-bar segment with a row and a reconnect per host
+  (`src/renderer/src/components/status-bar/host-connections/SshStatusSegment.tsx`).
 - `src/nebula/settingsSearch.ts` and `src/nebula/settingsTarget.ts`: ranking settings by where the
   query lands, and opening Settings at one row, waiting for it to mount and tinting it
   (`src/renderer/src/components/settings/search/settings-search.ts`,
   `src/renderer/src/components/settings/navigation/settings-deep-link-target-watcher.ts`,
   `src/renderer/src/components/settings/section-layout/settings-target-highlight.ts`).
+- `src/components/AppRail.tsx`: a 40px rail of the app's pages at the window's edge
+  (`src/renderer/src/components/app-rail/app-rail-layout.ts`), and `src/components/InboxFeed.tsx`:
+  an inbox row's layout, its face, title with kind and age, one line of what it says and a muted
+  line of where it lives, its actions over the age on hover
+  (`src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx`).
+- `src/nebula/remote.ts` and `src/components/MachineTag.tsx`: one list across machines, where a
+  project on both is one project with its threads tagged by machine, and a lost machine's rows
+  stay from what was last seen (`src/shared/sidebar-list/hosts/host-section-rows.ts`,
+  `src/renderer/src/components/sidebar/worktree-list/rows/project-header-host-context.ts`,
+  `docs/site/content/docs/model/worktrees.mdx`).
+- `src/nebula/runOn.ts` and `src/components/RunOnField.tsx`: New task's Run on picker, where a
+  machine that can't run yet keeps its place with its state and a Retry, and a project a machine
+  lacks offers to be cloned there or pointed at a folder that's there
+  (`src/renderer/src/components/new-workspace/run-target/RunTargetCombobox.tsx`,
+  `src/renderer/src/components/new-workspace/run-target/RunTargetRowActions.tsx`,
+  `src/renderer/src/components/new-workspace/project-location/SetProjectLocationDialog.tsx`).
 - `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
   with its title above it and hairlines between rows, its body set a pixel under the card's
   border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).

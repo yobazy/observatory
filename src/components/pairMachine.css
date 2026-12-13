@@ -1,0 +1,18 @@
+/* Settings › Machines › Pair with a machine (PairMachine.tsx). */
+.pair-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pair-form .setting-input {
+  flex: 1;
+  min-width: 0;
+}
+.pair-form .pair-code {
+  flex: 0 0 110px;
+}
+.pair-error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--st-error);
+}

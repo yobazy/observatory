@@ -27,6 +27,26 @@ hljs.registerAliases(["py"], { languageName: "python" });
 hljs.registerAliases(["yml"], { languageName: "yaml" });
 hljs.registerAliases(["md"], { languageName: "markdown" });
 
+/** The language a file's name says it's in, when one is loaded. */
+export function languageOf(path: string): string | null {
+  const ext = /\.([\w+-]+)$/.exec(path)?.[1]?.toLowerCase();
+  return ext && hljs.getLanguage(ext) ? ext : null;
+}
+
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** One line of code as colored HTML (escaped, so safe to set). Colored on
+ *  its own, so a line inside a block comment may come out as code; a diff
+ *  shows lines out of their file anyway. Very long lines stay plain. */
+export function highlightLine(text: string, lang: string | null): string {
+  if (!lang || text.length > 800) return escapeHtml(text);
+  try {
+    return hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+  } catch {
+    return escapeHtml(text);
+  }
+}
+
 /** The fenced blocks under `root` that name a language we know and aren't
  *  colored yet. */
 function uncolored(root: HTMLElement): HTMLElement[] {

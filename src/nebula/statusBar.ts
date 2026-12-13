@@ -3,7 +3,7 @@
 // the tests can run it.
 import type { Agent } from "./types";
 
-export type StatusItem = "usage" | "threads" | "git" | "servers" | "awake" | "nebula";
+export type StatusItem = "usage" | "threads" | "git" | "servers" | "awake" | "machines" | "nebula";
 
 /** Left to right. The attention pill isn't listed: it's pinned right and
  *  only there when something needs doing. */
@@ -13,6 +13,7 @@ export const STATUS_ITEMS: { id: StatusItem; label: string }[] = [
   { id: "git", label: "Git" },
   { id: "servers", label: "Dev servers" },
   { id: "awake", label: "Keep awake" },
+  { id: "machines", label: "Machines" },
   { id: "nebula", label: "nebula connection" },
 ];
 

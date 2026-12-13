@@ -8,6 +8,7 @@ import { restartToUpdate, useUpdateState } from "../nebula/updates";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { useRecentCount, useVisits } from "../nebula/recent";
 import { RECENT_COUNTS, recentProjects, type RecentCount } from "../nebula/recentList";
+export { MachineTag } from "./MachineTag";
 
 /** Slides the rows of `list` from where they were to where they are now
  *  whenever `order` changes, and fades in rows that just joined, so a
@@ -158,21 +159,6 @@ export function ListGlyph() {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
       <path d="m2 4 1.2 1.2L5.4 3M2 10l1.2 1.2L5.4 9M7.5 4.2h6.5M7.5 10.2h6.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-/** A speech bubble: a session asking you something. */
-export function AskGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
     </svg>
   );
 }

@@ -1,0 +1,163 @@
+// The app rail: a 40px column of icons at the window's left edge, one per
+// page, below the traffic lights. Threads and Inbox pick what the list
+// beside it shows; the rest open their page over the threads, and a second
+// click closes it. Settings sits at the bottom. On the phone it lies along the
+// bottom of the list instead, as a row that scrolls sideways.
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/app-rail/app-rail-layout.ts
+import { setState, useAppState, waitingAgents } from "../nebula/store";
+import { useWaiting } from "../nebula/decisions";
+import { useBatches } from "../nebula/batch";
+import { dirtyWorktrees } from "../nebula/uncommitted";
+import { useSidebarPrefs, type ListPage } from "../nebula/sidebarLayout";
+import { ActivityGlyph } from "./Activity";
+import { AutomationsRailButton } from "./Automations";
+import { ForkGlyph } from "./Inbox";
+import { IdeasRailButton } from "./Ideas";
+import { RailButton } from "./RailButton";
+import { BoardGlyph, GearGlyph, ListGlyph } from "./SidebarParts";
+import { BranchGlyph } from "./Uncommitted";
+import { UsageRailButton } from "./Usage";
+
+export function AppRail({
+  bar = false,
+  listShown,
+  onPage,
+  mapOn,
+  onMap,
+  onDispatch,
+}: {
+  /** The phone's row along the bottom of the list, rather than a column. */
+  bar?: boolean;
+  listShown: boolean;
+  onPage: (page: ListPage) => void;
+  mapOn: boolean;
+  onMap: () => void;
+  onDispatch: () => void;
+}) {
+  const state = useAppState();
+  const { page } = useSidebarPrefs();
+  const view = state.view;
+  const waiting = waitingAgents(state).length;
+  const decisions = useWaiting()?.length ?? 0;
+  const boardOn = useBatches().some((b) => !b.dismissed) || view === "dispatch";
+  const dirty = dirtyWorktrees(state);
+  const files = dirty.reduce((n, d) => n + d.files, 0);
+  const toggle = (v: typeof view) => setState((s) => ({ view: s.view === v ? "sessions" : v }));
+  return (
+    <nav className={`app-rail${bar ? " is-bar" : ""}`} aria-label="Pages" data-tauri-drag-region>
+      <div className="rail-group">
+        <RailButton
+          label="Threads"
+          keys="⇧⌘S"
+          aria="Shift+Meta+S"
+          detail="Your projects and their threads. ⇧⌘S switches to the Inbox, ⌘B hides the list."
+          on={listShown && page === "threads"}
+          onClick={() => onPage("threads")}
+        >
+          <ThreadsGlyph />
+        </RailButton>
+        <RailButton
+          label="Inbox"
+          keys="⇧⌘S"
+          aria="Shift+Meta+S"
+          detail={`${waiting ? `${waiting} waiting on you. ` : ""}Waiting on you, finished while you were away, and follow up, in one feed. ⌘J opens the next one waiting.`}
+          on={listShown && page === "inbox"}
+          onClick={() => onPage("inbox")}
+          count={waiting}
+        >
+          <InboxGlyph />
+        </RailButton>
+        <RailButton
+          label="Decisions"
+          keys="⌥⌘J"
+          aria="Alt+Meta+J"
+          detail={`${decisions ? `${decisions} waiting. ` : ""}Every open question in one place, to answer one card at a time.`}
+          on={view === "inbox"}
+          onClick={() => toggle("inbox")}
+          dot={decisions ? "hot" : null}
+        >
+          <ForkGlyph />
+        </RailButton>
+        <span className="rail-sep" aria-hidden />
+        {!bar && (
+          <RailButton
+            label="Map"
+            keys="⇧⌘G"
+            aria="Shift+Meta+G"
+            detail="Every project and its threads, as a map."
+            on={mapOn && view === "sessions"}
+            onClick={onMap}
+          >
+            <MapGlyph />
+          </RailButton>
+        )}
+        <RailButton label="Dispatch" keys="⇧⌘N" aria="Shift+Meta+N" detail="Your to-do list, routed to projects." on={false} onClick={onDispatch}>
+          <ListGlyph />
+        </RailButton>
+        {boardOn && (
+          <RailButton label="Dispatch board" detail="Every dispatched task." on={view === "dispatch"} onClick={() => toggle("dispatch")}>
+            <BoardGlyph />
+          </RailButton>
+        )}
+        <IdeasRailButton />
+        <RailButton
+          label="Uncommitted"
+          detail={files ? `${files} ${files === 1 ? "file" : "files"} on ${dirty.length} ${dirty.length === 1 ? "branch" : "branches"}, by the thread that left them.` : "Nothing uncommitted."}
+          on={view === "uncommitted"}
+          onClick={() => toggle("uncommitted")}
+        >
+          <BranchGlyph />
+        </RailButton>
+        <span className="rail-sep" aria-hidden />
+        <RailButton label="Activity" keys="⌥⌘U" aria="Alt+Meta+U" detail="What's running in your projects, and the CPU and memory it takes." on={view === "activity"} onClick={() => toggle("activity")}>
+          <ActivityGlyph />
+        </RailButton>
+        <AutomationsRailButton />
+        <UsageRailButton />
+      </div>
+      <div className="rail-group rail-foot">
+        <RailButton label="Settings" keys="⌘," aria="Meta+Comma" on={view === "settings"} onClick={() => toggle("settings")}>
+          <GearGlyph />
+        </RailButton>
+      </div>
+    </nav>
+  );
+}
+
+/** Rows of a list: Threads. */
+function ThreadsGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+      <path d="M5.5 4h8M5.5 8h8M5.5 12h8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      <circle cx="2.75" cy="4" r="1" fill="currentColor" />
+      <circle cx="2.75" cy="8" r="1" fill="currentColor" />
+      <circle cx="2.75" cy="12" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** A tray: the Inbox. */
+function InboxGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+      <path
+        d="M2 9.5 3.8 3.4a1 1 0 0 1 1-.7h6.4a1 1 0 0 1 1 .7L14 9.5v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1zM2 9.5h3.2l.8 1.6h4l.8-1.6H14"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** A body and its orbit: the Map. */
+function MapGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+      <circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <ellipse cx="8" cy="8" rx="6.2" ry="3.4" fill="none" stroke="currentColor" strokeWidth="1.2" transform="rotate(-25 8 8)" />
+      <circle cx="13.4" cy="5.4" r="1" fill="currentColor" />
+    </svg>
+  );
+}

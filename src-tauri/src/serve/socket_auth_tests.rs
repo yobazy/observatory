@@ -12,6 +12,8 @@ const HOST: (&str, &str) = ("host", "pc.example.ts.net:7443");
 const PAGE: (&str, &str) = ("origin", "https://pc.example.ts.net:7443");
 /// What a webview on the Mac sends as its socket's Origin.
 const WEBVIEW: (&str, &str) = ("origin", "tauri://localhost");
+/// What a development build's webview sends: Vite's page.
+const DEV: (&str, &str) = ("origin", "http://localhost:1420");
 
 fn app(name: &str) -> App {
     let dir = std::env::temp_dir().join(format!("obs-sockauth-{name}-{}", std::process::id()));
@@ -58,9 +60,21 @@ async fn a_paired_token_as_a_subprotocol_gets_onto_the_socket() {
     // Past the checks: the request built here isn't a real upgrade, so the
     // socket itself answers 400, never 401 or 403.
     assert_eq!(got, StatusCode::BAD_REQUEST);
-    // Without it, a webview's socket is another site's page.
+    // A release build's webview gets in by its origin alone (S44)...
     let got = status(&app, "GET", "/ws", &[LOGIN, HOST, WEBVIEW]).await;
+    assert_eq!(got, StatusCode::BAD_REQUEST);
+    // ...but a development build's page is another site's without the
+    // token, and gets in with it.
+    let got = status(&app, "GET", "/ws", &[LOGIN, HOST, DEV]).await;
     assert_eq!(got, StatusCode::FORBIDDEN);
+    let got = status(
+        &app,
+        "GET",
+        "/ws",
+        &[LOGIN, HOST, DEV, ("sec-websocket-protocol", &offer)],
+    )
+    .await;
+    assert_eq!(got, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

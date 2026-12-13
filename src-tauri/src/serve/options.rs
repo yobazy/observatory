@@ -99,10 +99,10 @@ pub(super) fn options(args: &[String]) -> Result<Options, String> {
         None => auth::owner_from_tailscale()
             .map_err(|e| format!("{e}. Pass --owner with your tailnet login."))?,
     };
-    machines::set(machines::Machines {
-        here: flag(args, "--name", "OBSERVATORY_NAME").unwrap_or_else(machines::here_default),
-        peers: machines::peers(args)?,
-    });
+    machines::set(
+        flag(args, "--name", "OBSERVATORY_NAME"),
+        machines::peers(args)?,
+    );
     transcribe::set(transcribe::parse(
         flag(args, "--whisper", "OBSERVATORY_WHISPER_URL"),
         flag(args, "--whisper-model", "OBSERVATORY_WHISPER_MODEL"),

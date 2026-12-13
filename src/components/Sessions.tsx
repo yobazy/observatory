@@ -26,7 +26,7 @@ import { fanOutOf, openCompare } from "../nebula/fanout";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
 import { EditorButton } from "./Editor";
-import { openReview } from "../nebula/diff";
+import { showChanges } from "./Inspector";
 import { setArchived, useRowMenu, type Seed } from "./RowMenu";
 import { PanelGlyph } from "./SidebarParts";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
@@ -41,7 +41,7 @@ import { reorderKey, useReorder } from "./useReorder";
 import { Plate } from "./Plate";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BranchGlyph, ProjectLeadPet, ProjectPlate, RemoteThreads, ShellGlyph, UpGlyph } from "./SessionsParts";
+import { BranchGlyph, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -224,13 +224,12 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
             <ProjectIcon project={project} size={18} onlyPicked />
             <span className="sessions-name">{project.name}</span>
           </h1>
-          <p className="sessions-path" title={project.repo_path}>
-            {project.repo_path.replace(/^\/Users\/[^/]+/, "~")}
-          </p>
+          <p className="sessions-path" title={project.repo_path}>{project.repo_path.replace(/^\/Users\/[^/]+/, "~")}</p>
           <ProjectIdeas repo={project.repo_path} />
         </div>
         <div className="sessions-actions">
           <ProjectLeadPet projectId={project.id} />
+          <ProjectHeadMenu project={project} />
           <button className="icon-btn" title="Hide tasks (⌥⌘B)" aria-label="Hide tasks" onClick={onHide}>
             <PanelGlyph />
           </button>
@@ -349,7 +348,6 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
             onDelete={rowMenu.deleteWorktree}
           />
         ))}
-        {!filtering(filter) && <RemoteThreads projectId={project.id} />}
         {on.length > 0 && !firstMatch ? (
           <p className="sessions-no-match">
             No threads tagged {on.map((t) => `#${t}`).join(" and ")}
@@ -719,8 +717,8 @@ function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
     parts.push(
       <button
         className="link-btn git-review"
-        onClick={() => openReview(worktree.id)}
-        title={files > 0 ? "Review the uncommitted changes" : "Review what this branch changed"}
+        onClick={() => showChanges(worktree.id)}
+        title={files > 0 ? "Show the uncommitted changes in the inspector" : "Show what this branch changed in the inspector"}
       >
         Review
       </button>,

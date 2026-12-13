@@ -10,7 +10,7 @@ import {
   type FoundImage,
   type ShownIcon,
 } from "../nebula/icons";
-import { flash, getState, useAppState } from "../nebula/store";
+import { flash, getState, openSettings, useAppState } from "../nebula/store";
 import type { Project } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
@@ -21,7 +21,6 @@ import { getSidebarPrefs, togglePinned } from "../nebula/sidebarLayout";
 import { FolderDialog, ProjectDetailsDialog } from "./ProjectOrganize";
 import { locateProject } from "../nebula/relocate";
 import { useCards } from "../nebula/cards";
-import { CardDialog, type CardTarget } from "./CardDialog";
 import { openLeadSettings } from "./LeadDialog";
 import { Plate } from "./Plate";
 import { Scrim } from "./Scrim";
@@ -214,7 +213,6 @@ export function useProjectMenu() {
   const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
   const [picking, setPicking] = useState<Project | null>(null);
   const [confirm, setConfirm] = useState<ConfirmDialogSpec | null>(null);
-  const [card, setCard] = useState<CardTarget | null>(null);
   const [details, setDetails] = useState<Project | null>(null);
   const [filing, setFiling] = useState<Project | null>(null);
   const [tagging, setTagging] = useState<Project | null>(null);
@@ -230,8 +228,8 @@ export function useProjectMenu() {
       items.push({ label: "Locate folder…", run: () => void locateProject(project) });
     }
     items.push({
-      label: cards[project.id]?.isHome ? "Project card (Home)…" : "Project card…",
-      run: () => setCard({ cardKey: project.id, name: project.name, folder: project.repo_path }),
+      label: cards[project.id]?.isHome ? "Project settings (Home)…" : "Project settings…",
+      run: () => openSettings({ tab: "Projects", project: project.id }),
       separated: items.length > 0,
     });
     items.push({
@@ -265,8 +263,9 @@ export function useProjectMenu() {
         run: () => void resetProjectOrder().catch((err) => flash(String(err))),
       });
     }
-    // The web app runs on another machine than the one holding the folder.
-    if (!IS_WEB) {
+    // The web app runs on another machine than the one holding the folder, as
+    // does a project on pc listed in the Mac app (S44).
+    if (!IS_WEB && !getState().machineOf[project.id]) {
       items.push({
         label: "Show in Finder",
         separated: true,
@@ -291,7 +290,6 @@ export function useProjectMenu() {
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
       {picking && <IconPicker project={picking} onClose={() => setPicking(null)} />}
       {confirm && <ConfirmDialog d={confirm} onClose={() => setConfirm(null)} />}
-      {card && <CardDialog target={card} onClose={() => setCard(null)} />}
       {details && <ProjectDetailsDialog project={details} onClose={() => setDetails(null)} />}
       {filing && <FolderDialog project={filing} onClose={() => setFiling(null)} />}
       {tagging && <TagListDialog repo={tagging.repo_path} onClose={() => setTagging(null)} />}

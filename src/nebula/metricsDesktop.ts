@@ -14,7 +14,7 @@ import { getState, subscribe, type State } from "./store.ts";
 import type { DesktopPrefs } from "./theme.ts";
 import { IS_WEB } from "../web/platform.ts";
 import { onAnyInput } from "./taps.ts";
-import { onPaneMode, paneMode } from "./pane.ts";
+import { onPaneMode, shownMode } from "./pane.ts";
 import { parsePeers, type Peer } from "./machines.ts";
 import { makeEvent, sessionId, type MetricFields, type MetricKind, type MetricsSummary } from "./metricsSchema.ts";
 import { MetricsQueue } from "./metricsQueue.ts";
@@ -84,7 +84,7 @@ function screenOf(s: State): string {
   const sel = s.selectedSession;
   if (!sel) return "sessions";
   if ("Terminal" in sel) return "shell";
-  return paneMode() === "read" ? "reader" : "terminal";
+  return shownMode() === "read" ? "reader" : "terminal";
 }
 
 const seen = (a: Agent): ThreadSeen => ({ key: a.id, waiting: a.status === "needs_feedback", since: a.status_changed_at });

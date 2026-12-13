@@ -21,6 +21,7 @@ import { freshStart, isParked } from "../nebula/park";
 import { resumeIdea } from "../nebula/parkRunner";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
+import { RailButton } from "./RailButton";
 
 const UNSORTED = "unsorted";
 
@@ -491,6 +492,27 @@ export function IdeasEntry() {
       <span className="side-stat-value">{open.length}</span>
       <span className="side-stat-label">Ideas</span>
     </button>
+  );
+}
+
+/** Ideas on the app rail, with a dot while one is overdue. */
+export function IdeasRailButton() {
+  const state = useAppState();
+  const open = (state.prefs.ideas ?? []).filter(isOpen);
+  const late = open.filter((i) => due(i, localDay()) === "overdue").length;
+  const on = state.view === "ideas";
+  return (
+    <RailButton
+      label="Ideas"
+      keys="⇧⌘I"
+      aria="Shift+Meta+I"
+      detail={`${open.length ? `${open.length} to start` : "None yet"}${late ? `, ${late} overdue` : ""}. ⌘I writes one down.`}
+      on={on}
+      onClick={() => (on ? setState({ view: "sessions" }) : openIdeas())}
+      dot={late ? "warn" : null}
+    >
+      <BulbGlyph />
+    </RailButton>
   );
 }
 

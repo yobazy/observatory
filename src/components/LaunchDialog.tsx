@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
-import { flash, projectWorktrees, setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
 import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
 import { capNote, globalCap, queueNewTask, useBatches, workingNow } from "../nebula/batch";
@@ -11,7 +11,9 @@ import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
 import { allCards } from "../nebula/cards";
-import { CARE_LEVELS, careOf, withCareLine, type CareLevel } from "../nebula/care";
+import { CARE_LEVELS, careDefaultLabel, careOf, type CareLevel } from "../nebula/care";
+import { useCards } from "../nebula/cards";
+import { newThreadCare } from "../nebula/threadCare";
 import { setThreadCare } from "../nebula/organize";
 import { KIND_LABEL } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
@@ -19,6 +21,7 @@ import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
 import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
+import { NotSetUp, PushHint, RunOnField, useRunOn } from "./RunOnField";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -68,17 +71,29 @@ export function LaunchDialog({
   // A handed-over task whose project didn't match waits for you to pick one,
   // rather than starting in whichever project happens to be open.
   const unpicked = !!handoff && !handoff.projectId && !pickedProject && projects.length > 1;
+  // Opened from a checkout (a project row's +, a branch's +): its project,
+  // which needn't be the one that's open.
+  const openedIn = initialWorktree ? state.worktrees[initialWorktree]?.project_id : undefined;
   const projectId =
-    [pickedProject, state.selectedProject].find((id) => id && state.projects[id]) ?? projects[0]?.id ?? null;
+    [pickedProject, openedIn && listedProject(state, openedIn), state.selectedProject].find((id) => id && state.projects[id]) ??
+    projects[0]?.id ??
+    null;
   const project = projectId ? state.projects[projectId] : undefined;
-  const worktrees = useMemo(
-    () => (projectId ? projectWorktrees(state, projectId) : []),
-    [state, projectId],
-  );
+  // What Default gives a thread started here: the project's care, else the app's.
+  const inherited = newThreadCare(state, projectId, useCards());
+
+  // Which machine it runs on, and the project and checkouts there (S44).
+  const runOn = useRunOn(state, project, initialWorktree);
+  const { choices, runProject, worktrees, cantRun } = runOn;
 
   const [settings, setSettings] = useState<Settings>({});
   const [presets, setPresets] = useState<AgentPreset[]>([]);
-  const [where, setWhere] = useState(initialWorktree ?? worktrees[0]?.id ?? NEW_WORKTREE);
+  const [whereRaw, setWhere] = useState(initialWorktree ?? "");
+  // A checkout on the machine picked; another machine's falls back to its first.
+  const where =
+    whereRaw === NEW_WORKTREE || whereRaw === FAN_OUT || worktrees.some((w) => w.id === whereRaw)
+      ? whereRaw
+      : (worktrees[0]?.id ?? NEW_WORKTREE);
   const [branch, setBranch] = useState("");
   const [branchTouched, setBranchTouched] = useState(false);
   const [kind, setKind] = useState<AgentKind>(seed?.kind ?? "claude");
@@ -136,15 +151,16 @@ export function LaunchDialog({
   const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !issue.linked && !!task.trim();
 
   function wait() {
-    if (!projectId || busy || unpicked) return;
+    if (!projectId || !runProject || cantRun || busy || unpicked) return;
     if (where === NEW_WORKTREE && !effectiveBranch.trim()) {
       setError("Name the new branch, or pick an existing one.");
       return;
     }
     queueNewTask(
-      { text: task, projectId, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind },
+      { text: task, projectId: runProject, worktreeId: where === NEW_WORKTREE ? null : where, branch: effectiveBranch, kind },
       allCards(),
     );
+    runOn.remember();
     onStarted?.("dispatch");
     kickBatches();
     flash(`Queued in ${project?.name}: it starts when a slot frees. It's on the Dispatch board meanwhile.`, 5000);
@@ -155,6 +171,10 @@ export function LaunchDialog({
     if (!projectId || busy) return;
     if (unpicked) {
       setError("Pick the project this task belongs in.");
+      return;
+    }
+    if (cantRun || !runProject) {
+      setError(cantRun);
       return;
     }
     setBusy(true);
@@ -172,7 +192,7 @@ export function LaunchDialog({
         if (attempts.length > MAX_ATTEMPTS) throw new Error(`${MAX_ATTEMPTS} attempts is the most at once.`);
         const baseBranch = settings.worktree_base_branch;
         const { group, failed } = await fanOut({
-          project: projectId,
+          project: runProject,
           prompt: task,
           base,
           kinds,
@@ -184,6 +204,7 @@ export function LaunchDialog({
         step = "agent";
         if (failed.length && !group.worktrees.length) throw new Error(failed.join("; "));
         track("action", "task.start", { ok: true, kind: "fanout", c: group.worktrees.length });
+        runOn.remember();
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
         onClose();
         if (group.worktrees.length > 1) openCompare(group.id);
@@ -195,13 +216,13 @@ export function LaunchDialog({
         if (!name) throw new Error("Name the new branch, or pick an existing one.");
         const base = settings.worktree_base_branch;
         step = "worktree";
-        worktree = await newWorktree(projectId, name, typeof base === "string" && base ? base : null);
+        worktree = await newWorktree(runProject, name, typeof base === "string" && base ? base : null);
         track("action", "worktree.new", { ok: true });
       }
       step = "agent";
 
       // A task with a lead to ask is told to ask it before asking you.
-      const prompt = task.trim() ? withAskLine(withCareLine(task, care), askLineNow(projectId)) : task;
+      const prompt = task.trim() ? withAskLine(task, askLineNow(projectId)) : task;
       const agent = await createAgent({
         worktree,
         kind,
@@ -210,9 +231,12 @@ export function LaunchDialog({
         preset: chosenPreset,
         origin: moving?.origin,
         issueUrl: issue.linked?.url ?? null,
+        // Default (unset) takes the project's care, else the app's: Careful asks for draft PRs.
+        care: care ?? undefined,
       });
       trackStart(agent, kind);
       if (care && agent) await setThreadCare(agent, care);
+      if (agent) runOn.remember();
       onStarted?.(agent);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);
@@ -267,7 +291,8 @@ export function LaunchDialog({
               value={project.id}
               onChange={(e) => {
                 setPickedProject(e.target.value);
-                setWhere(projectWorktrees(state, e.target.value)[0]?.id ?? NEW_WORKTREE);
+                runOn.pick(undefined);
+                setWhere("");
               }}
               aria-label="Project"
             >
@@ -334,21 +359,38 @@ export function LaunchDialog({
           </p>
         )}
 
-        <div className="field">
-          <label htmlFor="launch-where">Run on</label>
-          <select id="launch-where" value={where} onChange={(e) => setWhere(e.target.value)}>
-            {worktrees.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.branch}
-                {w.is_main ? " (main checkout)" : ""}
-              </option>
-            ))}
-            <option value={NEW_WORKTREE}>A new worktree…</option>
-            <option value={FAN_OUT}>Several new worktrees, to compare…</option>
-          </select>
-        </div>
+        {choices.length > 1 && (
+          <RunOnField choices={choices} machine={runOn.machine} onPick={runOn.pick} wanted={runOn.wanted} />
+        )}
+        {runOn.chosen?.ready && !runProject && <NotSetUp key={runOn.machine ?? ""} machine={runOn.machine} project={project} />}
+        {/* Keyed by project: "Not now" for one mustn't hide the offer for the next one picked. */}
+        {choices.length > 1 && <PushHint key={project.id} project={project} projectIds={choices.map((c) => c.projectId)} />}
 
-        {(where === NEW_WORKTREE || fanning) && (
+        {runProject && (
+          <div className="field">
+            <label htmlFor="launch-where">{choices.length > 1 ? "Worktree" : "Run on"}</label>
+            <select
+              id="launch-where"
+              value={where}
+              onChange={(e) => {
+                setWhere(e.target.value);
+                // A checkout picked by hand keeps its machine, even if another comes online.
+                runOn.pick(runOn.machine);
+              }}
+            >
+              {worktrees.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.branch}
+                  {w.is_main ? " (main checkout)" : ""}
+                </option>
+              ))}
+              <option value={NEW_WORKTREE}>A new worktree…</option>
+              <option value={FAN_OUT}>Several new worktrees, to compare…</option>
+            </select>
+          </div>
+        )}
+
+        {runProject && (where === NEW_WORKTREE || fanning) && (
           <div className="field">
             <label htmlFor="launch-branch">Branch</label>
             <input
@@ -364,7 +406,7 @@ export function LaunchDialog({
           </div>
         )}
 
-        {fanning && (
+        {runProject && fanning && (
           <>
             <div className="field">
               <span className="field-label" id="fan-agents">
@@ -467,9 +509,9 @@ export function LaunchDialog({
                   aria-checked={care === c.id}
                   className={care === c.id ? "is-on" : ""}
                   onClick={() => setCare(c.id)}
-                  title={c.note}
+                  title={c.id ? c.note : `${careDefaultLabel(inherited.level)}, from ${inherited.from === "project" ? "the project" : "Settings"}. ${c.note}`}
                 >
-                  {c.label}
+                  {c.id ? c.label : `Default (${careDefaultLabel(inherited.level)})`}
                 </button>
               ))}
             </div>
@@ -526,7 +568,7 @@ export function LaunchDialog({
               type="button"
               className="btn btn-primary"
               onClick={wait}
-              disabled={busy || unpicked}
+              disabled={busy || unpicked || !!cantRun}
               title="Wait in Dispatch's queue and start when a running session finishes (⌘↵)"
             >
               Wait for a slot
@@ -536,8 +578,8 @@ export function LaunchDialog({
             type={canWait ? "button" : "submit"}
             className={canWait ? "btn" : "btn btn-primary"}
             onClick={canWait ? () => void launch() : undefined}
-            disabled={busy || unpicked || (fanning && (!attempts.length || attempts.length > MAX_ATTEMPTS))}
-            title={unpicked ? "Pick the project first" : canWait ? "Start it now, past the cap" : undefined}
+            disabled={busy || unpicked || !!cantRun || (fanning && (!attempts.length || attempts.length > MAX_ATTEMPTS))}
+            title={unpicked ? "Pick the project first" : (cantRun ?? (canWait ? "Start it now, past the cap" : undefined))}
           >
             {busy ? "Starting…" : fanning ? `Start ${attempts.length} attempts` : canWait ? "Start anyway" : "Start task"}
           </button>

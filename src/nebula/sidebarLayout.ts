@@ -1,16 +1,16 @@
 // How the left side of the window is laid out, remembered per Mac:
 // - "river": one column. Projects fold open in place to show their tasks.
-//   It groups by project or by status, and ⌘B shrinks it to a rail of icons.
 // - "columns": the projects sidebar and the tasks column side by side.
+// Either way the list beside the app rail shows one page at a time: Threads
+// (the projects) or Inbox (one feed of what needs you).
 import { useSyncExternalStore } from "react";
 
 export type SidebarLayout = "river" | "columns";
-export type GroupBy = "project" | "status";
+export type ListPage = "threads" | "inbox";
 export type SidebarPrefs = {
   layout: SidebarLayout;
-  groupBy: GroupBy;
-  /** ⌘B in the river: icons only. */
-  rail: boolean;
+  /** What the list column shows: the rail's Threads or Inbox (⇧⌘S flips them). */
+  page: ListPage;
   /** Pinned projects, by id: kept open beside the one you're in, and listed under Pinned. */
   pinned: string[];
   /** The project you're in, folded shut by clicking it. */
@@ -18,7 +18,7 @@ export type SidebarPrefs = {
 };
 
 export const SIDEBAR_KEY = "observatory.sidebar.layout";
-const DEFAULTS: SidebarPrefs = { layout: "river", groupBy: "project", rail: false, pinned: [], folded: null };
+const DEFAULTS: SidebarPrefs = { layout: "river", page: "threads", pinned: [], folded: null };
 
 /** Reads the saved record, keeping only what it understands: an old, broken
  *  or hand-edited value falls back field by field, never as a whole. */
@@ -32,8 +32,8 @@ export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
   }
   return {
     layout: v.layout === "columns" ? "columns" : "river",
-    groupBy: v.groupBy === "status" ? "status" : "project",
-    rail: v.rail === true,
+    // Grouped by status, from before the rail, is the Inbox now.
+    page: v.page === "inbox" || (v.page === undefined && v.groupBy === "status") ? "inbox" : "threads",
     pinned: Array.isArray(v.pinned) ? v.pinned.filter((p): p is string => typeof p === "string") : [],
     folded: typeof v.folded === "string" ? v.folded : null,
   };

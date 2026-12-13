@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, type State } from "./store.ts";
 import { recentEvents, type UseEvent } from "./uselog.ts";
-import { paneMode } from "./pane.ts";
+import { shownMode } from "./pane.ts";
 import type { Transcript } from "./transcript.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 
@@ -38,7 +38,7 @@ export function snapshot(s: State) {
       : terminal
         ? { kind: "terminal", id: terminal.id }
         : null,
-    pane: paneMode(),
+    pane: shownMode(),
     preview: s.preview ? s.preview.files.map((f) => base(f.path)) : null,
     notice: s.notice,
     agents: statuses,

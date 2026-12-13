@@ -1,5 +1,5 @@
-//! The desktop paired with other machines (S76): their projects and threads
-//! show in this app's sidebar beside its own. Pairing is the phone's (S55):
+//! The desktop paired with other machines (S76), whose projects and threads
+//! join this app's list (S44, hubs.ts). Pairing is the phone's (S55):
 //! `observatory pair` on the other machine gives a code, traded here for a
 //! device token by `POST /pair`. The token is kept in the macOS Keychain (a
 //! 0600 file elsewhere), never in the prefs, and the webview asks for it only
@@ -99,13 +99,13 @@ fn said(body: &str) -> String {
 
 /// What this machine calls itself when pairing, and how it knows its own
 /// `observatory serve`: `OBSERVATORY_NAME` (as serve's `--name` reads it),
-/// else the short host name.
+/// else the name set in Settings › Machines, else the short host name.
 fn here_name() -> String {
     std::env::var("OBSERVATORY_NAME")
         .ok()
         .map(|n| n.trim().to_string())
         .filter(|n| !n.is_empty())
-        .unwrap_or_else(crate::serve::machines::here_default)
+        .unwrap_or_else(crate::serve::machines::here)
 }
 
 /// Whether a server that calls itself `name`, at `url`, is this machine's
@@ -397,13 +397,6 @@ fn fetch_delete(url: &str, token: &str) -> Result<(u16, String), String> {
     let text = String::from_utf8_lossy(&out.stdout);
     let (body, code) = text.rsplit_once('\n').unwrap_or(("", &text));
     Ok((code.trim().parse().unwrap_or(0), body.to_string()))
-}
-
-/// Where a local project's origin points (S76's grouping across machines),
-/// as `observatory serve`'s `git_origin` answers for the phone.
-#[tauri::command]
-pub async fn git_origin(path: PathBuf) -> Option<String> {
-    crate::serve::clone::git_origin(path).await
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@
 // project: that card is keyed `folder:<path>` and exists only while it's Home.
 import { useSyncExternalStore } from "react";
 import type { LeadLevel } from "./leadLevel";
+import { careDefaultOf, type CareDefault } from "./care.ts";
 
 /** Isolated: each task gets its own worktree. Shared: tasks run side by side
  *  in the main checkout, at most `concurrency` at once. */
@@ -51,11 +52,17 @@ export interface ProjectCard {
   checks?: string[];
   /** The check before "done" is turned off for this project. */
   reviewOff?: boolean;
-  /** How its threads' tool calls are approved (permissions.ts). Unset: Claude
-   *  Code asks as usual; "review": a judge model answers its prompts and
-   *  passes you what it's unsure of (permission_judge.rs); "free": they run
-   *  without prompts, within permissions.rs's limits. */
+  /** How its threads' tool calls are approved (permissions.ts), read through
+   *  projectPermissions(). Unset: the app's default (Settings, Ask until
+   *  changed); "ask": Claude Code asks as usual; "review": a judge model
+   *  answers its prompts and passes you what it's unsure of
+   *  (permission_judge.rs); "free": they run without prompts, within
+   *  permissions.rs's limits. Cards saved before the default existed never
+   *  stored "ask", so they follow it, and it starts at Ask. */
   permissions?: PermissionLevel;
+  /** The care its threads get when they have no level of their own (care.ts
+   *  effectiveCare). Unset: the app's default. */
+  care?: CareDefault;
   /** "Keep threads to this project" is off (scopes.ts): its task threads
    *  aren't stopped from acting outside it. Unset: they're kept to it. */
   scopeOff?: boolean;
@@ -312,7 +319,8 @@ function normalize(x: unknown): ProjectCard | null {
       : {}),
     ...(Array.isArray(c.checks) ? { checks: strings(c.checks).map((x) => x.trim()).filter(Boolean) } : {}),
     ...(c.reviewOff === true ? { reviewOff: true } : {}),
-    ...(c.permissions === "free" || c.permissions === "review" ? { permissions: c.permissions } : {}),
+    ...(permissionOf(c.permissions) ? { permissions: permissionOf(c.permissions) } : {}),
+    ...(careDefaultOf(c.care) ? { care: careDefaultOf(c.care) } : {}),
     ...(c.scopeOff === true ? { scopeOff: true } : {}),
     ...(leadOf(c.lead) ? { lead: leadOf(c.lead)! } : {}),
   };
@@ -416,6 +424,40 @@ export function saveCard(key: string, card: ProjectCard) {
   all[key] = next;
   write(all);
 }
+
+/** Change some of a card's fields, keeping the rest as saved now (a lead
+ *  started meanwhile, say); `base` is the card to start from when the project
+ *  has none saved yet (its draft). A field given as undefined is cleared. */
+export function patchCard(key: string, patch: Partial<ProjectCard>, base: ProjectCard) {
+  saveCard(key, { ...(cardFor(key) ?? base), ...patch });
+}
+
+/** The app-wide permissions default before it's changed in Settings. */
+export const PERMISSIONS_DEFAULT: PermissionLevel = "ask";
+
+export function permissionOf(x: unknown): PermissionLevel | undefined {
+  return x === "ask" || x === "review" || x === "free" ? x : undefined;
+}
+
+/** How a project's threads get their tool calls approved: its card's own
+ *  level, else the app's default. Everything that reads a project's
+ *  permissions goes through this. */
+export function projectPermissions(
+  card: Pick<ProjectCard, "permissions"> | null | undefined,
+  global: unknown,
+): { level: PermissionLevel; from: "project" | "global" } {
+  const own = permissionOf(card?.permissions);
+  return own ? { level: own, from: "project" } : { level: permissionOf(global) ?? PERMISSIONS_DEFAULT, from: "global" };
+}
+
+/** The care a project's threads get when they have none of their own: its
+ *  card's default, else the app's. */
+export function projectCare(card: Pick<ProjectCard, "care"> | null | undefined, global: unknown): { level: CareDefault; from: "project" | "global" } {
+  const own = careDefaultOf(card?.care);
+  return own ? { level: own, from: "project" } : { level: careDefaultOf(global) ?? "standard", from: "global" };
+}
+
+export const PERMISSION_LABELS: Record<PermissionLevel, string> = { ask: "Ask me", review: "Reviewer approves", free: "Run free" };
 
 /** Set or clear a card's lead, leaving the rest as saved; `base` is the card
  *  to start from when the project has none saved yet. */

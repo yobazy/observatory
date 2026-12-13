@@ -18,6 +18,24 @@ test('a plain folder that is Home goes by its path; a card with no project is sk
   assert.deepEqual(permissionSync(cards, projects, null).projects, [{ root: '/Users/me/home', level: 'free' }]);
 });
 
+test('the default in Settings reaches every project without its own level, with a card or not', () => {
+  const cards = { p1: card({ permissions: 'ask' }), p2: card() };
+  assert.deepEqual(permissionSync(cards, projects, null, 'review').projects, [
+    { root: '/code/api', level: 'review' },
+    { root: '/code/blog', level: 'review' },
+  ]);
+  // Home's plain folder follows it too; a project's own Run free stays.
+  const home = { 'folder:/Users/me/home': card({ isHome: true }), p3: card({ permissions: 'free' }) };
+  assert.deepEqual(permissionSync(home, projects, null, 'review').projects, [
+    { root: '/Users/me/home', level: 'review' },
+    { root: '/code/api', level: 'free' },
+    { root: '/code/blog', level: 'review' },
+    { root: '/code/shop', level: 'review' },
+  ]);
+  // Left at Ask, nothing is handed over for the cards that set nothing.
+  assert.deepEqual(permissionSync({ p2: card() }, projects, null, undefined).projects, []);
+});
+
 test('leads, the top lead among them, are left to their own guard', () => {
   const cards = { p1: card({ permissions: 'free', lead: { agentId: 'lead-a', model: '', notes: '' } }) };
   assert.deepEqual(permissionSync(cards, projects, { agentId: 'top' }).skip, ['lead-a', 'top']);

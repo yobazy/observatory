@@ -60,6 +60,7 @@ import { AskChoices } from "./AskStrip";
 import { AutoContinueCard, Compacted } from "./HealthParts";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind, useLanding } from "./ReaderFind";
+import { MachineTag } from "./MachineTag";
 import { WorkCat } from "./Pet";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
@@ -81,9 +82,8 @@ const justSent = new Map<string, number>();
  *  of what it said; its plate, name and status are in the band above. */
 function ReaderWhere({ agent }: { agent: Agent }) {
   const state = useAppState();
-  const branch = state.worktrees[agent.worktree_id]?.branch;
-  const project = projectOfWorktree(state, agent.worktree_id)?.name;
-  return <p className="rd-where">{[project, branch, harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")}</p>;
+  const where = [projectOfWorktree(state, agent.worktree_id)?.name, state.worktrees[agent.worktree_id]?.branch, harnessLabel(agent), relativeTime(agent.status_changed_at)];
+  return <p className="rd-where">{where.filter(Boolean).join(" · ")}<MachineTag id={agent.id} retry /></p>;
 }
 
 /** The thread's conversation, read again as it moves. */
@@ -1904,8 +1904,8 @@ export function Reader({
     if (Object.keys(typed.picks).length) setDraft(typed.rest);
     tap({ ...base, [n]: base[n] === letter ? "" : letter });
   };
-  // Opening the Read view from its switch puts you in the thread, so ⌘F and
-  // ⌘↑ work at once; a box you're typing in keeps its focus.
+  // Opening the Read view from its switch puts you in the thread, so ⌘F and ⌘↑ work at once; a box
+  // you're typing in keeps its focus, and so does the focused card when this one opens beside it.
   useEffect(() => {
     // Come here with Send & next: straight into the reply box.
     if (focusBoxNext) {
@@ -1914,7 +1914,7 @@ export function Reader({
       if (box.current) return void requestAnimationFrame(() => box.current?.focus({ preventScroll: true }));
     }
     const at = document.activeElement;
-    if (!at || at === document.body || at.closest("[role=radiogroup]")) scroller.current?.focus({ preventScroll: true });
+    if ((!at || at === document.body || at.closest(".band-tabs")) && !scroller.current?.closest(".canvas:not(.is-lone) .card:not(.is-focused)")) scroller.current?.focus({ preventScroll: true });
   }, []);
   // ⌘F finds in the thread while you're in it; ⌘↑/⌘↓ go from one of your messages to
   // the one before or after, ⇧⌘↑/⇧⌘↓ to either end; ⌃C stops the turn, as in its terminal.

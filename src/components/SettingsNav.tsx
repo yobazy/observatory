@@ -2,8 +2,12 @@
 // sections under their headings, each with how many of its rows you've
 // changed (or, while filtering, how many match). Narrow, the list gives way
 // to a select of the same sections (styles.css, `.settings` container).
-import type { ReactNode } from "react";
-import { SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
+import { Fragment, type ReactNode } from "react";
+import { DEFAULTS_PAGE, SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
+import { setState } from "../nebula/store";
+
+/** A Projects page's value in the narrow select. */
+const PAGE = "page:";
 
 export function SettingsNav(p: {
   field: ReactNode;
@@ -18,6 +22,11 @@ export function SettingsNav(p: {
   onChangedOnly: () => void;
   onOpen: (t: SettingsTab) => void;
   onShowAll: () => void;
+  /** The entries under Projects (SettingsProjects.tsx ProjectsNav), shown in
+   *  place of its one tab unless filtering, and the pages they open. */
+  projects: ReactNode;
+  projectList: { key: string; name: string }[];
+  page: string;
 }) {
   const { tab, filtering, scope, found, changed } = p;
   const total = Object.values(changed).reduce((a, b) => a + b, 0);
@@ -42,18 +51,31 @@ export function SettingsNav(p: {
       <select
         className="setting-input settings-section-pick"
         aria-label="Settings section"
-        value={filtering ? (scope ?? "") : tab}
-        onChange={(e) => (e.target.value ? p.onOpen(e.target.value as SettingsTab) : p.onShowAll())}
+        value={filtering ? (scope ?? "") : tab === "Projects" ? PAGE + p.page : tab}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v.startsWith(PAGE)) setState({ settingsTab: "Projects", settingsProject: v.slice(PAGE.length) });
+          else if (v) p.onOpen(v as SettingsTab);
+          else p.onShowAll();
+        }}
       >
         {filtering && <option value="">Every section</option>}
         {SETTINGS_NAV.map((g) => (
           <optgroup key={g.title} label={g.title}>
-            {g.tabs.map((t) => (
-              <option key={t} value={t}>
-                {t}
-                {count(t) > 0 ? (filtering ? ` (${count(t)})` : ` (${count(t)} changed)`) : ""}
-              </option>
-            ))}
+            {g.tabs.map((t) =>
+              t === "Projects" && !filtering ? (
+                [{ key: DEFAULTS_PAGE, name: "Defaults for every project" }, ...p.projectList].map((x) => (
+                  <option key={x.key} value={PAGE + x.key}>
+                    {x.name}
+                  </option>
+                ))
+              ) : (
+                <option key={t} value={t}>
+                  {t}
+                  {count(t) > 0 ? (filtering ? ` (${count(t)})` : ` (${count(t)} changed)`) : ""}
+                </option>
+              ),
+            )}
           </optgroup>
         ))}
       </select>
@@ -64,6 +86,7 @@ export function SettingsNav(p: {
               {g.title}
             </h3>
             {g.tabs.map((t) => {
+              if (t === "Projects" && !filtering) return <Fragment key={t}>{p.projects}</Fragment>;
               const n = count(t);
               const on = isOn(t);
               return (

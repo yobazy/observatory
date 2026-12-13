@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAREFUL_LINE, careLabel, careOf, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
+import { CAREFUL_LINE, careDefaultOf, carefulChecked, careLabel, checkedEvenWhenOff, careOf, effectiveCare, reviewWanted, withCare, withCareLine } from '../src/nebula/care.ts';
 import { pruned } from '../src/nebula/prune.ts';
 
 test('Careful is always checked, Quick never, and Default follows the setting', () => {
@@ -10,6 +10,40 @@ test('Careful is always checked, Quick never, and Default follows the setting', 
   assert.equal(reviewWanted(true, undefined), true);
   assert.equal(reviewWanted(false, undefined), false);
   assert.equal(reviewWanted(undefined, undefined), false);
+});
+
+test("a thread's own level wins, then its project's default, then the app's, and Standard when none is set", () => {
+  assert.deepEqual(effectiveCare('quick', 'careful', 'careful'), { level: 'quick', from: 'thread' });
+  assert.deepEqual(effectiveCare(undefined, 'careful', 'quick'), { level: 'careful', from: 'project' });
+  assert.deepEqual(effectiveCare(undefined, 'standard', 'careful'), { level: 'standard', from: 'project' });
+  assert.deepEqual(effectiveCare(undefined, undefined, 'careful'), { level: 'careful', from: 'global' });
+  assert.deepEqual(effectiveCare(undefined, undefined, undefined), { level: 'standard', from: 'global' });
+  // A hand-edited or newer value reads as not set.
+  assert.equal(careDefaultOf('paranoid'), undefined);
+  assert.equal(careDefaultOf('standard'), 'standard');
+});
+
+test("Careful from the app's default leaves a project's checks off; Careful from the thread or project overrides them", () => {
+  assert.equal(checkedEvenWhenOff(effectiveCare('careful', undefined, undefined)), true);
+  assert.equal(checkedEvenWhenOff(effectiveCare(undefined, 'careful', undefined)), true);
+  assert.equal(checkedEvenWhenOff(effectiveCare(undefined, undefined, 'careful')), false);
+  assert.equal(checkedEvenWhenOff(effectiveCare(undefined, 'standard', 'careful')), false);
+});
+
+test("Careful from the app's default is still checked in a project with no check commands, and only a project's checks being off stops it", () => {
+  const app = effectiveCare(undefined, undefined, 'careful');
+  assert.equal(carefulChecked(app, false), true);
+  assert.equal(carefulChecked(app, true), false);
+  assert.equal(carefulChecked(effectiveCare(undefined, 'careful', undefined), true), true);
+  assert.equal(carefulChecked(effectiveCare('careful', undefined, undefined), true), true);
+  assert.equal(carefulChecked(effectiveCare(undefined, 'standard', 'careful'), false), false);
+  assert.equal(carefulChecked(effectiveCare('quick', 'careful', 'careful'), false), false);
+});
+
+test('Standard from a default follows the setting, as a thread with no level always did', () => {
+  assert.equal(reviewWanted(true, 'standard'), true);
+  assert.equal(reviewWanted(false, 'standard'), false);
+  assert.equal(withCareLine('fix it', 'standard'), 'fix it');
 });
 
 test('a thread with no level, or one this build does not know, is Default', () => {

@@ -2,7 +2,7 @@
 // page, and the console drawer. The page itself is a second webview laid over
 // this one (browser.rs), so this keeps it where the page area is, and hides
 // it, frozen as a picture, while a menu or dialog would be under it.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPreview } from "../nebula/client";
@@ -18,11 +18,12 @@ import {
   sendErrors,
   type BrowserPage,
 } from "../nebula/browser";
-import { addressOf, overlaps, pageKey, prettyUrl, problems, type Box, type LogEntry } from "../nebula/browserText";
+import { addressOf, pageKey, prettyUrl, problems, type LogEntry } from "../nebula/browserText";
 import { recipients, type Target } from "../nebula/comments";
 import { DEMO_HTML, type PreviewFile } from "../nebula/preview";
 import type { Spot } from "./Comments";
 import { CameraGlyph, markUp } from "./Markup";
+import { useNativeView } from "./nativeView";
 
 export const WIDTHS = [
   { id: "phone", label: "Phone", px: 390 },
@@ -32,10 +33,6 @@ export const WIDTHS = [
 export type Width = (typeof WIDTHS)[number]["id"];
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
-
-/** Anything drawn over the app that the page, drawn above the app, would hide. */
-const OVERLAYS =
-  ".scrim, .gate, .welcome, .notice, .menu, [role='menu'], [role='dialog'], [role='listbox'], .fpv-card, .files-panel, .comment-box, .palette";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -61,110 +58,21 @@ interface Props {
   onEscape: () => void;
 }
 
-/** Whether a menu, dialog or card is over `box` right now. */
-function coveredAt(box: Box): boolean {
-  for (const el of document.querySelectorAll<HTMLElement>(OVERLAYS)) {
-    const r = el.getBoundingClientRect();
-    if (r.width && r.height && overlaps(box, { x: r.left, y: r.top, w: r.width, h: r.height })) return true;
-  }
-  return false;
-}
-
-/** Keep the page webview over `stage`: its place, and whether it shows. A
- *  menu or dialog over it turns it into a picture first, so nothing jumps. */
+/** Keep the browser's webview over `stage`, and open it on a new address. */
 function usePlacement(stage: React.RefObject<HTMLDivElement | null>, page: BrowserPage, shown: boolean) {
-  const [frozen, setFrozen] = useState<string | null>(null);
-  const last = useRef("");
-  const covering = useRef(false);
-  const freezing = useRef<Promise<void> | null>(null);
-  // A new picture replaces the old one's blob, which goes.
-  const freeze = useCallback((url: string | null) => {
-    setFrozen((old) => {
-      if (old && old !== url) URL.revokeObjectURL(old);
-      return url;
-    });
-  }, []);
-
-  const place = useCallback(async () => {
-    const el = stage.current;
-    if (!el || isPreview()) return;
-    const r = el.getBoundingClientRect();
-    const bounds = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
-    const covered = shown && coveredAt(bounds);
-    const visible = shown && !covered && r.width > 0 && r.height > 0;
-    if (covered && !covering.current) {
-      // Freeze it as it is, then hide the live page under the picture.
-      covering.current = true;
-      freezing.current = Promise.race([
-        invoke<ArrayBuffer>("snapshot", { label: "browser", rect: null }).catch(() => null),
-        new Promise<null>((done) => setTimeout(() => done(null), 160)),
-      ]).then((png) => {
-        if (png && covering.current) freeze(URL.createObjectURL(new Blob([png], { type: "image/png" })));
-        freezing.current = null;
-      });
-    } else if (!covered && covering.current) {
-      covering.current = false;
-    }
-    if (freezing.current) await freezing.current;
-    const key = JSON.stringify({ bounds, visible });
-    if (key === last.current) return;
-    last.current = key;
-    await invoke("browser_place", { bounds, visible }).catch(() => {});
-    // Live again: drop the picture once the page is back over it.
-    if (visible) setTimeout(() => !covering.current && freeze(null), 60);
-  }, [stage, shown, freeze]);
-
-  // Going somewhere: the first time makes the webview.
-  useEffect(() => {
-    const el = stage.current;
-    if (!el || isPreview() || navSent() === page.nav) return;
-    markNavSent(page.nav);
-    const r = el.getBoundingClientRect();
-    const bounds = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
-    last.current = JSON.stringify({ bounds, visible: true });
-    invoke("browser_open", { url: page.target, bounds })
-      .then(() => place())
-      .catch((e) => flash(`Couldn't open ${page.target}: ${errText(e)}`, 6000));
-  }, [page.nav, page.target, stage, place]);
-
-  // Follow the page area as the window and the panes around it change, and
-  // anything opening over it.
-  useLayoutEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    let frame = 0;
-    const soon = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => void place());
-    };
-    soon();
-    const sizes = new ResizeObserver(soon);
-    sizes.observe(el);
-    sizes.observe(document.body);
-    const dom = new MutationObserver(soon);
-    dom.observe(document.body, { childList: true, subtree: true });
-    window.addEventListener("resize", soon);
-    // Panes slide; a slow check catches what no observer sees.
-    const slow = setInterval(soon, 700);
-    return () => {
-      cancelAnimationFrame(frame);
-      sizes.disconnect();
-      dom.disconnect();
-      window.removeEventListener("resize", soon);
-      clearInterval(slow);
-    };
-  }, [stage, place]);
-
-  // Out of sight when this tab isn't: another file in front, the preview closed.
-  useEffect(
-    () => () => {
-      last.current = "";
-      freeze(null);
-      if (!isPreview()) void invoke("browser_place", { bounds: { x: 0, y: 0, w: 1, h: 1 }, visible: false }).catch(() => {});
+  return useNativeView(stage, {
+    label: "browser",
+    place: "browser_place",
+    shown,
+    nav: page.nav,
+    open: (bounds) => {
+      if (navSent() === page.nav) return null;
+      markNavSent(page.nav);
+      return invoke("browser_open", { url: page.target, bounds }).catch((e) =>
+        flash(`Couldn't open ${page.target}: ${errText(e)}`, 6000),
+      );
     },
-    [],
-  );
-  return frozen;
+  });
 }
 
 /** The page's load and title, as browser.rs reports them. */

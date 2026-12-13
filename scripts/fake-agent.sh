@@ -52,6 +52,14 @@ reply() { # $1 = a prompt, typed or given at start
       # Answered: the panel goes, as Claude Code clears it.
       read -rs -n1 _
       printf '\r\e[8A\e[J  ⎿  Running gh pr checks 114 --watch…\n'; sleep 20; echo "checks passed."; hook Stop ;;
+    # Claude Code 2.1.346 asking to run an MCP tool's long SQL, as it drew it
+    # in a 220x60 terminal: a PTY bigger than the app last saw.
+    sql*)
+      hook UserPromptSubmit "$line"
+      cat "$(dirname "$0")/../tests/fixtures/claude-mcp-prompt-220x60.bin"
+      hook PermissionRequest
+      read -rs -n1 _
+      printf '\r\n  ⎿  ran the SQL\n'; sleep 2; echo "done."; hook Stop ;;
     # An MCP server asking for input, as Claude Code 2.1.340 draws it: Accept
     # and Decline on one row with Decline marked, ← and → to move between
     # them, Enter to pick.

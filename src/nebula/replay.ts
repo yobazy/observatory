@@ -1,0 +1,51 @@
+// The end of a session's output played into an off-screen xterm and read
+// back as plain lines (screen.ts reads it from the daemon). Kept free of the
+// app, with the xterm passed in, so its tests run under Node.
+import type { Terminal } from "@xterm/xterm";
+
+/** The smallest grid the output is played into. The PTY's real size isn't
+ *  known here: another window, nebula's own TUI or a pane that has since
+ *  changed may have sized it last. A grid narrower or shorter than the one
+ *  the CLI drew for garbles its redraws (a tall permission prompt loses its
+ *  choices), while a bigger one reads the same, so play into one at least
+ *  as big as any real terminal. */
+export const REPLAY_GRID = { cols: 400, rows: 120 };
+
+type Term = Pick<Terminal, "write" | "buffer" | "dispose">;
+
+/** The last `size.rows` rows of what `data` draws, trimmed. `unwrap`: a row
+ *  the terminal wrapped joins the row before it, so a long command reads
+ *  whole instead of split mid-word. */
+export async function replayScreen(
+  make: (opts: { cols: number; rows: number; scrollback: number; allowProposedApi: boolean }) => Term,
+  data: Uint8Array | string,
+  size: { cols: number; rows: number },
+  unwrap = false,
+): Promise<string[]> {
+  const term = make({
+    cols: Math.max(size.cols, REPLAY_GRID.cols),
+    rows: Math.max(size.rows, REPLAY_GRID.rows),
+    scrollback: 200,
+    allowProposedApi: true,
+  });
+  try {
+    await new Promise<void>((r) => term.write(data, r));
+    const buf = term.buffer.active;
+    // The last screenful of rows, as the terminal has them; then, when
+    // unwrapping, each wrapped row joins the one before it.
+    const phys: { text: string; wrapped: boolean }[] = [];
+    for (let i = 0; i < buf.length; i++) {
+      const line = buf.getLine(i);
+      phys.push({ text: line?.translateToString(false) ?? "", wrapped: !!line?.isWrapped });
+    }
+    while (phys.length && !phys[phys.length - 1].text.trim()) phys.pop();
+    const lines: string[] = [];
+    for (const [n, r] of phys.slice(-size.rows).entries()) {
+      if (unwrap && r.wrapped && n > 0) lines[lines.length - 1] += r.text;
+      else lines.push(r.text);
+    }
+    return lines.map((l) => l.trimEnd());
+  } finally {
+    term.dispose();
+  }
+}

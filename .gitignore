@@ -39,4 +39,7 @@ latest.json
 
 # Playwright MCP output; left untracked it would hold back a worktree's clean up
 .playwright-mcp/
+
+# The impeccable design skill's config and cache
+.impeccable/
 dist-web

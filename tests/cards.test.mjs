@@ -172,6 +172,60 @@ test('S10: checks and the check-off switch are saved on the card; a card saved b
   assert.equal(cardFor('p2').reviewOff, undefined);
 });
 
+test('cards saved before the defaults keep their permissions: unset follows the default, which starts at Ask', () => {
+  fresh();
+  // As the project card saved them: Ask was never written, the others were.
+  localStorage.setItem(
+    'observatory.cards',
+    JSON.stringify({ cards: { asked: { description: 'a' }, judged: { description: 'b', permissions: 'review' }, free: { description: 'c', permissions: 'free' } } }),
+  );
+  reloadCards();
+  assert.equal(cardFor('asked').permissions, undefined);
+  assert.deepEqual(cards.projectPermissions(cardFor('asked'), undefined), { level: 'ask', from: 'global' });
+  assert.deepEqual(cards.projectPermissions(cardFor('judged'), undefined), { level: 'review', from: 'project' });
+  assert.deepEqual(cards.projectPermissions(cardFor('free'), 'ask'), { level: 'free', from: 'project' });
+  // The default moved to Run free: only the card that never picked follows it.
+  assert.deepEqual(cards.projectPermissions(cardFor('asked'), 'free'), { level: 'free', from: 'global' });
+  assert.deepEqual(cards.projectPermissions(null, 'nonsense'), { level: 'ask', from: 'global' });
+});
+
+test('a project can now keep Ask and a care default of its own, and both survive a reload', () => {
+  fresh();
+  saveCard('p1', { ...draftCard({ files: [], isGitRepo: true }), permissions: 'ask', care: 'careful' });
+  reloadCards();
+  assert.equal(cardFor('p1').permissions, 'ask');
+  assert.equal(cardFor('p1').care, 'careful');
+  assert.deepEqual(cards.projectPermissions(cardFor('p1'), 'free'), { level: 'ask', from: 'project' });
+  assert.deepEqual(cards.projectCare(cardFor('p1'), 'quick'), { level: 'careful', from: 'project' });
+  // Unknown values read as not set.
+  localStorage.setItem('observatory.cards', JSON.stringify({ cards: { p2: { description: 'x', permissions: 'yolo', care: 'paranoid' } } }));
+  reloadCards();
+  assert.equal(cardFor('p2').permissions, undefined);
+  assert.equal(cardFor('p2').care, undefined);
+  assert.deepEqual(cards.projectCare(cardFor('p2'), undefined), { level: 'standard', from: 'global' });
+});
+
+test('changing one field on the page keeps the rest as saved now, a lead started meanwhile among them', () => {
+  fresh();
+  const draft = { ...draftCard({ files: [], isGitRepo: true }), description: 'drafted' };
+  // No card yet: the first change saves the draft with it.
+  cards.patchCard('p1', { pushAfterTurn: true }, draft);
+  assert.equal(cardFor('p1').description, 'drafted');
+  assert.equal(cardFor('p1').pushAfterTurn, true);
+  cards.saveLead('p1', { agentId: 'lead-1', model: '', notes: '' });
+  cards.patchCard('p1', { permissions: 'free' }, draft);
+  cards.patchCard('p1', { description: 'mine' }, draft);
+  reloadCards();
+  assert.equal(cardFor('p1').lead.agentId, 'lead-1');
+  assert.equal(cardFor('p1').permissions, 'free');
+  assert.equal(cardFor('p1').pushAfterTurn, true);
+  assert.equal(cardFor('p1').description, 'mine');
+  // Back to the default: the field is cleared, not stored as Ask.
+  cards.patchCard('p1', { permissions: undefined }, draft);
+  reloadCards();
+  assert.equal(cardFor('p1').permissions, undefined);
+});
+
 test('push after every turn is off on a new card and is kept once turned on', () => {
   fresh();
   const card = draftCard({ files: [], isGitRepo: true });

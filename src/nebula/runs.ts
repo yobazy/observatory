@@ -7,7 +7,19 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request, tailOutput } from "./client";
 import { ANSI } from "./pathtext";
-import { localUrls, portOf, remember, sameServed, served, type AgentUrl } from "./serving";
+import {
+  atHost,
+  localUrls,
+  machineHost,
+  portsByMachine,
+  remember,
+  sameServed,
+  served,
+  type AgentUrl,
+  type PortReach,
+} from "./serving";
+import { portsReachOn } from "./hubs";
+import { machineList } from "./machines";
 import { getState, projectWorktrees, setState, type State } from "./store";
 import type { Agent, TerminalTab } from "./types";
 
@@ -73,6 +85,15 @@ export function findLocalUrl(text: string): string | null {
   return m ? clean(m[0]) : null;
 }
 
+/** A local address printed by thread or terminal `id`, where this Mac opens
+ *  it: as printed for its own, at its machine's tailnet host for pc's. */
+export function whereOpened(url: string, id: string): string {
+  const s = getState();
+  const machine = s.machineOf[id];
+  const host = machine && machineHost(machineList(s.prefs), machine);
+  return host ? atHost(url, host) : url;
+}
+
 const POLL_MS = 2_000;
 /** Per run terminal: the ring position last read, and what came before it,
  *  since a URL can straddle two reads. */
@@ -88,7 +109,8 @@ async function watch(term: TerminalTab) {
   seen.set(term.id, { seq: tail.end_seq, carry: text.slice(-2048), decoder: at.decoder });
   // Once an address is found it holds for the run: a later URL is usually
   // a request the server logged, not where it moved to.
-  const url = getState().runUrls[term.id] ?? findLocalUrl(text);
+  const printed = findLocalUrl(text);
+  const url = getState().runUrls[term.id] ?? (printed && whereOpened(printed, term.id));
   if (url && getState().runUrls[term.id] !== url) {
     setState((s) => ({ runUrls: { ...s.runUrls, [term.id]: url } }));
   }
@@ -136,7 +158,7 @@ async function readAgent(a: Agent) {
   const decoder = at?.decoder ?? new TextDecoder();
   const text = (at?.carry ?? "") + decoder.decode(tail.data, { stream: true });
   agentSeen.set(a.id, { seq: tail.end_seq, carry: text.slice(-512), decoder });
-  const found = localUrls(text);
+  const found = localUrls(text).map((u) => whereOpened(u, a.id));
   if (found.length) agentFound.set(a.id, remember(agentFound.get(a.id) ?? [], found));
 }
 
@@ -148,17 +170,51 @@ async function listening(ports: number[]): Promise<Set<number>> {
   return new Set(await invoke<number[]>("local_ports_open", { ports }).catch(() => []));
 }
 
+/** Ask each machine about its ports: this Mac by connecting, another over
+ *  its connection. Another's answers go in the store too, so its run line
+ *  can say when this Mac can't reach a server there. */
+async function checkPorts(want: Map<string | null, number[]>): Promise<Map<string | null, Set<number>>> {
+  const up = new Map<string | null, Set<number>>();
+  const reach: Record<string, Record<number, PortReach>> = {};
+  await Promise.all(
+    [...want].map(async ([machine, ports]) => {
+      if (!machine) return void up.set(null, await listening(ports));
+      // Unreachable, or a serve from before `ports_reach`: nothing is up.
+      const answer = await portsReachOn(machine, ports).catch(() => [] as PortReach[]);
+      reach[machine] = Object.fromEntries(answer.map((r) => [r.port, r]));
+      up.set(machine, new Set(answer.filter((r) => r.open).map((r) => r.port)));
+    }),
+  );
+  if (JSON.stringify(reach) !== JSON.stringify(getState().machinePorts)) setState({ machinePorts: reach });
+  return up;
+}
+
+/** A check under way: a slow machine's answer isn't asked for again on top. */
+let checking = false;
+
 /** Choose what each agent shows, checking every address it printed in one
- *  call. */
+ *  call per machine. */
 async function checkServed() {
-  const ports = new Set<number>();
-  for (const urls of agentFound.values()) for (const u of urls) ports.add(portOf(u));
-  const up = await listening([...ports]);
+  if (checking) return;
+  checking = true;
+  try {
+    await chooseServed();
+  } finally {
+    checking = false;
+  }
+}
+
+async function chooseServed() {
+  const s = getState();
+  // pc's live run terminals too, for whether this Mac can reach them.
+  const runs = Object.entries(s.runUrls).filter(([id]) => s.machineOf[id] && s.terminals[id]?.alive);
+  const want = portsByMachine([...agentFound, ...runs.map(([id, url]): [string, string[]] => [id, [url]])], s.machineOf);
+  const up = await checkPorts(want);
   const now = getState().agentUrls;
   const next: Record<string, AgentUrl[]> = {};
   let changed = false;
   for (const [id, urls] of agentFound) {
-    const shown = served(urls, up, now[id]);
+    const shown = served(urls, up.get(getState().machineOf[id] ?? null) ?? new Set(), now[id]);
     if (shown.length) next[id] = sameServed(shown, now[id]) ? now[id] : shown;
     changed ||= next[id] !== now[id];
   }

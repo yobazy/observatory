@@ -1,7 +1,9 @@
 // A thread's top band: one 36px row over its terminal or Read view, level
 // with the window's traffic lights and draggable where it's empty. Left to
 // right: its plate, name and status; its views (Read, Terminal, Browser,
-// Files); its actions; then every live thread's plate.
+// Files); its actions; every live thread's plate; then splitting and the
+// inspector's toggle. Read, Terminal and Browser open in the focused card
+// (Canvas.tsx), or drag to a card's edge to put them beside it.
 import { useState } from "react";
 import { getState, flash, projectOfWorktree, setState, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
@@ -20,29 +22,36 @@ import { setTurnLineHidden, useTurnLineHidden } from "./TurnStrip";
 import { AgentServerLink } from "./Run";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
-import { CareButton } from "./Care";
+import { CareButton, PermissionChip } from "./Care";
 import { ContextMeter } from "./HealthParts";
 import { RenameableTitle } from "./RenameableTitle";
-import { toggleTree } from "./FileTree";
-import type { MenuItem } from "./Menu";
+import { InspectorToggle } from "./Inspector";
+import { toggleInspectorTab, useInspector } from "../nebula/inspectorStore";
+import { ContextMenu, type MenuItem } from "./Menu";
+import { startViewDrag } from "./cardDrag";
+import { openView, splitAt, showing } from "../nebula/splitsStore";
+import type { Edge } from "../nebula/splits";
 import { BandMore, LivePlates } from "./TopBand";
+import { MachineTag } from "./MachineTag";
 
 export function ThreadBand({
   agent,
   tab,
   canRead,
-  reading,
-  treeShown,
+  shown,
   onRead,
   onTerminal,
+  onSplit,
 }: {
   agent: Agent | undefined;
   tab: TerminalTab | undefined;
   canRead: boolean;
-  reading: boolean;
-  treeShown: boolean;
+  /** Which of its views a card shows now. */
+  shown: { read: boolean; terminal: boolean };
   onRead: () => void;
   onTerminal: () => void;
+  /** Absent where there's one card at a time. */
+  onSplit?: (edge: Edge) => void;
 }) {
   const state = useAppState();
   const shellRun = !!agent && runningCommand(state, agent);
@@ -53,12 +62,15 @@ export function ThreadBand({
   const lead = useIsLead(agent?.id);
   const summaryHidden = useTurnLineHidden();
   const [dialog, setDialog] = useState<TextDialogSpec | null>(null);
+  const inspector = useInspector();
+  const treeShown = inspector.open && inspector.tab === "files";
   const session = agent ?? tab;
   if (!session) {
     return (
       <header className="pane-head top-band" data-tauri-drag-region>
         <span className="band-gap" data-tauri-drag-region />
         <LivePlates current={undefined} />
+        <InspectorToggle />
       </header>
     );
   }
@@ -111,11 +123,13 @@ export function ThreadBand({
             </span>
           )}
           {!agent && <span>Shell</span>}
+          <MachineTag id={session.id} />
           {agent && harnessLabel(agent) !== usualHarness(Object.values(state.agents)) && (
             <span className="band-wide">{harnessLabel(agent)}</span>
           )}
           {agent && <CareButton agent={agent} />}
           {agent && <ContextMeter agent={agent.id} />}
+          {agent && <PermissionChip agent={agent} />}
           {where && (
             <span className="band-where" title={about}>
               {where}
@@ -125,22 +139,45 @@ export function ThreadBand({
       </div>
 
       <nav className="band-tabs" aria-label="Views">
-        <div className="band-tab-pair" role="radiogroup" aria-label="Show the thread as">
+        <div className="band-tab-pair" role="group" aria-label="Show the thread as">
           {canRead && (
-            <button role="radio" aria-checked={reading} className={`band-tab${reading ? " is-on" : ""}`} onClick={onRead} title="Read the thread as a conversation">
+            <button
+              aria-pressed={shown.read}
+              className={`band-tab${shown.read ? " is-on" : ""}`}
+              onClick={onRead}
+              onPointerDown={(e) => startViewDrag(e, "read", "Read")}
+              title="Read the thread as a conversation. Drag it to a card's edge to put it beside"
+            >
               Read
             </button>
           )}
-          <button role="radio" aria-checked={!reading} className={`band-tab${reading ? "" : " is-on"}`} onClick={onTerminal}>
+          <button
+            aria-pressed={shown.terminal}
+            className={`band-tab${shown.terminal ? " is-on" : ""}`}
+            onClick={onTerminal}
+            onPointerDown={(e) => startViewDrag(e, "terminal", "Terminal")}
+            title="The thread's terminal. Drag it to a card's edge to put it beside"
+          >
             Terminal
           </button>
         </div>
-        {agent && <AgentServerLink agentId={agent.id} tab={browsing} />}
+        {agent && (
+          <AgentServerLink
+            agentId={agent.id}
+            tab={browsing}
+            onOpen={() => {
+              // "Beside" in Settings: a lone card splits for it, as the preview used to.
+              if (state.prefs.previewPlacement === "beside" && onSplit && !showing("browser") && splitAt(null, "right", { view: "browser" })) return;
+              openView("browser");
+            }}
+            onPointerDown={(e) => startViewDrag(e, "browser", "Browser")}
+          />
+        )}
         <button
           className={`band-tab${treeShown ? " is-on" : ""}`}
           aria-pressed={treeShown}
-          onClick={toggleTree}
-          title={`${treeShown ? "Hide" : "Show"} the project's files (⇧⌘E)`}
+          onClick={() => toggleInspectorTab("files")}
+          title={`${treeShown ? "Hide" : "Show"} the checkout's files, in the inspector (⇧⌘E)`}
         >
           Files
         </button>
@@ -212,8 +249,47 @@ export function ThreadBand({
         </span>
       </div>
       <LivePlates current={agent?.id} />
+      {onSplit && <SplitButton onSplit={onSplit} />}
+      <InspectorToggle />
       {dialog && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
     </header>
+  );
+}
+
+/** Beside the inspector's toggle: a new card to the right or below (⌘D, ⇧⌘D). */
+function SplitButton({ onSplit }: { onSplit: (edge: Edge) => void }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <>
+      <button
+        className="icon-btn band-split"
+        aria-haspopup="menu"
+        aria-expanded={!!at}
+        aria-label="Split the pane"
+        title="Split the pane (⌘D right, ⇧⌘D down)"
+        onClick={(e) => {
+          const b = e.currentTarget.getBoundingClientRect();
+          setAt({ x: b.right - 170, y: b.bottom + 4 });
+        }}
+      >
+        <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden>
+          <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+          <path d="M8 3v10M8 8h6" stroke="currentColor" strokeWidth="1.3" />
+        </svg>
+      </button>
+      {at && (
+        <ContextMenu
+          items={[
+            { label: "Split right", keys: "⌘D", run: () => onSplit("right") },
+            { label: "Split down", keys: "⇧⌘D", run: () => onSplit("bottom") },
+          ]}
+          x={at.x}
+          y={at.y}
+          label="Split"
+          onClose={() => setAt(null)}
+        />
+      )}
+    </>
   );
 }
 

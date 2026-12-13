@@ -15,7 +15,7 @@ import { quickDetail } from "../nebula/quickCommands";
 import { openQuickSettings, runQuick, useQuickFor } from "../nebula/quickRun";
 import type { Agent } from "../nebula/types";
 import { hasLog, setTurnLineHidden, useTurnLineHidden } from "../components/TurnStrip";
-import { toggleTree } from "../components/FileTree";
+import { showInspectorTab } from "../nebula/inspectorStore";
 import { openLink } from "../components/Run";
 import { Sheet, SheetRow } from "./Sheet";
 import { copyThreadLink } from "./threadLink";
@@ -101,7 +101,7 @@ function ThreadSheet({ agent, onClose }: { agent: Agent; onClose: () => void }) 
                 </SheetRow>
               )}
               {wt && <SheetRow onPick={pick(() => openReview(wt.id, agent.id))}>Changes</SheetRow>}
-              <SheetRow onPick={pick(toggleTree)}>Files</SheetRow>
+              <SheetRow onPick={pick(() => showInspectorTab("files"))}>Files</SheetRow>
               {pr?.kind === "found" && (
                 <SheetRow detail={`#${pr.pr.number}`} onPick={pick(() => void openLink(pr.pr.url))}>
                   Pull request

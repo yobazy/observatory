@@ -32,6 +32,7 @@ import { homeCard } from "../nebula/cards";
 import { afterClosing, recentThreads } from "../nebula/recentThreads";
 import { cleanTag } from "../nebula/folders";
 import { openMiniBoard } from "../nebula/miniBoardBridge";
+import { toggleInspector } from "../nebula/inspectorStore";
 import { isActive, toggleActive } from "../nebula/organize";
 import { carriedTags, threadAnswersTag, threadTagsOf } from "../nebula/threadtags";
 import { Scrim } from "./Scrim";
@@ -109,7 +110,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   if (s.selectedProject) act("new", "New task", ctx.newTask, "⌘N");
   act("dispatch", "Dispatch: paste a to-do list", ctx.dispatch, "⇧⌘N");
   act("dispatch-board", "Dispatch board", () => setState({ view: "dispatch" }));
-  if (homeCard()) act("home-edit", "Edit Home card", ctx.editHome);
+  if (homeCard()) act("home-edit", "Home settings", ctx.editHome);
   act("home-pick", homeCard() ? "Move Home to another folder…" : "Set Home folder…", ctx.pickHome);
   const waiting = waitingAgents(s);
   if (waiting.length) act("waiting", "Next task waiting on you", () => selectAgent(waiting[0]), "⌘J", `${waiting.length} waiting`);
@@ -154,7 +155,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
         void runOnWorktree(wt.id, shipPrompt(kind, git), shipWhat(kind, git.branch ?? wt.branch)).catch((e) => flash(errText(e))),
       );
     const editor = currentEditor();
-    if (editor) act("editor", `Open ${wt.branch} in ${editor}`, () => void openInEditor(wt, editor));
+    if (editor && !s.machineOf[wt.id]) act("editor", `Open ${wt.branch} in ${editor}`, () => void openInEditor(wt, editor));
     const running = runTerminal(s, wt.id)?.alive;
     act(
       "run",
@@ -181,6 +182,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("add", "Add a project", ctx.addProject, "⌘O");
   act("projects", "Hide or show projects", ctx.toggleProjects, "⌘B");
   act("tasks", "Hide or show tasks", ctx.toggleTasks, "⌥⌘B");
+  act("inspector", "Hide or show the inspector: changes, files, PR and servers", toggleInspector, "⌥⌘I");
 
   // The open thread's quick commands, its project's first: "Quick: Run the tests".
   const quick = quickTarget(s, sel);

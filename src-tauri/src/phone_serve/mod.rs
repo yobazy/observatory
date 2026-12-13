@@ -283,16 +283,19 @@ fn server_binary() -> Result<PathBuf, String> {
     Ok(to)
 }
 
-/// What this machine is called to the phone: as serve-mac.sh calls a Mac,
-/// "mac", so the phone and pc still know it; elsewhere its short host name.
+/// What this machine is called to the phone: the name set in Settings ›
+/// Machines, else as serve-mac.sh calls a Mac, "mac", so the phone and pc
+/// still know it; elsewhere its short host name.
 fn machine_name() -> String {
-    env("OBSERVATORY_NAME").unwrap_or_else(|| {
-        if cfg!(target_os = "macos") {
-            "mac".into()
-        } else {
-            crate::serve::machines::here_default()
-        }
-    })
+    env("OBSERVATORY_NAME")
+        .or_else(crate::serve::machines::name_pref)
+        .unwrap_or_else(|| {
+            if cfg!(target_os = "macos") {
+                "mac".into()
+            } else {
+                crate::serve::machines::here_default()
+            }
+        })
 }
 
 pub fn plan_for(s: &Status, node_pc: Option<String>, exe: PathBuf) -> Plan {

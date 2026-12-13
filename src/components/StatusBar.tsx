@@ -25,13 +25,13 @@ import { restartToUpdate, useUpdateState } from "../nebula/updates";
 import { useAwakeHeld } from "../nebula/awake";
 import { ContextMenu } from "./Menu";
 import { selectAgent } from "./Sidebar";
-import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { UncommittedEntry } from "./Uncommitted";
 import { IdeasEntry } from "./Ideas";
 import { InboxEntry } from "./Inbox";
 import { Item, ItemContext, PopHead } from "./StatusParts";
 import { UsageItem } from "./StatusLimits";
 import { useLimitsPolling } from "../nebula/limitsLoad";
+import { MachinesItem } from "./StatusMachines";
 import type { Agent } from "../nebula/types";
 
 export function StatusBar() {
@@ -39,7 +39,6 @@ export function StatusBar() {
   const [open, setOpen] = useState<StatusItem | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const shown = new Set(shownItems(state.prefs));
-  const river = useSidebarPrefs().layout === "river";
   useLimitsPolling();
   const items: { id: StatusItem; node: ReactNode }[] = [
     { id: "usage", node: <UsageItem state={state} /> },
@@ -47,6 +46,7 @@ export function StatusBar() {
     { id: "git", node: <GitItem state={state} /> },
     { id: "servers", node: <ServersItem state={state} /> },
     { id: "awake", node: <AwakeItem mode={state.prefs.keepAwake ?? "off"} /> },
+    { id: "machines", node: <MachinesItem /> },
     { id: "nebula", node: <NebulaItem state={state} /> },
   ];
   return (
@@ -67,14 +67,12 @@ export function StatusBar() {
             </Slot>
           ))}
       </div>
-      {/* The river sidebar has no room for the count tiles: they live here. */}
-      {river && (
-        <div className="status-stats">
-          <UncommittedEntry />
-          <IdeasEntry />
-          <InboxEntry />
-        </div>
-      )}
+      {/* Their counts; the rail has their pages. */}
+      <div className="status-stats">
+        <UncommittedEntry />
+        <IdeasEntry />
+        <InboxEntry />
+      </div>
       <Attention state={state} />
       {menu && (
         <ContextMenu
@@ -243,12 +241,14 @@ function GitItem({ state }: { state: State }) {
 function servers(s: State): { url: string; who: string }[] {
   const out: { url: string; who: string }[] = [];
   const seen = new Set<string>();
+  // Another machine's are opened at its host: say which, as :5173 is on both.
+  const on = (id: string, who: string) => (s.machineOf[id] ? `${who} · ${s.machineOf[id]}` : who);
   for (const a of threadAgents(s)) {
     if (a.archived) continue;
-    for (const url of liveUrls(s, a.id)) if (!seen.has(url)) seen.add(url), out.push({ url, who: a.name });
+    for (const url of liveUrls(s, a.id)) if (!seen.has(url)) seen.add(url), out.push({ url, who: on(a.id, a.name) });
   }
   for (const [id, url] of Object.entries(s.runUrls)) {
-    if (!seen.has(url)) seen.add(url), out.push({ url, who: s.terminals[id]?.name ?? "Run" });
+    if (!seen.has(url)) seen.add(url), out.push({ url, who: on(id, s.terminals[id]?.name ?? "Run") });
   }
   return out;
 }
