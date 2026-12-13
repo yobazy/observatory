@@ -489,10 +489,10 @@ export function typedAnswers(card: Card | null, text: string): { picks: Record<n
 }
 
 // An option the reply marks as its pick: "(recommended)", "*(my pick)*",
-// "(recommended; ships now)", in brackets anywhere in its label…
-const MARKED = /\((?:recommended|my pick)(?:[;,:][^)]*)?\)/i;
+// "(recommended; ships now)", "(Recommended — why)", anywhere in its label…
+export const MARKED = /\((?:recommended|my pick)\b[^)]*\)/i;
 // …or said at its end: "today, my pick", "today — recommended".
-const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
+export const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
 
 /** What Decline answers a decision with, as a written-in answer: "2: decline". */
 export const DECLINE = "decline";

@@ -14,6 +14,10 @@ test('the option a reply marks as its pick is the default, however it says so', 
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday — recommended')), { 1: 'B' });
   assert.deepEqual(suggested(card('1. Name? A Nova · B Atlas (recommended, it\'s shorter)')), { 1: 'B' });
   assert.deepEqual(suggested(card('1. Ship? (my pick: B)  A today · B Monday')), { 1: 'B' });
+  // "(Recommended — why)" and "(recommended for now)": a reason after any word or dash.
+  assert.deepEqual(suggested(card('1. Rows with no currency?  A fill it in and flag the row (Recommended — it never blocks an import) · B reject the file')), { 1: 'A' });
+  assert.deepEqual(suggested(card('1. Old importer?  A remove it · B keep it a release (recommended for now)')), { 1: 'B' });
+  assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (not recommended)')), {});
   // "My picks: 1B" said under the list.
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday\n\nMy picks: 1B')), { 1: 'B' });
 });
