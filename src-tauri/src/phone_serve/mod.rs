@@ -506,4 +506,6 @@ pub async fn phone_revoke(id: String) -> Result<(), String> {
 }
 
 #[cfg(test)]
+mod takeover_tests;
+#[cfg(test)]
 mod tests;
