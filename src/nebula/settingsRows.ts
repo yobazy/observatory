@@ -201,6 +201,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-base", label: "Start new work from", hint: "The branch new worktrees are cut from: New task, Dispatch and the lead.", keywords: ["base", "branch", "worktree", "develop"] },
     { id: "project-push", label: "Push after every turn", hint: "Push the branch each time a thread's turn ends. Fast-forward only.", keywords: ["git"] },
     { id: "project-main-sync", label: "Keep main up to date", hint: "Fast-forward this project's main branch to origin's on its own: Default, On or Off.", keywords: ["sync", "pull", "fetch", "origin", "git"] },
+    { id: "project-shared-files", label: "Shared files", hint: "Files each new worktree gets from the main checkout, copied or linked, such as .env.", keywords: ["env", "node_modules", "symlink", "link", "copy", "worktree"] },
     { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
   ]),
   ...rows("Projects", "Permissions and checks", [

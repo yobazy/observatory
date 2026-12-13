@@ -28,6 +28,7 @@ import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { ProjectIcon } from "./ProjectIcon";
 import { CareRow, LeadRow, PermissionsRow, TextAreaSetting } from "./ProjectPageRows";
 import { ProjectMainSync } from "./SyncSettings";
+import { SharedFilesRow } from "./SharedFilesRow";
 import { ProjectBaseRow } from "./StartFrom";
 
 /** A page in Projects: a project's, or Home's plain folder's. */
@@ -213,6 +214,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
               </Setting>
             )}
             {canIsolate && project && <ProjectMainSync repo={project.repo_path} />}
+            {canIsolate && project && <SharedFilesRow card={card} root={project.repo_path} patch={patch} />}
             {canIsolate && (
               <Setting id="project-scripts" stack>
                 <div className="setting-text">

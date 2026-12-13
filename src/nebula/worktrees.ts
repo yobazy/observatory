@@ -7,6 +7,7 @@ import { isPreview, request } from "./client";
 import { getState } from "./store";
 import { markCreated, shouldPreflight } from "./launch.ts";
 import { runSetup } from "./workspaceHooks";
+import { hasSharedFiles, placeSharedFiles } from "./sharedFiles";
 import type { AgentKind, Worktree } from "./types";
 
 /** Create a worktree on `branch` and note that the app made it. Resolves
@@ -16,15 +17,23 @@ export async function newWorktree(project: string, branch: string, base: string 
   await import("./mainSyncRunner").then((m) => m.syncBeforeNewTask(project)).catch(() => {});
   const created = await request("CreateWorktree", { project, branch, base });
   if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
-  adopt(created.Worktree);
-  return created.Worktree;
+  const id = created.Worktree;
+  // The project's shared files go in before the thread starts, so it finds
+  // its .env; with none, nothing here holds the thread up.
+  if (hasSharedFiles(project)) await adopt(id);
+  else void adopt(id);
+  return id;
 }
 
-/** Note a worktree the app had nebula make, and run the project's setup
- *  script in it in the background: the thread starts meanwhile. */
-function adopt(id: string) {
+/** Note a worktree the app had nebula make, put the project's shared files
+ *  in it, then run its setup script in the background: the thread starts
+ *  meanwhile. */
+async function adopt(id: string) {
   markCreated(id);
-  void worktreeRow(id).then((wt) => wt && runSetup(wt));
+  const wt = await worktreeRow(id);
+  if (!wt) return;
+  await placeSharedFiles(wt);
+  void runSetup(wt);
 }
 
 /** The same for the worktree CreatePrAgent made along with `agentId`, once
@@ -33,7 +42,7 @@ export async function adoptWorktreeOf(agentId: string, waitMs = 3_000): Promise<
   const deadline = Date.now() + waitMs;
   while (!getState().agents[agentId] && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
   const id = getState().agents[agentId]?.worktree_id;
-  if (id) adopt(id);
+  if (id) await adopt(id);
 }
 
 /** The worktree's row, waiting a moment for the daemon's upsert to land

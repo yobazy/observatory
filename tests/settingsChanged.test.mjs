@@ -161,6 +161,9 @@ test("a project's Permissions and Care are changed only when it sets its own, an
   assert.equal(changed('project-push', { card: { ...card, pushAfterTurn: true } }), true);
   assert.equal(changed('project-scripts', { card: { ...card, useOrcaYaml: true } }), true);
   assert.equal(changed('project-scripts', { card: { ...card, setupCommand: '' } }), false);
+  assert.equal(changed('project-shared-files', { card }), false);
+  assert.equal(changed('project-shared-files', { card: { ...card, sharedFiles: [{ path: '.env', mode: 'copy' }] } }), true);
+  assert.deepEqual(resetFor(D, 'project-shared-files', ctx({ card: { ...card, sharedFiles: [{ path: '.env', mode: 'copy' }] } })), { kind: 'card', patch: { sharedFiles: undefined } });
   // Home's plain folder is Home as long as it has a card: nothing to put back.
   assert.equal(changed('project-home', { card: { ...card, isHome: true } }), true);
   assert.equal(changed('project-home', { card: { ...card, isHome: true }, folderHome: true }), false);

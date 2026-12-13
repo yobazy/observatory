@@ -9,8 +9,8 @@
 use super::Session;
 use crate::{
     cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, notes,
-    preview, reader_extras, relocate, router, serving, settings, spawns, stale, status_hooks,
-    title, traffic, trust, uselog, workspace_hooks,
+    preview, reader_extras, relocate, router, serving, settings, shared_files, spawns, stale,
+    status_hooks, title, traffic, trust, uselog, workspace_hooks,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -260,6 +260,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "name")?,
             arg(a, "command")?,
             arg(a, "orca")?,
+        )
+        .await),
+        "shared_file_check" => res(shared_files::shared_file_check(arg(a, "path")?)),
+        "shared_files_suggest" => res(shared_files::shared_files_suggest(arg(a, "root")?).await),
+        "shared_files_apply" => res(shared_files::shared_files_apply(
+            arg(a, "root")?,
+            arg(a, "worktree")?,
+            arg(a, "files")?,
         )
         .await),
         "cleanup_check" => ok(cleanup::cleanup_check(
