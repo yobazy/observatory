@@ -71,9 +71,11 @@ export const joinPath = (parent: string, name: string) => `${parent.replace(/\/+
 /** The last part of a path, for saying what was added. */
 export const baseName = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
 
-/** Where a clone or a new project goes unless you pick: ~/Programming when
- *  the home folder has one, else the home folder. */
-export function defaultParent(home: Listing): string {
+/** Where a clone or a new project goes unless you pick: the machine's
+ *  "Where new projects go" (its desktop prefs, S88) when set, else
+ *  ~/Programming when the home folder has one, else the home folder. */
+export function defaultParent(home: Listing, projectsFolder?: string): string {
+  if (projectsFolder) return projectsFolder;
   return home.folders.includes("Programming") ? joinPath(home.path, "Programming") : home.path;
 }
 

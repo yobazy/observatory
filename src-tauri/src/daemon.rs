@@ -418,6 +418,8 @@ pub struct FolderInfo {
     /// A `.git` (directory, or a linked worktree's file) in it or above it —
     /// the same stat-per-ancestor test the TUI makes before `git init`.
     in_git_repo: bool,
+    /// An empty folder (S88): a clone or a new project can go in it.
+    empty: bool,
 }
 
 /// What the add-project flow needs to know before asking the daemon: the
@@ -427,10 +429,12 @@ pub fn inspect_folder(path: PathBuf) -> FolderInfo {
     let exists = path.exists();
     let path = std::fs::canonicalize(&path).unwrap_or(path);
     let in_git_repo = exists && path.ancestors().any(|d| d.join(".git").exists());
+    let empty = std::fs::read_dir(&path).is_ok_and(|mut e| e.next().is_none());
     FolderInfo {
         exists,
         path,
         in_git_repo,
+        empty,
     }
 }
 

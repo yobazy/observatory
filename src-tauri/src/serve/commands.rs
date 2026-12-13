@@ -9,8 +9,8 @@
 use super::Session;
 use crate::{
     cards, cleanup, daemon, drafting, files, gh, git, icons, link_preview, nebula_setup, notes,
-    preview, reader_extras, relocate, router, serving, settings, spawns, stale, status_hooks,
-    title, traffic, trust, uselog, workspace_hooks,
+    preview, reader_extras, relocate, router, serving, settings, shared_files, spawns, stale,
+    status_hooks, title, traffic, trust, uselog, workspace_hooks,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -120,6 +120,22 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "list_folders" => res(super::folders::list_folders(arg(a, "path")?)),
         // The phone's Clone from URL (clone.rs).
         "git_clone" => res(super::clone::git_clone(arg(a, "url")?, arg(a, "parent")?).await),
+        // Add a project's clone, new project and folder of repos (project_add/).
+        "clone_start" => {
+            ok(
+                crate::project_add::clone_start(arg(a, "url")?, arg(a, "parent")?, arg(a, "name")?)
+                    .await,
+            )
+        }
+        "clone_poll" => res(crate::project_add::clone_poll(arg(a, "id")?).await),
+        "clone_cancel" => {
+            crate::project_add::clone_cancel(arg(a, "id")?).await;
+            ok(())
+        }
+        "create_project" => {
+            res(crate::project_add::create_project(arg(a, "parent")?, arg(a, "name")?).await)
+        }
+        "scan_repos" => res(crate::project_add::scan_repos(arg(a, "path")?).await),
         // Where a checkout was cloned from, for grouping a project's machines.
         "git_origin" => ok(super::clone::git_origin(arg(a, "path")?).await),
 
@@ -228,6 +244,23 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
                     .await,
             )
         }
+        "gh_pr_threads" => {
+            res(gh::panel::gh_pr_threads(arg(a, "path")?, arg(a, "url")?, arg(a, "number")?).await)
+        }
+        "gh_pr_reply" => res(gh::panel::gh_pr_reply(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "thread")?,
+            arg(a, "body")?,
+        )
+        .await),
+        "gh_run_log" => res(gh::panel::gh_run_log(
+            arg(a, "path")?,
+            arg(a, "repo")?,
+            arg(a, "run")?,
+            arg(a, "job")?,
+        )
+        .await),
         "gh_issue_find" => res(gh::issues::gh_issue_find(arg(a, "path")?, arg(a, "query")?).await),
         "gh_issue_detail" => {
             res(gh::issues::gh_issue_detail(arg(a, "path")?, arg(a, "url")?, arg(a, "kind")?).await)
@@ -260,6 +293,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "name")?,
             arg(a, "command")?,
             arg(a, "orca")?,
+        )
+        .await),
+        "shared_file_check" => res(shared_files::shared_file_check(arg(a, "path")?)),
+        "shared_files_suggest" => res(shared_files::shared_files_suggest(arg(a, "root")?).await),
+        "shared_files_apply" => res(shared_files::shared_files_apply(
+            arg(a, "root")?,
+            arg(a, "worktree")?,
+            arg(a, "files")?,
         )
         .await),
         "cleanup_check" => ok(cleanup::cleanup_check(

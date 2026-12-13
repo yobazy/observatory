@@ -20,6 +20,8 @@ import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
 import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
+import type { NotePrefs } from "./branchNotes";
+import type { HiddenPrefs } from "./hiddenProjects";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -58,7 +60,9 @@ export interface DesktopPrefs
     ContinuePrefs,
     MachinePrefs,
     RunOnPrefs,
-    QuickPrefs {
+    QuickPrefs,
+    NotePrefs,
+    HiddenPrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
@@ -98,6 +102,8 @@ export interface DesktopPrefs
   readerWidth?: "wide";
   /** Where Save as note writes a reply (notes.rs), such as an Obsidian vault. */
   notesFolder?: string;
+  /** Where Add a project clones and creates new projects (S88); unset, ~/Programming or home. */
+  projectsFolder?: string;
   /** Hovering a path in a terminal shows its preview card; on unless off. */
   previewOnHover?: boolean;
   /** Files an agent shows with `nebula open` open in the preview; on unless off. */

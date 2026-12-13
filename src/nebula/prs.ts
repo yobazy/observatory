@@ -10,6 +10,7 @@ import { flash, getState, projectWorktrees, setState, subscribe } from "./store"
 import type { Worktree } from "./types";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 import { handToBranch } from "./queue";
+import type { FailedCheck } from "./prPanel";
 import { foldReview, queueBy, readHandoffs, reviewPrompt, writeHandoff, type PrReviewState, type ReviewHandoff, type ReviewThread } from "./prReview";
 
 export type Checks = "none" | "passing" | "pending" | "failing";
@@ -27,6 +28,8 @@ export interface PullRequest extends PrReviewState {
   checks: Checks;
   /** Names of the checks that failed, for the Fix CI prompt. */
   failing: string[];
+  /** The same checks with where to read about them (the PR panel's logs). */
+  failedChecks: FailedCheck[];
   conflicts: boolean;
   review: "approved" | "changes" | "required" | null;
 }
@@ -57,9 +60,13 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
   const rollup = Array.isArray(v.statusCheckRollup) ? (v.statusCheckRollup as Record<string, unknown>[]) : [];
   let checks: Checks = "none";
   const failing: string[] = [];
+  const failedChecks: FailedCheck[] = [];
   for (const c of rollup) {
     const word = checkWord(c);
-    if (FAILED.has(word)) failing.push(str(c.name) || str(c.context) || "a check");
+    if (FAILED.has(word)) {
+      failing.push(str(c.name) || str(c.context) || "a check");
+      failedChecks.push({ name: failing[failing.length - 1], url: str(c.detailsUrl) || str(c.targetUrl) });
+    }
     else if (!PASSED.has(word)) checks = "pending";
     else if (checks === "none") checks = "passing";
   }
@@ -75,6 +82,7 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
     state: state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : v.isDraft ? "draft" : "open",
     checks,
     failing,
+    failedChecks,
     conflicts: str(v.mergeable) === "CONFLICTING",
     review:
       decision === "APPROVED" ? "approved" : decision === "CHANGES_REQUESTED" ? "changes" : decision === "REVIEW_REQUIRED" ? "required" : null,

@@ -37,6 +37,7 @@ mod permissions;
 mod phone_serve;
 mod pick_shot;
 mod preview;
+mod project_add;
 mod reader_extras;
 mod relocate;
 mod review;
@@ -46,8 +47,10 @@ mod scope_guard;
 mod serve;
 mod serving;
 mod settings;
+mod shared_files;
 mod spawns;
 mod stale;
+mod start_points;
 mod state_commands;
 mod status_hooks;
 mod thread_edits;
@@ -213,6 +216,9 @@ pub fn run() {
             metrics::metrics_summary,
             metrics::metrics_off,
             workspace_hooks::workspace_hook,
+            shared_files::shared_file_check,
+            shared_files::shared_files_suggest,
+            shared_files::shared_files_apply,
             daemon::connect,
             daemon::send,
             daemon::send_input,
@@ -223,6 +229,11 @@ pub fn run() {
             daemon::read_presets,
             daemon::debug_log,
             daemon::inspect_folder,
+            project_add::clone_start,
+            project_add::clone_poll,
+            project_add::clone_cancel,
+            project_add::create_project,
+            project_add::scan_repos,
             cards::read_card_sources,
             router::route_list,
             router::tag_threads,
@@ -248,9 +259,14 @@ pub fn run() {
             gh::review::gh_pr_cancel_merge,
             gh::review::gh_pr_enqueue,
             gh::review::gh_pr_resolve_threads,
+            gh::panel::gh_pr_threads,
+            gh::panel::gh_pr_reply,
+            gh::panel::gh_run_log,
             gh::issues::gh_issue_find,
             gh::issues::gh_issue_detail,
             gh::issues::gh_repo_slug,
+            start_points::origin_branches,
+            start_points::gh_open_prs,
             state_commands::usage_report,
             state_commands::usage_since,
             state_commands::plan_limits,

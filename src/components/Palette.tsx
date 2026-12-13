@@ -43,6 +43,7 @@ import { quickDetail, quickCommands, quickFor } from "../nebula/quickCommands";
 import { quickTarget, runQuick } from "../nebula/quickRun";
 import { convoQuery } from "../nebula/convoSearch";
 import { ConvoSearch } from "./ConvoSearch";
+import { sidebarList } from "../nebula/hiddenProjects";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -222,16 +223,19 @@ function build(s: State, ctx: PaletteContext): Item[] {
   }
   for (const a of agents) items.push(taskItem(s, a));
 
-  sortedProjects(s).forEach((p, i) =>
+  // ⌘1–9 as the sidebar counts them: no hidden project, nor one in a folded folder.
+  const keyed = sidebarList(sortedProjects(s), s.prefs).keyed;
+  sortedProjects(s).forEach((p) => {
+    const i = keyed.indexOf(p);
     items.push({
       id: `project:${p.id}`,
       group: "Projects",
       label: p.name,
       detail: p.repo_path.replace(/^\/Users\/[^/]+/, "~"),
-      keys: i < 9 ? `⌘${i + 1}` : undefined,
+      keys: i >= 0 && i < 9 ? `⌘${i + 1}` : undefined,
       run: () => setState({ selectedProject: p.id, view: "sessions" }),
-    }),
-  );
+    });
+  });
 
   // Every setting, found once you type: the same entries Settings' own search ranks.
   for (const e of settingsEntries()) {

@@ -22,6 +22,8 @@ import { Scrim } from "./Scrim";
 import { IssueLinked, IssueResults, useIssuePicker } from "./IssueResults";
 import { issueBranch, issuePrompt } from "../nebula/issues";
 import { NotSetUp, PushHint, RunOnField, useRunOn } from "./RunOnField";
+import { FromField, useFrom } from "./StartFrom";
+import { recordStack } from "../nebula/stacks";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -80,7 +82,8 @@ export function LaunchDialog({
     null;
   const project = projectId ? state.projects[projectId] : undefined;
   // What Default gives a thread started here: the project's care, else the app's.
-  const inherited = newThreadCare(state, projectId, useCards());
+  const cards = useCards();
+  const inherited = newThreadCare(state, projectId, cards);
 
   // Which machine it runs on, and the project and checkouts there (S44).
   const runOn = useRunOn(state, project, initialWorktree);
@@ -140,6 +143,9 @@ export function LaunchDialog({
   const chosenPreset = presets.find((p) => p.name === preset);
   const effectiveBranch = branchTouched ? branch : issue.linked ? issueBranch(issue.linked) : suggestBranch(task);
   const fanning = where === FAN_OUT;
+  // Where the new branch starts (S89): the project's base unless picked.
+  const from = useFrom({ project, card: (projectId && cards[projectId]) || null, settings, worktrees, fanning, linkedPr: issue.linked?.kind === "pr" ? issue.linked.number : null });
+  const onPr = !!from.prHead && where === NEW_WORKTREE;
   const attempts = fanning ? attemptBranches(effectiveBranch.trim() || "attempt", kinds, copies) : [];
   // Every slot taken: a plain task can wait in Dispatch's line instead, and
   // start when one frees. Fan-outs, presets and moves only start now.
@@ -148,7 +154,7 @@ export function LaunchDialog({
   const full = capNote(working, globalCap(state.prefs.dispatchCap));
   // A care level belongs to the thread, which a queued task doesn't have yet,
   // so one set here starts now. So does a linked issue.
-  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !issue.linked && !!task.trim();
+  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !issue.linked && from.isDefault && !!task.trim();
 
   function wait() {
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
@@ -190,14 +196,14 @@ export function LaunchDialog({
         if (!task.trim()) throw new Error("Fanning out needs a task for every attempt to work on.");
         if (!attempts.length) throw new Error("Pick at least one agent.");
         if (attempts.length > MAX_ATTEMPTS) throw new Error(`${MAX_ATTEMPTS} attempts is the most at once.`);
-        const baseBranch = settings.worktree_base_branch;
+        const start = from.plan(base);
         const { group, failed } = await fanOut({
           project: runProject,
           prompt: task,
           base,
           kinds,
           copies,
-          baseBranch: typeof baseBranch === "string" && baseBranch ? baseBranch : null,
+          baseBranch: start.via === "worktree" ? start.base : null,
           settings,
           issueUrl: issue.linked?.url ?? null,
         });
@@ -210,13 +216,13 @@ export function LaunchDialog({
         if (group.worktrees.length > 1) openCompare(group.id);
         return;
       }
-      let worktree = where;
-      if (where === NEW_WORKTREE) {
-        const name = effectiveBranch.trim();
-        if (!name) throw new Error("Name the new branch, or pick an existing one.");
-        const base = settings.worktree_base_branch;
+      let worktree = where; // A pull request's thread: nebula checks its branch out.
+      const plan = where === NEW_WORKTREE ? from.plan(effectiveBranch.trim()) : null;
+      if (plan?.via === "worktree") {
+        if (!plan.branch) throw new Error("Name the new branch, or pick an existing one.");
         step = "worktree";
-        worktree = await newWorktree(runProject, name, typeof base === "string" && base ? base : null);
+        worktree = await newWorktree(runProject, plan.branch, plan.base);
+        if (plan.onTopOf) recordStack(worktree, plan.onTopOf);
         track("action", "worktree.new", { ok: true });
       }
       step = "agent";
@@ -231,6 +237,7 @@ export function LaunchDialog({
         preset: chosenPreset,
         origin: moving?.origin,
         issueUrl: issue.linked?.url ?? null,
+        pr: plan?.via === "pr" ? { project: runProject, url: plan.url, head: plan.head } : undefined,
         // Default (unset) takes the project's care, else the app's: Careful asks for draft PRs.
         care: care ?? undefined,
       });
@@ -395,7 +402,8 @@ export function LaunchDialog({
             <label htmlFor="launch-branch">Branch</label>
             <input
               id="launch-branch"
-              value={effectiveBranch}
+              value={onPr ? from.prHead! : effectiveBranch}
+              readOnly={onPr}
               onChange={(e) => {
                 setBranch(e.target.value);
                 setBranchTouched(true);
@@ -405,6 +413,8 @@ export function LaunchDialog({
             />
           </div>
         )}
+
+        {runProject && (where === NEW_WORKTREE || fanning) && <FromField from={from} />}
 
         {runProject && fanning && (
           <>

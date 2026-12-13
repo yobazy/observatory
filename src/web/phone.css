@@ -62,7 +62,7 @@
   padding-right: 40px;
 }
 /* Its sheet has what the band's own "…" had. */
-.app.is-phone .thread-band .band-narrow {
+.app.is-phone .thread-band .band-more {
   display: none;
 }
 .app.is-phone .column-terminal > .phone-back + * {

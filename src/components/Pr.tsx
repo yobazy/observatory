@@ -23,6 +23,7 @@ import { openLink } from "./Run";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { DraftDialog } from "./DraftDialog";
 import { ResolveDialog } from "./PrReview";
+import { showPrPanel } from "./Inspector";
 import type { Worktree } from "../nebula/types";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -223,9 +224,14 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
     if (!done && p.review === "approved") parts.push(<span key="approved">approved</span>);
     if (open.length)
       parts.push(
-        <span key="threads" title={open.map((t) => `${threadPlace(t)}: ${t.comments[0]?.body.split("\n")[0] ?? ""}`).join("\n")}>
+        <button
+          key="threads"
+          className="link-btn"
+          onClick={() => showPrPanel(worktree.id) || void openLink(p.url)}
+          title={`${open.map((t) => `${threadPlace(t)}: ${t.comments[0]?.body.split("\n")[0] ?? ""}`).join("\n")}\nClick to read them with their code, and pick what goes to the agent`}
+        >
           {open.length} unresolved
-        </span>,
+        </button>,
       );
     if (step?.kind === "armed") parts.push(<span key="auto" className="pr-armed">{p.review === "required" ? "will merge once approved and checks pass" : "will merge when checks pass"}</span>);
     if (step?.kind === "queued") parts.push(<span key="auto" className="pr-armed">in the merge queue</span>);

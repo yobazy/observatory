@@ -4,6 +4,7 @@
 //! remote is an ordinary "couldn't ask", not an error to flash.
 
 pub mod issues;
+pub mod panel;
 pub mod review;
 
 use crate::git::rebased_head;
