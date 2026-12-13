@@ -139,6 +139,7 @@ const HAND: Record<string, Default> = {
   "care-default": pref("careDefault", "standard"),
   "project-run": projectCommand("run_command"),
   "project-open": projectCommand("open_command"),
+  "project-base": cardField((c) => c.startFrom, null, { startFrom: undefined }),
   "project-push": cardField((c) => c.pushAfterTurn, false, { pushAfterTurn: false }),
   "project-scripts": cardField((c) => [c.setupCommand ?? "", c.archiveCommand ?? "", c.useOrcaYaml === true], ["", "", false], {
     setupCommand: undefined,
