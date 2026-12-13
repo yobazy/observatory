@@ -78,3 +78,7 @@
 - S86, the Matrix on the phone: scores and Do next in the phone app (the scores are already in the desktop prefs it reads). Why: the story kept to the desktop (2026-12-13).
 - S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
 - S86: the matrix's dots answer the mouse only (hover, click); ↑/↓ through Do next is the keyboard way. Make the dots reachable by Tab if that matters.
+- S93: scheduled tasks are this machine's only: the Mac's Automations page doesn't list or edit pc's (its serve has the `schedules_*` commands). Show each machine's, as Inbox shows each machine's threads.
+- S93: a run in a new worktree doesn't run the project's setup script (`runSetup`, which New task starts from the webview); run it from Rust, or say so on the form.
+- S93: a run in a new worktree pre-accepts the CLI's folder trust only when Settings has trust preflight on; with it off, an unattended Claude run waits at the trust prompt. Consider pre-accepting for scheduled worktrees always.
+- S93: no web or phone page for scheduled tasks yet (the Automations page is the desktop's); the serve already answers the commands and the event.

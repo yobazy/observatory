@@ -320,6 +320,15 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "noCompact")?,
             arg(a, "noContinue")?,
         )),
+        // Scheduled tasks (S93, schedules/).
+        "schedules_list" => ok(crate::schedules::schedules_list()),
+        "schedules_save" => res(crate::schedules::schedules_save(arg(a, "task")?)),
+        "schedules_pause" => res(crate::schedules::schedules_pause(
+            arg(a, "id")?,
+            arg(a, "paused")?,
+        )),
+        "schedules_run_now" => res(crate::schedules::schedules_run_now(arg(a, "id")?)),
+        "schedules_delete" => res(crate::schedules::schedules_delete(arg(a, "id")?)),
         "activity_report" => {
             res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
         }
