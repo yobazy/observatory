@@ -47,6 +47,7 @@ mod serving;
 mod settings;
 mod spawns;
 mod stale;
+mod start_points;
 mod state_commands;
 mod status_hooks;
 mod thread_edits;
@@ -246,6 +247,8 @@ pub fn run() {
             gh::issues::gh_issue_find,
             gh::issues::gh_issue_detail,
             gh::issues::gh_repo_slug,
+            start_points::origin_branches,
+            start_points::gh_open_prs,
             state_commands::usage_report,
             state_commands::usage_since,
             state_commands::plan_limits,
