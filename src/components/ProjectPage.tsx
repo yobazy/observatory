@@ -28,6 +28,7 @@ import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { ProjectIcon } from "./ProjectIcon";
 import { CareRow, LeadRow, PermissionsRow, TextAreaSetting } from "./ProjectPageRows";
 import { ProjectMainSync } from "./SyncSettings";
+import { ProjectBaseRow } from "./StartFrom";
 
 /** A page in Projects: a project's, or Home's plain folder's. */
 export interface ProjectTarget {
@@ -199,6 +200,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
           <Group title="How tasks run">
             {/* Without git there are no worktrees: shown, and saved on the next change, as Shared. */}
             <WhereRow card={canIsolate || card.policy === "shared" ? card : withPolicy(card, "shared")} canIsolate={canIsolate} patch={patch} />
+            {canIsolate && project && <ProjectBaseRow repo={project.repo_path} card={card} settings={settings} patch={patch} />}
             {canIsolate && (
               <Setting id="project-push">
                 <div className="setting-text">

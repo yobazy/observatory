@@ -77,6 +77,9 @@ export interface ProjectCard {
   /** The project's lead (lead.ts): a long-lived thread told of each task's
    *  turn ends, failures, waits and PRs. Unset: no lead, and nothing sent. */
   lead?: CardLead;
+  /** The branch its new work starts from (startFrom.ts workBase): New task,
+   *  Dispatch and leads. Unset: Settings' base, else origin's default. */
+  startFrom?: string;
 }
 
 /** A lead as its card keeps it: its thread, the model it's switched to, and
@@ -323,6 +326,7 @@ function normalize(x: unknown): ProjectCard | null {
     ...(careDefaultOf(c.care) ? { care: careDefaultOf(c.care) } : {}),
     ...(c.scopeOff === true ? { scopeOff: true } : {}),
     ...(leadOf(c.lead) ? { lead: leadOf(c.lead)! } : {}),
+    ...(typeof c.startFrom === "string" && c.startFrom.trim() ? { startFrom: c.startFrom.trim() } : {}),
   };
 }
 

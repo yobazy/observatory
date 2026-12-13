@@ -16,11 +16,24 @@ export async function newWorktree(project: string, branch: string, base: string 
   await import("./mainSyncRunner").then((m) => m.syncBeforeNewTask(project)).catch(() => {});
   const created = await request("CreateWorktree", { project, branch, base });
   if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
-  markCreated(created.Worktree);
-  // The project's setup script, in the background: the thread starts meanwhile.
-  const id = created.Worktree;
+  adopt(created.Worktree);
+  return created.Worktree;
+}
+
+/** Note a worktree the app had nebula make, and run the project's setup
+ *  script in it in the background: the thread starts meanwhile. */
+function adopt(id: string) {
+  markCreated(id);
   void worktreeRow(id).then((wt) => wt && runSetup(wt));
-  return id;
+}
+
+/** The same for the worktree CreatePrAgent made along with `agentId`, once
+ *  the agent's row says which it is. */
+export async function adoptWorktreeOf(agentId: string, waitMs = 3_000): Promise<void> {
+  const deadline = Date.now() + waitMs;
+  while (!getState().agents[agentId] && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  const id = getState().agents[agentId]?.worktree_id;
+  if (id) adopt(id);
 }
 
 /** The worktree's row, waiting a moment for the daemon's upsert to land

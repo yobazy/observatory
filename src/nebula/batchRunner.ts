@@ -6,7 +6,8 @@
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp } from "./actions";
 import { readSettings, request } from "./client";
-import { allCards, homeCard, saveCard } from "./cards";
+import { allCards, cardFor, homeCard, saveCard } from "./cards";
+import { workBase } from "./startFrom";
 import { takenBranches } from "./fanout";
 import { newWorktree } from "./worktrees";
 import { enqueue, isIdle } from "./queue";
@@ -64,7 +65,8 @@ async function deps(batchId: string, taskId: string): Promise<LaunchDeps> {
       createAgent({ worktree, kind: kind ?? defaultKind(settings), settings, prompt, select: false, origin }),
     createWorktree: async (project, branch) => {
       reserved.add(`${project}/${branch}`);
-      return newWorktree(project, branch, typeof base === "string" && base ? base : null);
+      // The project's base, else Settings', else origin's default (startFrom.ts).
+      return newWorktree(project, branch, workBase(cardFor(project), base).ref);
     },
     takenBranches: async (project) => {
       const taken = await takenBranches(project);
