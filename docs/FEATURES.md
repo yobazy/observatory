@@ -156,6 +156,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   title, body and last few comments, quoted as data rather than instructions, suggests a branch
   (`123-short-title`) on a new worktree, and links the thread to it: **Open issue** in its menu, and
   a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
+- **Start from the right branch**: a new worktree starts from the project's base (its page's
+  **Start new work from**: Default, which is Settings' base or else origin's default branch, or a
+  branch picked from the list), and so do Dispatch's and a lead's tasks. New task's **From**, beside
+  the branch name, picks another: the base, any branch on origin, an agent's branch (the new branch
+  is cut from its tip, unpushed commits too, and the thread's row says "on top of" it), or an open
+  pull request, which starts the thread on the pull request's own branch rather than a new one (a
+  fork's fetched from `pull/N/head`). Typing in From filters it; a pull request linked from the task
+  box is picked there too.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -419,7 +427,7 @@ narrow window, or on the phone, the list becomes a menu above the settings.
 
 **Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
 folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
-commands, where tasks run, push after every turn, worktree scripts, Permissions (ask me, reviewer
+commands, where tasks run and the branch new work starts from, push after every turn, worktree scripts, Permissions (ask me, reviewer
 approves, run free), Care, keeping threads to the project, its checks, a daily budget, its lead and
 its level, and Home. Each saves as you change it; a project without settings yet shows the ones drafted
 from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
