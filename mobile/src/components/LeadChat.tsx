@@ -95,7 +95,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
   // first turn a question its hooks can't report (whether to trust the
   // folder), answered from the chat.
   const waiting = agent.status === "needs_feedback";
-  const { ask } = useTerminalAsk(hostId, agent);
+  const { ask, fresh } = useTerminalAsk(hostId, agent);
   const early = !waiting && !!ask;
   // Its turn over with only subagents out: at rest, as the desktop has it.
   const status0 = agent.status === "running" && atRest(hostId, agent) ? "finished" : agent.status;
@@ -271,7 +271,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
         }
       />
       {ask ? (
-        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} bottom={insets.bottom} />
+        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={insets.bottom} />
       ) : activity === "prompt" ? (
         <View style={styles.prompt} accessibilityRole="alert">
           <Text style={styles.promptText}>{early ? `${lead.title} is waiting on this in its terminal before it starts.` : `${lead.title} is waiting on a prompt in its terminal.`}</Text>

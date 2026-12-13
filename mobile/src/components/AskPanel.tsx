@@ -7,7 +7,9 @@
 // and a line to type. "Type into terminal" and the key row are under every
 // one of them, and a choice that opens a line for your own answer opens it
 // here. S83: the Decisions tab shows it under a thread's card, and takes
-// the card away once it's answered (`onAnswered`).
+// the card away once it's answered (`onAnswered`). Round 3 review: a screen
+// read before it came back in front shows dimmed, its buttons off, until
+// it's read again (`fresh`): another question may be up by now.
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -32,9 +34,11 @@ async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: s
 }
 
 /** `bottom`: the safe area under it, when it sits at the foot of the screen
- *  (dropped while the keyboard is up: it sits on the keyboard then). */
-export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostId: string; agent: Agent; ask: TerminalAsk; onAnswered?: () => void; bottom?: number }) {
-  const [busy, setBusy] = useState(false);
+ *  (dropped while the keyboard is up: it sits on the keyboard then).
+ *  `fresh`: `ask` was read since its screen came back in front (useScreen). */
+export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0 }: { hostId: string; agent: Agent; ask: TerminalAsk; fresh: boolean; onAnswered?: () => void; bottom?: number }) {
+  const [sending, setSending] = useState(false);
+  const busy = sending || !fresh;
   // The line to type on: open for a prompt only a typed line answers, or
   // once you ask for it, or once a choice opens one.
   const [typing, setTyping] = useState(ask.kind === "text");
@@ -52,7 +56,7 @@ export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostI
   const run = async (label: string, go: () => Promise<void>, after?: () => void) => {
     if (once.current) return;
     once.current = true;
-    setBusy(true);
+    setSending(true);
     setGoing(label);
     haptic.press();
     try {
@@ -67,7 +71,7 @@ export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostI
       setGoing(null);
       setTimeout(() => {
         once.current = false;
-        setBusy(false);
+        setSending(false);
       }, 800);
     }
   };

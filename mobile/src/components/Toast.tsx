@@ -3,10 +3,12 @@
 // reply's is green. One with an action is a button: "Started agent-3 · Open",
 // the whole pill tappable and at least TAP tall (round 3). It sits clear of
 // the tab bar and its ＋ (and of a thread's reply box, lower than those).
+// iOS doesn't read out a live region, so VoiceOver is told each toast as
+// it comes, its action named (round 3 review).
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dismissToast, setScreenReader, useToast, type ToastAction } from "@/nebula/toast";
+import { dismissToast, setScreenReader, spoken, useToast, type ToastAction } from "@/nebula/toast";
 import { DUR, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
@@ -30,6 +32,9 @@ export function Toast() {
     const sub = AccessibilityInfo.addEventListener?.("screenReaderChanged", setScreenReader);
     return () => sub?.remove();
   }, []);
+  useEffect(() => {
+    if (t && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(spoken(t));
+  }, [t]);
   useEffect(() => {
     if (t) {
       setText(t.text);
@@ -60,7 +65,7 @@ export function Toast() {
             action.run();
           }}
           accessibilityRole="button"
-          accessibilityLabel={`${text}. ${action.label}`}
+          accessibilityLabel={spoken({ text, action })}
           style={({ pressed }) => [styles.pill, styles.withAction, pressed && styles.pressed]}
         >
           <Text style={[styles.text, styles.grow]}>{text}</Text>

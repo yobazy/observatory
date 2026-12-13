@@ -69,6 +69,10 @@ export function toast(text: string, ms = 2_400, ok?: boolean, action?: ToastActi
   show(t, ms);
 }
 
+/** What VoiceOver says for a toast, with its action named: "Didn't start
+ *  in garden: no answer in 8 s. Edit". */
+export const spoken = (t: { text: string; action?: ToastAction }) => (t.action ? `${t.text}. ${t.action.label}` : t.text);
+
 /** Put the toast away now (its action was tapped). */
 export function dismissToast() {
   if (!current) return;

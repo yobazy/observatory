@@ -59,3 +59,11 @@ describe("toasts", () => {
     expect(m.shown()).toBe(null);
   });
 });
+
+describe("toasts with VoiceOver (round 3 review)", () => {
+  it("what's said for a toast names its action, since iOS doesn't read a live region out", async () => {
+    const m = await fresh();
+    expect(m.spoken({ text: "Didn't start in garden: no answer in 8 s", action: { label: "Edit", run: () => {} } })).toBe("Didn't start in garden: no answer in 8 s. Edit");
+    expect(m.spoken({ text: "Archived agent-2" })).toBe("Archived agent-2");
+  });
+});
