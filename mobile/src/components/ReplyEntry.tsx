@@ -2,13 +2,23 @@
 // written as one (replycard.ts), its decisions' buttons live while it's the
 // latest reply, else Markdown as before. S82: what went shows as a green
 // "✓ Sent …" for a moment. S84: a quick answer is taken at the tap.
+// Decisions round 2: the card's main button, "Send ★ 1 B · 2 A" held a
+// moment with Undo (the same hold as the Decisions tab's, by the same id,
+// sending only the picks: what's in the reply box stays there), or "Fill ★
+// 2 of 3".
 import { memo, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
 import type { Agent } from "@shared/nebula/types";
 import { threadKey } from "@shared/nebula/projectThreads";
-import { pick, sendQuick, setTaps, useTaps } from "@/nebula/cardPicks";
+import { decisionKey } from "@shared/nebula/waiting";
+import type { Card } from "@shared/nebula/replycard";
+import { pick, sendPicks, sendQuick, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
+import { picksLine, type Skip } from "@/nebula/replyCards";
+import { holdPicks, undoSoon } from "@/nebula/decisionSend";
+import { sendNow, useLater } from "@/nebula/laterSend";
+import type { Main } from "./CardSend";
 import type { ThreadCards } from "@/nebula/useCards";
 import { replyDeliver, type Deliver } from "@/nebula/outbox";
 import { sent as sentToast } from "@/nebula/toast";
@@ -21,6 +31,19 @@ import { C } from "@/theme";
 /** The reader's Deliver: a reply typed into the thread through the outbox
  *  (S84), woken first when it's asleep. */
 export const typeInto = replyDeliver;
+
+/** The card's picks as they are now, without a note: what "Send ★ its
+ *  picks" sends once its Undo has run out. */
+function sendHeld(hostId: string, agent: Agent, at: { n: number; card: Card }, deliver: Deliver, skip?: Skip) {
+  const t = tapsOf(threadKey(hostId, agent.id));
+  const picked = t?.n === at.n ? t.picks : {};
+  const said = picksLine(picked);
+  if (!said) return;
+  sendPicks(hostId, agent, at, picked, "", deliver, skip, () => {
+    haptic.ok();
+    sentToast(`Sent ${said}`);
+  });
+}
 
 /** Go ahead, Yes…: taken at the tap, its row or card answered at once. */
 function quick(hostId: string, agent: Agent, n: number, text: string, deliver: Deliver) {
@@ -38,6 +61,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   cards,
   deliver,
   files,
+  skip,
 }: {
   hostId: string;
   agent: Agent;
@@ -46,10 +70,14 @@ export const ReplyEntry = memo(function ReplyEntry({
   deliver: Deliver;
   /** S81: the files this reply names, to open full screen. */
   files?: string[];
+  /** Messages that aren't you speaking (a lead's event lines). */
+  skip?: Skip;
 }) {
   const card = useMemo(() => readCard(e.text), [e.text]);
   const key = threadKey(hostId, agent.id);
   const taps = useTaps(key);
+  const held = { id: decisionKey(key, { prompt: false, n: e.n, agent }), hostId, agent, n: e.n };
+  const later = useLater(held.id);
   const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
   const chips = files?.length ? <FileChips hostId={hostId} paths={files} thread={agent.id} /> : null;
   if (!isCard(card))
@@ -72,7 +100,12 @@ export const ReplyEntry = memo(function ReplyEntry({
         said={cards.said[e.n]}
         live={live}
         onPick={(n, letter) => pick(key, e.n, n, letter)}
-        onSuggested={(p) => setTaps(key, e.n, p)}
+        hold={{
+          later,
+          onMain: (m: Main) => (m.kind === "hold" ? holdPicks(held, m.picks, () => sendHeld(hostId, agent, { n: e.n, card }, deliver, skip), "reader", true) : setTaps(key, e.n, { ...(taps?.n === e.n ? taps.picks : {}), ...m.picks })),
+          onNow: () => sendNow(held.id),
+          onUndo: () => undoSoon(held),
+        }}
         onQuick={(text) => quick(hostId, agent, e.n, text, deliver)}
       />
       {chips}

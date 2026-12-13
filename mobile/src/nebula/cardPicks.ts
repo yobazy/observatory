@@ -3,7 +3,7 @@
 // answer until its log has it. Kept per machine and thread (`hostId/agentId`,
 // draftKey) while the app runs; the reader, the lead's chat and Home's rows
 // share them.
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { readCard, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { liveReply, picksLine, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
@@ -34,6 +34,15 @@ const listen = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 
 export const tapsOf = (agentId: string): Taps | null => taps.get(agentId) ?? null;
 export const sentOf = (agentId: string): Sent | null => sent.get(agentId) ?? null;
+
+const tappedSnap = () => [...taps].map(([k, t]) => `${k}:${t.n}`).join("\n");
+
+/** Every card with taps on it, as `hostId/agentId:n`: the Decisions tab
+ *  keeps those where they are (Decisions round 2). */
+export function useTapped(): ReadonlySet<string> {
+  const s = useSyncExternalStore(listen, tappedSnap, tappedSnap);
+  return useMemo(() => new Set(s ? s.split("\n") : []), [s]);
+}
 
 export const useTaps = (agentId: string) => useSyncExternalStore(listen, () => tapsOf(agentId), () => tapsOf(agentId));
 export const useSent = (agentId: string) => useSyncExternalStore(listen, () => sentOf(agentId), () => sentOf(agentId));

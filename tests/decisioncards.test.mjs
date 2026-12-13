@@ -22,6 +22,14 @@ test('the option a reply marks as its pick is the default, however it says so', 
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday\n\nMy picks: 1B')), { 1: 'B' });
 });
 
+test('a mark with a condition after it is not a pick: only a stop, a dash or "for now" may follow the word', () => {
+  assert.deepEqual(suggested(card('1. Index?  A a B-tree · B a hash (recommended only if the data is small)')), {});
+  assert.deepEqual(suggested(card('1. Sheet?  A a full-screen modal (recommended by Apple\'s HIG, but slower) · B an inline panel')), {});
+  assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (my pick would have been A)')), {});
+  assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (recommended - it waits for QA)')), { 1: 'B' });
+  assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (recommended: QA)')), { 1: 'B' });
+});
+
 test('no mark, no default', () => {
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday')), {});
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (not recommended)')), {});

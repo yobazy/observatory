@@ -7,28 +7,31 @@
 // (or ⋯ › Put away) it slides off and stays away. Decisions round 1: swiped
 // right, it sends its main answer (what you picked, else the reply's own
 // picks) after a moment with Undo, and springs back to show it. Still
-// under Reduce Motion: it just goes.
+// under Reduce Motion: it just goes. Round 2: the question leads; where it
+// is (project · machine · thread · how long) is one muted line above it; a
+// flick acts only once it has gone half the way; VoiceOver has Send and Put
+// away as actions on the card's head, since it can't swipe.
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { Decision } from "@/nebula/decisions";
 import { relativeTime } from "@shared/nebula/age";
-import { tapsOf } from "@/nebula/cardPicks";
-import { onLeave } from "@/nebula/decisionSend";
+import { tapsOf, useTaps } from "@/nebula/cardPicks";
+import { useLater } from "@/nebula/laterSend";
+import { useOutbox } from "@/nebula/outbox";
+import { onLeave, swipeSend } from "@/nebula/decisionSend";
+import { SWIPE, swipeAct } from "@/nebula/decisionView";
 import { readAsk, screenEvery, WAITING_EVERY_MS } from "@/nebula/terminalAsk";
 import { useScreen } from "@/nebula/useScreen";
 import { threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
 import { AskPanel } from "./AskPanel";
-import { DecisionReply, swipeSend } from "./DecisionReply";
+import { DecisionReply } from "./DecisionReply";
 import { Skeleton } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { DUR } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
-import { C, R, T } from "@/theme";
-
-/** How far a swipe goes before letting go acts on it. */
-const SWIPE = 110;
+import { C, LH, R, T } from "@/theme";
 
 export const DecisionCard = memo(function DecisionCard({
   d,
@@ -51,6 +54,10 @@ export const DecisionCard = memo(function DecisionCard({
   onPutAway(): void;
 }) {
   const still = useReduceMotion();
+  // For VoiceOver's Send action: what the card would send now.
+  const taps = useTaps(d.key);
+  useLater(d.id);
+  useOutbox(d.hostId, d.agent.id);
   const x = useRef(new Animated.Value(0)).current;
   const out = useRef(new Animated.Value(0)).current;
   const going = useRef(false);
@@ -103,13 +110,14 @@ export const DecisionCard = memo(function DecisionCard({
         onPanResponderRelease: (_, g) => {
           swiped.current = Date.now();
           const send = rightRef.current();
-          if (g.dx < -SWIPE || g.vx < -0.9) {
+          const act = swipeAct(g.dx, g.vx, !!send);
+          if (act === "left") {
             haptic.tap();
             track("action", "decisions.swipe", { kind: "left" }, d.hostId);
             leaving.current("away");
             return;
           }
-          if (send && (g.dx > SWIPE || g.vx > 0.9)) {
+          if (act === "right" && send) {
             track("action", "decisions.swipe", { kind: "right" }, d.hostId);
             send.go();
           }
@@ -122,8 +130,11 @@ export const DecisionCard = memo(function DecisionCard({
   );
 
   const { agent } = d;
-  const where = [d.project?.name, machine].filter(Boolean).join(" · ");
+  const where = [d.project?.name, machine, agent.name].filter(Boolean).join(" · ");
   const age = relativeTime(agent.status_changed_at, now);
+  // VoiceOver can't swipe: the same two as actions on the card's head.
+  const sendAct = swipeSend(d, taps?.n === d.w.n ? taps.picks : {});
+  const actions = [...(sendAct ? [{ name: "send", label: sendAct.label.replace("★ ", "its picks: ").replace(/ · /g, ", ") }] : []), { name: "putAway", label: "Put away" }];
   const lift = out.interpolate({ inputRange: [0, 1], outputRange: [0, -18] });
   const fade = out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const showLeft = x.interpolate({ inputRange: [-SWIPE, -20, 0], outputRange: [1, 0, 0], extrapolate: "clamp" });
@@ -148,7 +159,12 @@ export const DecisionCard = memo(function DecisionCard({
               router.push(threadHref(d.hostId, agent.id));
             }}
             accessibilityRole="button"
-            accessibilityLabel={`Open ${agent.name}${where ? `, ${where}` : ""}, waiting ${age}`}
+            accessibilityLabel={`Open ${where}, waiting ${age}`}
+            accessibilityActions={actions}
+            onAccessibilityAction={(e) => {
+              if (e.nativeEvent.actionName === "send") sendAct?.go();
+              else if (e.nativeEvent.actionName === "putAway") leave("away");
+            }}
           >
             <View style={styles.whereRow}>
               {mark}
@@ -157,9 +173,6 @@ export const DecisionCard = memo(function DecisionCard({
               </Text>
               <Text style={styles.age}>{age}</Text>
             </View>
-            <Text style={styles.title} numberOfLines={1}>
-              {agent.name}
-            </Text>
           </Pressable>
           <Pressable onPress={onMore} hitSlop={12} style={styles.more} accessibilityRole="button" accessibilityLabel={`${agent.name}: more`}>
             <Text style={styles.moreText}>⋯</Text>
@@ -206,16 +219,15 @@ const styles = StyleSheet.create({
   underText: { color: C.muted, fontSize: T.label, fontWeight: "700" },
   card: { backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "flex-start" },
-  headMain: { flex: 1, paddingLeft: 14, paddingTop: 11, paddingBottom: 6, gap: 2 },
+  headMain: { flex: 1, paddingLeft: 14, paddingTop: 12, paddingBottom: 8, minHeight: 40, justifyContent: "center" },
   whereRow: { flexDirection: "row", alignItems: "center", gap: 7 },
   where: { color: C.muted, fontSize: T.note, fontWeight: "600", flexShrink: 1 },
   age: { color: C.faint, fontSize: T.note, marginLeft: "auto", fontVariant: ["tabular-nums"] },
-  title: { color: C.text, fontSize: T.body, fontWeight: "700" },
-  more: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6 },
-  moreText: { color: C.muted, fontSize: 20 },
+  more: { paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4 },
+  moreText: { color: C.muted, fontSize: T.heading, lineHeight: LH.title },
   body: { paddingHorizontal: 14, paddingBottom: 12, gap: 8 },
   kind: { color: C.waiting, fontWeight: "700" },
-  said: { color: C.muted, fontSize: T.small, lineHeight: 19 },
+  said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   // The panel draws its own band; inside a card it sits flush.
   panel: { marginHorizontal: -14, marginBottom: -12 },
 });

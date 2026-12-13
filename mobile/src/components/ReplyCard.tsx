@@ -5,17 +5,25 @@
 // card asking one yes/no question, Details folded, and the close verdict set
 // apart at the foot. Once answered, the buttons show what you picked.
 // S82: buttons give under the finger, a picked option pops, Details folds.
+// Decisions round 2: the options read as the Decisions cards' do (shared
+// `Options`, DecisionChips.tsx): each whole but clamped to two lines,
+// without the reply's "(recommended …)", its pick starred, the whole on a
+// hold; and the same main button (CardSend.tsx): "Send ★ 1 B · 2 A" held a
+// moment with Undo, or "Fill ★ 2 of 3".
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { DECLINE, suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
+import { suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
 import { parseInline } from "@/lib/markdown";
-import { quickReplies, picksLine, type Picks } from "@/nebula/replyCards";
-import { haptic } from "@/lib/haptics";
+import { quickReplies, type Picks } from "@/nebula/replyCards";
+import { mainOf } from "@/nebula/decisionView";
+import type { Later } from "@/nebula/laterSend";
 import { alpha } from "@/lib/colors";
 import { layoutNext } from "@/lib/motion";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
-import { C, MONO, R, SLOP, TAP } from "@/theme";
+import { Options } from "./DecisionChips";
+import { HeldRow, MainButton, type Main } from "./CardSend";
+import { C, LH, MONO, R, T, TAP } from "@/theme";
 
 export const TONE_COLOR: Record<Tone, string> = { done: C.done, wait: C.amber, bad: C.error, idle: C.idle };
 
@@ -43,8 +51,9 @@ export interface CardProps {
   /** Its buttons still answer it: the latest reply, nothing said since. */
   live: boolean;
   onPick?(ask: number, letter: string): void;
-  /** Take every pick the reply recommends. */
-  onSuggested?(picks: Picks): void;
+  /** The main button before you've picked ("Send ★ 1 B · 2 A", "Fill ★ 2 of
+   *  3") and its answer held with Undo (the reader). */
+  hold?: { later: Later | null; onMain(m: Main): void; onNow(): void; onUndo(): void };
   onQuick?(text: string): void;
   /** Just the decisions, as Home's row shows them. */
   compact?: boolean;
@@ -56,7 +65,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
   const recommended = useMemo(() => suggested(card), [card]);
   const quick = useMemo(() => (live && !answered ? quickReplies(card) : []), [card, live, answered]);
   const canTap = live && !answered && !!p.onPick;
-  const offer = canTap && !Object.keys(picks).length && Object.keys(recommended).length > 0 && p.onSuggested;
+  const main = canTap && p.hold && !Object.keys(picks).length ? mainOf(card, {}, false) : null;
   return (
     <View style={styles.card}>
       {!compact && card.headline ? <Inline text={card.headline} style={styles.head} /> : null}
@@ -88,18 +97,12 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
             </View>
           )}
           {answered && p.said ? <Text style={styles.saidLine}>You said: {p.said}</Text> : null}
-          {offer ? (
-            <Pressable
-              onPress={() => {
-                haptic.tap();
-                p.onSuggested!(recommended);
-              }}
-              style={styles.suggest}
-              hitSlop={SLOP}
-              accessibilityRole="button"
-            >
-              <Text style={styles.suggestText}>Take its picks: {picksLine(recommended)}</Text>
-            </Pressable>
+          {canTap && p.hold?.later ? (
+            <HeldRow later={p.hold.later} onNow={p.hold.onNow} onUndo={p.hold.onUndo} />
+          ) : main && p.hold ? (
+            <View style={styles.mainRow}>
+              <MainButton main={main} onPress={() => p.hold!.onMain(main)} />
+            </View>
           ) : null}
           {!compact && card.asksNote && !quick.length ? <Markdown text={card.asksNote} /> : null}
         </View>
@@ -135,7 +138,6 @@ function AskView({
   canTap,
   answered,
   onPick,
-  small,
 }: {
   ask: Ask;
   pick?: string;
@@ -145,11 +147,6 @@ function AskView({
   onPick?(ask: number, letter: string): void;
   small?: boolean;
 }) {
-  const tap = (letter: string) => {
-    if (!canTap) return;
-    haptic.tap();
-    onPick?.(ask.n, letter);
-  };
   if (ask.superseded)
     return (
       <Text style={[styles.askText, { color: C.faint }]}>
@@ -165,38 +162,7 @@ function AskView({
           {ask.revised ? <Text style={styles.revised}>revised</Text> : null}
         </View>
       </View>
-      {ask.options.length > 0 && (
-        <View style={styles.opts}>
-          {ask.options.map((o) => {
-            const on = pick === o.letter;
-            const isDef = !pick && def === o.letter && !answered;
-            return (
-              <Press
-                key={o.letter}
-                onPress={() => tap(o.letter)}
-                disabled={!canTap}
-                pop={on && !answered}
-                style={[styles.opt, small && styles.optSmall, isDef && styles.optDef, on && (answered ? styles.optSent : styles.optOn), !on && answered && { opacity: 0.45 }]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on, disabled: !canTap }}
-                accessibilityLabel={`${ask.n} ${o.letter}: ${o.label}${isDef ? ", its pick" : ""}`}
-              >
-                <Text style={[styles.letter, on && !answered && { color: C.accentInk }]}>
-                  {on && answered ? "✓ " : ""}
-                  {o.letter}
-                </Text>
-                {o.label ? <Inline text={o.label} style={[styles.optText, small && { fontSize: 14 }, on && !answered && { color: C.accentInk }]} ink={on && !answered ? C.accentInk : undefined} /> : null}
-              </Press>
-            );
-          })}
-          {canTap && (
-            <Press onPress={() => tap(DECLINE)} pop={pick === DECLINE} style={[styles.decline, pick === DECLINE && styles.declineOn]} accessibilityRole="button" accessibilityLabel={`${ask.n}: decline`}>
-              <Text style={[styles.declineText, pick === DECLINE && { color: C.text }]}>Decline</Text>
-            </Press>
-          )}
-          {answered && pick === DECLINE ? <Text style={styles.declineText}>Declined</Text> : null}
-        </View>
-      )}
+      <Options ask={ask} pick={pick} star={def} canTap={canTap} answered={answered} decline onPick={onPick} />
     </View>
   );
 }
@@ -214,38 +180,15 @@ const styles = StyleSheet.create({
   needsTitle: { color: C.waiting, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   ask: { gap: 8 },
   askHead: { flexDirection: "row", gap: 6 },
-  num: { color: C.muted, fontSize: 16, lineHeight: 23, fontWeight: "700", minWidth: 18 },
+  num: { color: C.muted, fontSize: T.body, lineHeight: LH.title, fontWeight: "700", minWidth: 18 },
   askText: { fontSize: 15, lineHeight: 21 },
   revised: { color: C.amber, fontSize: 12, fontWeight: "600" },
   opts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  opt: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    minHeight: TAP,
-    maxWidth: "100%",
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: R.row,
-    backgroundColor: C.raised,
-    borderWidth: 1,
-    borderColor: C.line,
-  },
-  optSmall: { minHeight: TAP, paddingVertical: 5, paddingHorizontal: 10 },
-  optDef: { borderColor: alpha(C.accent, 0.7), borderStyle: "dashed" },
-  optOn: { backgroundColor: C.accent, borderColor: C.accent },
-  optSent: { backgroundColor: alpha(C.done, 0.18), borderColor: alpha(C.done, 0.6) },
-  letter: { color: C.accent, fontSize: 15, fontWeight: "800", fontFamily: MONO },
-  optText: { color: C.text, fontSize: 15, lineHeight: 20, flexShrink: 1 },
-  decline: { minHeight: TAP, justifyContent: "center", paddingHorizontal: 10, borderRadius: R.row },
-  declineOn: { backgroundColor: C.raised },
-  declineText: { color: C.faint, fontSize: 14 },
   quick: { minHeight: TAP, minWidth: 96, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },
   quickNo: { backgroundColor: C.raised },
-  quickText: { color: C.accentInk, fontSize: 16, fontWeight: "800" },
+  quickText: { color: C.accentInk, fontSize: T.body, fontWeight: "700" },
+  mainRow: { flexDirection: "row" },
   saidLine: { color: C.done, fontSize: 14 },
-  suggest: { alignSelf: "flex-start", paddingVertical: 4 },
-  suggestText: { color: C.accent, fontSize: 14, fontWeight: "600" },
   fold: { paddingVertical: 6 },
   foldText: { color: C.muted, fontSize: 14, fontWeight: "600" },
   verdict: { flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, paddingTop: 10 },

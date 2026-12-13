@@ -11,7 +11,10 @@
 // waiting" row share this one list. Round 1: what each thread waited on is
 // kept between launches (foundCache.ts), so the cards are there as soon as
 // their machine's threads are, and only threads that moved are read.
-import { useSyncExternalStore } from "react";
+// Round 2: the badge and Home count only Waiting now; putting a card away
+// takes back its held answer; the app going to the background sends what's
+// held at once (laterSend.ts).
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { decisionsAcross, putAwayKeys, toRead, type Decision, type Waiting } from "@shared/nebula/waiting";
@@ -25,6 +28,8 @@ import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
 import { inLanes, ThreadReads } from "./decisionReads";
 import { FOUND_KEY, packFound, unpackFound, type Found } from "./foundCache";
+import { sendAllNow, undoLater } from "./laterSend";
+import { triage } from "./decisionView";
 
 export type { Decision } from "@shared/nebula/waiting";
 
@@ -174,6 +179,12 @@ function keepSoon() {
   }, 1_500);
 }
 
+// Answers held with Undo go now when the app goes to the background: iOS
+// may suspend it before their Undo runs out, and you tapped Send.
+RNAppState.addEventListener("change", (st) => {
+  if (st === "background") sendAllNow();
+});
+
 let started = false;
 let lastLive: unknown = null;
 function start() {
@@ -213,6 +224,23 @@ export function useDecisions(): Decisions {
   return useSyncExternalStore(listen, () => snap, () => snap);
 }
 
+/** How many wait now (every prompt, and cards from the last few hours):
+ *  the tab's badge and Home's "N decisions waiting", where Older isn't
+ *  counted. Looked at again every few minutes and on coming back. */
+export function useWaitingNow(): number {
+  const { list } = useDecisions();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 5 * 60_000);
+    const sub = RNAppState.addEventListener("change", (st) => st === "active" && setNow(Date.now()));
+    return () => {
+      clearInterval(t);
+      sub.remove();
+    };
+  }, []);
+  return useMemo(() => triage(list, now).fresh.length, [list, now]);
+}
+
 /** Read again what's listed (only what came since), and any thread named:
  *  for when the tab comes on screen and a pull. */
 export function recheck(keys: string[] = []) {
@@ -235,12 +263,15 @@ export function answered(d: Decision) {
 /** Put away, as the desktop's Put away: it stays away (kept on the phone)
  *  until its thread asks something new. */
 export function putAway(d: Decision) {
+  // An answer held with Undo doesn't go once its card is put away.
+  undoLater(d.id);
   void away.add(putAwayKeys(d.key, d.w));
   track("action", "decision.put_away", { kind: d.w.prompt ? "prompt" : "card" }, d.hostId);
 }
 
 /** Put these away at once ("older than a day"); the keys, for Undo. */
 export function putAwayAll(ds: readonly Decision[]): string[] {
+  for (const d of ds) undoLater(d.id);
   const keys = ds.flatMap((d) => putAwayKeys(d.key, d.w));
   void away.add(keys);
   return keys;

@@ -4,7 +4,9 @@
 // box after them. "1 a, 2 b" said into the mic taps those options. With no
 // taps it's the ordinary reply box. S82: Send gives under the finger, and
 // what went shows as a green "✓ Sent 1 A · 2 B" for a moment. S84: what
-// goes is taken at the tap and shows in the thread at once.
+// goes is taken at the tap and shows in the thread at once. Decisions round
+// 2: the card's "Send ★ its picks" held with Undo gives way to this bar's
+// Send (sent now, not again) and to ✕ (not sent).
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { typedAnswers, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
@@ -12,6 +14,7 @@ import { draftKey, draftOf, useDraft } from "@/nebula/drafts";
 import { clearTaps, sendPicks, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
 import { sendFromBox, type Deliver } from "@/nebula/outbox";
 import { picksLine, type Skip } from "@/nebula/replyCards";
+import { dropLater, undoLater } from "@/nebula/laterSend";
 import { sent } from "@/nebula/toast";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
@@ -44,6 +47,8 @@ export function AnswerBar({
   skip?: Skip;
 }) {
   const key = draftKey(hostId, agent.id);
+  /** The card's answer held with Undo (decisionSend's id for it). */
+  const heldId = `${key}:${at.n}`;
   const [note, setNote] = useDraft(key);
   const taps = useTaps(key);
   const picks = taps?.n === at.n ? taps.picks : {};
@@ -69,6 +74,7 @@ export function AnswerBar({
         haptic.ok();
         sent(`${went} ${said}`);
       });
+      dropLater(heldId);
     } else if (!sendFromBox(hostId, agent.id, deliver, { after: at.n })) return;
     haptic.press();
   };
@@ -90,6 +96,7 @@ export function AnswerBar({
           <Pressable
             onPress={() => {
               haptic.tap();
+              undoLater(heldId);
               clearTaps(key);
             }}
             hitSlop={8}

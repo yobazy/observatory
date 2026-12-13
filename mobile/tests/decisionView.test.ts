@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
-import { askLine, chipText, facetsOf, filtered, olderThanDay, recommendedOf, triage, DAY_MS, OLDER_MS } from "@/nebula/decisionView";
+import { askLine, chipText, chipTexts, facetsFor, facetsOf, filtered, mainOf, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
 import { agent } from "./fixtures";
 
 import m1028 from "../../tests/fixtures/moments/2026-10-28T03-25-11-311Z.json";
@@ -44,13 +44,50 @@ describe("a Decisions card's chips", () => {
 });
 
 describe("a folded card's question", () => {
-  it("is its bold lead alone when the rest is why, else the whole of it on one line", () => {
+  it("is the whole of it, its bold lead and the rest (the chip's two lines clamp it), on one line", () => {
     const fresh = moment("2026-11-09T02-45-31-665Z");
-    expect(askLine(fresh.asks[0].text)).toBe("**Where Fresh session keeps its state note.**");
-    // Only the lead: nothing to cut.
-    expect(askLine(fresh.asks[2].text)).toBe("**What happens to the old thread after Fresh session.**");
+    expect(askLine(fresh.asks[0].text).startsWith("**Where Fresh session keeps its state note.** ")).toBe(true);
+    expect(askLine("**Where the note lives.** Vault\nor repo?")).toBe("**Where the note lives.** Vault or repo?");
     expect(askLine("Where should the order\nsummary sit on **phones**?")).toBe("Where should the order summary sit on **phones**?");
     expect(askLine("**Ship** it today?")).toBe("**Ship** it today?");
+  });
+});
+
+describe("two options whose chips would read the same", () => {
+  it("say their whole option instead, and only those", () => {
+    const labels = ["Ship it today, with the new flag turned on for everyone at once", "Ship it today, with the new flag off until QA has had a look at it", "Wait"];
+    expect(labels.slice(0, 2).map(chipText).map((c) => c.short)).toEqual(["Ship it today…", "Ship it today…"]);
+    expect(chipTexts(labels)).toEqual([
+      { short: "Ship it today, with the new flag turned on for everyone at once", cut: false },
+      { short: "Ship it today, with the new flag off until QA has had a look at it", cut: false },
+      { short: "Wait", cut: false },
+    ]);
+    // Letters alone don't collide.
+    expect(chipTexts(["", ""])).toEqual([{ short: "", cut: false }, { short: "", cut: false }]);
+  });
+});
+
+describe("a card's main button says what it sends", () => {
+  const three = readCard("**Needs you**\n1. Ship?  A today · B Monday (recommended)\n2. Post?  A blog (my pick) · B changelog\n3. Tag?  A yes · B no");
+  const two = readCard("**Needs you**\n1. Ship?  A today · B Monday (recommended)\n2. Post?  A blog (my pick) · B changelog");
+  it("your picks, else the reply's when they answer it all (held), else Fill with how many, else a note alone", () => {
+    expect(mainOf(two, { 1: "A" }, true)).toMatchObject({ kind: "send", label: "Send 1 A + note", a11y: "Send 1 A with your note" });
+    expect(mainOf(two, {}, false)).toMatchObject({ kind: "hold", label: "Send ★ 1 B · 2 A", a11y: "Send its picks: 1 B, 2 A", picks: { 1: "B", 2: "A" } });
+    expect(mainOf(three, {}, false)).toMatchObject({ kind: "fill", label: "Fill ★ 2 of 3", picks: { 1: "B", 2: "A" } });
+    expect(mainOf(readCard("**Needs you**\n1. Ship?  A today · B Monday"), {}, true)).toMatchObject({ kind: "send", label: "Send" });
+    expect(mainOf(readCard("**Needs you**\n1. Ship?  A today · B Monday"), {}, false)).toBeNull();
+  });
+});
+
+describe("a swipe", () => {
+  it("acts past its threshold, or on a flick that has gone half of it; a flick alone does nothing", () => {
+    expect(swipeAct(-SWIPE - 1, 0, true)).toBe("left");
+    expect(swipeAct(SWIPE + 1, 0, true)).toBe("right");
+    expect(swipeAct(SWIPE + 1, 0, false)).toBeNull();
+    expect(swipeAct(-20, -2, true)).toBeNull();
+    expect(swipeAct(20, 2, true)).toBeNull();
+    expect(swipeAct(-SWIPE / 2 - 1, -1.2, true)).toBe("left");
+    expect(swipeAct(SWIPE / 2 + 1, 1.2, true)).toBe("right");
   });
 });
 
@@ -111,5 +148,25 @@ describe("the backlog", () => {
     expect(filtered(list, { project: "garden", hostId: "mac" }, nameOf).map((d) => d.agent.id)).toEqual(["prompt-old", "two-days"]);
     expect(filtered(list, { project: null, hostId: null }, nameOf)).toHaveLength(5);
     expect(facetsOf(list.filter((d) => d.hostId === "pc" && d.project?.name === "garden"), nameOf)).toEqual({ projects: [], machines: [] });
+  });
+
+  it("keeps a card you've tapped on, or whose answer is held, in Waiting now however long it has waited", () => {
+    const kept = new Set(["pc/five-hours:1"]);
+    const { fresh, older } = triage(list, NOW, (d) => kept.has(d.id));
+    expect(fresh.map((d) => d.agent.id)).toEqual(["prompt-old", "new", "five-hours", "edge"]);
+    expect(older.map((d) => d.agent.id)).toEqual(["two-days"]);
+  });
+
+  it("offers only the chosen machine's projects, so a filter never shows nothing while cards wait", () => {
+    const nameOf = (d: Decision) => d.project?.name ?? null;
+    // "tools" is only on pc: chosen on mac, it isn't offered and lets go.
+    const mac = facetsFor(list, { project: "tools", hostId: "mac" }, nameOf);
+    expect(mac.projects).toEqual([]);
+    expect(mac.live).toEqual({ project: null, hostId: "mac" });
+    expect(mac.shown.map((d) => d.agent.id)).toEqual(["prompt-old", "two-days"]);
+    const pc = facetsFor(list, { project: "tools", hostId: "pc" }, nameOf);
+    expect(pc.projects.map((p) => p.key)).toEqual(["garden", "tools"]);
+    expect(pc.shown.map((d) => d.agent.id)).toEqual(["five-hours"]);
+    expect(facetsFor(list, { project: null, hostId: null }, nameOf).shown).toHaveLength(5);
   });
 });

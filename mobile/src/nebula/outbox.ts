@@ -53,6 +53,9 @@ export interface OutItem {
   text: string;
   /** What Edit puts back in the box (a card's note, not its picks). */
   draft: string;
+  /** The box Edit puts it back in, when not the thread's reply box (a
+   *  Decisions card's own note, Decisions round 2). */
+  box: string | null;
   /** The transcript's last entry when it was sent: its copy comes after. */
   after: number;
   /** The card it answers, when it does (S80). */
@@ -82,6 +85,8 @@ export interface SendOpts {
   card?: number;
   label?: string;
   draft?: string;
+  /** Where Edit puts `draft` back, when not the thread's reply box. */
+  box?: string;
   via?: string;
   /** Run before a key goes; throwing stops it (a card that changed). */
   check?: () => Promise<void>;
@@ -203,6 +208,7 @@ export function enqueue(hostId: string, agent: Pick<Agent, "id" | "status" | "ar
     agentId: agent.id,
     text,
     draft: opts.draft ?? text,
+    box: opts.box ?? null,
     after: opts.after ?? -1,
     card: opts.card ?? null,
     label: opts.label ?? null,
@@ -287,7 +293,7 @@ export function editBack(id: string) {
 
 function takeBack(it: OutItem) {
   const { id } = it;
-  const key = keyOf(it.hostId, it.agentId);
+  const key = it.box ?? keyOf(it.hostId, it.agentId);
   const now = draftOf(key).trim();
   setDraft(key, now ? `${it.draft}\n${now}` : it.draft);
   const hs = hooks.get(id) ?? [];

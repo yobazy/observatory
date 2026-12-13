@@ -125,7 +125,7 @@ Home and Settings say to pair it again.
   with the reply's pick starred, ★ Send its picks or a swipe right held 4 s with Undo, Waiting
   now and Older, machine and project chips, what each thread waits on kept between launches:
   `components/DecisionReply.tsx`, `DecisionChips.tsx`, `nebula/decisionView.ts`, `laterSend.ts`,
-  `decisionSend.ts`, `foundCache.ts`), Projects (each project once, its threads from every machine it's on,
+  `decisionSend.ts`, `foundCache.ts`; round 2: the question leads, the button says what it sends (`Send ★ 1 B · 2 A`, `Fill ★ 2 of 3`), a tap answers a one-decision card with Undo, the badge counts Waiting now; the reader's card shares `Options` and `CardSend.tsx`), Projects (each project once, its threads from every machine it's on,
   `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Usage, App:
   version, updates). `usage` is the plan limits per machine, one card per account, opened from
   Settings › Usage or Home's usage line. A machine on an older Observatory says so on its

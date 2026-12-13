@@ -184,7 +184,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
                     view: () => (
                       <Said lead={lead} first={first}>
                         {/* S80: Markdown, or a card with its buttons. */}
-                        <ReplyEntry hostId={hostId} agent={agent} e={{ n: it.n, kind: "claude", text: body, at: it.at, steps: [] }} cards={cards} deliver={toLead} />
+                        <ReplyEntry hostId={hostId} agent={agent} e={{ n: it.n, kind: "claude", text: body, at: it.at, steps: [] }} cards={cards} deliver={toLead} skip={eventLines} />
                       </Said>
                     ),
                   },

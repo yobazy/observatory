@@ -38,7 +38,7 @@ import { HomeMoments } from "@/components/Moments";
 import { RollingCount, Skeleton } from "@/components/Motion";
 import { useLayoutOnChange } from "@/lib/motion";
 // S83: what waits on you is the Decisions tab's; Home links to it.
-import { useDecisions } from "@/nebula/decisions";
+import { useWaitingNow } from "@/nebula/decisions";
 import { track } from "@/metrics/track";
 
 type Section = { key: "working" | "recent"; title: string; data: HostThread[] };
@@ -70,7 +70,7 @@ export default function Home() {
   const leads = useLeadsAcross();
   const hide = useMemo(() => leadKeys(leads), [leads]);
   const tops = hosts.flatMap((h) => (leads[h.id] ?? []).filter((l) => l.projectId === null).map((l) => ({ host: h, lead: l })));
-  const decisions = useDecisions().list.length;
+  const decisions = useWaitingNow(); // Waiting now only (Decisions round 2)
   const recent = useMemo(() => recentThreads(machines, now).filter((r) => !hide.has(r.key)), [machines, now, hide]);
   const sections: Section[] = useMemo(() => {
     const busy = recent.filter(working);

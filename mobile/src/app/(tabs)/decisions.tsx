@@ -9,14 +9,20 @@
 // empties. Pull to read them again. Decisions round 1: the backlog in two
 // parts, Waiting now (prompts, and cards from the last few hours) and Older
 // (folded, with Put away older than a day and Undo); chips to show one
-// project or one machine (decisionView.ts).
+// project or one machine (decisionView.ts). Round 2: a card you've tapped
+// on, or whose answer is held, stays in Waiting now (what's older is worked
+// out on coming here and on a pull, not while you look); the project chips
+// are the chosen machine's; filtered to nothing says so, never All clear;
+// the count says "3 of 7" when filtered.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TOP_PET } from "@shared/nebula/leadChat";
 import { answered, bringBack, putAway, putAwayAll, recheck, setShown, useDecisions, type Decision } from "@/nebula/decisions";
-import { facetsOf, filtered, NO_FILTER, olderThanDay, OLDER_MS, triage, type Filter } from "@/nebula/decisionView";
+import { facetsFor, NO_FILTER, olderThanDay, OLDER_MS, triage, type Filter } from "@/nebula/decisionView";
+import { useTapped } from "@/nebula/cardPicks";
+import { useHeldIds } from "@/nebula/laterSend";
 import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
 import { useProjectGroups } from "@/nebula/fleet";
@@ -50,6 +56,8 @@ export default function Decisions() {
   const [pulling, setPulling] = useState(false);
   const [held, setHeld] = useState<Decision | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  /** What's older is worked out from this: on coming here and on a pull. */
+  const [cut, setCut] = useState(() => Date.now());
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [olderOpen, setOlderOpen] = useState(false);
   const many = hosts.length > 1;
@@ -62,6 +70,7 @@ export default function Decisions() {
     setShown(true);
     recheck();
     setNow(Date.now());
+    setCut(Date.now());
     const t = setInterval(() => setNow(Date.now()), AGES_MS);
     return () => {
       setShown(false);
@@ -94,18 +103,11 @@ export default function Decisions() {
   const leads = useLeadsAcross();
   const pet = hosts.flatMap((h) => (leads[h.id] ?? []).filter((l) => l.projectId === null))[0]?.pet ?? TOP_PET;
 
-  const facets = useMemo(() => facetsOf(list, nameOf), [list, nameOf]);
-  // A filter whose project or machine has nothing left lets go.
-  const live = useMemo(
-    () => ({
-      project: filter.project && facets.projects.some((f) => f.key === filter.project) ? filter.project : null,
-      hostId: filter.hostId && facets.machines.some((f) => f.key === filter.hostId) ? filter.hostId : null,
-    }),
-    [filter, facets],
-  );
-  const shown = useMemo(() => filtered(list, live, nameOf), [list, live, nameOf]);
-  const { fresh, older } = useMemo(() => triage(shown, now), [shown, now]);
-  const day = useMemo(() => olderThanDay(older, now), [older, now]);
+  const { machines, projects, live, shown } = useMemo(() => facetsFor(list, filter, nameOf), [list, filter, nameOf]);
+  const heldIds = useHeldIds();
+  const tapped = useTapped();
+  const { fresh, older } = useMemo(() => triage(shown, cut, (d) => heldIds.has(d.id) || tapped.has(`${d.key}:${d.w.n}`)), [shown, cut, heldIds, tapped]);
+  const day = useMemo(() => olderThanDay(older, cut), [older, cut]);
   const rows = useMemo<Row[]>(
     () => [...fresh.map((d) => ({ kind: "card" as const, d })), ...(older.length ? [{ kind: "older" as const, count: older.length, day: day.length }] : []), ...(olderOpen ? older.map((d) => ({ kind: "card" as const, d })) : [])],
     [fresh, older, olderOpen, day.length],
@@ -117,6 +119,7 @@ export default function Decisions() {
     haptic.press();
     await Promise.all(hosts.map((h) => refreshHost(h.id).catch(() => {})));
     recheck();
+    setCut(Date.now());
     setTimeout(() => setPulling(false), 400);
   }, [hosts]);
 
@@ -142,7 +145,7 @@ export default function Decisions() {
   };
 
   const filtering = !!(live.project || live.hostId);
-  const hasFacets = facets.projects.length > 0 || facets.machines.length > 0;
+  const hasFacets = projects.length > 0 || machines.length > 0;
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
@@ -157,15 +160,25 @@ export default function Decisions() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader title="Decisions" right={shown.length ? <RollingCount value={shown.length} style={styles.count} /> : undefined} />
+            <TabHeader
+              title="Decisions"
+              right={
+                shown.length ? (
+                  <View style={styles.countRow} accessible accessibilityLabel={filtering ? `${shown.length} of ${list.length} shown` : `${shown.length} waiting`}>
+                    <RollingCount value={shown.length} style={styles.count} />
+                    {filtering ? <Text style={styles.countOf}>of {list.length}</Text> : null}
+                  </View>
+                ) : undefined
+              }
+            />
             {hasFacets && list.length ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.facets} style={styles.facetStrip}>
                 <FacetChip label="All" on={!filtering} onPress={() => choose("project", null)} />
-                {facets.machines.map((f) => (
+                {machines.map((f) => (
                   <FacetChip key={`m${f.key}`} label={f.label} count={f.count} on={live.hostId === f.key} onPress={() => choose("machine", f.key)} />
                 ))}
-                {facets.machines.length && facets.projects.length ? <View style={styles.facetGap} /> : null}
-                {facets.projects.map((f) => (
+                {machines.length && projects.length ? <View style={styles.facetGap} /> : null}
+                {projects.map((f) => (
                   <FacetChip key={`p${f.key}`} label={f.label} count={f.count} on={live.project === f.key} onPress={() => choose("project", f.key)} />
                 ))}
               </ScrollView>
@@ -207,7 +220,15 @@ export default function Decisions() {
           );
         }}
         ListEmptyComponent={
-          ready || !hosts.length ? (
+          list.length ? (
+            // Filtered to nothing: never All clear while cards wait elsewhere.
+            <View style={styles.calm}>
+              <Text style={listStyles.none}>None here</Text>
+              <Pressable onPress={() => choose("project", null)} hitSlop={SLOP} accessibilityRole="button">
+                <Text style={styles.dayText}>Show all {list.length}</Text>
+              </Pressable>
+            </View>
+          ) : ready || !hosts.length ? (
             <View style={styles.calm}>
               <Text style={styles.calmTitle}>Nothing waiting on you</Text>
               <Text style={listStyles.none}>When a thread asks you to decide something, or stops on a prompt, it shows here.</Text>
@@ -266,23 +287,27 @@ function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; d
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-  count: { color: C.waiting, fontSize: 22, fontWeight: "700", paddingHorizontal: 6, fontVariant: ["tabular-nums"] },
+  countRow: { flexDirection: "row", alignItems: "baseline", gap: 4, paddingHorizontal: 6 },
+  count: { color: C.waiting, fontSize: T.heading, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  countOf: { color: C.muted, fontSize: T.label, fontWeight: "600", fontVariant: ["tabular-nums"] },
   facetStrip: { marginHorizontal: -16 },
   facets: { paddingHorizontal: 16, gap: 6, alignItems: "center" },
   facetGap: { width: 6 },
   facet: { minHeight: 32, justifyContent: "center", paddingHorizontal: 12, borderRadius: R.pill, backgroundColor: C.raised },
-  facetOn: { backgroundColor: C.text },
+  // Chosen is filled accent, as a picked option is.
+  facetOn: { backgroundColor: C.accent },
   facetText: { color: C.text, fontSize: T.small, fontWeight: "600" },
   facetCount: { color: C.faint, fontWeight: "600" },
-  facetTextOn: { color: C.night },
+  facetTextOn: { color: C.accentInk },
   nothingNew: { color: C.muted, fontSize: T.small, paddingHorizontal: 4 },
-  older: { marginHorizontal: 16, marginTop: 8, marginBottom: 10, gap: 8 },
-  olderHead: { flexDirection: "row", alignItems: "baseline", gap: 10, minHeight: 36, paddingTop: 6 },
-  olderTitle: { color: C.text, fontSize: T.title, fontWeight: "700" },
-  olderCount: { color: C.muted, fontWeight: "600" },
+  older: { marginHorizontal: 16, marginTop: 6, marginBottom: 8, gap: 6 },
+  // A small muted label, lighter than the cards' questions under it.
+  olderHead: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
+  olderTitle: { color: C.muted, fontSize: T.small, fontWeight: "600" },
+  olderCount: { color: C.muted, fontWeight: "600", fontVariant: ["tabular-nums"] },
   olderNote: { color: C.faint, fontSize: T.note },
   dayBtn: { alignSelf: "flex-start", paddingVertical: 6 },
   dayText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   calm: { paddingTop: 40, alignItems: "center", gap: 6, paddingHorizontal: 24 },
-  calmTitle: { color: C.text, fontSize: 18, fontWeight: "600" },
+  calmTitle: { color: C.text, fontSize: T.heading, fontWeight: "600" },
 });

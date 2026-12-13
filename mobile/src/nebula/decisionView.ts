@@ -6,7 +6,7 @@
 // under Node.
 import { ENDS_MARKED, MARKED, suggested, type Card } from "@shared/nebula/replycard";
 import type { Decision } from "@shared/nebula/waiting";
-import { liveAsks, type Picks } from "./replyCards";
+import { liveAsks, picksLine, type Picks } from "./replyCards";
 
 /** An option as its chip says it: short, without the reply's "(recommended …)". */
 export interface ChipText {
@@ -19,13 +19,13 @@ export interface ChipText {
 /** Past this a chip's text is cut at a clause break, when there's one… */
 const CHIP_CHARS = 48;
 /** …that comes within about two lines of a chip. */
-const CHIP_BREAK = 90;
+export const CHIP_BREAK = 90;
 
-/** "Fill it in from the account's default, and flag it (Recommended — …)"
- *  → "Fill it in from the account's default…": what a chip needs to be
- *  told apart from its neighbours. The star says it's the pick. */
-export function chipText(label: string): ChipText {
-  const plain = label
+/** An option without the reply's "(recommended …)" and markup, whole: what
+ *  the reader's card shows (clamped), and a chip when its short text would
+ *  read the same as a neighbour's. */
+export function optionText(label: string): string {
+  return label
     .replace(new RegExp(`\\s*(?:\\*|_)?${MARKED.source}(?:\\*|_)?`, "gi"), "")
     .replace(ENDS_MARKED, "")
     .replace(/\*\*|__|`/g, "")
@@ -33,20 +33,38 @@ export function chipText(label: string): ChipText {
     .replace(/\s+/g, " ")
     .replace(/[\s,;:–—-]+$/, "")
     .trim();
+}
+
+/** "Fill it in from the account's default, and flag it (Recommended — …)"
+ *  → "Fill it in from the account's default…": what a chip needs to be
+ *  told apart from its neighbours. The star says it's the pick. */
+export function chipText(label: string): ChipText {
+  const plain = optionText(label);
   if (plain.length <= CHIP_CHARS) return { short: plain, cut: false };
   // The first break after a few words: a comma, a semicolon, a dash, a bracket.
   const at = [...plain.matchAll(/,\s|;\s|\s[—–-]\s|\s\(|:\s|\.\s/g)].map((m) => m.index!).find((i) => i >= 12 && i <= CHIP_BREAK);
   return at === undefined ? { short: plain, cut: true } : { short: `${plain.slice(0, at).trim()}…`, cut: true };
 }
 
-/** A question as a folded card says it, on one line (clamped there):
- *  "**Where the note lives.** Before starting a new thread…" is its bold
- *  lead alone, since the rest is why; anything else whole, its line breaks
- *  folded. */
+/** A decision's chips: each option's chipText, except where two would read
+ *  the same ("Ship it today…" twice), which say their whole option instead,
+ *  for the chip's two lines to clamp (Decisions round 2). */
+export function chipTexts(labels: readonly string[]): ChipText[] {
+  const shorts = labels.map(chipText);
+  const seen = new Map<string, number>();
+  for (const c of shorts) if (c.short) seen.set(c.short.toLowerCase(), (seen.get(c.short.toLowerCase()) ?? 0) + 1);
+  return shorts.map((c, i) => {
+    if (!c.short || (seen.get(c.short.toLowerCase()) ?? 0) < 2) return c;
+    const whole = optionText(labels[i]);
+    return { short: whole, cut: whole.length > CHIP_BREAK };
+  });
+}
+
+/** A question as a folded card says it, clamped to two lines: the whole of
+ *  it, its line breaks folded, a bold lead ("**Where the note lives.**")
+ *  kept bold before the rest, which is often the question itself. */
 export function askLine(text: string): string {
-  const flat = text.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim();
-  const lead = /^(\*\*|__)(.{6,}?)\1\s*(.*)$/.exec(flat);
-  return lead && lead[3].trim() ? `${lead[1]}${lead[2]}${lead[1]}` : flat;
+  return text.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim();
 }
 
 /** The reply's own picks for its live lettered decisions, and whether they
@@ -70,11 +88,13 @@ export const DAY_MS = 24 * 3600_000;
 const waitedMs = (d: Decision, now: number) => now - d.agent.status_changed_at;
 
 /** Waiting now (every prompt, and cards asked in the last few hours) and
- *  Older, each in the list's own order. */
-export function triage(list: readonly Decision[], now: number): { fresh: Decision[]; older: Decision[] } {
+ *  Older, each in the list's own order. A card `kept` (you've tapped on it,
+ *  or its answer is held with Undo) stays in Waiting now, so it never folds
+ *  away under you. */
+export function triage(list: readonly Decision[], now: number, kept: (d: Decision) => boolean = () => false): { fresh: Decision[]; older: Decision[] } {
   const fresh: Decision[] = [];
   const older: Decision[] = [];
-  for (const d of list) (!d.w.prompt && waitedMs(d, now) > OLDER_MS ? older : fresh).push(d);
+  for (const d of list) (!d.w.prompt && waitedMs(d, now) > OLDER_MS && !kept(d) ? older : fresh).push(d);
   return { fresh, older };
 }
 
@@ -119,3 +139,52 @@ export function facetsOf(list: readonly Decision[], nameOf: (d: Decision) => str
 /** The decisions a filter keeps. */
 export const filtered = (list: readonly Decision[], f: Filter, nameOf: (d: Decision) => string | null) =>
   list.filter((d) => (!f.project || nameOf(d) === f.project) && (!f.hostId || d.hostId === f.hostId));
+
+/** The chips over the list and what they show: the machines from the whole
+ *  list, the projects from the machine chosen (so a project chip never
+ *  leads to nothing), and a choice whose chip has gone let go. */
+export function facetsFor(list: readonly Decision[], f: Filter, nameOf: (d: Decision) => string | null): { machines: Facet[]; projects: Facet[]; live: Filter; shown: Decision[] } {
+  const { machines } = facetsOf(list, nameOf);
+  const hostId = f.hostId && machines.some((m) => m.key === f.hostId) ? f.hostId : null;
+  const { projects } = facetsOf(filtered(list, { project: null, hostId }, nameOf), nameOf);
+  const project = f.project && projects.some((p) => p.key === f.project) ? f.project : null;
+  const live = { project, hostId };
+  return { machines, projects, live, shown: filtered(list, live, nameOf) };
+}
+
+/** How far a card goes before letting go acts on it, in points. */
+export const SWIPE = 110;
+
+/** What letting go of a swipe does: past SWIPE, or a flick that has gone
+ *  half of it (a flick alone, as a scroll can start, does nothing). Right
+ *  only when the card has an answer to send. */
+export function swipeAct(dx: number, vx: number, canRight: boolean): "left" | "right" | null {
+  if (dx < -SWIPE || (vx < -0.9 && dx < -SWIPE / 2)) return "left";
+  if (canRight && (dx > SWIPE || (vx > 0.9 && dx > SWIPE / 2))) return "right";
+  return null;
+}
+
+/** "1 A · 2 B" as a screen reader says it: "1 A, 2 B". */
+const spoken = (line: string) => line.replace(/ · /g, ", ");
+
+/** A card's one main button, saying what it sends (Decisions round 2):
+ *  your picks ("Send 1 A · 2 B"), else the reply's when they answer it all
+ *  ("Send ★ 1 A · 2 C", held with Undo), else "Fill ★ 2 of 3" when they
+ *  answer some, else Send for a note alone; null when there's nothing. */
+export function mainOf(
+  card: Card,
+  picks: Picks,
+  note: boolean,
+): { kind: "send" | "hold" | "fill"; label: string; a11y: string; picks: Picks } | null {
+  const line = picksLine(picks);
+  const plus = note ? " + note" : "";
+  const withNote = note ? " with your note" : "";
+  if (line) return { kind: "send", label: `Send ${line}${plus}`, a11y: `Send ${spoken(line)}${withNote}`, picks };
+  const rec = recommendedOf(card);
+  const recLine = picksLine(rec.picks);
+  if (rec.complete) return { kind: "hold", label: `Send ★ ${recLine}${plus}`, a11y: `Send its picks: ${spoken(recLine)}${withNote}`, picks: rec.picks };
+  const n = Object.keys(rec.picks).length;
+  const of = card.asks.filter((a) => !a.superseded).length;
+  if (n) return { kind: "fill", label: `Fill ★ ${n} of ${of}`, a11y: `Fill in its picks for ${n} of ${of} decisions: ${spoken(recLine)}`, picks: rec.picks };
+  return note ? { kind: "send", label: "Send", a11y: "Send your note", picks } : null;
+}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { laterOf, sendLater, sendNow, undoLater, UNDO_MS } from "@/nebula/laterSend";
+import { dropLater, laterOf, sendAllNow, sendLater, sendNow, undoLater, UNDO_MS } from "@/nebula/laterSend";
 
 describe("an answer held a moment with Undo", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -63,5 +63,39 @@ describe("an answer held a moment with Undo", () => {
     vi.advanceTimersByTime(UNDO_MS);
     expect(a).not.toHaveBeenCalled();
     expect(b).toHaveBeenCalledTimes(1);
+  });
+
+  it("Undo runs what puts the card back, once; going or being let go doesn't", () => {
+    const go = vi.fn();
+    const undone = vi.fn();
+    sendLater("pc/a:4", "1 B", go, UNDO_MS, 0, undone);
+    undoLater("pc/a:4");
+    undoLater("pc/a:4");
+    expect(undone).toHaveBeenCalledTimes(1);
+    sendLater("pc/a:4", "1 B", go, UNDO_MS, 0, undone);
+    vi.advanceTimersByTime(UNDO_MS);
+    sendLater("mac/a:4", "1 B", go, UNDO_MS, 0, undone);
+    dropLater("mac/a:4");
+    vi.advanceTimersByTime(UNDO_MS);
+    expect(undone).toHaveBeenCalledTimes(1);
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("the app going to the background sends everything held at once, each once, and nothing undone", () => {
+    const a = vi.fn();
+    const b = vi.fn();
+    const c = vi.fn();
+    sendLater("pc/a:4", "1 B", a);
+    sendLater("mac/a:4", "1 A", b);
+    sendLater("mac/b:2", "2 A", c);
+    undoLater("mac/b:2");
+    sendAllNow();
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledTimes(1);
+    expect(laterOf("pc/a:4")).toBeNull();
+    vi.advanceTimersByTime(UNDO_MS * 2);
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).toHaveBeenCalledTimes(1);
+    expect(c).not.toHaveBeenCalled();
   });
 });

@@ -72,3 +72,13 @@ export const T = {
   /** An empty screen's heading. */
   heading: 20,
 };
+
+/** Line heights for the sizes in T that wrap, about 1.35 of each (the
+ *  Decisions cards and the reader's reply card use these). */
+export const LH = {
+  note: 18,
+  small: 20,
+  label: 21,
+  body: 22,
+  title: 23,
+};

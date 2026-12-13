@@ -14,7 +14,7 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-nat
 import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { useApp } from "@/nebula/store";
-import { useDecisions } from "@/nebula/decisions";
+import { useWaitingNow } from "@/nebula/decisions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
 import { Sheet, type SheetAction } from "./Sheet";
@@ -40,7 +40,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   const hosts = useApp((s) => s.hosts);
   const keyboard = useKeyboardUp();
   const update = useUpdateReady();
-  const decisions = useDecisions().list.length;
+  const decisions = useWaitingNow(); // Waiting now only (Decisions round 2)
   const [menu, setMenu] = useState(false);
   const active = state.routes[state.index]?.name as TabId;
   const badges: Partial<Record<TabId, number>> = {
