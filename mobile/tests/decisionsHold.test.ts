@@ -17,9 +17,14 @@ vi.mock("@/nebula/client", () => ({ conn: () => ({}), refreshHost: async () => {
 import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
 import { BACK_WAIT_MS, HELD_KEY, loadUnsent, putAway, putAwayAll } from "@/nebula/decisions";
-import { BACK_MS, laterOf, sendLater, undoLater, UNDO_MS, wasUnsent } from "@/nebula/laterSend";
+import { laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS, wasUnsent } from "@/nebula/laterSend";
 import { clearTaps, setTaps, tapsOf } from "@/nebula/cardPicks";
 import { agent } from "./fixtures";
+
+/** Let the phone's storage writes, chained on promises, run. */
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+};
 
 const one = (id: string): Decision => {
   const a = agent(id, "w1");
@@ -46,25 +51,51 @@ describe("an answer held with Undo", () => {
     expect(go).toHaveBeenCalledTimes(1);
   });
 
-  it("waits while the app is in the background, is kept for its card, and counts down again once back (and its machine with it) with at least BACK_MS (round 3)", async () => {
+  it("is kept on the phone as soon as it's held and while the app is only inactive (the app switcher, where it may be killed), pauses in the background, and with its machine not back within BACK_WAIT_MS goes back on its card as Not sent, never sent (final review)", async () => {
     vi.useFakeTimers();
+    // The app reads the last run's copy first, at start.
+    await loadUnsent();
     const go = vi.fn();
+    clearTaps("pc/a");
+    setTaps("pc/a", 3, { 1: "B" });
     sendLater("pc/a:3", "1 B", go, UNDO_MS, Date.now(), undefined, { key: "pc/a", n: 3, picks: { 1: "B" } });
+    await flush();
+    expect(JSON.parse(disk.get(HELD_KEY)!)).toEqual([{ id: "pc/a:3", key: "pc/a", n: 3, picks: { 1: "B" } }]);
     vi.advanceTimersByTime(UNDO_MS - 1_000);
+    for (const f of appState.listeners) f("inactive");
+    await flush();
+    expect(disk.has(HELD_KEY)).toBe(true);
     for (const f of appState.listeners) f("background");
+    // Paused: its row has the second it had left, not a bar run out.
+    expect(laterOf("pc/a:3")).toEqual({ label: "1 B", at: Date.now() + 1_000, paused: true });
     vi.advanceTimersByTime(10 * 60_000);
     expect(go).not.toHaveBeenCalled();
-    await Promise.resolve();
-    expect(JSON.parse(disk.get(HELD_KEY)!)).toEqual([{ id: "pc/a:3", key: "pc/a", n: 3, picks: { 1: "B" } }]);
     for (const f of appState.listeners) f("active");
-    // Its machine isn't back (no sockets here): it waits for it, then goes on anyway.
+    // Its machine isn't back (no sockets here): it waits for it, then stays unsent.
     vi.advanceTimersByTime(BACK_WAIT_MS - 500);
-    expect(go).not.toHaveBeenCalled();
+    expect(laterOf("pc/a:3")?.paused).toBe(true);
     vi.advanceTimersByTime(500);
-    expect(laterOf("pc/a:3")!.at - Date.now()).toBe(BACK_MS);
-    vi.advanceTimersByTime(BACK_MS);
-    expect(go).toHaveBeenCalledTimes(1);
-    await Promise.resolve();
+    expect(laterOf("pc/a:3")).toBeNull();
+    expect(tapsOf("pc/a")).toEqual({ n: 3, picks: { 1: "B" } });
+    expect(wasUnsent("pc/a:3")).toBe(true);
+    vi.advanceTimersByTime(UNDO_READER_MS * 2);
+    expect(go).not.toHaveBeenCalled();
+    await flush();
+    expect(disk.has(HELD_KEY)).toBe(false);
+  });
+
+  it("once it goes, or is undone, the phone's copy goes with it", async () => {
+    vi.useFakeTimers();
+    await loadUnsent();
+    sendLater("pc/b:3", "1 B", () => {}, UNDO_MS, Date.now(), undefined, { key: "pc/b", n: 3, picks: { 1: "B" } });
+    sendLater("pc/c:3", "1 A", () => {}, UNDO_MS, Date.now(), undefined, { key: "pc/c", n: 3, picks: { 1: "A" } });
+    await flush();
+    expect(JSON.parse(disk.get(HELD_KEY)!).map((k: { id: string }) => k.id)).toEqual(["pc/b:3", "pc/c:3"]);
+    undoLater("pc/b:3");
+    await flush();
+    expect(JSON.parse(disk.get(HELD_KEY)!).map((k: { id: string }) => k.id)).toEqual(["pc/c:3"]);
+    vi.advanceTimersByTime(UNDO_MS);
+    await flush();
     expect(disk.has(HELD_KEY)).toBe(false);
   });
 

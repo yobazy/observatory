@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACK_MS, dropLater, keeps, laterOf, pauseAll, resumeAll, sendLater, sendNow, undoLater, UNDO_MS } from "@/nebula/laterSend";
+import { BACK_MS, dropLater, keeps, laterOf, onHeld, pauseAll, pausedOnes, resume, resumeAll, sendLater, sendNow, undoLater, UNDO_MS, UNDO_READER_MS } from "@/nebula/laterSend";
 
 describe("an answer held a moment with Undo", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -112,6 +112,31 @@ describe("an answer held a moment with Undo", () => {
     expect(b).toHaveBeenCalledTimes(1);
     expect(c).not.toHaveBeenCalled();
     expect(keeps()).toEqual([]);
+  });
+
+  it("paused, its row is told and has the time it had left, not a bar run out; each resumes on its own, longer with a screen reader (final review)", () => {
+    const a = vi.fn();
+    const b = vi.fn();
+    sendLater("pc/a:4", "1 B", a, UNDO_MS, Date.now(), undefined, { key: "pc/a", n: 4, picks: { 1: "B" } });
+    sendLater("mac/q:2", "1 A", b, UNDO_MS, Date.now());
+    vi.advanceTimersByTime(UNDO_MS - 1_000);
+    const told = vi.fn();
+    const off = onHeld(told);
+    pauseAll();
+    off();
+    expect(told).toHaveBeenCalled();
+    expect(laterOf("pc/a:4")).toEqual({ label: "1 B", at: Date.now() + 1_000, paused: true });
+    expect(pausedOnes()).toEqual([{ id: "pc/a:4", keep: { id: "pc/a:4", key: "pc/a", n: 4, picks: { 1: "B" } } }, { id: "mac/q:2", keep: undefined }]);
+    vi.advanceTimersByTime(60_000);
+    // Only pc's card is back: it alone counts down, with a screen reader's time.
+    expect(resume("pc/a:4", Date.now(), UNDO_READER_MS)).toBe(UNDO_READER_MS);
+    expect(laterOf("pc/a:4")).toEqual({ label: "1 B", at: Date.now() + UNDO_READER_MS });
+    expect(resume("pc/a:4")).toBeNull();
+    vi.advanceTimersByTime(UNDO_READER_MS);
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).not.toHaveBeenCalled();
+    expect(laterOf("mac/q:2")?.paused).toBe(true);
+    undoLater("mac/q:2");
   });
 
   it("Undo still works while paused, and a paused answer isn't resumed after it", () => {

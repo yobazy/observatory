@@ -158,6 +158,18 @@ describe("a tap on an option while an answer is held (round 3)", () => {
     expect(tapsOf(d.key)).toBeNull();
   });
 
+  it("on a one-decision card with A picked, B held then B again takes it back to A (final review)", () => {
+    machines("pc");
+    thread("chip-2");
+    const d = chipCard();
+    setTaps(d.key, 3, { 1: "A" });
+    expect(chipPick(d, 1, "B", true)).toBe(true);
+    expect(laterOf(d.id)?.label).toBe("1 B");
+    expect(chipPick(d, 1, "B", true)).toBe(false);
+    expect(laterOf(d.id)).toBeNull();
+    expect(tapsOf(d.key)).toEqual({ n: 3, picks: { 1: "A" } });
+  });
+
   it("in the reader, a tap while its picks are held stops them going, and the card shows the tap", () => {
     vi.useFakeTimers();
     machines("pc");

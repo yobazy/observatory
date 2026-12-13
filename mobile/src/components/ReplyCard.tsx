@@ -99,7 +99,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
             </View>
           )}
           {answered && p.said ? <Text style={styles.saidLine}>You said: {p.said}</Text> : null}
-          {canTap && p.hold?.unsent && !p.hold.later ? <Text style={styles.unsent}>Not sent: the app closed before it went.</Text> : null}
+          {canTap && p.hold?.unsent && !p.hold.later ? <Text style={styles.unsent}>Not sent while the app was away.</Text> : null}
           {canTap && p.hold?.later ? (
             <HeldRow later={p.hold.later} onNow={p.hold.onNow} onUndo={p.hold.onUndo} />
           ) : main && p.hold ? (

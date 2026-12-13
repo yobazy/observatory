@@ -4,11 +4,12 @@
 // the whole pill tappable and at least TAP tall (round 3). It sits clear of
 // the tab bar and its ＋ (and of a thread's reply box, lower than those).
 // iOS doesn't read out a live region, so VoiceOver is told each toast as
-// it comes, its action named (round 3 review).
+// it comes, its action named (round 3 review), queued after what it's
+// saying so it doesn't cut it off (final review).
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dismissToast, setScreenReader, setSpeaker, spoken, useToast, type ToastAction } from "@/nebula/toast";
+import { dismissToast, queuedSpeaker, setScreenReader, setSpeaker, spoken, useToast, type ToastAction } from "@/nebula/toast";
 import { DUR, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
@@ -17,6 +18,9 @@ import { fabTop } from "./TabBar";
 
 /** Room between ＋ and the toast. */
 const GAP = 12;
+
+/** To VoiceOver, after the tapped control it's reading back. */
+const say = queuedSpeaker(AccessibilityInfo);
 
 export function Toast() {
   const t = useToast();
@@ -31,14 +35,14 @@ export function Toast() {
     void AccessibilityInfo.isScreenReaderEnabled?.().then(setScreenReader, () => {});
     const sub = AccessibilityInfo.addEventListener?.("screenReaderChanged", setScreenReader);
     // accessibilityLiveRegion is Android's; VoiceOver hears announcements.
-    if (Platform.OS === "ios") setSpeaker((w) => AccessibilityInfo.announceForAccessibility(w));
+    if (Platform.OS === "ios") setSpeaker(say);
     return () => {
       sub?.remove();
       setSpeaker(null);
     };
   }, []);
   useEffect(() => {
-    if (t && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(spoken(t));
+    if (t && Platform.OS === "ios") say(spoken(t));
   }, [t]);
   useEffect(() => {
     if (t) {

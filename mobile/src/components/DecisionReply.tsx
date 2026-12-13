@@ -135,7 +135,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
           Also {d.w.earlier.reduce((k, e) => k + e.asks.length, 0)} left open earlier: open the thread for {d.w.earlier.length === 1 ? "it" : "them"}.
         </Text>
       ) : null}
-      {unsent ? <Text style={styles.unsent}>Not sent: the app closed before it went.</Text> : null}
+      {unsent ? <Text style={styles.unsent}>Not sent while the app was away.</Text> : null}
       {status ?? (
         <>
           {open ? (

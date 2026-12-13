@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
-import { askFit, askLine, lineChars, chipText, chipTexts, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
+import { askFit, askLine, lineChars, chipText, chipTexts, optionText, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
 import { agent } from "./fixtures";
 
 import m1028 from "../../tests/fixtures/moments/2026-10-28T03-25-11-311Z.json";
@@ -40,6 +40,13 @@ describe("a Decisions card's chips", () => {
     expect(chipText(card.asks[0].options[0].label)).toEqual({ short: "Fill it in from the account's default currency and flag the row in the import summary…", cut: true });
     expect(chipText(card.asks[1].options[1].label)).toEqual({ short: "Keep it one more release behind a setting", cut: false });
     expect(chipText("today, my pick")).toEqual({ short: "today", cut: false });
+  });
+
+  it("drop the whole mark of a pick with a reason after it, and keep a condition's (final review)", () => {
+    for (const mark of ["(recommended — but slower)", "(recommended, unless you need X)", "(recommended; when in doubt)", "(recommended - only one that works)"])
+      expect(chipText(`a hash ${mark}`)).toEqual({ short: "a hash", cut: false });
+    expect(optionText("a hash (recommended, but only if the data is small)")).toBe("a hash (recommended, but only if the data is small)");
+    expect(optionText("a hash (recommended only if the data is small)")).toBe("a hash (recommended only if the data is small)");
   });
 });
 

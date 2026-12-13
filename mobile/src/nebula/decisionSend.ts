@@ -18,7 +18,7 @@ import { draftOf, setDraft } from "./drafts";
 import { replyDeliver, type Deliver } from "./outbox";
 import { answered, type Decision } from "./decisions";
 import { recommendedOf } from "./decisionView";
-import { laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS } from "./laterSend";
+import { heldWords, laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS } from "./laterSend";
 import { announce, screenReaderOn, sent as sentToast } from "./toast";
 import { track } from "@/metrics/track";
 import { haptic } from "@/lib/haptics";
@@ -77,9 +77,6 @@ export interface HoldAt {
   n: number;
 }
 
-/** "1 B · 2 A + note" as a screen reader says it. */
-const spoken = (label: string) => label.replace(/ · /g, ", ").replace(/ \+ note$/, " and your note");
-
 /** Put `picks` on the card and `send()` after the undo time, unless undone
  *  (then the card has the picks it had before: `before` when the caller
  *  read them before it changed the taps, else what's on the card now), or
@@ -107,7 +104,7 @@ export function holdPicks(
   if (!sendLater(at.id, label, go, ms, Date.now(), restore, { key, n: at.n, picks })) return false;
   setTaps(key, at.n, picks);
   haptic.press();
-  announce(`Sending ${spoken(label)} in ${Math.round(ms / 1000)} seconds. Undo is on the card.`);
+  announce(heldWords(label, ms));
   if (recommended) track("action", "decisions.take_recommended", { via, kind: "send", c: Object.keys(picks).length }, at.hostId);
   else if (via === "chip") track("action", "decisions.chip_send", { c: Object.keys(picks).length }, at.hostId);
   return true;
@@ -141,10 +138,16 @@ export function sendSoon(d: Decision, picks: Picks, via: "button" | "swipe" | "c
 
 /** A tap on a Decisions card's chip. On a folded one-decision card
  *  (`answers`) a pick is the answer, held with Undo; the same chip again
- *  takes it back. True when it held one. */
+ *  takes it back, to what was picked before (A picked, B held, B again: A).
+ *  True when it held one. */
 export function chipPick(d: Decision, ask: number, letter: string, answers: boolean): boolean {
+  const wasHeld = !!laterOf(d.id);
   const before = tapOption(d.id, d.key, d.w.n, ask, letter);
   const now = tapsOf(d.key);
+  if (answers && wasHeld && (now?.n !== d.w.n || !now.picks[ask])) {
+    setTaps(d.key, d.w.n, before ?? {});
+    return false;
+  }
   if (!answers || !d.w.card || now?.n !== d.w.n || now.picks[ask] !== letter) return false;
   return sendSoon(d, now.picks, "chip", recommendedOf(d.w.card).picks[ask] === letter, before);
 }

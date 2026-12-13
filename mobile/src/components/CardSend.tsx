@@ -8,7 +8,7 @@
 // "+ note" (and VoiceOver "and your note"); `going` is the cards' one style
 // for an answer on its way.
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import type { Later } from "@/nebula/laterSend";
+import { spokenLabel as spoken, type Later } from "@/nebula/laterSend";
 import type { mainOf } from "@/nebula/decisionView";
 import { Countdown } from "./Countdown";
 import { Press } from "./Motion";
@@ -28,9 +28,6 @@ export function MainButton({ main, onPress }: { main: Main; onPress(): void }) {
   );
 }
 
-/** "1 B · 2 A + note" as VoiceOver says it. */
-const spoken = (label: string) => label.replace(/ · /g, ", ").replace(/ \+ note$/, " and your note");
-
 export function HeldRow({ later, onNow, onUndo }: { later: Later; onNow(): void; onUndo(): void }) {
   return (
     <View style={styles.row}>
@@ -38,7 +35,7 @@ export function HeldRow({ later, onNow, onUndo }: { later: Later; onNow(): void;
         <Text style={going.text} accessibilityLiveRegion="polite">
           Sending {later.label}…
         </Text>
-        <Countdown at={later.at} />
+        <Countdown at={later.at} paused={later.paused} />
       </Pressable>
       <Press onPress={onUndo} style={styles.undo} accessibilityRole="button" accessibilityLabel={`Undo, don't send ${spoken(later.label)}`}>
         <Text style={styles.undoText}>Undo</Text>

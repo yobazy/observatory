@@ -18,13 +18,17 @@
 // hand is on it (a tap, a held answer, one Sending or Not sent); nothing
 // moves into it on a tap. The app going to the background pauses what's
 // held and keeps it, so a card whose app was closed meanwhile comes back
-// with its picks on it and says it wasn't sent.
+// with its picks on it and says it wasn't sent. Final review: what's held
+// is kept on the phone as it changes, not only on going to the background
+// (killed from the app switcher, the app never gets there); back, each
+// machine's held answers wait for it, then count down only if their card
+// is still listed, else go back on their card as Not sent.
 import { useMemo, useSyncExternalStore } from "react";
 import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { decisionsAcross, putAwayKeys, toRead, type Decision, type Waiting } from "@shared/nebula/waiting";
 import { threadKey, type HostThread } from "@shared/nebula/projectThreads";
-import { getApp, subscribe, type AppState } from "./store";
+import { getApp, online, subscribe, type AppState } from "./store";
 import { machinesOf, type HostMachine } from "./fleet";
 import { findLeads } from "./leads";
 import { conn } from "./client";
@@ -33,7 +37,8 @@ import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
 import { inLanes, ThreadReads } from "./decisionReads";
 import { FOUND_KEY, packFound, unpackFound, type Found } from "./foundCache";
-import { keeps, laterOf, markUnsent, pauseAll, resumeAll, undoLater, type Keep } from "./laterSend";
+import { BACK_MS, dropLater, heldWords, keeps, laterOf, markUnsent, onHeld, pauseAll, pausedOnes, resume, undoLater, UNDO_READER_MS, type Keep } from "./laterSend";
+import { announce, screenReaderOn } from "./toast";
 import { nextStay, triage } from "./decisionView";
 import { answering, setTaps, tapsOf } from "./cardPicks";
 
@@ -128,6 +133,11 @@ function readMachine(hostId: string, rows: HostThread[]): Promise<boolean> {
   });
 }
 
+/** Since the app last came back: the machines whose threads a scan begun
+ *  after that, with the machine online, has been through. */
+const settled = new Set<string>();
+let backGen = 0;
+
 async function scan() {
   if (scanning) {
     again = true;
@@ -138,7 +148,9 @@ async function scan() {
   try {
     await kept;
     const s = getApp();
+    const gen = backGen;
     const machines = reachedOf(s);
+    const on = machines.filter((m) => online(s, m.hostId)).map((m) => m.hostId);
     const rows = toRead(machines, Date.now(), leadsOf(s));
     reads.keepOnly(new Set(rows.map((r) => r.key)));
     const stale = rows.filter((r) => {
@@ -153,6 +165,8 @@ async function scan() {
     later = done.includes(false);
     if (machines.length) firstDone = true;
     publish(firstDone);
+    const hosts = [...by.keys()];
+    if (gen === backGen) for (const h of on) if (!hosts.includes(h) || done[hosts.indexOf(h)]) settled.add(h);
   } finally {
     scanning = false;
     if (again) {
@@ -185,32 +199,97 @@ function keepSoon() {
   }, 1_500);
 }
 
-/** Answers held with Undo while the app was away, for their cards if it's
- *  closed before it comes back. */
+/** Answers held with Undo, kept on the phone as they change: for their
+ *  cards if the app is closed (or killed from the app switcher, which it
+ *  sees only as "inactive") before they go. */
 export const HELD_KEY = "observatory.decisions.held";
+
+/** The phone's copy of what's held: one read or write at a time, in order. */
+let disk: Promise<unknown> = Promise.resolve();
+function onDisk<T>(f: () => Promise<T>): Promise<T> {
+  const p = disk.then(f, f);
+  disk = p.catch(() => {});
+  return p;
+}
+/** What's on the phone, as far as this run knows ("" for nothing). */
+let saved: string | null = null;
+/** The last run's copy has been read (loadUnsent): until then this run's
+ *  doesn't overwrite it. */
+let lastRunRead = false;
+/** Write what's held now, or take it away when nothing is. */
+function saveHeld(): Promise<void> {
+  if (!lastRunRead) return Promise.resolve();
+  return onDisk(async () => {
+    const k = keeps();
+    const v = k.length ? JSON.stringify(k) : "";
+    if (v === saved) return;
+    saved = v;
+    await (v ? AsyncStorage.setItem(HELD_KEY, v) : AsyncStorage.removeItem(HELD_KEY)).catch(() => {});
+  });
+}
+onHeld(() => void saveHeld());
+
+/** These never went: their picks go back on their cards (unless picked
+ *  over since), which say they weren't sent. */
+function leaveUnsent(ks: readonly Keep[]) {
+  for (const k of ks) if (!tapsOf(k.key)) setTaps(k.key, k.n, k.picks);
+  markUnsent(ks.map((k) => k.id));
+}
 
 // Away, what's held waits (iOS may suspend the app mid-countdown, and
 // sending it then would take Undo away); back, it counts down again.
-let wentAway = false;
-/** How long coming back waits for a held answer's machine before its
- *  countdown goes on anyway (the outbox then holds it until it's back). */
+/** How long coming back waits for a held answer's machine; one not back
+ *  by then goes back on its card as Not sent. */
 export const BACK_WAIT_MS = 15_000;
 let backTimer: ReturnType<typeof setInterval> | null = null;
 const stopBack = () => {
   if (backTimer) clearInterval(backTimer);
   backTimer = null;
 };
+const hostOfKey = (key: string) => key.slice(0, key.indexOf("/"));
+/** A thread's turn as its machine says it now (`hostId/agentId`). */
+function turnOf(key: string): string | null {
+  const a = getApp().live[hostOfKey(key)]?.world.agents[key.slice(key.indexOf("/") + 1)];
+  return a ? `${a.status}|${a.status_changed_at}` : null;
+}
+/** Each paused answer's thread's turn as it went away. */
+const turnAway = new Map<string, string | null>();
 /** Back from the background the sockets reconnect first, and a card shows
- *  only once its machine is in: count down again from then, so its Undo is
- *  there to see. */
-function resumeWhenBack() {
+ *  only once its machine is in. Each held answer waits for its machine to
+ *  be back and read; then it counts down again (said again to VoiceOver)
+ *  if its card is still listed, or its thread's turn hasn't moved (the
+ *  reader's card of a thread Decisions doesn't list, such as a lead's);
+ *  otherwise (answered elsewhere meanwhile, or a new reply) it goes back on
+ *  its card as Not sent, as it does when its machine isn't back within
+ *  BACK_WAIT_MS. */
+function settleHeld() {
   stopBack();
   const t0 = Date.now();
   const tick = () => {
-    const up = new Set(reachedOf(getApp()).map((m) => m.hostId));
-    if (keeps().some((k) => !up.has(k.key.slice(0, k.key.indexOf("/")))) && Date.now() - t0 < BACK_WAIT_MS) return;
-    stopBack();
-    resumeAll();
+    const late = Date.now() - t0 >= BACK_WAIT_MS;
+    const listed = new Set(snap.list.map((d) => d.id));
+    const least = screenReaderOn() ? UNDO_READER_MS : BACK_MS;
+    for (const p of pausedOnes()) {
+      if (!p.keep) {
+        if (late) resume(p.id, Date.now(), least);
+        continue;
+      }
+      const host = hostOfKey(p.keep.key);
+      const back = settled.has(host) && online(getApp(), host);
+      const was = turnAway.get(p.id);
+      if (back && (listed.has(p.id) || (was != null && was === turnOf(p.keep.key)))) {
+        const ms = resume(p.id, Date.now(), least);
+        const l = laterOf(p.id);
+        if (ms !== null && l) announce(heldWords(l.label, ms));
+      } else if (back || late) {
+        dropLater(p.id);
+        leaveUnsent([p.keep]);
+      }
+    }
+    if (!pausedOnes().length) {
+      stopBack();
+      turnAway.clear();
+    }
   };
   backTimer = setInterval(tick, 250);
   tick();
@@ -219,30 +298,30 @@ RNAppState.addEventListener("change", (st) => {
   if (st === "background") {
     stopBack();
     pauseAll();
-    const k = keeps();
-    if (k.length) void AsyncStorage.setItem(HELD_KEY, JSON.stringify(k)).catch(() => {});
-    wentAway = k.length > 0;
-  } else if (st === "active") {
-    resumeWhenBack();
-    // Only what this run kept: one from a closed run is loadUnsent's.
-    if (wentAway) void AsyncStorage.removeItem(HELD_KEY).catch(() => {});
-    wentAway = false;
+    for (const p of pausedOnes()) if (p.keep && !turnAway.has(p.id)) turnAway.set(p.id, turnOf(p.keep.key));
+    settled.clear();
+    backGen++;
+  } else if (st === "active" && pausedOnes().length) {
+    settled.clear();
+    backGen++;
+    settleHeld();
   }
 });
 
 /** At launch: answers that were held when the app was closed never went.
  *  Their picks go back on their cards, which say they weren't sent. */
 export async function loadUnsent(): Promise<void> {
-  const raw = await AsyncStorage.getItem(HELD_KEY).catch(() => null);
-  if (!raw) return;
+  const raw = await onDisk(() => AsyncStorage.getItem(HELD_KEY).catch(() => null));
+  lastRunRead = true;
   let ks: Keep[] = [];
   try {
-    const v: unknown = JSON.parse(raw);
+    const v: unknown = JSON.parse(raw ?? "[]");
     if (Array.isArray(v)) ks = v.filter((k): k is Keep => !!k && typeof k.id === "string" && typeof k.key === "string" && typeof k.n === "number" && !!k.picks && typeof k.picks === "object");
   } catch {}
-  for (const k of ks) if (!tapsOf(k.key) && !laterOf(k.id)) setTaps(k.key, k.n, k.picks);
-  markUnsent(ks.map((k) => k.id));
-  void AsyncStorage.removeItem(HELD_KEY).catch(() => {});
+  // One held now is this run's own, written as it was held.
+  leaveUnsent(ks.filter((k) => !laterOf(k.id)));
+  saved = null;
+  await saveHeld();
 }
 
 /** When Waiting now and Older were last worked out, and the cards kept in

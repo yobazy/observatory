@@ -66,4 +66,15 @@ describe("toasts with VoiceOver (round 3 review)", () => {
     expect(m.spoken({ text: "Didn't start in garden: no answer in 8 s", action: { label: "Edit", run: () => {} } })).toBe("Didn't start in garden: no answer in 8 s. Edit");
     expect(m.spoken({ text: "Archived agent-2" })).toBe("Archived agent-2");
   });
+
+  it("is queued after what VoiceOver is saying (the control just tapped), where React Native can, else said as before (final review)", async () => {
+    const m = await fresh();
+    const plain = vi.fn();
+    const queued = vi.fn();
+    m.queuedSpeaker({ announceForAccessibility: plain, announceForAccessibilityWithOptions: queued })("Sending 1 B in 10 seconds. Undo is on the card.");
+    expect(queued).toHaveBeenCalledWith("Sending 1 B in 10 seconds. Undo is on the card.", { queue: true });
+    expect(plain).not.toHaveBeenCalled();
+    m.queuedSpeaker({ announceForAccessibility: plain })("Archived agent-2");
+    expect(plain).toHaveBeenCalledWith("Archived agent-2");
+  });
 });

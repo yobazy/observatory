@@ -50,6 +50,17 @@ export function setSpeaker(f: ((words: string) => void) | null) {
   speaker = f;
 }
 
+/** What says words to VoiceOver: queued after what it's saying (the control
+ *  just tapped, read back as the tap lands), not cutting it off, where
+ *  React Native has the option; else as it always did (final review). */
+export interface Announcer {
+  announceForAccessibility(words: string): void;
+  announceForAccessibilityWithOptions?(words: string, options: { queue?: boolean }): void;
+}
+
+export const queuedSpeaker = (a: Announcer) => (words: string) =>
+  a.announceForAccessibilityWithOptions ? a.announceForAccessibilityWithOptions(words, { queue: true }) : a.announceForAccessibility(words);
+
 /** Say this to a screen reader, when one is on: for what starts without
  *  moving its focus (an answer held with Undo, Decisions round 3). */
 export function announce(words: string) {
