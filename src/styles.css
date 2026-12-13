@@ -7316,6 +7316,36 @@ button.rd-sub:focus-visible .rd-sub-open {
   gap: 10px 12px;
   min-width: 0;
 }
+/* A project's Shared files (SharedFilesRow.tsx). */
+.shared-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shared-files li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.shared-files code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.project-inline > .shared-files-input {
+  flex: 1;
+  min-width: 160px;
+}
+.shared-files-error {
+  color: var(--st-waiting);
+}
 .project-page .setting-stack > .setting-input {
   box-sizing: border-box;
   width: 100%;

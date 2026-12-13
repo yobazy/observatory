@@ -434,7 +434,7 @@ narrow window, or on the phone, the list becomes a menu above the settings.
 
 **Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
 folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
-commands, where tasks run and the branch new work starts from, push after every turn, worktree scripts, Permissions (ask me, reviewer
+commands, where tasks run and the branch new work starts from, push after every turn, shared files, worktree scripts, Permissions (ask me, reviewer
 approves, run free), Care, keeping threads to the project, its checks, a daily budget, its lead and
 its level, and Home. Each saves as you change it; a project without settings yet shows the ones drafted
 from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
@@ -443,6 +443,15 @@ pickers start with **Use global (Ask me)** and say **Global default: Ask me** un
 there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
 in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
 whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
+
+**Shared files** on a project's page lists what git doesn't carry that each new worktree needs from
+the main checkout, such as `.env` or `node_modules`, each **Copy** (the worktree's own, a copy-on-write
+clone where the disk allows) or **Link** (pointing at the main checkout's, so one install serves every
+worktree). They're put in before the task's agent starts and before the setup script runs. A missing
+one is skipped and a file the worktree already has is kept, and the top of `.observatory/setup.log`
+says which. A path must stay inside the repo: one with `..`, an absolute one, or one through a link is
+refused when added and again when used. **Suggest** offers the main checkout's ignored `.env` files
+and its `node_modules` as one-click adds.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. Each section counts its changed
