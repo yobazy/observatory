@@ -158,6 +158,8 @@ pub fn run() {
             // auto-continue.
             health::global().subscribe(std::sync::Arc::new(app.handle().clone()));
             tauri::async_runtime::spawn(health::watch::run(health::lease::Role::App));
+            // The phone's server, when it runs an older build than this app.
+            phone_serve::take_over_on_start();
             Ok(())
         })
         .manage(daemon::DaemonState::default())

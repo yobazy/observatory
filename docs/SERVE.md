@@ -158,8 +158,12 @@ starts it at login: it keeps running after the app quits. Then it runs `tailscal
 --https=7443 http://127.0.0.1:7420` (tailnet only; it never turns on Funnel, and says so if Funnel
 is on for that address). The line under the switch says `Running · reachable at <mac>.<tailnet>:7443`,
 or what's wrong: Tailscale missing or logged out, the port taken by another program, :7443 already
-going elsewhere. A server already there, the one `serve-mac.sh` installed included, is adopted as
-it is, not started twice. Turning it off boots the LaunchAgent out, removes its plist and takes
+going elsewhere. A server already there is used, not started twice. When it's the LaunchAgent's
+and runs another binary or version than the app (the one `serve-mac.sh` installed, or the app's own
+before an update replaced it), a release build hands it to the app's own binary when it starts:
+the same label and port, so the phone, pc's `--peer` link and paired devices carry on. A release
+bundles the web page (`Resources/dist-web`), so that server serves it too. A server run by hand, or
+pc's hand-written unit, is never touched. Turning it off boots the LaunchAgent out, removes its plist and takes
 :7443 off `tailscale serve` (only when that address serves this and nothing else).
 
 Below it, **Pair a phone** shows a QR code of the `observatory://pair?host=…&code=…` link (from

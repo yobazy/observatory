@@ -48,7 +48,8 @@ pub fn state(port: u16) -> Service {
     };
     let present = show_value(&show, "LoadState") == "loaded";
     let fragment = show_value(&show, "FragmentPath");
-    let ours = present && std::fs::read_to_string(fragment).is_ok_and(|t| t.contains(MARKER));
+    let text = std::fs::read_to_string(fragment).ok().filter(|_| present);
+    let ours = text.as_deref().is_some_and(|t| t.contains(MARKER));
     Service {
         kind: "systemd",
         present,
@@ -59,6 +60,10 @@ pub fn state(port: u16) -> Service {
                 show_value(&show, "ActiveState"),
                 "active" | "activating" | "reloading"
             ),
+        program: text
+            .as_deref()
+            .filter(|_| ours)
+            .and_then(super::unit_program),
         name,
     }
 }

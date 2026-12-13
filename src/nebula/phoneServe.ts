@@ -16,7 +16,7 @@ export interface ServeStatus {
   tailscaleNote: string | null;
   dns: string | null;
   owner: string | null;
-  service: { kind: "launchd" | "systemd" | "none"; name: string; present: boolean; ours: boolean; byScript: boolean; active: boolean };
+  service: { kind: "launchd" | "systemd" | "none"; name: string; present: boolean; ours: boolean; byScript: boolean; active: boolean; program: string | null };
   server: Probe | null;
   reachable: string | null;
   funnel: boolean;
@@ -25,6 +25,8 @@ export interface ServeStatus {
   updatesFrom: string | null;
   log: string;
   on: boolean;
+  /** Runs another build than this app's: the app hands it to its own. */
+  stale: boolean;
 }
 
 export type Tone = "up" | "down" | "checking" | "bad" | "off";
@@ -71,6 +73,9 @@ export function serveNotes(s: ServeStatus): { tone: "info" | "warn"; text: strin
       tone: "warn",
       text: `Funnel is on for ${s.reachable}, which opens it to the internet. Turn it off: tailscale funnel --https=${s.reachable.split(":")[1] ?? 443} off`,
     });
+  }
+  if (s.stale && s.server?.kind === "observatory") {
+    out.push({ tone: "info", text: `Runs an older build (${s.server.version || "unknown version"}); the app swaps in its own when it starts, or turn this off and on.` });
   }
   if (s.service.present && s.service.byScript) out.push({ tone: "info", text: "Started by scripts/serve-mac.sh; this switch looks after it now." });
   else if (s.service.present && !s.service.ours) out.push({ tone: "info", text: `${s.service.name}, set up by hand, runs it; the switch leaves it alone.` });

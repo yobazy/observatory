@@ -73,6 +73,10 @@ pub struct Status {
     pub log: String,
     /// The switch: a server the switch looks after, or one adopted.
     pub on: bool,
+    /// The switch's server runs another binary or version than this app
+    /// (serve-mac.sh's build, or the app before an update): turning it on,
+    /// or the app starting, hands it to this app's own.
+    pub stale: bool,
 }
 
 fn status_now() -> Status {
@@ -119,6 +123,7 @@ fn status_now() -> Status {
     // reaches. One that isn't on the tailnet is adopted by turning it on.
     s.on = (s.service.present && s.service.ours)
         || (matches!(probe, Probe::Observatory { .. }) && s.reachable.is_some());
+    s.stale = server_path().is_some_and(|exe| is_stale(&s.service, &probe, &exe, APP_VERSION));
     s.server = Some(probe);
     s.web = web_build().map(|w| w.display().to_string());
     s.updates_from = env("OBSERVATORY_UPDATES_URL")
@@ -171,7 +176,7 @@ pub fn plan_on(s: &Status) -> Result<OnSteps, String> {
         return Err("Tailscale doesn't say who owns this machine.".into());
     }
     let install = match &s.server {
-        Some(Probe::Observatory { .. }) => false,
+        Some(Probe::Observatory { .. }) => s.stale,
         Some(Probe::Free) | None => {
             if s.service.present && !s.service.ours {
                 return Err(format!(
@@ -261,6 +266,32 @@ fn web_build() -> Option<PathBuf> {
     service::web_dir(&candidates).and_then(|w| w.canonicalize().ok())
 }
 
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Whether the switch's server should be handed to this app's binary: it's
+/// one the switch looks after (never pc's hand-written unit), it answers,
+/// and it runs another binary or an older or newer version than this app.
+pub fn is_stale(service: &Service, probe: &Probe, exe: &Path, version: &str) -> bool {
+    let Probe::Observatory {
+        version: running, ..
+    } = probe
+    else {
+        return false;
+    };
+    let ours = service.present && service.ours;
+    let other_binary = service.program.as_deref() != Some(&*exe.to_string_lossy());
+    ours && (running != version || other_binary)
+}
+
+/// Where the service's binary is: this one, or the copy of a cargo build.
+fn server_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    if !service::needs_copy(&exe, cfg!(debug_assertions)) {
+        return Some(exe);
+    }
+    Some(crate::app_dirs::data_dir().ok()?.join("serve/observatory"))
+}
+
 /// The binary the service runs: this one, or a copy of a cargo build that
 /// the next build won't pull from under it.
 fn server_binary() -> Result<PathBuf, String> {
@@ -317,10 +348,13 @@ pub fn plan_for(s: &Status, node_pc: Option<String>, exe: PathBuf) -> Plan {
     }
 }
 
+/// Waits for this app's own server: the old one may still answer for a
+/// moment after launchd or systemd is told to swap it.
 fn wait_for_server(port: u16, owner: &str) -> bool {
     let until = std::time::Instant::now() + START_WAIT;
     while std::time::Instant::now() < until {
-        if matches!(local::probe(port, owner), Probe::Observatory { .. }) {
+        if matches!(local::probe(port, owner), Probe::Observatory { version, .. } if version == APP_VERSION)
+        {
             return true;
         }
         std::thread::sleep(std::time::Duration::from_millis(300));
@@ -355,6 +389,24 @@ fn turn_on() -> Result<(), String> {
             .map_err(|e| format!("It runs, but tailscale serve refused: {e}"))?;
     }
     steps.serve_problem.map_or(Ok(()), Err)
+}
+
+/// At the app's start: a server the switch looks after that runs an older
+/// build (serve-mac.sh's, or this app's before an update replaced it) is
+/// handed to this app's binary, so the phone and pc reach the same version
+/// as the window. A release build only: a dev build leaves the real one be.
+pub fn take_over_on_start() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let s = status_now();
+        if s.on && s.stale {
+            if let Err(e) = turn_on() {
+                eprintln!("observatory: couldn't update the phone's server: {e}");
+            }
+        }
+    });
 }
 
 fn turn_off() -> Result<(), String> {

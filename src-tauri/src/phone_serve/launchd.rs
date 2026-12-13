@@ -53,6 +53,7 @@ pub fn state(port: u16) -> Service {
         ours: text.is_some(),
         by_script: text.as_deref().is_some_and(|t| !t.contains(MARKER)),
         active,
+        program: text.as_deref().and_then(super::plist_program),
         name,
     }
 }

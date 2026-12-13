@@ -11,7 +11,7 @@ const base = {
   tailscaleNote: null,
   dns: "mac.example.ts.net",
   owner: "me@example.com",
-  service: { kind: "launchd", name: "dev.bazil.observatory.serve", present: true, ours: true, byScript: false, active: true },
+  service: { kind: "launchd", name: "dev.bazil.observatory.serve", present: true, ours: true, byScript: false, active: true, program: null },
   server: { kind: "observatory", name: "mac", version: "0.21.0" },
   reachable: "mac.example.ts.net:7443",
   funnel: false,
@@ -20,6 +20,7 @@ const base = {
   updatesFrom: "https://pc.example.ts.net:7443",
   log: "~/Library/Logs/observatory-serve.log",
   on: true,
+  stale: false,
 };
 const st = (over) => ({ ...base, ...over, service: { ...base.service, ...(over.service ?? {}) } });
 
@@ -55,6 +56,10 @@ describe("the switch's status line", () => {
   it("notes an adopted server, Funnel, and a build with no web app", () => {
     assert.deepEqual(serveNotes(base), []);
     assert.match(serveNotes(st({ service: { byScript: true } }))[0].text, /scripts\/serve-mac\.sh; this switch looks after it now/);
+    const old = serveNotes(st({ stale: true, service: { byScript: true } }));
+    assert.match(old[0].text, /^Runs an older build \(0\.21\.0\); the app swaps in its own when it starts/);
+    assert.match(old[1].text, /serve-mac\.sh/);
+    assert.deepEqual(serveNotes(st({ stale: true, server: { kind: "free" } })).filter((n) => /older build/.test(n.text)), []);
     assert.match(serveNotes(st({ service: { kind: "systemd", name: "observatory-serve.service", ours: false } }))[0].text, /set up by hand/);
     assert.match(serveNotes(st({ service: { present: false } }))[0].text, /Started outside this switch/);
     const funnel = serveNotes(st({ funnel: true }));

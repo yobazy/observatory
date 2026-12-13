@@ -201,6 +201,47 @@ pub struct Service {
     pub by_script: bool,
     /// Running, or about to be.
     pub active: bool,
+    /// The binary it runs, when the app or serve-mac.sh wrote it.
+    pub program: Option<String>,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn unxml(s: &str) -> String {
+    s.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&")
+}
+
+/// The first of a LaunchAgent's ProgramArguments: the binary it runs.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn plist_program(text: &str) -> Option<String> {
+    let (_, rest) = text.split_once("<key>ProgramArguments</key>")?;
+    let (_, rest) = rest.split_once("<string>")?;
+    let (arg, _) = rest.split_once("</string>")?;
+    Some(unxml(arg.trim()))
+}
+
+/// The first word of a unit's ExecStart, unquoted as `systemd_quote` quotes it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn unit_program(text: &str) -> Option<String> {
+    let line = text.lines().find_map(|l| l.strip_prefix("ExecStart="))?;
+    let word = match line.strip_prefix('"') {
+        Some(rest) => {
+            let mut out = String::new();
+            let mut chars = rest.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => out.extend(chars.next()),
+                    '"' => break,
+                    c => out.push(c),
+                }
+            }
+            out.replace("%%", "%").replace("$$", "$")
+        }
+        None => line.split_whitespace().next()?.to_string(),
+    };
+    Some(word).filter(|w| !w.is_empty())
 }
 
 /// Whether the server must be run from a copy: a cargo build (the sandbox,

@@ -142,13 +142,15 @@ export APPLE_SIGNING_IDENTITY="$identity" APPLE_ID="$apple_id" APPLE_PASSWORD="$
 TAURI_SIGNING_PRIVATE_KEY="$(cat "$UPDATER_KEY")"
 export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$updater_password"
 # The config's "-" (ad-hoc) keeps local builds working without a certificate;
-# override it here so the release is signed with the Developer ID.
+# override it here so the release is signed with the Developer ID. The web
+# page goes in too (Resources/dist-web), for the phone's server the app runs
+# (Settings › Machines › This Mac) to serve to a browser or pc's peer link.
 # Apple's timestamp server drops a request now and then, and Tauri gives up
 # on the first; so try again then (the second build is mostly cached).
 log="$(mktemp)"
 for attempt in 1 2 3; do
   if npm run tauri build -- --target universal-apple-darwin --bundles app,dmg \
-    --config "{\"bundle\":{\"macOS\":{\"signingIdentity\":\"$identity\"}}}" 2>&1 | tee "$log"; then
+    --config "{\"build\":{\"beforeBuildCommand\":\"npm run build && npm run build:web\"},\"bundle\":{\"resources\":{\"../dist-web/\":\"dist-web/\"},\"macOS\":{\"signingIdentity\":\"$identity\"}}}" 2>&1 | tee "$log"; then
     break
   fi
   grep -q "A timestamp was expected" "$log" && [ "$attempt" -lt 3 ] || fail "the build failed"
