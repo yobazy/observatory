@@ -13,16 +13,18 @@
 // on, or whose answer is held, stays in Waiting now (what's older is worked
 // out on coming here and on a pull, not while you look); the project chips
 // are the chosen machine's; filtered to nothing says so, never All clear;
-// the count says "3 of 7" when filtered.
+// the count says "3 of 7" when filtered. Round 3: Waiting now and Older
+// come from one moment the badge and Home share (`recut`: on coming here
+// and on a pull); a card leaves Waiting now only then, and not while your
+// hand is on it, and never moves up on a tap. The header says what waits
+// now big, then the rest muted: "8 now · 16".
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TOP_PET } from "@shared/nebula/leadChat";
-import { answered, bringBack, putAway, putAwayAll, recheck, setShown, useDecisions, type Decision } from "@/nebula/decisions";
+import { answered, bringBack, putAway, putAwayAll, recheck, recut, setShown, useCut, useDecisions, type Decision } from "@/nebula/decisions";
 import { facetsFor, NO_FILTER, olderThanDay, OLDER_MS, triage, type Filter } from "@/nebula/decisionView";
-import { useTapped } from "@/nebula/cardPicks";
-import { useHeldIds } from "@/nebula/laterSend";
 import { useApp } from "@/nebula/store";
 import { refreshHost } from "@/nebula/client";
 import { useProjectGroups } from "@/nebula/fleet";
@@ -41,7 +43,7 @@ import { RollingCount, Skeleton } from "@/components/Motion";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
-import { C, R, SLOP, T } from "@/theme";
+import { C, R, SLOP, T, TAP } from "@/theme";
 
 /** While the tab is open, the waits' ages move on this often. */
 const AGES_MS = 60_000;
@@ -57,7 +59,7 @@ export default function Decisions() {
   const [held, setHeld] = useState<Decision | null>(null);
   const [now, setNow] = useState(() => Date.now());
   /** What's older is worked out from this: on coming here and on a pull. */
-  const [cut, setCut] = useState(() => Date.now());
+  const { cut, stay } = useCut();
   const [filter, setFilter] = useState<Filter>(NO_FILTER);
   const [olderOpen, setOlderOpen] = useState(false);
   const many = hosts.length > 1;
@@ -70,7 +72,7 @@ export default function Decisions() {
     setShown(true);
     recheck();
     setNow(Date.now());
-    setCut(Date.now());
+    recut();
     const t = setInterval(() => setNow(Date.now()), AGES_MS);
     return () => {
       setShown(false);
@@ -104,9 +106,7 @@ export default function Decisions() {
   const pet = hosts.flatMap((h) => (leads[h.id] ?? []).filter((l) => l.projectId === null))[0]?.pet ?? TOP_PET;
 
   const { machines, projects, live, shown } = useMemo(() => facetsFor(list, filter, nameOf), [list, filter, nameOf]);
-  const heldIds = useHeldIds();
-  const tapped = useTapped();
-  const { fresh, older } = useMemo(() => triage(shown, cut, (d) => heldIds.has(d.id) || tapped.has(`${d.key}:${d.w.n}`)), [shown, cut, heldIds, tapped]);
+  const { fresh, older } = useMemo(() => triage(shown, cut, (d) => stay.has(d.id)), [shown, cut, stay]);
   const day = useMemo(() => olderThanDay(older, cut), [older, cut]);
   const rows = useMemo<Row[]>(
     () => [...fresh.map((d) => ({ kind: "card" as const, d })), ...(older.length ? [{ kind: "older" as const, count: older.length, day: day.length }] : []), ...(olderOpen ? older.map((d) => ({ kind: "card" as const, d })) : [])],
@@ -119,7 +119,7 @@ export default function Decisions() {
     haptic.press();
     await Promise.all(hosts.map((h) => refreshHost(h.id).catch(() => {})));
     recheck();
-    setCut(Date.now());
+    recut();
     setTimeout(() => setPulling(false), 400);
   }, [hosts]);
 
@@ -164,9 +164,11 @@ export default function Decisions() {
               title="Decisions"
               right={
                 shown.length ? (
-                  <View style={styles.countRow} accessible accessibilityLabel={filtering ? `${shown.length} of ${list.length} shown` : `${shown.length} waiting`}>
-                    <RollingCount value={shown.length} style={styles.count} />
-                    {filtering ? <Text style={styles.countOf}>of {list.length}</Text> : null}
+                  <View style={styles.countRow} accessible accessibilityLabel={`${fresh.length} waiting now${filtering ? `, ${shown.length} shown of ${list.length}` : older.length ? `, ${list.length} in all` : ""}`}>
+                    <RollingCount value={fresh.length} style={[styles.count, !fresh.length && { color: C.muted }]} />
+                    <Text style={styles.countOf}>
+                      now{filtering ? ` · ${shown.length} of ${list.length}` : older.length ? ` · ${list.length}` : ""}
+                    </Text>
                   </View>
                 ) : undefined
               }
@@ -270,11 +272,15 @@ function FacetChip({ label, count, on, onPress }: { label: string; count?: numbe
 function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; day: number; open: boolean; onToggle(): void; onPutAway(): void }) {
   return (
     <View style={styles.older}>
-      <Pressable onPress={onToggle} style={({ pressed }) => [styles.olderHead, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Older, ${count}, waiting over ${OLDER_MS / 3600_000} hours`}>
-        <Text style={styles.olderTitle}>
-          {open ? "▾" : "▸"} Older <Text style={styles.olderCount}>{count}</Text>
-        </Text>
-        <Text style={styles.olderNote}>waiting over {OLDER_MS / 3600_000} hours</Text>
+      <Pressable onPress={onToggle} style={({ pressed }) => [styles.olderHead, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Older, ${count}, waiting over ${OLDER_MS / 3600_000} hours`}>
+        <View style={styles.olderWords}>
+          <Text style={styles.olderTitle}>
+            Older <Text style={styles.olderCount}>{count}</Text>
+          </Text>
+          <Text style={styles.olderNote}>waiting over {OLDER_MS / 3600_000} hours</Text>
+        </View>
+        {/* Says it opens: a row of its own with Show / Hide, not a faint label. */}
+        <Text style={styles.olderShow}>{open ? "Hide ▴" : "Show ▾"}</Text>
       </Pressable>
       {open && day ? (
         <Pressable onPress={onPutAway} hitSlop={SLOP} style={styles.dayBtn} accessibilityRole="button">
@@ -300,13 +306,15 @@ const styles = StyleSheet.create({
   facetCount: { color: C.faint, fontWeight: "600" },
   facetTextOn: { color: C.accentInk },
   nothingNew: { color: C.muted, fontSize: T.small, paddingHorizontal: 4 },
-  older: { marginHorizontal: 16, marginTop: 6, marginBottom: 8, gap: 6 },
-  // A small muted label, lighter than the cards' questions under it.
-  olderHead: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
-  olderTitle: { color: C.muted, fontSize: T.small, fontWeight: "600" },
+  older: { marginHorizontal: 12, marginTop: 8, marginBottom: 10, gap: 6 },
+  // A quiet row that says it opens, lighter than the cards under it.
+  olderHead: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP, paddingHorizontal: 14, paddingVertical: 8, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  olderWords: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 8 },
+  olderTitle: { color: C.muted, fontSize: T.label, fontWeight: "600" },
   olderCount: { color: C.muted, fontWeight: "600", fontVariant: ["tabular-nums"] },
   olderNote: { color: C.faint, fontSize: T.note },
-  dayBtn: { alignSelf: "flex-start", paddingVertical: 6 },
+  olderShow: { color: C.accent, fontSize: T.small, fontWeight: "600" },
+  dayBtn: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 14 },
   dayText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   calm: { paddingTop: 40, alignItems: "center", gap: 6, paddingHorizontal: 24 },
   calmTitle: { color: C.text, fontSize: T.heading, fontWeight: "600" },

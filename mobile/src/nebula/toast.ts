@@ -41,6 +41,21 @@ export function setScreenReader(on: boolean) {
   reader = on;
 }
 
+export const screenReaderOn = () => reader;
+
+let speaker: ((words: string) => void) | null = null;
+
+/** Where spoken announcements go (Toast.tsx: VoiceOver's, on iOS). */
+export function setSpeaker(f: ((words: string) => void) | null) {
+  speaker = f;
+}
+
+/** Say this to a screen reader, when one is on: for what starts without
+ *  moving its focus (an answer held with Undo, Decisions round 3). */
+export function announce(words: string) {
+  if (reader) speaker?.(words);
+}
+
 function show(t: Shown | null, ms = 0) {
   if (timer) clearTimeout(timer);
   timer = null;

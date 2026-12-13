@@ -212,7 +212,8 @@ function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
 }
 
 const styles = StyleSheet.create({
-  slot: { marginHorizontal: 12, marginBottom: 10 },
+  // 12 between cards: more than the gaps inside one, so each reads as one.
+  slot: { marginHorizontal: 12, marginBottom: 12 },
   under: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: R.card, justifyContent: "center" },
   underLeft: { backgroundColor: C.raised, alignItems: "flex-end", paddingRight: 22 },
   underRight: { backgroundColor: C.accent, alignItems: "flex-start", paddingLeft: 22 },
@@ -224,7 +225,7 @@ const styles = StyleSheet.create({
   where: { color: C.muted, fontSize: T.note, fontWeight: "600", flexShrink: 1 },
   age: { color: C.faint, fontSize: T.note, marginLeft: "auto", fontVariant: ["tabular-nums"] },
   more: { paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4 },
-  moreText: { color: C.muted, fontSize: T.heading, lineHeight: LH.title },
+  moreText: { color: C.muted, fontSize: T.heading, lineHeight: LH.heading },
   body: { paddingHorizontal: 14, paddingBottom: 12, gap: 8 },
   kind: { color: C.waiting, fontWeight: "700" },
   said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dropLater, laterOf, sendAllNow, sendLater, sendNow, undoLater, UNDO_MS } from "@/nebula/laterSend";
+import { BACK_MS, dropLater, keeps, laterOf, pauseAll, resumeAll, sendLater, sendNow, undoLater, UNDO_MS } from "@/nebula/laterSend";
 
 describe("an answer held a moment with Undo", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -81,21 +81,46 @@ describe("an answer held a moment with Undo", () => {
     expect(go).toHaveBeenCalledTimes(1);
   });
 
-  it("the app going to the background sends everything held at once, each once, and nothing undone", () => {
+  it("the app going to the background pauses what's held; back, it counts down again with at least BACK_MS left, each once, nothing undone", () => {
     const a = vi.fn();
     const b = vi.fn();
     const c = vi.fn();
-    sendLater("pc/a:4", "1 B", a);
-    sendLater("mac/a:4", "1 A", b);
+    const t0 = Date.now();
+    sendLater("pc/a:4", "1 B", a, UNDO_MS, t0, undefined, { key: "pc/a", n: 4, picks: { 1: "B" } });
+    vi.advanceTimersByTime(UNDO_MS - 500);
+    sendLater("mac/a:4", "1 A", b, UNDO_MS, Date.now());
     sendLater("mac/b:2", "2 A", c);
     undoLater("mac/b:2");
-    sendAllNow();
+    pauseAll();
+    // Away for a minute: nothing goes, and what's held is kept for its card.
+    vi.advanceTimersByTime(60_000);
+    expect(a).not.toHaveBeenCalled();
+    expect(b).not.toHaveBeenCalled();
+    expect(keeps()).toEqual([{ id: "pc/a:4", key: "pc/a", n: 4, picks: { 1: "B" } }]);
+    resumeAll();
+    // a had 500 ms left: it gets BACK_MS; b keeps its whole 4 s.
+    expect(laterOf("pc/a:4")!.at - Date.now()).toBe(BACK_MS);
+    vi.advanceTimersByTime(BACK_MS - 1);
+    expect(a).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
     expect(a).toHaveBeenCalledTimes(1);
+    expect(b).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(UNDO_MS);
     expect(b).toHaveBeenCalledTimes(1);
-    expect(laterOf("pc/a:4")).toBeNull();
     vi.advanceTimersByTime(UNDO_MS * 2);
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(1);
     expect(c).not.toHaveBeenCalled();
+    expect(keeps()).toEqual([]);
+  });
+
+  it("Undo still works while paused, and a paused answer isn't resumed after it", () => {
+    const go = vi.fn();
+    sendLater("pc/p:1", "1 A", go);
+    pauseAll();
+    expect(undoLater("pc/p:1")).toBe(true);
+    resumeAll();
+    vi.advanceTimersByTime(UNDO_MS * 2);
+    expect(go).not.toHaveBeenCalled();
   });
 });

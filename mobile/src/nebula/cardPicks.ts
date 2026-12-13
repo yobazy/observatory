@@ -3,11 +3,11 @@
 // answer until its log has it. Kept per machine and thread (`hostId/agentId`,
 // draftKey) while the app runs; the reader, the lead's chat and Home's rows
 // share them.
-import { useMemo, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { readCard, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { liveReply, picksLine, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
-import type { Deliver, OutItem } from "./outbox";
+import { outboxOf, type Deliver, type OutItem } from "./outbox";
 import { conn } from "./conns";
 import type { HostClient } from "./hostClient";
 import { getApp, liveOf } from "./store";
@@ -35,13 +35,11 @@ const listen = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 export const tapsOf = (agentId: string): Taps | null => taps.get(agentId) ?? null;
 export const sentOf = (agentId: string): Sent | null => sent.get(agentId) ?? null;
 
-const tappedSnap = () => [...taps].map(([k, t]) => `${k}:${t.n}`).join("\n");
-
-/** Every card with taps on it, as `hostId/agentId:n`: the Decisions tab
- *  keeps those where they are (Decisions round 2). */
-export function useTapped(): ReadonlySet<string> {
-  const s = useSyncExternalStore(listen, tappedSnap, tappedSnap);
-  return useMemo(() => new Set(s ? s.split("\n") : []), [s]);
+/** This phone already answers reply `n` of the thread: it's on its way,
+ *  sent, or Not sent (waiting on Retry or Edit). A second answer would be
+ *  a second message. */
+export function answering(hostId: string, agentId: string, n: number): boolean {
+  return outboxOf(hostId, agentId).some((i) => i.card === n) || sentOf(`${hostId}/${agentId}`)?.n === n;
 }
 
 export const useTaps = (agentId: string) => useSyncExternalStore(listen, () => tapsOf(agentId), () => tapsOf(agentId));

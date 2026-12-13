@@ -12,9 +12,14 @@
 // kept between launches (foundCache.ts), so the cards are there as soon as
 // their machine's threads are, and only threads that moved are read.
 // Round 2: the badge and Home count only Waiting now; putting a card away
-// takes back its held answer; the app going to the background sends what's
-// held at once (laterSend.ts).
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+// takes back its held answer. Round 3: Waiting now and Older are worked out
+// from one moment shared by the tab, its badge and Home (`recut`), so they
+// agree; a card leaves Waiting now only at a new cut, and not while your
+// hand is on it (a tap, a held answer, one Sending or Not sent); nothing
+// moves into it on a tap. The app going to the background pauses what's
+// held and keeps it, so a card whose app was closed meanwhile comes back
+// with its picks on it and says it wasn't sent.
+import { useMemo, useSyncExternalStore } from "react";
 import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { decisionsAcross, putAwayKeys, toRead, type Decision, type Waiting } from "@shared/nebula/waiting";
@@ -28,8 +33,9 @@ import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
 import { inLanes, ThreadReads } from "./decisionReads";
 import { FOUND_KEY, packFound, unpackFound, type Found } from "./foundCache";
-import { sendAllNow, undoLater } from "./laterSend";
-import { triage } from "./decisionView";
+import { keeps, laterOf, markUnsent, pauseAll, resumeAll, undoLater, type Keep } from "./laterSend";
+import { nextStay, triage } from "./decisionView";
+import { answering, setTaps, tapsOf } from "./cardPicks";
 
 export type { Decision } from "@shared/nebula/waiting";
 
@@ -179,11 +185,93 @@ function keepSoon() {
   }, 1_500);
 }
 
-// Answers held with Undo go now when the app goes to the background: iOS
-// may suspend it before their Undo runs out, and you tapped Send.
+/** Answers held with Undo while the app was away, for their cards if it's
+ *  closed before it comes back. */
+export const HELD_KEY = "observatory.decisions.held";
+
+// Away, what's held waits (iOS may suspend the app mid-countdown, and
+// sending it then would take Undo away); back, it counts down again.
+let wentAway = false;
+/** How long coming back waits for a held answer's machine before its
+ *  countdown goes on anyway (the outbox then holds it until it's back). */
+export const BACK_WAIT_MS = 15_000;
+let backTimer: ReturnType<typeof setInterval> | null = null;
+const stopBack = () => {
+  if (backTimer) clearInterval(backTimer);
+  backTimer = null;
+};
+/** Back from the background the sockets reconnect first, and a card shows
+ *  only once its machine is in: count down again from then, so its Undo is
+ *  there to see. */
+function resumeWhenBack() {
+  stopBack();
+  const t0 = Date.now();
+  const tick = () => {
+    const up = new Set(reachedOf(getApp()).map((m) => m.hostId));
+    if (keeps().some((k) => !up.has(k.key.slice(0, k.key.indexOf("/")))) && Date.now() - t0 < BACK_WAIT_MS) return;
+    stopBack();
+    resumeAll();
+  };
+  backTimer = setInterval(tick, 250);
+  tick();
+}
 RNAppState.addEventListener("change", (st) => {
-  if (st === "background") sendAllNow();
+  if (st === "background") {
+    stopBack();
+    pauseAll();
+    const k = keeps();
+    if (k.length) void AsyncStorage.setItem(HELD_KEY, JSON.stringify(k)).catch(() => {});
+    wentAway = k.length > 0;
+  } else if (st === "active") {
+    resumeWhenBack();
+    // Only what this run kept: one from a closed run is loadUnsent's.
+    if (wentAway) void AsyncStorage.removeItem(HELD_KEY).catch(() => {});
+    wentAway = false;
+  }
 });
+
+/** At launch: answers that were held when the app was closed never went.
+ *  Their picks go back on their cards, which say they weren't sent. */
+export async function loadUnsent(): Promise<void> {
+  const raw = await AsyncStorage.getItem(HELD_KEY).catch(() => null);
+  if (!raw) return;
+  let ks: Keep[] = [];
+  try {
+    const v: unknown = JSON.parse(raw);
+    if (Array.isArray(v)) ks = v.filter((k): k is Keep => !!k && typeof k.id === "string" && typeof k.key === "string" && typeof k.n === "number" && !!k.picks && typeof k.picks === "object");
+  } catch {}
+  for (const k of ks) if (!tapsOf(k.key) && !laterOf(k.id)) setTaps(k.key, k.n, k.picks);
+  markUnsent(ks.map((k) => k.id));
+  void AsyncStorage.removeItem(HELD_KEY).catch(() => {});
+}
+
+/** When Waiting now and Older were last worked out, and the cards kept in
+ *  Waiting now then though they'd waited longer. */
+let cutAt = Date.now();
+let stay: ReadonlySet<string> = new Set();
+let cutSnap = { cut: cutAt, stay };
+const cutSubs = new Set<() => void>();
+
+/** Your hand is on it: tapped, its answer held, or Sending or Not sent. */
+const handOn = (d: Decision) => tapsOf(d.key)?.n === d.w.n || !!laterOf(d.id) || answering(d.hostId, d.agent.id, d.w.n);
+
+/** Work out Waiting now and Older again, from `at`: on coming to the tab, on
+ *  a pull, and off the tab every few minutes and on coming back to the app. */
+export function recut(at = Date.now()) {
+  stay = nextStay(snap.list, cutAt, stay, handOn);
+  cutAt = at;
+  cutSnap = { cut: cutAt, stay };
+  cutSubs.forEach((f) => f());
+}
+
+/** The cut the tab, its badge and Home share. */
+export function useCut(): { cut: number; stay: ReadonlySet<string> } {
+  return useSyncExternalStore(
+    (f) => (cutSubs.add(f), () => void cutSubs.delete(f)),
+    () => cutSnap,
+    () => cutSnap,
+  );
+}
 
 let started = false;
 let lastLive: unknown = null;
@@ -198,6 +286,7 @@ function start() {
     },
     () => {},
   );
+  void loadUnsent();
   away.subscribe(() => publish(snap.ready));
   const changed = () => {
     const { live } = getApp();
@@ -210,7 +299,10 @@ function start() {
   RNAppState.addEventListener("change", (st) => {
     active = st === "active";
     if (active) schedule();
+    // Off the tab, what's Older moves on with the clock.
+    if (active && !shown) recut();
   });
+  setInterval(() => !shown && recut(), 5 * 60_000);
 }
 
 function listen(l: () => void) {
@@ -226,19 +318,11 @@ export function useDecisions(): Decisions {
 
 /** How many wait now (every prompt, and cards from the last few hours):
  *  the tab's badge and Home's "N decisions waiting", where Older isn't
- *  counted. Looked at again every few minutes and on coming back. */
+ *  counted. From the cut the tab shows, so the two agree. */
 export function useWaitingNow(): number {
   const { list } = useDecisions();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 5 * 60_000);
-    const sub = RNAppState.addEventListener("change", (st) => st === "active" && setNow(Date.now()));
-    return () => {
-      clearInterval(t);
-      sub.remove();
-    };
-  }, []);
-  return useMemo(() => triage(list, now).fresh.length, [list, now]);
+  const { cut, stay } = useCut();
+  return useMemo(() => triage(list, cut, (d) => stay.has(d.id)).fresh.length, [list, cut, stay]);
 }
 
 /** Read again what's listed (only what came since), and any thread named:

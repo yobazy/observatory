@@ -7,12 +7,15 @@
 // short shows whole under the chips; two options that would read the same
 // say their whole text instead; chips are TAP tall, a letter alone TAP wide.
 // `Options` is shared with the reader's reply card (ReplyCard.tsx), which
-// shows each option whole, clamped, with Decline and what was sent.
+// shows each option whole, clamped, with Decline and what was sent. Round
+// 3: at large Dynamic Type a question has four lines, not two, and when the
+// lead and its why don't fit, the sentence that asks is what shows
+// (`askFit`).
 import { memo, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { DECLINE, type Ask, type Card } from "@shared/nebula/replycard";
 import { alpha } from "@/lib/colors";
-import { askLine, CHIP_BREAK, chipTexts, optionText, type ChipText } from "@/nebula/decisionView";
+import { askFit, CHIP_BREAK, chipTexts, lineChars, optionText, type ChipText } from "@/nebula/decisionView";
 import type { Picks } from "@/nebula/replyCards";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
@@ -39,13 +42,18 @@ export const DecisionChips = memo(function DecisionChips({
   onPick(ask: number, letter: string): void;
 }) {
   const asks = card.asks.filter((a) => !a.superseded);
+  const { width, fontScale } = useWindowDimensions();
+  // Large text: more lines, so the question isn't cut after its lead.
+  const lines = fontScale >= 1.35 ? 4 : 2;
+  // The card's margins and padding, and the number's column.
+  const chars = lineChars(width - 52 - (asks.length > 1 ? 19 : 0), fontScale, lines, T.body);
   return (
     <View style={styles.asks}>
       {asks.map((a) => (
         <View key={a.n} style={styles.ask}>
           <View style={styles.qRow}>
             {asks.length > 1 ? <Text style={styles.num}>{a.n}</Text> : null}
-            <Inline text={askLine(a.text)} style={styles.q} lines={2} />
+            <Inline text={askFit(a.text, chars)} style={styles.q} lines={lines} />
           </View>
           <Options ask={a} pick={picks[a.n]} star={starred[a.n]} short onPick={onPick} canTap={canTap} />
         </View>
@@ -79,6 +87,8 @@ export function Options({
   onPick?(ask: number, letter: string): void;
 }) {
   const [peek, setPeek] = useState<string | null>(null);
+  // Large text: a third line before an option is cut.
+  const chipLines = useWindowDimensions().fontScale >= 1.35 ? 3 : 2;
   const texts = useMemo<ChipText[]>(
     () => (short ? chipTexts(ask.options.map((o) => o.label)) : ask.options.map((o) => { const t = optionText(o.label); return { short: t, cut: t.length > CHIP_BREAK }; })),
     [ask.options, short],
@@ -123,7 +133,7 @@ export function Options({
                 {o.letter}
               </Text>
               {text ? (
-                <Text style={[styles.chipText, on && !answered && styles.onInk]} numberOfLines={2}>
+                <Text style={[styles.chipText, on && !answered && styles.onInk]} numberOfLines={chipLines}>
                   {text}
                 </Text>
               ) : null}

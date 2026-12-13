@@ -6,16 +6,20 @@
 // list once its answer is in. Round 2: nothing goes for a card already
 // answered from here (on its way, sent, or Not sent waiting on Retry or
 // Edit), checked at the tap and again as a held answer goes; and the note
-// is the one typed in the card, never the thread's reply box.
+// is the one typed in the card, never the thread's reply box. Round 3: a
+// tap on an option while an answer is held changes that answer (here and
+// in the reader alike, `tapOption`), and Undo of a chip's answer puts back
+// what was picked before the tap; a held answer says so to VoiceOver and
+// waits longer while a screen reader is on; the held row says "+ note".
 import type { Agent } from "@shared/nebula/types";
 import { picksLine, type Picks } from "./replyCards";
-import { sendPicks, sentOf, setTaps, tapsOf, clearTaps } from "./cardPicks";
+import { answering, pick, sendPicks, setTaps, tapsOf, clearTaps } from "./cardPicks";
 import { draftOf, setDraft } from "./drafts";
-import { outboxOf, replyDeliver, type Deliver } from "./outbox";
+import { replyDeliver, type Deliver } from "./outbox";
 import { answered, type Decision } from "./decisions";
 import { recommendedOf } from "./decisionView";
-import { laterOf, sendLater, undoLater, UNDO_MS } from "./laterSend";
-import { sent as sentToast } from "./toast";
+import { laterOf, sendLater, undoLater, UNDO_MS, UNDO_READER_MS } from "./laterSend";
+import { announce, screenReaderOn, sent as sentToast } from "./toast";
 import { track } from "@/metrics/track";
 import { haptic } from "@/lib/haptics";
 
@@ -37,12 +41,7 @@ const gone = (d: Decision) => (leaving.get(d.id) ?? (() => answered(d)))();
  *  with it. Edit after Not sent puts the note back here. */
 export const noteKey = (d: Pick<Decision, "id">) => `${d.id}#note`;
 
-/** This phone already answers reply `n` of the thread: it's on its way,
- *  sent, or Not sent (waiting on Retry or Edit). A second answer would be
- *  a second message. */
-export function answering(hostId: string, agentId: string, n: number): boolean {
-  return outboxOf(hostId, agentId).some((i) => i.card === n) || sentOf(`${hostId}/${agentId}`)?.n === n;
-}
+export { answering };
 
 const answeringD = (d: Decision) => answering(d.hostId, d.agent.id, d.w.n);
 
@@ -78,33 +77,76 @@ export interface HoldAt {
   n: number;
 }
 
+/** "1 B · 2 A + note" as a screen reader says it. */
+const spoken = (label: string) => label.replace(/ · /g, ", ").replace(/ \+ note$/, " and your note");
+
 /** Put `picks` on the card and `send()` after the undo time, unless undone
- *  (then the card has the picks it had before), or answered from here by
- *  then. False when nothing was held. */
-export function holdPicks(at: HoldAt, picks: Picks, send: () => void, via: "button" | "swipe" | "chip" | "reader", recommended: boolean): boolean {
+ *  (then the card has the picks it had before: `before` when the caller
+ *  read them before it changed the taps, else what's on the card now), or
+ *  answered from here by then. False when nothing was held. */
+export function holdPicks(
+  at: HoldAt,
+  picks: Picks,
+  send: () => void,
+  via: "button" | "swipe" | "chip" | "reader",
+  recommended: boolean,
+  opts: { before?: Picks | null; note?: boolean } = {},
+): boolean {
   if (answering(at.hostId, at.agent.id, at.n)) return false;
   const key = `${at.hostId}/${at.agent.id}`;
   const was = tapsOf(key);
-  const before = was?.n === at.n ? was.picks : null;
-  const restore = () => (before ? setTaps(key, at.n, before) : clearTaps(key));
+  const before = opts.before !== undefined ? opts.before : was?.n === at.n ? was.picks : null;
+  const restore = () => (before && Object.keys(before).length ? setTaps(key, at.n, before) : clearTaps(key));
   const go = () => {
     // Sent meanwhile some other way (the reader's Send, Retry): not twice.
     if (!answering(at.hostId, at.agent.id, at.n)) send();
   };
-  if (!sendLater(at.id, picksLine(picks), go, UNDO_MS, Date.now(), restore)) return false;
+  const label = `${picksLine(picks)}${opts.note ? " + note" : ""}`;
+  // VoiceOver can't see the bar run out: it's told, and given longer.
+  const ms = screenReaderOn() ? UNDO_READER_MS : UNDO_MS;
+  if (!sendLater(at.id, label, go, ms, Date.now(), restore, { key, n: at.n, picks })) return false;
   setTaps(key, at.n, picks);
   haptic.press();
+  announce(`Sending ${spoken(label)} in ${Math.round(ms / 1000)} seconds. Undo is on the card.`);
   if (recommended) track("action", "decisions.take_recommended", { via, kind: "send", c: Object.keys(picks).length }, at.hostId);
   else if (via === "chip") track("action", "decisions.chip_send", { c: Object.keys(picks).length }, at.hostId);
   return true;
+}
+
+/** A tap on option `letter` of decision `ask`, on reply `n` of the thread
+ *  `key`, whose answer may be held as `id`. Held, you're changing your
+ *  mind: it doesn't go, and the tap changes the held picks (the others
+ *  stay). The picks from before any of it, for Undo of a hold the tap
+ *  starts. */
+export function tapOption(id: string, key: string, n: number, ask: number, letter: string): Picks | null {
+  const t = tapsOf(key);
+  const heldPicks = laterOf(id) && t?.n === n ? t.picks : null;
+  // Undo puts back what the card had before the hold…
+  const undone = undoLater(id);
+  const b = tapsOf(key);
+  const before = b?.n === n ? b.picks : null;
+  // …and the tap changes what was held.
+  if (undone && heldPicks) setTaps(key, n, heldPicks);
+  pick(key, n, ask, letter);
+  return before;
 }
 
 const holdOf = (d: Decision): HoldAt => ({ id: d.id, hostId: d.hostId, agent: d.agent, n: d.w.n });
 
 /** Hold `picks` for a Decisions card, then send them with its note:
  *  "Send ★ its picks", a swipe right, or a tap completing a one-decision card. */
-export function sendSoon(d: Decision, picks: Picks, via: "button" | "swipe" | "chip", recommended: boolean): boolean {
-  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended);
+export function sendSoon(d: Decision, picks: Picks, via: "button" | "swipe" | "chip", recommended: boolean, before?: Picks | null): boolean {
+  return holdPicks(holdOf(d), picks, () => sendCard(d), via, recommended, { before, note: !!draftOf(noteKey(d)).trim() });
+}
+
+/** A tap on a Decisions card's chip. On a folded one-decision card
+ *  (`answers`) a pick is the answer, held with Undo; the same chip again
+ *  takes it back. True when it held one. */
+export function chipPick(d: Decision, ask: number, letter: string, answers: boolean): boolean {
+  const before = tapOption(d.id, d.key, d.w.n, ask, letter);
+  const now = tapsOf(d.key);
+  if (!answers || !d.w.card || now?.n !== d.w.n || now.picks[ask] !== letter) return false;
+  return sendSoon(d, now.picks, "chip", recommendedOf(d.w.card).picks[ask] === letter, before);
 }
 
 /** Undo: nothing goes, and the card has the picks it had before. */
@@ -127,7 +169,8 @@ export function takePicks(d: Decision, current: Picks, picks: Picks) {
 export function swipeSend(d: Decision, picks: Picks): { label: string; go(): void } | null {
   if (!d.w.card || d.w.prompt || answeringD(d) || laterOf(d.id)) return null;
   const line = picksLine(picks);
-  if (line) return { label: `Send ${line}`, go: () => sendSoon(d, picks, "swipe", false) };
+  const plus = draftOf(noteKey(d)).trim() ? " + note" : "";
+  if (line) return { label: `Send ${line}${plus}`, go: () => sendSoon(d, picks, "swipe", false) };
   const rec = recommendedOf(d.w.card);
-  return rec.complete ? { label: `Send ★ ${picksLine(rec.picks)}`, go: () => sendSoon(d, rec.picks, "swipe", true) } : null;
+  return rec.complete ? { label: `Send ★ ${picksLine(rec.picks)}${plus}`, go: () => sendSoon(d, rec.picks, "swipe", true) } : null;
 }

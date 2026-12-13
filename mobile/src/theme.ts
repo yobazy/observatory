@@ -81,4 +81,5 @@ export const LH = {
   label: 21,
   body: 22,
   title: 23,
+  heading: 27,
 };

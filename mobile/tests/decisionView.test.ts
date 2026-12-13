@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readCard } from "@shared/nebula/replycard";
 import { waitingFrom, type Decision } from "@shared/nebula/waiting";
-import { askLine, chipText, chipTexts, facetsFor, facetsOf, filtered, mainOf, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
+import { askFit, askLine, lineChars, chipText, chipTexts, facetsFor, facetsOf, filtered, mainOf, nextStay, olderThanDay, recommendedOf, swipeAct, triage, DAY_MS, OLDER_MS, SWIPE } from "@/nebula/decisionView";
 import { agent } from "./fixtures";
 
 import m1028 from "../../tests/fixtures/moments/2026-10-28T03-25-11-311Z.json";
@@ -50,6 +50,20 @@ describe("a folded card's question", () => {
     expect(askLine("**Where the note lives.** Vault\nor repo?")).toBe("**Where the note lives.** Vault or repo?");
     expect(askLine("Where should the order\nsummary sit on **phones**?")).toBe("Where should the order summary sit on **phones**?");
     expect(askLine("**Ship** it today?")).toBe("**Ship** it today?");
+  });
+
+  it("keeps the real question when the lead and the why don't fit the lines there are (round 3)", () => {
+    const q = "**Where the note lives.** Before a new thread starts, the old one writes a short note that the new one opens on. Should it go in the repo or the vault? Either works.";
+    expect(askFit(q, 400)).toBe(askLine(q));
+    expect(askFit(q, 80)).toBe("**Where the note lives.** Should it go in the repo or the vault?");
+    expect(askFit(q, 50)).toBe("Should it go in the repo or the vault?");
+    // No sentence asks: the whole, for the clamp.
+    const real = moment("2026-11-09T02-45-31-665Z").asks[0].text;
+    expect(askFit(real, 60)).toBe(askLine(real));
+    // A question that is its lead stays as it is.
+    expect(askFit("**Ship it today?** It's been through QA twice and the notes are written.", 20)).toBe("**Ship it today?** It's been through QA twice and the notes are written.");
+    // Larger text holds fewer characters a line.
+    expect(lineChars(350, 1.5, 4)).toBeLessThan(lineChars(350, 1, 4));
   });
 });
 
@@ -155,6 +169,25 @@ describe("the backlog", () => {
     const { fresh, older } = triage(list, NOW, (d) => kept.has(d.id));
     expect(fresh.map((d) => d.agent.id)).toEqual(["prompt-old", "new", "five-hours", "edge"]);
     expect(older.map((d) => d.agent.id)).toEqual(["two-days"]);
+  });
+
+  it("moves a card to Older only at a new cut, keeps one you have your hand on, and never lifts one out of Older on a tap (round 3)", () => {
+    // The tab was opened four hours ago: five-hours had waited one, two-days two days.
+    const cut1 = NOW - 4 * 3600_000;
+    const hand = new Set(["pc/five-hours:1", "mac/two-days:1"]);
+    const handOn = (d: Decision) => hand.has(d.id);
+    const stay = nextStay(list, cut1, new Set(), handOn);
+    expect([...stay]).toEqual(["pc/five-hours:1"]);
+    const now = triage(list, NOW, (d) => stay.has(d.id));
+    // five-hours stays where it was; two-days, tapped in Older, stays in Older.
+    expect(now.fresh.map((d) => d.agent.id)).toEqual(["prompt-old", "new", "five-hours", "edge"]);
+    expect(now.older.map((d) => d.agent.id)).toEqual(["two-days"]);
+    // Its answer went and your hand is off it: at the next cut it's Older.
+    const later = nextStay(list, NOW, stay, () => false);
+    expect(triage(list, NOW, (d) => later.has(d.id)).older.map((d) => d.agent.id)).toEqual(["five-hours", "two-days"]);
+    // Still Not sent (answering): it stays, cut after cut.
+    const still = nextStay(list, NOW, stay, handOn);
+    expect([...nextStay(list, NOW + 60_000, still, handOn)]).toEqual(["pc/five-hours:1"]);
   });
 
   it("offers only the chosen machine's projects, so a filter never shows nothing while cards wait", () => {

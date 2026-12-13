@@ -67,6 +67,33 @@ export function askLine(text: string): string {
   return text.replace(/\s*\n\s*/g, " ").replace(/\s+/g, " ").trim();
 }
 
+const unmarked = (s: string) => s.replace(/\*\*|__|`/g, "");
+
+/** A question as a folded card shows it in about `chars` characters (its
+ *  lines' worth at the text size in use; Decisions round 3): the whole of
+ *  it when it fits; else, when it asks in a sentence ending in "?", the bold
+ *  lead and that sentence if they fit, else that sentence alone, so the
+ *  clamp never cuts the real question off after the lead; else the whole,
+ *  for the clamp to cut. */
+export function askFit(text: string, chars: number): string {
+  const all = askLine(text);
+  if (unmarked(all).length <= chars) return all;
+  const lead = /^(\*\*|__)(.+?)\1\s*/.exec(all);
+  const rest = lead ? all.slice(lead[0].length) : all;
+  const q = rest
+    .split(/(?<=[.?!])\s+/)
+    .map((x) => x.trim())
+    .find((x) => /\?(?:\*\*|__|["”’)])*$/.test(x));
+  if (!q || q === all) return all;
+  const both = lead ? `${lead[0].trim()} ${q}` : null;
+  return both && unmarked(both).length <= chars ? both : q;
+}
+
+/** About how many characters a question's `lines` hold at `width` points
+ *  of text at `scale` (Dynamic Type): its semibold body runs near half an
+ *  em a character. */
+export const lineChars = (width: number, scale: number, lines: number, size = 16) => Math.max(12, Math.floor(width / (size * scale * 0.52))) * lines - 2;
+
 /** The reply's own picks for its live lettered decisions, and whether they
  *  answer the whole card: every decision it asks has one, and none asks
  *  something only words answer. Only then may one tap send them. */
@@ -88,14 +115,27 @@ export const DAY_MS = 24 * 3600_000;
 const waitedMs = (d: Decision, now: number) => now - d.agent.status_changed_at;
 
 /** Waiting now (every prompt, and cards asked in the last few hours) and
- *  Older, each in the list's own order. A card `kept` (you've tapped on it,
- *  or its answer is held with Undo) stays in Waiting now, so it never folds
- *  away under you. */
+ *  Older, each in the list's own order, as of `now` (the tab's cut). A card
+ *  `kept` stays in Waiting now: one that was there at the last cut with
+ *  your hand on it (nextStay). */
 export function triage(list: readonly Decision[], now: number, kept: (d: Decision) => boolean = () => false): { fresh: Decision[]; older: Decision[] } {
   const fresh: Decision[] = [];
   const older: Decision[] = [];
   for (const d of list) (!d.w.prompt && waitedMs(d, now) > OLDER_MS && !kept(d) ? older : fresh).push(d);
   return { fresh, older };
+}
+
+/** Which cards stay in Waiting now at the next cut though they've waited
+ *  longer (Decisions round 3): those in it at the last cut (`cut`, with
+ *  `stay`) that you have your hand on (`handOn`: tapped, held, Sending or
+ *  Not sent). Only staying: a card in Older never moves up because of a
+ *  tap, and nothing moves between cuts. */
+export function nextStay(list: readonly Decision[], cut: number, stay: ReadonlySet<string>, handOn: (d: Decision) => boolean): Set<string> {
+  return new Set(
+    triage(list, cut, (d) => stay.has(d.id))
+      .fresh.filter((d) => !d.w.prompt && handOn(d))
+      .map((d) => d.id),
+  );
 }
 
 /** The cards "Put away older than a day" takes: not prompts, which hold

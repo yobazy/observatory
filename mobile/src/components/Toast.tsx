@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { dismissToast, setScreenReader, spoken, useToast, type ToastAction } from "@/nebula/toast";
+import { dismissToast, setScreenReader, setSpeaker, spoken, useToast, type ToastAction } from "@/nebula/toast";
 import { DUR, SPRING } from "@/lib/joy";
 import { native, useReduceMotion } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
@@ -30,7 +30,12 @@ export function Toast() {
   useEffect(() => {
     void AccessibilityInfo.isScreenReaderEnabled?.().then(setScreenReader, () => {});
     const sub = AccessibilityInfo.addEventListener?.("screenReaderChanged", setScreenReader);
-    return () => sub?.remove();
+    // accessibilityLiveRegion is Android's; VoiceOver hears announcements.
+    if (Platform.OS === "ios") setSpeaker((w) => AccessibilityInfo.announceForAccessibility(w));
+    return () => {
+      sub?.remove();
+      setSpeaker(null);
+    };
   }, []);
   useEffect(() => {
     if (t && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(spoken(t));

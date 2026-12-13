@@ -26,6 +26,14 @@ test('a mark with a condition after it is not a pick: only a stop, a dash or "fo
   assert.deepEqual(suggested(card('1. Index?  A a B-tree · B a hash (recommended only if the data is small)')), {});
   assert.deepEqual(suggested(card('1. Sheet?  A a full-screen modal (recommended by Apple\'s HIG, but slower) · B an inline panel')), {});
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (my pick would have been A)')), {});
+  // A condition after the stop is still a condition (Decisions round 3).
+  assert.deepEqual(suggested(card('1. Index?  A a B-tree · B a hash (recommended, but only if the data is small)')), {});
+  assert.deepEqual(suggested(card('1. Index?  A a B-tree · B a hash (recommended — if the data stays small)')), {});
+  assert.deepEqual(suggested(card('1. Index?  A a B-tree · B a hash (my pick; unless writes dominate)')), {});
+  assert.deepEqual(suggested(card('1. Index?  A a B-tree · B a hash (Recommended: when reads dominate)')), {});
+  assert.deepEqual(suggested(card('1. Index?  A a B-tree (recommended, only for now) · B a hash')), {});
+  // …while a reason with "but" further on is still a pick.
+  assert.deepEqual(suggested(card('1. Index?  A a B-tree · B a hash (recommended, it\'s faster but larger)')), { 1: 'B' });
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (recommended - it waits for QA)')), { 1: 'B' });
   assert.deepEqual(suggested(card('1. Ship?  A today · B Monday (recommended: QA)')), { 1: 'B' });
 });

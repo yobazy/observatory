@@ -4,13 +4,19 @@
 // per decision; it goes at most once, and never after Undo. Kept outside
 // the card, so scrolling it off screen doesn't lose it. Free of React
 // Native, so its tests run under Node with a fake clock. Round 2: Undo (or
-// putting the card away) runs what puts the card back as it was, and the
-// app going to the background sends what's held at once: you tapped Send,
-// and the Undo window is a courtesy that iOS may not give the time for.
+// putting the card away) runs what puts the card back as it was. Round 3:
+// the app going to the background pauses what's held (Undo is still yours
+// when you come back, with at least BACK_MS left) rather than sending it;
+// what's held then is kept (`keeps()`), so if the app is closed meanwhile
+// the card comes back with its picks on it, Not sent, never a silent loss.
 import { useMemo, useSyncExternalStore } from "react";
 
 /** How long Undo is offered before it goes. */
 export const UNDO_MS = 4_000;
+/** With a screen reader on: long enough to hear it and find Undo. */
+export const UNDO_READER_MS = 10_000;
+/** The least a paused answer has left when the app comes back. */
+export const BACK_MS = 2_000;
 
 export interface Later {
   /** What it'll send, as the card says it ("1 B · 2 A"). */
@@ -19,10 +25,22 @@ export interface Later {
   at: number;
 }
 
+/** What a held answer puts on its card, kept while the app is away: the
+ *  thread (`hostId/agentId`), the reply and the picks. */
+export interface Keep {
+  id: string;
+  key: string;
+  n: number;
+  picks: Record<number, string>;
+}
+
 interface Held extends Later {
-  timer: ReturnType<typeof setTimeout>;
+  /** Null while paused (the app in the background), with `left` to go. */
+  timer: ReturnType<typeof setTimeout> | null;
+  left?: number;
   go: () => void;
   undone?: () => void;
+  keep?: Omit<Keep, "id">;
 }
 
 const held = new Map<string, Held>();
@@ -33,19 +51,22 @@ const listen = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 /** Send `go` for decision `id` after `ms`, unless undone (then `undone`
  *  runs). False when one is already waiting for it: a second tap or swipe
  *  doesn't make a second. */
-export function sendLater(id: string, label: string, go: () => void, ms = UNDO_MS, now = Date.now(), undone?: () => void): boolean {
+export function sendLater(id: string, label: string, go: () => void, ms = UNDO_MS, now = Date.now(), undone?: () => void, keep?: Omit<Keep, "id">): boolean {
   if (held.has(id)) return false;
   const timer = setTimeout(() => fire(id), ms);
-  held.set(id, { label, at: now + ms, timer, go, undone });
+  held.set(id, { label, at: now + ms, timer, go, undone, keep });
+  unsent.delete(id);
   changed();
   return true;
 }
+
+const stop = (h: Held) => h.timer !== null && clearTimeout(h.timer);
 
 function fire(id: string) {
   const h = held.get(id);
   if (!h) return;
   held.delete(id);
-  clearTimeout(h.timer);
+  stop(h);
   changed();
   h.go();
 }
@@ -54,7 +75,7 @@ function fire(id: string) {
 export function undoLater(id: string): boolean {
   const h = held.get(id);
   if (!h) return false;
-  clearTimeout(h.timer);
+  stop(h);
   held.delete(id);
   changed();
   h.undone?.();
@@ -66,16 +87,52 @@ export function undoLater(id: string): boolean {
 export function dropLater(id: string) {
   const h = held.get(id);
   if (!h) return;
-  clearTimeout(h.timer);
+  stop(h);
   held.delete(id);
   changed();
 }
 
-/** Send everything held now, in the order it was held: the app is going to
- *  the background, where its timers may never fire. */
-export function sendAllNow() {
-  for (const id of [...held.keys()]) fire(id);
+/** The app went to the background: nothing held goes while it's away,
+ *  where iOS may suspend it mid-countdown. */
+export function pauseAll(now = Date.now()) {
+  for (const h of held.values()) {
+    if (h.timer === null) continue;
+    clearTimeout(h.timer);
+    h.timer = null;
+    h.left = Math.max(0, h.at - now);
+  }
 }
+
+/** The app is back: what was paused counts down again, with at least
+ *  BACK_MS left so Undo is there to see. */
+export function resumeAll(now = Date.now()) {
+  let any = false;
+  for (const [id, h] of held) {
+    if (h.timer !== null) continue;
+    const ms = Math.max(h.left ?? 0, BACK_MS);
+    h.at = now + ms;
+    h.left = undefined;
+    h.timer = setTimeout(() => fire(id), ms);
+    any = true;
+  }
+  if (any) changed();
+}
+
+/** What's held, as its cards show it: kept while the app is away. */
+export const keeps = (): Keep[] => [...held].flatMap(([id, h]) => (h.keep ? [{ id, ...h.keep }] : []));
+
+/** Answers that were held when the app was closed, and so never went:
+ *  their cards say so until they're answered (Decisions round 3). */
+const unsent = new Set<string>();
+
+export function markUnsent(ids: readonly string[]) {
+  for (const id of ids) unsent.add(id);
+  if (ids.length) changed();
+}
+
+export const wasUnsent = (id: string) => unsent.has(id);
+
+export const useUnsent = (id: string) => useSyncExternalStore(listen, () => unsent.has(id), () => unsent.has(id));
 
 /** Send it now rather than wait out the undo. */
 export const sendNow = (id: string) => fire(id);

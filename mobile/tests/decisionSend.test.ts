@@ -11,8 +11,10 @@ import { waitingFrom, type Decision } from "@shared/nebula/waiting";
 import { editBack, outboxOf } from "@/nebula/outbox";
 import { draftOf, setDraft } from "@/nebula/drafts";
 import { clearTaps, setTaps, tapsOf } from "@/nebula/cardPicks";
-import { laterOf, sendNow, undoLater } from "@/nebula/laterSend";
-import { holdPicks, noteKey, sendCard, sendSoon, swipeSend } from "@/nebula/decisionSend";
+import { laterOf, sendNow, undoLater, UNDO_MS, UNDO_READER_MS } from "@/nebula/laterSend";
+import { chipPick, holdPicks, noteKey, sendCard, sendSoon, swipeSend, tapOption, undoSoon } from "@/nebula/decisionSend";
+import { mainOf } from "@/nebula/decisionView";
+import { setScreenReader, setSpeaker } from "@/nebula/toast";
 import { agent } from "./fixtures";
 import { machines, said } from "./hostSim";
 
@@ -112,5 +114,94 @@ describe("a Decisions card's answer", () => {
     expect(tapsOf(d.key)).toEqual({ n: 3, picks: { 1: "B" } });
     expect(undoLater(d.id)).toBe(true);
     expect(tapsOf(d.key)).toBeNull();
+  });
+});
+
+// A one-decision card with lettered options, the reply's pick B.
+const ONE = "**Which route**\n\n**Needs you**\n1. Which route?  A the old one · B the new one (recommended)\n\n**🟠 Keep open: waiting on you**";
+const chipCard = (): Decision => {
+  const w = waitingFrom(a, [said(2, "go", "you"), said(3, ONE, "claude")])!;
+  return { hostId: "pc", hostName: "pc", key: `pc/${a.id}`, agent: a, project: null, id: `pc/${a.id}:3`, w } as unknown as Decision;
+};
+
+describe("a tap on an option while an answer is held (round 3)", () => {
+  afterEach(() => {
+    undoLater(chipCard().id);
+    clearTaps(chipCard().key);
+    setDraft(noteKey(chipCard()), "");
+    setScreenReader(false);
+    setSpeaker(null);
+    vi.useRealTimers();
+  });
+
+  it("on a one-decision card, Undo of a chip's answer puts back what was picked before the tap, so the button doesn't then send at once", () => {
+    machines("pc");
+    thread("chip-1");
+    const d = chipCard();
+    expect(d.w.card!.asks[0].options).toHaveLength(2);
+    expect(chipPick(d, 1, "A", true)).toBe(true);
+    expect(laterOf(d.id)?.label).toBe("1 A");
+    undoSoon(d);
+    expect(tapsOf(d.key)).toBeNull();
+    // Back to "Send ★ 1 B" (held with Undo), not "Send 1 A" (at once).
+    expect(mainOf(d.w.card!, {}, false)?.kind).toBe("hold");
+    // A held, then B: B is held; Undo goes back to nothing picked.
+    expect(chipPick(d, 1, "A", true)).toBe(true);
+    expect(chipPick(d, 1, "B", true)).toBe(true);
+    expect(laterOf(d.id)?.label).toBe("1 B");
+    undoSoon(d);
+    expect(tapsOf(d.key)).toBeNull();
+    // A held, then A again: taken back, nothing held.
+    expect(chipPick(d, 1, "A", true)).toBe(true);
+    expect(chipPick(d, 1, "A", true)).toBe(false);
+    expect(laterOf(d.id)).toBeNull();
+    expect(tapsOf(d.key)).toBeNull();
+  });
+
+  it("in the reader, a tap while its picks are held stops them going, and the card shows the tap", () => {
+    vi.useFakeTimers();
+    machines("pc");
+    thread("reader-1");
+    const d = chipCard();
+    const send = vi.fn();
+    const at = { id: d.id, hostId: "pc", agent: a, n: 3 };
+    expect(holdPicks(at, { 1: "B" }, send, "reader", true)).toBe(true);
+    tapOption(at.id, d.key, 3, 1, "A");
+    expect(laterOf(at.id)).toBeNull();
+    expect(tapsOf(d.key)).toEqual({ n: 3, picks: { 1: "A" } });
+    vi.advanceTimersByTime(UNDO_MS * 2);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("says so to VoiceOver, and waits longer while a screen reader is on", () => {
+    machines("pc");
+    thread("voice-1");
+    const d = chipCard();
+    const said = vi.fn();
+    setSpeaker(said);
+    setScreenReader(true);
+    const t0 = Date.now();
+    expect(sendSoon(d, { 1: "B" }, "button", true)).toBe(true);
+    expect(laterOf(d.id)!.at - t0).toBeGreaterThanOrEqual(UNDO_READER_MS);
+    expect(said).toHaveBeenCalledWith("Sending 1 B in 10 seconds. Undo is on the card.");
+    undoLater(d.id);
+    setScreenReader(false);
+    expect(sendSoon(d, { 1: "B" }, "button", true)).toBe(true);
+    expect(laterOf(d.id)!.at - Date.now()).toBeLessThanOrEqual(UNDO_MS);
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when a note goes with the held picks", () => {
+    machines("pc");
+    thread("note-1");
+    const d = chipCard();
+    const said = vi.fn();
+    setSpeaker(said);
+    setScreenReader(true);
+    setDraft(noteKey(d), "keep the old route a week");
+    expect(swipeSend(d, {})?.label).toBe("Send ★ 1 B + note");
+    expect(sendSoon(d, { 1: "B" }, "button", true)).toBe(true);
+    expect(laterOf(d.id)?.label).toBe("1 B + note");
+    expect(said.mock.calls[0][0]).toBe("Sending 1 B and your note in 10 seconds. Undo is on the card.");
   });
 });

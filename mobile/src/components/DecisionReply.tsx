@@ -8,21 +8,24 @@
 // held a moment with Undo; "Send 1 A · 2 B"; "Fill ★ 2 of 3"); a tap that
 // answers a one-decision card holds it the same way (tap it again to take
 // it back); the note is the card's own, never the thread's reply box.
+// Round 3: Undo of a chip's answer puts back what was picked before the
+// tap (`chipPick`); an answer held when the app was closed comes back as
+// its picks, with a line saying it wasn't sent.
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Decision } from "@/nebula/decisions";
-import { pick, sendQuick, setTaps, tapsOf, useSent, useTaps } from "@/nebula/cardPicks";
+import { sendQuick, useSent, useTaps } from "@/nebula/cardPicks";
 import { useDraft } from "@/nebula/drafts";
 import { replyDeliver, useOutbox } from "@/nebula/outbox";
 import { useHost } from "@/nebula/store";
 import { liveAsks, quickReplies } from "@/nebula/replyCards";
 import { mainOf, recommendedOf } from "@/nebula/decisionView";
-import { noteKey, sendCard, sendSoon, takePicks, undoSoon } from "@/nebula/decisionSend";
-import { sendNow, undoLater, useLater } from "@/nebula/laterSend";
+import { chipPick, noteKey, sendCard, sendSoon, takePicks, undoSoon } from "@/nebula/decisionSend";
+import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
 import { sent as sentToast } from "@/nebula/toast";
 import { Inline, ReplyCard } from "./ReplyCard";
 import { DecisionChips } from "./DecisionChips";
-import { HeldRow, MainButton } from "./CardSend";
+import { going, HeldRow, MainButton } from "./CardSend";
 import { OutNote, outWords, StuckActs } from "./Outgoing";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
@@ -64,12 +67,8 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   // A tap while its picks wait to go: you're changing your mind, so they
   // don't. On a folded one-decision card, a pick is the answer: held a
   // moment with Undo (the same chip again takes it back).
-  const onPick = (n: number, letter: string) => {
-    if (later && undoLater(d.id)) setTaps(key, d.w.n, picks);
-    pick(key, d.w.n, n, letter);
-    const now = tapsOf(key);
-    if (!open && single && now?.n === d.w.n && now.picks[n] === letter) sendSoon(d, now.picks, "chip", rec.picks[n] === letter);
-  };
+  const onPick = (n: number, letter: string) => void chipPick(d, n, letter, !open && single);
+  const unsent = useUnsent(d.id) && !out && !later;
   const toggle = () => {
     haptic.tap();
     layoutNext();
@@ -93,7 +92,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
       <OutNote item={out} />
     ) : (
       <View style={styles.goingRow}>
-        <Text style={[styles.going, out.state === "sent" && { color: C.done }]} accessibilityLiveRegion="polite">
+        <Text style={[going.text, out.state === "sent" && { color: C.done }]} accessibilityLiveRegion="polite">
           {out.state === "sent" ? `✓ Sent ${out.label ?? ""}` : `Sending ${out.label ?? ""}…${outWords(out, host?.name).replace(/^Sending…/, "")}`}
         </Text>
         <StuckActs item={out} />
@@ -136,6 +135,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
           Also {d.w.earlier.reduce((k, e) => k + e.asks.length, 0)} left open earlier: open the thread for {d.w.earlier.length === 1 ? "it" : "them"}.
         </Text>
       ) : null}
+      {unsent ? <Text style={styles.unsent}>Not sent: the app closed before it went.</Text> : null}
       {status ?? (
         <>
           {open ? (
@@ -171,10 +171,12 @@ const styles = StyleSheet.create({
   quick: { minHeight: TAP, minWidth: 104, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },
   quickNo: { backgroundColor: C.raised },
   quickText: { color: C.accentInk, fontSize: T.label, fontWeight: "700" },
-  actRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP },
+  // Wraps at large text, the button then on a line of its own.
+  actRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, minHeight: TAP },
   more: { paddingVertical: 8, paddingRight: 8 },
   moreText: { color: C.muted, fontSize: T.small, fontWeight: "600" },
-  note: { minHeight: 42, maxHeight: 120, color: C.text, fontSize: T.label, backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10 },
-  going: { color: C.muted, fontSize: T.small, fontWeight: "600" },
+  // Several lines: a row's corners, not a pill's.
+  note: { minHeight: 42, maxHeight: 120, color: C.text, fontSize: T.label, lineHeight: LH.label, backgroundColor: C.raised, borderRadius: R.row, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10 },
+  unsent: { color: C.amber, fontSize: T.small, lineHeight: LH.small },
   goingRow: { gap: 6, minHeight: TAP, justifyContent: "center" },
 });

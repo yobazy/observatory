@@ -5,7 +5,9 @@
 // Decisions round 2: the card's main button, "Send ★ 1 B · 2 A" held a
 // moment with Undo (the same hold as the Decisions tab's, by the same id,
 // sending only the picks: what's in the reply box stays there), or "Fill ★
-// 2 of 3".
+// 2 of 3". Round 3: a tap on an option while its picks are held stops
+// them going and changes them (`tapOption`, as the Decisions card does);
+// held when the app was closed, the card says it wasn't sent.
 import { memo, useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
@@ -14,10 +16,10 @@ import type { Agent } from "@shared/nebula/types";
 import { threadKey } from "@shared/nebula/projectThreads";
 import { decisionKey } from "@shared/nebula/waiting";
 import type { Card } from "@shared/nebula/replycard";
-import { pick, sendPicks, sendQuick, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
+import { sendPicks, sendQuick, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
 import { picksLine, type Skip } from "@/nebula/replyCards";
-import { holdPicks, undoSoon } from "@/nebula/decisionSend";
-import { sendNow, useLater } from "@/nebula/laterSend";
+import { holdPicks, tapOption, undoSoon } from "@/nebula/decisionSend";
+import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
 import type { Main } from "./CardSend";
 import type { ThreadCards } from "@/nebula/useCards";
 import { replyDeliver, type Deliver } from "@/nebula/outbox";
@@ -26,7 +28,7 @@ import { haptic } from "@/lib/haptics";
 import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
-import { C } from "@/theme";
+import { C, LH, T } from "@/theme";
 
 /** The reader's Deliver: a reply typed into the thread through the outbox
  *  (S84), woken first when it's asleep. */
@@ -78,6 +80,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   const taps = useTaps(key);
   const held = { id: decisionKey(key, { prompt: false, n: e.n, agent }), hostId, agent, n: e.n };
   const later = useLater(held.id);
+  const unsent = useUnsent(held.id);
   const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
   const chips = files?.length ? <FileChips hostId={hostId} paths={files} thread={agent.id} /> : null;
   if (!isCard(card))
@@ -99,9 +102,10 @@ export const ReplyEntry = memo(function ReplyEntry({
         answered={!!answered}
         said={cards.said[e.n]}
         live={live}
-        onPick={(n, letter) => pick(key, e.n, n, letter)}
+        onPick={(n, letter) => void tapOption(held.id, key, e.n, n, letter)}
         hold={{
           later,
+          unsent,
           onMain: (m: Main) => (m.kind === "hold" ? holdPicks(held, m.picks, () => sendHeld(hostId, agent, { n: e.n, card }, deliver, skip), "reader", true) : setTaps(key, e.n, { ...(taps?.n === e.n ? taps.picks : {}), ...m.picks })),
           onNow: () => sendNow(held.id),
           onUndo: () => undoSoon(held),
@@ -114,5 +118,5 @@ export const ReplyEntry = memo(function ReplyEntry({
 });
 
 const styles = StyleSheet.create({
-  note: { color: C.faint, fontSize: 13, fontStyle: "italic" },
+  note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, fontStyle: "italic" },
 });

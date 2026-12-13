@@ -9,7 +9,9 @@
 // `Options`, DecisionChips.tsx): each whole but clamped to two lines,
 // without the reply's "(recommended …)", its pick starred, the whole on a
 // hold; and the same main button (CardSend.tsx): "Send ★ 1 B · 2 A" held a
-// moment with Undo, or "Fill ★ 2 of 3".
+// moment with Undo, or "Fill ★ 2 of 3". Round 3: sizes from theme.ts's T
+// and LH, as the Decisions cards'; an answer held when the app was closed
+// says it wasn't sent.
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
@@ -53,7 +55,7 @@ export interface CardProps {
   onPick?(ask: number, letter: string): void;
   /** The main button before you've picked ("Send ★ 1 B · 2 A", "Fill ★ 2 of
    *  3") and its answer held with Undo (the reader). */
-  hold?: { later: Later | null; onMain(m: Main): void; onNow(): void; onUndo(): void };
+  hold?: { later: Later | null; unsent?: boolean; onMain(m: Main): void; onNow(): void; onUndo(): void };
   onQuick?(text: string): void;
   /** Just the decisions, as Home's row shows them. */
   compact?: boolean;
@@ -97,6 +99,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
             </View>
           )}
           {answered && p.said ? <Text style={styles.saidLine}>You said: {p.said}</Text> : null}
+          {canTap && p.hold?.unsent && !p.hold.later ? <Text style={styles.unsent}>Not sent: the app closed before it went.</Text> : null}
           {canTap && p.hold?.later ? (
             <HeldRow later={p.hold.later} onNow={p.hold.onNow} onUndo={p.hold.onUndo} />
           ) : main && p.hold ? (
@@ -169,28 +172,31 @@ function AskView({
 
 const styles = StyleSheet.create({
   card: { gap: 10 },
-  head: { color: C.text, fontSize: 17, lineHeight: 23, fontWeight: "700" },
-  code: { fontFamily: MONO, fontSize: 14, color: C.accent },
+  head: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "700" },
+  code: { fontFamily: MONO, fontSize: T.small, color: C.accent },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: R.pill, paddingHorizontal: 10, paddingVertical: 4 },
   dot: { width: 7, height: 7, borderRadius: 4 },
-  chipText: { color: C.text, fontSize: 13 },
+  chipText: { color: C.text, fontSize: T.note, lineHeight: LH.note },
   needs: { gap: 12, backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: alpha(C.waiting, 0.35), padding: 12 },
   needsCompact: { backgroundColor: "transparent", borderWidth: 0, padding: 0, gap: 10 },
-  needsTitle: { color: C.waiting, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
+  needsTitle: { color: C.waiting, fontSize: T.caption, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
   ask: { gap: 8 },
   askHead: { flexDirection: "row", gap: 6 },
+  // LH.title is Markdown's paragraph line height (16/23): the number sits
+  // on the question's first line.
   num: { color: C.muted, fontSize: T.body, lineHeight: LH.title, fontWeight: "700", minWidth: 18 },
-  askText: { fontSize: 15, lineHeight: 21 },
-  revised: { color: C.amber, fontSize: 12, fontWeight: "600" },
+  askText: { fontSize: T.label, lineHeight: LH.label },
+  revised: { color: C.amber, fontSize: T.caption, fontWeight: "600" },
   opts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   quick: { minHeight: TAP, minWidth: 96, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },
   quickNo: { backgroundColor: C.raised },
   quickText: { color: C.accentInk, fontSize: T.body, fontWeight: "700" },
   mainRow: { flexDirection: "row" },
-  saidLine: { color: C.done, fontSize: 14 },
+  saidLine: { color: C.done, fontSize: T.small, lineHeight: LH.small },
+  unsent: { color: C.amber, fontSize: T.small, lineHeight: LH.small },
   fold: { paddingVertical: 6 },
-  foldText: { color: C.muted, fontSize: 14, fontWeight: "600" },
+  foldText: { color: C.muted, fontSize: T.small, fontWeight: "600" },
   verdict: { flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, paddingTop: 10 },
-  verdictText: { fontSize: 15, fontWeight: "600", flexShrink: 1 },
+  verdictText: { fontSize: T.label, lineHeight: LH.label, fontWeight: "600", flexShrink: 1 },
 });

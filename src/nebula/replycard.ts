@@ -488,9 +488,9 @@ export function typedAnswers(card: Card | null, text: string): { picks: Record<n
   return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
 }
 
-// An option the reply marks as its pick, anywhere in its label: "(recommended)", "*(my pick)*",
-// "(recommended; why)", "(Recommended — why)", "(recommended for now)"; not "(recommended only if…)"…
-export const MARKED = /\((?:recommended|my pick)(?:\s*(?:[;:,—–-]|for now\b)[^)]*)?\s*\)/i;
+// An option the reply marks as its pick, anywhere in its label: "(recommended)", "*(my pick)*", "(recommended; why)",
+// "(Recommended — why)", "(recommended for now)"; not a condition ("(recommended only if…)", "(…, but only if…)")…
+export const MARKED = /\((?:recommended|my pick)(?:\s*(?:[;:,—–-]|for now\b)(?!\s*(?:but|if|only|unless|when)\b)[^)]*)?\s*\)/i;
 // …or said at its end: "today, my pick", "today — recommended".
 export const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
 
