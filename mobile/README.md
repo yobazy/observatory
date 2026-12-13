@@ -178,6 +178,11 @@ Home and Settings say to pair it again.
   stuck before a key went, it offers Cancel and Retry. Per machine and thread;
   S77's lead outbox is a layer over it. Tested through the real connection to a fake socket
   (`tests/outbox.test.ts`, `tests/hostSim.ts`).
+- Session health (S85): each machine's threads' context, idle compactions and auto-continue
+  (`nebula/health.ts`, from `threads_health` and the `observatory://health` event), shown by
+  `components/Health.tsx`: the meter under a thread's name (a mark on a row from 80% used), the
+  "Context compacted while idle" divider, the "Auto-continue at …" card with Don't, and Settings ›
+  Sessions (each machine's two switches). The words are the desktop's `src/nebula/sessionHealth.ts`.
 - `src/theme.ts`: the palette, `TAP` (44 points, the least a thing you tap measures), `SLOP` (a
   text link's reach to it) and the type scale `T`; new and touched code uses them.
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes

@@ -300,6 +300,21 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &shared.limits,
         )
         .await),
+        // Session health (S85): the context meter, idle compaction and
+        // auto-continue (health/).
+        "thread_context" => ok(crate::health::thread_context(arg(a, "agent")?)),
+        "threads_health" => ok(crate::health::threads_health(arg(a, "agents")?)),
+        "thread_health" => ok(crate::health::thread_health(arg(a, "agent")?)),
+        "session_health_settings" => ok(crate::health::session_health_settings()),
+        "set_session_health" => res(crate::health::set_session_health(
+            arg(a, "idleCompaction")?,
+            arg(a, "autoContinue")?,
+        )),
+        "set_thread_health" => res(crate::health::set_thread_health(
+            arg(a, "agent")?,
+            arg(a, "noCompact")?,
+            arg(a, "noContinue")?,
+        )),
         "activity_report" => {
             res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
         }

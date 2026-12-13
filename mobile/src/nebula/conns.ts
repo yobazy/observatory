@@ -11,6 +11,7 @@ import { HostClient } from "./hostClient";
 import { getApp, liveOf, NO_LIVE, setApp, setLive, subscribe, type HostLive } from "./store";
 import type { Prefs } from "./home";
 import { readRoster, readTopLead } from "./leads";
+import { loadHealth, wireHealth } from "./health";
 
 export interface ConnDeps {
   make(host: Host): FleetSocket;
@@ -64,7 +65,10 @@ export function createConns(deps: ConnDeps): Conns {
       })),
     wire: (host, s) => {
       const c = clientOf(host.id);
+      // Session health (S85): its threads' context, compactions, auto-continue.
+      const offHealth = wireHealth(host.id, s, (cmd, args) => c.invoke(cmd, args));
       const offWire = c.wire(s, () => {
+        void loadHealth(host.id);
         // Each fresh world: its desktop's prefs again (they may have changed).
         void Promise.all([
           c.invoke<Record<string, unknown>>("read_desktop_prefs").catch(() => null),
@@ -85,6 +89,7 @@ export function createConns(deps: ConnDeps): Conns {
       return () => {
         offWire();
         offUp();
+        offHealth();
       };
     },
   });

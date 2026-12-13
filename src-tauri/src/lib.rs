@@ -17,6 +17,7 @@ mod editor;
 mod files;
 mod gh;
 mod git;
+mod health;
 mod icons;
 mod limits;
 mod link_preview;
@@ -139,6 +140,11 @@ pub fn run() {
             main_window(app.handle())?;
             tray::install(app.handle())?;
             control::start(app.handle());
+            // Session health (health/): the meter for every thread, and,
+            // unless a serve runs for this daemon, idle compaction and
+            // auto-continue.
+            health::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(health::watch::run(health::lease::Role::App));
             Ok(())
         })
         .manage(daemon::DaemonState::default())
@@ -224,6 +230,12 @@ pub fn run() {
             state_commands::usage_report,
             state_commands::usage_since,
             state_commands::plan_limits,
+            health::thread_context,
+            health::threads_health,
+            health::thread_health,
+            health::session_health_settings,
+            health::set_session_health,
+            health::set_thread_health,
             uselog::append_use_log,
             uselog::use_log_path,
             uselog::clear_use_log,

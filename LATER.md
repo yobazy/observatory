@@ -66,5 +66,9 @@
 - Round 3 (phone): habits round 1 kept under a `local:…` group key aren't found once the project's origin turns its key to `github:…` (round 2's machine-project keys are); they fade as new starts are noted.
 - Phone Decisions reads (2026-12-12): a lead's chat row (`useLeads.ts`) still reads its lead's whole transcript once per status change; read its tail too (`thread_transcript`'s `last`) if leads' logs grow long on a slow link.
 - Decisions round 1 (phone): check on an iPhone the swipe right against the list's scroll, the Undo bar on the native driver, holding a chip, the haptics and Older opening with LayoutAnimation; the web build can't show them.
+- S85: a 1M-context Claude thread reads against 200k until it passes 200k or its model (or Claude Code's settings) says `[1m]`; the TUI's log doesn't say the window. Read it from somewhere that does (a status-line hook's `context_window`) if the early meter matters.
+- S85: a Claude limit line with no reset time in it isn't auto-continued; the plan's own reset (`plan_limits`' `resets_at` for the full window) could stand in.
+- S85: idle compaction leaves a thread nebula put to sleep alone (Orca wakes it to compact, then lets it go); revisit if long idle threads are usually reaped before 54 minutes.
+- S85: a Codex thread's limit is read off its screen only while it's alive, and its stop time is when the watcher first saw the line.
 - Decisions round 2 (phone): the tab's header counts what's listed (Older too) while the badge counts Waiting now, so they can differ (16 against 8 in the sandbox); show the header as "8 now · 16" if that reads as a mismatch.
 - Decisions round 2 (phone): check on an iPhone VoiceOver's Send and Put away actions on a card's head, a tap completing a one-decision card while scrolling, and that a held answer goes when the app is sent to the background.

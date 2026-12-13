@@ -363,6 +363,34 @@ observatory metrics            # the last 7 days, as markdown
 observatory metrics --days 30
 ```
 
+## Session health (S85)
+
+`observatory serve` also looks after its machine's threads, with no page open (`src-tauri/src/health/`):
+
+- **The context meter.** Every Claude and Codex thread's log is read as it grows: Claude Code's newest
+  main-thread request (input + cache read + cache write) against its model's window, Codex's
+  `token_count` events. The apps ask `threads_health` (or `thread_context {agent}`) and hear
+  `observatory://health` when one changes.
+- **Idle compaction** (Claude only, on unless Settings turns it off): a thread over 200k tokens whose
+  last request wrote a one-hour prompt cache gets `/compact` typed into its terminal 54 minutes after
+  that request (90% of the cache's life), unless under 2 minutes are left, and only at its prompt with
+  nothing typed in it, not waiting on you, nothing sent or logged for 5 minutes, and Claude Code's own
+  auto-compact on. A thread nebula put to sleep is left alone. Once per cache; the Read view marks it.
+- **Auto-continue** (on unless Settings turns it off; per thread, the card's Don't): a thread whose
+  last word was a usage limit that says when it resets (Claude's log, Codex's screen) is sent
+  "Continue where you left off. Retry with the same models you were using, including for subagents."
+  a minute after the reset, once, waking it if nebula put it to sleep; not if you wrote to it since
+  or it moved on.
+
+Only one process acts on a machine's threads: the holder of a lock in the config folder
+(`session-health-<daemon>.lock`, one per nebula socket). A serve always takes it when it can; the Mac
+app holds it only while no serve for the same daemon says it's there (`session-health-<daemon>.serve`,
+renewed every 15 s), so with the Mac's serve on, the serve does it, and with it off, the open app does.
+The OS lets go of the lock when its process ends, so the other takes over on its next tick. The
+switches, each thread's opt-outs and what was done are in `session-health-<daemon>.json` beside
+`desktop.json`. In the sandbox, `OBSERVATORY_HEALTH_SKEW_S` runs idle compaction's clock ahead (a reply
+just logged reads as an hour old); never set it otherwise.
+
 ## Trying it without tailscale serve
 
 The server needs the `Tailscale-User-Login` header, so a plain browser on the machine gets

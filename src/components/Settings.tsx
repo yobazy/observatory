@@ -47,6 +47,7 @@ import { ContextMenu } from "./Menu";
 import { useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
 
@@ -149,12 +150,9 @@ export function SettingsView() {
         <StartingAgents />
         <AgentCliUpdates />
         <StatusHooks />
+        <SessionHealth />
         <Handoffs />
-        {harnessRows().map((h) => (
-          <Group key={h.title} title={h.title}>
-            {rows(h.rows)}
-          </Group>
-        ))}
+        {harnessRows().map((h) => <Group key={h.title} title={h.title}>{rows(h.rows)}</Group>)}
       </>
     ) : t === "Quick commands" ? (
       <QuickCommandsSettings />
