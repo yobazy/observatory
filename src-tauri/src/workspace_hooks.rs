@@ -110,7 +110,17 @@ pub fn orca_scripts(text: &str) -> (Option<String>, Option<String>) {
 
 /// Keep `.observatory/` out of git for every worktree of the repo, through
 /// the repo's shared `info/exclude`, once.
-fn exclude_log_dir(worktree: &Path) {
+pub(crate) fn exclude_log_dir(worktree: &Path) {
+    exclude(
+        worktree,
+        "/.observatory/",
+        "Observatory's worktree script logs",
+    );
+}
+
+/// Add `pattern` to the repo's shared `info/exclude` (under a `# note` line)
+/// unless it's there already.
+pub(crate) fn exclude(worktree: &Path, pattern: &str, note: &str) {
     let Ok(common) = crate::git::git(
         worktree,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
@@ -119,10 +129,8 @@ fn exclude_log_dir(worktree: &Path) {
     };
     let exclude = Path::new(common.trim()).join("info/exclude");
     let now = std::fs::read_to_string(&exclude).unwrap_or_default();
-    if now
-        .lines()
-        .any(|l| l.trim() == "/.observatory/" || l.trim() == ".observatory/")
-    {
+    let bare = pattern.trim_start_matches('/');
+    if now.lines().any(|l| l.trim() == pattern || l.trim() == bare) {
         return;
     }
     if let Some(dir) = exclude.parent() {
@@ -133,10 +141,7 @@ fn exclude_log_dir(worktree: &Path) {
     } else {
         "\n"
     };
-    let _ = std::fs::write(
-        &exclude,
-        format!("{now}{sep}# Observatory's worktree script logs\n/.observatory/\n"),
-    );
+    let _ = std::fs::write(&exclude, format!("{now}{sep}# {note}\n{pattern}\n"));
 }
 
 fn tail(s: &str, n: usize) -> String {
@@ -268,6 +273,31 @@ pub fn script_for(kind: &str, given: Option<&str>, orca: bool, root: &Path) -> O
     }
 }
 
+/// Where a worktree's setup log goes.
+pub(crate) fn setup_log(worktree: &Path) -> PathBuf {
+    worktree.join(LOG_DIR).join("setup.log")
+}
+
+/// Run a worktree's setup script, keeping at the log's top the lines
+/// shared_files.rs wrote just before.
+pub fn run_setup(
+    script: &str,
+    worktree: &Path,
+    env: &[(&'static str, String)],
+    path: &str,
+    timeout: Duration,
+) -> HookRun {
+    let log = setup_log(worktree);
+    let before = std::fs::read_to_string(&log)
+        .ok()
+        .filter(|t| t.starts_with(crate::shared_files::LOG_HEAD));
+    let run = run_script(script, worktree, env, path, &log, timeout);
+    if let (Some(before), Ok(text)) = (before, std::fs::read_to_string(&log)) {
+        let _ = std::fs::write(&log, format!("{before}{text}"));
+    }
+    run
+}
+
 /// Run a worktree's setup or archive script. None when it has none.
 #[tauri::command]
 pub async fn workspace_hook(
@@ -286,7 +316,7 @@ pub async fn workspace_hook(
         return Err(format!("{worktree} isn't a folder"));
     }
     let log = if kind == "setup" {
-        wt.join(LOG_DIR).join("setup.log")
+        setup_log(&wt)
     } else {
         let safe: String = name
             .chars()
@@ -306,18 +336,14 @@ pub async fn workspace_hook(
         let Some(script) = script_for(&kind, command.as_deref(), orca, Path::new(&root)) else {
             return Ok(None);
         };
-        if kind == "setup" {
-            exclude_log_dir(&wt);
-        }
         let env = hook_env(&root, &worktree, &name);
-        Ok(Some(run_script(
-            &script,
-            &wt,
-            &env,
-            crate::router::login_path(),
-            &log,
-            TIMEOUT,
-        )))
+        let path = crate::router::login_path();
+        Ok(Some(if kind == "setup" {
+            exclude_log_dir(&wt);
+            run_setup(&script, &wt, &env, path, TIMEOUT)
+        } else {
+            run_script(&script, &wt, &env, path, &log, TIMEOUT)
+        }))
     })
     .await
     .map_err(|e| e.to_string())?

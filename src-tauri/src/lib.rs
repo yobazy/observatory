@@ -45,6 +45,7 @@ mod scope_guard;
 mod serve;
 mod serving;
 mod settings;
+mod shared_files;
 mod spawns;
 mod stale;
 mod start_points;
@@ -209,6 +210,9 @@ pub fn run() {
             metrics::metrics_summary,
             metrics::metrics_off,
             workspace_hooks::workspace_hook,
+            shared_files::shared_file_check,
+            shared_files::shared_files_suggest,
+            shared_files::shared_files_apply,
             daemon::connect,
             daemon::send,
             daemon::send_input,
