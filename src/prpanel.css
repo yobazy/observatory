@@ -1,0 +1,212 @@
+/* The PR tab's review comments and failing checks (PrPanel.tsx, S91): a card
+   per thread with its code, its comments and a tick; a row per failing check
+   with its log folded under it; Send at the foot. An unticked item fades so
+   what goes to the agent reads at a glance. */
+
+.prp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.prp-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 2px 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.prp-count {
+  color: var(--faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.prp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prp-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  transition: opacity var(--dur-quick) ease;
+}
+.prp-item.is-off {
+  opacity: 0.55;
+}
+.prp-item.is-off:hover,
+.prp-item.is-off:focus-within {
+  opacity: 0.85;
+}
+.prp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.prp-row input {
+  flex: none;
+  margin: 0;
+}
+.prp-place,
+.prp-check {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 12px/1.4 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.prp-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-error);
+}
+.prp-check .insp-fact-dot {
+  background: currentColor;
+}
+.prp-tag {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 16px;
+}
+.prp-tag.is-bot {
+  color: var(--st-running);
+  border-color: color-mix(in srgb, var(--st-running) 35%, transparent);
+}
+.prp-hunk,
+.prp-log {
+  margin: 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border-radius: var(--r-sm);
+  background: var(--term);
+  color: var(--muted);
+  font: 11px/1.5 var(--mono);
+  white-space: pre;
+}
+.prp-hunk .is-add {
+  color: var(--st-done);
+}
+.prp-hunk .is-del {
+  color: var(--st-error);
+}
+.prp-hunk {
+  overflow-y: hidden;
+}
+.prp-hunk > span {
+  display: block;
+  min-height: 1.5em;
+}
+.prp-hunk > span:last-child {
+  /* The line the comment was left on. */
+  background: var(--shade-selected);
+}
+.prp-log {
+  max-height: 260px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.prp-log .is-err {
+  color: var(--st-error);
+}
+.prp-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.prp-comments > li + li {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.prp-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 11.5px;
+}
+.prp-author {
+  font-weight: 600;
+}
+.prp-age {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.prp-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.prp-body.is-folded {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+.prp-more {
+  align-self: flex-start;
+  font-size: 11.5px;
+}
+.prp-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  font-size: 11.5px;
+}
+.prp-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prp-reply-box {
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 8px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--night);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.prp-send {
+  position: sticky;
+  bottom: -10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 -10px -10px;
+  padding: 10px;
+  border-top: 1px solid var(--line);
+  background: var(--night);
+}
+.prp-send .git-muted {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+}

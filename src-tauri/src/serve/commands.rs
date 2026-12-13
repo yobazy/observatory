@@ -228,6 +228,23 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
                     .await,
             )
         }
+        "gh_pr_threads" => {
+            res(gh::panel::gh_pr_threads(arg(a, "path")?, arg(a, "url")?, arg(a, "number")?).await)
+        }
+        "gh_pr_reply" => res(gh::panel::gh_pr_reply(
+            arg(a, "path")?,
+            arg(a, "url")?,
+            arg(a, "thread")?,
+            arg(a, "body")?,
+        )
+        .await),
+        "gh_run_log" => res(gh::panel::gh_run_log(
+            arg(a, "path")?,
+            arg(a, "repo")?,
+            arg(a, "run")?,
+            arg(a, "job")?,
+        )
+        .await),
         "gh_issue_find" => res(gh::issues::gh_issue_find(arg(a, "path")?, arg(a, "query")?).await),
         "gh_issue_detail" => {
             res(gh::issues::gh_issue_detail(arg(a, "path")?, arg(a, "url")?, arg(a, "kind")?).await)

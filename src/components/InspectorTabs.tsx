@@ -1,5 +1,6 @@
 // The inspector's PR and Servers tabs: the branch's pull request from what
-// the app already polls (prs.ts), with the band's own actions under it; and
+// the app already polls (prs.ts), with the band's own actions under it and
+// its review comments and failing checks to pick from (PrPanel.tsx); and
 // the checkout's run command and the dev servers its thread started, with
 // Start and Stop.
 import { flash, setState, useAppState } from "../nebula/store";
@@ -8,6 +9,7 @@ import { portOf } from "../nebula/serving";
 import type { PullRequest } from "../nebula/prs";
 import type { Agent, Worktree } from "../nebula/types";
 import { PrLine } from "./Pr";
+import { PrPanel } from "./PrPanel";
 import { openLink, openServer, PlayGlyph, pretty, RunSetupDialog, StopGlyph, useStart } from "./Run";
 
 const STATE_WORD: Record<PullRequest["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
@@ -47,6 +49,9 @@ export function InspectorPr({ worktree }: { worktree: Worktree }) {
       <div className="insp-pr-line">
         <PrLine worktree={worktree} git={status} />
       </div>
+      {pr?.kind === "found" && (pr.pr.state === "open" || pr.pr.state === "draft") && (
+        <PrPanel key={`${pr.pr.number}@${pr.pr.headOid}`} worktree={worktree} pr={pr.pr} branch={branch} />
+      )}
     </div>
   );
 }

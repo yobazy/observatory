@@ -98,7 +98,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Review…** opens the full review to comment on lines, and **Commit & push** is there too.
   **Files** is the checkout's file tree. **PR** shows the branch's pull request: its number, title,
   state, checks (naming the failing ones) and review, **Open in browser**, and the band's own
-  actions (Mark ready, Merge when ready, Address review). **Servers** has the run command with
+  actions (Mark ready, Merge when ready, Address review). Under them, each unresolved review
+  thread with the last lines of the diff it was left on and its comments in order (bots marked),
+  with **Reply** and **Resolve**; and each failing check with the last 80 lines of its failed log
+  (no timestamps or colour codes), folded until you open it. Tick what the agent should work on
+  (everything but bots' threads starts ticked) and **Send N to the agent** hands it just those, as
+  one prompt with each comment quoted with its file and line and each check's log tail. Clicking
+  "N unresolved" on the PR line opens it. **Servers** has the run command with
   **Start** and **Stop**, and the dev servers the thread started. Drag its left edge to resize it
   (240px up to half the window; the conversation always keeps 360px). Each window remembers
   whether it's open, its width and its tab. Closed, it doesn't pop open when a turn changes files:

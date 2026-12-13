@@ -29,7 +29,7 @@ const REVIEW_QUERY: &str = "query($owner: String!, $repo: String!, $pr: Int!) {
 
 /// The host, owner and repo of a pull request's URL
 /// (`https://github.com/acme/shop/pull/12`).
-fn pr_repo(url: &str) -> Option<(String, String, String)> {
+pub(super) fn pr_repo(url: &str) -> Option<(String, String, String)> {
     let rest = url.strip_prefix("https://")?;
     let mut parts = rest.split('/');
     let (host, owner, repo, pull) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
@@ -41,7 +41,7 @@ fn pr_repo(url: &str) -> Option<(String, String, String)> {
 
 /// `gh api graphql` against the host `url` is on, with string variables
 /// and number ones.
-fn graphql(
+pub(super) fn graphql(
     dir: &Path,
     url: &str,
     query: &str,
@@ -64,7 +64,7 @@ fn graphql(
 
 /// The `repository` object REVIEW_QUERY answers with, for prReview.ts to
 /// fold; None when the answer holds an error or no pull request.
-fn repository_of(answer: &serde_json::Value) -> Option<serde_json::Value> {
+pub(super) fn repository_of(answer: &serde_json::Value) -> Option<serde_json::Value> {
     if answer.get("errors").is_some_and(|e| !e.is_null()) {
         return None;
     }

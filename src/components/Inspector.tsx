@@ -36,23 +36,38 @@ function useTarget(): { worktree: Worktree | undefined; agent: Agent | undefined
   return { worktree: main, agent: undefined };
 }
 
-/** The sidebar's "N files changed · Review": the panel on Changes, for a
- *  thread on that branch. With no thread there, or no panel on screen, the
- *  full review instead. */
-export function showChanges(worktreeId: string) {
+/** Put a thread on `worktreeId`'s branch in the main pane, if one isn't
+ *  already: its first agent, else a shell. False when it has neither. */
+function showThreadOn(worktreeId: string): boolean {
   const s = getState();
   const sel = s.selectedSession;
   const onIt = sel && ("Agent" in sel ? s.agents[sel.Agent] : s.terminals[sel.Terminal])?.worktree_id === worktreeId;
-  if (!hosts) return openReview(worktreeId);
   if (!onIt) {
     const agent = worktreeAgents(s, worktreeId)[0];
     const shell = worktreeTerminals(s, worktreeId)[0];
     if (agent) selectAgent(agent);
     else if (shell) setState({ selectedSession: { Terminal: shell.id } });
-    else return openReview(worktreeId);
+    else return false;
   }
   if (s.view !== "sessions") setState({ view: "sessions" });
+  return true;
+}
+
+/** The sidebar's "N files changed · Review": the panel on Changes, for a
+ *  thread on that branch. With no thread there, or no panel on screen, the
+ *  full review instead. */
+export function showChanges(worktreeId: string) {
+  if (!hosts || !showThreadOn(worktreeId)) return openReview(worktreeId);
   showInspectorTab("changes");
+}
+
+/** The PR line's "N unresolved": the panel on PR, where the threads are
+ *  read in full and picked for the agent. False with no thread to show it
+ *  beside. */
+export function showPrPanel(worktreeId: string): boolean {
+  if (!showThreadOn(worktreeId)) return false;
+  showInspectorTab("pr");
+  return true;
 }
 
 /** Whether the open panel takes its own room beside the conversation in a
