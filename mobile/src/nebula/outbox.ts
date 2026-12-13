@@ -19,6 +19,12 @@
 // the words themselves lost is "Not sent", since they may be in its input,
 // and you choose. Kept while the app runs. Free of React Native: the tests
 // drive it with a fake socket.
+//
+// Never stuck: every step has a time limit (a machine busy past it, or one
+// that never answers, is "Not sent" naming the step: "mac didn't answer
+// while checking the card"), a card's check that an older server can't do
+// is skipped, and one stuck a while before any key went can be cancelled
+// (back to the box, unsent) or tried again.
 import { useEffect, useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt, type Entry } from "@shared/nebula/transcript";
@@ -62,6 +68,10 @@ export interface OutItem {
   unsure: "type" | "enter" | null;
   error: string | null;
   at: number;
+  /** When this try began (the tap, or the last Retry): stuck past STUCK_MS, it offers Cancel and Retry. */
+  since: number;
+  /** Time spent on the card's check so far, over tries cut short by a drop. */
+  checked: number;
   sentAt: number | null;
   /** For the metrics: reader, lead, home, comment, quick. */
   via: string;
@@ -86,19 +96,33 @@ export type Deliver = (text: string, opts?: SendOpts) => OutItem;
 
 type Hooks = Pick<SendOpts, "check" | "onSent" | "onFail" | "onEdit">;
 
-/** The clock, and the pauses between keys, which the tests replace. */
+/** The clock, the pauses between keys and the steps' time limits, which the tests replace. */
 export const timing = {
   now: () => Date.now(),
   wait: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  /** Call `fn` in `ms`; returns the cancel. */
+  timer: (fn: () => void, ms: number): (() => void) => {
+    const t = setTimeout(fn, ms);
+    return () => clearTimeout(t);
+  },
 };
 
 const SENT_GONE_MS = 10 * 60_000;
 const NO_LOG_GONE_MS = 5_000;
 const WAKE_MS = 20_000;
+/** A card's check (its thread read again), over all its tries. */
+export const CHECK_MS = 20_000;
+/** Its words, or its Enter, acknowledged by the machine. */
+export const KEY_MS = 15_000;
+/** Stuck this long, a message offers Cancel (before a key went) and Retry. */
+export const STUCK_MS = 10_000;
 
 const lists = new Map<string, OutItem[]>();
 const hooks = new Map<string, Hooks[]>();
-const inflight = new Set<string>();
+/** The try in flight for each thread: its message and a token, so a Retry
+ *  can start afresh while a stuck try is still out. */
+const inflight = new Map<string, { id: string; token: number }>();
+let nextToken = 1;
 /** When each thread's log last said its turn ended, and when the phone last typed it something (S77). */
 const ended = new Map<string, number>();
 const typedAt = new Map<string, number>();
@@ -189,6 +213,8 @@ export function enqueue(hostId: string, agent: Pick<Agent, "id" | "status" | "ar
     unsure: null,
     error: null,
     at: timing.now(),
+    since: timing.now(),
+    checked: 0,
     sentAt: null,
     via: opts.via ?? (opts.policy === "turn" ? "lead" : "reader"),
   };
@@ -220,19 +246,47 @@ export function sendFromBox(hostId: string, agentId: string, deliver: Deliver, o
 }
 
 /** Try a failed message again. Its words already in the terminal's input
- *  get only Enter. */
+ *  get only Enter. One still sending that's stuck before a key went starts
+ *  over (the stuck try is let go: whatever it hears back is ignored). */
 export function retry(id: string) {
   const it = find(id);
-  if (!it || it.state !== "failed") return;
-  patch(id, { state: "sending", step: "queued", error: null, unsure: null });
+  if (!it) return;
+  if (it.state === "sending" && canCancel(it)) {
+    const key = keyOf(it.hostId, it.agentId);
+    if (inflight.get(key)?.id === id) inflight.delete(key);
+  } else if (it.state !== "failed") return;
+  patch(id, { state: "sending", step: "queued", error: null, unsure: null, since: timing.now(), checked: 0 });
   pump();
 }
+
+/** Whether Cancel can take it back: nothing of it typed yet, and no key in flight. */
+export const canCancel = (it: OutItem) => (it.state === "sending" || it.state === "held") && !it.typed && it.unsure === null && it.step !== "type" && it.step !== "enter";
+
+/** Take back a message stuck before any key went: out of the outbox, its
+ *  words back in the box and a card's picks back on the card, as Edit does. */
+export function cancel(id: string) {
+  const it = find(id);
+  if (!it || !canCancel(it)) return;
+  const key = keyOf(it.hostId, it.agentId);
+  if (inflight.get(key)?.id === id) inflight.delete(key);
+  takeBack(it);
+  pump();
+}
+
+/** Whether a message to `hostId` is on its way: the Decisions tab holds its
+ *  own reads of that machine meanwhile, so the send isn't queued behind them. */
+export const sendingTo = (hostId: string) => [...lists.values()].some((l) => l.some((i) => i.hostId === hostId && i.state === "sending" && i.step !== "offline"));
 
 /** Take a failed (or held) message back into its thread's reply box, before
  *  anything typed there since; its picks, for a card, back on the card. */
 export function editBack(id: string) {
   const it = find(id);
   if (!it || !(it.state === "failed" || it.state === "held")) return;
+  takeBack(it);
+}
+
+function takeBack(it: OutItem) {
+  const { id } = it;
   const key = keyOf(it.hostId, it.agentId);
   const now = draftOf(key).trim();
   setDraft(key, now ? `${it.draft}\n${now}` : it.draft);
@@ -359,9 +413,10 @@ function startNext(key: string) {
     if (next.step !== "offline") patch(next.id, { step: "offline" });
     return;
   }
-  inflight.add(key);
-  void run(next.id).finally(() => {
-    inflight.delete(key);
+  const token = nextToken++;
+  inflight.set(key, { id: next.id, token });
+  void run(next.id, token).finally(() => {
+    if (inflight.get(key)?.token === token) inflight.delete(key);
     pump();
   });
 }
@@ -385,36 +440,74 @@ function joinHeld(key: string): OutItem {
   return patch(first.id, { ...joined, state: "sending", step: "queued" })!;
 }
 
-/** Type one message in and press Enter, waking its thread first. */
-async function run(id: string) {
+/** A step's time limit ran out with the machine still connected. */
+class TimedOut extends Error {}
+
+/** `p`, or TimedOut after `ms`. */
+function within<T>(ms: number, p: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = timing.timer(() => reject(new TimedOut()), ms);
+    p.then(
+      (v) => (stop(), resolve(v)),
+      (e) => (stop(), reject(e)),
+    );
+  });
+}
+
+const machineName = (hostId: string) => getApp().hosts.find((h) => h.id === hostId)?.name ?? "Its machine";
+
+/** Type one message in and press Enter, waking its thread first. `token`
+ *  is this try's: a Retry or Cancel meanwhile lets it go, and from then on
+ *  it does nothing more. */
+async function run(id: string, token: number) {
   const start = find(id);
   if (!start) return;
   const { hostId, agentId } = start;
   const key = keyOf(hostId, agentId);
   const c = conn(hostId);
   const session = { Agent: agentId };
+  const name = machineName(hostId);
+  const mine = () => inflight.get(key)?.token === token && !!find(id);
   let release: (() => void) | null = null;
   try {
     if (start.unsure && (await settle(start))) return;
+    if (!mine()) return;
     let it = find(id)!;
     if (!it.typed) {
       for (const h of hooksOf(id)) {
         if (!h.check) continue;
+        const left = CHECK_MS - find(id)!.checked;
+        if (left <= 0) return fail(id, `${name} didn't answer while checking the card.`);
         patch(id, { step: "check" });
-        await h.check();
+        const began = timing.now();
+        try {
+          await within(left, h.check());
+        } catch (e) {
+          if (!mine()) return;
+          if (!upNow(hostId)) {
+            // Cut short by the connection: checked again once it's back.
+            patch(id, { step: "offline", checked: find(id)!.checked + timing.now() - began });
+            return;
+          }
+          if (e instanceof TimedOut) return fail(id, `${name} didn't answer while checking the card.`);
+          throw e;
+        }
+        if (!mine()) return;
       }
       if (!liveAgent(hostId, agentId)?.alive) {
         patch(id, { step: "wake" });
-        const woke = await wake(hostId, agentId);
+        const woke = await wake(hostId, agentId, mine);
         release = woke.release;
+        if (!mine()) return;
         if (!woke.ok) return void patch(id, { step: "offline" });
       }
       it = patch(id, { step: "type" })!;
       if (!upNow(hostId)) return void patch(id, { step: "offline" });
       typedAt.set(key, timing.now());
       try {
-        await c.sendInput(session, it.text.includes("\n") ? `\x1b[200~${it.text}\x1b[201~` : it.text);
+        await within(KEY_MS, c.sendInput(session, it.text.includes("\n") ? `\x1b[200~${it.text}\x1b[201~` : it.text));
       } catch (e) {
+        if (e instanceof TimedOut) return fail(id, `${name} didn't answer as it was typed, so it may be in its terminal's input. Check, then Retry or Edit.`);
         return lost(id, "type", e);
       }
       patch(id, { typed: true });
@@ -424,13 +517,14 @@ async function run(id: string) {
     patch(id, { step: "enter" });
     if (!upNow(hostId)) return void patch(id, { step: "offline" });
     try {
-      await c.sendInput(session, "\r");
+      await within(KEY_MS, c.sendInput(session, "\r"));
     } catch (e) {
+      if (e instanceof TimedOut) return fail(id, `${name} didn't answer as Enter went, so it may have gone. Check the thread, then Retry (only Enter goes) or Edit.`);
       return lost(id, "enter", e);
     }
     done(id);
   } catch (e) {
-    fail(id, errText(e));
+    if (mine()) fail(id, errText(e));
   } finally {
     release?.();
   }
@@ -472,7 +566,7 @@ async function settle(it: OutItem): Promise<boolean> {
   const a = liveAgent(it.hostId, it.agentId);
   let t: { entries: Entry[] } | null = null;
   try {
-    if (a) t = await conn(it.hostId).readTranscript(a, it.after >= 0 ? it.after : null);
+    if (a) t = await within(KEY_MS, conn(it.hostId).readTranscript(a, it.after >= 0 ? it.after : null));
   } catch {
     // Gone again: settled next time.
     if (!upNow(it.hostId)) return true;
@@ -495,18 +589,19 @@ async function settle(it: OutItem): Promise<boolean> {
 }
 
 /** A thread asleep (reaped when idle) is woken by attaching it, and typed to
- *  once its CLI has had a moment to come up, as the desktop's followUp does. */
-async function wake(hostId: string, agentId: string): Promise<{ ok: boolean; release: () => void }> {
+ *  once its CLI has had a moment to come up, as the desktop's followUp does.
+ *  Not ok: its machine went out of reach, or the try was let go. */
+async function wake(hostId: string, agentId: string, mine: () => boolean): Promise<{ ok: boolean; release: () => void }> {
   const c = conn(hostId);
   const session = { Agent: agentId };
   void c.attach(session, sizeFor(hostId, agentId)).catch(() => {});
   const release = () => void c.detach(session).catch(() => {});
   const deadline = timing.now() + WAKE_MS;
   while (!liveAgent(hostId, agentId)?.alive) {
-    if (!online(getApp(), hostId)) return { ok: false, release };
+    if (!online(getApp(), hostId) || !mine()) return { ok: false, release };
     if (timing.now() > deadline) {
       release();
-      throw new Error(`${liveAgent(hostId, agentId)?.name ?? agentId} didn't start; try again once it's up`);
+      throw new Error(`${liveAgent(hostId, agentId)?.name ?? agentId} didn't start on ${machineName(hostId)}; try again once it's up`);
     }
     await timing.wait(300);
   }

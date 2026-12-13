@@ -9,6 +9,8 @@ import type { Agent } from "@shared/nebula/types";
 import { liveReply, picksLine, replyFor, sameAsks, togglePick, type Picks, type Skip } from "./replyCards";
 import type { Deliver, OutItem } from "./outbox";
 import { conn } from "./conns";
+import type { HostClient } from "./hostClient";
+import { getApp, liveOf } from "./store";
 import { track, where } from "@/metrics/track";
 
 export interface Taps {
@@ -74,9 +76,18 @@ export function sendPicks(
   const from = where() ?? undefined;
   let changedUnder = false;
   const check = async () => {
-    const t = await conn(hostId)
-      .readTranscript(agent, null)
-      .catch(() => null);
+    // From the card on: whether anything came after it, without the whole
+    // transcript (which a busy link to its machine is slow to bring).
+    let t: Awaited<ReturnType<HostClient["readTranscript"]>>;
+    try {
+      t = await conn(hostId).readTranscript(agent, at.n);
+    } catch (e) {
+      // Lost with the connection: the outbox checks again once it's back.
+      if (liveOf(getApp(), hostId).socket !== "up") throw e;
+      // Its machine can't read it (an older Observatory without the
+      // command): sent unchecked, as a thread with no log is.
+      return;
+    }
     if (!t) return;
     const stale = (why: string) => track("action", "card.send", { ok: false, step: why, from }, hostId);
     if (liveReply(t.entries, skip) !== at.n) {
@@ -105,6 +116,8 @@ export function sendPicks(
     },
     onFail: () => unsend(key, at.n),
     onEdit: () => {
+      // Edit after Not sent, or Cancel: the card takes taps again, with these.
+      unsend(key, at.n);
       if (!changedUnder) setTaps(key, at.n, picks);
     },
   });
@@ -128,6 +141,7 @@ export function sendQuick(hostId: string, agent: Agent, n: number, text: string,
       onSent?.();
     },
     onFail: () => unsend(key, n),
+    onEdit: () => unsend(key, n),
   });
 }
 

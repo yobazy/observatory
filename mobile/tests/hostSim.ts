@@ -33,6 +33,11 @@ export function machines(...ids: string[]) {
     now += ms;
     return new Promise((r) => setTimeout(r, 0));
   };
+  // A step's time limit runs on the hand-moved clock (pass() moves it).
+  timing.timer = (fn: () => void, ms: number) => {
+    const id = c.setTimeout(fn, ms);
+    return () => c.clearTimeout(id);
+  };
   resetOutbox();
   for (const k of ["pc", "mac"]) for (const a of ["lead", "held", "agent-1", "agent-2"]) setDraft(`${k}/${a}`, "");
   const conns = createConns({
@@ -56,12 +61,29 @@ export function machines(...ids: string[]) {
   /** Every key and line typed into `id`'s threads, on every socket it had: [thread, data]. */
   const typedLog: Record<string, [string, string][]> = {};
   const transcripts: Record<string, Entry[]> = {};
+  /** Commands each machine leaves unanswered, or answers with an error. */
+  const held = new Set<string>();
+  const errs: Record<string, string> = {};
 
   const sim = {
     clock: c,
     advance(ms: number) {
       now += ms;
       c.advance(ms);
+    },
+    /** `ms` go by, a second at a time, each machine answering its pings
+     *  (and nothing else) as it would. */
+    async pass(ms: number) {
+      for (let t = 0; t < ms; t += 1000) {
+        sim.advance(Math.min(1000, ms - t));
+        for (const ws of made.filter((w) => !w.closed && w.readyState === 1))
+          for (const m of msgs(ws))
+            if (m.cmd === "ping" && !done(ws).has(m.id)) {
+              done(ws).add(m.id);
+              ws.reply({ id: m.id, ok: "pong" });
+            }
+        await settle();
+      }
     },
     /** Its socket up and its daemon in, with these threads. */
     async up(id: string, agents: Agent[]) {
@@ -93,7 +115,12 @@ export function machines(...ids: string[]) {
         let any = false;
         for (const m of msgs(ws)) {
           if (done(ws).has(m.id)) continue;
-          if (m.cmd === "send_input") {
+          if (held.has(m.cmd) || (m.cmd === "send_input" && held.has(`send_input:${String(m.args.data)}`))) continue;
+          if (errs[m.cmd]) {
+            done(ws).add(m.id);
+            any = true;
+            ws.reply({ id: m.id, err: errs[m.cmd] });
+          } else if (m.cmd === "send_input") {
             const no = refuse?.(String(m.args.data));
             done(ws).add(m.id);
             any = true;
@@ -110,7 +137,8 @@ export function machines(...ids: string[]) {
             done(ws).add(m.id);
             any = true;
             const session = String(m.args.session);
-            const entries = transcripts[session.replace(/^s-/, "")] ?? [];
+            const from = typeof m.args.from === "number" ? m.args.from : -1;
+            const entries = (transcripts[session.replace(/^s-/, "")] ?? []).filter((e) => e.n >= from);
             ws.reply({ id: m.id, ok: { entries, dropped: 0, turnEndedAt: null } });
           }
         }
@@ -118,6 +146,21 @@ export function machines(...ids: string[]) {
         if (!any) break;
       }
     },
+    /** Leave `cmd` unanswered from now on (`send_input:<data>` for one
+     *  key), until `release`. */
+    hold(cmd: string) {
+      held.add(cmd);
+    },
+    release(cmd: string) {
+      held.delete(cmd);
+    },
+    /** Answer `cmd` with this error, as an older server does a command it
+     *  doesn't have. */
+    refuse(cmd: string, err: string) {
+      errs[cmd] = err;
+    },
+    /** What was asked of `id` with `cmd`, on its current socket. */
+    asked: (id: string, cmd: string) => msgs(sock(id)).filter((m) => m.cmd === cmd),
     /** Take the first key waiting to be typed, and only that. */
     async answerOne(id: string) {
       const ws = sock(id);

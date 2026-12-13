@@ -26,7 +26,7 @@ import { sent as sentToast } from "@/nebula/toast";
 import { typeInto } from "./ReplyEntry";
 import { Inline, ReplyCard } from "./ReplyCard";
 import { AskPanel } from "./AskPanel";
-import { OutNote, outWords } from "./Outgoing";
+import { OutNote, outWords, StuckActs } from "./Outgoing";
 import { Markdown } from "./Markdown";
 import { Press, Skeleton } from "./Motion";
 import { haptic } from "@/lib/haptics";
@@ -235,9 +235,12 @@ function CardBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
         out.state === "failed" ? (
           <OutNote item={out} />
         ) : (
-          <Text style={[styles.going, out.state === "sent" && { color: C.done }]} accessibilityLiveRegion="polite">
-            {out.state === "sent" ? `✓ Sent ${out.label ?? ""}` : `Sending ${out.label ?? ""}…${outWords(out, host?.name).replace(/^Sending…/, "")}`}
-          </Text>
+          <View style={styles.goingRow}>
+            <Text style={[styles.going, out.state === "sent" && { color: C.done }]} accessibilityLiveRegion="polite">
+              {out.state === "sent" ? `✓ Sent ${out.label ?? ""}` : `Sending ${out.label ?? ""}…${outWords(out, host?.name).replace(/^Sending…/, "")}`}
+            </Text>
+            <StuckActs item={out} />
+          </View>
         )
       ) : !quick || lettered ? (
         <View style={styles.sendRow}>
@@ -291,4 +294,5 @@ const styles = StyleSheet.create({
   sendIdle: { backgroundColor: C.raised },
   sendText: { color: C.accentInk, fontSize: 15, fontWeight: "800" },
   going: { color: C.muted, fontSize: 14, fontWeight: "600" },
+  goingRow: { gap: 6 },
 });

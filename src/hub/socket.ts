@@ -53,6 +53,8 @@ export class HubSocket {
   private backoff = FIRST_BACKOFF_MS;
   private reconnect: unknown = null;
   private pingTimer: unknown = null;
+  /** Messages in so far: any of them says the socket is alive. */
+  private heard = 0;
   private stopped = true;
   state: SocketState = "down";
   /** Why it last went down, for the offline bar. */
@@ -168,6 +170,7 @@ export class HubSocket {
   }
 
   private receive(text: string) {
+    this.heard++;
     let msg: { id?: number; ok?: unknown; err?: unknown; event?: string; payload?: unknown };
     try {
       msg = JSON.parse(text);
@@ -210,7 +213,17 @@ export class HubSocket {
   private schedulePing(socket: WsLike) {
     this.pingTimer = this.timers.setTimeout(() => {
       if (this.ws !== socket) return;
-      const dead = this.timers.setTimeout(() => this.lost(socket, "The machine stopped answering."), PING_DEADLINE_MS);
+      // Dead when nothing at all comes in for the deadline: a pong queued
+      // behind big answers on a slow link is late, not lost.
+      let dead: unknown = null;
+      const watch = (heard: number) => {
+        dead = this.timers.setTimeout(() => {
+          if (this.ws !== socket) return;
+          if (this.heard !== heard) watch(this.heard);
+          else this.lost(socket, "The machine stopped answering.");
+        }, PING_DEADLINE_MS);
+      };
+      watch(this.heard);
       const done = () => {
         this.timers.clearTimeout(dead);
         if (this.ws === socket) this.schedulePing(socket);

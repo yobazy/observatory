@@ -15,6 +15,7 @@ import { findLeads } from "./leads";
 import { conn } from "./client";
 import { PutAway } from "./putAway";
 import { track } from "@/metrics/track";
+import { sendingTo } from "./outbox";
 
 export type { Decision } from "@shared/nebula/waiting";
 
@@ -83,12 +84,14 @@ async function scan() {
   try {
     const s = getApp();
     const machines = reachedOf(s);
-    const rows = toRead(machines, Date.now(), leadsOf(s));
+    // Not a machine something is being sent to: a reply's keys go first,
+    // not behind a batch of whole transcripts on a slow link (outbox.ts).
+    const rows = toRead(machines, Date.now(), leadsOf(s)).filter((r) => !sendingTo(r.hostId));
     const stale = rows.filter((r) => {
       const f = found.get(r.key);
       return !f || f.at !== r.agent.status_changed_at || f.status !== r.agent.status || reread.has(r.key);
     });
-    reread.clear();
+    for (const r of rows) reread.delete(r.key);
     publish(firstDone);
     // A few at a time, the list shown after each.
     for (let i = 0; i < stale.length; i += 4) {

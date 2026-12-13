@@ -28,6 +28,8 @@ export interface Hello {
   protocol: number;
   nebulaProtocol?: number;
   socket?: string;
+  /** The socket's subprotocol (S74's servers on); missing on an older Observatory. */
+  socketProtocol?: string;
   features?: { webPush?: boolean; apns?: boolean; apnsTopic?: string | null; dictation?: boolean };
   device?: { id: string; name: string } | null;
 }

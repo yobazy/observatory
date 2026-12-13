@@ -11,6 +11,7 @@ import type { FleetSocket } from "@shared/hub/fleet";
 import { decodeBase64 } from "@/lib/base64";
 import { track } from "@/metrics/track";
 import { noteShown } from "./shownFiles";
+import { noteRefusal } from "./olderServer";
 
 /** Long enough for a slow `git worktree add`, short enough to notice a hung daemon. */
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -75,7 +76,11 @@ export class HostClient {
   invoke<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
     const s = this.sock();
     if (!s) return Promise.reject(new Error("That machine isn't paired any more."));
-    return s.invoke<T>(cmd, args);
+    return s.invoke<T>(cmd, args).catch((e: unknown) => {
+      // A command an older Observatory doesn't have (olderServer.ts).
+      noteRefusal(this.hostId, errText(e));
+      throw e;
+    });
   }
 
   /** Fire-and-forget nebula request: `send("Detach", { session })`. */

@@ -101,6 +101,26 @@ describe("the hub socket", () => {
     assert.equal(made[0].closed, true);
   });
 
+  it("a socket still bringing other answers in isn't dead while its ping waits behind them; one that goes quiet is", async () => {
+    // A busy link (the phone's Decisions tab reading many transcripts from
+    // one machine) delays the pong behind big answers: the socket was
+    // dropped every 29 s and every request in flight failed with it.
+    const { s, made, c, states } = setup();
+    s.start();
+    made[0].open();
+    c.advance(PING_EVERY_MS);
+    for (let i = 0; i < 3; i++) {
+      c.advance(PING_DEADLINE_MS - 1000);
+      made[0].reply({ event: "nebula://event", payload: { Busy: i } });
+    }
+    assert.equal(states[states.length - 1], "up");
+    assert.equal(made[0].closed, false);
+    // Quiet for a whole deadline after the last answer: dead.
+    c.advance(2 * PING_DEADLINE_MS);
+    assert.ok(states.includes("down"));
+    assert.equal(made[0].closed, true);
+  });
+
   it("an answered ping keeps it up and pings again", async () => {
     const { s, made, c, states } = setup();
     s.start();

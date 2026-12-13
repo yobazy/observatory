@@ -64,3 +64,4 @@
 - Round 3 (phone): a second action toast replaces a first still showing (only a plain toast over one is held back); queue them if two Starts finishing together ever lose one.
 - Round 3 (phone): a failed Start's toast Edit pushes another New task when the form is still open under where you went; bring that one forward instead.
 - Round 3 (phone): habits round 1 kept under a `local:…` group key aren't found once the project's origin turns its key to `github:…` (round 2's machine-project keys are); they fade as new starts are noted.
+- Phone hang (2026-12-12): the Decisions tab reads each listed thread's whole transcript, and all of them again every minute (`decisions.ts` recheck); read only what came after the last read (or the entries since the card) so a machine on a slow link isn't kept full.

@@ -6,7 +6,8 @@
 // another), Notifications (each machine's on or off, and a test buzz), Usage
 // (S83: the plan limits' line, opening the meters that were a tab), and App
 // (its version, what it's running, Check for updates, and the workflow
-// metrics, S79; Celebrations, S82). (The edit sheet waits for the menu's to
+// metrics, S79; Celebrations, S82). A machine on an older Observatory says
+// so on its row, with how to update it (olderServer.ts). (The edit sheet waits for the menu's to
 // close: iOS shows one modal at a time.)
 import { useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -29,6 +30,7 @@ import { testApns } from "@/api/api";
 import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
 import { useMachines } from "@/nebula/fleet";
+import { olderServer, olderWords, useRefusals } from "@/nebula/olderServer";
 import { machineShellProject } from "@/nebula/shell";
 import { openShellAt } from "@/nebula/shellNav";
 import type { SheetAction } from "@/components/Sheet";
@@ -41,6 +43,7 @@ export default function Hosts() {
   const [editing, setEditing] = useState<Host | null>(null);
   const machines = useMachines();
   const insets = useSafeAreaInsets();
+  useRefusals();
 
   /** Terminal, said where it opens. */
   const terminal = (h: Host): SheetAction => {
@@ -94,6 +97,12 @@ export default function Hosts() {
                     <Text style={styles.addr} numberOfLines={1}>
                       {state} · {h.sameOrigin ? "same origin (dev only)" : h.address}
                     </Text>
+                    {olderServer(h.id, l?.hello) ? (
+                      <View style={styles.older} accessible accessibilityLabel={`${olderWords(h.name).title}. ${olderWords(h.name).how}`}>
+                        <Text style={styles.olderTitle}>{olderWords(h.name).title}</Text>
+                        <Text style={styles.olderHow}>{olderWords(h.name).how}</Text>
+                      </View>
+                    ) : null}
                   </View>
                 </Pressable>
                 <Pressable hitSlop={8} onPress={() => setMenu(h)} accessibilityLabel={`${h.name}: actions`} style={styles.more}>
@@ -232,6 +241,9 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { color: C.text, fontSize: 17, fontWeight: "600" },
   addr: { color: C.faint, fontSize: 13, marginTop: 2 },
+  older: { marginTop: 6, gap: 2 },
+  olderTitle: { color: C.amber, fontSize: 13, fontWeight: "700" },
+  olderHow: { color: C.muted, fontSize: 13, lineHeight: 18 },
   more: { paddingHorizontal: 16, paddingVertical: 14 },
   moreText: { color: C.muted, fontSize: 22 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },

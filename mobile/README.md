@@ -123,7 +123,8 @@ Home and Settings say to pair it again.
   `src/nebula/waiting.ts`), Projects (each project once, its threads from every machine it's on,
   `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Usage, App:
   version, updates). `usage` is the plan limits per machine, one card per account, opened from
-  Settings › Usage or Home's usage line. A machine's screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
+  Settings › Usage or Home's usage line. A machine on an older Observatory says so on its
+  Machines row, with how to update it (`nebula/olderServer.ts`). A machine's screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
   thread's, or a terminal tab's with `?kind=terminal`, such as a shell from a project's or a
   machine's ⋯: `nebula/shell.ts`), `changes/[id]`, `files/[id]`, `file`. `thread/[id]` takes an
   old `observatory://thread/<id>` link to the machine with that thread. `new` (New task: the
@@ -167,7 +168,9 @@ Home and Settings say to pair it again.
 - What you send a thread (S84): `src/nebula/outbox.ts` takes it at the tap and shows it at once
   (Sending…, Sent, Goes when its turn ends, Not sent with Retry and Edit;
   `components/Outgoing.tsx`), goes on if you leave the thread or the connection drops, never
-  types it twice, and lets the transcript's copy take its bubble's place. Per machine and thread;
+  types it twice, and lets the transcript's copy take its bubble's place. Every step has a time
+  limit and says itself (`nebula/outWords.ts`: checking, starting it, waiting for the machine);
+  stuck before a key went, it offers Cancel and Retry. Per machine and thread;
   S77's lead outbox is a layer over it. Tested through the real connection to a fake socket
   (`tests/outbox.test.ts`, `tests/hostSim.ts`).
 - `src/theme.ts`: the palette, `TAP` (44 points, the least a thing you tap measures), `SLOP` (a
