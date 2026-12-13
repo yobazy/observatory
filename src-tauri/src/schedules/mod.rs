@@ -17,6 +17,8 @@ pub mod store;
 pub mod watch;
 
 #[cfg(test)]
+mod run_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::daemon::Sink;
