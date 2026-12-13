@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from "react";
 import type { LeadLevel } from "./leadLevel";
 import { careDefaultOf, type CareDefault } from "./care.ts";
+import { sharedFilesOf, type SharedFile } from "./sharedFileList.ts";
 
 /** Isolated: each task gets its own worktree. Shared: tasks run side by side
  *  in the main checkout, at most `concurrency` at once. */
@@ -74,6 +75,9 @@ export interface ProjectCard {
   /** Also run the repo's own `orca.yaml` `scripts.setup` / `scripts.archive`
    *  when no command is set here. Off unless on, since it's code from the repo. */
   useOrcaYaml?: boolean;
+  /** Paths a new worktree gets from the main checkout before its setup
+   *  script, copied or linked (sharedFiles.ts). Unset or empty: none. */
+  sharedFiles?: SharedFile[];
   /** The project's lead (lead.ts): a long-lived thread told of each task's
    *  turn ends, failures, waits and PRs. Unset: no lead, and nothing sent. */
   lead?: CardLead;
@@ -323,6 +327,7 @@ function normalize(x: unknown): ProjectCard | null {
     ...(careDefaultOf(c.care) ? { care: careDefaultOf(c.care) } : {}),
     ...(c.scopeOff === true ? { scopeOff: true } : {}),
     ...(leadOf(c.lead) ? { lead: leadOf(c.lead)! } : {}),
+    ...(sharedFilesOf(c).length ? { sharedFiles: sharedFilesOf(c) } : {}),
   };
 }
 

@@ -7,6 +7,7 @@ import { isPreview, request } from "./client";
 import { getState } from "./store";
 import { markCreated, shouldPreflight } from "./launch.ts";
 import { runSetup } from "./workspaceHooks";
+import { hasSharedFiles, placeSharedFiles } from "./sharedFiles";
 import type { AgentKind, Worktree } from "./types";
 
 /** Create a worktree on `branch` and note that the app made it. Resolves
@@ -15,9 +16,12 @@ export async function newWorktree(project: string, branch: string, base: string 
   const created = await request("CreateWorktree", { project, branch, base });
   if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
   markCreated(created.Worktree);
-  // The project's setup script, in the background: the thread starts meanwhile.
   const id = created.Worktree;
-  void worktreeRow(id).then((wt) => wt && runSetup(wt));
+  // The project's shared files first, so the thread finds its .env; then its
+  // setup script, in the background: the thread starts meanwhile.
+  const wt = hasSharedFiles(project) ? await worktreeRow(id) : null;
+  if (wt) await placeSharedFiles(wt);
+  void (wt ? Promise.resolve(wt) : worktreeRow(id)).then((w) => w && runSetup(w));
   return id;
 }
 

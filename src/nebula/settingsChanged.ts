@@ -145,6 +145,7 @@ const HAND: Record<string, Default> = {
     archiveCommand: undefined,
     useOrcaYaml: undefined,
   }),
+  "project-shared-files": cardField((c) => (c.sharedFiles ?? []).map((f) => `${f.mode} ${f.path}`).join("\n"), "", { sharedFiles: undefined }),
   "project-home": cardField((c) => c.isHome, false, { isHome: false, homeFolder: null }),
   "project-permissions": cardField((c) => c.permissions, null, { permissions: undefined }),
   "project-care": cardField((c) => c.care, null, { care: undefined }),
