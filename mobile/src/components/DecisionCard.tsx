@@ -139,7 +139,7 @@ export const DecisionCard = memo(function DecisionCard({
 function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
   // As the reader reads it: every moment while it waits, from the screen in front only.
   const every = screenEvery(d.agent, WAITING_EVERY_MS);
-  const screen = useScreen(d.hostId, d.agent, every !== null, every ?? undefined);
+  const { screen, fresh } = useScreen(d.hostId, d.agent, every !== null, every ?? undefined);
   const ask = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
   const said = d.w.said.trim().split(/\n\s*\n/).pop()?.trim();
   return (
@@ -154,7 +154,7 @@ function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
         <Skeleton rows={1} label="Reading its terminal" />
       ) : ask ? (
         <View style={styles.panel}>
-          <AskPanel hostId={d.hostId} agent={d.agent} ask={ask} onAnswered={onAnswered} />
+          <AskPanel hostId={d.hostId} agent={d.agent} ask={ask} fresh={fresh} onAnswered={onAnswered} />
         </View>
       ) : (
         <Text style={styles.said}>Its terminal isn't running. Open the thread to wake it.</Text>

@@ -77,7 +77,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const transcript = useTranscript(hostId, agent);
   // What its terminal asks while it's on screen (S78): answered here. Read
   // every 2 s while it works, for the live line too (round 1).
-  const { ask, screen } = useTerminalAsk(hostId, agent, 2_000);
+  const { ask, screen, fresh: askFresh } = useTerminalAsk(hostId, agent, 2_000);
   const cards = useThreadCards(hostId, id, transcript?.entries); // S80
   const files = useThreadFiles(hostId, id, transcript?.entries, wt?.path); // S81
   const [menu, setMenu] = useState(false);
@@ -235,7 +235,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         />
       )}
       {ask ? (
-        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} bottom={insets.bottom} />
+        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={askFresh} bottom={insets.bottom} />
       ) : cards.card && agent.status !== "running" ? (
         // S80: the latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={typeInto(hostId, agent)} />

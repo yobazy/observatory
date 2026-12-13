@@ -12,7 +12,7 @@ vi.mock("@/nebula/client", () => ({
 }));
 
 import { readScreen } from "@/nebula/screen";
-import { guessSize, readAsk } from "@/nebula/terminalAsk";
+import { guessSize, readAsk, shownScreen } from "@/nebula/terminalAsk";
 import { decodeBase64 } from "@/lib/base64";
 import { agent } from "./fixtures";
 import * as screens from "./screens";
@@ -145,5 +145,29 @@ describe("how often a thread's screen is read", () => {
     expect(screenEvery({ status: "running", alive: false }, 2_000)).toBe(null);
     expect(screenEvery({ status: "finished", alive: true }, 2_000)).toBe(null);
     expect(screenEvery(undefined, 2_000)).toBe(null);
+  });
+});
+
+describe("the screen kept while another is over it (round 3 review)", () => {
+  const a = "h1\nagent-1\ntrue";
+  const b = "h1\nagent-2\ntrue";
+  const read = { key: a, visit: 3, lines: screens.bashPrompt };
+
+  it("a screen read before it came back in front shows, but its answers wait for the first read since", () => {
+    // Read on this visit: shown, and its buttons answer.
+    expect(shownScreen(read, a, 3)).toEqual({ screen: screens.bashPrompt, fresh: true });
+    // Back from the terminal (visit 4): the old question stays on screen, not fresh.
+    expect(shownScreen(read, a, 4)).toEqual({ screen: screens.bashPrompt, fresh: false });
+    // The first read since lands: fresh again.
+    expect(shownScreen({ ...read, visit: 4 }, a, 4).fresh).toBe(true);
+  });
+
+  it("another thread or machine never shows the one before's screen, not even for a render", () => {
+    expect(shownScreen(read, b, 3)).toEqual({ screen: undefined, fresh: false });
+    expect(shownScreen(read, "h2\nagent-1\ntrue", 3).screen).toBe(undefined);
+    expect(shownScreen(read, "h1\nagent-1\nfalse", 3).screen).toBe(undefined);
+    expect(shownScreen(undefined, a, 1)).toEqual({ screen: undefined, fresh: false });
+    // No live terminal is said as null, and counts as read.
+    expect(shownScreen({ key: a, visit: 1, lines: null }, a, 1)).toEqual({ screen: null, fresh: true });
   });
 });

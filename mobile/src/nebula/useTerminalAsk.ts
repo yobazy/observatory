@@ -14,12 +14,13 @@ import { readAsk, screenEvery, type TerminalAsk } from "./terminalAsk";
 
 const sameAsk = (a: TerminalAsk | null, b: TerminalAsk | null) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 
-/** `workingMs`: how often to read it while it works. */
-export function useTerminalAsk(hostId: string, agent: Agent | undefined, workingMs = 3_000): { screen: string[] | null | undefined; ask: TerminalAsk | null } {
+/** `workingMs`: how often to read it while it works. `fresh`: read since
+ *  it came back in front, so its answer buttons may be tapped (useScreen). */
+export function useTerminalAsk(hostId: string, agent: Agent | undefined, workingMs = 3_000): { screen: string[] | null | undefined; ask: TerminalAsk | null; fresh: boolean } {
   const waiting = agent?.status === "needs_feedback";
   const working = agent?.status === "running" && !!agent.alive;
   const every = screenEvery(agent, workingMs);
-  const screen = useScreen(hostId, agent, every !== null, every ?? undefined);
+  const { screen, fresh } = useScreen(hostId, agent, every !== null, every ?? undefined);
   const read = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
   // Each read is a new screen: a question counts once the one before agreed.
   const prev = useRef<TerminalAsk | null>(null);
@@ -29,5 +30,5 @@ export function useTerminalAsk(hostId: string, agent: Agent | undefined, working
     setSteady(sameAsk(question, prev.current) ? question : null);
     prev.current = question;
   }, [read]);
-  return { screen, ask: waiting ? read : working ? steady : null };
+  return { screen, ask: waiting ? read : working ? steady : null, fresh };
 }

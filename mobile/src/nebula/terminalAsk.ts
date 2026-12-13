@@ -23,6 +23,21 @@ export function screenEvery(agent: { status: AgentStatus; alive: boolean } | und
   return agent?.status === "running" && agent.alive ? working : null;
 }
 
+/** A screen as useScreen keeps it: whose it is (the machine, the thread,
+ *  whether it's read now) and which visit read it. A visit starts each time
+ *  reading starts: back in front, or another thread. */
+export type KeptScreen = { key: string; visit: number; lines: string[] | null };
+
+/** What useScreen hands back. Another thread's or machine's read never
+ *  shows: undefined until its own first read. One an earlier visit read
+ *  shows (so coming back from the terminal doesn't blank), but isn't
+ *  `fresh`: its buttons wait for the first read since, as another question
+ *  may be up by now (round 3 review). */
+export function shownScreen(kept: KeptScreen | undefined, key: string, visit: number): { screen: string[] | null | undefined; fresh: boolean } {
+  if (!kept || kept.key !== key) return { screen: undefined, fresh: false };
+  return { screen: kept.lines, fresh: kept.visit === visit };
+}
+
 export type TerminalAsk =
   /** A question with choices, as the desktop reads one. */
   | { kind: "question"; q: Question }

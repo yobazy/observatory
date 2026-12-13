@@ -16,7 +16,10 @@
 // touches another's; picking a project shows its own draft, or takes what's
 // typed along when it has none; a picked project that's gone says so rather
 // than giving way to the first; a failed Start keeps the worktree it made
-// with the draft, and its toast leads back to the form.
+// with the draft, and its toast leads back to the form. Round 3 review:
+// while Start runs nothing can be picked (a project picked then would take
+// its worktree), a failed one's draft is written at once, and there's only
+// ever one form (Edit brings it back rather than opening a second).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, InputAccessoryView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useIsFocused, useLocalSearchParams } from "expo-router";
@@ -179,8 +182,13 @@ export default function NewTask() {
     setTask(t);
     keep({ task: t, branch: typed, worktree: keptTree });
   };
+  // One Start at a time: the header's and the keyboard bar's, tapped twice
+  // before the spinner shows, would start two. While it runs nothing is
+  // picked: the form stays on the place it's starting in.
+  const starting = useRef(false);
   // A checkout picked: the made worktree stays with the draft only while it's the one.
   const pickWhere = (id: string) => {
+    if (starting.current) return;
     touch();
     setWhere(id);
     if (made) keep({ task, branch: typed, worktree: id === made ? made : undefined });
@@ -189,6 +197,7 @@ export default function NewTask() {
   // shows that (what's typed here stays kept where it was); else what's
   // typed goes along to it.
   const moveTo = (g: ProjectGroup, to: Location) => {
+    if (starting.current) return;
     touched.current = true;
     setOpen(null);
     setPicked(placeOf(to));
@@ -224,9 +233,6 @@ export default function NewTask() {
     router.replace({ pathname: "/add", params: { clone: group.source, host: hostId } });
   };
 
-  // One Start at a time: the header's and the keyboard bar's, tapped twice
-  // before the spinner shows, would start two.
-  const starting = useRef(false);
   const start = async () => {
     if (!ready || !at || !group || starting.current) return;
     starting.current = true;
@@ -300,7 +306,9 @@ export default function NewTask() {
         setMade(tree);
       }
       setError(errText(e));
-      keep({ task, branch: typed, worktree: tree }, at, group);
+      // For the place it ran in, and written now: Edit on the toast reads it.
+      keep({ task, branch: typed, worktree: tree }, place, group);
+      flushDraft();
       // Left: the toast leads back to the form, on this project and machine,
       // where the draft (and the worktree it made) fill it again.
       if (!here.current)
@@ -372,7 +380,7 @@ export default function NewTask() {
           label="Project"
           value={group.name}
           icon={<ProjectMark name={group.name} places={group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={22} />}
-          open={open === "project"} onPress={groups.length > 1 ? () => toggle("project") : undefined}>
+          open={open === "project"} onPress={!busy && groups.length > 1 ? () => toggle("project") : undefined}>
           {groups.map((g) => (
             <Option
               key={g.key}
@@ -415,7 +423,7 @@ export default function NewTask() {
           label="Run on"
           value={at.online ? at.hostName : `${at.hostName} (not reached)`}
           open={open === "runOn"}
-          onPress={group.locations.length > 1 || (others.length && group.source) ? () => toggle("runOn") : undefined}
+          onPress={!busy && (group.locations.length > 1 || (others.length && group.source)) ? () => toggle("runOn") : undefined}
         >
           {group.locations.map((l) => (
             <Option
@@ -437,7 +445,7 @@ export default function NewTask() {
           label="Where"
           value={checkout ? (checkout.is_main ? `${checkout.branch} (main)` : checkout.branch) : `New worktree · ${branch}`}
           open={open === "where" || open === "base"}
-          onPress={() => toggle("where")}
+          onPress={busy ? undefined : () => toggle("where")}
         >
           <Option label="New worktree" detail={`${branch} from ${base ?? defaultBase}`} on={isNew} onPress={() => pickWhere(NEW)} />
           {isNew ? (
@@ -482,7 +490,7 @@ export default function NewTask() {
             <Option key={t.id} label={t.is_main ? `${t.branch} (main)` : t.branch} detail="Existing checkout" on={t.id === checkout?.id} onPress={() => (pickWhere(t.id), setOpen(null))} />
           ))}
         </PickRow>
-        <PickRow label="Agent" value={agentLabel} open={open === "agent"} onPress={() => toggle("agent")}>
+        <PickRow label="Agent" value={agentLabel} open={open === "agent"} onPress={busy ? undefined : () => toggle("agent")}>
           {kinds.map((k, i) => (
             <Option key={k} label={KIND_LABEL[k]} detail={i === 0 ? "Your default" : undefined} on={chosen === k} onPress={() => (setRun(k), setOpen(null))} />
           ))}

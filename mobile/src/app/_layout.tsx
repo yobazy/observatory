@@ -47,7 +47,10 @@ export default function Layout() {
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
             <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal" }} />
-            <Stack.Screen name="new" options={{ title: "New task", presentation: "modal" }} />
+            {/* One New task form at most: going to it again (a failed Start's
+                toast, Edit) brings the open one forward rather than a second
+                that could start the same task again. */}
+            <Stack.Screen name="new" dangerouslySingular options={{ title: "New task", presentation: "modal" }} />
           </Stack>
           <Toast />
         </View>
