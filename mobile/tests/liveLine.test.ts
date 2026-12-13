@@ -39,4 +39,37 @@ describe("a working thread's live line, read off its terminal", () => {
     expect(readLive(["", ...box, "  ? for shortcuts", ""])).toEqual({ busy: null, took: null, line: null });
     expect(readLive([])).toEqual({ busy: null, took: null, line: null });
   });
+
+  it("Claude Code's todo list under the spinner isn't what it printed", () => {
+    const screen = [
+      "● Bash(npm test -- --watch=false)",
+      "  ⎿  PASS src/plot04.test.ts (5 tests)",
+      "",
+      "✻ Running the tests… (38s · esc to interrupt)",
+      "  ⎿  ☒ Read the router",
+      "     ☐ Add the health check",
+      "     ☐ Write its test",
+      "",
+      ...box,
+      "  ? for shortcuts",
+    ];
+    expect(readLive(screen)).toEqual({ busy: "Running the tests…", took: "38s", line: "PASS src/plot04.test.ts (5 tests)" });
+  });
+
+  it("a tip under the spinner isn't what it printed", () => {
+    const screen = ["● Read(src/router.ts)", "  ⎿  Read 40 lines", "", "✢ Thinking… (12s · esc to interrupt)", "  ⎿  Tip: Use /memory to edit what Claude remembers", "", ...box];
+    expect(readLive(screen)).toEqual({ busy: "Thinking…", took: "12s", line: "Read 40 lines" });
+  });
+
+  it("a custom status line under the input box is passed over, with a spinner or without", () => {
+    const status = "  Opus 4.1 · garden · main · $0.42";
+    const working = ["● Edit(src/health.ts)", "  ⎿  Updated src/health.ts with 12 additions", "", "✶ Editing… (1m · esc to interrupt)", "", ...box, status];
+    expect(readLive(working)).toEqual({ busy: "Editing…", took: "1m", line: "Updated src/health.ts with 12 additions" });
+    // Between its spinner's frames: nothing working, and still not the status line.
+    expect(readLive(["● Edit(src/health.ts)", "  ⎿  Updated src/health.ts with 12 additions", "", ...box, "  ? for shortcuts", status])).toEqual({
+      busy: null,
+      took: null,
+      line: "Updated src/health.ts with 12 additions",
+    });
+  });
 });

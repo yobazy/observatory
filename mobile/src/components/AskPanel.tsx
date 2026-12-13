@@ -19,7 +19,8 @@ import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R } from "@/theme";
+import { useKeyboardUp } from "@/lib/keyboard";
+import { C, MONO, R, SLOP, T, TAP } from "@/theme";
 import { KeyRow, TypeIn } from "./TypeIn";
 
 /** y or n, after checking the same prompt is still up. */
@@ -30,7 +31,8 @@ async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: s
   await conn(hostId).sendInput({ Agent: agent.id }, `${word}\r`);
 }
 
-/** `bottom`: the safe area under it, when it sits at the foot of the screen. */
+/** `bottom`: the safe area under it, when it sits at the foot of the screen
+ *  (dropped while the keyboard is up: it sits on the keyboard then). */
 export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostId: string; agent: Agent; ask: TerminalAsk; onAnswered?: () => void; bottom?: number }) {
   const [busy, setBusy] = useState(false);
   // The line to type on: open for a prompt only a typed line answers, or
@@ -38,6 +40,7 @@ export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostI
   const [typing, setTyping] = useState(ask.kind === "text");
   const [ownAnswer, setOwnAnswer] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const keyboard = useKeyboardUp();
   useEffect(() => {
     if (ask.kind === "text") setTyping(true);
   }, [ask.kind]);
@@ -81,7 +84,7 @@ export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostI
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
-    <View style={[styles.panel, bottom ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
+    <View style={[styles.panel, bottom && !keyboard ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
       {ask.kind === "question" ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled">
           {leaving ? <Text style={styles.leaving}>Leaving {leaving}</Text> : null}
@@ -135,11 +138,11 @@ export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostI
       ) : null}
       <View style={styles.foot}>
         {!typing ? (
-          <Pressable onPress={() => setTyping(true)} hitSlop={LINK_SLOP} accessibilityRole="button">
+          <Pressable onPress={() => setTyping(true)} hitSlop={SLOP} accessibilityRole="button">
             <Text style={styles.link}>Type into terminal</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={LINK_SLOP} accessibilityRole="button" style={{ marginLeft: "auto" }}>
+        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={SLOP} accessibilityRole="button" style={{ marginLeft: "auto" }}>
           <Text style={styles.link}>Terminal</Text>
         </Pressable>
       </View>
@@ -147,17 +150,14 @@ export function AskPanel({ hostId, agent, ask, onAnswered, bottom = 0 }: { hostI
   );
 }
 
-/** A text link's reach: 44pt tall over its one line. */
-const LINK_SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
-
 const styles = StyleSheet.create({
   panel: { gap: 10, padding: 14, backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   // A long question scrolls; the key row and the line under it stay put.
   scroll: { maxHeight: 440, flexGrow: 0 },
   scrolled: { gap: 10 },
-  leaving: { color: C.waiting, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
-  detail: { fontFamily: MONO, fontSize: 13, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
-  prompt: { color: C.waiting, fontSize: 16, fontWeight: "600" },
+  leaving: { color: C.waiting, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
+  detail: { fontFamily: MONO, fontSize: T.note, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
+  prompt: { color: C.waiting, fontSize: T.body, fontWeight: "600" },
   choices: { gap: 8 },
   choice: {
     flexDirection: "row",
@@ -172,15 +172,15 @@ const styles = StyleSheet.create({
     borderColor: C.raised,
   },
   current: { borderColor: C.accent },
-  key: { color: C.faint, fontFamily: MONO, fontSize: 14, width: 18 },
-  label: { color: C.text, fontSize: 16 },
-  note: { color: C.faint, fontSize: 13, marginTop: 2 },
-  tail: { fontFamily: MONO, fontSize: 12, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
-  muted: { color: C.muted, fontSize: 14 },
+  key: { color: C.faint, fontFamily: MONO, fontSize: T.small, width: 18 },
+  label: { color: C.text, fontSize: T.body },
+  note: { color: C.faint, fontSize: T.note, marginTop: 2 },
+  tail: { fontFamily: MONO, fontSize: T.caption, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
+  muted: { color: C.muted, fontSize: T.small },
   row: { flexDirection: "row", gap: 8 },
-  btn: { borderRadius: R.pill, paddingHorizontal: 22, minHeight: 44, justifyContent: "center", backgroundColor: C.raised },
+  btn: { borderRadius: R.pill, paddingHorizontal: 22, minHeight: TAP, justifyContent: "center", backgroundColor: C.raised },
   yes: { backgroundColor: C.accent },
-  btnText: { color: C.text, fontSize: 16, fontWeight: "700" },
+  btnText: { color: C.text, fontSize: T.body, fontWeight: "700" },
   foot: { flexDirection: "row", alignItems: "center" },
-  link: { color: C.accent, fontSize: 15 },
+  link: { color: C.accent, fontSize: T.label },
 });

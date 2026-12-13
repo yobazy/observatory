@@ -21,12 +21,13 @@ export interface LiveLine {
 const SPINNER = /^[·✢✳✶✻✽*•◦]\s+(\S[^(]*?…?)\s*(?:\(([^)]*)\))?\s*$/;
 /** Codex's: "• Working (12s • esc to interrupt)". Any line saying how to interrupt. */
 const INTERRUPT = /\b(esc|ctrl\+c) to (interrupt|stop|cancel)\b/i;
+/** The input box's line, empty or holding what you've typed but not sent. */
+const INPUT = /^[>›❯▌]( |$)/;
 /** The CLIs' furniture under and around the input box. */
 const CHROME = [
   /^[─━═┄┈\-_\s]+$/,
   /\? for shortcuts|shift\+tab|bypass permissions|auto-accept|accept edits|plan mode on|ctrl\+[a-z] to |⏵⏵|tab to (cycle|toggle)|\/help for help|⏎ send|context left|tokens? used/i,
-  // The input box's line, empty or holding what you've typed but not sent.
-  /^[>›❯▌]( |$)/,
+  INPUT,
 ];
 const LONG = 160;
 
@@ -39,32 +40,35 @@ const tidy = (s: string) =>
 /** How long, out of the spinner's brackets: "38s", "1m 3s". */
 const tookOf = (inside: string | undefined) => inside?.split(/\s*[·•|]\s*/).find((p) => /^\d+(?:h|m|s)(?: ?\d+(?:m|s))*$/.test(p.trim()))?.trim() ?? null;
 
-/** What the screen says it's doing; nulls where it doesn't say. */
+/** The spinner's words and time when row `r` is a working line. */
+function spinnerOf(r: string): { busy: string | null; took: string | null } | null {
+  const spin = SPINNER.exec(r);
+  if (spin && (spin[1].endsWith("…") || INTERRUPT.test(r))) return { busy: tidy(spin[1]), took: tookOf(spin[2]) };
+  if (INTERRUPT.test(r)) return { busy: tidy(r.split("(")[0]) || null, took: tookOf(/\(([^)]*)\)/.exec(r)?.[1]) };
+  return null;
+}
+
+/** What the screen says it's doing; nulls where it doesn't say. The
+ *  spinner is found first, over every row: under it Claude Code may show
+ *  its todo list, a tip, the input box and a custom status line, none of
+ *  them what it printed. What it printed is the last row above the
+ *  spinner, or above the input box's furniture when there's no spinner. */
 export function readLive(lines: string[]): LiveLine {
   const rows = lastRows(lines, 18).map((r) => r.trim());
-  let busy: string | null = null;
-  let took: string | null = null;
+  let at = rows.length;
+  let spun: ReturnType<typeof spinnerOf> = null;
+  for (let i = rows.length - 1; i >= 0 && !spun; i--) {
+    spun = spinnerOf(rows[i]);
+    if (spun) at = i;
+  }
+  // No spinner: what's under the input box is its hints and status line.
+  if (!spun) for (let i = rows.length - 1; i >= 0 && at === rows.length; i--) if (INPUT.test(rows[i])) at = i;
   let line: string | null = null;
-  for (let i = rows.length - 1; i >= 0 && !line; i--) {
+  for (let i = at - 1; i >= 0 && !line; i--) {
     const r = rows[i];
-    const spin = SPINNER.exec(r);
-    if (spin && (spin[1].endsWith("…") || INTERRUPT.test(r))) {
-      if (busy === null) {
-        busy = tidy(spin[1]);
-        took = tookOf(spin[2]);
-      }
-      continue;
-    }
-    if (INTERRUPT.test(r)) {
-      if (busy === null) {
-        busy = tidy(r.split("(")[0]) || null;
-        took = tookOf(/\(([^)]*)\)/.exec(r)?.[1]);
-      }
-      continue;
-    }
-    if (CHROME.some((re) => re.test(r))) continue;
+    if (spinnerOf(r) || CHROME.some((re) => re.test(r))) continue;
     const said = tidy(r);
     if (said) line = said.length > LONG ? `${said.slice(0, LONG - 1)}…` : said;
   }
-  return { busy, took, line };
+  return { busy: spun?.busy ?? null, took: spun?.took ?? null, line };
 }

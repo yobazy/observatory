@@ -43,3 +43,30 @@ export const LEVEL_COLOR: Record<Level, string> = { ok: C.done, warn: C.amber, h
 export const MONO = Platform.select({ ios: "Menlo", default: "ui-monospace, SFMono-Regular, Menlo, monospace" });
 
 export const R = { row: 12, card: 14, sheet: 18, pill: 999 };
+
+/** The least a thing you tap measures, both ways (Apple's 44 points). */
+export const TAP = 44;
+/** A text link's reach past its one line, so it's TAP tall: a 15–17 pt
+ *  line gives 14 above and below; 10 either side. */
+export const SLOP = { top: 14, bottom: 14, left: 10, right: 10 };
+
+/** Text sizes, smallest first. Use these in new and touched code; most of
+ *  the app still says its sizes inline. */
+export const T = {
+  /** Badges, counts. */
+  tiny: 11,
+  /** A terminal's lines quoted, timestamps. */
+  caption: 12,
+  /** Secondary lines under a row, small links. */
+  note: 13,
+  /** Muted body text, status lines. */
+  small: 14,
+  /** Links, field values. */
+  label: 15,
+  /** What you read and type. */
+  body: 16,
+  /** Buttons and a screen's own title. */
+  title: 17,
+  /** An empty screen's heading. */
+  heading: 20,
+};

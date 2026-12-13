@@ -134,3 +134,16 @@ describe("what a terminal asks, read off its screen", () => {
     expect(guessSize(bytes(`${"─".repeat(32)}\r\n Bash command\r\n`))).toEqual({ cols: null, rows: null });
   });
 });
+
+describe("how often a thread's screen is read", () => {
+  it("every moment while it waits, every `working` ms while it works and is alive, never otherwise", async () => {
+    const { screenEvery } = await import("@/nebula/terminalAsk");
+    // A thread's live line asks every 2 s; a lead's chat, wanting only a prompt, every 3 s.
+    expect(screenEvery({ status: "running", alive: true }, 2_000)).toBe(2_000);
+    expect(screenEvery({ status: "running", alive: true }, 3_000)).toBe(3_000);
+    expect(screenEvery({ status: "needs_feedback", alive: true }, 3_000)).toBe(1_500);
+    expect(screenEvery({ status: "running", alive: false }, 2_000)).toBe(null);
+    expect(screenEvery({ status: "finished", alive: true }, 2_000)).toBe(null);
+    expect(screenEvery(undefined, 2_000)).toBe(null);
+  });
+});

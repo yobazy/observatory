@@ -4,18 +4,22 @@
 // leaves it "working". While it works only a question with choices counts,
 // and only once two reads in a row agree, so a screen mid-redraw doesn't
 // flash one up. The screen itself is handed back too: the thread's live
-// line (liveLine.ts) is read from it, every 2 s while it works.
+// line (liveLine.ts) is read from it, so a thread asks for it every 2 s
+// while it works; a lead's chat, which only wants the prompt, every 3 s.
+// Never while another screen is over it (useScreen.ts).
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { useScreen } from "./useScreen";
-import { readAsk, type TerminalAsk } from "./terminalAsk";
+import { readAsk, screenEvery, type TerminalAsk } from "./terminalAsk";
 
 const sameAsk = (a: TerminalAsk | null, b: TerminalAsk | null) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
 
-export function useTerminalAsk(hostId: string, agent: Agent | undefined): { screen: string[] | null | undefined; ask: TerminalAsk | null } {
+/** `workingMs`: how often to read it while it works. */
+export function useTerminalAsk(hostId: string, agent: Agent | undefined, workingMs = 3_000): { screen: string[] | null | undefined; ask: TerminalAsk | null } {
   const waiting = agent?.status === "needs_feedback";
   const working = agent?.status === "running" && !!agent.alive;
-  const screen = useScreen(hostId, agent, waiting || working, waiting ? 1_500 : 2_000);
+  const every = screenEvery(agent, workingMs);
+  const screen = useScreen(hostId, agent, every !== null, every ?? undefined);
   const read = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
   // Each read is a new screen: a question counts once the one before agreed.
   const prev = useRef<TerminalAsk | null>(null);

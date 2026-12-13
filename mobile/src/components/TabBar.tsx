@@ -10,7 +10,7 @@
 // Both step aside while the keyboard is up. S82: a tab's icon springs as it's
 // chosen, and ＋ gives under the finger.
 import { useEffect, useRef, useState } from "react";
-import { Animated, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import { useApp } from "@/nebula/store";
@@ -21,6 +21,7 @@ import { Sheet, type SheetAction } from "./Sheet";
 import { Pop, Press } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { useUpdateReady } from "@/lib/updater";
+import { useKeyboardUp } from "@/lib/keyboard";
 import { C } from "@/theme";
 
 type TabId = "index" | "decisions" | "projects" | "settings";
@@ -100,20 +101,6 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       <Sheet open={menu} onClose={() => setMenu(false)} groups={plus} />
     </View>
   );
-}
-
-/** Whether the keyboard is up (the bar and ＋ step aside for it). */
-function useKeyboardUp(): boolean {
-  const [up, setUp] = useState(false);
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setUp(true));
-    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setUp(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return up;
 }
 
 /** A tab's count, fading in and out rather than popping. */

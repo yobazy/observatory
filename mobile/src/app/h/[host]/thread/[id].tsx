@@ -5,7 +5,7 @@
 // dot, and its conversation loads behind pulsing placeholders. S84: a
 // message you send shows at once, marked Sending…, then Sent, until the
 // transcript's own copy takes its place.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -44,6 +44,7 @@ import { OutBubble } from "@/components/Outgoing";
 import { LiveLine } from "@/components/LiveLine";
 import { readLive } from "@/nebula/liveLine";
 import { useReadIn } from "@/nebula/useTaskMemory";
+import { track } from "@/metrics/track";
 import { C } from "@/theme";
 
 type Pr = { number: number; url: string };
@@ -74,8 +75,9 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const many = useApp((s) => s.hosts.length > 1);
   const insets = useSafeAreaInsets();
   const transcript = useTranscript(hostId, agent);
-  // What its terminal asks while it's on screen (S78): answered here.
-  const { ask, screen } = useTerminalAsk(hostId, agent);
+  // What its terminal asks while it's on screen (S78): answered here. Read
+  // every 2 s while it works, for the live line too (round 1).
+  const { ask, screen } = useTerminalAsk(hostId, agent, 2_000);
   const cards = useThreadCards(hostId, id, transcript?.entries); // S80
   const files = useThreadFiles(hostId, id, transcript?.entries, wt?.path); // S81
   const [menu, setMenu] = useState(false);
@@ -116,6 +118,14 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const step = agent?.status === "running" ? liveStep(transcript?.entries, false) : null;
   // Round 1: what its terminal shows while it works, so there's no need to peek.
   const live = useMemo(() => (agent?.status === "running" && screen ? readLive(screen) : null), [agent?.status, screen]);
+  // Its printed line seen once per visit, however often the live line comes
+  // and goes (it waits on you, works again, its transcript arrives).
+  const liveSeen = useRef(false);
+  const onLiveSeen = useCallback(() => {
+    if (liveSeen.current) return;
+    liveSeen.current = true;
+    track("action", "live_line.seen", {}, hostId);
+  }, [hostId]);
 
   if (!agent)
     return (
@@ -185,13 +195,14 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
                 ? "Its conversation shows here once it writes some. The terminal shows it now."
                 : "This thread has no log the hub can read. Its terminal has everything."
           }
-          action="Open the terminal"
+          // While it works, the live line under it opens the terminal.
+          action={agent.status === "running" ? undefined : "Open the terminal"}
           onAction={() => router.push(terminalHref(hostId, agent.id))}
         />
       ) : null}
       {transcript === null && agent.status === "running" ? (
         <View style={styles.liveAlone}>
-          <LiveLine hostId={hostId} agentId={agent.id} step={null} live={live} />
+          <LiveLine hostId={hostId} agentId={agent.id} step={null} live={live} onSeen={onLiveSeen} />
         </View>
       ) : null}
       {transcript === null ? null : (
@@ -215,7 +226,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           keyboardDismissMode="interactive"
           ListHeaderComponent={
             agent.status === "running" ? (
-              <LiveLine hostId={hostId} agentId={agent.id} step={step} live={live} />
+              <LiveLine hostId={hostId} agentId={agent.id} step={step} live={live} onSeen={onLiveSeen} />
             ) : (
               <Text style={styles.state}>{statusWord(agent.status)}</Text>
             )

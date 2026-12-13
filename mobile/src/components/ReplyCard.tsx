@@ -15,7 +15,7 @@ import { alpha } from "@/lib/colors";
 import { layoutNext } from "@/lib/motion";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
-import { C, MONO, R } from "@/theme";
+import { C, MONO, R, SLOP } from "@/theme";
 
 export const TONE_COLOR: Record<Tone, string> = { done: C.done, wait: C.amber, bad: C.error, idle: C.idle };
 
@@ -95,7 +95,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
                 p.onSuggested!(recommended);
               }}
               style={styles.suggest}
-              hitSlop={{ top: 10, bottom: 10, right: 12 }}
+              hitSlop={SLOP}
               accessibilityRole="button"
             >
               <Text style={styles.suggestText}>Take its picks: {picksLine(recommended)}</Text>

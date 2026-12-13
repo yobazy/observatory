@@ -170,6 +170,8 @@ Home and Settings say to pair it again.
   types it twice, and lets the transcript's copy take its bubble's place. Per machine and thread;
   S77's lead outbox is a layer over it. Tested through the real connection to a fake socket
   (`tests/outbox.test.ts`, `tests/hostSim.ts`).
+- `src/theme.ts`: the palette, `TAP` (44 points, the least a thing you tap measures), `SLOP` (a
+  text link's reach to it) and the type scale `T`; new and touched code uses them.
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
   `xterm.generated.ts`).
 - `src/push/`: notifications: permission, the token to each machine, the category's actions,

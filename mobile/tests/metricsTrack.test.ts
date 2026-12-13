@@ -41,16 +41,18 @@ const deps = (failAt?: "CreateWorktree" | "CreateAgent"): StartDeps => ({
     return { Agent: "a-new" };
   },
   namesIn: () => [],
+  read: async <T,>(): Promise<T> => {
+    throw new Error("no answer in 8 s");
+  },
 });
 
 const plan: StartPlan = {
   hostId: "pc",
   hostName: "sandbox-pc",
-  project: "p1",
-  where: { branch: "fix-login", base: null },
-  run: { kind: "claude" },
-  prompt: "fix the login page",
   settings: {},
+  branches: [],
+  repo: "/pc/p1",
+  what: () => ({ project: "p1", where: { branch: "fix-login", base: null }, run: { kind: "claude" }, prompt: "fix the login page" }),
 };
 
 describe("Start, as the metrics see it", () => {
@@ -76,8 +78,14 @@ describe("Start, as the metrics see it", () => {
     ]);
   });
 
+  it("a start stopped reading Settings › Agents notes that step, and no agent: none was picked yet", async () => {
+    const out = noted();
+    await startTask({ ...plan, settings: null }, deps()).catch(() => {});
+    expect(out).toEqual([["action", "task.start", { ok: false, step: "settings" }, "pc"]]);
+  });
+
   it("does nothing when nothing listens", async () => {
-    await expect(startTask(plan, deps())).resolves.toEqual({ thread: "a-new", worktree: "w-new" });
+    await expect(startTask(plan, deps())).resolves.toEqual({ thread: "a-new", name: "agent-1", worktree: "w-new", run: "claude" });
   });
 });
 

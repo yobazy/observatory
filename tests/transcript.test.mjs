@@ -65,6 +65,11 @@ test('working lines skip the cd and shorten mcp names', async () => {
   const { doingLine } = await import('../src/nebula/transcript.ts');
   assert.equal(doingLine({ tool: 'Bash', target: 'cd /a/b && npm test', ok: null }), 'Running npm test');
   assert.equal(stepsLine([{ tool: 'Read', target: '/a/b/x.ts', ok: true }, { tool: 'Bash', target: 'cd /a/b && npm test', ok: true }]), 'Read 1 file, ran npm test');
+  // The command on the line after the cd.
+  assert.equal(stepsLine([{ tool: 'Bash', target: 'cd /a/b &&\nnpm test', ok: true }]), 'Ran npm test');
+  assert.equal(doingLine({ tool: 'Bash', target: 'cd /a/b &&\n  npm test', ok: null }), 'Running npm test');
+  // Nothing after it at all: said as a command, never "ran " with nothing.
+  assert.equal(stepsLine([{ tool: 'Bash', target: 'cd /a/b && ', ok: true }]), 'Ran a command');
   assert.equal(doingLine({ tool: 'mcp__claude_ai_Gmail__send_message', target: '', ok: null }), 'Using send message');
 });
 

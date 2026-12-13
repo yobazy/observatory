@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { afterStart, EMPTY, openOn, placeFor, readMemory, runFor, TASK_MEMORY_KEY, TaskMemoryStore } from "@/nebula/taskMemory";
+import { afterStart, draftFor, EMPTY, habitOf, openOn, placeFor, readMemory, runFor, TASK_MEMORY_KEY, TaskMemoryStore } from "@/nebula/taskMemory";
 import type { KeyValue } from "@/nebula/putAway";
 import type { ProjectGroup } from "@/nebula/projectGroups";
 
@@ -33,10 +33,10 @@ describe("New task's memory", () => {
     await reloaded.load();
     expect(reloaded.current.draft).toEqual({ task: "add a health check", branch: "", at: { hostId: "pc", projectId: "t1" } });
 
-    await reloaded.update((m) => afterStart(m, "github:acme/tools", { hostId: "pc", projectId: "t1" }, { where: "main", run: "codex" }, 1_000));
+    await reloaded.update((m) => afterStart(m, { hostId: "pc", projectId: "t1" }, { where: "main", run: "codex" }, 1_000));
     expect(JSON.parse(kv.data[TASK_MEMORY_KEY])).toEqual({
       draft: null,
-      habits: { "github:acme/tools": { hostId: "pc", where: "main", run: "codex" } },
+      habits: { "pc/t1": { hostId: "pc", where: "main", run: "codex", t: 1_000 } },
       started: { hostId: "pc", projectId: "t1", t: 1_000 },
       read: null,
     });
@@ -44,7 +44,7 @@ describe("New task's memory", () => {
 
   it("a change made before the stored copy is read keeps both, and doesn't write over it", async () => {
     let go = () => {};
-    const kv = storage({ [TASK_MEMORY_KEY]: JSON.stringify({ habits: { "github:acme/garden": { hostId: "mac", where: "new", run: "claude" } }, read: { hostId: "mac", projectId: "g2", t: 5 } }) }, new Promise<void>((r) => (go = r)));
+    const kv = storage({ [TASK_MEMORY_KEY]: JSON.stringify({ habits: { "mac/g2": { hostId: "mac", where: "new", run: "claude", t: 4 } }, read: { hostId: "mac", projectId: "g2", t: 5 } }) }, new Promise<void>((r) => (go = r)));
     const store = new TaskMemoryStore(kv);
     expect(store.ready).toBe(false);
     const writing = store.update((m) => ({ ...m, draft: { task: "fix the gate", branch: "", at: null }, read: { hostId: "pc", projectId: "t1", t: 9 } }));
@@ -53,7 +53,7 @@ describe("New task's memory", () => {
     expect(store.ready).toBe(true);
     expect(JSON.parse(kv.data[TASK_MEMORY_KEY])).toEqual({
       draft: { task: "fix the gate", branch: "", at: null },
-      habits: { "github:acme/garden": { hostId: "mac", where: "new", run: "claude" } },
+      habits: { "mac/g2": { hostId: "mac", where: "new", run: "claude", t: 4 } },
       started: null,
       read: { hostId: "pc", projectId: "t1", t: 9 },
     });
@@ -70,7 +70,7 @@ describe("New task's memory", () => {
   });
 
   it("a project's habit picks its machine while it's reached, and its agent while it's offered", () => {
-    const habit = { hostId: "mac", where: "new" as const, run: "codex" };
+    const habit = { hostId: "mac", where: "new" as const, run: "codex", t: 1 };
     expect(placeFor(garden, habit, "pc").hostId).toBe("mac");
     const macDown = { ...garden, locations: [place("pc", "g1"), place("mac", "g2", false)] };
     expect(placeFor(macDown, habit, null).hostId).toBe("pc");
@@ -92,6 +92,75 @@ describe("New task's memory", () => {
           read: { hostId: "pc", projectId: "t1", t: 3 },
         }),
       ),
-    ).toEqual({ draft: null, habits: { b: { hostId: "pc", where: "main", run: "claude" } }, started: null, read: { hostId: "pc", projectId: "t1", t: 3 } });
+    ).toEqual({ draft: null, habits: { b: { hostId: "pc", where: "main", run: "claude", t: 0 } }, started: null, read: { hostId: "pc", projectId: "t1", t: 3 } });
+  });
+
+  it("a project's habit is found again once its origin is known and its group's key changes", () => {
+    // Started in garden on pc before its origin came in: one group per machine.
+    const m = afterStart(EMPTY, { hostId: "pc", projectId: "g1" }, { where: "main", run: "codex" }, 10);
+    const before: ProjectGroup = { key: "local:pc:/pc/g1", name: "garden", detail: "", source: null, locations: [place("pc", "g1")] };
+    expect(habitOf(m, before)).toEqual({ hostId: "pc", where: "main", run: "codex", t: 10 });
+    // Now github:acme/garden, on both machines.
+    expect(habitOf(m, garden)).toEqual({ hostId: "pc", where: "main", run: "codex", t: 10 });
+    // A later start on the other machine is the habit from then on.
+    const later = afterStart(m, { hostId: "mac", projectId: "g2" }, { where: "new", run: "claude" }, 20);
+    expect(habitOf(later, garden)).toEqual({ hostId: "mac", where: "new", run: "claude", t: 20 });
+    expect(habitOf(later, tools)).toBe(undefined);
+  });
+
+  it("a draft fills the form opened from the tab bar or from its own project, not from another project", () => {
+    const m = { ...EMPTY, draft: { task: "fix the gate", branch: "", at: { hostId: "pc", projectId: "t1" } } };
+    expect(draftFor(groups, null, m)).toEqual(m.draft);
+    expect(draftFor(groups, { hostId: "pc", projectId: "t1" }, m)).toEqual(m.draft);
+    // garden's Start a task: an empty form, and tools' draft stays as it was.
+    expect(draftFor(groups, { hostId: "mac", projectId: "g2" }, m)).toBe(null);
+    expect(m.draft).toEqual({ task: "fix the gate", branch: "", at: { hostId: "pc", projectId: "t1" } });
+    // The same project on another machine is the same project.
+    const inGarden = { ...EMPTY, draft: { task: "water", branch: "", at: { hostId: "pc", projectId: "g1" } } };
+    expect(draftFor(groups, { hostId: "mac", projectId: "g2" }, inGarden)).toEqual(inGarden.draft);
+  });
+
+  it("a stored copy that can't be read is never written over; the next change reads it again and keeps it", async () => {
+    const stored = JSON.stringify({ habits: { "mac/g2": { hostId: "mac", where: "new", run: "claude", t: 4 } }, draft: { task: "water the beds", branch: "", at: { hostId: "mac", projectId: "g2" } } });
+    const data: Record<string, string> = { [TASK_MEMORY_KEY]: stored };
+    let reads = 0;
+    const kv: KeyValue = {
+      getItem: async (k) => {
+        if (++reads === 1) throw new Error("storage busy");
+        return data[k] ?? null;
+      },
+      setItem: async (k, v) => {
+        data[k] = v;
+      },
+    };
+    const store = new TaskMemoryStore(kv);
+    await store.load();
+    expect(store.ready).toBe(true);
+    await store.update((m) => ({ ...m, read: { hostId: "pc", projectId: "t1", t: 9 } }));
+    expect(reads).toBe(2);
+    // The second read went through: what was stored is kept, the change added.
+    expect(JSON.parse(data[TASK_MEMORY_KEY])).toEqual({
+      draft: { task: "water the beds", branch: "", at: { hostId: "mac", projectId: "g2" } },
+      habits: { "mac/g2": { hostId: "mac", where: "new", run: "claude", t: 4 } },
+      started: null,
+      read: { hostId: "pc", projectId: "t1", t: 9 },
+    });
+  });
+
+  it("while every read fails, changes last the run and nothing is written", async () => {
+    const data: Record<string, string> = { [TASK_MEMORY_KEY]: JSON.stringify({ habits: { "mac/g2": { hostId: "mac", where: "new", run: "claude", t: 4 } } }) };
+    const kv: KeyValue = {
+      getItem: async () => {
+        throw new Error("storage gone");
+      },
+      setItem: async (k, v) => {
+        data[k] = v;
+      },
+    };
+    const store = new TaskMemoryStore(kv);
+    await store.update((m) => ({ ...m, draft: { task: "x", branch: "", at: null } }));
+    await store.update((m) => ({ ...m, read: { hostId: "pc", projectId: "t1", t: 9 } }));
+    expect(store.current.draft).toEqual({ task: "x", branch: "", at: null });
+    expect(JSON.parse(data[TASK_MEMORY_KEY])).toEqual({ habits: { "mac/g2": { hostId: "mac", where: "new", run: "claude", t: 4 } } });
   });
 });

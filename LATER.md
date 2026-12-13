@@ -60,3 +60,6 @@
 - S83: the iPhone's app badge (`badgeCount`, push.ts) still counts threads on a prompt only; make it the Decisions tab's open count (cards too, less what's put away) so the two agree.
 - Round 1 (phone): show a working thread's live line on Home's Working rows too, so a glance at Home says what each agent is doing; it needs a screen or transcript read per row, so batch or slow it.
 - Round 1 (phone): New task's Start bar over the keyboard (InputAccessoryView) and the full-height modal are unchecked on an iPhone; look at both, and at the form with the largest text size.
+- Round 2 (phone): the reply box (Composer) and the answer bar (AnswerBar) keep the home indicator's room while they sit on the keyboard; drop it there too with `lib/keyboard.ts` as AskPanel now does.
+- Round 2 (phone): New task keeps one draft; typing in one project's form replaces another project's unsent draft. Keep one per project if that bites.
+- Round 2 (phone): New task's freeze once you type (project, machine, place) is unchecked against a slow origin or a machine coming in late; the sandbox's come in too fast to see it move.

@@ -6,7 +6,22 @@
 // rows. And the grid its output was drawn for, since replaying it at another
 // width garbles the very rows a question is read from. Pure, so its tests
 // run under Node.
+import type { AgentStatus } from "@shared/nebula/types";
 import { findQuestion, lastRows, looksLikePicker, type Question } from "@shared/nebula/question";
+
+/** While a thread waits on you its screen is read this often, for the
+ *  question's buttons. */
+export const WAITING_EVERY_MS = 1_500;
+
+/** How often a thread's screen is read while it's in front (useScreen.ts
+ *  stops it under another screen), or null for not at all: every moment
+ *  while it waits on you, every `working` ms while it works (2 s for a
+ *  thread's live line, 3 s where only a prompt nebula doesn't hear about is
+ *  looked for), never otherwise. */
+export function screenEvery(agent: { status: AgentStatus; alive: boolean } | undefined, working: number): number | null {
+  if (agent?.status === "needs_feedback") return WAITING_EVERY_MS;
+  return agent?.status === "running" && agent.alive ? working : null;
+}
 
 export type TerminalAsk =
   /** A question with choices, as the desktop reads one. */

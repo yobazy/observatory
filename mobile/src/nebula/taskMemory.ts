@@ -18,11 +18,13 @@ export interface At {
 }
 
 /** What you last started in a project. `where` is the kind of place, not
- *  the checkout: "main" picks the main checkout again, "new" a new worktree. */
+ *  the checkout: "main" picks the main checkout again, "new" a new worktree.
+ *  `t`: when (ms), so the newest of a project's machines wins. */
 export interface Habit {
   hostId: string;
   where: "new" | "main";
   run: string;
+  t: number;
 }
 
 export interface TaskDraft {
@@ -34,7 +36,9 @@ export interface TaskDraft {
 
 export interface TaskMemory {
   draft: TaskDraft | null;
-  /** Habits by project group key. */
+  /** Habits by the machine's project they were started in (`habitKey`):
+   *  a group's key changes once its origin is known, a machine's project
+   *  id doesn't. */
   habits: Record<string, Habit>;
   /** The project a task was last started in, and when (ms). */
   started: (At & { t: number }) | null;
@@ -66,12 +70,34 @@ export function readMemory(raw: string | null): TaskMemory {
   const draft = task.trim() || branch.trim() ? { task, branch, at: isAt(d?.at) ? { hostId: d.at.hostId, projectId: d.at.projectId } : null } : null;
   const habits: Record<string, Habit> = {};
   for (const [k, h] of Object.entries((v.habits as Record<string, Partial<Habit>>) ?? {})) {
-    if (h && str(h.hostId) && (h.where === "new" || h.where === "main") && str(h.run)) habits[k] = { hostId: h.hostId, where: h.where, run: h.run };
+    if (h && str(h.hostId) && (h.where === "new" || h.where === "main") && str(h.run)) habits[k] = { hostId: h.hostId, where: h.where, run: h.run, t: typeof h.t === "number" ? h.t : 0 };
   }
   return { draft, habits, started: stamped(v.started), read: stamped(v.read) };
 }
 
 const groupAt = (groups: ProjectGroup[], at: At | null | undefined) => (at ? groups.find((g) => g.locations.some((l) => l.hostId === at.hostId && l.projectId === at.projectId)) : undefined);
+
+/** Where a habit is kept: the machine's project it was started in. */
+export const habitKey = (at: At) => `${at.hostId}/${at.projectId}`;
+
+/** A project's habit: the newest started in any of its places. */
+export function habitOf(m: TaskMemory, g: ProjectGroup): Habit | undefined {
+  let best: Habit | undefined;
+  for (const l of g.locations) {
+    const h = m.habits[habitKey(l)];
+    if (h && (!best || h.t > best.t)) best = h;
+  }
+  return best;
+}
+
+/** The draft to fill the form with: the one kept, unless the form was
+ *  opened from another project (its Start a task), which starts empty and
+ *  leaves that draft where it is. */
+export function draftFor(groups: ProjectGroup[], from: At | null, m: TaskMemory): TaskDraft | null {
+  if (!m.draft || !from) return m.draft;
+  const mine = groupAt(groups, m.draft.at);
+  return mine && mine === groupAt(groups, from) ? m.draft : null;
+}
 
 /** The project and machine New task opens on: the one it was opened from
  *  (a project's Start a task), else the draft's, else the newer of the last
@@ -99,16 +125,20 @@ export function runFor<T extends string>(habit: Habit | undefined, offered: read
 }
 
 /** Memory after a Start: the habit noted, the draft gone. */
-export function afterStart(m: TaskMemory, groupKey: string, at: At, habit: Omit<Habit, "hostId">, now: number): TaskMemory {
-  return { ...m, draft: null, habits: { ...m.habits, [groupKey]: { hostId: at.hostId, ...habit } }, started: { ...at, t: now } };
+export function afterStart(m: TaskMemory, at: At, habit: Pick<Habit, "where" | "run">, now: number): TaskMemory {
+  return { ...m, draft: null, habits: { ...m.habits, [habitKey(at)]: { hostId: at.hostId, ...habit, t: now } }, started: { ...at, t: now } };
 }
 
 /** Keeps the memory in the phone's storage; writes go after the stored copy
- *  is read, so one made before it never writes over what was there. */
+ *  is read, so one made before it never writes over what was there. A read
+ *  that fails is tried again at the next change, and nothing is written
+ *  until one succeeds: what's changed meanwhile lasts this run. */
 export class TaskMemoryStore {
   private m: TaskMemory = EMPTY;
-  /** The stored copy has been read (or couldn't be). */
+  /** The stored copy has been read, or a read failed: the form goes on. */
   ready = false;
+  /** The stored copy has been read, so writing keeps it. */
+  private read = false;
   private loading: Promise<void> | null = null;
   private readonly subs = new Set<() => void>();
   private readonly store: KeyValue;
@@ -125,6 +155,7 @@ export class TaskMemoryStore {
     this.loading ??= this.store.getItem(TASK_MEMORY_KEY).then(
       (raw) => {
         const stored = readMemory(raw);
+        this.read = true;
         this.ready = true;
         // What changed before it was read wins over what was stored.
         this.set({
@@ -136,6 +167,7 @@ export class TaskMemoryStore {
       },
       () => {
         this.ready = true;
+        this.loading = null;
         this.set({ ...this.m });
       },
     );
@@ -145,6 +177,7 @@ export class TaskMemoryStore {
   async update(f: (m: TaskMemory) => TaskMemory): Promise<void> {
     this.set(f(this.m));
     await this.load();
+    if (!this.read) return;
     await this.store.setItem(TASK_MEMORY_KEY, JSON.stringify(this.m)).catch(() => {
       // Storage full or gone: kept for this run only.
     });
