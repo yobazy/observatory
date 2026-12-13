@@ -37,6 +37,7 @@ mod permissions;
 mod phone_serve;
 mod pick_shot;
 mod preview;
+mod project_add;
 mod reader_extras;
 mod relocate;
 mod review;
@@ -227,6 +228,11 @@ pub fn run() {
             daemon::read_presets,
             daemon::debug_log,
             daemon::inspect_folder,
+            project_add::clone_start,
+            project_add::clone_poll,
+            project_add::clone_cancel,
+            project_add::create_project,
+            project_add::scan_repos,
             cards::read_card_sources,
             router::route_list,
             router::tag_threads,
@@ -252,6 +258,9 @@ pub fn run() {
             gh::review::gh_pr_cancel_merge,
             gh::review::gh_pr_enqueue,
             gh::review::gh_pr_resolve_threads,
+            gh::panel::gh_pr_threads,
+            gh::panel::gh_pr_reply,
+            gh::panel::gh_run_log,
             gh::issues::gh_issue_find,
             gh::issues::gh_issue_detail,
             gh::issues::gh_repo_slug,

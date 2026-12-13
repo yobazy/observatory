@@ -23,6 +23,8 @@ import { moveThread } from "../nebula/moveThread";
 import { continueReason } from "../nebula/continueThread";
 import { loadStuck } from "../nebula/stuck";
 import { ContinueDialog, type ContinueAsk } from "./Continue";
+import { NoteDialog, noteLabel } from "./BranchNote";
+import { noteOf } from "../nebula/branchNotes";
 
 export type Seed = { task: string; kind: AgentKind };
 
@@ -34,7 +36,8 @@ type Dialog =
   | { kind: "thread-tags"; agents: Agent[] }
   | { kind: "priority"; agent: Agent }
   | { kind: "care"; agent: Agent }
-  | ({ kind: "continue" } & ContinueAsk);
+  | ({ kind: "continue" } & ContinueAsk)
+  | { kind: "note"; worktree: Worktree };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -168,6 +171,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
         : []),
       { label: "Color…", run: () => setDialog({ kind: "task-color", agent: a }) },
       { label: "Tags…", run: () => setDialog({ kind: "thread-tags", agents: [a] }) },
+      ...(wt ? [{ label: noteLabel(noteOf(s.prefs, wt.path)), run: () => setDialog({ kind: "note", worktree: wt }) }] : []),
       priority,
       { label: `Care: ${careOf(s.prefs, a.id) ? careLabel(careOf(s.prefs, a.id)) : `Default (${careDefaultLabel(threadCare(s, a.id).level)})`}…`, run: () => setDialog({ kind: "care", agent: a }) },
     ];
@@ -335,6 +339,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     const items: MenuItem[] = [
       ...(IS_WEB || getState().machineOf[wt.id] ? [] : [{ label: "Open worktree", run: () => void attempt(openWorktree(wt)) }]),
       { label: "Review changes", run: () => openReview(wt.id) },
+      { label: noteLabel(noteOf(getState().prefs, wt.path)), run: () => setDialog({ kind: "note", worktree: wt }) },
     ];
     if (!wt.is_main)
       items.push({
@@ -387,6 +392,7 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
       )}
       {dialog?.kind === "care" && <CareDialog agent={dialog.agent} onClose={() => setDialog(null)} />}
       {dialog?.kind === "continue" && <ContinueDialog {...dialog} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "note" && <NoteDialog worktree={dialog.worktree} onClose={() => setDialog(null)} />}
       {dialog?.kind === "run-setup" && (
         <RunSetupDialog
           worktree={dialog.worktree}

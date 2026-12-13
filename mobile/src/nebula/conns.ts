@@ -33,7 +33,8 @@ export interface Conns {
 }
 
 /** The desktop's prefs the phone uses: priorities (so it orders as the Mac
- *  does), quick commands, project icons and colours, and its leads (S77:
+ *  does), quick commands, project icons and colours, where new projects
+ *  go (S88), and its leads (S77:
  *  the top lead from the prefs, the rest from `lead_roster`), so their
  *  threads show as their projects' chats. */
 export function prefsOf(raw: Record<string, unknown> | null, roster: unknown = null): Prefs {
@@ -46,6 +47,7 @@ export function prefsOf(raw: Record<string, unknown> | null, roster: unknown = n
     quickCommands: raw.quickCommands,
     projectIcons: (raw.projectIcons as Prefs["projectIcons"]) ?? undefined,
     projectColors: (raw.projectColors as Record<string, string>) ?? undefined,
+    projectsFolder: typeof raw.projectsFolder === "string" ? raw.projectsFolder : undefined,
   };
 }
 

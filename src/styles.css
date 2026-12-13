@@ -1660,18 +1660,12 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--text);
 }
 
-/* Short of room, the band drops what's said elsewhere, then folds its rare
-   actions into "…". */
-.band-narrow {
-  display: none;
-}
+/* Short of room, the band drops what's said elsewhere; its rare actions
+   are in its "…" either way. */
 @container band (max-width: 860px) {
   .band-where,
   .band-wide {
     display: none;
-  }
-  .band-narrow {
-    display: contents;
   }
   /* With its where-line gone, a thread's name gives way (to an ellipsis)
      rather than its status chip being cut mid-word. */

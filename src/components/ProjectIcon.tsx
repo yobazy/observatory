@@ -15,7 +15,8 @@ import type { Project } from "../nebula/types";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { ColorRow, PriorityDialog, TagListDialog } from "./Organize";
-import { moveToFolder, resetProjectOrder, setProjectPriority } from "../nebula/organize";
+import { moveToFolder, resetProjectOrder, setProjectHidden, setProjectPriority } from "../nebula/organize";
+import { isHidden } from "../nebula/hiddenProjects";
 import { priorityLabel } from "../nebula/priority";
 import { getSidebarPrefs, togglePinned } from "../nebula/sidebarLayout";
 import { FolderDialog, ProjectDetailsDialog } from "./ProjectOrganize";
@@ -284,6 +285,13 @@ export function useProjectMenu() {
         },
       });
     }
+    // Out of the list and ⌘1–9 until shown again; its threads still reach the Inbox.
+    const hidden = isHidden(prefs, project.repo_path);
+    items.push({
+      label: hidden ? "Unhide" : "Hide from list",
+      separated: true,
+      run: () => void setProjectHidden(project.repo_path, project.name, !hidden),
+    });
     items.push({
       label: "Remove from list…",
       destructive: true,

@@ -1,0 +1,143 @@
+{
+  "pullRequest": {
+    "reviewThreads": {
+      "nodes": [
+        {
+          "id": "PRRT_kwDOA1",
+          "isResolved": false,
+          "isOutdated": false,
+          "path": "src/cart/sync.ts",
+          "line": 42,
+          "originalLine": 38,
+          "hunk": {
+            "nodes": [
+              {
+                "diffHunk": "@@ -30,12 +30,18 @@ export class CartSync {\n   private queue = new Map<string, Update>();\n \n   async flush() {\n-    for (const u of this.queue.values()) await this.send(u);\n+    for (const u of this.queue.values()) {\n+      while (true) {\n+        const r = await this.send(u);\n+        if (r.status !== 409) break;\n+      }\n+    }\n   }"
+              }
+            ]
+          },
+          "comments": {
+            "nodes": [
+              {
+                "author": {
+                  "__typename": "User",
+                  "login": "maya"
+                },
+                "body": "This retries forever if the server keeps returning 409. Cap it, and surface the last error?",
+                "url": "https://github.com/acme/storefront/pull/128#discussion_r101",
+                "createdAt": "2026-12-12T09:14:03Z"
+              },
+              {
+                "author": {
+                  "__typename": "User",
+                  "login": "devon"
+                },
+                "body": "+1, three tries is plenty.",
+                "url": "https://github.com/acme/storefront/pull/128#discussion_r102",
+                "createdAt": "2026-12-12T10:02:41Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "PRRT_kwDOA2",
+          "isResolved": false,
+          "isOutdated": false,
+          "path": "src/cart/sync.ts",
+          "line": 36,
+          "originalLine": 36,
+          "hunk": {
+            "nodes": [
+              {
+                "diffHunk": "@@ -30,12 +30,18 @@ export class CartSync {\n   private queue = new Map<string, Update>();\n \n   async flush() {\n-    for (const u of this.queue.values()) await this.send(u);\n+    for (const u of this.queue.values()) {\n+      while (true) {\n+        const r = await this.send(u);\n+        if (r.status !== 409) break;\n+      }\n+    }\n   }"
+              }
+            ]
+          },
+          "comments": {
+            "nodes": [
+              {
+                "author": {
+                  "__typename": "Bot",
+                  "login": "coderabbitai"
+                },
+                "body": "**Potential issue**\n\nThe loop has no exit when `send` throws.",
+                "url": "https://github.com/acme/storefront/pull/128#discussion_r103",
+                "createdAt": "2026-12-12T09:20:00Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "PRRT_kwDOA3",
+          "isResolved": true,
+          "isOutdated": false,
+          "path": "README.md",
+          "line": 12,
+          "originalLine": 12,
+          "hunk": {
+            "nodes": [
+              {
+                "diffHunk": "@@ -10,3 +10,4 @@\n ## Sync\n+Updates apply in order."
+              }
+            ]
+          },
+          "comments": {
+            "nodes": [
+              {
+                "author": {
+                  "__typename": "User",
+                  "login": "devon"
+                },
+                "body": "Thanks for the docs update.",
+                "url": "https://github.com/acme/storefront/pull/128#discussion_r104",
+                "createdAt": "2026-12-12T09:30:00Z"
+              }
+            ]
+          }
+        },
+        {
+          "id": "PRRT_kwDOA4",
+          "isResolved": false,
+          "isOutdated": true,
+          "path": "src/cart/send.ts",
+          "line": null,
+          "originalLine": 3,
+          "hunk": {
+            "nodes": [
+              {
+                "diffHunk": "@@ -1,4 +1,6 @@\n+import { retry } from \"./retry\";\n import { api } from \"../api\";\n+\n export async function send(u: Update) {\n\\ No newline at end of file"
+              }
+            ]
+          },
+          "comments": {
+            "nodes": [
+              {
+                "author": {
+                  "login": "renovate[bot]"
+                },
+                "body": "Pin `retry` to an exact version.",
+                "url": "https://github.com/acme/storefront/pull/128#discussion_r105",
+                "createdAt": "2026-12-12T11:00:00Z"
+              },
+              {
+                "author": null,
+                "body": "Done in the lockfile.",
+                "url": "https://github.com/acme/storefront/pull/128#discussion_r106",
+                "createdAt": "2026-12-12T11:05:00Z"
+              }
+            ]
+          }
+        },
+        null,
+        {
+          "id": "",
+          "isResolved": false,
+          "path": "x",
+          "comments": {
+            "nodes": []
+          }
+        }
+      ]
+    }
+  }
+}
