@@ -15,6 +15,8 @@ import {
   type SortBy,
 } from "../nebula/ideaList";
 import { addIdea, deleteIdeas, openIdeas, setDone, setIdeasFocus, updateIdea, useIdeasFocus } from "../nebula/ideas";
+import { byScore, scoreOf, type Score } from "../nebula/rice";
+import { ScoreChip } from "./RiceFields";
 import { relativeTime } from "../nebula/status";
 import { getState, setState, sortedProjects, useAppState } from "../nebula/store";
 import { freshStart, isParked } from "../nebula/park";
@@ -47,14 +49,15 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
   const focus = useIdeasFocus();
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<"open" | "done">("open");
-  const [sort, setSort] = useState<SortBy>("priority");
+  const [sort, setSort] = useState<SortBy | "score">("priority");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
   const controls = useRef<HTMLDivElement>(null);
   useOverlayKeys(controls);
   const today = localDay();
 
-  const shown = sortIdeas(filterIdeas(ideas, { query, project: focus, show }, today), sort, today);
+  const filtered = filterIdeas(ideas, { query, project: focus, show }, today);
+  const shown = sort === "score" ? byScore(filtered, state.prefs.projectReach, today) : sortIdeas(filtered, sort, today);
   const groups = groupIdeas(shown, projects.map((p) => p.repo_path));
   const open = ideas.filter(isOpen);
   const late = open.filter((i) => due(i, today) === "overdue").length;
@@ -105,7 +108,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
             ))}
           </select>
           <div className="segmented segmented-sm" role="radiogroup" aria-label="Sort by">
-            {(["priority", "deadline", "newest"] as const).map((s) => (
+            {(["priority", "deadline", "newest", "score"] as const).map((s) => (
               <button
                 key={s}
                 role="radio"
@@ -117,10 +120,12 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                     ? "Overdue first, then High to none, the nearest deadline breaking ties"
                     : s === "deadline"
                       ? "Overdue first, then the nearest deadline; ideas without one last"
-                      : "The newest ideas first"
+                      : s === "newest"
+                        ? "The newest ideas first"
+                        : "By RICE score, as the Matrix ranks them (⇧⌘R); unscored ones last"
                 }
               >
-                {s === "priority" ? "Priority" : s === "deadline" ? "Deadline" : "Newest"}
+                {s === "priority" ? "Priority" : s === "deadline" ? "Deadline" : s === "newest" ? "Newest" : "Score"}
               </button>
             ))}
           </div>
@@ -159,6 +164,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
                   idea={i}
                   today={today}
                   projects={projects}
+                  score={scoreOf(i, state.prefs.projectReach, today)}
                   selected={selected.has(i.id)}
                   onSelect={() => toggle(i.id)}
                   onStart={() => onStart(i)}
@@ -292,6 +298,7 @@ function IdeaRow({
   idea,
   today,
   projects,
+  score,
   selected,
   onSelect,
   onStart,
@@ -303,6 +310,8 @@ function IdeaRow({
   idea: Idea;
   today: string;
   projects: { id: string; name: string; repo_path: string }[];
+  /** Its RICE score, when it's scored (the Matrix). */
+  score: Score | null;
   selected: boolean;
   onSelect: () => void;
   onStart: () => void;
@@ -363,6 +372,7 @@ function IdeaRow({
           </button>
         )}
         <div className="idea-meta">
+          {score && <ScoreChip score={score} />}
           <select
             className={`idea-prio${idea.priority ? ` is-${idea.priority}` : ""}`}
             value={idea.priority ?? ""}

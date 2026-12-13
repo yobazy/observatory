@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PRIORITIES, PRIORITY_LABEL, type Priority } from "../nebula/ideaList";
 import { addIdea, openIdeas } from "../nebula/ideas";
 import { flash, sortedProjects, useAppState } from "../nebula/store";
+import type { Rice } from "../nebula/rice";
+import { RiceSelects } from "./RiceFields";
 import { Scrim } from "./Scrim";
 
 /** ⌘I: write an idea down without leaving what you're doing. It's filed
@@ -14,6 +16,7 @@ export function IdeaDialog({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [project, setProject] = useState(here ?? "");
   const [priority, setPriority] = useState<Priority | "">("");
+  const [rice, setRice] = useState<Rice>({});
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
@@ -28,7 +31,7 @@ export function IdeaDialog({ onClose }: { onClose: () => void }) {
   const save = async () => {
     if (!text.trim() || busy) return;
     setBusy(true);
-    const made = await addIdea(text, project || null, { kind: "capture" }, { priority: priority || null });
+    const made = await addIdea(text, project || null, { kind: "capture" }, { priority: priority || null, ...(Object.keys(rice).length ? { rice } : {}) });
     if (!made) {
       setBusy(false);
       flash("Couldn't save the idea");
@@ -86,6 +89,7 @@ export function IdeaDialog({ onClose }: { onClose: () => void }) {
             ))}
           </select>
         </div>
+        <RiceSelects value={rice} onChange={setRice} />
         <footer className="dialog-foot">
           <button
             type="button"

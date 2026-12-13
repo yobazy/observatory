@@ -233,6 +233,13 @@ export function runTagger(prompt: string, previewReply: () => string): Promise<s
   return invoke("tag_threads", { prompt });
 }
 
+/** The scoring prompt (riceSuggest.ts) to the `tagCommand` CLI, or a cheap
+ *  model when it's unset (router.rs). */
+export function runScorer(prompt: string, previewReply: () => string): Promise<string> {
+  if (isPreview()) return new Promise((r) => setTimeout(() => r(previewReply()), 900));
+  return invoke("score_ideas", { prompt });
+}
+
 /** The triage prompt (triage.ts) to the `triageCommand` CLI, the same way
  *  (router.rs); refused there unless `triageOn`. */
 export function runTriage(prompt: string, previewReply: () => string): Promise<string> {

@@ -163,14 +163,25 @@ fn a_project_turned_off_isnt_synced_by_a_trigger_but_is_by_sync_now() {
 }
 
 #[test]
-fn a_repo_being_synced_elsewhere_is_skipped_by_a_trigger() {
+fn a_repo_being_synced_elsewhere_is_skipped_by_a_trigger_and_waited_for_by_sync_now() {
     let r = Repos::new("locked");
     let g = Sync::new(r.root.join("config"), "test".into());
+    let repo = r.main.to_string_lossy().to_string();
     let held = store::lock_repo(&g.dir, &r.main, Duration::ZERO).unwrap();
     let new = r.land("two");
     assert_eq!(g.run(&r.main, Trigger::Start), None);
     assert_ne!(head_of(&r.main, "main"), new);
-    drop(held);
-    assert!(g.run(&r.main, Trigger::Start).is_some());
+    // Nothing is recorded for the skip, so the next trigger is still due.
+    assert_eq!(g.store().repos.get(&repo), None);
+    // Sync now waits for the other sync to let go, however long its
+    // release takes to land (a forked child can hold the lock's file for
+    // a moment), then runs.
+    let other = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(held);
+    });
+    let s = g.run(&r.main, Trigger::Manual).unwrap();
+    other.join().unwrap();
+    assert_eq!(s.last.map(|l| l.state), Some("synced".to_string()));
     assert_eq!(head_of(&r.main, "main"), new);
 }

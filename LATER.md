@@ -79,3 +79,6 @@
 - Main sync (S87): a pc project in the Mac's list gets its sync status on focus only (`sync_status` over the hub); pc's serve's `observatory://sync` events don't reach the Mac app. Forward them over the hub socket.
 - Main sync (S87): a failed fetch (offline, a sign-in) shows on hover but puts no ↓ on the row, so a project whose origin went away stays quiet; mark it once fetches have failed for a day.
 - Sandbox: `scripts/sandbox.sh` hard-codes `NEBULA_RUNTIME_DIR=/tmp/observatory-sandbox`, so parallel builds on pc share one sandbox daemon and one control socket (S86, S88 and S87 ran at once on 2026-12-13). Let it be set from outside, keyed on `NEBULA_SANDBOX`.
+- S86, the Matrix on the phone: scores and Do next in the phone app (the scores are already in the desktop prefs it reads). Why: the story kept to the desktop (2026-12-13).
+- S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
+- S86: the matrix's dots answer the mouse only (hover, click); ↑/↓ through Do next is the keyboard way. Make the dots reachable by Tab if that matters.
