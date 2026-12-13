@@ -12,6 +12,8 @@ import type { AgentKind, Worktree } from "./types";
 /** Create a worktree on `branch` and note that the app made it. Resolves
  *  with its id. */
 export async function newWorktree(project: string, branch: string, base: string | null): Promise<string> {
+  // Main brought up to origin first, so the work starts from what's merged (S87).
+  await import("./mainSyncRunner").then((m) => m.syncBeforeNewTask(project)).catch(() => {});
   const created = await request("CreateWorktree", { project, branch, base });
   if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
   markCreated(created.Worktree);

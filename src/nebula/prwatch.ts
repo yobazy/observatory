@@ -52,6 +52,10 @@ async function ask(path: string, nums: number[]) {
       ? todo.map((n) => [n, "MERGED"])
       : await (await import("@tauri-apps/api/core")).invoke<[number, string][]>("gh_pr_states", { path, numbers: todo });
     const at = Date.now();
+    // One seen open here that has merged since: its project's main has news (S87).
+    if (found.some(([n, s]) => word(s) === "merged" && known.get(`${path}#${n}`)?.state === "open")) {
+      void import("./mainSyncRunner").then((m) => m.syncAfterMerge(path));
+    }
     for (const [n, s] of found) known.set(`${path}#${n}`, { state: word(s), at });
     // One gh couldn't find (a typo, another repo's) waits a minute like an open one.
     for (const n of todo) if (!found.some(([f]) => f === n)) known.set(`${path}#${n}`, { state: "open", at });

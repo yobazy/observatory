@@ -125,12 +125,16 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'top-lead',
     'lead-answers',
     'ask-line',
+    // Keeping main up to date (S87): kept by the machine (sync/store.rs).
+    'main-sync-default',
     // Drafted from the project's files, or picked by whether it's a git repo:
     // there's no one default to compare with.
     'project-description',
     'project-skills',
     'project-task-kinds',
     'project-where',
+    // S87, by the machine, as above.
+    'project-main-sync',
     'project-lead',
     'project-scheduling',
     // This Mac's phone server (S74) and pairing: the system's state, not a pref.

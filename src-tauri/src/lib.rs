@@ -49,6 +49,7 @@ mod spawns;
 mod stale;
 mod state_commands;
 mod status_hooks;
+mod sync;
 mod thread_edits;
 mod title;
 mod traffic;
@@ -158,6 +159,9 @@ pub fn run() {
             // auto-continue.
             health::global().subscribe(std::sync::Arc::new(app.handle().clone()));
             tauri::async_runtime::spawn(health::watch::run(health::lease::Role::App));
+            // Each project's main branch, kept up to date (sync/).
+            sync::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(sync::watch::run());
             // The phone's server, when it runs an older build than this app.
             phone_serve::take_over_on_start();
             Ok(())
@@ -254,6 +258,11 @@ pub fn run() {
             health::session_health_settings,
             health::set_session_health,
             health::set_thread_health,
+            sync::sync_project,
+            sync::sync_status,
+            sync::set_main_sync,
+            sync::sync_move_commits,
+            sync::sync_undo_move,
             uselog::append_use_log,
             uselog::use_log_path,
             uselog::clear_use_log,

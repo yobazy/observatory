@@ -27,6 +27,7 @@ import type { Project } from "../nebula/types";
 import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { ProjectIcon } from "./ProjectIcon";
 import { CareRow, LeadRow, PermissionsRow, TextAreaSetting } from "./ProjectPageRows";
+import { ProjectMainSync } from "./SyncSettings";
 
 /** A page in Projects: a project's, or Home's plain folder's. */
 export interface ProjectTarget {
@@ -209,6 +210,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
                 <Switch id="proj-push" on={card.pushAfterTurn} onChange={(on) => patch({ pushAfterTurn: on })} />
               </Setting>
             )}
+            {canIsolate && project && <ProjectMainSync repo={project.repo_path} />}
             {canIsolate && (
               <Setting id="project-scripts" stack>
                 <div className="setting-text">

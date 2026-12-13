@@ -13,6 +13,7 @@ import { LoadMeter } from "./Activity";
 import { Pet } from "./Pet";
 import { LooseRows } from "./LooseSand";
 import { ProjectIcon, useProjectColorStyle, useProjectMenu } from "./ProjectIcon";
+import { SyncMark, useSyncLine } from "./SyncMark";
 import { PriorityMark } from "./Organize";
 import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
@@ -496,6 +497,7 @@ function ProjectRow({
   const { missingProjects, prefs } = useAppState();
   const missing = !!missingProjects[project.id];
   const tags = prefs.projectTags?.[project.repo_path] ?? [];
+  const synced = useSyncLine(project.repo_path);
 
   return (
     <button
@@ -510,7 +512,7 @@ function ProjectRow({
       title={
         missing
           ? `Folder not found: ${project.repo_path}`
-          : `${project.name}\n${project.repo_path}${summary ? `\n${summary}` : ""}\nRight-click for folders, a name of your own, tags, icon and color.`
+          : `${project.name}\n${project.repo_path}${summary ? `\n${summary}` : ""}${synced ? `\n${synced}` : ""}\nRight-click for folders, a name of your own, tags, icon and color.`
       }
     >
       <span className="project-line">
@@ -527,6 +529,7 @@ function ProjectRow({
               !
             </span>
           )}
+          <SyncMark repo={project.repo_path} />
           <StatusPips needs={needs} running={running} unseen={unseen} />
           {running + needs + unseen === 0 && index !== null && index < 9 && (
             <kbd className="project-key">⌘{index + 1}</kbd>
