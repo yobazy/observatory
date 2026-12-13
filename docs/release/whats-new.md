@@ -10,29 +10,31 @@
   underneath on its own.
 -->
 
-### Observatory on your phone
+### A new layout: rail, Inbox, side panel and split cards
 
-`observatory serve` runs the app without a window on an always-on machine, and a browser or your phone's home screen opens the same app from it, over your tailnet only. On a phone the thread list comes first, a tap opens a thread's Read view with the reply box, and "Add to Home Screen" opens it full screen. It refuses anyone but you. Setup is in docs/SERVE.md.
+The app's pages move to a thin icon rail on the left, and Waiting on you, While you were away and Follow up become one Inbox feed, most urgent first, with Answer right in the row. A thread's tabs and actions sit in one slim top bar. ⌥⌘I opens a panel on the right with the thread's changes, files, PR checks and servers beside its conversation. ⌘D and ⇧⌘D split the main pane into up to four cards, so the Read view can sit next to the terminal, the browser or the preview, and each worktree keeps its arrangement.
 
-### A reviewer for permission prompts
+### The Mac and pc in one list
 
-A project's card now offers three ways to handle permission prompts: Ask me, Reviewer approves, and Run free. With Reviewer approves, a judge model looks at each prompt next to the thread's task. It allows reading, edits in the project, builds and tests, and hands you anything destructive, outside the project, touching secrets or going over the network. The card lists its recent decisions, with the reason and the cost of each.
+pc's projects and threads now show in the Mac app's own sidebar, tagged with where they run, instead of in a second window. New task asks This Mac or pc first, defaulting to where the project last ran, and can set a project up on pc from there. A dev server a pc thread starts shows as running and opens from the Mac. Settings › Machines shows whether pc is connecting, asleep or off, with a Retry, and adds a machine with a form that tests it.
 
-### Find the projects that matter now
+### Search everything your threads said
 
-Pinned, Recent and Active chips sit under the project filter. Recent is the last seven projects you were in, and Active lists the threads you marked active (⇧⌘A). By status gets an Active lane too. Projects and folders now fold open and shut smoothly, and the sidebar's toggle, row buttons and cards move instead of snapping.
+In ⌘K, type `?` (or press Tab) to search your prompts and the agents' replies across This thread, This project or Everything. A match opens the thread's Read view at the turn that said it.
 
-### The Read view keeps up with you
+### GitHub from the task box and the PR line
 
-- ⌃C stops a running turn, as in the terminal, and keeps what you've typed so you can send the correction straight after.
-- A reply you queue goes in as soon as the turn ends, even while background agents are still working.
-- Opening earlier turns keeps your place: they open above you and you scroll up into them.
-- After Claude compacts a conversation, its recap folds into one line.
-- Long file paths show in full, wrapping between folders.
+- Paste an issue or PR link, or type `#123`, in New task: the task fills with its title, body and recent comments, on a branch named after it, and the PR it ends in closes the issue.
+- Send a PR's open review comments to its agent in one click.
+- Merge when ready now waits for the checks to pass instead of merging on the spot.
 
-### Fewer questions
+### When an agent runs out
 
-- Threads write to your Obsidian vaults and Claude's memory folders without asking. They still ask before deleting a note.
-- A path check no longer asks about slashes in patterns, scripts or text, only about real paths outside the project.
-- A worktree cleans itself up once its PR merges and its threads have stopped, for every branch, not only moment tasks.
-- Threads can read the app's marked moments, so a moment task can see what it's about.
+A thread that hits a usage limit or gets stuck offers **Continue with…**: pick another agent and it picks up in the same worktree with the recent turns and changed files. A card also tells you when Claude Code, Codex or another agent CLI has an update, and updates it in one click.
+
+### Quick commands and a tidier Settings
+
+- Save prompts and shell commands as quick commands, for every project or one, and send them from ⌘K.
+- Settings is grouped into clear sections, marks what you've changed and resets any of it in one click. Search and links open it at the exact row.
+- Each project gets one settings page, showing where each value comes from.
+- Threads count as stale after a week and park after two, both still set in Settings › Dispatch.
