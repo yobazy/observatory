@@ -81,6 +81,9 @@ export interface ProjectCard {
   /** The project's lead (lead.ts): a long-lived thread told of each task's
    *  turn ends, failures, waits and PRs. Unset: no lead, and nothing sent. */
   lead?: CardLead;
+  /** The branch its new work starts from (startFrom.ts workBase): New task,
+   *  Dispatch and leads. Unset: Settings' base, else origin's default. */
+  startFrom?: string;
 }
 
 /** A lead as its card keeps it: its thread, the model it's switched to, and
@@ -331,6 +334,7 @@ function normalize(x: unknown): ProjectCard | null {
     ...(c.useOrcaYaml === true ? { useOrcaYaml: true } : {}),
     ...(leadOf(c.lead) ? { lead: leadOf(c.lead)! } : {}),
     ...(sharedFilesOf(c).length ? { sharedFiles: sharedFilesOf(c) } : {}),
+    ...(typeof c.startFrom === "string" && c.startFrom.trim() ? { startFrom: c.startFrom.trim() } : {}),
   };
 }
 

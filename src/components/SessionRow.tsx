@@ -21,6 +21,7 @@ import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } fro
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { MachineTag } from "./MachineTag";
+import { useStackedOn } from "../nebula/stacks";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
 
@@ -45,6 +46,7 @@ export function AgentRow({
   // A lead-started task's DONE report, once it has one (workerReport.ts).
   const report = useLeadActs().tasks.find((t) => t.agentId === agent.id)?.report;
   const detail = rowDetail(agent, statusLine(agent), report ? reportText(report) : null, state.worktrees[agent.worktree_id]?.branch);
+  const stackedOn = useStackedOn(agent.worktree_id);
   const pinned = !agent.archived && isPinned(state, agent);
   const flagged = isFollowUp(state, agent.id);
   const active = isActive(state, agent);
@@ -116,6 +118,14 @@ export function AgentRow({
           <span className="row-detail">
             <AgentDot agent={agent} label={statusLabel(agent)} />
             <span className="row-agent">{harnessLabel(agent)}</span>
+            {stackedOn && (
+              <span className="row-stack" title={`Its branch was cut from ${stackedOn}'s tip (New task's From)`}>
+                <span className="row-detail-separator" aria-hidden>
+                  ·
+                </span>
+                on top of {stackedOn}
+              </span>
+            )}
             {detail && (
               <>
                 <span className="row-detail-separator" aria-hidden>

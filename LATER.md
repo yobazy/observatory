@@ -77,6 +77,9 @@
 - Merge with 0.22.0: on the phone web build, S51's tab bar (Threads, Waiting, Usage, Settings) and 0.22.0's app rail as a row in the dock both show; fold the rail's other pages (Inbox, Ideas, Automations, Activity) into the tab bar or a More tab and drop the row.
 - Shared files (S90): a Copy of a big folder on a disk without copy-on-write (Linux ext4, a non-APFS volume) holds the new task until it's done; give it a size budget as Orca does (`worktree-include-copy-budget.ts`), skipping with a log line past it, or say the size beside Copy.
 - scripts/drive: `type --into` can't reach New task's Run on picker (no aria-label or name on `#launch-where`), and a typed Settings text field never commits, since its blur doesn't come under xvfb; a `blur` command, or `type` committing on Enter, would let a run save one.
+- S89: the phone's New task doesn't use a project's "Start new work from" (cards live in the desktop's localStorage); share the base through the prefs or the serve when the phone starts worktrees.
+- S89: a task started on a pull request's branch goes through nebula's CreatePrAgent, which makes the worktree with the agent, so the folder-trust preflight (Settings › Agents) can't run first and the CLI may ask once.
+- S89: From lists origin's branches as last fetched; fetch in the background when New task opens if branches pushed meanwhile go missing.
 - S86, the Matrix on the phone: scores and Do next in the phone app (the scores are already in the desktop prefs it reads). Why: the story kept to the desktop (2026-12-13).
 - S86: Suggest scores runs through the thread tagging command (Settings › Dispatch & automations) or Claude Haiku; give it a setting of its own if scoring wants a different model than tagging.
 - S86: the matrix's dots answer the mouse only (hover, click); ↑/↓ through Do next is the keyboard way. Make the dots reachable by Tab if that matters.

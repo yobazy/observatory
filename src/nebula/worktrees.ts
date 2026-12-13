@@ -15,14 +15,32 @@ import type { AgentKind, Worktree } from "./types";
 export async function newWorktree(project: string, branch: string, base: string | null): Promise<string> {
   const created = await request("CreateWorktree", { project, branch, base });
   if (!created || !("Worktree" in created)) throw new Error("The daemon didn't return the new worktree.");
-  markCreated(created.Worktree);
   const id = created.Worktree;
-  // The project's shared files first, so the thread finds its .env; then its
-  // setup script, in the background: the thread starts meanwhile.
-  const wt = hasSharedFiles(project) ? await worktreeRow(id) : null;
-  if (wt) await placeSharedFiles(wt);
-  void (wt ? Promise.resolve(wt) : worktreeRow(id)).then((w) => w && runSetup(w));
+  // The project's shared files go in before the thread starts, so it finds
+  // its .env; with none, nothing here holds the thread up.
+  if (hasSharedFiles(project)) await adopt(id);
+  else void adopt(id);
   return id;
+}
+
+/** Note a worktree the app had nebula make, put the project's shared files
+ *  in it, then run its setup script in the background: the thread starts
+ *  meanwhile. */
+async function adopt(id: string) {
+  markCreated(id);
+  const wt = await worktreeRow(id);
+  if (!wt) return;
+  await placeSharedFiles(wt);
+  void runSetup(wt);
+}
+
+/** The same for the worktree CreatePrAgent made along with `agentId`, once
+ *  the agent's row says which it is. */
+export async function adoptWorktreeOf(agentId: string, waitMs = 3_000): Promise<void> {
+  const deadline = Date.now() + waitMs;
+  while (!getState().agents[agentId] && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  const id = getState().agents[agentId]?.worktree_id;
+  if (id) await adopt(id);
 }
 
 /** The worktree's row, waiting a moment for the daemon's upsert to land
