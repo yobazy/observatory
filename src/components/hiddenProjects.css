@@ -1,0 +1,54 @@
+/* Hidden (N) at the project list's foot (HiddenProjects.tsx). */
+
+.hidden-projects {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.hidden-projects .hidden-head {
+  font-weight: 500;
+  color: var(--faint);
+}
+.hidden-projects.is-open > .hidden-head .folder-chev {
+  transform: rotate(90deg);
+}
+.hidden-list {
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+}
+.hidden-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+  font-size: 12.5px;
+}
+.hidden-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 10px 5px 26px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+}
+.hidden-open:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+.hidden-open .project-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hidden-row .link-btn {
+  flex: none;
+  font-size: 12px;
+}

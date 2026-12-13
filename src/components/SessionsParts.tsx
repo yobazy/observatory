@@ -1,4 +1,5 @@
-// The task list's glyphs, and its header's lead pet, plate and settings menu.
+// The task list's glyphs, its header's lead pet, plate and settings menu,
+// and a branch band's cost and Compare link.
 import { openSettings, projectAgents, useAppState } from "../nebula/store";
 import { careDefaultLabel } from "../nebula/care";
 import { PERMISSION_LABELS, useCards } from "../nebula/cards";
@@ -9,6 +10,9 @@ import { BandMore } from "./TopBand";
 import { Plate } from "./Plate";
 import { useLeads } from "../nebula/leadCalls";
 import { LeadPetButton } from "./ProjectChat";
+import { fanOutOf, openCompare } from "../nebula/fanout";
+import { useSessionCosts } from "../nebula/budget";
+import { money, sessionKey } from "../nebula/usage";
 
 export function BranchGlyph() {
   return (
@@ -95,5 +99,34 @@ export function ProjectHeadMenu({ project }: { project: Project }) {
         { label: lead ? `Lead: level ${levelOf(lead)}…` : "Lead…", run: to("project-lead") },
       ]}
     />
+  );
+}
+
+/** What this branch's tasks have cost (30 days), from local agent logs. */
+export function BandCost({ worktreeId }: { worktreeId: string }) {
+  const state = useAppState();
+  const costs = useSessionCosts();
+  let total = 0;
+  for (const a of Object.values(state.agents)) {
+    if (a.worktree_id === worktreeId && a.session_id) total += costs.get(sessionKey(a.kind, a.session_id)) ?? 0;
+  }
+  if (total < 0.01) return null;
+  return (
+    <span className="band-cost" title="Known estimated cost for this branch’s tasks over the last 30 days">
+      {money(total)}
+    </span>
+  );
+}
+
+/** A fanned-out attempt links to the comparison of its group. */
+export function CompareLink({ worktreeId }: { worktreeId: string }) {
+  const state = useAppState();
+  const group = fanOutOf(state, worktreeId);
+  if (!group) return null;
+  const n = group.worktrees.filter((id) => state.worktrees[id]).length;
+  return (
+    <button className="band-compare" onClick={() => openCompare(group.id)} title={`One of ${n} attempts at: ${group.prompt}`}>
+      1 of {n} · Compare
+    </button>
   );
 }

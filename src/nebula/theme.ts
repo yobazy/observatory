@@ -20,6 +20,8 @@ import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
 import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
+import type { NotePrefs } from "./branchNotes";
+import type { HiddenPrefs } from "./hiddenProjects";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -58,7 +60,9 @@ export interface DesktopPrefs
     ContinuePrefs,
     MachinePrefs,
     RunOnPrefs,
-    QuickPrefs {
+    QuickPrefs,
+    NotePrefs,
+    HiddenPrefs {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;

@@ -33,6 +33,8 @@ import { openView, splitAt, showing } from "../nebula/splitsStore";
 import type { Edge } from "../nebula/splits";
 import { BandMore, LivePlates } from "./TopBand";
 import { MachineTag } from "./MachineTag";
+import { NoteDialog, noteLabel } from "./BranchNote";
+import { noteOf } from "../nebula/branchNotes";
 
 export function ThreadBand({
   agent,
@@ -62,6 +64,7 @@ export function ThreadBand({
   const lead = useIsLead(agent?.id);
   const summaryHidden = useTurnLineHidden();
   const [dialog, setDialog] = useState<TextDialogSpec | null>(null);
+  const [noting, setNoting] = useState(false);
   const inspector = useInspector();
   const treeShown = inspector.open && inspector.tab === "files";
   const session = agent ?? tab;
@@ -91,11 +94,13 @@ export function ThreadBand({
   };
   // An archived thread keeps its turn summary, so it keeps the way to show it.
   const summaryOff = canRead && summaryHidden;
+  // The branch's note is always here; the rest is what a narrow band drops.
   const more: MenuItem[] = [
-    ...(summaryOff ? [{ label: "Show the turn summary", run: () => setTurnLineHidden(false) }] : []),
+    ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), run: () => setNoting(true) }] : []),
+    ...(summaryOff ? [{ label: "Show the turn summary", run: () => setTurnLineHidden(false), separated: !!wt }] : []),
     ...(live
       ? [
-          { label: "Restart", run: restart, separated: summaryOff },
+          { label: "Restart", run: restart, separated: !!wt || summaryOff },
           { label: "Archive", run: archive },
         ]
       : []),
@@ -244,14 +249,13 @@ export function ThreadBand({
             Close shell
           </button>
         )}
-        <span className="band-narrow">
-          <BandMore items={more} />
-        </span>
+        <BandMore items={more} />
       </div>
       <LivePlates current={agent?.id} />
       {onSplit && <SplitButton onSplit={onSplit} />}
       <InspectorToggle />
       {dialog && <TextDialog d={dialog} onClose={() => setDialog(null)} />}
+      {noting && wt && <NoteDialog worktree={wt} onClose={() => setNoting(false)} />}
     </header>
   );
 }

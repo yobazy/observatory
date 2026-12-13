@@ -276,6 +276,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 - **Folders, names and tags for projects**, from a project's right-click menu. Folders fold away
   and still show what inside needs you. Tags filter the list, and so does typing `#tag`.
+- **Hide a project** you're not working on, from its right-click menu: it leaves the list and
+  `⌘1`–`⌘9` without being removed, and waits under **Hidden (N)** at the list's foot, where
+  **Unhide** brings it back. Its threads still reach the Inbox, Decisions and notifications, and
+  while one waits on you the project shows under Hidden (N), folded or not, with its badge.
+- **A note on a branch** ("blocked on the API key; next: migrations"), from a thread's or a
+  branch's right-click menu or the thread's top band `…`: one muted line under the branch, which
+  you click to edit, and a line on its threads' hover cards. It goes when the worktree does.
 - **Priority** (urgent, high, low) on threads and projects moves them up or down their list. On a
   selected thread, `P` steps through them. Within a priority, a branch's threads go newest prompt
   first; a thread finishing, waiting on you or being read doesn't move it.
