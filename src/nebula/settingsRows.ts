@@ -162,6 +162,10 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "status-hooks", label: "Hear more from Claude Code", hint: "Observatory writes five hook entries into .claude/settings.local.json in every nebula worktree." },
     { id: "status-hooks-remove", label: "Remove Observatory's status hooks", hint: "Takes Observatory's five entries out of every worktree's .claude/settings.local.json." },
   ]),
+  ...rows("Agents", "Sessions", [
+    { id: "idle-compaction", label: "Compact idle Claude threads", hint: "Sends /compact to a long idle Claude thread before its one-hour prompt cache runs out.", keywords: ["context", "cache", "compact"] },
+    { id: "auto-continue", label: "Continue after a usage limit", hint: "Tells a thread stopped at a usage limit to continue a minute after the limit resets.", keywords: ["rate limit", "resume", "quota"] },
+  ]),
   ...rows("Agents", "Handing tasks between projects", [
     { id: "handoff", label: "Let agents start tasks in other projects", hint: "Put this in your global CLAUDE.md or AGENTS.md.", keywords: ["handoff"] },
   ]),
@@ -210,6 +214,12 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-home", label: "Use as Home", hint: "Errands and scheduling run here.", keywords: ["errands"] },
     { id: "project-scheduling", label: "Scheduling", hint: "How Home books time for tasks that are yours.", parent: "project-home", keywords: ["calendar"] },
   ]),
+  ...rows("Machines", "This Mac", [
+    { id: "phone-serve", label: "Let my phone connect", hint: "Runs Observatory's server for the iPhone app on this Mac, on your tailnet only, and keeps it running.", keywords: ["phone", "iphone", "mobile", "serve", "tailscale", "server"] },
+    { id: "pair-phone", label: "Pair a phone", hint: "A QR code and a code for the iPhone app, good once for 10 minutes.", keywords: ["qr", "code", "mobile", "iphone"] },
+    { id: "paired-devices", label: "Paired devices", hint: "The phones that can reach this Mac, and Revoke.", keywords: ["revoke", "unpair", "phone", "mobile"] },
+    { id: "phone-updates", label: "App updates", hint: "Where the iPhone app takes its updates from: pc.", keywords: ["ota", "update", "phone"] },
+  ]),
   ...rows("Machines", "Machines", [
     { id: "machine-name", label: "This machine's name", hint: "What the machine chips and the status bar call this machine.", keywords: ["hostname", "rename"] },
     {
@@ -217,6 +227,12 @@ export const HAND_ROWS: SettingEntry[] = [
       label: "Other machines",
       hint: "Each one running observatory serve behind its own tailnet address: add, test, edit or remove one. Their threads join this list.",
       keywords: ["add machine", "remote", "server", "pc", "tailnet", "retry", "asleep"],
+    },
+    {
+      id: "pair-machine",
+      label: "Pair with a machine",
+      hint: "Trade the code observatory pair shows on another machine for this Mac's own key to it, so its threads reach this list from any build.",
+      keywords: ["pair", "code", "token", "link", "pc", "remote"],
     },
     {
       id: "new-tasks-run-on",
@@ -235,6 +251,11 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Notifications", "Menu bar", [
     { id: "menu-bar", label: "Keep running in the menu bar", hint: "Closing the window hides it. The menu bar icon counts tasks waiting on you.", keywords: ["badge", "count"] },
+  ]),
+  ...rows("Privacy", "Workflow metrics", [
+    { id: "metrics", label: "Note how I use Observatory", hint: "The views you open, what you start, answer and try again, terminal fallbacks and errors by kind, for the Metrics view. Never what you type.", keywords: ["metrics", "analytics", "workflows", "telemetry"] },
+    { id: "metrics-to", label: "Kept on", hint: "This machine, and the machine they're sent to (pc).", keywords: ["metrics"] },
+    { id: "metrics-view", label: "Metrics", hint: "Top workflows, funnels, time to answer, terminal fallbacks and errors.", keywords: ["metrics", "report"] },
   ]),
   ...rows("Privacy", "Usage log", [
     { id: "use-log", label: "Keep a usage log", hint: "Notes what you click, the views and dialogs you open, the shortcuts you press and the errors you hit." },

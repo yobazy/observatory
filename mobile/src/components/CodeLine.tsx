@@ -1,0 +1,45 @@
+// One line of code: its number, then its text coloured (syntax.ts).
+import { memo } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { tokenize, type TokKind } from "@/lib/syntax";
+import { C, MONO } from "@/theme";
+
+const COLOR: Record<TokKind, string> = { plain: C.text, kw: C.running, str: C.done, com: C.faint, num: C.amber };
+
+export const CodeLine = memo(function CodeLine({
+  n,
+  text,
+  path,
+  mark,
+  width = 4,
+}: {
+  n: number | string;
+  text: string;
+  path: string;
+  /** A diff line's side: added, removed or context. */
+  mark?: "add" | "del" | "ctx";
+  width?: number;
+}) {
+  const bg = mark === "add" ? "rgba(143,214,180,0.12)" : mark === "del" ? "rgba(224,112,143,0.13)" : undefined;
+  return (
+    <View style={[styles.row, bg ? { backgroundColor: bg } : null]}>
+      <Text style={[styles.num, { width: width * 8.4 }]}>{n}</Text>
+      {mark && <Text style={[styles.sign, { color: mark === "add" ? C.done : mark === "del" ? C.error : C.faint }]}>{mark === "add" ? "+" : mark === "del" ? "−" : " "}</Text>}
+      <Text style={styles.code}>
+        {tokenize(text.replace(/\t/g, "  "), path).map((t, i) => (
+          <Text key={i} style={{ color: COLOR[t.kind] }}>
+            {t.text}
+          </Text>
+        ))}
+        {text ? "" : " "}
+      </Text>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", paddingRight: 16 },
+  num: { color: C.faint, fontFamily: MONO, fontSize: 12, lineHeight: 19, textAlign: "right", marginRight: 10, opacity: 0.7 },
+  sign: { fontFamily: MONO, fontSize: 12.5, lineHeight: 19, width: 12 },
+  code: { fontFamily: MONO, fontSize: 12.5, lineHeight: 19, color: C.text },
+});

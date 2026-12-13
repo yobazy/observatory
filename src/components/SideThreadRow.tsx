@@ -9,6 +9,7 @@ import { isActive } from "../nebula/organize";
 import { sameSession, type Agent } from "../nebula/types";
 import { AgentDot } from "./StatusDot";
 import { ProjectDot } from "./SidebarParts";
+import { RowMeter } from "./HealthParts";
 import { selectAgent } from "./selectAgent";
 import { MachineTag } from "./MachineTag";
 
@@ -51,6 +52,7 @@ export function SideThreadRow({
         {agent.name}
         <MachineTag id={agent.id} />
         {children}
+        <RowMeter agent={agent.id} />
       </span>
       <span className="side-row-age" title={ageTitle}>
         {relativeTime(at ?? agent.status_changed_at)}

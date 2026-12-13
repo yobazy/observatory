@@ -1,0 +1,122 @@
+// One of the agent's replies in the reader (S80): read as a card when it's
+// written as one (replycard.ts), its decisions' buttons live while it's the
+// latest reply, else Markdown as before. S82: what went shows as a green
+// "✓ Sent …" for a moment. S84: a quick answer is taken at the tap.
+// Decisions round 2: the card's main button, "Send ★ 1 B · 2 A" held a
+// moment with Undo (the same hold as the Decisions tab's, by the same id,
+// sending only the picks: what's in the reply box stays there), or "Fill ★
+// 2 of 3". Round 3: a tap on an option while its picks are held stops
+// them going and changes them (`tapOption`, as the Decisions card does);
+// held when the app was closed, the card says it wasn't sent.
+import { memo, useMemo } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { isCard, readCard } from "@shared/nebula/replycard";
+import { thoughtLine, type Entry } from "@shared/nebula/transcript";
+import type { Agent } from "@shared/nebula/types";
+import { threadKey } from "@shared/nebula/projectThreads";
+import { decisionKey } from "@shared/nebula/waiting";
+import type { Card } from "@shared/nebula/replycard";
+import { sendPicks, sendQuick, setTaps, tapsOf, useTaps } from "@/nebula/cardPicks";
+import { picksLine, type Skip } from "@/nebula/replyCards";
+import { holdPicks, tapOption, undoSoon } from "@/nebula/decisionSend";
+import { sendNow, useLater, useUnsent } from "@/nebula/laterSend";
+import type { Main } from "./CardSend";
+import type { ThreadCards } from "@/nebula/useCards";
+import { replyDeliver, type Deliver } from "@/nebula/outbox";
+import { sent as sentToast } from "@/nebula/toast";
+import { haptic } from "@/lib/haptics";
+import { Markdown } from "./Markdown";
+import { ReplyCard } from "./ReplyCard";
+import { FileChips } from "./FileChips";
+import { C, LH, T } from "@/theme";
+
+/** The reader's Deliver: a reply typed into the thread through the outbox
+ *  (S84), woken first when it's asleep. */
+export const typeInto = replyDeliver;
+
+/** The card's picks as they are now, without a note: what "Send ★ its
+ *  picks" sends once its Undo has run out. */
+function sendHeld(hostId: string, agent: Agent, at: { n: number; card: Card }, deliver: Deliver, skip?: Skip) {
+  const t = tapsOf(threadKey(hostId, agent.id));
+  const picked = t?.n === at.n ? t.picks : {};
+  const said = picksLine(picked);
+  if (!said) return;
+  sendPicks(hostId, agent, at, picked, "", deliver, skip, () => {
+    haptic.ok();
+    sentToast(`Sent ${said}`);
+  });
+}
+
+/** Go ahead, Yes…: taken at the tap, its row or card answered at once. */
+function quick(hostId: string, agent: Agent, n: number, text: string, deliver: Deliver) {
+  haptic.press();
+  sendQuick(hostId, agent, n, text, deliver, () => {
+    haptic.ok();
+    sentToast(`Sent ${text}`);
+  });
+}
+
+export const ReplyEntry = memo(function ReplyEntry({
+  hostId,
+  agent,
+  e,
+  cards,
+  deliver,
+  files,
+  skip,
+}: {
+  hostId: string;
+  agent: Agent;
+  e: Entry;
+  cards: ThreadCards;
+  deliver: Deliver;
+  /** S81: the files this reply names, to open full screen. */
+  files?: string[];
+  /** Messages that aren't you speaking (a lead's event lines). */
+  skip?: Skip;
+}) {
+  const card = useMemo(() => readCard(e.text), [e.text]);
+  const key = threadKey(hostId, agent.id);
+  const taps = useTaps(key);
+  const held = { id: decisionKey(key, { prompt: false, n: e.n, agent }), hostId, agent, n: e.n };
+  const later = useLater(held.id);
+  const unsent = useUnsent(held.id);
+  const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
+  const chips = files?.length ? <FileChips hostId={hostId} paths={files} thread={agent.id} /> : null;
+  if (!isCard(card))
+    return (
+      <View style={{ gap: 8 }}>
+        {thought}
+        <Markdown text={e.text} />
+        {chips}
+      </View>
+    );
+  const live = cards.live === e.n && !!cards.card;
+  const answered = cards.answered[e.n];
+  return (
+    <View style={{ gap: 8 }}>
+      {thought}
+      <ReplyCard
+        card={card}
+        picks={answered ?? (live && taps?.n === e.n ? taps.picks : {})}
+        answered={!!answered}
+        said={cards.said[e.n]}
+        live={live}
+        onPick={(n, letter) => void tapOption(held.id, key, e.n, n, letter)}
+        hold={{
+          later,
+          unsent,
+          onMain: (m: Main) => (m.kind === "hold" ? holdPicks(held, m.picks, () => sendHeld(hostId, agent, { n: e.n, card }, deliver, skip), "reader", true) : setTaps(key, e.n, { ...(taps?.n === e.n ? taps.picks : {}), ...m.picks })),
+          onNow: () => sendNow(held.id),
+          onUndo: () => undoSoon(held),
+        }}
+        onQuick={(text) => quick(hostId, agent, e.n, text, deliver)}
+      />
+      {chips}
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, fontStyle: "italic" },
+});

@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useIsPhone } from "../web/phone";
+import { MenuSheet } from "../web/Sheet";
 
 export interface MenuItem {
   label: string;
@@ -14,22 +16,24 @@ export interface MenuItem {
   checked?: boolean;
 }
 
-/** A context menu at the pointer, the way macOS menus behave: arrow keys
- *  move, Enter picks, Esc, a click elsewhere, a scroll or losing the window
- *  closes it. Kept inside the window near its edges. */
-export function ContextMenu({
+type MenuProps = { items: MenuItem[]; x: number; y: number; label: string; onClose: () => void };
+
+/** A context menu: at the pointer, or on a phone a sheet from the bottom
+ *  (web/Sheet.tsx). */
+export function ContextMenu(p: MenuProps) {
+  return useIsPhone() ? <MenuSheet items={p.items} label={p.label} onClose={p.onClose} /> : <PopoverMenu {...p} />;
+}
+
+/** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
+ *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
+ *  inside the window near its edges. */
+function PopoverMenu({
   items,
   x,
   y,
   label,
   onClose,
-}: {
-  items: MenuItem[];
-  x: number;
-  y: number;
-  label: string;
-  onClose: () => void;
-}) {
+}: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
   const [hover, setHover] = useState(0);

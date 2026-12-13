@@ -9,14 +9,34 @@
 //! socket gets its own daemon connection, as each app window has.
 //!
 //! It listens on 127.0.0.1 only, and answers only requests that `tailscale
-//! serve` vouches came from the machine's owner (auth.rs).
+//! serve` vouches came from the machine's owner (auth.rs). A native phone app
+//! pairs once (devices.rs, pairing.rs, `observatory pair`) for a token that
+//! stands in for a page's same origin, and can get Apple notifications
+//! (apns.rs) and updates to its code (updates.rs).
 
+mod apns;
 mod auth;
+mod before;
+pub(crate) mod clone;
 mod commands;
+mod devices;
 mod files;
 mod folders;
+mod leads;
 pub mod machines;
+mod metrics;
+mod options;
+mod pair_cli;
+mod pairing;
+mod push;
+mod transcribe;
+mod updates;
 mod uploads;
+mod webpush;
+
+pub use auth::owner_from_status;
+use options::{flag, options, Options, USAGE};
+pub use pair_cli::{run as run_pair_cli, serve_host, FLAG as PAIR_FLAG};
 
 use crate::daemon::{DaemonState, Sink};
 use axum::body::Body;
@@ -34,28 +54,6 @@ use tokio::sync::mpsc;
 pub const FLAG: &str = "serve";
 const DEFAULT_PORT: u16 = 7420;
 
-const USAGE: &str = "Usage: observatory serve [--port N] [--web DIR] [--owner LOGIN]
-                          [--name NAME] [--peer NAME=URL]...
-
-  --port   the port on 127.0.0.1 (OBSERVATORY_SERVE_PORT; default 7420)
-  --web    the web build, dist-web/ (OBSERVATORY_WEB_DIR; default: the
-           repo's dist-web beside this binary's target/ folder, or ./dist-web)
-  --owner  the tailnet login allowed in (OBSERVATORY_OWNER; default: this
-           machine's owner, from `tailscale status --json`)
-  --name   what the machine switch calls this machine (OBSERVATORY_NAME;
-           default: the short host name)
-  --peer   another machine's Observatory page, to switch to, such as
-           mac=https://mac.example.ts.net:7443 (repeatable;
-           OBSERVATORY_PEERS, comma-separated)
-
-Reach it through `tailscale serve`; see docs/SERVE.md.";
-
-struct Options {
-    port: u16,
-    web: PathBuf,
-    owner: String,
-}
-
 /// The state the app keeps between calls (state_commands.rs), shared by
 /// every web client.
 #[derive(Default)]
@@ -65,6 +63,7 @@ struct Shared {
     turns: crate::turns::TurnsState,
     edits: crate::thread_edits::EditsState,
     usage: crate::usage::UsageState,
+    limits: crate::limits::LimitsState,
     files: crate::files::FilesState,
     preview: crate::preview::PreviewScope,
     activity: crate::activity::ActivityState,
@@ -92,56 +91,6 @@ impl Sink for SocketSink {
     }
 }
 
-/// The value after `--name`, else the environment's, else none.
-fn flag(args: &[String], name: &str, env: &str) -> Option<String> {
-    args.iter()
-        .position(|a| a == name)
-        .and_then(|i| args.get(i + 1).cloned())
-        .or_else(|| std::env::var(env).ok().filter(|v| !v.trim().is_empty()))
-}
-
-/// Where the web build is when none is given: dist-web/ at the root of the
-/// repo whose `src-tauri/target/<profile>/` holds this binary, else in the
-/// current folder.
-fn default_web() -> PathBuf {
-    let beside = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.ancestors().nth(4).map(|repo| repo.join("dist-web")));
-    match beside {
-        Some(dir) if dir.join("index.html").is_file() => dir,
-        _ => PathBuf::from("dist-web"),
-    }
-}
-
-fn options(args: &[String]) -> Result<Options, String> {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
-        return Err(String::new());
-    }
-    let port = match flag(args, "--port", "OBSERVATORY_SERVE_PORT") {
-        Some(p) => p.parse().map_err(|_| format!("Not a port: {p}"))?,
-        None => DEFAULT_PORT,
-    };
-    let web = flag(args, "--web", "OBSERVATORY_WEB_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(default_web);
-    if !web.join("index.html").is_file() {
-        return Err(format!(
-            "No web build in {} (run `npm run build:web`, or pass --web).",
-            web.display()
-        ));
-    }
-    let owner = match flag(args, "--owner", "OBSERVATORY_OWNER") {
-        Some(o) => o.trim().to_string(),
-        None => auth::owner_from_tailscale()
-            .map_err(|e| format!("{e}. Pass --owner with your tailnet login."))?,
-    };
-    machines::set(
-        flag(args, "--name", "OBSERVATORY_NAME"),
-        machines::peers(args)?,
-    );
-    Ok(Options { port, web, owner })
-}
-
 pub fn run_cli(args: &[String]) -> i32 {
     let opts = match options(args) {
         Ok(o) => o,
@@ -164,8 +113,19 @@ pub fn run_cli(args: &[String]) -> i32 {
 
 #[derive(Clone)]
 struct App {
-    web: Arc<PathBuf>,
+    /// The web build; none with `--no-web`.
+    web: Arc<Option<PathBuf>>,
     owner: Arc<String>,
+    /// Notifications (push.rs); none when its files couldn't be made.
+    push: Option<Arc<push::Store>>,
+    /// Paired phones (devices.rs).
+    devices: Arc<devices::Devices>,
+    /// Apple notifications (apns.rs); none unless `--apns-key` is given.
+    apns: Option<Arc<apns::Apns>>,
+    /// The phone app's updates (updates.rs); none unless `--updates` is given.
+    updates: Option<Arc<PathBuf>>,
+    /// Where workflow metrics are kept (metrics/, serve/metrics.rs).
+    metrics: Arc<PathBuf>,
 }
 
 async fn serve(opts: Options) -> Result<(), String> {
@@ -176,12 +136,47 @@ async fn serve(opts: Options) -> Result<(), String> {
     println!(
         "Observatory on http://{addr} for {} (web build {}, nebula socket {})",
         opts.owner,
-        opts.web.display(),
+        opts.web
+            .as_deref()
+            .map_or("none: the iPhone app only".into(), |w| w
+                .display()
+                .to_string()),
         nebula_core::paths::socket_path().display()
     );
+    let push = match push::Store::open_default() {
+        Ok(store) => Some(Arc::new(store)),
+        Err(e) => {
+            eprintln!("observatory serve: no web notifications: {e}");
+            None
+        }
+    };
+    let devices = Arc::new(devices::Devices::open_default()?);
+    tokio::spawn(pairing::watch_revocations(devices.clone()));
+    let apns = opts.apns.map(Arc::new);
+    if let Some(a) = &apns {
+        println!("Apple notifications on, for {}", a.topic);
+    }
+    if let Some(dir) = &opts.updates {
+        println!("App updates from {}", dir.display());
+    }
+    if push.is_some() || apns.is_some() {
+        tokio::spawn(push::watch(push::Targets {
+            web: push.clone(),
+            apns: apns.clone().map(|a| (a, devices.clone())),
+            here: machines::get().here,
+        }));
+    }
+    // Session health (S85): this machine's serve acts on its threads, with
+    // the laptop closed too (health/lease.rs).
+    tokio::spawn(crate::health::watch::run(crate::health::lease::Role::Serve));
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),
+        push,
+        devices,
+        apns,
+        updates: opts.updates.map(Arc::new),
+        metrics: Arc::new(crate::metrics::default_dir()?),
     };
     let router = Router::new().fallback(handle).with_state(app);
     axum::serve(listener, router)
@@ -194,12 +189,78 @@ fn refuse(status: StatusCode, message: String) -> Response {
 }
 
 async fn handle(State(app): State<App>, req: Request) -> Response {
-    let websocket = req.uri().path() == "/ws";
-    // An upload writes to disk, so like the socket it must come from this
-    // server's own page.
-    let upload = req.uri().path() == "/upload";
-    if let Err(refusal) = auth::check(req.headers(), &app.owner, websocket || upload) {
-        return refuse(StatusCode::FORBIDDEN, refusal.message());
+    let path = req.uri().path().to_string();
+    let websocket = path == "/ws";
+    // An upload writes to disk, and dictation sends a recording on to
+    // Whisper, so like the socket they must come from this server's own page
+    // (or a paired app).
+    let upload = path == "/upload";
+    // So does subscribing a device to notifications, or buzzing it.
+    let push = path.starts_with("/push/");
+    let dictation = path == "/transcribe";
+    // And making a pairing code or revoking a device, which change who gets in.
+    let pair_admin = path == "/pair/offer"
+        || (path.starts_with("/pair/devices/") && req.method() == axum::http::Method::DELETE);
+    // The phone trading its code has no token yet, and no page: only a page
+    // that says where it's from must be this server's.
+    let pair_page = path == "/pair" && req.headers().contains_key(header::ORIGIN);
+    // Metrics come from the desktop's curl (no page), a page or the phone.
+    let metrics_page = metrics::is_route(&path) && req.headers().contains_key(header::ORIGIN);
+    let same_origin =
+        websocket || upload || push || dictation || pair_admin || pair_page || metrics_page;
+    let device = match auth::admit(
+        req.headers(),
+        &app.owner,
+        same_origin,
+        websocket,
+        &app.devices,
+        pairing::now(),
+    ) {
+        Ok(device) => device,
+        Err(auth::Refusal::BadToken) => {
+            let mut res = refuse(StatusCode::UNAUTHORIZED, auth::Refusal::BadToken.message());
+            res.headers_mut()
+                .insert(header::WWW_AUTHENTICATE, "Bearer".parse().unwrap());
+            return res;
+        }
+        Err(refusal) => return refuse(StatusCode::FORBIDDEN, refusal.message()),
+    };
+    if path == "/push/apns" || path.starts_with("/push/apns/") {
+        let Some(device) = device else {
+            return refuse(
+                StatusCode::FORBIDDEN,
+                "Only a paired app registers for Apple notifications.".into(),
+            );
+        };
+        let here = machines::get().here;
+        return apns::route(req, app.devices.clone(), device, app.apns.clone(), here).await;
+    }
+    if path == "/pair" || path.starts_with("/pair/") {
+        return pairing::route(req, &app.devices, pairing::now()).await;
+    }
+    if path == "/hello" {
+        let features = pairing::Features {
+            web_push: app.push.is_some(),
+            apns: app.apns.as_ref().map(|a| a.topic.clone()),
+            dictation: transcribe::available(),
+        };
+        return pairing::hello(device.as_ref(), features);
+    }
+    if push {
+        return match app.push.clone() {
+            Some(store) => push::route(req, store, machines::get().here).await,
+            None => refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Notifications aren't set up on this machine.".into(),
+            ),
+        };
+    }
+    if path.starts_with(updates::PREFIX) {
+        let root = app.updates.as_deref().map(PathBuf::as_path);
+        return updates::route(req.method(), &path, req.headers(), root).await;
+    }
+    if metrics::is_route(&path) {
+        return metrics::route(req, &app.metrics).await;
     }
     if req.uri().path() == "/alive" {
         return alive(req.headers());
@@ -208,8 +269,11 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
         let (mut parts, _) = req.into_parts();
         return match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
             Ok(upgrade) => upgrade
+                // A webview's socket sends its token as a subprotocol
+                // (auth.rs); the answer names `observatory`, never the token.
+                .protocols([auth::SUBPROTOCOL])
                 .max_message_size(64 << 20)
-                .on_upgrade(client)
+                .on_upgrade(move |socket| client(socket, device.map(|d| d.id)))
                 .into_response(),
             Err(e) => e.into_response(),
         };
@@ -217,13 +281,22 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
     if upload && req.method() == axum::http::Method::POST {
         return uploads::upload(req).await;
     }
+    if dictation && req.method() == axum::http::Method::POST {
+        return transcribe::transcribe(req).await;
+    }
     if req.method() != axum::http::Method::GET && req.method() != axum::http::Method::HEAD {
         return refuse(StatusCode::METHOD_NOT_ALLOWED, "Only GET".into());
     }
     if req.uri().path().starts_with("/preview/") {
         return uploads::preview(req, &shared().preview).await;
     }
-    static_file(&app.web, req.uri().path()).await
+    match app.web.as_deref() {
+        Some(web) => static_file(web, req.uri().path()).await,
+        None => refuse(
+            StatusCode::NOT_FOUND,
+            "This machine's Observatory has no web app: connect from the iPhone app.".into(),
+        ),
+    }
 }
 
 /// Answers a peer's machine switch (machines.rs), which asks whether this
@@ -275,13 +348,24 @@ async fn static_file(root: &std::path::Path, path: &str) -> Response {
     }
 }
 
-/// One web client, until its socket closes.
-async fn client(mut socket: WebSocket) {
+/// One web client, until its socket closes, or until `device` (a paired
+/// app's) is revoked.
+async fn client(mut socket: WebSocket, device: Option<String>) {
+    let held = device.as_deref().map(pairing::hold_socket);
+    let revoked = async {
+        match &held {
+            Some(h) => h.kick.notified().await,
+            None => std::future::pending().await,
+        }
+    };
+    tokio::pin!(revoked);
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
     let session = Arc::new(Session {
         daemon: DaemonState::default(),
         sink: Arc::new(SocketSink(tx.clone())),
     });
+    // Each page hears when a thread's session health changes (health/).
+    let heard = crate::health::global().subscribe(session.sink.clone());
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
@@ -301,8 +385,17 @@ async fn client(mut socket: WebSocket) {
                     break;
                 }
             }
+            () = &mut revoked => {
+                let close = axum::extract::ws::CloseFrame {
+                    code: 4401,
+                    reason: "This device was unpaired.".into(),
+                };
+                let _ = socket.send(Message::Close(Some(close))).await;
+                break;
+            }
         }
     }
+    crate::health::global().unsubscribe(heard);
     session.daemon.close().await;
 }
 
@@ -322,6 +415,10 @@ async fn answer(text: &str, session: &Session) -> String {
 }
 
 #[cfg(test)]
+#[path = "socket_auth_tests.rs"]
+mod socket_auth_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -333,6 +430,82 @@ mod tests {
             Some("8123")
         );
         assert_eq!(flag(&args, "--owner", "OBSERVATORY_TEST_UNSET_VAR"), None);
+    }
+
+    #[tokio::test]
+    async fn dictation_from_another_origin_or_user_is_refused() {
+        let app = App {
+            web: Arc::new(Some(PathBuf::from("/nonexistent"))),
+            owner: Arc::new("me@example.com".into()),
+            push: None,
+            devices: Arc::new(devices::Devices::open(
+                &std::env::temp_dir().join(format!("obs-dictation-devices-{}", std::process::id())),
+            )),
+            apns: None,
+            updates: None,
+            metrics: Arc::new(std::env::temp_dir().join("obs-dictation-metrics")),
+        };
+        let post = |pairs: &[(&str, &str)]| {
+            let mut req = Request::builder().method("POST").uri("/transcribe");
+            for (k, v) in pairs {
+                req = req.header(*k, *v);
+            }
+            req.body(Body::from(vec![1u8, 2, 3])).unwrap()
+        };
+        let host = ("host", "pc.example.ts.net:7443");
+        let page = ("origin", "https://pc.example.ts.net:7443");
+        for (pairs, why) in [
+            (vec![host, page], "no tailnet login"),
+            (
+                vec![(auth::LOGIN, "friend@example.com"), host, page],
+                "another user",
+            ),
+            (vec![(auth::LOGIN, "me@example.com"), host], "no origin"),
+            (
+                vec![
+                    (auth::LOGIN, "me@example.com"),
+                    host,
+                    ("origin", "https://evil.example"),
+                ],
+                "another site's page",
+            ),
+        ] {
+            let res = handle(State(app.clone()), post(&pairs)).await;
+            assert_eq!(res.status(), StatusCode::FORBIDDEN, "{why}");
+        }
+        // The owner, from the page: on to the dictation itself.
+        let res = handle(
+            State(app.clone()),
+            post(&[(auth::LOGIN, "me@example.com"), host, page]),
+        )
+        .await;
+        assert_ne!(res.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn without_a_web_build_the_page_says_to_use_the_iphone_app() {
+        let app = App {
+            web: Arc::new(None),
+            owner: Arc::new("me@example.com".into()),
+            push: None,
+            devices: Arc::new(devices::Devices::open(
+                &std::env::temp_dir().join(format!("obs-noweb-devices-{}", std::process::id())),
+            )),
+            apns: None,
+            updates: None,
+            metrics: Arc::new(std::env::temp_dir().join("obs-noweb-metrics")),
+        };
+        let req = Request::builder()
+            .uri("/")
+            .header(auth::LOGIN, "me@example.com")
+            .body(Body::empty())
+            .unwrap();
+        let res = handle(State(app), req).await;
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let body = axum::body::to_bytes(res.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("iPhone app"));
     }
 
     #[tokio::test]

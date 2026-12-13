@@ -1,0 +1,182 @@
+/* The status bar's usage chips and their popover (StatusLimits.tsx, S73),
+   after Orca's: chips stay uncoloured, the popover's bars carry the colour
+   (green under 80%, yellow from 80, red from 90). */
+
+.status-bar {
+  container: status-bar / inline-size;
+}
+.status-slot[data-item="usage"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.limit-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.limit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.limit-chip.is-quiet,
+.limit-chip.is-off {
+  color: var(--faint);
+}
+.limit-chip.is-off {
+  opacity: 0.6;
+}
+.limit-mark {
+  flex: none;
+}
+.limit-num {
+  color: var(--text);
+}
+.limit-lab,
+.limit-dot {
+  color: var(--faint);
+}
+.limit-dot {
+  margin: 0 -1px;
+}
+.limit-alert {
+  flex: none;
+  color: var(--faint);
+}
+/* Detailed: a plain 48×6 bar of the most-used window. */
+.limit-mini {
+  flex: none;
+  width: 48px;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  overflow: hidden;
+}
+.limit-mini span {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--text) 55%, transparent);
+}
+/* Short of room: only the providers near a limit keep their chip. */
+@container status-bar (max-width: 760px) {
+  .limit-chip.can-hide {
+    display: none;
+  }
+}
+
+.status-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--faint);
+}
+.status-refresh:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--raised);
+}
+.status-refresh.is-busy svg {
+  animation: status-spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .status-refresh.is-busy svg {
+    animation: none;
+  }
+}
+
+.status-pop.limits-pop {
+  width: 340px;
+  max-height: min(520px, calc(100vh - 60px));
+}
+.limits-provider {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 10px;
+}
+.limits-provider + .limits-provider {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.limits-provider header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+.limits-name {
+  font-weight: 600;
+}
+.limits-plan {
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+}
+.limits-row {
+  display: grid;
+  grid-template-columns: 78px 1fr 34px 104px;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.limits-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  overflow: hidden;
+}
+.limits-bar span {
+  display: block;
+  height: 100%;
+  background: var(--st-done);
+}
+.limits-row.is-warn .limits-bar span {
+  background: var(--amber);
+}
+.limits-row.is-high .limits-bar span {
+  background: var(--st-error);
+}
+.limits-pct {
+  text-align: right;
+  color: var(--text);
+}
+.limits-when {
+  color: var(--faint);
+  font-size: 11px;
+  text-align: right;
+}
+.limits-note {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.limits-note.is-error {
+  color: var(--muted);
+}
+.limits-mode {
+  margin: 2px 0 0;
+}
+.limits-foot {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.limits-foot .status-meters {
+  margin-top: 8px;
+  padding-top: 0;
+  border-top: 0;
+}

@@ -28,6 +28,10 @@ export CLAUDE_CONFIG_DIR="$ROOT/claude"
 export CODEX_HOME="$ROOT/codex"
 # The dev build listens here for scripts/drive (control.rs).
 export OBSERVATORY_CONTROL="$NEBULA_RUNTIME_DIR/control.sock"
+# Settings › Machines › This Mac (S74): the sandbox app's phone server keeps
+# off the real one's ports, and so off its LaunchAgent or systemd unit too.
+export OBSERVATORY_SERVE_PORT="${OBSERVATORY_SERVE_PORT:-7489}"
+export OBSERVATORY_HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-7989}"
 
 start() {
   mkdir -p "$NEBULA_DATA_DIR" "$NEBULA_RUNTIME_DIR"

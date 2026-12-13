@@ -116,6 +116,9 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'launch-table',
     'agent-cli-check-now',
     'status-hooks-remove',
+    // Session health (S85): kept by the machine (health/store.rs), not a pref.
+    'idle-compaction',
+    'auto-continue',
     'handoff',
     'quick-commands',
     'project-leads',
@@ -130,7 +133,14 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'project-where',
     'project-lead',
     'project-scheduling',
+    // This Mac's phone server (S74) and pairing: the system's state, not a pref.
+    'phone-serve',
+    'pair-phone',
+    'paired-devices',
+    'phone-updates',
+    'pair-machine',
     'updates',
+    'metrics-view',
     'use-log-file',
     'moments',
   ]);

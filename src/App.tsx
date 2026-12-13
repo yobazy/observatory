@@ -24,6 +24,7 @@ import { useGitPolling } from "./nebula/git";
 import { fitColumns, RAIL_WIDTH, Resizer, RIVER, SESSIONS, SIDEBAR, startSlide, useSidebarWidth, useColumnWidth, useHidden, useMountedFor, useWindowWidth } from "./components/Resizer";
 import { PanelGlyph } from "./components/Sidebar";
 import { UsageView } from "./components/Usage";
+import { MetricsView } from "./components/MetricsView";
 import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
 import { IdeasView } from "./components/Ideas";
@@ -44,6 +45,7 @@ import { useKeepAwake } from "./nebula/awake";
 import { StatusBar } from "./components/StatusBar";
 import { useProgramStatusWatch } from "./nebula/programStatusWatch";
 import { useStatusHooks } from "./nebula/statusHooksRunner";
+import { useHealthWatch } from "./nebula/healthLoad";
 import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
@@ -55,7 +57,9 @@ import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
 import { useChatLead } from "./nebula/leadCalls";
 import { useBrain } from "./brain";
-import { PhoneBack, PhoneNewTask, usePhone } from "./web/phone";
+import { PhoneBack, usePhone } from "./web/phone";
+import { PhoneTabs } from "./web/PhoneTabs";
+import { ThreadMore } from "./web/ThreadSheet";
 import { MachineSwitch } from "./web/machines";
 import { ProjectChat } from "./components/ProjectChat";
 import { ParkConfirm } from "./components/Park";
@@ -221,6 +225,7 @@ export default function App() {
   useKeepAwake();
   useProgramStatusWatch();
   useStatusHooks();
+  useHealthWatch();
   useMiniBoardBridge();
   useServingWatch();
   useAutoFollowUps();
@@ -440,7 +445,6 @@ export default function App() {
                 <AppRail bar listShown onPage={showPage} mapOn={false} onMap={openMap} onDispatch={() => openDispatch()} />
                 <div className="phone-dock">
                   <MachineSwitch />
-                  <PhoneNewTask onNewTask={openCapture} />
                 </div>
               </>
             ) : (
@@ -481,8 +485,10 @@ export default function App() {
         ) : chatLead ? <ProjectChat lead={chatLead} /> : <TerminalPane onNewTask={() => openLaunch()} narrow={narrow} />}
         {columnMode === "single" && !chatLead && <InspectorHost paneWidth={paneW} windowWidth={windowW} phone={phone.on} />}
         <PreviewHost />
+        {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
       {view === "usage" && <UsageView />}
+      {view === "metrics" && <MetricsView />}
       {view === "activity" && <ActivityView />}
       {view === "automations" && <AutomationsView />}
       {view === "ideas" && (
@@ -532,6 +538,7 @@ export default function App() {
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
       {barOn && <StatusBar />}
+      {phone.on && <PhoneTabs pane={phone.pane} onNewTask={openCapture} />}
       <AgentCliUpdateCard />
       <HoverCard />
       <MarkupHost />

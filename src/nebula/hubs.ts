@@ -9,12 +9,19 @@
 // A lost connection keeps the machine's rows, greyed, with when it went
 // ("pc unreachable since 14:02") and a Retry; the socket comes back on its own
 // meanwhile, and a fresh Snapshot takes their place.
+//
+// The socket gets past its server's page check by this app's own origin, or,
+// for a machine this Mac is paired with (S76), by this Mac's token, offered
+// as the subprotocol `bearer.<token>` (serve/auth.rs): that works from a dev
+// build too, whose page isn't `tauri://localhost`. The owner check comes first
+// either way.
 import { hubSocket, socketUrl, type HubSocket } from "../web/socket";
 import { IS_WEB } from "../web/platform";
-import { getState, setState, subscribe } from "./store";
+import { flash, getState, setState, subscribe } from "./store";
 import { handle, isPreview, ptyIn, request } from "./client";
 import { invoke } from "@tauri-apps/api/core";
-import { machineList, type Peer } from "./machines";
+import { machineList, peersText, type Peer } from "./machines";
+import { savePrefs } from "./theme";
 import { placeSnapshot, type HubLink } from "./remote";
 import { routeIndex, routeOf, type RouteIndex } from "./remoteRoute";
 import { routeInvokes } from "./routedCore";
@@ -24,7 +31,14 @@ import type { LinkState, PtyChunk, ServerEvent } from "./types";
 /** How soon a machine whose daemon didn't connect is asked again. */
 const RETRY_MS = 5_000;
 
-type Hub = { peer: Peer; socket: HubSocket; retry: ReturnType<typeof setTimeout> | null; asking: boolean };
+type Hub = {
+  peer: Peer;
+  socket: HubSocket;
+  retry: ReturnType<typeof setTimeout> | null;
+  asking: boolean;
+  /** Its token was taken by its server since this app started. */
+  tokenChecked: boolean;
+};
 const hubs = new Map<string, Hub>();
 
 function setLink(name: string, patch: Partial<HubLink>) {
@@ -68,10 +82,49 @@ async function connect(hub: Hub, replace = false) {
   }
 }
 
+/** The machine's entry, no longer marked paired. */
+function unpaired(url: string) {
+  const { prefs } = getState();
+  const list = machineList(prefs);
+  if (!list.some((p) => p.url === url && p.device)) return;
+  const next = list.map((p) => (p.url === url ? { name: p.name, url: p.url } : p));
+  void savePrefs({ ...prefs, machineList: next, machines: peersText(next) });
+}
+
+/** The subprotocols carrying this Mac's token, when it's paired with the
+ *  machine. A token its server no longer takes (it unpaired this Mac) is
+ *  forgotten here, and the socket opens without one. */
+async function protocolsFor(hub: Hub): Promise<string[] | undefined> {
+  const url = hub.peer.url;
+  const token = await invoke<string | null>("machine_token", { url }).catch(() => null);
+  if (!token) return undefined;
+  if (!hub.tokenChecked) {
+    const hello = await invoke<{ revoked: boolean }>("machine_hello", { url }).catch(() => null);
+    if (hello?.revoked) {
+      await invoke("forget_machine", { url, device: null }).catch(() => undefined);
+      unpaired(url);
+      flash(`${hub.peer.name} unpaired this Mac. Pair it again in Settings › Machines.`);
+      return undefined;
+    }
+    // Not reached: try the token, and ask again next time.
+    if (hello) hub.tokenChecked = true;
+  }
+  return ["observatory", `bearer.${token}`];
+}
+
 function open(peer: Peer): Hub {
   const name = peer.name;
-  const hub: Hub = { peer, retry: null, asking: false, socket: null as unknown as HubSocket };
-  hub.socket = hubSocket(socketUrl(peer.url), { name, eager: true, onOpen: () => void connect(hub) });
+  const hub: Hub = { peer, retry: null, asking: false, tokenChecked: false, socket: null as unknown as HubSocket };
+  hub.socket = hubSocket(socketUrl(peer.url), {
+    name,
+    eager: true,
+    onOpen: () => void connect(hub),
+    protocols: () => protocolsFor(hub),
+    // Unpaired while connected: the next try asks about the token first.
+    onClose: (code) => {
+      if (code === 4401) hub.tokenChecked = false;
+    },
+  });
   hub.socket.listen("nebula://event", (e) => {
     const event = e.payload as ServerEvent;
     if ("Snapshot" in event) {
@@ -126,7 +179,7 @@ export function retryHub(name: string) {
   const hub = hubs.get(name);
   if (!hub) return;
   setLink(name, { state: "connecting" });
-  hub.socket.wake();
+  hub.socket.retry();
   void connect(hub);
 }
 

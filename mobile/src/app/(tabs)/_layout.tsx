@@ -1,0 +1,21 @@
+// The tabs (S75), as Orca's mobile Home has them: Home, Decisions (S83),
+// Projects, Settings (Usage opens from Settings since S83), with our own bar
+// (components/TabBar.tsx). Each tab mounts on its first visit and is kept;
+// each draws its own header.
+import { Tabs } from "expo-router/js-tabs";
+import { TabBar } from "@/components/TabBar";
+import { C } from "@/theme";
+
+export default function TabsLayout() {
+  return (
+    <Tabs
+      tabBar={(props) => <TabBar {...props} />}
+      screenOptions={{ headerShown: false, lazy: true, sceneStyle: { backgroundColor: C.night } }}
+    >
+      <Tabs.Screen name="index" options={{ title: "Home" }} />
+      <Tabs.Screen name="decisions" options={{ title: "Decisions" }} />
+      <Tabs.Screen name="projects" options={{ title: "Projects" }} />
+      <Tabs.Screen name="settings" options={{ title: "Settings" }} />
+    </Tabs>
+  );
+}

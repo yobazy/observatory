@@ -43,12 +43,16 @@ function readFrames(buf, onText, onClose) {
 
 export async function fakeHub(answer) {
   const sockets = new Set();
-  const seen = { origins: [], requests: [] };
+  const seen = { origins: [], protocols: [], requests: [] };
   const server = createServer((_, res) => res.writeHead(404).end());
   server.on('upgrade', (req, sock) => {
     seen.origins.push(req.headers.origin ?? null);
+    const offered = req.headers['sec-websocket-protocol'] ?? null;
+    seen.protocols.push(offered);
     const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + GUID).digest('base64');
-    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    // As serve answers a paired socket: `observatory`, never the token.
+    const proto = offered ? 'Sec-WebSocket-Protocol: observatory\r\n' : '';
+    sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n${proto}\r\n`);
     const client = {
       send: (obj) => sock.writable && sock.write(frame(JSON.stringify(obj))),
       emit: (event, payload) => client.send({ event, payload }),
@@ -74,6 +78,13 @@ export async function fakeHub(answer) {
     count: () => sockets.size,
     /** Drop every socket, as a restart or a lost network would. */
     dropAll: () => sockets.forEach((s) => s.destroy()),
+    /** Close every socket with `code`, as serve does when it unpairs one (4401). */
+    closeAll: (code) =>
+      sockets.forEach((s) => {
+        const body = Buffer.from([0x88, 2, code >> 8, code & 255]);
+        s.write(body);
+        s.end();
+      }),
     close: () => new Promise((r) => {
       sockets.forEach((s) => s.destroy());
       server.close(r);

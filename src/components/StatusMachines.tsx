@@ -8,7 +8,7 @@ import { openSettings } from "../nebula/store";
 import { explain, isTrouble, offersRetry, stateLabel, type MachineState } from "../nebula/machineHealth";
 import { checkNow, openMachine, openMachineWindow, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
-import { Item, ItemContext, PopHead } from "./StatusBar";
+import { Item, ItemContext, PopHead } from "./StatusParts";
 
 export function MachinesItem() {
   const { close } = useContext(ItemContext);

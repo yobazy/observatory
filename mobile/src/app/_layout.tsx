@@ -1,0 +1,60 @@
+// The app's frame: dark, native stack navigation over the tabs (S75), and
+// the paired machines read from the keychain at start. A machine's thread,
+// terminal, changes and files sit on this stack, above the tab bar.
+import { useEffect } from "react";
+import { View } from "react-native";
+import { DarkTheme, Stack, ThemeProvider } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { boot } from "@/nebula/boot";
+import { Toast } from "@/components/Toast";
+import { useMetricsNav } from "@/metrics/phone";
+import { C } from "@/theme";
+
+const theme = {
+  ...DarkTheme,
+  colors: { ...DarkTheme.colors, background: C.night, card: C.panel, text: C.text, border: C.line, primary: C.accent, notification: C.waiting },
+};
+
+export default function Layout() {
+  useMetricsNav();
+  useEffect(() => {
+    void boot();
+  }, []);
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider value={theme}>
+        <StatusBar style="light" />
+        <View style={{ flex: 1, backgroundColor: C.night }}>
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: C.night },
+              headerTintColor: C.accent,
+              headerTitleStyle: { color: C.text, fontWeight: "600" },
+              headerShadowVisible: false,
+              contentStyle: { backgroundColor: C.night },
+              headerBackButtonDisplayMode: "minimal",
+            }}
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
+            <Stack.Screen name="h/[host]/thread/[id]" options={{ title: "" }} />
+            <Stack.Screen name="h/[host]/terminal/[id]" options={{ title: "Terminal" }} />
+            <Stack.Screen name="h/[host]/changes/[id]" options={{ title: "Changes" }} />
+            <Stack.Screen name="h/[host]/files/[id]" options={{ title: "Files" }} />
+            <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
+            <Stack.Screen name="h/[host]/preview" options={{ title: "" }} />
+            <Stack.Screen name="usage" options={{ title: "Usage" }} />
+            <Stack.Screen name="thread/[id]" options={{ title: "" }} />
+            <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
+            <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal" }} />
+            {/* One New task form at most: going to it again (a failed Start's
+                toast, Edit) brings the open one forward rather than a second
+                that could start the same task again. */}
+            <Stack.Screen name="new" dangerouslySingular options={{ title: "New task", presentation: "modal" }} />
+          </Stack>
+          <Toast />
+        </View>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}

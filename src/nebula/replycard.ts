@@ -488,11 +488,11 @@ export function typedAnswers(card: Card | null, text: string): { picks: Record<n
   return Object.keys(got.picks).length && known ? got : { picks: {}, rest: text };
 }
 
-// An option the reply marks as its pick: "(recommended)", "*(my pick)*",
-// "(recommended; ships now)", in brackets anywhere in its label…
-const MARKED = /\((?:recommended|my pick)(?:[;,:][^)]*)?\)/i;
+// An option the reply marks as its pick, anywhere in its label: "(recommended)", "*(my pick)*", "(Recommended — why,
+// but slower)", "(recommended for now)"; not a condition ("(recommended only if…)", "(…, but only if…)", "(… — if…)")…
+export const MARKED = /\((?:recommended|my pick)(?:\s*(?:[;:,—–-]|for now\b)(?!\s*(?:but\s+only|only\s+(?:if|when)|if)\b)[^)]*)?\s*\)/i;
 // …or said at its end: "today, my pick", "today — recommended".
-const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
+export const ENDS_MARKED = /(?:,|\s[—–-])\s*(?:\*|_)?(?:recommended|my pick)(?:\*|_)?\.?\s*$/i;
 
 /** What Decline answers a decision with, as a written-in answer: "2: decline". */
 export const DECLINE = "decline";

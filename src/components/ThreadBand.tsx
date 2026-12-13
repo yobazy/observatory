@@ -23,6 +23,7 @@ import { AgentServerLink } from "./Run";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { CareButton, PermissionChip } from "./Care";
+import { ContextMeter } from "./HealthParts";
 import { RenameableTitle } from "./RenameableTitle";
 import { InspectorToggle } from "./Inspector";
 import { toggleInspectorTab, useInspector } from "../nebula/inspectorStore";
@@ -127,6 +128,7 @@ export function ThreadBand({
             <span className="band-wide">{harnessLabel(agent)}</span>
           )}
           {agent && <CareButton agent={agent} />}
+          {agent && <ContextMeter agent={agent.id} />}
           {agent && <PermissionChip agent={agent} />}
           {where && (
             <span className="band-where" title={about}>

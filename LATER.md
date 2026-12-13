@@ -32,3 +32,46 @@
 - S39: the guard logs a `nebula send` / `nebula ask` before the command runs, so an attempt nebula rejects (no such agent, refused) still shows in Traffic; log after it succeeds, or mark the failures.
 - Split `src-tauri/src/files.rs` (687 lines) and `src/components/Browser.tsx` (636): both were written before the max-lines ratchet and went into its baseline when browser-and-files merged.
 - Search conversations: open a Claude Code or Codex session nebula didn't start as a thread (resume it under nebula). Why: nebula has no way to adopt an outside session, so that needs a daemon protocol change; such hits offer Copy first prompt and Copy session id for now (2026-12-11).
+- iPhone app (S57+): leads (S29) show as ordinary threads, since which threads are leads is kept per device on the Mac; hide them once S42 moves that onto the hub.
+- iPhone app: the screen reader replays a thread's output at 100×40 when the phone hasn't sized it, so a question drawn for another width can misread; ask the server for the PTY's size if that bites.
+- iPhone app: the web build's dev-only same-origin host and plain-HTTP localhost pairing (EXPO_PUBLIC_DEV_SAME_ORIGIN) can go once there's a simulator or device loop.
+- iPhone app: a notification's Reply opens the app to send (so it goes over a live socket); sending from the background needs a background task holding the socket, or a reply route on the hub.
+- iPhone app: the phone has no queue (queue.ts), so a quick-command prompt to a thread waiting on you is refused rather than held until it's answered.
+- Rust tests: `scope_guard::notes` "a task thread writes notes without asking…" fails on pc at e09f72d too (it depends on the real home folder); make it use a temp home.
+- iPhone app updates (S72): sign them (expo-updates `codeSigningCertificate`, the private key on pc) if the updates folder or the server ever sits somewhere less trusted than pc.
+- iPhone app updates (S72): a `--no-push` build has its own runtime version, so it only gets updates published with `OBSERVATORY_NO_PUSH=1`; publish both if that build is ever used for long.
+- iPhone app New task (S70): a worktree made from the phone skips the desktop's setup script and folder-trust preflight (both read the Mac's local project cards); run `workspace_hook` from the phone once cards live on the hub.
+- iPhone app New task (S70): From lists local branches, but nebula starts a worktree from origin's copy of the base; list the remote branches too, or say which it uses.
+- iPhone app terminal (S71): Home lists threads only, so terminal tabs (the phone's and the Mac's) are reached only through Terminal again; list a checkout's terminals on Home or in a project's ⋯.
+- iPhone app terminal (S71): a machine's Terminal opens in its first project's main checkout because nebula keeps every terminal in a checkout; open it in the home folder once nebula has a place for loose terminals.
+- iPhone app icons (S75): an SVG logo or picked SVG icon can't be drawn without react-native-svg (native), so the phone passes over it for the next choice; rasterize SVGs server-side in `project_logo_small` (e.g. resvg) if repos keep only SVG logos.
+- iPhone app Usage (S75): two machines count as the same account when their providers' numbers match; have `plan_limits` say which account it read (a hash of the account id) so the merge doesn't rest on numbers.
+- Phone previews (S81): a dev server's page (the desktop's `web` kind) through the machine, since its localhost isn't the phone's.
+- S79: the desktop's reply-card taps aren't in the metrics (Reader.tsx is at its line limit); split it, then note `card.option` / `card.send` there as the phone does.
+- S79: the web build opened from the Mac's own `observatory serve` keeps its metrics on the Mac; forward them to pc as the Tauri app's outbox does.
+- S76: the desktop logs React's "two children with the same key" for a selected thread's id in the river sidebar (seen in the s76 sandbox before any machine was paired); find the list that renders it twice.
+- S76 stage 3: the status bar's "need you" count, the Waiting card and Needs you count only this Mac's threads; count the paired machines' waiting threads too.
+- S74: bundle the web build in the Mac app (a Tauri resource, `Contents/Resources/dist-web`, built by `build:web` before `tauri build`), so the switch serves the web app without serve-mac.sh having installed one; the switch already looks there.
+- S74: pc's `tailscale serve` refuses this user (no `tailscale set --operator`); the switch on Linux says so, but setting the operator on pc is the user's call.
+- S74: a port setting in the pane (today `OBSERVATORY_SERVE_PORT` in the app's environment) for when 7420 is taken by something else.
+- S84: keep the outbox's unsent and failed messages across a restart of the app (AsyncStorage), so a message waiting on an unreachable machine survives iOS ending the app; today it lasts while the app runs.
+- S84: send a notification's typed reply (push.ts) through the outbox too, so it shows in the thread as Sending… and retries on reconnect; it still awaits screen.ts's reply().
+- S84: when the words were in flight as the connection dropped, read the terminal's screen on reconnect to tell whether they're sitting in its input, instead of asking you (Not sent · Retry · Edit).
+- S83: the iPhone's app badge (`badgeCount`, push.ts) still counts threads on a prompt only; make it the Decisions tab's open count (cards too, less what's put away) so the two agree.
+- Round 1 (phone): show a working thread's live line on Home's Working rows too, so a glance at Home says what each agent is doing; it needs a screen or transcript read per row, so batch or slow it.
+- Round 1 (phone): New task's Start bar over the keyboard (InputAccessoryView) and the full-height modal are unchecked on an iPhone; look at both, and at the form with the largest text size.
+- Round 2 (phone): New task's freeze once you type (project, machine, place) is unchecked against a slow origin or a machine coming in late; the sandbox's come in too fast to see it move.
+- Round 3 (phone): a second action toast replaces a first still showing (only a plain toast over one is held back); queue them if two Starts finishing together ever lose one.
+- Round 3 (phone): a failed Start's toast Edit pushes another New task when the form is still open under where you went; bring that one forward instead.
+- Round 3 (phone): habits round 1 kept under a `local:…` group key aren't found once the project's origin turns its key to `github:…` (round 2's machine-project keys are); they fade as new starts are noted.
+- Phone Decisions reads (2026-12-12): a lead's chat row (`useLeads.ts`) still reads its lead's whole transcript once per status change; read its tail too (`thread_transcript`'s `last`) if leads' logs grow long on a slow link.
+- Decisions round 1 (phone): check on an iPhone the swipe right against the list's scroll, the Undo bar on the native driver, holding a chip, the haptics and Older opening with LayoutAnimation; the web build can't show them.
+- S85: a 1M-context Claude thread reads against 200k until it passes 200k or its model (or Claude Code's settings) says `[1m]`; the TUI's log doesn't say the window. Read it from somewhere that does (a status-line hook's `context_window`) if the early meter matters.
+- S85: a Claude limit line with no reset time in it isn't auto-continued; the plan's own reset (`plan_limits`' `resets_at` for the full window) could stand in.
+- S85: idle compaction leaves a thread nebula put to sleep alone (Orca wakes it to compact, then lets it go); revisit if long idle threads are usually reaped before 54 minutes.
+- S85: a Codex thread's limit is read off its screen only while it's alive, and its stop time is when the watcher first saw the line.
+- Decisions round 2 (phone): the tab's header counts what's listed (Older too) while the badge counts Waiting now, so they can differ (16 against 8 in the sandbox); show the header as "8 now · 16" if that reads as a mismatch.
+- Decisions round 2 (phone): check on an iPhone VoiceOver's Send and Put away actions on a card's head, a tap completing a one-decision card while scrolling, and that a held answer goes when the app is sent to the background.
+- Merge with 0.22.0: S76's sidebar gave way to S44's one list, which matches a project across machines by its folder name (`remote.ts` `twins`); S76 matched by git origin (https and ssh alike, asked once per project with `git_origin`). Bring origin matching to `twins` if two clones of one repo under different folder names show apart.
+- Merge with 0.22.0: a pc thread in the Mac's list shows no context meter (S85): `threads_health` is asked of this Mac only. Ask each machine's serve over its hub socket and key the answers by machine.
+- Merge with 0.22.0: on the phone web build, S51's tab bar (Threads, Waiting, Usage, Settings) and 0.22.0's app rail as a row in the dock both show; fold the rail's other pages (Inbox, Ideas, Automations, Activity) into the tab bar or a More tab and drop the row.

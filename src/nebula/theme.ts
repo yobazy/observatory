@@ -7,6 +7,7 @@ import { isPreview } from "./client";
 import { loadSettings } from "./settings";
 import { getState, setState, subscribe } from "./store";
 import type { FolderPrefs } from "./folders";
+import type { ProjectIconChoice } from "./projectIcons";
 import type { PriorityPrefs } from "./priority";
 import type { StatusBarPrefs } from "./statusBar";
 import type { CareDefault, CarePrefs } from "./care";
@@ -186,6 +187,12 @@ export interface DesktopPrefs
   topLead?: TopLead;
   /** Note what you do in the app to a file on this Mac (uselog.ts); off unless on. */
   keepUseLog?: boolean;
+  /** Note how the app is used, without content, for pc's Metrics view and
+   *  report (S79, metricsDesktop.ts); on unless turned off. */
+  keepMetrics?: boolean;
+  /** Which of `machines` the metrics go to; unset is the first, "" this
+   *  machine only. */
+  metricsTo?: string;
   /** Pre-accept an agent CLI's "trust this folder?" prompt in worktrees the
    *  app creates (launch.ts, trust.rs); off unless true, since it writes to
    *  the CLI's own config (Claude Code's ~/.claude.json). */
@@ -216,7 +223,7 @@ export interface TopLead {
   pet?: { kind: string; coat: string };
 }
 
-export type ProjectIconChoice = { kind: "emoji"; value: string } | { kind: "image"; value: string };
+export type { ProjectIconChoice };
 
 export async function loadPrefs(): Promise<DesktopPrefs> {
   if (isPreview()) {

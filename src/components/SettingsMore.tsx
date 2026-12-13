@@ -12,6 +12,8 @@ import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 export { AgentCliUpdates } from "./SettingsAgentCli";
+export { PhoneNotifications } from "../web/PhoneNotifications";
+export { MachinesPane } from "./MachinesSettings";
 
 export const DRAFT_DEFAULT = "claude -p --no-session-persistence --strict-mcp-config --tools Read,Grep,Glob";
 
@@ -318,9 +320,6 @@ export function SidebarLayoutSetting() {
     </Setting>
   );
 }
-
-/** Settings › Machines lives in its own file. */
-export { MachinesSetting } from "./MachinesSettings";
 
 /** How an agent hands a task to another project: the lines to give it. */
 export function Handoffs() {

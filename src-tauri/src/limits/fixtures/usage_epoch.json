@@ -1,0 +1,5 @@
+{
+  "five_hour": { "used_percentage": 80, "resets_at": 1797088320 },
+  "seven_day": { "utilization": 120, "resets_at": 1797429600000 },
+  "fable_weekly": { "utilization": 7, "resets_at": "1797240600" }
+}

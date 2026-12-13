@@ -5,6 +5,8 @@
 // Save; no second entry for the same machine) and its machine name field
 // (src/renderer/src/components/ssh-host-form/, docs/site/content/docs/ssh.mdx,
 // src/renderer/src/components/machine-identity/MachineNameField.tsx).
+// Above it in the Mac app, "This Mac" lets a phone connect (S74); in it,
+// pairing with a machine (S76, PairMachine.tsx).
 import { useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
@@ -14,6 +16,19 @@ import { checkNow, look, useHealth, useMachines, useWatch } from "../web/machine
 import { IS_WEB } from "../web/platform";
 import { HERE } from "../nebula/remote";
 import { Group, Setting, TextSetting } from "./SettingsKit";
+import { forgetPairing, PairMachine } from "./PairMachine";
+import { ThisMacGroup } from "./SettingsThisMac";
+
+/** Settings › Machines. The web build is served by the machine it shows,
+ *  so it has no This Mac group. */
+export function MachinesPane() {
+  return (
+    <>
+      {!IS_WEB && <ThisMacGroup />}
+      <MachinesSetting />
+    </>
+  );
+}
 
 export function MachinesSetting() {
   const { prefs } = useAppState();
@@ -27,6 +42,7 @@ export function MachinesSetting() {
 
   const save = (next: Peer[]) => void savePrefs({ ...prefs, machineList: next, machines: peersText(next) });
   const remove = (i: number) => {
+    if (list[i].device) forgetPairing(list[i]);
     save(list.filter((_, j) => j !== i));
     // Keep an open form on the machine it was opened for.
     setEditing((e) => editingAfterRemove(e, i));
@@ -102,6 +118,7 @@ export function MachinesSetting() {
               </div>
             ))}
         </Setting>
+        {!IS_WEB && <PairMachine here={machines?.here} />}
         {!IS_WEB && (
           <Setting id="new-tasks-run-on">
             <div className="setting-text">
@@ -158,7 +175,10 @@ function MachineRow({
       <i className={`machine-dot is-${state}`} aria-hidden />
       <span className="machine-row-text">
         <span className="machine-row-name">{p.name}</span>
-        <span className="machine-row-url">{p.url}</span>
+        <span className="machine-row-url">
+          {p.url}
+          {p.device ? " · paired" : ""}
+        </span>
       </span>
       <span className={`machine-row-state${isTrouble(state) ? " is-trouble" : ""}`}>
         {stateLabel(state) || (version ? `connected · v${version}` : "connected")}
@@ -224,7 +244,11 @@ function MachineForm({
   const submit = () => {
     const r = checkMachine({ name, url }, list, index, here);
     if ("error" in r) return setError(r.error);
-    const next = index === null ? [...list, r.peer] : list.map((p, i) => (i === index ? r.peer : p));
+    // A paired machine keeps its pairing while its address stays; at a new
+    // address the token filed under the old one is no use, so it goes.
+    const kept = was?.device && was.url === r.peer.url ? { ...r.peer, device: was.device } : r.peer;
+    if (was?.device && was.url !== r.peer.url) forgetPairing(was);
+    const next = index === null ? [...list, kept] : list.map((p, i) => (i === index ? kept : p));
     onSave(next);
     flash(index === null ? `Added ${r.peer.name}` : `Saved ${r.peer.name}`);
     onClose();

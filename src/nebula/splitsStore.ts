@@ -5,7 +5,7 @@
 // band, the keys and the cards ask of it.
 import { useSyncExternalStore } from "react";
 import { getState, subscribe as subscribeApp, type State } from "./store";
-import { onPaneRequest, paneMode, rememberPaneMode, tellShown } from "./pane";
+import { onPaneRequest, paneMode, rememberPaneMode, shownChanged, tellShown } from "./pane";
 import {
   arrangementFor,
   cardById,
@@ -42,7 +42,10 @@ let saved = load();
 /** Arrangements in use this session, saved or not (NONE, defaults). */
 const live = new Map<string, Arrangement>();
 const listeners = new Set<() => void>();
-const notify = () => listeners.forEach((f) => f());
+const notify = () => {
+  listeners.forEach((f) => f());
+  shownChanged();
+};
 const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => void listeners.delete(f);

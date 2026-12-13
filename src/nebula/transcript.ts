@@ -70,6 +70,10 @@ export interface Transcript {
    *  message now, even while the daemon says running for subagents out in
    *  the background. */
   turnEndedAt?: number | null;
+  /** The `last` asked for, said back by a server that cut the read to the
+   *  newest entries (transcript.rs); an older one leaves it out and sends
+   *  them all. */
+  last?: number;
 }
 
 /** Its turn is over and only subagents are out: the thread reads what you
@@ -152,6 +156,15 @@ const TENSE: Record<string, string> = {
   "updated the plan": "updating the plan",
 };
 
+/** A command's first line, without its "cd /long/path &&": what it runs,
+ *  not where, even with the command on the line after the cd. */
+const commandLine = (target: string) =>
+  target
+    .trim()
+    .replace(/^cd\s+\S+\s*&&\s*/, "")
+    .split("\n")[0]
+    .trim();
+
 function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
   const say = (done: string) => (live ? (TENSE[done] ?? done) : done);
   const edited = [...new Set(steps.filter((s) => EDITS.has(s.tool)).map((s) => base(s.target)))];
@@ -175,7 +188,7 @@ function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
   if (looked) parts.push(`${say("read")} ${n(looked, "file")}`);
   if (edited.length) parts.push(`${say("edited")} ${edited.length <= 2 ? edited.join(" and ") : n(edited.length, "file")}`);
   if (commands.length)
-    parts.push(commands.length === 1 ? `${say("ran")} ${commands[0].target.split("\n")[0]}` : `${say("ran")} ${n(commands.length, "command")}`);
+    parts.push(commands.length === 1 ? `${say("ran")} ${commandLine(commands[0].target) || "a command"}` : `${say("ran")} ${n(commands.length, "command")}`);
   if (failed && withFailed) parts.push(`${failed} failed`);
   if (web) parts.push(say("searched the web"));
   if (subagents) parts.push(`${say("sent")} ${n(subagents, "subagent")}`);
@@ -198,12 +211,10 @@ export function liveStep(entries: Entry[] | undefined, commandRunning: boolean):
 /** What the step under way is doing, for the reader's working line:
  *  "Editing sync.ts", "Running npm test". */
 export function doingLine(s: TStep): string {
-  const first = s.target.split("\n")[0].trim();
   if (EDITS.has(s.tool)) return `Editing ${base(s.target)}`;
   if (s.tool === "Read") return `Reading ${base(s.target)}`;
   if (LOOKS.has(s.tool)) return "Looking through files";
-  // "cd /long/path && npm test" says what it runs, not where.
-  const command = first.replace(/^cd\s+\S+\s*&&\s*/, "");
+  const command = commandLine(s.target);
   if (s.tool === "Bash") return command ? `Running ${command}` : "Running a command";
   if (s.tool === "WebFetch" || s.tool === "WebSearch") return "Searching the web";
   if (s.tool === "Agent" || s.tool === "Task") return "Waiting on a subagent";

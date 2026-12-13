@@ -1,0 +1,66 @@
+// A thread's actions, for its ⋯ in the top bar and a long press on its row:
+// what the web phone's ThreadSheet.tsx offers where the hub supports it from
+// a phone (its terminal, its changes and files, its pull request, a link,
+// Restart, Archive, Stop).
+import { Linking } from "react-native";
+import * as Clipboard from "expo-clipboard";
+import { router } from "expo-router";
+import type { Agent } from "@shared/nebula/types";
+import type { SheetAction } from "@/components/Sheet";
+import { conn, errText } from "./client";
+import { changesHref, filesHref, terminalHref, threadHref } from "./routes";
+import { stopTurn } from "./screen";
+import { haptic } from "@/lib/haptics";
+import { toast } from "./toast";
+
+/** `observatory://thread/<id>?machine=<name>`: opens the thread in this
+ *  app, on the machine named (its own `--name`, as notifications say it). */
+export const threadLink = (agent: Pick<Agent, "id">, machine?: string | null) =>
+  `observatory://thread/${encodeURIComponent(agent.id)}${machine ? `?machine=${encodeURIComponent(machine)}` : ""}`;
+
+async function act(what: string, run: () => Promise<unknown>) {
+  try {
+    await run();
+    haptic.ok();
+    toast(what);
+  } catch (e) {
+    haptic.warn();
+    toast(errText(e));
+  }
+}
+
+export function threadActions(
+  hostId: string,
+  agent: Agent,
+  opts: { here: "list" | "thread" | "terminal"; pr?: { number: number; url: string } | null; onQuick?: () => void; machine?: string | null },
+): SheetAction[][] {
+  const c = conn(hostId);
+  const live = !agent.archived;
+  const view: SheetAction[] = [];
+  if (live && opts.onQuick) view.push({ label: "Quick commands", detail: "›", onPress: opts.onQuick });
+  if (opts.here !== "thread") view.push({ label: "Conversation", onPress: () => router.push(threadHref(hostId, agent.id)) });
+  if (opts.here !== "terminal") view.push({ label: "Terminal", onPress: () => router.push(terminalHref(hostId, agent.id)) });
+  view.push({ label: "Changes", onPress: () => router.push(changesHref(hostId, agent.id)) });
+  view.push({ label: "Files", onPress: () => router.push(filesHref(hostId, agent.id)) });
+  if (opts.pr) view.push({ label: "Pull request", detail: `#${opts.pr.number}`, onPress: () => void Linking.openURL(opts.pr!.url) });
+  view.push({
+    label: "Copy link",
+    onPress: () => void Clipboard.setStringAsync(threadLink(agent, opts.machine)).then(() => toast("Link copied")),
+  });
+  const manage: SheetAction[] = live
+    ? [
+        { label: "Restart", onPress: () => void act(`Restarted ${agent.name}`, () => c.request("RestartAgent", { id: agent.id })) },
+        {
+          label: "Archive",
+          onPress: () =>
+            void act(`Archived ${agent.name}`, async () => {
+              await c.request("ArchiveAgent", { id: agent.id });
+              if (opts.here !== "list" && router.canGoBack()) router.back();
+            }),
+        },
+      ]
+    : [{ label: "Unarchive", onPress: () => void act(`Unarchived ${agent.name}`, () => c.request("UnarchiveAgent", { id: agent.id })) }];
+  const stop: SheetAction[] =
+    live && agent.status === "running" ? [{ label: "Stop", destructive: true, onPress: () => void act(`Stopped ${agent.name}`, () => stopTurn(hostId, agent)) }] : [];
+  return [view, manage, stop];
+}

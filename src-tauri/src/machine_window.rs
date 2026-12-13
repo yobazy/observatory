@@ -181,17 +181,35 @@ fn label(name: &str) -> String {
     format!("machine-{safe}")
 }
 
-/// Open the machine's page in its own window, or bring that window forward.
+/// The machine's page, on `thread` when one is asked for (S48 opens it).
+fn page_url(peer: &Peer, thread: Option<&str>) -> Result<Url, String> {
+    let mut page = Url::parse(&format!("{}/", peer.url)).map_err(|e| e.to_string())?;
+    if let Some(t) = thread.map(str::trim).filter(|t| !t.is_empty()) {
+        page.query_pairs_mut().append_pair("thread", t);
+    }
+    Ok(page)
+}
+
+/// Open the machine's page in its own window, or bring that window forward;
+/// with `thread` (a thread on that machine, S76), on that thread.
 #[tauri::command]
-pub fn open_machine(app: AppHandle, name: String, url: String) -> Result<(), String> {
+pub fn open_machine(
+    app: AppHandle,
+    name: String,
+    url: String,
+    thread: Option<String>,
+) -> Result<(), String> {
     let peer = checked(&name, &url)?;
     let label = label(&peer.name);
+    let page = page_url(&peer, thread.as_deref())?;
     if let Some(w) = app.get_webview_window(&label) {
+        if thread.is_some() {
+            w.navigate(page).map_err(|e| e.to_string())?;
+        }
         let _ = w.unminimize();
         w.show().map_err(|e| e.to_string())?;
         return w.set_focus().map_err(|e| e.to_string());
     }
-    let page = Url::parse(&format!("{}/", peer.url)).map_err(|e| e.to_string())?;
     let origin = page.origin();
     let opener = app.clone();
     WebviewWindowBuilder::new(&app, label, WebviewUrl::External(page))
@@ -388,5 +406,23 @@ mod tests {
         assert!(checked("pc", "https://pc.example.ts.net:7443").is_ok());
         assert!(checked("pc", "file:///etc/passwd").is_err());
         assert!(checked("pc", "https://evil.com/x?y").is_err());
+    }
+
+    #[test]
+    fn a_thread_opens_as_the_pages_thread_link() {
+        let pc = checked("pc", "https://pc.example.ts.net:7443").unwrap();
+        assert_eq!(
+            page_url(&pc, None).unwrap().as_str(),
+            "https://pc.example.ts.net:7443/"
+        );
+        assert_eq!(
+            page_url(&pc, Some("agent-4")).unwrap().as_str(),
+            "https://pc.example.ts.net:7443/?thread=agent-4"
+        );
+        // Whatever an id holds stays in the query.
+        assert_eq!(
+            page_url(&pc, Some("a&b=c#d")).unwrap().as_str(),
+            "https://pc.example.ts.net:7443/?thread=a%26b%3Dc%23d"
+        );
     }
 }

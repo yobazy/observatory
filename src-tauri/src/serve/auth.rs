@@ -11,7 +11,14 @@
 //! can't. Tauri's Windows origin, `http://tauri.localhost`, is left out on
 //! purpose: a browser reads `*.localhost` as this machine, so a page from
 //! anything serving its port 80 could send it.
+//! A paired native app (devices.rs) sends no `Origin`; its device token, as
+//! `Authorization: Bearer …`, stands in for that check, never for the owner's.
+//! A webview can't put a header on a WebSocket, so on `/ws` alone the token
+//! may come as a subprotocol instead (S76: the desktop reaching another
+//! machine): `Sec-WebSocket-Protocol: observatory, bearer.<token>`, answered
+//! with `observatory`.
 
+use super::devices::{Device, Devices};
 use axum::http::HeaderMap;
 use serde_json::Value;
 
@@ -24,6 +31,8 @@ pub enum Refusal {
     NotOwner(String),
     /// A WebSocket opened by a page from another origin.
     CrossOrigin,
+    /// A device token that isn't (or is no longer) paired.
+    BadToken,
 }
 
 impl Refusal {
@@ -34,6 +43,9 @@ impl Refusal {
             }
             Refusal::NotOwner(login) => format!("{login} isn't this Observatory's owner."),
             Refusal::CrossOrigin => "This connection didn't come from Observatory's page.".into(),
+            Refusal::BadToken => {
+                "This device isn't paired with Observatory (any more). Pair it again.".into()
+            }
         }
     }
 }
@@ -58,29 +70,92 @@ fn origin_host(origin: &str) -> Option<&str> {
 /// browser can't load a page from.
 const APP_ORIGINS: &[&str] = &["tauri://localhost"];
 
+/// Whether the request came from a page this server served, or from the
+/// Observatory app's own webview.
+fn same_origin(headers: &HeaderMap) -> bool {
+    let Some(origin) = header(headers, "origin") else {
+        return false;
+    };
+    if APP_ORIGINS.contains(&origin) {
+        return true;
+    }
+    let Some(origin) = origin_host(origin) else {
+        return false;
+    };
+    // tailscale serve passes the Host on, and says it again in
+    // X-Forwarded-Host.
+    ["host", "x-forwarded-host"]
+        .iter()
+        .filter_map(|h| header(headers, h))
+        .any(|h| h.eq_ignore_ascii_case(origin))
+}
+
 /// Whether the request may go on. `websocket` adds the same-origin check.
 pub fn check(headers: &HeaderMap, owner: &str, websocket: bool) -> Result<(), Refusal> {
     let login = header(headers, LOGIN).ok_or(Refusal::NoLogin)?;
     if !login.eq_ignore_ascii_case(owner) {
         return Err(Refusal::NotOwner(login.to_string()));
     }
-    if websocket {
-        let origin = header(headers, "origin").ok_or(Refusal::CrossOrigin)?;
-        if APP_ORIGINS.contains(&origin) {
-            return Ok(());
-        }
-        let origin = origin_host(origin).ok_or(Refusal::CrossOrigin)?;
-        // tailscale serve passes the Host on, and says it again in
-        // X-Forwarded-Host.
-        let same = ["host", "x-forwarded-host"]
-            .iter()
-            .filter_map(|h| header(headers, h))
-            .any(|h| h.eq_ignore_ascii_case(origin));
-        if !same {
-            return Err(Refusal::CrossOrigin);
-        }
+    if websocket && !same_origin(headers) {
+        return Err(Refusal::CrossOrigin);
     }
     Ok(())
+}
+
+/// The token in `Authorization: Bearer …`, if one was sent.
+pub fn bearer(headers: &HeaderMap) -> Option<&str> {
+    let value = header(headers, "authorization")?;
+    let (scheme, token) = value.split_once(' ')?;
+    Some(token.trim()).filter(|t| scheme.eq_ignore_ascii_case("bearer") && !t.is_empty())
+}
+
+/// The subprotocol a socket's answer names, and the prefix of the one that
+/// carries a device token.
+pub const SUBPROTOCOL: &str = "observatory";
+const TOKEN_PROTOCOL: &str = "bearer.";
+
+/// The token in `Sec-WebSocket-Protocol: observatory, bearer.<token>`, if
+/// one was sent. Only with `observatory` offered too, so the answer can name
+/// a protocol the client asked for.
+pub fn socket_bearer(headers: &HeaderMap) -> Option<&str> {
+    let offered: Vec<&str> = headers
+        .get_all("sec-websocket-protocol")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(str::trim)
+        .collect();
+    if !offered.contains(&SUBPROTOCOL) {
+        return None;
+    }
+    offered
+        .iter()
+        .find_map(|p| p.strip_prefix(TOKEN_PROTOCOL))
+        .filter(|t| !t.is_empty())
+}
+
+/// `check`, for a request that may carry a device token: the owner always,
+/// then a token that's sent must be paired, and a paired device passes where
+/// `needs_page` would want the same origin. `websocket` (`/ws` only) takes
+/// the token from the subprotocol too. The device, when there is one.
+pub fn admit(
+    headers: &HeaderMap,
+    owner: &str,
+    needs_page: bool,
+    websocket: bool,
+    devices: &Devices,
+    now: u64,
+) -> Result<Option<Device>, Refusal> {
+    check(headers, owner, false)?;
+    let sent = bearer(headers).or_else(|| websocket.then(|| socket_bearer(headers)).flatten());
+    let device = match sent {
+        Some(token) => Some(devices.verify(token, now).ok_or(Refusal::BadToken)?),
+        None => None,
+    };
+    if needs_page && device.is_none() && !same_origin(headers) {
+        return Err(Refusal::CrossOrigin);
+    }
+    Ok(device)
 }
 
 /// The login of the user this machine belongs to, from `tailscale status

@@ -1,0 +1,170 @@
+//! `POST /metrics` and `GET /metrics/summary` through the server's own
+//! `handle`, as the desktop's curl, a page and the phone reach them.
+
+use crate::serve::devices::Devices;
+use crate::serve::{handle, App};
+use axum::body::Body;
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+const OWNER: &str = "me@example.com";
+const LOGIN: (&str, &str) = ("tailscale-user-login", OWNER);
+const HOST: (&str, &str) = ("host", "pc.example.ts.net:7443");
+const PAGE: (&str, &str) = ("origin", "https://pc.example.ts.net:7443");
+
+fn app(name: &str) -> (App, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("obs-serve-metrics-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let app = App {
+        web: Arc::new(Some(PathBuf::from("/nonexistent"))),
+        owner: Arc::new(OWNER.into()),
+        push: None,
+        devices: Arc::new(Devices::open(&dir.join("devices"))),
+        apns: None,
+        updates: None,
+        metrics: Arc::new(dir.join("metrics")),
+    };
+    (app, dir)
+}
+
+async fn call(
+    app: &App,
+    method: &str,
+    uri: &str,
+    headers: &[(&str, &str)],
+    body: Value,
+) -> (StatusCode, Value) {
+    let mut req = Request::builder().method(method).uri(uri);
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let res = handle(
+        State(app.clone()),
+        req.body(Body::from(body.to_string())).unwrap(),
+    )
+    .await;
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes)
+            .unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into())),
+    )
+}
+
+fn batch(id: &str) -> Value {
+    let now = crate::metrics::now_ms();
+    json!({
+        "batch": id,
+        "events": [
+            { "t": now, "app": "desktop", "sid": "d1", "k": "action", "n": "task.start", "ok": true },
+            { "t": now, "app": "desktop", "sid": "d1", "k": "action", "n": "/Users/me/secret" },
+        ],
+    })
+}
+
+/// Every event kept in the folder.
+fn kept(dir: &std::path::Path) -> Vec<Value> {
+    let now = crate::metrics::now_ms();
+    crate::metrics::read(&dir.join("metrics"), now - 86_400_000, now + 86_400_000)
+}
+
+#[tokio::test]
+async fn posting_metrics_takes_the_owner_or_a_paired_phone_and_no_one_else() {
+    let (app, dir) = app("auth");
+    let bearer = |t: &str| format!("Bearer {t}");
+    let made_up = bearer("not-a-token");
+    for (headers, status, why) in [
+        (vec![HOST], StatusCode::FORBIDDEN, "no tailnet login"),
+        (
+            vec![("tailscale-user-login", "friend@example.com"), HOST],
+            StatusCode::FORBIDDEN,
+            "another user",
+        ),
+        (
+            vec![LOGIN, HOST, ("origin", "https://evil.example")],
+            StatusCode::FORBIDDEN,
+            "another site's page",
+        ),
+        (
+            vec![LOGIN, HOST, ("authorization", made_up.as_str())],
+            StatusCode::UNAUTHORIZED,
+            "a made-up token",
+        ),
+    ] {
+        let (got, body) = call(&app, "POST", "/metrics", &headers, batch("refused")).await;
+        assert_eq!(got, status, "{why}: {body}");
+    }
+    assert!(kept(&dir).is_empty(), "nothing refused was written");
+
+    // The desktop's curl through tailscale serve: the owner, no Origin.
+    let (got, body) = call(&app, "POST", "/metrics", &[LOGIN, HOST], batch("curl1")).await;
+    assert_eq!(got, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "kept": 1, "dropped": 1 }));
+    let events = kept(&dir);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["n"], "task.start");
+    // Sent again after a lost answer: taken once.
+    let (_, body) = call(&app, "POST", "/metrics", &[LOGIN, HOST], batch("curl1")).await;
+    assert_eq!(body, json!({ "kept": 0, "dropped": 0, "duplicate": true }));
+    // This server's own page.
+    let (got, _) = call(
+        &app,
+        "POST",
+        "/metrics",
+        &[LOGIN, HOST, PAGE],
+        batch("page1"),
+    )
+    .await;
+    assert_eq!(got, StatusCode::OK);
+
+    // A paired phone, with no Origin.
+    let now = crate::serve::pairing::now();
+    let code = app.devices.offer(now).unwrap();
+    let (_, token) = app.devices.pair(&code, "iPhone", now).unwrap();
+    let auth = bearer(&token);
+    let (got, body) = call(
+        &app,
+        "POST",
+        "/metrics",
+        &[LOGIN, HOST, ("authorization", auth.as_str())],
+        batch("phone1"),
+    )
+    .await;
+    assert_eq!(got, StatusCode::OK, "{body}");
+    assert_eq!(kept(&dir).len(), 3);
+
+    // And the summary, for the Mac's Metrics view.
+    let (got, s) = call(
+        &app,
+        "GET",
+        "/metrics/summary?days=7&app=desktop",
+        &[LOGIN, HOST],
+        Value::Null,
+    )
+    .await;
+    assert_eq!(got, StatusCode::OK, "{s}");
+    assert_eq!(s["events"], 3);
+    assert_eq!(s["source"], "local");
+    assert_eq!(
+        s["workflows"][0],
+        json!({ "app": "desktop", "name": "task.start", "count": 3, "failed": 0 })
+    );
+    let (got, _) = call(
+        &app,
+        "GET",
+        "/metrics/summary?app=Desktop",
+        &[LOGIN, HOST],
+        Value::Null,
+    )
+    .await;
+    assert_eq!(got, StatusCode::BAD_REQUEST);
+    let (got, _) = call(&app, "GET", "/metrics/summary", &[HOST], Value::Null).await;
+    assert_eq!(got, StatusCode::FORBIDDEN);
+    let _ = std::fs::remove_dir_all(&dir);
+}

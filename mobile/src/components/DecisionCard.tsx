@@ -1,0 +1,234 @@
+// One decision on the Decisions tab (S83), answered where it is: a reply's
+// card (DecisionReply.tsx: its decisions as chips and one main button) or
+// a prompt in the thread's terminal with its buttons and Type into terminal
+// (S78's panel). Its head says where it is (the project's icon and name,
+// the machine when there's more than one, the thread) and how long it's
+// waited, and opens the thread. Answered, it goes up and out; swiped left
+// (or ⋯ › Put away) it slides off and stays away. Decisions round 1: swiped
+// right, it sends its main answer (what you picked, else the reply's own
+// picks) after a moment with Undo, and springs back to show it. Still
+// under Reduce Motion: it just goes. Round 2: the question leads; where it
+// is (project · machine · thread · how long) is one muted line above it; a
+// flick acts only once it has gone half the way; VoiceOver has Send and Put
+// away as actions on the card's head, since it can't swipe.
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import type { Decision } from "@/nebula/decisions";
+import { relativeTime } from "@shared/nebula/age";
+import { tapsOf, useTaps } from "@/nebula/cardPicks";
+import { useLater } from "@/nebula/laterSend";
+import { useOutbox } from "@/nebula/outbox";
+import { onLeave, swipeSend } from "@/nebula/decisionSend";
+import { SWIPE, swipeAct } from "@/nebula/decisionView";
+import { readAsk, screenEvery, WAITING_EVERY_MS } from "@/nebula/terminalAsk";
+import { useScreen } from "@/nebula/useScreen";
+import { threadHref } from "@/nebula/routes";
+import { track } from "@/metrics/track";
+import { AskPanel } from "./AskPanel";
+import { DecisionReply } from "./DecisionReply";
+import { Skeleton } from "./Motion";
+import { haptic } from "@/lib/haptics";
+import { DUR } from "@/lib/joy";
+import { native, useReduceMotion } from "@/lib/motion";
+import { C, LH, R, T } from "@/theme";
+
+export const DecisionCard = memo(function DecisionCard({
+  d,
+  now,
+  machine,
+  mark,
+  onMore,
+  onAnswered,
+  onPutAway,
+}: {
+  d: Decision;
+  now: number;
+  /** The machine's name, when there's more than one. */
+  machine?: string;
+  /** The project's icon. */
+  mark?: ReactNode;
+  onMore(): void;
+  /** It went: take it from the list. */
+  onAnswered(): void;
+  onPutAway(): void;
+}) {
+  const still = useReduceMotion();
+  // For VoiceOver's Send action: what the card would send now.
+  const taps = useTaps(d.key);
+  useLater(d.id);
+  useOutbox(d.hostId, d.agent.id);
+  const x = useRef(new Animated.Value(0)).current;
+  const out = useRef(new Animated.Value(0)).current;
+  const going = useRef(false);
+  const [open, setOpen] = useState(false);
+
+  /** Up and out (answered) or off to the left (put away), then gone. */
+  const leave = (how: "answered" | "away") => {
+    if (going.current) return;
+    going.current = true;
+    const done = how === "answered" ? onAnswered : onPutAway;
+    if (still) return done();
+    const run = how === "answered" ? Animated.timing(out, { toValue: 1, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }) : Animated.timing(x, { toValue: -480, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native });
+    run.start(() => done());
+  };
+  // The swipe, made once, reaches this render's.
+  const leaving = useRef(leave);
+  leaving.current = leave;
+  useEffect(() => onLeave(d.id, () => leaving.current("answered")), [d.id]);
+
+  // What a right swipe sends now, read at the moment it's let go.
+  const right = () => {
+    const t = tapsOf(d.key);
+    return swipeSend(d, t?.n === d.w.n ? t.picks : {});
+  };
+  const rightRef = useRef(right);
+  rightRef.current = right;
+  const [rightLabel, setRightLabel] = useState<string | null>(null);
+  const past = useRef(false);
+  /** When a swipe last let go: the tap that ends it isn't one. */
+  const swiped = useRef(0);
+
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+        onPanResponderGrant: () => {
+          past.current = false;
+          setRightLabel(rightRef.current()?.label ?? null);
+        },
+        onPanResponderMove: (_, g) => {
+          const canRight = !!rightRef.current();
+          // Right only when there's an answer to send: else it gives a little and comes back.
+          x.setValue(g.dx < 0 ? g.dx : canRight ? g.dx : Math.min(g.dx * 0.15, 18));
+          const over = Math.abs(g.dx) > SWIPE && (g.dx < 0 || canRight);
+          if (over !== past.current) {
+            past.current = over;
+            if (over) haptic.tap();
+          }
+        },
+        onPanResponderRelease: (_, g) => {
+          swiped.current = Date.now();
+          const send = rightRef.current();
+          const act = swipeAct(g.dx, g.vx, !!send);
+          if (act === "left") {
+            haptic.tap();
+            track("action", "decisions.swipe", { kind: "left" }, d.hostId);
+            leaving.current("away");
+            return;
+          }
+          if (act === "right" && send) {
+            track("action", "decisions.swipe", { kind: "right" }, d.hostId);
+            send.go();
+          }
+          Animated.spring(x, { toValue: 0, useNativeDriver: native }).start();
+        },
+        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: native }).start(),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const { agent } = d;
+  const where = [d.project?.name, machine, agent.name].filter(Boolean).join(" · ");
+  const age = relativeTime(agent.status_changed_at, now);
+  // VoiceOver can't swipe: the same two as actions on the card's head.
+  const sendAct = swipeSend(d, taps?.n === d.w.n ? taps.picks : {});
+  const actions = [...(sendAct ? [{ name: "send", label: sendAct.label.replace("★ ", "its picks: ").replace(/ · /g, ", ") }] : []), { name: "putAway", label: "Put away" }];
+  const lift = out.interpolate({ inputRange: [0, 1], outputRange: [0, -18] });
+  const fade = out.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  const showLeft = x.interpolate({ inputRange: [-SWIPE, -20, 0], outputRange: [1, 0, 0], extrapolate: "clamp" });
+  const showRight = x.interpolate({ inputRange: [0, 20, SWIPE], outputRange: [0, 0, 1], extrapolate: "clamp" });
+  return (
+    <View style={styles.slot}>
+      <Animated.View style={[styles.under, styles.underLeft, { opacity: showLeft }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={styles.underText}>Put away</Text>
+      </Animated.View>
+      {rightLabel ? (
+        <Animated.View style={[styles.under, styles.underRight, { opacity: showRight }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.underText, { color: C.accentInk }]}>{rightLabel}</Text>
+        </Animated.View>
+      ) : null}
+      <Animated.View {...swipe.panHandlers} style={[styles.card, { opacity: fade, transform: [{ translateX: x }, { translateY: lift }] }]}>
+        <View style={styles.head}>
+          <Pressable
+            style={({ pressed }) => [styles.headMain, pressed && { opacity: 0.6 }]}
+            onPress={() => {
+              if (Date.now() - swiped.current < 400) return;
+              haptic.tap();
+              router.push(threadHref(d.hostId, agent.id));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${where}, waiting ${age}`}
+            accessibilityActions={actions}
+            onAccessibilityAction={(e) => {
+              if (e.nativeEvent.actionName === "send") sendAct?.go();
+              else if (e.nativeEvent.actionName === "putAway") leave("away");
+            }}
+          >
+            <View style={styles.whereRow}>
+              {mark}
+              <Text style={styles.where} numberOfLines={1}>
+                {where}
+              </Text>
+              <Text style={styles.age}>{age}</Text>
+            </View>
+          </Pressable>
+          <Pressable onPress={onMore} hitSlop={12} style={styles.more} accessibilityRole="button" accessibilityLabel={`${agent.name}: more`}>
+            <Text style={styles.moreText}>⋯</Text>
+          </Pressable>
+        </View>
+        {d.w.prompt ? <PromptBody d={d} onAnswered={() => leave("answered")} /> : <DecisionReply d={d} open={open} onOpen={setOpen} onAnswered={() => leave("answered")} />}
+      </Animated.View>
+    </View>
+  );
+});
+
+/** A prompt in its terminal: what it said before it, then the prompt's own
+ *  buttons, read off its screen every moment while it waits. */
+function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
+  // As the reader reads it: every moment while it waits, from the screen in front only.
+  const every = screenEvery(d.agent, WAITING_EVERY_MS);
+  const { screen, fresh } = useScreen(d.hostId, d.agent, every !== null, every ?? undefined);
+  const ask = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
+  const said = d.w.said.trim().split(/\n\s*\n/).pop()?.trim();
+  return (
+    <View style={styles.body}>
+      <Text style={styles.said} numberOfLines={2}>
+        <Text style={styles.kind}>In its terminal{said ? " · " : ""}</Text>
+        {said ? said.replace(/\*\*|__|`/g, "") : null}
+      </Text>
+      {screen === undefined ? (
+        <Skeleton rows={1} label="Reading its terminal" />
+      ) : ask ? (
+        <View style={styles.panel}>
+          <AskPanel hostId={d.hostId} agent={d.agent} ask={ask} fresh={fresh} onAnswered={onAnswered} compact />
+        </View>
+      ) : (
+        <Text style={styles.said}>Its terminal isn't running. Open the thread to wake it.</Text>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  // 12 between cards: more than the gaps inside one, so each reads as one.
+  slot: { marginHorizontal: 12, marginBottom: 12 },
+  under: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: R.card, justifyContent: "center" },
+  underLeft: { backgroundColor: C.raised, alignItems: "flex-end", paddingRight: 22 },
+  underRight: { backgroundColor: C.accent, alignItems: "flex-start", paddingLeft: 22 },
+  underText: { color: C.muted, fontSize: T.label, fontWeight: "700" },
+  card: { backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: "hidden" },
+  head: { flexDirection: "row", alignItems: "flex-start" },
+  headMain: { flex: 1, paddingLeft: 14, paddingTop: 12, paddingBottom: 8, minHeight: 40, justifyContent: "center" },
+  whereRow: { flexDirection: "row", alignItems: "center", gap: 7 },
+  where: { color: C.muted, fontSize: T.note, fontWeight: "600", flexShrink: 1 },
+  age: { color: C.faint, fontSize: T.note, marginLeft: "auto", fontVariant: ["tabular-nums"] },
+  more: { paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4 },
+  moreText: { color: C.muted, fontSize: T.heading, lineHeight: LH.heading },
+  body: { paddingHorizontal: 14, paddingBottom: 12, gap: 8 },
+  kind: { color: C.waiting, fontWeight: "700" },
+  said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  // The panel draws its own band; inside a card it sits flush.
+  panel: { marginHorizontal: -14, marginBottom: -12 },
+});

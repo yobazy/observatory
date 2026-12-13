@@ -5,14 +5,25 @@
 // (`machines`), which is copied into the list once and still written beside it
 // for older builds. The rules match serve/machines.rs `parse_peer`: http(s)
 // and a host only, so a chip can never be made to open anything else.
+//
+// A machine can also be paired (S76): `observatory pair` there gives a code,
+// traded for a token of this Mac's own (machine_pair.rs, kept out of the
+// prefs), which its socket offers (hubs.ts). `device` is this Mac's id in
+// that machine's paired devices, so Remove can ask it to forget this Mac.
 
-export type Peer = { name: string; url: string };
+export type Peer = { name: string; url: string; device?: string };
+
+/** A machine as the S76 builds kept it, before pairing joined the list. */
+type OldPaired = { name?: unknown; url?: unknown; device?: unknown };
 
 export interface MachinePrefs {
   /** The machines, in order (Settings › Machines). */
   machineList?: Peer[];
   /** The old text form, `name=https://host:port` by line or comma. */
   machines?: string;
+  /** Paired machines as the phone round's first builds kept them (S76),
+   *  moved into the list once. */
+  pairedMachines?: OldPaired[];
   /** What this machine is called: its chip here, and the name its own
    *  `observatory serve` gives itself without `--name`. */
   machineName?: string;
@@ -64,10 +75,41 @@ export function peersText(list: Peer[]): string {
 }
 
 /** The prefs change that copies the old text into the list, or null when
- *  there's nothing to copy. The old text stays, for older builds. */
-export function migrateMachines(prefs: MachinePrefs): Pick<MachinePrefs, "machineList"> | null {
-  if (prefs.machines === undefined || Array.isArray(prefs.machineList)) return null;
-  return { machineList: parsePeers(prefs.machines) };
+ *  there's nothing to copy. The old text stays, for older builds. Machines
+ *  paired by an S76 build join the list (or mark their entry paired), and
+ *  that pref goes. */
+export function migrateMachines(prefs: MachinePrefs): Pick<MachinePrefs, "machineList" | "pairedMachines"> | null {
+  const old = Array.isArray(prefs.pairedMachines) ? prefs.pairedMachines : null;
+  const copy = prefs.machines !== undefined && !Array.isArray(prefs.machineList);
+  if (!copy && !old) return null;
+  let list = copy ? parsePeers(prefs.machines) : machineList(prefs);
+  for (const m of old ?? []) {
+    const url = typeof m?.url === "string" ? m.url.replace(/\/+$/, "") : "";
+    if (!isAddress(url)) continue;
+    const name = typeof m.name === "string" && m.name.trim() ? m.name : url;
+    list = withPaired(list, url, { name, device: typeof m.device === "string" ? m.device : "" });
+  }
+  return old ? { machineList: list, pairedMachines: undefined } : { machineList: list };
+}
+
+/** A name for a machine joining `list`: what it calls itself, made fit for
+ *  a chip (no = or ,, not too long) and apart from the others and `here`. */
+function freeName(want: string, list: Peer[], here?: string): string {
+  const base = want.replace(/[=,]/g, "-").trim().slice(0, NAME_MAX - 3) || "machine";
+  const taken = (n: string) => list.some((p) => p.name.toLowerCase() === n.toLowerCase()) || here?.toLowerCase() === n.toLowerCase();
+  let name = base;
+  for (let i = 2; taken(name); i++) name = `${base} ${i}`;
+  return name;
+}
+
+/** `list` with the machine at `url` marked paired as `device`: its entry
+ *  when it has one (keeping its name), else a new one named by what the
+ *  machine calls itself. */
+export function withPaired(list: Peer[], url: string, got: { name: string; device: string }, here?: string): Peer[] {
+  const device = got.device || undefined;
+  const at = list.findIndex((p) => p.url.toLowerCase() === url.toLowerCase());
+  if (at >= 0) return list.map((p, i) => (i === at ? { ...p, device } : p));
+  return [...list, { name: freeName(got.name, list, here), url, device }];
 }
 
 /** An address as typed, made whole: `https://` when no scheme is given,

@@ -48,6 +48,10 @@ notify = "8"
 # `observatory serve` (serve/): the app's commands and events over one
 # WebSocket, and the web build as files, for a browser or a phone.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
+# Its notifications (serve/webpush.rs): Web Push's keys, signing and
+# encryption, and the local time for quiet hours. Both already in the build.
+ring = "0.17"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

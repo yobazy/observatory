@@ -1,0 +1,177 @@
+// Apple notifications for the paired machines (S64): asked for once, after
+// the first pairing, never at launch. The device token goes to each machine
+// (`POST /push/apns`); a THREAD_NEEDS_YOU note offers Open and Reply (typed
+// in the notification); a tap opens its thread on the machine that sent it.
+// The app's badge is what needs you, summed across the machines.
+import { AppState, Platform } from "react-native";
+import * as Notifications from "expo-notifications";
+import * as Application from "expo-application";
+import { router } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { registerApns, unregisterApns } from "@/api/api";
+import { updateHost, type Host } from "@/api/hosts";
+import { getApp, liveOf, setApp, subscribe } from "@/nebula/store";
+import { threadHref } from "@/nebula/routes";
+import { errText } from "@/nebula/client";
+import { toast } from "@/nebula/toast";
+import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, badgeCount, hostFor, intentOf, targetOf, type Intent } from "./route";
+
+const ASKED = "observatory.pushAsked";
+let started = false;
+
+/** The categories, the foreground behavior and the listeners; once, at boot.
+ *  Asks for nothing. */
+export function startPush() {
+  if (started || Platform.OS !== "ios") return;
+  started = true;
+  Notifications.setNotificationHandler({
+    // In front: a banner for another thread, nothing for the one on screen.
+    handleNotification: async (n) => {
+      const t = targetOf(n.request.content.data, payloadOf(n));
+      const from = t && hostFor(getApp().hosts, t.machine);
+      const open = !!t && !!from && currentThread() === `${from.id}/${t.thread}`;
+      return { shouldShowBanner: !open, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
+    },
+  });
+  void Notifications.setNotificationCategoryAsync(NEEDS_YOU_CATEGORY, [
+    { identifier: OPEN_ACTION, buttonTitle: "Open", options: { opensAppToForeground: true } },
+    {
+      identifier: REPLY_ACTION,
+      buttonTitle: "Reply",
+      textInput: { submitButtonTitle: "Send", placeholder: "Reply…" },
+      // Foreground, so the reply goes out over a live connection even when
+      // the app had been closed.
+      options: { opensAppToForeground: true },
+    },
+  ]);
+  Notifications.addNotificationResponseReceivedListener((r) => void respond(r));
+  void Notifications.getLastNotificationResponseAsync().then((r) => r && respond(r));
+  // Tokens can change: hand the current one to every machine that has one.
+  void Notifications.getPermissionsAsync().then((p) => {
+    if (p.granted) void refreshTokens();
+  });
+  keepBadge();
+}
+
+const payloadOf = (n: Notifications.Notification) => {
+  const trigger = n.request.trigger as { payload?: Record<string, unknown> } | null;
+  return trigger?.payload ?? null;
+};
+
+/** The thread on screen (`hostId/agentId`), if any. */
+let shownThread: string | null = null;
+export function setShownThread(key: string | null) {
+  shownThread = key;
+}
+const currentThread = () => shownThread;
+
+async function respond(r: Notifications.NotificationResponse) {
+  const intent = intentOf(r.actionIdentifier, r.userText, targetOf(r.notification.request.content.data, payloadOf(r.notification)));
+  if (intent) await act(intent);
+}
+
+/** Open the thread on the machine the note came from (and send the typed
+ *  reply once that machine's world is in). A note this phone can't place
+ *  goes through the thread link, which finds the machine with that thread. */
+async function act(intent: Intent) {
+  const { thread, machine } = intent.target;
+  const from = hostFor(getApp().hosts, machine);
+  if (!from) return void router.push({ pathname: "/thread/[id]", params: machine ? { id: thread, machine } : { id: thread } });
+  router.push(threadHref(from.id, thread));
+  if (intent.kind !== "reply") return;
+  const agent = await waitForThread(from.id, thread);
+  if (!agent) return toast(`That thread isn't on ${from.name}`);
+  try {
+    const { reply } = await import("@/nebula/screen");
+    await reply(from.id, agent, intent.text);
+    toast(`Replied to ${agent.name}`);
+  } catch (e) {
+    toast(errText(e));
+  }
+}
+
+function waitForThread(hostId: string, id: string, ms = 15_000) {
+  return new Promise<import("@shared/nebula/types").Agent | null>((resolve) => {
+    const check = () => {
+      const l = liveOf(getApp(), hostId);
+      if (l.world.loaded && l.socket === "up") {
+        off();
+        clearTimeout(t);
+        resolve(l.world.agents[id] ?? null);
+      }
+    };
+    const off = subscribe(check);
+    const t = setTimeout(() => (off(), resolve(null)), ms);
+    check();
+  });
+}
+
+/** The badge says how many threads need you, on every machine. */
+function keepBadge() {
+  let last = -1;
+  subscribe(() => {
+    const n = badgeCount(getApp().live);
+    if (n === last) return;
+    last = n;
+    void Notifications.setBadgeCountAsync(n).catch(() => {});
+  });
+  AppState.addEventListener("change", (st) => st === "active" && (last = -1));
+}
+
+/** Whether to offer notifications now: on iOS, never asked before, and a
+ *  machine to ask for. */
+export async function shouldOffer(): Promise<boolean> {
+  if (Platform.OS !== "ios") return false;
+  if (await AsyncStorage.getItem(ASKED)) return false;
+  const p = await Notifications.getPermissionsAsync();
+  return p.canAskAgain && !p.granted;
+}
+
+export async function declineOffer() {
+  await AsyncStorage.setItem(ASKED, "1");
+}
+
+async function deviceToken(): Promise<{ token: string; sandbox: boolean } | null> {
+  const p = await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowBadge: true, allowSound: true } });
+  if (!p.granted) return null;
+  const t = await Notifications.getDevicePushTokenAsync();
+  // A build signed for development gets its notes through APNs' sandbox.
+  const env = await Application.getIosPushNotificationServiceEnvironmentAsync().catch(() => null);
+  return { token: String(t.data), sandbox: env !== "production" };
+}
+
+/** Ask (once), then register this phone with `host`. Says what happened. */
+export async function enablePush(host: Host): Promise<string> {
+  await AsyncStorage.setItem(ASKED, "1");
+  const got = await deviceToken();
+  if (!got) return "Notifications are off for Observatory in Settings.";
+  const sending = await registerApns(host, got.token, got.sandbox);
+  await mark(host.id, true);
+  return sending ? `${host.name} will buzz this phone when a thread needs you.` : `Registered. ${host.name} needs an APNs key (--apns-key) before it can send.`;
+}
+
+/** Give the current token to every machine already registered. */
+async function refreshTokens() {
+  const got = await deviceToken().catch(() => null);
+  if (!got) return;
+  for (const h of getApp().hosts.filter((h) => h.push && h.token)) await registerApns(h, got.token, got.sandbox).catch(() => {});
+}
+
+/** Removing a machine: stop its notifications first, while the token works. */
+export async function disablePush(host: Host) {
+  if (host.push && host.token) await unregisterApns(host).catch(() => {});
+}
+
+/** Settings › Notifications › off: this machine stops buzzing the phone. */
+export async function turnOffPush(host: Host): Promise<string> {
+  if (host.token) await unregisterApns(host);
+  await mark(host.id, false);
+  return `${host.name} won't buzz this phone any more.`;
+}
+
+async function mark(id: string, push: boolean) {
+  const hosts = await updateHost(id, { push });
+  const { hostsChanged } = await import("@/nebula/boot");
+  hostsChanged(hosts);
+  setApp({});
+}

@@ -1,0 +1,114 @@
+//! Workflow metrics over HTTP (S79, metrics/): `POST /metrics` takes a batch
+//! of events (the desktop's outbox, by curl through `tailscale serve`), and
+//! `GET /metrics/summary?days=&app=&machine=` answers what they add up to
+//! (the desktop's Metrics view, from the Mac). handle() has already let the
+//! owner in, checked a token that was sent, and, when a page sent this,
+//! that it's this server's page. The socket's `metrics_append` and
+//! `metrics_summary` (commands.rs) do the same for the phone and the web build.
+
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::{header, Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use serde_json::Value;
+use std::path::Path;
+
+/// Plenty for a batch of 500.
+const MAX_BODY: usize = 4 << 20;
+
+pub fn is_route(path: &str) -> bool {
+    path == "/metrics" || path.starts_with("/metrics/")
+}
+
+fn json(status: StatusCode, value: Value) -> Response {
+    let mut res = (status, value.to_string()).into_response();
+    res.headers_mut()
+        .insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+    res.headers_mut()
+        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    res
+}
+
+fn refuse(status: StatusCode, message: &str) -> Response {
+    json(status, serde_json::json!({ "error": message }))
+}
+
+/// Append a `{batch, events}` this server was sent.
+pub fn append(dir: &Path, body: &Value) -> Result<Value, String> {
+    let batch = body.get("batch").and_then(Value::as_str);
+    let events = body
+        .get("events")
+        .and_then(Value::as_array)
+        .ok_or("A batch is {batch, events}.")?;
+    let here = super::machines::get().here;
+    let done = crate::metrics::append(dir, batch, events, Some(&here), crate::metrics::now_ms())?;
+    serde_json::to_value(done).map_err(|e| e.to_string())
+}
+
+/// The summary for `days` (1 to 90), filtered to an app and a machine.
+pub fn summary(
+    dir: &Path,
+    days: i64,
+    app: Option<String>,
+    machine: Option<String>,
+) -> Result<Value, String> {
+    let (app, machine) = (
+        crate::metrics::filter(app)?,
+        crate::metrics::filter(machine)?,
+    );
+    let s = crate::metrics::local_summary(
+        dir,
+        days,
+        app.as_deref(),
+        machine.as_deref(),
+        crate::metrics::now_ms(),
+    );
+    serde_json::to_value(s).map_err(|e| e.to_string())
+}
+
+fn query(req: &Request, key: &str) -> Option<String> {
+    req.uri().query()?.split('&').find_map(|pair| {
+        let (k, v) = pair.split_once('=')?;
+        (k == key).then(|| v.to_string())
+    })
+}
+
+pub async fn route(req: Request, dir: &Path) -> Response {
+    let path = req.uri().path().to_string();
+    match (req.method().clone(), path.as_str()) {
+        (Method::POST, "/metrics") => {
+            let bytes = match axum::body::to_bytes(req.into_body(), MAX_BODY).await {
+                Ok(b) => b,
+                Err(_) => return refuse(StatusCode::PAYLOAD_TOO_LARGE, "Too big a batch."),
+            };
+            let Ok(body) = serde_json::from_slice::<Value>(&bytes) else {
+                return refuse(StatusCode::BAD_REQUEST, "A batch is JSON.");
+            };
+            match append(dir, &body) {
+                Ok(done) => json(StatusCode::OK, done),
+                Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
+            }
+        }
+        (Method::GET, "/metrics/summary") => {
+            let days = query(&req, "days")
+                .and_then(|d| d.parse().ok())
+                .unwrap_or(7);
+            match summary(dir, days, query(&req, "app"), query(&req, "machine")) {
+                Ok(s) => json(StatusCode::OK, s),
+                Err(e) => refuse(StatusCode::BAD_REQUEST, &e),
+            }
+        }
+        (_, "/metrics" | "/metrics/summary") => refuse(
+            StatusCode::METHOD_NOT_ALLOWED,
+            "POST /metrics, GET /metrics/summary",
+        ),
+        _ => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Body::from("Not found"))
+            .unwrap_or_else(|_| StatusCode::NOT_FOUND.into_response()),
+    }
+}
+
+#[cfg(test)]
+#[path = "metrics_tests.rs"]
+mod tests;

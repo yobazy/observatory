@@ -33,13 +33,25 @@ src-tauri/target/release/observatory serve [--port 7420] [--web DIR] [--owner LO
 
 - `--port` (or `OBSERVATORY_SERVE_PORT`): the port on 127.0.0.1. Default 7420.
 - `--web` (or `OBSERVATORY_WEB_DIR`): the web build. Default: `dist-web/` in the repo the binary
-  was built in.
+  was built in. `--no-web` serves no page, only the iPhone app (a page load gets a note).
 - `--owner` (or `OBSERVATORY_OWNER`): the tailnet login let in, such as `you@example.com`.
   Default: this machine's owner, from `tailscale status --json`.
 
 It talks to the nebula daemon at the usual socket (`NEBULA_RUNTIME_DIR` and `NEBULA_DATA_DIR` move
 it, as they do for the app and `scripts/sandbox.sh`), and keeps its own `desktop.json` in this
 machine's config folder.
+
+- `--whisper` (or `OBSERVATORY_WHISPER_URL`): an OpenAI-compatible Whisper server, such as
+  `https://pc.<tailnet>.ts.net:9000`, for dictating replies (S50). Without it the reply box has no
+  mic, and the phone keyboard's own dictation still works.
+- `--whisper-model` (or `OBSERVATORY_WHISPER_MODEL`): the model it's asked for. Default
+  `deepdml/faster-whisper-large-v3-turbo-ct2`.
+- `--apns-key`, `--apns-key-id`, `--apns-team-id`, `--apns-topic`, `--apns-sandbox` (or
+  `OBSERVATORY_APNS_KEY`, `…_KEY_ID`, `…_TEAM_ID`, `…_TOPIC`, `…_SANDBOX=1`): Apple notifications
+  for the native phone app; see "Apple notifications" below. Without a key they're off.
+- `--updates` (or `OBSERVATORY_UPDATES_DIR`): the folder of the iPhone app's updates, as
+  `mobile/scripts/publish-update.sh` writes them; see "The iPhone app's updates" below. Without it
+  the app gets none from this machine.
 
 ### As a systemd user service
 
@@ -52,7 +64,7 @@ After=network-online.target
 
 [Service]
 WorkingDirectory=%h/Programming/nebula-desktop
-ExecStart=%h/Programming/nebula-desktop/src-tauri/target/release/observatory serve --port 7420
+ExecStart=%h/Programming/nebula-desktop/src-tauri/target/release/observatory serve --port 7420 --updates /data/observatory/updates
 Restart=on-failure
 Nice=5
 
@@ -122,7 +134,57 @@ a browser still can't open the socket, and the owner check comes first as for an
 machine you list needs a server from a build that has this; an older one refuses the socket, and
 the Mac app shows that machine as unreachable (its own window still works). A development build of
 the app (`npm run tauri dev`) loads its page from Vite's `http://localhost:1420`, which the server
-refuses, so try the one list with a release build.
+refuses, so try the one list with a release build, or pair the machine.
+
+A listed machine can also be paired (story S76): Settings › Machines › **Pair with a machine** takes
+the code `observatory pair` shows there, or the link it prints, and trades it for a token of this
+Mac's own, kept in the macOS Keychain (a 0600 file elsewhere), never in the prefs. A machine not in
+the list yet joins it under the name it gives itself. Its socket then offers the token as the
+subprotocol `observatory, bearer.<token>` (a webview can't set a header on a WebSocket), and the
+server answers `observatory`. A paired socket passes the page check whatever its origin, so a
+development build reaches a paired machine; the owner check still comes first. Revoking this Mac on
+that machine closes its socket (code 4401); the app then forgets the token, says so, and goes on by
+its origin alone. Remove in Settings asks the machine to forget this Mac too.
+
+### On the Mac: Settings › Machines › This Mac
+
+The usual way now (S74): in the Mac app, Settings › Machines › This Mac › **Let my phone connect**.
+Turning it on runs the app's own binary as `observatory serve` with the flags below (`--owner` from
+`tailscale status`, `--name` the name set in Settings › Machines, else `mac`, `--peer pc=…` and `--whisper` for pc found on the tailnet as
+`scripts/lib/tailnet.sh` finds it, `--web` from a web build beside the app, the clone's
+`dist-web/` for a build from a clone, or the one `serve-mac.sh` installed, else `--no-web` and only
+the iPhone app connects), handed to the LaunchAgent below, so launchd restarts it if it stops and
+starts it at login: it keeps running after the app quits. Then it runs `tailscale serve --bg
+--https=7443 http://127.0.0.1:7420` (tailnet only; it never turns on Funnel, and says so if Funnel
+is on for that address). The line under the switch says `Running · reachable at <mac>.<tailnet>:7443`,
+or what's wrong: Tailscale missing or logged out, the port taken by another program, :7443 already
+going elsewhere. A server already there is used, not started twice. When it's the LaunchAgent's
+and runs another binary or version than the app (the one `serve-mac.sh` installed, or the app's own
+before an update replaced it), a release build hands it to the app's own binary when it starts:
+the same label and port, so the phone, pc's `--peer` link and paired devices carry on. A release
+bundles the web page (`Resources/dist-web`), so that server serves it too. A server run by hand, or
+pc's hand-written unit, is never touched. Turning it off boots the LaunchAgent out, removes its plist and takes
+:7443 off `tailscale serve` (only when that address serves this and nothing else).
+
+Below it, **Pair a phone** shows a QR code of the `observatory://pair?host=…&code=…` link (from
+`POST /pair/offer`) with the code in big letters and its 10 minutes counting down: the iPhone's
+Camera opens it in the app's Pair screen. **Paired devices** lists the phones (`GET /pair/devices`)
+with when each paired and was last seen, and Revoke (asked twice). **App updates** says where the
+iPhone app takes its updates from: pc, fixed when it was built (`OBSERVATORY_UPDATES_URL`); the Mac
+doesn't serve them.
+
+On Linux the switch does the same with a systemd user unit, `observatory-serve.service`, written into
+the app's data folder and linked with `systemctl --user enable`. A unit by that name that the app
+didn't write (pc's, set up by hand as above) is used as it is and never changed or removed.
+`OBSERVATORY_SERVE_PORT` and `OBSERVATORY_HTTPS_PORT` in the app's environment move both ports (and
+the LaunchAgent or unit gets its own name, `…serve-<port>`, so a sandbox never meets the real one).
+
+### By hand
+
+`scripts/serve-mac.sh` still does it from a clone in one go: it builds, installs to
+`~/Library/Application Support/Observatory/serve`, starts the same LaunchAgent, runs `tailscale
+serve`, and prints a pairing code for the iPhone app (`--stop` undoes it). The switch then shows it
+as on and looks after it.
 
 On the Mac the server is the same binary as the app (`Observatory.app/Contents/MacOS/observatory
 serve`, once a release has it, or a release build from a clone), with `--web` pointing at a
@@ -164,6 +226,46 @@ reply, as a file dropped on the Mac app's Read view does. Pictures and videos in
 `/preview/<path>`, which serves only what the page opened for preview, as `preview://` does in the
 Mac app.
 
+On a phone-width page the app opens on a home with a tab bar (S51): Threads (the list, with New
+task floating over it), Waiting (only the threads waiting on you, across projects, newest first,
+each with the question on its screen; the tab's badge counts them), Usage and Settings. The bar
+hides while a thread is open and while the keyboard is up. Pull down on Threads or Waiting to
+connect to the daemon afresh. The status bar and the sidebar's foot icons don't show at this width.
+
+Menus open as bottom sheets at that width (S52): a long press on a thread or a project, or a "…",
+raises a sheet with a grabber, rows big enough for a thumb, anything destructive in red at the
+bottom, and Cancel. A tap above it or a swipe down closes it.
+
+An open thread has ⋯ at the right of its name there (S53): its quick commands (sent to it), its
+changes (Review, the file list over the diff), its files (the tree full screen), its pull request,
+the Read view or the terminal, Copy link (`/?thread=<id>`), Restart, Archive, and Stop while it
+works.
+
+The page keeps its app shell in a service worker (`sw.js`), so a reopen paints at once, even with
+the hub out of reach; a new build shows on the open after the one that fetched it. While the hub
+can't be reached, a bar at the top says so and retries (a tap retries at once).
+
+Notifications: Settings › Notifications › This phone turns them on for the device (on iPhone, add
+the app to the Home Screen and open it from there first; iOS lets only home-screen apps notify).
+The server keeps its own connection to the daemon and sends a Web Push when a thread is waiting
+on you, finishes after running, or stops with an error, page open or not; never for an archived
+thread or in the quiet hours set in the Mac app's Settings. Tapping one opens the thread. Its
+VAPID key (`push-vapid.json`) and the devices (`push-subscriptions.json`) are kept beside its
+`desktop.json`, readable only by you; the pushes go out through `curl`, so it needs to be on the
+PATH. Delete both files to start over (every device then turns notifications on again).
+
+A link to a thread, `/?thread=<id>`, opens it (the Read view on a phone); a thread's menu has Copy
+link for one.
+
+With `--whisper`, the reply box also has a mic beside the +: tap to record, tap again to stop, and
+the words go in where the cursor was, unsent. The recording goes to `POST /transcribe` (same-origin
+only, up to 25 MB), which passes it to the Whisper server through curl, with 60 s to answer; it's
+never saved. The Whisper server is reached from this machine, so the phone needs no other address.
+
+On a phone, a row of keys sits under the terminal: Esc, Tab, ⇧Tab, the arrows, ^C, ^D, a sticky
+Ctrl (the next letter typed goes as its control code) and ⏎, with A− / A+ for the terminal's text
+size on that device (S49).
+
 Not on the web: anything that needs the Mac app's window (the tray, the Dock, opening in an
 editor or Finder, the in-app browser, moments, Automations, keep awake). Those buttons are hidden,
 and the commands answer "… is not available on the web."
@@ -175,7 +277,159 @@ Not yet (later stories):
   own daemon. S43 moves it onto the hub.
 - Queues, tags, active marks, decisions and lead cards are kept per device. S42 moves them onto the
   hub.
-- Notifications on the phone: S45.
+
+## A native phone app: pairing (S55)
+
+The web page proves where it's from with its `Origin`; a native app sends none, so it pairs once
+for a device token instead. The token only stands in for the same-origin check: every request
+still has to come through `tailscale serve` from the owner, so the tailnet stays the outer wall.
+
+On the machine the server runs on:
+
+```sh
+observatory pair            # a code, good once, for 10 minutes, and its link
+observatory pair --list     # the paired devices: id, name, paired, last seen, notifications
+observatory pair --revoke <id>
+```
+
+`observatory pair` prints the code (`ABCD-EFGH`), and an `observatory://pair?host=…&code=…` link
+with the `tailscale serve` address that proxies to `--port` (pass `--host pc.<tailnet>.ts.net:7443`
+when it can't find one). On a Mac, Settings › Machines › This Mac shows the same as a QR code. The page (or a paired app) can ask for one with
+`POST /pair/offer`, which answers `{code, host, link, expires}`.
+
+The app then sends `POST /pair` with `{"code": "ABCD-EFGH", "name": "Bazil's iPhone"}` and gets
+`{id, name, token}`; from then on it sends `Authorization: Bearer <token>` with every request,
+the `/ws` upgrade included. `GET /hello` tells it the server's name, version, protocol, features
+(Web Push, Apple notifications and their topic, dictation), the other machines and which device is
+asking. A token that isn't paired (any more) gets 401; anything else refused gets 403.
+
+The hub keeps only a hash of each token, in `paired-devices.json` beside `desktop.json` (open codes
+hashed too, in `pair-offers.json`), readable only by you. Five wrong codes call off every open
+one. `--revoke` (or `DELETE /pair/devices/<id>` from the page or a paired app) stops the token at
+once and closes that device's open sockets within a couple of seconds, with close code 4401.
+`GET /pair/devices` lists them. For a lost phone: revoke it here, on every machine it paired with.
+Revoking doesn't erase anything already on the phone.
+
+## Apple notifications (S56)
+
+A paired app registers its APNs device token with `POST /push/apns` and
+`{"deviceToken": "<hex>", "sandbox": true}` (`sandbox` for a development build; left out,
+`--apns-sandbox` decides). `DELETE /push/apns` forgets it; `POST /push/apns/test` buzzes it. Each
+note the Web Push rules send (waiting on you, finished, stopped with an error) goes to those
+devices too: title and body, the waiting count as the badge, grouped by project (`thread-id`), the
+category `THREAD_NEEDS_YOU` on "waiting on you" for the app's buttons, and `thread`, `link`
+(`/?thread=<id>`) and `machine` beside `aps`. A token Apple says is gone (410, or 400
+BadDeviceToken) is dropped; the device stays paired.
+
+It needs an APNs key from the Apple developer site:
+
+1. developer.apple.com › Account › Certificates, Identifiers & Profiles › Keys › +.
+2. Name it, tick Apple Push Notifications service (APNs), Continue, Register.
+3. Download the `AuthKey_<KEYID>.p8` (Apple lets you download it once). The key id is in its name
+   and on the key's page; the team id is under Membership details.
+4. The app's identifier (`dev.bazil.observatory.mobile`) needs the Push Notifications capability,
+   under Identifiers.
+
+Keep the key with the server's other files, readable only by you, then:
+
+```sh
+chmod 600 ~/.config/observatory/AuthKey_ABC123DEFG.p8
+observatory serve --apns-key ~/.config/observatory/AuthKey_ABC123DEFG.p8 \
+  --apns-key-id ABC123DEFG --apns-team-id TEAM123456 [--apns-topic dev.bazil.observatory.mobile]
+```
+
+It says "Apple notifications on, for <topic>" when it starts. The server signs an ES256 token
+with the key and reuses it for 50 minutes. The pushes go out over HTTP/2 through `curl` (macOS's
+and Ubuntu's both have it), with the token handed over on curl's stdin, not its command line.
+
+## The iPhone app's updates (S72)
+
+The iPhone app is installed once from Xcode on the Mac (mobile/README.md); after that its
+JavaScript and pictures come over the air from this server, with no Expo account and nothing in
+Expo's cloud. On pc:
+
+```sh
+cd mobile && scripts/publish-update.sh /data/observatory/updates
+```
+
+exports the iOS bundle, works out its runtime version (a fingerprint of the app's native side, the
+same one the Xcode build baked in), and moves it into `DIR/<runtime version>/<time>-<id>/` with an
+`update.json` listing each file, its SHA-256 and content type. It keeps the newest 5 per runtime
+version (`--keep N`). `observatory serve --updates DIR` then answers the app's expo-updates with
+the Expo Updates protocol v1:
+
+- `GET /updates/manifest`, with `expo-platform`, `expo-runtime-version` and
+  `expo-protocol-version`: the newest update for that platform and runtime version, as
+  multipart/mixed (or plain JSON when that's all the client accepts). None (a build older or newer
+  than anything published, or nothing published yet): 204 for protocol 1, 404 for protocol 0. A
+  missing or odd platform or runtime version gets 400.
+- `GET /updates/assets/<runtime>/<update>/<path>`: only the files that update's `update.json`
+  lists, with their content types, cached for good (a published update never changes).
+
+A build whose native side differs (another native module, an app.json native field) has another
+runtime version, so it never gets an update made for a different build; it needs Xcode again.
+
+Who gets in is the same as for the web app's files: the owner, through `tailscale serve`; a token
+that's sent must be a paired device's, but none is needed. The app sends none on purpose: the
+bundle is this repo's code, no secret, and expo-updates would keep a request header in the app's
+plain storage (UserDefaults), outside the keychain that holds the device token. **The updates aren't
+code-signed.** What the phone runs is what this folder holds, so what protects it is who can write
+the folder and reach the server: HTTPS to `pc.<tailnet>.ts.net` from `tailscale serve` (the phone
+checks it's pc), the tailnet, and the owner check. Keep the folder writable only by you, and never
+put the server behind Funnel.
+
+## Workflow metrics (S79)
+
+The desktop app, the web build and the phone app note how they're used: screens and the time on
+them, actions (a task started, a reply sent, a prompt answered from the reader or the terminal…),
+friction (a fall back to the raw terminal, errors, reconnects) and timings. No content: every
+string in an event is a short lowercase token, and anything else is dropped, by the apps and again
+here. They stay on your machines and are never sent anywhere else.
+
+`observatory serve` keeps what it's sent in the app's config folder, `metrics/YYYY-MM-DD.jsonl`
+(one file per UTC day, append-only; days older than 90 are deleted on the next write):
+
+- the phone and the web build send batches over the socket (`metrics_append`);
+- the Mac app writes its own events to the same folder on the Mac and, when Settings names
+  another machine, posts them there from an outbox: `POST /metrics` with `{batch, events}`, by curl
+  through `tailscale serve` (the owner, no Origin; a page must be this server's, a token must be
+  paired). A batch id seen lately is taken once.
+
+`GET /metrics/summary?days=7[&app=phone][&machine=pc]` (and the socket's `metrics_summary`) answers
+what they add up to, as the Metrics view shows it. On pc, for an agent starting an improvement round:
+
+```sh
+observatory metrics            # the last 7 days, as markdown
+observatory metrics --days 30
+```
+
+## Session health (S85)
+
+`observatory serve` also looks after its machine's threads, with no page open (`src-tauri/src/health/`):
+
+- **The context meter.** Every Claude and Codex thread's log is read as it grows: Claude Code's newest
+  main-thread request (input + cache read + cache write) against its model's window, Codex's
+  `token_count` events. The apps ask `threads_health` (or `thread_context {agent}`) and hear
+  `observatory://health` when one changes.
+- **Idle compaction** (Claude only, on unless Settings turns it off): a thread over 200k tokens whose
+  last request wrote a one-hour prompt cache gets `/compact` typed into its terminal 54 minutes after
+  that request (90% of the cache's life), unless under 2 minutes are left, and only at its prompt with
+  nothing typed in it, not waiting on you, nothing sent or logged for 5 minutes, and Claude Code's own
+  auto-compact on. A thread nebula put to sleep is left alone. Once per cache; the Read view marks it.
+- **Auto-continue** (on unless Settings turns it off; per thread, the card's Don't): a thread whose
+  last word was a usage limit that says when it resets (Claude's log, Codex's screen) is sent
+  "Continue where you left off. Retry with the same models you were using, including for subagents."
+  a minute after the reset, once, waking it if nebula put it to sleep; not if you wrote to it since
+  or it moved on.
+
+Only one process acts on a machine's threads: the holder of a lock in the config folder
+(`session-health-<daemon>.lock`, one per nebula socket). A serve always takes it when it can; the Mac
+app holds it only while no serve for the same daemon says it's there (`session-health-<daemon>.serve`,
+renewed every 15 s), so with the Mac's serve on, the serve does it, and with it off, the open app does.
+The OS lets go of the lock when its process ends, so the other takes over on its next tick. The
+switches, each thread's opt-outs and what was done are in `session-health-<daemon>.json` beside
+`desktop.json`. In the sandbox, `OBSERVATORY_HEALTH_SKEW_S` runs idle compaction's clock ahead (a reply
+just logged reads as an hour old); never set it otherwise.
 
 ## Trying it without tailscale serve
 

@@ -57,6 +57,10 @@ const WINDOW_ONLY: &[&str] = &[
     "watch_files",
     "unwatch_files",
     "read_preview_bytes",
+    "pair_machine",
+    "machine_hello",
+    "machine_token",
+    "forget_machine",
 ];
 
 pub fn not_here(cmd: &str) -> Value {
@@ -91,6 +95,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "app_version" => ok(env!("CARGO_PKG_VERSION")),
         // The other machines' pages, for the machine switch (machines.rs).
         "machines" => ok(super::machines::get()),
+        // Whether the reply box offers the mic (transcribe.rs).
+        "dictation" => ok(super::transcribe::available()),
         "home_dir" => res(dirs::home_dir().ok_or("no home folder")),
 
         // The daemon connection: one per web client, as each app window has one.
@@ -112,12 +118,19 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         }
         "inspect_folder" => ok(daemon::inspect_folder(arg(a, "path")?)),
         "list_folders" => res(super::folders::list_folders(arg(a, "path")?)),
+        // The phone's Clone from URL (clone.rs).
+        "git_clone" => res(super::clone::git_clone(arg(a, "url")?, arg(a, "parent")?).await),
+        // Where a checkout was cloned from, for grouping a project's machines.
+        "git_origin" => ok(super::clone::git_origin(arg(a, "path")?).await),
 
         // The Read view.
         "thread_transcript" => res(crate::transcript::thread_transcript(
             arg(a, "session")?,
             arg(a, "from")?,
             arg(a, "kind")?,
+            // The phone's Decisions: the newest few messages (transcript.rs).
+            arg(a, "last")?,
+            arg(a, "talk")?,
             &shared.transcript,
         )
         .await),
@@ -149,6 +162,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "open_preview" => res(preview::open_preview(arg(a, "path")?, &shared.preview)),
         "read_preview_text" => res(preview::read_preview_text(arg(a, "path")?, &shared.preview)),
         "preview_modified" => ok(preview::preview_modified(arg(a, "paths")?)),
+        // A changed picture as git had it, for the phone's Before / After (before.rs).
+        "git_file_before" => {
+            res(
+                super::before::git_file_before(arg(a, "path")?, arg(a, "rev")?, &shared.preview)
+                    .await,
+            )
+        }
         "missing_dirs" => ok(relocate::missing_dirs(arg(a, "paths")?)),
         "carry_project_state" => res(relocate::carry_project_state(
             arg(a, "repo")?,
@@ -215,6 +235,8 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
 
         // Settings: nebula's, and this server's own desktop.json.
         "read_desktop_prefs" => ok(settings::read_desktop_prefs()),
+        // Which threads are leads, for the phone's project chats (leads.rs).
+        "lead_roster" => ok(super::leads::lead_roster()),
         "write_desktop_prefs" => res(settings::write_desktop_prefs(
             arg(a, "prefs")?,
             arg(a, "removed")?,
@@ -277,6 +299,26 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "file_statuses" => res(files::file_statuses(arg(a, "root")?).await),
         "usage_report" => res(crate::usage::usage_report(arg(a, "days")?, &shared.usage).await),
         "usage_since" => res(crate::usage::usage_since(arg(a, "from")?, &shared.usage).await),
+        "plan_limits" => res(crate::limits::plan_limits(
+            arg::<Option<bool>>(a, "refresh")?.unwrap_or(false),
+            &shared.limits,
+        )
+        .await),
+        // Session health (S85): the context meter, idle compaction and
+        // auto-continue (health/).
+        "thread_context" => ok(crate::health::thread_context(arg(a, "agent")?)),
+        "threads_health" => ok(crate::health::threads_health(arg(a, "agents")?)),
+        "thread_health" => ok(crate::health::thread_health(arg(a, "agent")?)),
+        "session_health_settings" => ok(crate::health::session_health_settings()),
+        "set_session_health" => res(crate::health::set_session_health(
+            arg(a, "idleCompaction")?,
+            arg(a, "autoContinue")?,
+        )),
+        "set_thread_health" => res(crate::health::set_thread_health(
+            arg(a, "agent")?,
+            arg(a, "noCompact")?,
+            arg(a, "noContinue")?,
+        )),
         "activity_report" => {
             res(crate::activity::activity_report(arg(a, "roots")?, &shared.activity).await)
         }
@@ -293,6 +335,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         // Another machine's app asking about a dev server here (runs.ts).
         "ports_reach" => ok(serving::ports_reach(arg(a, "ports")?).await),
         "project_logo" => ok(icons::project_logo(arg(a, "repo")?)),
+        "project_logo_small" => ok(icons::project_logo_small(arg(a, "repo")?)),
         "project_images" => ok(icons::project_images(arg(a, "repo")?).await),
         "read_icon" => res(icons::read_icon(arg(a, "path")?)),
         "read_card_sources" => res(cards::read_card_sources(arg(a, "path")?).await),
@@ -304,6 +347,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "append_use_log" => res(uselog::append_use_log(arg(a, "events")?)),
         "use_log_path" => res(uselog::use_log_path()),
         "clear_use_log" => res(uselog::clear_use_log()),
+        // Workflow metrics (S79): the phone's and the web build's, kept here.
+        "metrics_append" => res(super::metrics::append(&crate::metrics::default_dir()?, a)),
+        "metrics_summary" => res(super::metrics::summary(
+            &crate::metrics::default_dir()?,
+            arg::<Option<i64>>(a, "days")?.unwrap_or(7),
+            arg(a, "app")?,
+            arg(a, "machine")?,
+        )),
 
         _ => Err(not_here(cmd)),
     }

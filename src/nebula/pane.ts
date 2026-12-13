@@ -33,6 +33,9 @@ export function paneMode(): PaneMode {
 
 const requests = new Set<(m: PaneMode) => void>();
 
+/** Hear what the open thread shows change (metricsDesktop.ts). */
+export const onPaneMode = watch;
+
 /** Remember `m` as this device's choice: what worktrees with no
  *  arrangement of their own start on. */
 export function rememberPaneMode(m: PaneMode) {
@@ -56,9 +59,17 @@ let onScreen: (() => PaneMode) | null = null;
 export const tellShown = (fn: () => PaneMode) => {
   onScreen = fn;
 };
+/** The cards changed: what the open thread shows may have (splitsStore.ts). */
+export const shownChanged = notify;
 /** What the open thread shows now: Read when a card has its conversation
  *  (a marked moment records it). */
 export const shownMode = (): PaneMode => onScreen?.() ?? paneMode();
+
+/** What the open thread shows, and a way to change it (the phone's ⋯ sheet). */
+export function usePaneMode(): [PaneMode, (m: PaneMode) => void] {
+  const m = useSyncExternalStore(watch, shownMode);
+  return [m, setPaneMode];
+}
 
 /** Called whenever something asks for the open thread as `m`. */
 export function onPaneRequest(fn: (m: PaneMode) => void): () => void {

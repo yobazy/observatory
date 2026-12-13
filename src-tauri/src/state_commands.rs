@@ -5,6 +5,7 @@
 
 use crate::activity::{self, ActivityReport, ActivityState};
 use crate::files::{self, FilesState, Match};
+use crate::limits::{self, LimitsState, Report};
 use crate::preview::{self, PreviewFile, PreviewScope};
 use crate::thread_edits::{self, Edit, EditsState};
 use crate::transcript::{self, SubagentState, Transcript, TranscriptState};
@@ -18,9 +19,11 @@ pub async fn thread_transcript(
     session: String,
     from: Option<u64>,
     kind: Option<String>,
+    last: Option<u64>,
+    talk: Option<bool>,
     state: State<'_, TranscriptState>,
 ) -> Result<Option<Transcript>, String> {
-    transcript::thread_transcript(session, from, kind, &state).await
+    transcript::thread_transcript(session, from, kind, last, talk, &state).await
 }
 
 #[tauri::command]
@@ -63,6 +66,12 @@ pub async fn thread_edits(
 #[tauri::command]
 pub async fn usage_report(days: u32, state: State<'_, UsageState>) -> Result<UsageReport, String> {
     usage::usage_report(days, &state).await
+}
+
+/// The plans' usage limits for the bottom bar (limits/).
+#[tauri::command]
+pub async fn plan_limits(refresh: bool, state: State<'_, LimitsState>) -> Result<Report, String> {
+    limits::plan_limits(refresh, &state).await
 }
 
 #[tauri::command]

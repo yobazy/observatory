@@ -17,10 +17,14 @@ mod editor;
 mod files;
 mod gh;
 mod git;
+mod health;
 mod icons;
+mod limits;
 mod link_preview;
+mod machine_pair;
 mod machine_window;
 mod markup;
+mod metrics;
 mod mockup;
 mod moments;
 mod nebula_setup;
@@ -30,6 +34,7 @@ mod permission_hooks;
 mod permission_judge;
 mod permission_log;
 mod permissions;
+mod phone_serve;
 mod pick_shot;
 mod preview;
 mod reader_extras;
@@ -118,6 +123,14 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(serve::FLAG) {
         std::process::exit(serve::run_cli(&args[1..]));
     }
+    // Pairing a phone with it, and the paired devices (serve/pair_cli.rs).
+    if args.first().map(String::as_str) == Some(serve::PAIR_FLAG) {
+        std::process::exit(serve::run_pair_cli(&args[1..]));
+    }
+    // The workflow metrics' report, for an agent on pc (metrics/report.rs).
+    if args.first().map(String::as_str) == Some(metrics::FLAG) {
+        std::process::exit(metrics::run_cli(&args[1..]));
+    }
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));
@@ -140,10 +153,18 @@ pub fn run() {
             main_window(app.handle())?;
             tray::install(app.handle())?;
             control::start(app.handle());
+            // Session health (health/): the meter for every thread, and,
+            // unless a serve runs for this daemon, idle compaction and
+            // auto-continue.
+            health::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(health::watch::run(health::lease::Role::App));
+            // The phone's server, when it runs an older build than this app.
+            phone_serve::take_over_on_start();
             Ok(())
         })
         .manage(daemon::DaemonState::default())
         .manage(usage::UsageState::default())
+        .manage(limits::LimitsState::default())
         .manage(activity::ActivityState::default())
         .manage(thread_edits::EditsState::default())
         .manage(turns::TurnsState::default())
@@ -174,6 +195,18 @@ pub fn run() {
             board::open_board,
             machine_window::machine_check,
             machine_window::open_machine,
+            machine_pair::pair_machine,
+            machine_pair::machine_hello,
+            machine_pair::machine_token,
+            machine_pair::forget_machine,
+            phone_serve::phone_serve_status,
+            phone_serve::phone_serve_set,
+            phone_serve::phone_pair_offer,
+            phone_serve::phone_devices,
+            phone_serve::phone_revoke,
+            metrics::metrics_append,
+            metrics::metrics_summary,
+            metrics::metrics_off,
             workspace_hooks::workspace_hook,
             daemon::connect,
             daemon::send,
@@ -214,6 +247,13 @@ pub fn run() {
             gh::issues::gh_repo_slug,
             state_commands::usage_report,
             state_commands::usage_since,
+            state_commands::plan_limits,
+            health::thread_context,
+            health::threads_health,
+            health::thread_health,
+            health::session_health_settings,
+            health::set_session_health,
+            health::set_thread_health,
             uselog::append_use_log,
             uselog::use_log_path,
             uselog::clear_use_log,

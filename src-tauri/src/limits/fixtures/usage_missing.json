@@ -1,0 +1,6 @@
+{
+  "five_hour": null,
+  "seven_day": { "utilization": 5 },
+  "seven_day_fable": { "resets_at": "2026-12-14T09:30:00Z" },
+  "spend": { "used": { "amount_minor": 1200, "currency": "USD", "exponent": 2 }, "limit": { "amount_minor": 5000, "currency": "USD", "exponent": 2 }, "enabled": true }
+}

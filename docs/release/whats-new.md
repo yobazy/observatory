@@ -18,6 +18,14 @@ The app's pages move to a thin icon rail on the left, and Waiting on you, While 
 
 pc's projects and threads now show in the Mac app's own sidebar, tagged with where they run, instead of in a second window. New task asks This Mac or pc first, defaulting to where the project last ran, and can set a project up on pc from there. A dev server a pc thread starts shows as running and opens from the Mac. Settings › Machines shows whether pc is connecting, asleep or off, with a Retry, and adds a machine with a form that tests it.
 
+### Your iPhone, from Settings
+
+Settings › Machines › This Mac › **Let my phone connect** runs Observatory's server for the iPhone app from the app itself, on your tailnet only, and shows a QR code to pair a phone. A server the old `serve-mac.sh` started is swapped for the app's own the next time the app opens, so your phone keeps its pairing and gets this version. Pair the Mac with another machine's Observatory from the same page.
+
+### Threads that look after themselves
+
+Every thread shows how full its context is. A long idle Claude thread compacts itself before its cache expires, and a thread that hit a usage limit carries on when the limit resets. Both are switches in Settings › Sessions.
+
 ### Search everything your threads said
 
 In ⌘K, type `?` (or press Tab) to search your prompts and the agents' replies across This thread, This project or Everything. A match opens the thread's Read view at the turn that said it.

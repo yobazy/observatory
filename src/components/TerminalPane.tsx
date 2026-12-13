@@ -23,6 +23,9 @@ import { currentWell, onWellChange } from "../nebula/sky";
 import { ThreadBand } from "./ThreadBand";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
+import { useIsPhone } from "../web/phone";
+import { TermKeys, ctrlTyped, useTermScale } from "../web/TermKeys";
+import { keyBytes, scaledSize } from "../web/termKeyBytes";
 import { PaneCanvas, selfCards } from "./PaneCards";
 
 const THEME = {
@@ -121,7 +124,11 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
 
   // Follow the type picked in Settings, or ⌘+/⌘−; the new cell size can
   // change the rows and columns, so the session hears about it.
+  // On the phone, at this device's own text size too (TermKeys.tsx).
+  const phone = useIsPhone();
+  const scale = useTermScale();
   const font = termFont(state.prefs);
+  const fontSize = phone ? scaledSize(font.size, scale) : font.size;
   useEffect(() => {
     let live = true;
     // A bundled face measured before it loads would be measured as the fallback.
@@ -129,14 +136,14 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       const t = term.current;
       if (!live || !t) return;
       t.options.fontFamily = font.family;
-      t.options.fontSize = font.size;
+      t.options.fontSize = fontSize;
       t.options.lineHeight = font.lineHeight;
       refit.current();
     });
     return () => {
       live = false;
     };
-  }, [ready, font.family, font.size, font.lineHeight]);
+  }, [ready, font.family, fontSize, font.lineHeight]);
 
   // Follow the app's light/dark/black surfaces, and the sky.
   useEffect(() => {
@@ -226,9 +233,11 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
     };
     t.onScroll(onMoved);
     t.onWriteParsed(onMoved);
-    t.onData((data) => {
+    t.onData((typed) => {
       const ref = current.current;
       if (!ref) return;
+      // The phone's sticky Ctrl, armed in the key row.
+      const data = ctrlTyped(typed);
       if ("Agent" in ref) noteTyped(ref.Agent, data);
       void sendInput(ref, data);
     });
@@ -382,7 +391,8 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   const termNode = (
     <>
       <XtermSlot el={hostEl} />
-      {exists && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
+      {/* The phone has it in its key row (TermKeys), not over the first line. */}
+      {exists && !phone && <QuickButton session={session} className="quick-btn-term" onSent={() => term.current?.focus()} />}
       {exists && scrolledUp && (
         <button
           className="btn pane-latest"
@@ -445,6 +455,18 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
           </>
         )}
       </div>
+      {phone && exists && !reading && (
+        <TermKeys
+          onKey={(id) => {
+            const t = term.current;
+            // As if typed, so it goes the way the keyboard's keys do.
+            if (t) t.input(keyBytes(id, t.modes.applicationCursorKeysMode), true);
+          }}
+        >
+          {/* Here, not over the terminal's first line, which it would hide. */}
+          <QuickButton session={session} className="tk-quick" onSent={() => term.current?.focus()} />
+        </TermKeys>
+      )}
     </section>
   );
 }

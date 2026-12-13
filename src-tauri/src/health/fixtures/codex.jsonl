@@ -1,0 +1,6 @@
+{"timestamp":"2026-12-13T09:00:00.000Z","type":"session_meta","payload":{"id":"0199-codex","cwd":"/work/shop"}}
+{"timestamp":"2026-12-13T09:00:01.000Z","type":"turn_context","payload":{"cwd":"/work/shop","model":"gpt-5-codex"}}
+{"timestamp":"2026-12-13T09:00:02.000Z","type":"event_msg","payload":{"type":"user_message","message":"add the tax line"}}
+{"timestamp":"2026-12-13T09:00:30.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":400000,"cached_input_tokens":300000,"output_tokens":9000,"total_tokens":409000},"last_token_usage":{"input_tokens":178000,"cached_input_tokens":170000,"output_tokens":2000,"total_tokens":180000},"model_context_window":272000},"rate_limits":null}}
+{"timestamp":"2026-12-13T09:00:31.000Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":40.0,"window_minutes":300,"resets_in_seconds":3600}}}}
+{"timestamp":"2026-12-13T09:00:32.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Added."}}

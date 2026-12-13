@@ -49,15 +49,23 @@ pub fn here() -> String {
     pick_name(flag, &crate::settings::read_desktop_prefs(), host_name)
 }
 
-fn pick_name(flag: Option<String>, prefs: &Value, host: impl FnOnce() -> String) -> String {
-    let pref = prefs
+/// The name set in Settings › Machines, if one is.
+pub fn name_pref() -> Option<String> {
+    name_in(&crate::settings::read_desktop_prefs())
+}
+
+fn name_in(prefs: &Value) -> Option<String> {
+    prefs
         .get("machineName")
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|n| !n.is_empty())
-        .map(String::from);
+        .map(String::from)
+}
+
+fn pick_name(flag: Option<String>, prefs: &Value, host: impl FnOnce() -> String) -> String {
     flag.filter(|n| !n.trim().is_empty())
-        .or(pref)
+        .or_else(|| name_in(prefs))
         .unwrap_or_else(host)
 }
 
