@@ -42,6 +42,7 @@ mod reader_extras;
 mod relocate;
 mod review;
 mod router;
+mod schedules;
 mod scope_guard;
 mod serve;
 mod serving;
@@ -165,6 +166,10 @@ pub fn run() {
             // Each project's main branch, kept up to date (sync/).
             sync::global().subscribe(std::sync::Arc::new(app.handle().clone()));
             tauri::async_runtime::spawn(sync::watch::run());
+            // Scheduled tasks (schedules/): their runs, unless a serve runs
+            // for this daemon, and the page hears when they change.
+            schedules::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(schedules::watch::run(health::lease::Role::App));
             // The phone's server, when it runs an older build than this app.
             phone_serve::take_over_on_start();
             Ok(())
@@ -280,6 +285,11 @@ pub fn run() {
             sync::set_main_sync,
             sync::sync_move_commits,
             sync::sync_undo_move,
+            schedules::schedules_list,
+            schedules::schedules_save,
+            schedules::schedules_pause,
+            schedules::schedules_run_now,
+            schedules::schedules_delete,
             uselog::append_use_log,
             uselog::use_log_path,
             uselog::clear_use_log,

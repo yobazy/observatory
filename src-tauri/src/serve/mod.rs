@@ -172,6 +172,11 @@ async fn serve(opts: Options) -> Result<(), String> {
     // Each of this machine's projects' main branch, kept up to date (S87),
     // with the laptop closed too (sync/).
     tokio::spawn(crate::sync::watch::run());
+    // Scheduled tasks (S93): this machine's serve starts their runs, with the
+    // laptop closed too (schedules/).
+    tokio::spawn(crate::schedules::watch::run(
+        crate::health::lease::Role::Serve,
+    ));
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),
@@ -371,6 +376,8 @@ async fn client(mut socket: WebSocket, device: Option<String>) {
     let heard = crate::health::global().subscribe(session.sink.clone());
     // And when a project's main-branch sync does (sync/).
     let synced = crate::sync::global().subscribe(session.sink.clone());
+    // And when the machine's scheduled tasks change (schedules/).
+    let scheduled = crate::schedules::global().subscribe(session.sink.clone());
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
@@ -402,6 +409,7 @@ async fn client(mut socket: WebSocket, device: Option<String>) {
     }
     crate::health::global().unsubscribe(heard);
     crate::sync::global().unsubscribe(synced);
+    crate::schedules::global().unsubscribe(scheduled);
     session.daemon.close().await;
 }
 
