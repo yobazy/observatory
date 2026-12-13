@@ -153,7 +153,8 @@ async function demo() {
 
   // A thread that's waiting on you, read as a conversation.
   say("Open the thread that's waiting on you");
-  await click(page.locator("button").filter({ hasText: /Hero Section Redesign/ }).first(), { zoom: 1.7, wait: 1600 });
+  await click(page.locator('.app-rail button[aria-label^="Inbox"]'), { zoom: 1.6, wait: 1200 });
+  await click(page.locator(".feed button").filter({ hasText: /Hero Section Redesign/ }).first(), { zoom: 1.7, wait: 1600 });
   say("Read it as a conversation, and answer from there");
   await click(button(page, "Read"), { zoom: 1.5, wait: 900 });
   look(1.35, 1080, 520);
@@ -161,14 +162,16 @@ async function demo() {
   await page.mouse.wheel(0, 700);
   await pause(2200);
 
-  // Jumping between threads from the Live strip.
-  say("Jump between threads from the Live strip");
-  await click(page.getByText("Sequentia", { exact: false }).first(), { zoom: 1.6, wait: 1800 });
+  // Another thread, in a project folded away.
+  say("Jump between threads");
+  await click(page.locator("button").filter({ hasText: /storefront/ }).first(), { zoom: 1.6, wait: 1200 });
+  await click(page.getByText("Sequential Cart Sync").first(), { zoom: 1.6, wait: 1800 });
   await click(button(page, "Terminal"), { zoom: 1.4, wait: 1600 });
 
   // Another project.
   say("Every project, side by side");
   look(1.15, 400, 520);
+  await click(page.locator('.app-rail button[aria-label^="Threads"]'), { wait: 1000 });
   await click(page.locator("button").filter({ hasText: /admin-dashboard/ }).first(), { wait: 1600 });
   await click(page.locator("button").filter({ hasText: /storefront/ }).first(), { wait: 1300 });
 
