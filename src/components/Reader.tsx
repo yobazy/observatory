@@ -57,6 +57,7 @@ import type { Agent } from "../nebula/types";
 import type { Choice, Question } from "../nebula/screen";
 import { leavingProject } from "../nebula/question";
 import { AskChoices } from "./AskStrip";
+import { AutoContinueCard, Compacted } from "./HealthParts";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind, useLanding } from "./ReaderFind";
 import { WorkCat } from "./Pet";
@@ -1012,13 +1013,6 @@ const Thought = ({ thought }: { thought: NonNullable<Entry["thought"]> }) => (
   </Fold>
 );
 
-/** The CLI's recap from compacting the conversation, folded until you open it. */
-const Compacted = ({ entry }: { entry: Entry }) => (
-  <Fold line="Earlier conversation summarized">
-    <Md text={entry.text} />
-  </Fold>
-);
-
 /** How a link's card is fetched: by link_preview.rs, or made up in the
  *  browser preview. */
 const fetchCard = (url: string): Promise<LinkPreview | null> =>
@@ -1680,7 +1674,7 @@ function SubagentSheet({
                       onOpenAgent={onOpen}
                     />
                   ) : e.kind === "summary" ? (
-                    <Compacted entry={e} />
+                    <Compacted entry={e}><Md text={e.text} /></Compacted>
                   ) : (
                     <p className="rd-note">Stopped</p>
                   )}
@@ -2528,7 +2522,7 @@ export function Reader({
                       onOpenAgent={agent.kind === "codex" ? undefined : openAgent}
                     />
                   ) : e.kind === "summary" ? (
-                    <Compacted key={e.n} entry={e} />
+                    <Compacted key={e.n} entry={e} agent={agent.id}><Md text={e.text} /></Compacted>
                   ) : (
                     <p key={e.n} className={`rd-note${fresh(e) ? " is-new" : ""}`}>
                       Stopped by you
@@ -2536,6 +2530,7 @@ export function Reader({
                   ),
                   ...(turnFiles.has(e.n) ? [<TurnFiles key={`files-${e.n}`} files={turnFiles.get(e.n)!} root={root.replace(/\/+$/, "")} />] : []),
                 ])}
+                <AutoContinueCard agent={agent.id} />
                 {outbox && !landed && (
                   <div className="rd-you is-sending">
                     {outbox.text}

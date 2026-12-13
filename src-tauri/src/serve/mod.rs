@@ -166,6 +166,9 @@ async fn serve(opts: Options) -> Result<(), String> {
             here: machines::get().here,
         }));
     }
+    // Session health (S85): this machine's serve acts on its threads, with
+    // the laptop closed too (health/lease.rs).
+    tokio::spawn(crate::health::watch::run(crate::health::lease::Role::Serve));
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),
@@ -349,6 +352,8 @@ async fn client(mut socket: WebSocket, device: Option<String>) {
         daemon: DaemonState::default(),
         sink: Arc::new(SocketSink(tx.clone())),
     });
+    // Each page hears when a thread's session health changes (health/).
+    let heard = crate::health::global().subscribe(session.sink.clone());
     loop {
         tokio::select! {
             incoming = socket.recv() => match incoming {
@@ -378,6 +383,7 @@ async fn client(mut socket: WebSocket, device: Option<String>) {
             }
         }
     }
+    crate::health::global().unsubscribe(heard);
     session.daemon.close().await;
 }
 

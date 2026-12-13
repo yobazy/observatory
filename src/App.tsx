@@ -45,6 +45,7 @@ import { useKeepAwake } from "./nebula/awake";
 import { StatusBar } from "./components/StatusBar";
 import { useProgramStatusWatch } from "./nebula/programStatusWatch";
 import { useStatusHooks } from "./nebula/statusHooksRunner";
+import { useHealthWatch } from "./nebula/healthLoad";
 import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
@@ -226,6 +227,7 @@ export default function App() {
   useKeepAwake();
   useProgramStatusWatch();
   useStatusHooks();
+  useHealthWatch();
   useMiniBoardBridge();
   useServingWatch();
   useAutoFollowUps();

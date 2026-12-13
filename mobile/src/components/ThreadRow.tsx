@@ -1,7 +1,8 @@
 // A thread in a list: its dot, its name, where it runs (and on which
 // machine, when that needs saying) and what it was last asked, how long it's
 // been as it is, and why it needs you when it does. S84: a small mark while
-// a message you sent it is on its way, or didn't go.
+// a message you sent it is on its way, or didn't go. S85: a short bar once
+// its context is 80% used.
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
@@ -9,6 +10,7 @@ import type { ThreadRow as Row } from "@/nebula/home";
 import { statusWord } from "@/nebula/home";
 import { StatusDot } from "./StatusDot";
 import { useSendMark } from "@/nebula/outbox";
+import { RowMeter } from "./Health";
 import { C, T } from "@/theme";
 
 export const ThreadRow = memo(function ThreadRow({
@@ -64,6 +66,7 @@ export const ThreadRow = memo(function ThreadRow({
               {sending === "failed" ? "Not sent" : sending === "held" ? "↑ Queued" : "↑ Sending"}
             </Text>
           ) : null}
+          <RowMeter hostId={hostId} agentId={agent.id} />
           <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
         </View>
         {why ? (

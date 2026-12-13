@@ -116,6 +116,9 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'launch-table',
     'agent-cli-check-now',
     'status-hooks-remove',
+    // Session health (S85): kept by the machine (health/store.rs), not a pref.
+    'idle-compaction',
+    'auto-continue',
     'handoff',
     'quick-commands',
     'project-leads',

@@ -191,7 +191,9 @@ export function machines(...ids: string[]) {
     /** What's been sent to `id` and not answered yet. */
     unanswered(id: string) {
       const ws = sock(id);
-      return msgs(ws).filter((m) => !done(ws).has(m.id) && m.cmd !== "ping" && m.cmd !== "connect" && m.cmd !== "read_desktop_prefs" && m.cmd !== "lead_roster");
+      // What each fresh world reads in the background (conns.ts) isn't the test's.
+      const background = ["ping", "connect", "read_desktop_prefs", "lead_roster", "threads_health", "session_health_settings"];
+      return msgs(ws).filter((m) => !done(ws).has(m.id) && !background.includes(m.cmd));
     },
     /** Everything typed into `id`, on every socket it had. */
     typed: (id: string) => typedLog[id] ?? [],

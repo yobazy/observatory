@@ -141,6 +141,10 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "status-hooks", label: "Hear more from Claude Code", hint: "Observatory writes five hook entries into .claude/settings.local.json in every nebula worktree." },
     { id: "status-hooks-remove", label: "Remove Observatory's status hooks", hint: "Takes Observatory's five entries out of every worktree's .claude/settings.local.json." },
   ]),
+  ...rows("Agents", "Sessions", [
+    { id: "idle-compaction", label: "Compact idle Claude threads", hint: "Sends /compact to a long idle Claude thread before its one-hour prompt cache runs out.", keywords: ["context", "cache", "compact"] },
+    { id: "auto-continue", label: "Continue after a usage limit", hint: "Tells a thread stopped at a usage limit to continue a minute after the limit resets.", keywords: ["rate limit", "resume", "quota"] },
+  ]),
   ...rows("Agents", "Handing tasks between projects", [
     { id: "handoff", label: "Let agents start tasks in other projects", hint: "Put this in your global CLAUDE.md or AGENTS.md.", keywords: ["handoff"] },
   ]),
