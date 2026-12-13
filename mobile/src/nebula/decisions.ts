@@ -8,7 +8,9 @@
 // reply that landed without a status change. Each machine's reads go one
 // or two at a time, and wait while something is being sent to it or the
 // app is in the background. The tab, its badge and Home's "N decisions
-// waiting" row share this one list.
+// waiting" row share this one list. Round 1: what each thread waited on is
+// kept between launches (foundCache.ts), so the cards are there as soon as
+// their machine's threads are, and only threads that moved are read.
 import { useSyncExternalStore } from "react";
 import { AppState as RNAppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -22,12 +24,13 @@ import { PutAway } from "./putAway";
 import { track } from "@/metrics/track";
 import { sendingTo } from "./outbox";
 import { inLanes, ThreadReads } from "./decisionReads";
+import { FOUND_KEY, packFound, unpackFound, type Found } from "./foundCache";
 
 export type { Decision } from "@shared/nebula/waiting";
 
 const away = new PutAway(AsyncStorage);
 /** What each thread waited on, read at its status then: by threadKey. */
-const found = new Map<string, { at: number; status: string; got: Waiting | null }>();
+const found = new Map<string, Found>();
 /** Threads to read again though their status hasn't moved (a reply can
  *  land without one). */
 const reread = new Set<string>();
@@ -108,6 +111,7 @@ function readMachine(hostId: string, rows: HostThread[]): Promise<boolean> {
     if (got !== undefined) {
       found.set(r.key, { at: r.agent.status_changed_at, status: r.agent.status, got });
       reread.delete(r.key);
+      keepSoon();
     }
     publish(firstDone);
   });
@@ -121,6 +125,7 @@ async function scan() {
   scanning = true;
   let later = false;
   try {
+    await kept;
     const s = getApp();
     const machines = reachedOf(s);
     const rows = toRead(machines, Date.now(), leadsOf(s));
@@ -157,12 +162,31 @@ function schedule(ms = 300) {
   }, ms);
 }
 
+/** What was kept from the last launch, read once before the first scan. */
+let kept: Promise<void> = Promise.resolve();
+let keepTimer: ReturnType<typeof setTimeout> | null = null;
+/** Store what each thread waits on, a moment after the reads settle. */
+function keepSoon() {
+  if (keepTimer) return;
+  keepTimer = setTimeout(() => {
+    keepTimer = null;
+    void AsyncStorage.setItem(FOUND_KEY, packFound(found)).catch(() => {});
+  }, 1_500);
+}
+
 let started = false;
 let lastLive: unknown = null;
 function start() {
   if (started) return;
   started = true;
   void away.load();
+  kept = AsyncStorage.getItem(FOUND_KEY).then(
+    (raw) => {
+      for (const [k, f] of unpackFound(raw)) if (!found.has(k)) found.set(k, f);
+      publish(snap.ready);
+    },
+    () => {},
+  );
   away.subscribe(() => publish(snap.ready));
   const changed = () => {
     const { live } = getApp();
@@ -213,4 +237,16 @@ export function answered(d: Decision) {
 export function putAway(d: Decision) {
   void away.add(putAwayKeys(d.key, d.w));
   track("action", "decision.put_away", { kind: d.w.prompt ? "prompt" : "card" }, d.hostId);
+}
+
+/** Put these away at once ("older than a day"); the keys, for Undo. */
+export function putAwayAll(ds: readonly Decision[]): string[] {
+  const keys = ds.flatMap((d) => putAwayKeys(d.key, d.w));
+  void away.add(keys);
+  return keys;
+}
+
+/** Undo a put-away: they're listed again. */
+export function bringBack(keys: readonly string[]) {
+  void away.remove(keys);
 }

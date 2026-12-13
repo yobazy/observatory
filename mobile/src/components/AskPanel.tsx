@@ -9,7 +9,10 @@
 // here. S83: the Decisions tab shows it under a thread's card, and takes
 // the card away once it's answered (`onAnswered`). Round 3 review: a screen
 // read before it came back in front shows dimmed, its buttons off, until
-// it's read again (`fresh`): another question may be up by now.
+// it's read again (`fresh`): another question may be up by now. Decisions
+// round 1: `compact` on a Decisions card: what it's about in a few lines,
+// only the prompt's own last lines, Type into terminal as a quiet link
+// (Terminal is in the card's ⋯).
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -36,7 +39,7 @@ async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: s
 /** `bottom`: the safe area under it, when it sits at the foot of the screen
  *  (dropped while the keyboard is up: it sits on the keyboard then).
  *  `fresh`: `ask` was read since its screen came back in front (useScreen). */
-export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0 }: { hostId: string; agent: Agent; ask: TerminalAsk; fresh: boolean; onAnswered?: () => void; bottom?: number }) {
+export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0, compact = false }: { hostId: string; agent: Agent; ask: TerminalAsk; fresh: boolean; onAnswered?: () => void; bottom?: number; compact?: boolean }) {
   const [sending, setSending] = useState(false);
   const busy = sending || !fresh;
   // The line to type on: open for a prompt only a typed line answers, or
@@ -88,16 +91,16 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0 }: 
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
-    <View style={[styles.panel, bottom && !keyboard ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
+    <View style={[styles.panel, compact && styles.compact, bottom && !keyboard ? { paddingBottom: bottom + 8 } : null]} accessibilityLabel={`${agent.name} asks`}>
       {ask.kind === "question" ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled">
           {leaving ? <Text style={styles.leaving}>Leaving {leaving}</Text> : null}
           {ask.q.detail?.some((l) => l.trim()) ? (
-            <Text style={styles.detail} numberOfLines={8}>
-              {ask.q.detail.join("\n").trim()}
+            <Text style={styles.detail} numberOfLines={compact ? 3 : 8}>
+              {(compact ? ask.q.detail.filter((l) => l.trim()) : ask.q.detail).join("\n").trim()}
             </Text>
           ) : null}
-          {ask.q.prompt ? <Text style={styles.prompt}>{ask.q.prompt}</Text> : null}
+          {ask.q.prompt ? <Text style={[styles.prompt, compact && styles.promptSmall]}>{ask.q.prompt}</Text> : null}
           <View style={styles.choices}>
             {ask.q.choices.map((c) => (
               <Pressable
@@ -106,7 +109,7 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0 }: 
                 onPress={() => void pick(ask.q, c)}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: busy, checked: c.checked }}
-                style={({ pressed }) => [styles.choice, c.selected && styles.current, pressed && { backgroundColor: C.press }, busy && going !== c.label && { opacity: 0.5 }]}
+                style={({ pressed }) => [styles.choice, compact && styles.choiceSmall, c.selected && styles.current, pressed && { backgroundColor: C.press }, busy && going !== c.label && { opacity: 0.5 }]}
               >
                 <Text style={styles.key}>{c.checked === undefined ? (c.keys ? "" : c.key) : c.checked ? "☑" : "☐"}</Text>
                 <View style={{ flex: 1 }}>
@@ -119,7 +122,7 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0 }: 
         </ScrollView>
       ) : (
         <>
-          <Text style={styles.tail}>{ask.tail.join("\n")}</Text>
+          <Text style={styles.tail}>{(compact ? ask.tail.filter((l) => l.trim()).slice(-2) : ask.tail).join("\n")}</Text>
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
               <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), onAnswered)} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
@@ -143,12 +146,14 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0 }: 
       <View style={styles.foot}>
         {!typing ? (
           <Pressable onPress={() => setTyping(true)} hitSlop={SLOP} accessibilityRole="button">
-            <Text style={styles.link}>Type into terminal</Text>
+            <Text style={[styles.link, compact && styles.linkSmall]}>Type into terminal</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={SLOP} accessibilityRole="button" style={{ marginLeft: "auto" }}>
-          <Text style={styles.link}>Terminal</Text>
-        </Pressable>
+        {compact ? null : (
+          <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={SLOP} accessibilityRole="button" style={{ marginLeft: "auto" }}>
+            <Text style={styles.link}>Terminal</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -187,4 +192,8 @@ const styles = StyleSheet.create({
   btnText: { color: C.text, fontSize: T.body, fontWeight: "700" },
   foot: { flexDirection: "row", alignItems: "center" },
   link: { color: C.accent, fontSize: T.label },
+  compact: { gap: 8, paddingVertical: 12 },
+  promptSmall: { fontSize: T.label },
+  choiceSmall: { minHeight: TAP, paddingVertical: 8 },
+  linkSmall: { fontSize: T.small, color: C.muted },
 });

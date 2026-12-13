@@ -121,7 +121,11 @@ Home and Settings say to pair it again.
   card with its buttons and Send, or a prompt in its terminal; swipe or ⋯ to put one away;
   `nebula/decisions.ts`, `components/DecisionCard.tsx`, the desktop's rules from the shared
   `src/nebula/waiting.ts`; each thread's newest messages only, then what came since,
-  `nebula/decisionReads.ts`), Projects (each project once, its threads from every machine it's on,
+  `nebula/decisionReads.ts`; round 1: each card folded to its questions and short option chips
+  with the reply's pick starred, ★ Send its picks or a swipe right held 4 s with Undo, Waiting
+  now and Older, machine and project chips, what each thread waits on kept between launches:
+  `components/DecisionReply.tsx`, `DecisionChips.tsx`, `nebula/decisionView.ts`, `laterSend.ts`,
+  `decisionSend.ts`, `foundCache.ts`), Projects (each project once, its threads from every machine it's on,
   `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Usage, App:
   version, updates). `usage` is the plan limits per machine, one card per account, opened from
   Settings › Usage or Home's usage line. A machine on an older Observatory says so on its

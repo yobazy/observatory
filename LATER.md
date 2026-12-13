@@ -65,3 +65,6 @@
 - Round 3 (phone): a failed Start's toast Edit pushes another New task when the form is still open under where you went; bring that one forward instead.
 - Round 3 (phone): habits round 1 kept under a `local:…` group key aren't found once the project's origin turns its key to `github:…` (round 2's machine-project keys are); they fade as new starts are noted.
 - Phone Decisions reads (2026-12-12): a lead's chat row (`useLeads.ts`) still reads its lead's whole transcript once per status change; read its tail too (`thread_transcript`'s `last`) if leads' logs grow long on a slow link.
+- Decisions round 1 (phone): check on an iPhone the swipe right against the list's scroll, the Undo bar on the native driver, holding a chip, the haptics and Older opening with LayoutAnimation; the web build can't show them.
+- Decisions round 1 (phone): the tab's badge and Home's "N decisions waiting" still count Older too; count only Waiting now if the user would rather the number mean "needs me now".
+- Readability, outside Decisions (phone): the reader's reply card still draws each option as a full-width pill with its whole paragraph and "(recommended …)" written out, and Decline beside the last; give it the Decisions chips' short text and ★, with the whole option on a hold.

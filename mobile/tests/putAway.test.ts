@@ -52,4 +52,15 @@ describe("decisions put away on the phone", () => {
     await away.add(["pc/agent-1:4"]);
     expect([...away.current]).toEqual(["pc/agent-1:4"]);
   });
+
+  it("Undo of a put-away brings back only those, after a reload too", async () => {
+    const kv = storage({ [PUT_AWAY_KEY]: '["pc/agent-1:4"]' });
+    const away = new PutAway(kv);
+    await away.add(["mac/agent-3:9", "mac/agent-5:2"]);
+    await away.remove(["mac/agent-3:9", "mac/agent-5:2"]);
+    expect([...away.current]).toEqual(["pc/agent-1:4"]);
+    const reloaded = new PutAway(kv);
+    await reloaded.load();
+    expect([...reloaded.current]).toEqual(["pc/agent-1:4"]);
+  });
 });

@@ -20,12 +20,12 @@ import { C, MONO, R, SLOP, TAP } from "@/theme";
 export const TONE_COLOR: Record<Tone, string> = { done: C.done, wait: C.amber, bad: C.error, idle: C.idle };
 
 /** Bold, italic and code in a line, without the block layout. */
-export function Inline({ text, style }: { text: string; style?: object }) {
+export function Inline({ text, style, lines, ink }: { text: string; style?: object; lines?: number; ink?: string }) {
   const spans = useMemo(() => parseInline(text), [text]);
   return (
-    <Text style={style}>
+    <Text style={style} numberOfLines={lines}>
       {spans.map((s, i) => (
-        <Text key={i} style={[s.bold && { fontWeight: "700" }, s.italic && { fontStyle: "italic" }, s.code && styles.code]}>
+        <Text key={i} style={[s.bold && { fontWeight: "700" }, s.italic && { fontStyle: "italic" }, s.code && styles.code, s.code && ink ? { color: ink } : null]}>
           {s.text}
         </Text>
       ))}
@@ -185,7 +185,7 @@ function AskView({
                   {on && answered ? "✓ " : ""}
                   {o.letter}
                 </Text>
-                {o.label ? <Inline text={o.label} style={[styles.optText, small && { fontSize: 14 }, on && !answered && { color: C.accentInk }]} /> : null}
+                {o.label ? <Inline text={o.label} style={[styles.optText, small && { fontSize: 14 }, on && !answered && { color: C.accentInk }]} ink={on && !answered ? C.accentInk : undefined} /> : null}
               </Press>
             );
           })}

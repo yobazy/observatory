@@ -47,6 +47,14 @@ export class PutAway {
     });
   }
 
+  /** Undo: these come back, and the stored list says so. */
+  async remove(keys: readonly string[]): Promise<void> {
+    await this.load();
+    const drop = new Set(keys);
+    this.set([...this.keys].filter((k) => !drop.has(k)));
+    await this.store.setItem(PUT_AWAY_KEY, JSON.stringify([...this.keys])).catch(() => {});
+  }
+
   subscribe(f: () => void): () => void {
     this.subs.add(f);
     return () => void this.subs.delete(f);
