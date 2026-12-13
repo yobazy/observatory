@@ -1,0 +1,659 @@
+/* The Matrix (Matrix.tsx, S86): the value-against-effort chart on the left,
+   Do next on the right; the Projects tab's ranked rows. Quadrants and score
+   chips share one tone each: quick wins in done-green, big bets in
+   working-blue, fill-ins plain, time sinks in error-red. Dashed means not
+   yours yet: a Reach inherited from the project, or a suggested score. */
+
+.matrix .q-quick { --tone: var(--st-done); }
+.matrix .q-bet { --tone: var(--st-running); }
+.matrix .q-fill { --tone: var(--st-idle); }
+.matrix .q-sink { --tone: var(--st-error); }
+
+#matrix-title {
+  outline: none;
+}
+.mx-body {
+  display: grid;
+  grid-template-columns: minmax(320px, 460px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.mx-left {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .mx-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mx-left {
+    position: static;
+    max-width: 560px;
+  }
+}
+
+/* ---- the chart ---- */
+
+.mx-chart {
+  position: relative;
+  padding: 6px;
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.mx-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.mx-quad rect {
+  fill: transparent;
+}
+.mx-quad.q-quick rect { fill: color-mix(in srgb, var(--st-done) 9%, transparent); }
+.mx-quad.q-bet rect { fill: color-mix(in srgb, var(--st-running) 5%, transparent); }
+.mx-quad.q-sink rect { fill: color-mix(in srgb, var(--st-error) 4%, transparent); }
+.mx-quad-label {
+  fill: color-mix(in srgb, var(--tone) 70%, var(--muted));
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.mx-quad.q-fill .mx-quad-label {
+  fill: var(--faint);
+}
+.mx-quad-count {
+  fill: var(--faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.mx-split {
+  stroke: color-mix(in srgb, var(--text) 18%, transparent);
+  stroke-dasharray: 3 3;
+}
+.mx-tick,
+.mx-axis {
+  fill: var(--faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.mx-axis {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.mx-dot {
+  --pc-ink: hsl(var(--pc) 72% 64%);
+  cursor: pointer;
+  transition: transform var(--dur-enter) var(--ease-enter);
+}
+:root[data-mode="light"] .mx-dot {
+  --pc-ink: hsl(var(--pc) 62% 50%);
+}
+.mx-dot circle {
+  fill: var(--pc-ink);
+  stroke: var(--night);
+  stroke-width: 1.5;
+  transition: stroke var(--dur-quick);
+}
+.mx-dot.is-unsorted circle {
+  fill: var(--muted);
+}
+.mx-dot text {
+  fill: rgb(18 23 38 / 0.92);
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.mx-dot.is-suggested circle {
+  fill: color-mix(in srgb, var(--pc-ink) 28%, var(--night));
+  stroke: var(--pc-ink);
+  stroke-dasharray: 2.5 2;
+}
+.mx-dot.is-unsorted.is-suggested circle {
+  fill: color-mix(in srgb, var(--muted) 28%, var(--night));
+  stroke: var(--muted);
+}
+.mx-dot.is-suggested text {
+  fill: var(--text);
+}
+.mx-dot.is-hover circle {
+  stroke: var(--text);
+}
+.mx-dot.is-selected circle {
+  stroke: var(--text);
+  stroke-width: 2.5;
+  stroke-dasharray: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-dot {
+    transition: none;
+  }
+}
+
+.mx-tip {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  gap: 3px;
+  width: max-content;
+  max-width: 260px;
+  padding: 8px 10px;
+  transform: translate(14px, -50%);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.mx-tip.is-left {
+  transform: translate(calc(-100% - 14px), -50%);
+}
+.mx-tip.is-below {
+  transform: translate(14px, 0);
+}
+.mx-tip.is-left.is-below {
+  transform: translate(calc(-100% - 14px), 0);
+}
+.mx-tip-text {
+  color: var(--text);
+  font-weight: 550;
+}
+.mx-tip-meta {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.mx-tip-sum {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.mx-legend {
+  margin: 8px 4px 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* The selected idea (else the top one) worked out, under the chart. */
+.mx-focus {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.mx-focus-head {
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.mx-focus-text {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.mx-focus-none {
+  color: var(--faint);
+  font-size: 12px;
+}
+.rice-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+.rice-breakdown > i {
+  color: var(--faint);
+  font-style: normal;
+  font-size: 13px;
+}
+.rice-factor {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-width: 46px;
+  padding: 4px 7px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--night);
+}
+.rice-factor.is-soft {
+  border-style: dashed;
+  border-color: var(--faint);
+}
+.rice-factor b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.rice-factor-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.rice-factor.is-total {
+  border-color: color-mix(in srgb, var(--st-done) 50%, var(--line));
+  background: color-mix(in srgb, var(--st-done) 12%, var(--night));
+}
+
+/* ---- Do next and Unscored ---- */
+
+.mx-lists {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.mx-list-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 6px;
+  padding: 0 10px;
+  min-height: 24px;
+}
+.mx-list-head h2 {
+  margin: 0;
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.mx-list-note {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.mx-list-head .btn {
+  flex: none;
+  align-self: center;
+}
+.mx-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-row {
+  display: grid;
+  grid-template-columns: auto 22px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+}
+.mx-row:hover {
+  background: var(--shade-hover);
+}
+.mx-row.is-cursor {
+  background: var(--shade-selected);
+  border-color: var(--line);
+}
+.mx-row > input[type="checkbox"] {
+  margin-top: 4px;
+}
+.mx-rank {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.mx-rank.is-none {
+  background: none;
+}
+.mx-row-main {
+  min-width: 0;
+}
+.mx-row-text {
+  all: unset;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  cursor: pointer;
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.mx-row.is-cursor .mx-row-text {
+  -webkit-line-clamp: unset;
+}
+.mx-row-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.is-unscored .mx-row-text {
+  color: var(--muted);
+}
+.mx-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 10px;
+  margin-top: 3px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.mx-proj {
+  --pc-ink: hsl(var(--pc) 72% 64%);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+}
+:root[data-mode="light"] .mx-proj {
+  --pc-ink: hsl(var(--pc) 62% 46%);
+}
+.mx-proj-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pc-ink);
+}
+.mx-proj-dot.is-unsorted {
+  background: var(--faint);
+}
+.mx-quad-tag {
+  color: color-mix(in srgb, var(--tone) 80%, var(--text));
+  font-weight: 600;
+}
+.mx-quad-tag.q-fill {
+  color: var(--muted);
+}
+.mx-due.is-overdue {
+  color: var(--st-waiting);
+  font-weight: 600;
+}
+.mx-due.is-soon {
+  color: var(--accent);
+}
+.mx-suggested {
+  padding: 0 6px;
+  border: 1px dashed var(--faint);
+  border-radius: var(--r-pill);
+  font-size: 10.5px;
+}
+
+.rice-sum {
+  display: inline-flex;
+  gap: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.rice-sum-part b {
+  color: var(--muted);
+  font-weight: 600;
+}
+.rice-sum-part.is-unset {
+  opacity: 0.6;
+}
+.rice-sum-part.is-soft {
+  text-decoration: underline dashed color-mix(in srgb, currentColor 60%, transparent);
+  text-underline-offset: 3px;
+}
+
+.mx-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 9px;
+}
+.mx-keys {
+  color: var(--faint);
+  font-size: 11px;
+}
+.rice-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.rice-field-name {
+  margin-right: 3px;
+  color: var(--faint);
+  font-size: 11px;
+}
+.rice-field.is-keyed .rice-field-name {
+  color: var(--accent);
+  font-weight: 650;
+}
+.rice-field.is-keyed .rice-chip:not(.is-on) {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+.rice-chip {
+  min-width: 26px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  cursor: pointer;
+}
+.rice-chip:hover {
+  border-color: var(--muted);
+  color: var(--text);
+}
+.rice-chip.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+}
+.rice-chip.is-on.is-soft {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.mx-row-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mx-row-actions {
+  order: -1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity var(--dur-quick);
+}
+.mx-row:hover .mx-row-actions,
+.mx-row:focus-within .mx-row-actions,
+.mx-row.is-cursor .mx-row-actions {
+  opacity: 1;
+}
+.mx-empty {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+
+.rice-score {
+  --tone: var(--st-idle);
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  color: color-mix(in srgb, var(--tone) 80%, var(--text));
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  cursor: default;
+}
+.rice-score.q-quick { --tone: var(--st-done); }
+.rice-score.q-bet { --tone: var(--st-running); }
+.rice-score.q-sink { --tone: var(--st-error); }
+.rice-score.is-big {
+  min-width: 40px;
+  padding: 1px 9px;
+  font-size: 15px;
+  line-height: 22px;
+  text-align: center;
+}
+.rice-score.is-suggested {
+  background: none;
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tone) 70%, transparent);
+}
+
+/* ---- Projects ---- */
+
+.mx-projects {
+  max-width: 1120px;
+}
+.mx-proj-head,
+.mx-proj-row {
+  display: grid;
+  grid-template-columns: 22px minmax(150px, 1.1fr) 150px 44px minmax(120px, 0.9fr) minmax(180px, 1.4fr);
+  align-items: center;
+  gap: 16px;
+}
+.mx-proj-head {
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.mx-projects ol {
+  display: grid;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-proj-row {
+  padding: 10px;
+  border-radius: var(--r-md);
+}
+.mx-proj-row:hover {
+  background: var(--shade-hover);
+}
+.mx-proj-row.is-top {
+  background: color-mix(in srgb, var(--st-done) 8%, transparent);
+}
+.mx-proj-row.is-top .mx-rank {
+  background: color-mix(in srgb, var(--st-done) 22%, transparent);
+  color: var(--text);
+}
+.mx-proj-name {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.mx-proj-name span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mx-proj-name:hover {
+  color: var(--accent);
+}
+.mx-proj-name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.mx-proj-row .rice-field-name {
+  display: none;
+}
+.mx-proj-fixed {
+  color: var(--faint);
+  font-size: 12px;
+}
+.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mx-proj-open {
+  color: var(--muted);
+}
+.mx-proj-value {
+  display: grid;
+  gap: 5px;
+}
+.mx-proj-value b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.mx-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--line);
+}
+.mx-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--st-done) 75%, var(--text));
+  transition: width var(--dur-enter) var(--ease-enter);
+}
+.mx-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mx-live-chip {
+  --tone: var(--st-idle);
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: color-mix(in srgb, var(--tone) 78%, var(--text));
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.mx-live-chip.is-wait { --tone: var(--st-waiting); }
+.mx-live-chip.is-done { --tone: var(--st-done); }
+.mx-live-chip.is-pr { --tone: var(--st-merged); }
+.mx-live-chip.is-late { --tone: var(--st-error); }
+.mx-live-none {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+
+/* The ⌘I dialog's optional score row (IdeaDialog.tsx). */
+.idea-dialog-rice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.idea-dialog-rice select {
+  min-width: 0;
+}

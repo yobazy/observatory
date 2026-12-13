@@ -3,6 +3,8 @@
 // due, grouping, filtering — live here, free of the app, so their tests run
 // under plain Node; ideas.ts keeps them in the desktop prefs.
 
+import type { Rice } from "./rice";
+
 export type Priority = "high" | "medium" | "low";
 
 export interface Idea {
@@ -26,6 +28,8 @@ export interface Idea {
   doneAt?: number | null;
   /** Started as a task: the agent's id, or "dispatch" when sent there. */
   startedAs?: string | null;
+  /** Its RICE scores, for the Matrix (rice.ts); unset until scored. */
+  rice?: Rice;
 }
 
 export const PRIORITIES: Priority[] = ["high", "medium", "low"];
@@ -45,6 +49,12 @@ export function localDay(at = new Date()): string {
 export function daysUntil(day: string, today: string): number {
   const ms = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
   return Math.round((ms(day) - ms(today)) / 86_400_000);
+}
+
+/** `patch` laid over the ideas with these ids (a function of each, or the
+ *  same for all), everything else on them kept; the others untouched. */
+export function patched(all: Idea[], ids: string[], patch: Partial<Idea> | ((i: Idea) => Partial<Idea>)): Idea[] {
+  return all.map((i) => (ids.includes(i.id) ? { ...i, ...(typeof patch === "function" ? patch(i) : patch) } : i));
 }
 
 export function isOpen(i: Idea): boolean {

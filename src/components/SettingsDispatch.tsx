@@ -172,7 +172,8 @@ export function DispatchSettings() {
             </label>
             <span className="setting-hint">
               The agent CLI that tags untagged threads from their project's tags, every 10 minutes, run headless with
-              the prompt on stdin. A cheap model is plenty. Empty is off; tags you set by hand are never changed.
+              the prompt on stdin. A cheap model is plenty. Empty is off; tags you set by hand are never changed. The
+              Matrix's Suggest scores runs through it too, or Claude Haiku when it's empty.
             </span>
           </div>
           <TextSetting

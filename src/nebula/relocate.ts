@@ -165,6 +165,7 @@ async function carryPrefs(old: string, now: string) {
       projectOrder: prefs.projectOrder?.map((p) => (p === old ? now : p)),
       projectColors: rekey(prefs.projectColors),
       projectIcons: rekey(prefs.projectIcons),
+      projectReach: rekey(prefs.projectReach),
     });
   } catch (e) {
     flash(`Couldn't save the project's icon and place: ${e instanceof Error ? e.message : e}`);
