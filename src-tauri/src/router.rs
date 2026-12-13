@@ -6,6 +6,8 @@
 //! tagging prompt (tagging.ts) runs the same way, through `tagCommand`, and
 //! so does the Read view's next-prompt suggestions (nextprompts.ts), through
 //! `suggestCommand`, and the triage queue (triage.ts), through `triageCommand`.
+//! The Matrix's Suggest scores (riceSuggest.ts) goes through `tagCommand` too,
+//! with a cheap model when it isn't set.
 
 use serde_json::Value;
 use std::io::{Read, Write};
@@ -255,6 +257,24 @@ pub async fn tag_threads(prompt: String) -> Result<String, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// The scoring command as words: the tagging command when it's set, else
+/// the triage default (a cheap model, no saved session, no tools).
+fn score_words(command: Option<&str>) -> Result<Vec<String>, String> {
+    split_command(command.unwrap_or(TRIAGE_COMMAND))
+}
+
+/// Suggest RICE scores for ideas: the scoring prompt (riceSuggest.ts) to
+/// the `tagCommand` CLI, or the default, its reply back as text.
+#[tauri::command]
+pub async fn score_ideas(prompt: String) -> Result<String, String> {
+    let words = score_words(configured("tagCommand").as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        run(&words, prompt, &neutral_dir(), login_path(), TIMEOUT)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// The suggestions command as words: Err unless they're turned on, or when
 /// it's set to "off"; a cheap model when it isn't set.
 fn suggest_words(on: bool, command: Option<&str>) -> Result<Vec<String>, String> {
@@ -478,6 +498,26 @@ mod tests {
         assert_eq!(
             tag_words(Some("  ")).unwrap_err(),
             "No tagging command is set"
+        );
+    }
+
+    #[test]
+    fn scores_through_the_tagging_command_or_a_cheap_model_without_one() {
+        assert_eq!(
+            score_words(None).unwrap(),
+            [
+                "claude",
+                "-p",
+                "--model",
+                "haiku",
+                "--no-session-persistence",
+                "--tools",
+                ""
+            ]
+        );
+        assert_eq!(
+            score_words(Some("codex exec --skip-git-repo-check")).unwrap(),
+            ["codex", "exec", "--skip-git-repo-check"]
         );
     }
 
