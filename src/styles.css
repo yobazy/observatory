@@ -809,11 +809,18 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--panel);
   color: var(--text);
 }
-.folder-chev {
+/* One chevron for what folds in the list: a folder, a project (.chev). */
+.folder-chev,
+.chev {
   width: 9px;
   font-size: 9px;
-  color: var(--faint);
+  line-height: 1;
+  text-align: center;
+  color: inherit;
   transition: transform var(--fold-ms) var(--fold-ease);
+}
+.folder-chev {
+  color: var(--faint);
 }
 .folder.is-open > .folder-head .folder-chev {
   transform: rotate(90deg);
@@ -15652,15 +15659,37 @@ button.status-row:focus-visible {
   margin: 2px 0 6px;
   background: color-mix(in srgb, var(--text) 2.5%, transparent);
 }
+/* The row keeps the chevron's room; the chevron is its own button over it
+   (Sidebar.tsx), a 20px target, drawn like a folder's (.chev). */
 .river-chev {
   width: 9px;
   flex: none;
   margin-right: -3px;
-  color: var(--faint);
-  font-size: 10px;
-  transition: transform var(--fold-ms) var(--fold-ease);
 }
-.river-item.is-open > .project-row .river-chev {
+.river-chev-btn {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+}
+.river-chev-btn:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.river-chev-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+}
+.river-chev-btn[aria-expanded="true"] > .chev {
   transform: rotate(90deg);
 }
 /* In the one column the open thread under it is the selection: the project
@@ -15706,6 +15735,11 @@ button.status-row:focus-visible {
 .river-pin.is-on {
   display: inline-flex;
   color: var(--amber);
+}
+/* A pinned project's pin stays out, so its pips move over for it: folded,
+   they're what says something waits or works in it. */
+.river-item:has(> .river-actions .river-pin.is-on) > .project-row .project-meta {
+  margin-right: 24px;
 }
 .river-item > .river-actions:has(.river-pin.is-on) {
   opacity: 1;
@@ -15780,7 +15814,7 @@ button.status-row:focus-visible {
     animation: none;
   }
   .river-item,
-  .river-chev,
+  .chev,
   .folder-chev,
   .river-actions,
   .river-item > .project-row .project-meta {

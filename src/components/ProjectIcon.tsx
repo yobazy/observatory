@@ -18,7 +18,7 @@ import { ColorRow, PriorityDialog, TagListDialog } from "./Organize";
 import { moveToFolder, resetProjectOrder, setProjectHidden, setProjectPriority } from "../nebula/organize";
 import { isHidden } from "../nebula/hiddenProjects";
 import { priorityLabel } from "../nebula/priority";
-import { getSidebarPrefs, togglePinned } from "../nebula/sidebarLayout";
+import { foldAllProjects, getSidebarPrefs, togglePinned } from "../nebula/sidebarLayout";
 import { FolderDialog, ProjectDetailsDialog } from "./ProjectOrganize";
 import { locateProject } from "../nebula/relocate";
 import { useCards } from "../nebula/cards";
@@ -247,6 +247,11 @@ export function useProjectMenu() {
     if (sync.resume) items.push({ label: "Keep main up to date again", run: () => void setSyncMode(project.repo_path, "default"), separated: !sync.syncNow });
     const pinned = getSidebarPrefs().pinned.includes(project.id);
     items.push({ label: pinned ? "Unpin" : "Pin", run: () => togglePinned(project.id), separated: true });
+    // In the river each project folds on its own; these do them all.
+    if (getSidebarPrefs().layout === "river") {
+      items.push({ label: "Collapse all projects", run: () => foldAllProjects(Object.keys(getState().projects), false) });
+      items.push({ label: "Expand all projects", run: () => foldAllProjects(Object.keys(getState().projects), true) });
+    }
     items.push({ label: "Name and tags…", run: () => setDetails(project) });
     items.push({ label: "Thread tags…", run: () => setTagging(project) });
     items.push({ label: "Icon & color…", run: () => setPicking(project) });

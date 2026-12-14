@@ -44,6 +44,7 @@ import { quickTarget, runQuick } from "../nebula/quickRun";
 import { convoQuery } from "../nebula/convoSearch";
 import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
+import { foldAllProjects, getSidebarPrefs } from "../nebula/sidebarLayout";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -184,6 +185,10 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("settings", "Settings", () => openSettings(), "⌘,");
   act("add", "Add a project", ctx.addProject, "⌘O");
   act("projects", "Hide or show projects", ctx.toggleProjects, "⌘B");
+  if (getSidebarPrefs().layout === "river") {
+    act("collapse-all", "Collapse all projects", () => foldAllProjects(Object.keys(getState().projects), false));
+    act("expand-all", "Expand all projects", () => foldAllProjects(Object.keys(getState().projects), true));
+  }
   act("tasks", "Hide or show tasks", ctx.toggleTasks, "⌥⌘B");
   act("inspector", "Hide or show the inspector: changes, files, PR and servers", toggleInspector, "⌥⌘I");
 

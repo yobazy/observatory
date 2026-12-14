@@ -13,12 +13,17 @@ export type SidebarPrefs = {
   page: ListPage;
   /** Pinned projects, by id: kept open beside the one you're in, and listed under Pinned. */
   pinned: string[];
-  /** The project you're in, folded shut by clicking it. */
-  folded: string | null;
+  /** Projects you folded shut, by id: they stay shut, pinned or the one you're in. */
+  collapsed: string[];
+  /** Projects you opened that would be shut otherwise (not pinned, not the
+   *  one you're in): they stay open. */
+  expanded: string[];
 };
 
 export const SIDEBAR_KEY = "observatory.sidebar.layout";
-const DEFAULTS: SidebarPrefs = { layout: "river", page: "threads", pinned: [], folded: null };
+const DEFAULTS: SidebarPrefs = { layout: "river", page: "threads", pinned: [], collapsed: [], expanded: [] };
+
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((p): p is string => typeof p === "string") : []);
 
 /** Reads the saved record, keeping only what it understands: an old, broken
  *  or hand-edited value falls back field by field, never as a whole. */
@@ -34,8 +39,11 @@ export function parseSidebarPrefs(raw: string | null): SidebarPrefs {
     layout: v.layout === "columns" ? "columns" : "river",
     // Grouped by status, from before the rail, is the Inbox now.
     page: v.page === "inbox" || (v.page === undefined && v.groupBy === "status") ? "inbox" : "threads",
-    pinned: Array.isArray(v.pinned) ? v.pinned.filter((p): p is string => typeof p === "string") : [],
-    folded: typeof v.folded === "string" ? v.folded : null,
+    pinned: ids(v.pinned),
+    // The one project folded by clicking it, from before every project
+    // folded on its own, is that project folded.
+    collapsed: Array.isArray(v.collapsed) ? ids(v.collapsed) : typeof v.folded === "string" ? [v.folded] : [],
+    expanded: ids(v.expanded),
   };
 }
 
@@ -84,15 +92,44 @@ export function togglePinned(projectId: string) {
   setSidebarPrefs((p) => ({ pinned: p.pinned.includes(projectId) ? p.pinned.filter((id) => id !== projectId) : [...p.pinned, projectId] }));
 }
 
-/** Whether a project shows its tasks in the river: the one you're in unless
- *  you folded it, and any you pinned open. */
+/** Whether a project shows its tasks in the river: shut if you folded it,
+ *  open if you opened it; otherwise open while pinned or while you're in it. */
 export function isOpen(p: SidebarPrefs, projectId: string, selected: string | null): boolean {
-  return p.pinned.includes(projectId) || (projectId === selected && p.folded !== projectId);
+  if (p.collapsed.includes(projectId)) return false;
+  if (p.expanded.includes(projectId)) return true;
+  return p.pinned.includes(projectId) || projectId === selected;
+}
+
+const without = (list: string[], id: string) => list.filter((x) => x !== id);
+const adding = (list: string[], id: string) => (list.includes(id) ? list : [...list, id]);
+
+/** Fold a project shut or open it, remembered whether or not you're in it.
+ *  An opened one that would be open anyway leaves nothing to remember. */
+export function setOpen(p: SidebarPrefs, projectId: string, selected: string | null, open: boolean): Partial<SidebarPrefs> {
+  if (!open) return { collapsed: adding(p.collapsed, projectId), expanded: without(p.expanded, projectId) };
+  const byDefault = p.pinned.includes(projectId) || projectId === selected;
+  return { collapsed: without(p.collapsed, projectId), expanded: byDefault ? without(p.expanded, projectId) : adding(p.expanded, projectId) };
+}
+
+/** Fold every one of `projectIds` shut, or open them all (⌥-click on a
+ *  chevron, the project menu, ⌘K). */
+export function setAllOpen(projectIds: string[], open: boolean): Partial<SidebarPrefs> {
+  return open ? { collapsed: [], expanded: [...projectIds] } : { collapsed: [...projectIds], expanded: [] };
+}
+
+/** Fold every one of `projectIds` shut, or open them all, and remember it. */
+export function foldAllProjects(projectIds: string[], open: boolean) {
+  setSidebarPrefs(setAllOpen(projectIds, open));
 }
 
 /** Clicking a project's row: the one you're in folds shut or opens again;
  *  another becomes the one you're in, open. */
 export function clickProject(p: SidebarPrefs, projectId: string, selected: string | null): Partial<SidebarPrefs> {
-  if (projectId !== selected) return { folded: null };
-  return { folded: p.folded === projectId ? null : projectId };
+  if (projectId !== selected) return { collapsed: without(p.collapsed, projectId) };
+  return setOpen(p, projectId, selected, !isOpen(p, projectId, selected));
+}
+
+/** Going to a project from elsewhere (⌘1–9, Go to, the hidden list): it opens. */
+export function openOnPick(p: SidebarPrefs, projectId: string): Partial<SidebarPrefs> {
+  return { collapsed: without(p.collapsed, projectId) };
 }
