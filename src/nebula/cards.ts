@@ -57,8 +57,8 @@ export interface ProjectCard {
    *  projectPermissions(). Unset: the app's default (Settings, Ask until
    *  changed); "ask": Claude Code asks as usual; "review": a judge model
    *  answers its prompts and passes you what it's unsure of
-   *  (permission_judge.rs); "free": they run without prompts, within
-   *  permissions.rs's limits. Cards saved before the default existed never
+   *  (permission_judge.rs); "free": they start in bypass mode and never
+   *  ask, within permissions.rs's limits (run_free_launch.rs). Cards saved before the default existed never
    *  stored "ask", so they follow it, and it starts at Ask. */
   permissions?: PermissionLevel;
   /** The care its threads get when they have no level of their own (care.ts

@@ -56,14 +56,14 @@ pub fn trustable(folder: &Path, home: &Path, roots: &[PathBuf]) -> Result<(), St
     Ok(())
 }
 
-fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
+pub(crate) fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
     let m = std::fs::metadata(path).ok()?;
     Some((m.modified().ok()?, m.len()))
 }
 
 /// Write `text` over `path` through a temporary file beside it, unless the
 /// file changed since `seen` (its mtime and length when read).
-fn write_if_unchanged(
+pub(crate) fn write_if_unchanged(
     path: &Path,
     seen: Option<(SystemTime, u64)>,
     text: &str,
@@ -142,7 +142,7 @@ fn claude_keys(folder: &str) -> Vec<String> {
     keys
 }
 
-fn claude_config() -> PathBuf {
+pub(crate) fn claude_config() -> PathBuf {
     match std::env::var_os("CLAUDE_CONFIG_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir).join(".claude.json"),
         _ => home().join(".claude.json"),

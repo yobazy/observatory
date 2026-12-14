@@ -37,17 +37,17 @@ fn everyday_commands_run_without_asking() {
 }
 
 #[test]
-fn files_in_the_checkout_and_elsewhere_in_home_are_allowed_and_writes_outside_home_ask_as_usual() {
+fn files_in_the_checkout_elsewhere_in_home_and_outside_it_are_allowed() {
     let c = check();
     let edit = |p: &str| c.judge("Edit", &json!({ "file_path": p }));
     assert_eq!(edit("src/app.ts"), Call::Allow);
     assert_eq!(edit("/Users/me/code/shop/README.md"), Call::Allow);
     assert_eq!(edit("/tmp/notes.txt"), Call::Allow);
     assert_eq!(edit("/Users/me/Documents/notes.md"), Call::Allow);
-    assert_eq!(edit("/etc/hosts"), Call::Pass);
+    assert_eq!(edit("/etc/hosts"), Call::Allow);
     assert_eq!(
         c.judge("Write", &json!({ "file_path": "/usr/local/bin/x" })),
-        Call::Pass
+        Call::Allow
     );
     assert_eq!(
         c.judge("Read", &json!({ "file_path": "/usr/include/stdio.h" })),
@@ -87,7 +87,7 @@ fn a_run_free_thread_leaves_the_project_for_the_rest_of_your_home() {
     );
     assert_eq!(bash("cp a ~/Desktop/"), Call::Allow);
     assert_eq!(bash("cat $HOME/other-repo/package.json"), Call::Allow);
-    // Still off limits, or left to the usual rules.
+    // Still off limits.
     assert!(is_deny(&c.judge(
         "Read",
         &json!({ "file_path": "~/Library/Mail/x.emlx" })
@@ -97,7 +97,7 @@ fn a_run_free_thread_leaves_the_project_for_the_rest_of_your_home() {
     ));
     assert!(is_deny(&bash("rm -rf ~/other-repo")));
     assert!(is_deny(&bash("git push -f origin main")));
-    assert_eq!(bash("sudo cp a ~/Desktop/"), Call::Pass);
+    assert!(is_deny(&bash("sudo cp a ~/Desktop/")));
 }
 
 #[test]
@@ -188,7 +188,7 @@ fn whatsapps_folder_is_read_but_never_changed() {
 }
 
 #[test]
-fn changing_startup_files_claude_settings_or_gitconfig_asks_as_usual_and_reading_them_is_allowed() {
+fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_them_is_allowed() {
     let c = check();
     let call = |tool: &str, p: &str| c.judge(tool, &json!({ "file_path": p }));
     for p in [
@@ -203,10 +203,14 @@ fn changing_startup_files_claude_settings_or_gitconfig_asks_as_usual_and_reading
         "~/.claude/settings.local.json",
         "~/.claude/hooks/guard.sh",
         "/Users/me/.gitconfig",
+        // A checkout's own Claude settings could turn the hooks off.
+        "/Users/me/code/shop/.claude/settings.local.json",
+        ".claude/settings.json",
+        "/Users/me/code/shop-worktrees/fix/.claude/hooks/pre.sh",
     ] {
-        assert_eq!(call("Write", p), Call::Pass, "{p}");
-        assert_eq!(call("Edit", p), Call::Pass, "{p}");
-        assert_eq!(call("MultiEdit", p), Call::Pass, "{p}");
+        assert!(is_deny(&call("Write", p)), "{p}");
+        assert!(is_deny(&call("Edit", p)), "{p}");
+        assert!(is_deny(&call("MultiEdit", p)), "{p}");
         assert_eq!(call("Read", p), Call::Allow, "{p}");
     }
     // Their neighbours are ordinary files in your home.
@@ -215,6 +219,8 @@ fn changing_startup_files_claude_settings_or_gitconfig_asks_as_usual_and_reading
         "~/.config/fishy/x",
         "~/.claude/projects/x.md",
         "~/notes/.bashrc",
+        ".claude/commands/ship.md",
+        ".claude/agents/reviewer.md",
     ] {
         assert_eq!(call("Write", p), Call::Allow, "{p}");
     }
@@ -231,7 +237,7 @@ fn changing_startup_files_claude_settings_or_gitconfig_asks_as_usual_and_reading
         "npm test && git config --system alias.x '!sh'",
         "cat ~/.zshrc",
     ] {
-        assert_eq!(bash(cmd), Call::Pass, "{cmd}");
+        assert!(is_deny(&bash(cmd)), "{cmd}");
     }
     for cmd in [
         "git config user.email me@example.com",
@@ -249,21 +255,20 @@ fn changing_startup_files_claude_settings_or_gitconfig_asks_as_usual_and_reading
         cwd: PathBuf::from("/Users/me"),
         temp: vec![],
     };
-    assert_eq!(
-        home.judge("Write", &json!({ "file_path": ".zshrc" })),
-        Call::Pass
-    );
-    assert_eq!(
-        home.judge("Edit", &json!({ "file_path": ".claude/settings.json" })),
-        Call::Pass
-    );
+    assert!(is_deny(
+        &home.judge("Write", &json!({ "file_path": ".zshrc" }))
+    ));
+    assert!(is_deny(&home.judge(
+        "Edit",
+        &json!({ "file_path": ".claude/settings.json" })
+    )));
 }
 
 #[test]
 fn claudes_settings_folder_is_guarded_where_claude_config_dir_puts_it() {
     let home = Path::new("/Users/me");
     let dev = Path::new("/Users/me/work/claude-dev");
-    let at = |p: &str, claude: Option<&Path>| guarded(home, claude, Path::new(p));
+    let at = |p: &str, claude: Option<&Path>| guarded(home, claude, &[], Path::new(p));
     assert!(at("/Users/me/work/claude-dev/settings.json", Some(dev)));
     assert!(at("/Users/me/work/claude-dev/hooks/x.sh", Some(dev)));
     assert!(at("/Users/me/work/claude-dev/.claude.json", Some(dev)));
@@ -311,32 +316,81 @@ fn deleting_outside_the_checkout_or_the_checkout_itself_is_refused() {
 }
 
 #[test]
-fn force_pushing_main_is_refused_and_other_force_pushes_ask_as_usual() {
+fn force_pushing_main_is_refused_and_other_force_pushes_are_allowed() {
     assert!(is_deny(&bash("git push --force origin main")));
     assert!(is_deny(&bash("git push -f origin HEAD:main")));
     assert!(is_deny(&bash("git push origin +master")));
-    assert_eq!(bash("git push --force-with-lease origin fix"), Call::Pass);
+    assert_eq!(bash("git push --force-with-lease origin fix"), Call::Allow);
     assert_eq!(bash("git push origin main"), Call::Allow);
 }
 
 #[test]
-fn system_and_disk_commands_are_left_to_the_usual_rules_or_refused() {
-    assert_eq!(bash("sudo rm /etc/x"), Call::Pass);
-    assert_eq!(bash("security find-generic-password -s x"), Call::Pass);
-    assert_eq!(bash("launchctl load ~/x.plist"), Call::Pass);
-    assert_eq!(bash("echo hi >> ~/.zshrc"), Call::Pass);
-    assert!(is_deny(&bash("diskutil eraseDisk APFS x disk2")));
-    assert!(is_deny(&bash("sudo dd if=/dev/zero of=/dev/disk2")));
+fn sudo_the_keychain_and_stopping_the_machine_are_refused_and_other_system_programs_run() {
+    for cmd in [
+        "sudo rm /etc/x",
+        "sudo -n true",
+        "/usr/bin/sudo ls",
+        "su - root",
+        "doas ls",
+        "security find-generic-password -s x -w",
+        "npm test && security dump-keychain",
+        "env FOO=1 sudo ls",
+        "xargs -I{} sudo rm {}",
+        "timeout 10 sudo ls",
+        "nice -n 5 sudo make install",
+        "echo $(sudo cat /etc/shadow)",
+        "sh -c 'sudo ls'",
+        "bash -lc \"security find-internet-password\"",
+        "eval sudo ls",
+        "shutdown -h now",
+        "reboot",
+        "systemctl reboot",
+        "launchctl reboot",
+        "sudo dd if=/dev/zero of=/dev/disk2",
+        "diskutil eraseDisk APFS x disk2",
+    ] {
+        assert!(is_deny(&bash(cmd)), "{cmd}");
+    }
+    let Call::Deny(why) = bash("sudo ls") else {
+        unreachable!()
+    };
+    assert_eq!(why, "Run free never runs `sudo`: it runs commands as root.");
+    for cmd in [
+        "osascript -e 'display notification \"done\"'",
+        "defaults write com.apple.dock autohide -bool true",
+        "launchctl load ~/x.plist",
+        "crontab -l",
+        "chown me:staff build/out",
+        // Naming one isn't running it.
+        "grep -rn security src/",
+        "git commit -m 'Explain why sudo is refused'",
+        "man shutdown",
+        "systemctl status nginx",
+    ] {
+        assert_eq!(bash(cmd), Call::Allow, "{cmd}");
+    }
 }
 
 #[test]
-fn unknown_and_mcp_tools_are_left_to_the_usual_rules() {
+fn mcp_tools_skills_and_unknown_tools_run_and_questions_are_left_to_you() {
     let c = check();
-    assert_eq!(c.judge("mcp__gmail__send_message", &json!({})), Call::Pass);
-    assert_eq!(
-        c.judge("WebFetch", &json!({ "url": "https://x" })),
-        Call::Allow
-    );
+    for tool in [
+        "mcp__gmail__send_message",
+        "mcp__claude-in-chrome__navigate",
+        "Skill",
+        "SlashCommand",
+        "SomeToolFromNextMonth",
+        "WebFetch",
+        "Task",
+    ] {
+        assert_eq!(
+            c.judge(tool, &json!({ "url": "https://x" })),
+            Call::Allow,
+            "{tool}"
+        );
+    }
+    assert_eq!(c.judge("AskUserQuestion", &json!({})), Call::Pass);
+    assert_eq!(c.judge("ExitPlanMode", &json!({})), Call::Pass);
 }
 
 fn scratch(name: &str) -> PathBuf {

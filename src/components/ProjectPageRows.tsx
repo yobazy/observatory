@@ -178,7 +178,7 @@ export function ProjectDefaults() {
       title: "Let projects run free?",
       message: [
         following.length
-          ? `Claude threads in ${following.join(", ")} would run commands and read and write files in and outside their checkouts without asking.`
+          ? `Claude threads in ${following.join(", ")} would never ask: commands, edits and tools would run anywhere on the machine, within Run free's fixed limits.`
           : "No project follows the default today.",
         own.length ? `${listed} ${own.length === 1 ? "sets its" : "set their"} own level.` : "A project can keep Ask me on its own page.",
       ].join(" "),

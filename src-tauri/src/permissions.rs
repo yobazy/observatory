@@ -1,29 +1,36 @@
 //! Run free: a project whose card says so runs its threads without
-//! permission prompts. One `PreToolUse` hook in your Claude settings
-//! (`~/.claude/settings.json`) runs this binary with `--permissions` before
-//! each tool call in a nebula thread. It works out the thread's project from
-//! the folder it runs in (a worktree counts as its repo's), so a worktree made
-//! a moment ago is covered too, and reads the app's list of Run free projects:
+//! permission prompts. Its Claude threads start in bypass mode
+//! (run_free_launch.rs), so Claude Code itself never asks, and one
+//! `PreToolUse` hook in your Claude settings (`~/.claude/settings.json`) runs
+//! this binary with `--permissions` before each tool call in a nebula thread.
+//! Hooks still run in bypass mode and a `deny` still stops the call, so the
+//! hook holds the hard limits. It works out the thread's project from the
+//! folder it runs in (a worktree counts as its repo's), so a worktree made a
+//! moment ago is covered too, and reads the app's list of Run free projects:
 //!
 //! - Outside a Run free project it says nothing, and Claude Code asks as usual.
-//! - Inside one it allows the call, reads and writes elsewhere in your home
-//!   among them, except:
+//! - Inside one it allows the call, anywhere on the machine and with any
+//!   tool (MCP tools, skills and programs like `osascript` among them),
+//!   except:
 //!   - it refuses `~/Library`, your keys and sign-ins (`~/.ssh`, `~/.aws`, …),
 //!     deleting a folder outside the checkout (or the checkout itself),
 //!     force-pushing main, and wiping disks;
+//!   - it refuses `sudo`, `su`, `doas`, the keychain (`security`), and
+//!     shutting the machine down or restarting it;
+//!   - it refuses changes to files that run code or set the agent's own rules
+//!     (`GUARDED`: shell startup files, `~/.gitconfig` and `git config
+//!     --global`, Claude's settings and hooks in any `.claude` folder,
+//!     Observatory's and nebula's own config), so a thread can't take this
+//!     hook or bypass mode's launcher out. File tools still read them; a
+//!     shell command naming one is refused, since it can't be told from a read;
 //!   - one part of `~/Library` it lets threads read: WhatsApp's shared folder
 //!     (`Group Containers/group.net.whatsapp.WhatsApp.shared`, with its chats
 //!     in `ChatStorage.sqlite` and photos in `Message/Media`), so a project's
 //!     script can pull them. Read, Grep and Glob there, `sqlite3` with
 //!     `-readonly` or only queries, and `cp`/`rsync` out of it are allowed;
 //!     writing, deleting or moving anything in it is refused;
-//!   - it says nothing (so the usual rules decide) for writes outside your
-//!     home, `sudo`, keychain and system changes, force pushes to other
-//!     branches, and tools it doesn't know, MCP tools among them;
-//!   - nor for changes to files that run code or set the agent's own rules
-//!     (`GUARDED`: shell startup files, `~/.gitconfig` and `git config
-//!     --global`, Claude's settings and hooks), so a thread can't take this
-//!     hook out. File tools still read them; a shell command naming one asks.
+//!   - it says nothing for the tools that ask you a question rather than for
+//!     permission (`AskUserQuestion`, `ExitPlanMode`).
 //!
 //! Reviewer approves (permission_judge.rs) uses the same binary from a
 //! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
@@ -35,10 +42,13 @@
 use crate::scope_guard::{home, lexical, segments, subcommand, words};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use shell::{git_config_writes, refused_program};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use whatsapp::{rejoin_group_containers, whatsapp_no, WHATSAPP};
 
+#[path = "permissions_shell.rs"]
+mod shell;
 #[path = "permissions_whatsapp.rs"]
 mod whatsapp;
 
@@ -75,7 +85,7 @@ pub enum Call {
 
 /// The checkout a folder is in: its top, and the repo's main checkout (the
 /// same folder unless it's a worktree). None outside git.
-fn checkout_of(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+pub(crate) fn checkout_of(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     for top in dir.ancestors() {
         let git = top.join(".git");
         if git.is_dir() {
@@ -150,8 +160,8 @@ const SECRETS: &[&str] = &[
 ];
 
 /// Files under your home that run code or set the agent's own rules: shell
-/// startup files, git's config, and Claude's MCP servers. Run free leaves
-/// changing them to the usual rules; reading them stays allowed.
+/// startup files, git's config, and Claude's MCP servers. Run free refuses
+/// changing them; reading them stays allowed.
 const GUARDED: &[&str] = &[
     ".zshrc",
     ".zprofile",
@@ -168,9 +178,9 @@ const GUARDED: &[&str] = &[
     ".config/git",
     ".claude.json",
 ];
-/// The same, in Claude's settings folder (`~/.claude`, or
-/// `$CLAUDE_CONFIG_DIR`): its settings and hooks, so a thread can't take Run
-/// free's own hook out or add one of its own.
+/// The same, in any `.claude` folder (yours, a checkout's) and in
+/// `$CLAUDE_CONFIG_DIR`: its settings and hooks, so a thread can't take Run
+/// free's own hook out, turn hooks off, or add one of its own.
 const CLAUDE_GUARDED: &[&str] = &[
     "settings.json",
     "settings.local.json",
@@ -179,41 +189,38 @@ const CLAUDE_GUARDED: &[&str] = &[
 ];
 
 /// Whether `p` is one of the guarded files, with Claude's settings folder
-/// at `claude` as well as `~/.claude`.
-fn guarded(home: &Path, claude: Option<&Path>, p: &Path) -> bool {
-    let dirs = [Some(home.join(".claude")), claude.map(Path::to_path_buf)];
+/// at `claude` as well as any `.claude` folder, and `own` the folders that
+/// hold Observatory's and nebula's config (the hook's list, bypass mode's
+/// launcher, the harness it's named in).
+fn guarded(home: &Path, claude: Option<&Path>, own: &[PathBuf], p: &Path) -> bool {
+    let named_claude = p
+        .ancestors()
+        .filter(|a| a.file_name().is_some_and(|n| n == ".claude"))
+        .map(Path::to_path_buf);
     GUARDED.iter().any(|g| p.starts_with(home.join(g)))
-        || dirs
-            .iter()
-            .flatten()
+        || own.iter().any(|d| p.starts_with(d))
+        || named_claude
+            .chain(claude.map(Path::to_path_buf))
             .any(|d| CLAUDE_GUARDED.iter().any(|f| p.starts_with(d.join(f))))
+}
+
+/// The folders whose files set how Run free itself works: Observatory's
+/// config (permissions.json, the launcher) and nebula's (its harnesses).
+fn own_config() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = crate::app_dirs::config_dir().into_iter().collect();
+    for f in [
+        nebula_core::paths::config_path(),
+        nebula_core::paths::config_local_path(),
+    ] {
+        out.push(lexical(&f));
+    }
+    out
 }
 
 /// Programs that wipe or repartition disks.
 const WIPES: &[&str] = &["diskutil", "dd", "mkfs", "fdisk", "newfs_apfs"];
-/// Programs that change the system or your keychain: the usual rules decide.
-const SYSTEM: &[&str] = &[
-    "sudo",
-    "su",
-    "security",
-    "launchctl",
-    "crontab",
-    "osascript",
-    "defaults",
-    "chown",
-    "shutdown",
-    "reboot",
-];
-/// Tools that only work in the session or on the web, allowed outright.
-const SESSION_TOOLS: &[&str] = &[
-    "WebFetch",
-    "WebSearch",
-    "TodoWrite",
-    "Task",
-    "Agent",
-    "BashOutput",
-    "KillShell",
-];
+/// Tools that ask you a question rather than for permission: left to Claude.
+const ASKS_YOU: &[&str] = &["AskUserQuestion", "ExitPlanMode"];
 
 pub struct Check {
     pub roots: Vec<PathBuf>,
@@ -286,12 +293,12 @@ impl Check {
             return if writes { whatsapp_no(&p) } else { Call::Allow };
         }
         if writes && self.guarded(&p) {
-            return Call::Pass;
+            return Call::Deny(format!(
+                "{} runs code or sets Claude's own rules, so Run free doesn't change it.",
+                p.display()
+            ));
         }
-        match place {
-            Place::System if writes => Call::Pass,
-            _ => Call::Allow,
-        }
+        Call::Allow
     }
 
     fn removes(&self, args: &[String]) -> Option<Call> {
@@ -330,25 +337,30 @@ impl Check {
             let dest = dest.strip_prefix("refs/heads/").unwrap_or(dest);
             dest == "main" || dest == "master"
         });
-        Some(if main {
-            Call::Deny("Run free never force-pushes main.".into())
-        } else {
-            Call::Pass
-        })
+        main.then(|| Call::Deny("Run free never force-pushes main.".into()))
     }
 
     fn guarded(&self, p: &Path) -> bool {
         let claude = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
-        guarded(&self.home, claude.as_deref().filter(|d| d.is_absolute()), p)
+        let claude = claude.as_deref().filter(|d| d.is_absolute());
+        guarded(&self.home, claude, &own_config(), p)
     }
 
     fn shell(&self, command: &str) -> Call {
         if let Some(no) = self.whatsapp_writes(command) {
             return no;
         }
-        let words = rejoin_group_containers(words(command));
+        if let Some(no) = refused_program(command, 0) {
+            return no;
+        }
         // `git config --global x y` changes ~/.gitconfig without naming it.
-        let mut pass = segments(command).iter().any(|seg| git_config_writes(seg));
+        if segments(command).iter().any(|seg| git_config_writes(seg)) {
+            return Call::Deny(
+                "`git config --global` changes ~/.gitconfig, which runs code, so Run free doesn't."
+                    .into(),
+            );
+        }
+        let words = rejoin_group_containers(words(command));
         // Each program and its arguments, up to the next operator.
         for (i, w) in words.iter().enumerate() {
             let name = w.rsplit('/').next().unwrap_or(w);
@@ -356,19 +368,14 @@ impl Check {
             if WIPES.contains(&name) {
                 return Call::Deny(format!("Run free never runs `{name}`."));
             }
-            if SYSTEM.contains(&name) {
-                pass = true;
-            }
             if name == "rm" {
                 if let Some(no) = self.removes(rest) {
                     return no;
                 }
             }
             if name == "git" && subcommand(rest) == Some("push") {
-                match self.pushes(rest) {
-                    Some(Call::Pass) => pass = true,
-                    Some(no) => return no,
-                    None => {}
+                if let Some(no) = self.pushes(rest) {
+                    return no;
                 }
             }
         }
@@ -392,16 +399,15 @@ impl Check {
                 continue;
             }
             // A command can change a file it names in too many ways to tell
-            // apart, so any mention of a guarded one asks as usual.
+            // apart, so any mention of a guarded one is refused.
             if self.guarded(&p) {
-                pass = true;
+                return Call::Deny(format!(
+                    "{} runs code or sets Claude's own rules, so Run free doesn't run commands that name it. Read it with the Read tool.",
+                    p.display()
+                ));
             }
         }
-        if pass {
-            Call::Pass
-        } else {
-            Call::Allow
-        }
+        Call::Allow
     }
 
     pub fn judge(&self, tool: &str, input: &Value) -> Call {
@@ -413,33 +419,11 @@ impl Check {
             "Edit" | "Write" | "MultiEdit" => self.file(s("file_path"), true),
             "NotebookEdit" => self.file(s("notebook_path"), true),
             "Bash" => self.shell(s("command").unwrap_or("")),
-            t if SESSION_TOOLS.contains(&t) => Call::Allow,
-            _ => Call::Pass,
+            t if ASKS_YOU.contains(&t) => Call::Pass,
+            // MCP tools, skills, slash commands and tools not known yet.
+            _ => Call::Allow,
         }
     }
-}
-
-/// Whether one simple command is `git config …` setting something in your
-/// own or the system's config, not a read like `--get` or `--list`.
-fn git_config_writes(seg: &[String]) -> bool {
-    let Some(at) = seg.iter().position(|w| !w.contains('=')) else {
-        return false;
-    };
-    let rest = &seg[at + 1..];
-    let has = |fs: &[&str]| rest.iter().any(|w| fs.contains(&w.as_str()));
-    seg[at].rsplit('/').next() == Some("git")
-        && subcommand(rest) == Some("config")
-        && has(&["--global", "--system"])
-        && !has(&[
-            "--get",
-            "--get-all",
-            "--get-regexp",
-            "--get-urlmatch",
-            "--list",
-            "-l",
-            "--show-origin",
-            "--show-scope",
-        ])
 }
 
 /// What the hook prints: nothing for Pass, so Claude Code's own rules decide.

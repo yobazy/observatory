@@ -15,7 +15,7 @@
 
 use crate::daemon::{self, DaemonState, Sink};
 use crate::health::lease::{self, Lease, Role};
-use crate::permission_hooks::{self, apply};
+use crate::permission_hooks::{apply, Files};
 use crate::permissions::{Config, ProjectRule, LEVEL_FREE, LEVEL_REVIEW};
 use nebula_core::{Entity, EntityId, ServerEvent};
 use serde_json::Value;
@@ -62,22 +62,15 @@ pub fn rules(settings: &Value, prefs: &Value, repos: &[PathBuf]) -> Vec<ProjectR
     out
 }
 
-/// The files the sync writes, and the binary its hooks run.
-pub struct Where {
-    pub config: PathBuf,
-    pub claude: PathBuf,
-    pub exe: PathBuf,
-}
-
 /// Apply `projects`, keeping the leads a desktop app last named in the
 /// config (their own guard decides for them).
-pub fn sync(projects: Vec<ProjectRule>, at: &Where) -> Result<(), String> {
+pub fn sync(projects: Vec<ProjectRule>, at: &Files) -> Result<(), String> {
     let skip = std::fs::read_to_string(&at.config)
         .ok()
         .and_then(|t| serde_json::from_str::<Config>(&t).ok())
         .map(|c| c.skip)
         .unwrap_or_default();
-    apply(&Config { projects, skip }, &at.config, &at.claude, &at.exe)
+    apply(&Config { projects, skip }, at)
 }
 
 fn mark_path(dir: &Path, key: &str) -> PathBuf {
@@ -169,18 +162,9 @@ impl Sink for Events {
 
 /// Apply them for as long as the serve runs, reconnecting when the daemon goes.
 pub async fn run() {
-    let (Ok(dir), Ok(config), Ok(exe)) = (
-        crate::app_dirs::config_dir(),
-        permission_hooks::config_path(),
-        std::env::current_exe(),
-    ) else {
+    let (Ok(dir), Ok(at)) = (crate::app_dirs::config_dir(), Files::here()) else {
         eprintln!("permissions: no config folder or binary, so pc's threads keep Ask me");
         return;
-    };
-    let at = Where {
-        config,
-        claude: permission_hooks::claude_settings(),
-        exe,
     };
     let key = lease::daemon_key(&nebula_core::paths::socket_path());
     let mut lease = Lease::named(&dir, LEASE, &key, Role::Serve);

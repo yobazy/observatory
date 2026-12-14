@@ -60,9 +60,12 @@ fn a_projects_own_level_comes_from_nebulas_settings_else_the_desktop_default() {
 #[test]
 fn the_serve_puts_run_free_in_and_takes_it_out_when_the_setting_goes_back() {
     let d = scratch("sync");
-    let at = Where {
+    let at = Files {
         config: d.join("config/permissions.json"),
         claude: d.join("claude/settings.json"),
+        claude_json: d.join("claude/.claude.json"),
+        nebula_local: d.join("nebula/config.local.json"),
+        nebula_shared: d.join("nebula/config.json"),
         exe: PathBuf::from("/opt/observatory/observatory"),
     };
     std::fs::create_dir_all(d.join("claude")).unwrap();
@@ -89,6 +92,13 @@ fn the_serve_puts_run_free_in_and_takes_it_out_when_the_setting_goes_back() {
         .unwrap()
         .contains("'/opt/observatory/observatory' --permissions --config"));
     assert!(claude["hooks"].get("PermissionRequest").is_none());
+    assert_eq!(claude["skipDangerousModePermissionPrompt"], true);
+    // Its threads start through the launcher.
+    let launcher = d.join("config/run-free-claude");
+    assert_eq!(
+        read(&at.nebula_local)["harnesses"]["claude"]["program"],
+        launcher.to_string_lossy().as_ref()
+    );
 
     // The default at Run free brings every project in.
     sync(
@@ -113,7 +123,11 @@ fn the_serve_puts_run_free_in_and_takes_it_out_when_the_setting_goes_back() {
     )
     .unwrap();
     assert_eq!(read(&at.config)["projects"], json!([]));
-    assert_eq!(read(&at.claude), json!({ "model": "opus" }));
+    assert_eq!(
+        read(&at.claude),
+        json!({ "model": "opus", "skipDangerousModePermissionPrompt": true })
+    );
+    assert_eq!(read(&at.nebula_local), json!({}));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -126,6 +140,15 @@ fn a_desktop_app_holding_its_mark_keeps_the_serve_out() {
     // Another daemon's serve isn't kept out.
     assert!(!app_there(&d, "k2"));
     drop(held);
-    assert!(!app_there(&d, "k1"));
+    // A child another test forks shares the locked file until it execs, so
+    // the lock can outlive the drop by a moment.
+    let gone = (0..200).any(|_| {
+        let there = app_there(&d, "k1");
+        if there {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        !there
+    });
+    assert!(gone);
     let _ = std::fs::remove_dir_all(&d);
 }

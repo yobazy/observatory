@@ -45,6 +45,7 @@ mod reader_extras;
 mod relocate;
 mod review;
 mod router;
+mod run_free_launch;
 mod schedules;
 mod scope_guard;
 mod serve;
@@ -142,6 +143,10 @@ pub fn run() {
     // Run free's hook (permissions.rs) does the same.
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));
+    }
+    // And bypass mode's launcher asks it whether a thread runs free.
+    if args.first().map(String::as_str) == Some(run_free_launch::FLAG) {
+        std::process::exit(run_free_launch::run_cli(&args[1..]));
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())

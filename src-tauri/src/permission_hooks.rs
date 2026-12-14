@@ -7,6 +7,11 @@
 //!
 //! Each is there only while some project uses its level, and both run this
 //! binary with `--permissions`, which tells them apart by the event.
+//!
+//! While some project runs free, the same sync also starts its Claude threads
+//! in bypass mode (run_free_launch.rs), turns off the one-time warning bypass
+//! mode shows (`skipDangerousModePermissionPrompt`, which accepting it would
+//! set), and pre-accepts Claude's folder trust for the project's checkouts.
 
 use crate::permissions::{Config, ProjectRule, FLAG, LEVEL_FREE, LEVEL_REVIEW};
 use crate::scope_guard::quote;
@@ -20,6 +25,9 @@ const MARK: &str = "_observatoryPermissions";
 /// Run free's check is quick; the judge gets its own time (permission_judge.rs)
 /// with room to say "ask" before Claude Code gives up on the hook.
 const PRE_TIMEOUT: u64 = 10;
+/// Claude's setting for bypass mode's one-time warning, which a thread's
+/// terminal would otherwise sit on.
+const SKIP_WARNING: &str = "skipDangerousModePermissionPrompt";
 const REQUEST_TIMEOUT: u64 = 90;
 
 fn build() -> &'static str {
@@ -91,6 +99,8 @@ fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
 /// Put the hooks in `path` or take them out, leaving the file alone when that
 /// changes nothing (or it can't be read: your own settings are in it).
 /// `pre` and `request` are the commands for each event, None to take it out.
+/// With Run free's hook in, bypass mode's warning is turned off unless you
+/// set it yourself; it stays off once Run free goes, as accepting it would.
 fn rewrite(
     path: &Path,
     build: &str,
@@ -117,7 +127,11 @@ fn rewrite(
     };
     let at = |e: String| format!("{}: {e}", path.display());
     let next = with_hook(now.clone(), "PreToolUse", build, pre, PRE_TIMEOUT).map_err(at)?;
-    let next = with_hook(next, "PermissionRequest", build, request, REQUEST_TIMEOUT).map_err(at)?;
+    let mut next =
+        with_hook(next, "PermissionRequest", build, request, REQUEST_TIMEOUT).map_err(at)?;
+    if pre.is_some() {
+        next.entry(SKIP_WARNING).or_insert(Value::Bool(true));
+    }
     if next == now {
         return Ok(());
     }
@@ -130,18 +144,60 @@ pub fn config_path() -> Result<PathBuf, String> {
     Ok(crate::app_dirs::config_dir()?.join("permissions.json"))
 }
 
-/// Save `config` at `config_path` for the hooks to read, and put each hook
-/// in the Claude settings at `claude` while some project uses its level,
-/// running `exe`; taken out when none does.
-pub fn apply(config: &Config, config_path: &Path, claude: &Path, exe: &Path) -> Result<(), String> {
+/// The files the sync writes, and the binary its hooks run.
+pub struct Files {
+    /// The hooks' list (permissions.json); the launcher goes beside it.
+    pub config: PathBuf,
+    /// Claude's settings, for the hooks.
+    pub claude: PathBuf,
+    /// Claude's `.claude.json`, for folder trust.
+    pub claude_json: PathBuf,
+    /// nebula's local settings layer, for the launcher.
+    pub nebula_local: PathBuf,
+    /// nebula's shared settings, which the local layer lies over.
+    pub nebula_shared: PathBuf,
+    pub exe: PathBuf,
+}
+
+impl Files {
+    /// This machine's.
+    pub fn here() -> Result<Files, String> {
+        Ok(Files {
+            config: config_path()?,
+            claude: claude_settings(),
+            claude_json: crate::trust::claude_config(),
+            nebula_local: nebula_core::paths::config_local_path(),
+            nebula_shared: nebula_core::paths::config_path(),
+            exe: std::env::current_exe().map_err(|e| e.to_string())?,
+        })
+    }
+}
+
+/// Save `config` for the hooks to read, and put each hook in Claude's
+/// settings while some project uses its level, running `at.exe`; taken out
+/// when none does. While some project runs free its threads start in bypass
+/// mode and its checkouts are trusted. Those two only print a problem: the
+/// hook still holds Run free's limits without them.
+pub fn apply(config: &Config, at: &Files) -> Result<(), String> {
     let text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
-    if std::fs::read_to_string(config_path).ok().as_deref() != Some(text.as_str()) {
-        write_atomic(config_path, &text)?;
+    if std::fs::read_to_string(&at.config).ok().as_deref() != Some(text.as_str()) {
+        write_atomic(&at.config, &text)?;
     }
     let uses = |level: &str| config.projects.iter().any(|p| p.level == level);
-    let command = hook_command(&exe.to_string_lossy(), &config_path.to_string_lossy());
+    let command = hook_command(&at.exe.to_string_lossy(), &at.config.to_string_lossy());
     let pick = |level: &str| uses(level).then_some(command.as_str());
-    rewrite(claude, build(), pick(LEVEL_FREE), pick(LEVEL_REVIEW))
+    rewrite(&at.claude, build(), pick(LEVEL_FREE), pick(LEVEL_REVIEW))?;
+    let free = uses(LEVEL_FREE);
+    if let Err(e) = crate::run_free_launch::sync(at, free) {
+        eprintln!("permissions: {e}");
+    }
+    if free {
+        let home = crate::scope_guard::home();
+        for e in crate::run_free_launch::trust_free(config, &at.claude_json, &home) {
+            eprintln!("permissions: {e}");
+        }
+    }
+    Ok(())
 }
 
 /// Hand over the projects with a level (and the leads to leave alone): saved
@@ -149,13 +205,7 @@ pub fn apply(config: &Config, config_path: &Path, claude: &Path, exe: &Path) -> 
 /// some project uses its level, taken out when none does.
 #[tauri::command]
 pub fn permissions_sync(projects: Vec<ProjectRule>, skip: Vec<String>) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    apply(
-        &Config { projects, skip },
-        &config_path()?,
-        &claude_settings(),
-        &exe,
-    )
+    apply(&Config { projects, skip }, &Files::here()?)
 }
 
 #[cfg(test)]
@@ -226,7 +276,11 @@ mod tests {
         assert_eq!(events(&path), ["PreToolUse"]);
 
         rewrite(&path, "app", None, None).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}\n");
+        // Bypass mode's warning stays off, as accepting it would leave it.
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{\n  \"skipDangerousModePermissionPrompt\": true\n}\n"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 }

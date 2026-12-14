@@ -127,7 +127,6 @@
 - S100: `scripts/drive type --into` can't name a `<select>` that has only a `<label for>` (no aria-label, placeholder or name): Settings' pickers were driven by clicking their label, then `type` with no `--into`. Match a field by its label's text too.
 - S100: `scripts/drive shot` missed the confirm dialog over Settings while `text` and an X screenshot of the Xvfb screen showed it; the dialog shots were taken with the S88 sandbox's `xshot.sh`.
 - S100: Run free reads only the paths a shell command names, so `cd ~ && echo x >> .zshrc` (a relative path after `cd`) or a script that writes `~/.zshrc` itself isn't seen as touching a guarded file. Following `cd` would catch the first.
-- S100: a checkout's own `.claude/settings.json` and `settings.local.json` (hooks, allowed tools) are in the project, so Run free allows writing them, as before S100. Consider leaving them to the usual rules too.
 - S98: a push for a thread waiting on a terminal prompt (a `[y/N]`, a permission menu) says the reply's first sentence, not the prompt: the serve reads the turn's log, not the screen (`health/screen.rs` could give it).
 - S98: the other machines' finished threads reach the home's check-ins only through the phone's note while Chat is open; with the phone closed, a Mac's finished work shows in the next check-in after the phone next opens. A serve-to-serve note would fix it.
 - S98: if the assistant's home is down, a machine that knows of it holds its finished pushes with no one to send them; fall back to pushing at once when the home hasn't been heard from (needs a heartbeat between serves).
@@ -144,3 +143,7 @@
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
+- S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
+- S113: while Run free is on, `config.local.json` holds a copy of `config.json`'s `harnesses` (nebula lays the layers over each other key by key), so a hand edit to `config.json`'s harnesses meanwhile is hidden until Run free goes off. The TUI's own edits go to the local layer and are kept.
+- S113: the launcher starts `claude` from PATH, so a `claude` alias or shell function in your rc files (which nebula's own start honours) doesn't apply to Run free threads.
+- S113: pc's serve keeps the leads the desktop app last named; a lead it doesn't know of in a Run free project would start in bypass mode, and how its guard's "ask" behaves there is untested.

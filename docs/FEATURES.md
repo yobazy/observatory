@@ -482,16 +482,26 @@ there. **Project settings…** in a project's right-click menu opens its page, a
 in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
 whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
 
-**Run free** lets a project's Claude threads work without asking, in the project and anywhere else
-in your home: reading and writing files there and the paths in shell commands. Still refused:
-`~/Library`, your keys and sign-ins (`~/.ssh`, `~/.aws`, …), deleting a folder outside the checkout
-(or the checkout itself), force-pushing main and wiping disks; `sudo` and other system changes,
-writes outside your home, force pushes to other branches and unknown tools ask as usual. So do
-changes to files that run code or set the agent's own rules, which threads can still read: shell
-startup files (`~/.zshrc`, `~/.bashrc`, `~/.profile`, fish's config, …), `~/.gitconfig` (and `git
-config --global`), `~/.claude.json` and Claude's settings and hooks (`~/.claude/settings.json`,
-`settings.local.json`, `hooks/`), so a thread can't take Run free's own hook out; a shell command
-that names one of them asks too, even to read it. Choosing Run
+**Run free** lets a project's Claude threads work without ever asking, as Orca's Full access
+does. They start in Claude Code's bypass mode: while some project runs free, nebula starts Claude
+through a small launcher (`run-free-claude`, beside Observatory's config, named as Claude's program
+in nebula's `config.local.json`), which adds `--permission-mode bypassPermissions` when the thread's
+folder is a Run free project's and starts Claude as before anywhere else. That covers every way a
+thread starts: New task, restart and resume, Dispatch and automations, the phone and pc. The
+project's checkouts and worktrees are trusted for Claude, so its folder-trust prompt doesn't show,
+and bypass mode's one-time warning is turned off. A hook still checks every call, and it refuses
+`~/Library` (except reading WhatsApp's folder), your keys and sign-ins (`~/.ssh`, `~/.aws`, …),
+`sudo`, `su`, the keychain (`security`), shutting the machine down or restarting it, deleting a
+folder outside the checkout (or the checkout itself), force-pushing main and wiping disks. It also
+refuses changes to files that run code or set the agent's own rules, which threads can still read:
+shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.profile`, fish's config, …), `~/.gitconfig` (and
+`git config --global`), `~/.claude.json`, Claude's settings and hooks in any `.claude` folder, and
+Observatory's and nebula's config, so a thread can't take Run free's own hook or launcher out; a
+shell command that names one of them is refused too, even to read it. Everything else runs:
+`osascript`, `defaults`, `launchctl`, writes outside your home, other force pushes, MCP tools and
+skills. Codex and Cursor threads never ask in any project: nebula starts them with their own bypass
+flags. A Claude program you set in nebula yourself is left alone; then Run free's threads start
+without bypass mode and only the hook's allowing applies. Choosing Run
 free in **Defaults** asks first; when some projects set Ask me or Reviewer approves on their own, the
 dialog names them, with **Switch these to Run free too** to have them follow the default. On a machine
 running `observatory serve` without the desktop app open (pc), the serve applies the levels too,
