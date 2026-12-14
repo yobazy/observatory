@@ -23,6 +23,8 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObje
   const live = useRef(new Map<Key, { anim: Animation; from: number }[]>());
   // The reply box as you sent, until the bubble it becomes shows up.
   const from = useRef<{ rect: DOMRect; at: number } | null>(null);
+  // Where the waiting bubble last stood on screen, and when it went.
+  const dots = useRef<{ top: number; width: number; height: number; gone: number } | null>(null);
   const check = useRef(() => {});
 
   check.current = () => {
@@ -55,7 +57,8 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObje
       else live.current.set(key, on);
       running.set(key, on.reduce((sum, g) => sum + g.from * (1 - springAt(Number(g.anim.currentTime) / 1000)), 0));
     }
-    const grow = growPlan(was.current, now, running, false);
+    if (dots.current?.gone && performance.now() - dots.current.gone > 1500) dots.current = null;
+    const grow = growPlan(dots.current, was.current, now, false);
     // Your message's bubble, new since the last look, while the box's shape is fresh.
     const fresh = from.current && Date.now() - from.current.at < 2000 ? from.current.rect : null;
     const sent = fresh && was.current ? [...rows.keys()].find((k) => typeof k === "string" && k.startsWith("sent-") && !was.current!.rows.has(k)) : undefined;
@@ -68,21 +71,28 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObje
       });
       live.current.set(key, [...(live.current.get(key) ?? []), { anim, from }]);
     };
-    const plan = glidePlan(was.current, now, el.clientHeight, false);
-    ((window as any).__gd ??= []).push({ t: Math.round(performance.now()), scroll: el.scrollTop, was: was.current?.scroll, ch: el.clientHeight, sh: el.scrollHeight, plan: plan.map((m) => [typeof m.key === "string" ? m.key : (m.key as HTMLElement).className.slice(0, 20), Math.round(m.from)]), stick: stick.current });
-    for (const move of plan) {
+    // New rows under the grown reply (its turn's changed files) come up with it.
+    const keys = [...rows.keys()];
+    const under = new Set(grow ? keys.slice(keys.indexOf(grow.key) + 1).filter((key) => !was.current?.rows.has(key)) : []);
+    for (const move of glidePlan(was.current, now, el.clientHeight, false)) {
       const row = els.get(move.key);
-      if (row && move.key !== grow?.key && move.key !== sent) glide(move.key, row, move.from);
+      if (row && move.key !== grow?.key && move.key !== sent && !under.has(move.key)) glide(move.key, row, move.from);
     }
     if (grow) {
       const row = els.get(grow.key)!;
       widen(row, grow, k);
-      if (grow.from) glide(grow.key, row, grow.from);
+      if (grow.from) for (const key of [grow.key, ...under]) glide(key, els.get(key)!, grow.from);
     }
     if (sent !== undefined) {
       morph(els.get(sent)!, fresh!, k);
       from.current = null;
     }
+    const waiting = [...rows].find(([, p]) => p.kind === "waiting");
+    if (waiting) {
+      const [key, p] = waiting;
+      dots.current = { top: p.top - now.scroll + (running.get(key) ?? 0), width: p.width, height: p.height, gone: 0 };
+    } else if (grow) dots.current = null;
+    else if (dots.current && !dots.current.gone) dots.current.gone = performance.now();
     was.current = now;
   };
 

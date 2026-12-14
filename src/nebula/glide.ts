@@ -73,25 +73,24 @@ export function glidePlan<K>(was: Snapshot<K> | null, now: Snapshot<K>, view: nu
   return moves;
 }
 
-/** The reply that took the waiting bubble's place, if one just did: the
- *  waiting bubble was there and has gone, and a reply is new. It starts
- *  where the bubble was on screen (`running` holds how far a glide under
- *  way still had the bubble from its place), at its size. Under Reduce
- *  motion it just fades. */
-export function growPlan<K>(was: Snapshot<K> | null, now: Snapshot<K>, running: ReadonlyMap<K, number>, reduced: boolean): Grow<K> | null {
-  if (reduced || !was) return null;
-  const dots = [...was.rows].find(([, p]) => p.kind === "waiting");
-  if (!dots || [...now.rows.values()].some((p) => p.kind === "waiting")) return null;
+/** The reply that took the waiting bubble's place, if one just did: a
+ *  reply is new, and the bubble (`dots`: where it last stood on screen and
+ *  its size, while it's there or just gone) was waiting for it. The bubble
+ *  can go a moment before the reply shows, when the turn's end is heard
+ *  before its log is read again. The reply starts where the bubble stood,
+ *  at its size. Under Reduce motion it just fades. */
+export function growPlan<K>(
+  dots: { top: number; width: number; height: number } | null,
+  was: Snapshot<K> | null,
+  now: Snapshot<K>,
+  reduced: boolean,
+): Grow<K> | null {
+  if (reduced || !was || !dots) return null;
+  if ([...now.rows.values()].some((p) => p.kind === "waiting")) return null;
   const reply = [...now.rows].find(([k, p]) => p.kind === "reply" && !was.rows.has(k));
   if (!reply) return null;
   const [key, at] = reply;
-  const [old, place] = dots;
-  return {
-    key,
-    from: place.top - was.scroll + (running.get(old) ?? 0) - (at.top - now.scroll),
-    width: Math.min(place.width, at.width),
-    height: Math.min(place.height, at.height),
-  };
+  return { key, from: dots.top - (at.top - now.scroll), width: Math.min(dots.width, at.width), height: Math.min(dots.height, at.height) };
 }
 
 /** Whether the "• • •" bubble sits where the reply will go: the turn is
