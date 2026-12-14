@@ -14,7 +14,7 @@ import type { Transcript } from "./transcript";
 
 type Req = Record<string, unknown> & { cmd?: string };
 
-const VIEWS: State["view"][] = ["sessions", "usage", "activity", "ideas", "settings", "review", "compare", "dispatch", "uncommitted", "metrics", "matrix"];
+const VIEWS: State["view"][] = ["sessions", "usage", "activity", "ideas", "settings", "review", "compare", "dispatch", "uncommitted", "metrics", "matrix", "stages"];
 
 /** What can be clicked. */
 const CONTROLS = "button, a[href], [role=button], [role=tab], [role=radio], [role=menuitem], [role=option], [role=treeitem], summary, label, input[type=checkbox]";

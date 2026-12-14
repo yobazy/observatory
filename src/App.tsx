@@ -29,6 +29,7 @@ import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
 import { IdeasView } from "./components/Ideas";
 import { MatrixView } from "./components/Matrix";
+import { StagesView } from "./components/Stages";
 import { addIdea, markStarted } from "./nebula/ideas";
 import type { Idea } from "./nebula/ideaList";
 import { useActivityPolling } from "./nebula/activity";
@@ -327,7 +328,7 @@ export default function App() {
   const atRail = hideProjects && (hideTasks || river) && !phone.on;
   const revealLeft = atRail ? 40 : 10;
 
-  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘R the Matrix of what to do next; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
+  // ⌘K opens the palette; ⌘P opens a file by name, ⇧⌘F searches the files, ⇧⌘E shows the file tree (in the inspector, ⌥⌘I); ⌘N starts a task; ⇧⌘N opens Dispatch; ⌘I writes an idea down, ⇧⌘I shows them all, ⇧⌘R the Matrix of what to do next, ⇧⌘L every branch by stage; ⌘O adds a project; ⌘U shows usage; ⌥⌘U what's running; ⌘, settings; ⌘+/⌘−/⌘0 size the terminal's text; ⌘J walks the triage queue (or the sessions waiting on you), ⌥⌘J shows every decision waiting; ⌘[ goes back to the thread open before this one; ⇧⌘A marks the open thread active, or clears the mark.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return;
@@ -382,6 +383,9 @@ export default function App() {
       } else if (e.code === "KeyR" && e.shiftKey && !e.altKey) {
         e.preventDefault();
         setState((s) => ({ view: s.view === "matrix" ? "sessions" : "matrix" }));
+      } else if (e.code === "KeyL" && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setState((s) => ({ view: s.view === "stages" ? "sessions" : "stages" }));
       } else if (e.key === "i" && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         setNewIdea(true);
@@ -501,6 +505,7 @@ export default function App() {
       {view === "automations" && <AutomationsView />}
       {view === "ideas" && <IdeasView onStart={startIdea} onDispatch={dispatchIdeas} />}
       {view === "matrix" && <MatrixView onStart={startIdea} onDispatch={dispatchIdeas} />}
+      {view === "stages" && <StagesView />}
       {view === "settings" && <SettingsView />}
       {view === "inbox" && <InboxView />}
       {view === "review" && <ReviewView key={getState().review ?? ""} />}
