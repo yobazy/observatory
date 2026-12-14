@@ -105,6 +105,7 @@ export function PageNote({ title, text }: { title: string; text: string }) {
 export function IconRow({
   icon,
   tint,
+  ink,
   label,
   sub,
   value,
@@ -114,9 +115,12 @@ export function IconRow({
   right,
   disabled,
   a11y,
+  checked,
 }: {
   icon?: GlyphId;
   tint?: string;
+  /** The tile's glyph colour, dark on a pale tint. */
+  ink?: string;
   label: string;
   sub?: string | null;
   value?: string | null;
@@ -128,11 +132,13 @@ export function IconRow({
   right?: ReactNode;
   disabled?: boolean;
   a11y?: string;
+  /** One of a few to pick from (a radio): ticked when it's the one. */
+  checked?: boolean;
 }) {
   const [about, setAbout] = useState(false);
   const body = (
     <>
-      {icon && tint ? <IconTile id={icon} tint={tint} /> : null}
+      {icon && tint ? <IconTile id={icon} tint={tint} ink={ink} /> : null}
       <View style={styles.text}>
         <Text style={[styles.label, tone ? { color: tone } : null]}>{label}</Text>
         {sub ? <Text style={styles.value}>{sub}</Text> : null}
@@ -160,8 +166,10 @@ export function IconRow({
             haptic.tap();
             onPress();
           }}
-          accessibilityRole="button"
+          accessibilityRole={checked === undefined ? "button" : "radio"}
+          accessibilityState={checked === undefined ? undefined : { checked }}
           accessibilityLabel={a11y ?? [label, sub, value].filter(Boolean).join(", ")}
+          {...aboutA11y(info, () => setAbout((x) => !x))}
           style={({ pressed }) => [styles.row, styles.iconRow, pressed && { backgroundColor: C.press }, disabled && styles.off]}
         >
           {body}
@@ -196,6 +204,18 @@ function useAbout(label: string, info?: string | null) {
   return {
     button: info ? <InfoButton on={open} label={label} onPress={() => setOpen((o) => !o)} /> : null,
     note: info && open ? <Text style={[styles.note, styles.rowNote]}>{info}</Text> : null,
+    toggle: () => setOpen((o) => !o),
+  };
+}
+
+/** A row that's a button hides the (i) inside it from VoiceOver: the row
+ *  says what it's for as its hint, and has About as an action. */
+function aboutA11y(info: string | null | undefined, toggle: () => void, hint?: string | null) {
+  if (!info) return hint ? { accessibilityHint: hint } : {};
+  return {
+    accessibilityHint: [hint, info].filter(Boolean).join(" "),
+    accessibilityActions: [{ name: "about", label: "About" }],
+    onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => e.nativeEvent.actionName === "about" && toggle(),
   };
 }
 
@@ -214,7 +234,7 @@ export function OpenRow({ label, value, info, note, disabled, onPress }: Base & 
         }}
         accessibilityRole="button"
         accessibilityLabel={value ? `${label}, ${value}` : label}
-        accessibilityHint={note ?? undefined}
+        {...aboutA11y(info, about.toggle, note)}
         style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }, disabled && styles.off]}
       >
         <View style={styles.text}>

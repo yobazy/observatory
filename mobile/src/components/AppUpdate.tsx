@@ -23,7 +23,7 @@ export function AppUpdate() {
   return (
     <>
       <IconRow
-        icon="info"
+        icon="phone"
         tint={TINT.grey}
         label="Version"
         value={words}

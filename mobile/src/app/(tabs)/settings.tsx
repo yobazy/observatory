@@ -44,7 +44,7 @@ import { olderServer, olderWords, useRefusals } from "@/nebula/olderServer";
 import { machineShellProject } from "@/nebula/shell";
 import { openShellAt } from "@/nebula/shellNav";
 import type { SheetAction } from "@/components/Sheet";
-import { C, R, T, TAP } from "@/theme";
+import { C, LH, R, T, TAP } from "@/theme";
 
 export default function Hosts() {
   const hosts = useApp((s) => s.hosts);
@@ -149,8 +149,9 @@ export default function Hosts() {
       </Section>
 
       {/* S97: the machine the assistant lives on, or off. */}
-      <Text style={styles.section}>Assistant</Text>
-      <AssistantSetting />
+      <Section title="Assistant">
+        <AssistantSetting />
+      </Section>
 
       {/* S95: what every thread gets on each machine, and each project's own. */}
       <Section title="Threads and projects">
@@ -159,11 +160,13 @@ export default function Hosts() {
         <IconRow icon="stack" tint={TINT.teal} label="Projects" onPress={() => router.push("/projects-settings")} />
       </Section>
 
-      <Text style={styles.section}>Usage</Text>
-      <UsageRow />
+      <Section title="Usage">
+        <UsageRow />
+      </Section>
 
-      <Text style={styles.section}>Sessions</Text>
-      <SessionsSetting />
+      <Section title="Sessions">
+        <SessionsSetting />
+      </Section>
 
       <Section title="App">
         <AppUpdate />
@@ -195,7 +198,15 @@ export default function Hosts() {
               ]
             : []
         }
-      />
+      >
+        {/* On an older Observatory: how to update it, which the row only names. */}
+        {menu && olderServer(menu.id, live[menu.id]?.hello) ? (
+          <View style={styles.older} accessible accessibilityLabel={`${olderWords(menu.name).title}. ${olderWords(menu.name).how}`}>
+            <Text style={styles.olderTitle}>{olderWords(menu.name).title}</Text>
+            <Text style={styles.olderHow}>{olderWords(menu.name).how}</Text>
+          </View>
+        ) : null}
+      </Sheet>
       {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
     </ScrollView>
   );
@@ -266,6 +277,9 @@ const styles = StyleSheet.create({
   chevron: { color: C.faint, fontSize: T.chevron, marginLeft: 3 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   input: { color: C.text, fontSize: T.title, paddingHorizontal: 16, minHeight: TAP + 6 },
+  older: { backgroundColor: C.raised, borderRadius: R.card, padding: 14, gap: 4, marginBottom: 10 },
+  olderTitle: { color: C.amber, fontSize: T.small, fontWeight: "700" },
+  olderHow: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   hint: { color: C.faint, fontSize: T.note, marginVertical: 10, paddingHorizontal: 4 },
   save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: TAP + 6, marginBottom: 6 },
   saveText: { color: C.accentInk, fontSize: T.title, fontWeight: "700" },

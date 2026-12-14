@@ -27,6 +27,8 @@ export function MetricsSetting() {
         <>
           <IconLine />
           <IconRow
+            icon="machine"
+            tint={TINT.orange}
             label="Sent to"
             value={`${to?.name ?? "–"}${m.waiting ? ` · ${m.waiting} waiting` : ""}`}
             onPress={() => setPicking(true)}

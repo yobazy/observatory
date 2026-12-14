@@ -136,9 +136,10 @@ export function SessionsSetting() {
   const all = useHealthSettings();
   const shown = hosts.filter((h) => all[h.id]);
   if (!shown.length) return <Text style={styles.empty}>No machine says yet. They need this version of Observatory.</Text>;
+  // Rows for Settings' Sessions card.
   const set = (hostId: string, patch: { idleCompaction?: boolean; autoContinue?: boolean }) => void setHealthSettings(hostId, patch).catch((e) => toast(errText(e)));
   return (
-    <View style={styles.group}>
+    <View>
       {shown.map((h, i) => {
         const s = all[h.id]!;
         const named = shown.length > 1 ? ` on ${h.name}` : "";
@@ -201,7 +202,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   plain: { color: C.text, fontSize: 17 },
   sub: { color: C.faint, fontSize: 13, marginTop: 2 },
-  empty: { color: C.faint, fontSize: 13, paddingHorizontal: 4 },
+  empty: { color: C.faint, fontSize: T.small, padding: 16 },
   switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
   switchOn: { backgroundColor: C.done },
   knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },

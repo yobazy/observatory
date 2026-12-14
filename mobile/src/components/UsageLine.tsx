@@ -9,7 +9,7 @@ import { headline } from "@shared/nebula/planLimits";
 import { useLimits, useLimitsWatch } from "@/nebula/limits";
 import { useNow } from "@/lib/useNow";
 import { haptic } from "@/lib/haptics";
-import { C, LEVEL_COLOR, R } from "@/theme";
+import { C, LEVEL_COLOR } from "@/theme";
 import { IconRow } from "./SettingRows";
 import { TINT } from "./icons";
 
@@ -30,16 +30,16 @@ function useHeadline() {
 export function UsageRow() {
   const top = useHeadline();
   return (
-    <View style={styles.group}>
-      <IconRow
-        icon="meter"
-        tint={TINT.green}
-        label="Plan limits"
-        value={top ? top.text : top === null ? "Nothing used" : "–"}
-        onPress={() => router.push("/usage")}
-        a11y={top ? `Plan limits. ${top.text}` : "Plan limits"}
-      />
-    </View>
+    <IconRow
+      icon="meter"
+      // The tile says how close the tightest limit is, in the meters' colours.
+      tint={top ? LEVEL_COLOR[top.level] : TINT.grey}
+      ink={top ? C.accentInk : undefined}
+      label="Plan limits"
+      value={top ? top.text : top === null ? "Nothing used" : "–"}
+      onPress={() => router.push("/usage")}
+      a11y={top ? `Plan limits. ${top.text}` : "Plan limits"}
+    />
   );
 }
 
@@ -71,5 +71,4 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   text: { color: C.muted, fontSize: 14, fontVariant: ["tabular-nums"], flexShrink: 1 },
   chev: { color: C.faint, fontSize: 15 },
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
 });
