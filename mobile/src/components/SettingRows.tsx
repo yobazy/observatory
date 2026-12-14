@@ -209,9 +209,10 @@ const styles = StyleSheet.create({
   note2: { color: C.amber, fontSize: T.note, lineHeight: LH.note },
   chevron: { color: C.faint, fontSize: T.chevron },
   off: { opacity: 0.45 },
-  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
-  switchOn: { backgroundColor: C.done },
-  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },
+  // Off has its own outlined track, so it reads as a switch on a card or a sheet of any shade.
+  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, borderWidth: 1.5, borderColor: C.idle, padding: 2, justifyContent: "center" },
+  switchOn: { backgroundColor: C.done, borderColor: C.done },
+  knob: { width: 23, height: 23, borderRadius: 11.5, backgroundColor: C.text },
   knobOn: { alignSelf: "flex-end" },
   input: { color: C.text, fontSize: T.body, lineHeight: LH.body, paddingHorizontal: 16, paddingVertical: 12, minHeight: TAP + 6 },
   save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: TAP + 6, marginTop: 12 },

@@ -2,7 +2,8 @@
 // its name (Save renames it), its care, don't compact it while idle, don't
 // auto-continue it after a usage limit, the model and effort nebula started
 // it with (read only: they're set at launch), then Restart and Archive (with
-// Undo) or Unarchive. Mounted once in the app's frame.
+// Undo) or Unarchive, all in one scroll so large text cuts nothing off.
+// Mounted once in the app's frame.
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { launchWords, projectValue, THREAD_CARE, threadCareOf } from "@shared/nebula/settingsPages";
@@ -49,21 +50,10 @@ export function ThreadSettings() {
   const live2 = !agent.archived;
 
   return (
-    <Sheet
-      open
-      title={`${agent.name} · settings`}
-      onClose={close}
-      groups={[
-        live2
-          ? [
-              { label: "Restart", onPress: () => void restartThread(hostId, agent) },
-              { label: "Archive", onPress: () => void archiveThread(hostId, agent) },
-            ]
-          : [{ label: "Unarchive", onPress: () => void unarchiveThread(hostId, agent) }],
-      ]}
-    >
-      {/* At large text it's taller than the screen: it scrolls, its buttons stay. */}
-      <ScrollView style={{ maxHeight: height * 0.62 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+    <Sheet open title={`${agent.name} · settings`} onClose={close}>
+      {/* All of it scrolls as one, its actions too, so at large text no row
+          is cut off or covered. */}
+      <ScrollView style={{ maxHeight: height * 0.82 }} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.nameRow}>
           <TextInput
             value={name}
@@ -104,6 +94,33 @@ export function ThreadSettings() {
           <InfoRow label="Effort" value={launch.effort} note={null} />
         </RowGroup>
         <Text style={styles.hint}>nebula sets the model and effort when the thread starts.</Text>
+        <RowGroup raised>
+          {(live2
+            ? [
+                { label: "Restart", run: () => void restartThread(hostId, agent) },
+                { label: "Archive", run: () => void archiveThread(hostId, agent) },
+              ]
+            : [{ label: "Unarchive", run: () => void unarchiveThread(hostId, agent) }]
+          ).map((a, i) => (
+            <View key={a.label}>
+              {i > 0 && <RowLine />}
+              <Pressable
+                onPress={() => {
+                  haptic.tap();
+                  close();
+                  a.run();
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.action, pressed && { backgroundColor: C.press }]}
+              >
+                <Text style={styles.actionText}>{a.label}</Text>
+              </Pressable>
+            </View>
+          ))}
+        </RowGroup>
+        <Pressable onPress={close} accessibilityRole="button" style={({ pressed }) => [styles.done, pressed && { backgroundColor: C.press }]}>
+          <Text style={styles.doneText}>Done</Text>
+        </Pressable>
       </ScrollView>
     </Sheet>
   );
@@ -117,4 +134,8 @@ const styles = StyleSheet.create({
   renameText: { color: C.accentInk, fontSize: T.label, fontWeight: "700" },
   label: { color: C.text, fontSize: T.title, lineHeight: LH.title },
   hint: { color: C.faint, fontSize: T.note, lineHeight: LH.note },
+  action: { minHeight: TAP + 8, paddingHorizontal: 16, paddingVertical: 10, justifyContent: "center" },
+  actionText: { color: C.text, fontSize: T.title, lineHeight: LH.title },
+  done: { minHeight: TAP + 8, borderRadius: R.card, backgroundColor: C.raised, alignItems: "center", justifyContent: "center", paddingVertical: 10 },
+  doneText: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "600" },
 });
