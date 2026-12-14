@@ -14,9 +14,8 @@ fn folder() -> PathBuf {
     std::env::temp_dir().join("observatory-markups")
 }
 
-/// Save `png` (base64) as a new file and say where.
-#[tauri::command]
-pub fn save_markup(png: String) -> Result<PathBuf, String> {
+/// A PNG data URL's bytes, if it is a PNG within the size kept.
+pub(crate) fn png_bytes(png: &str) -> Result<Vec<u8>, String> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(png.trim_start_matches("data:image/png;base64,"))
         .map_err(|e| e.to_string())?;
@@ -26,6 +25,13 @@ pub fn save_markup(png: String) -> Result<PathBuf, String> {
     if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err("that isn't a PNG".into());
     }
+    Ok(bytes)
+}
+
+/// Save `png` (base64) as a new file and say where.
+#[tauri::command]
+pub fn save_markup(png: String) -> Result<PathBuf, String> {
+    let bytes = png_bytes(&png)?;
     let dir = folder();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let ms = SystemTime::now()
