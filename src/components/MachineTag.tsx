@@ -1,14 +1,14 @@
 // Where a thread runs, in the one list across machines (S44): a small tag on
-// every row that isn't on this Mac ("pc"), the machine filter beside the
-// list's chips, and a line for each machine whose connection is lost, with
-// when it went and a Retry. After Orca's host labels (MIT, Copyright (c)
+// every row that isn't on this Mac ("pc"), and a line for each machine whose
+// connection is lost, with when it went and a Retry. The machine filter is
+// the machine switch under the list (web/machines.tsx). After Orca's host labels (MIT, Copyright (c)
 // 2026 Lovecast Inc.): a project on both machines is one project with its
 // threads tagged, rather than a tag of its own
 // (src/renderer/src/components/sidebar/worktree-list/rows/project-header-host-context.ts),
 // and a lost machine's rows stay, from what was last seen
 // (docs/site/content/docs/model/worktrees.mdx), in this app's own look.
-import { setState, useAppState } from "../nebula/store";
-import { HERE, offline, unreachableText } from "../nebula/remote";
+import { useAppState } from "../nebula/store";
+import { offline, unreachableText } from "../nebula/remote";
 import { retryHub } from "../nebula/hubs";
 import "./machineTag.css";
 
@@ -72,37 +72,4 @@ export function HubNotices() {
       ))}
     </div>
   );
-}
-
-/** All / This Mac / pc, with the list's chips: only there when another
- *  machine is set up. */
-export function MachineChips() {
-  const { hubs, machineFilter, prefs } = useAppState();
-  const names = Object.keys(hubs);
-  if (!names.length) return null;
-  const here = prefs.machineName?.trim() || "This Mac";
-  const on = machineFilter && (machineFilter === HERE || machineFilter in hubs) ? machineFilter : null;
-  const chip = (value: string | null, label: string, title: string, lost = false) => (
-    <button
-      key={value ?? "all"}
-      className={`tag-chip list-chip machine-chip${on === value ? " is-on" : ""}${lost ? " is-offline" : ""}`}
-      aria-pressed={on === value}
-      onClick={() => setMachineFilter(value)}
-      title={title}
-    >
-      {label}
-    </button>
-  );
-  return (
-    <div className="list-chips machine-chips" role="group" aria-label="Machine">
-      {chip(null, "All", "Every machine's projects and threads")}
-      {chip(HERE, here, `Only ${here}'s own projects and threads`)}
-      {names.map((n) => chip(n, n, offline(hubs, n) ? unreachableText(n, hubs[n]) : `Only what runs on ${n}`, offline(hubs, n)))}
-    </div>
-  );
-}
-
-/** Filter the list to one machine (HERE: this Mac), or null for all. */
-export function setMachineFilter(value: string | null) {
-  setState({ machineFilter: value });
 }

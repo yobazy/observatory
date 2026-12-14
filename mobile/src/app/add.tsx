@@ -14,7 +14,8 @@ import { getApp, liveOf, setApp, useApp, useLive } from "@/nebula/store";
 import { usedHost } from "@/nebula/boot";
 import { conn, errText } from "@/nebula/client";
 import { defaultHost } from "@/nebula/fleet";
-import { baseName, defaultParent, joinPath, nameProblem, planAdd, type FolderInfo, type Listing } from "@/nebula/addProject";
+import { baseName, defaultParent, joinPath, nameProblem, planAdd, projectAt, type FolderInfo, type Listing } from "@/nebula/addProject";
+import { folderName } from "@shared/nebula/folderBrowse";
 import { MachinePick } from "@/components/MachinePick";
 import { FolderBrowser } from "@/components/FolderBrowser";
 import { Segmented } from "@/components/Segmented";
@@ -43,6 +44,8 @@ export default function AddProject() {
   const c = conn(hostId ?? "");
   const [mode, setMode] = useState<Mode>(cloneFrom ? "clone" : "folder");
   const [home, setHome] = useState<Listing | null>(null);
+  const [homeError, setHomeError] = useState("");
+  const [tries, setTries] = useState(0);
   const [here, setHere] = useState<Listing | null>(null);
   const [parent, setParent] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
@@ -57,20 +60,24 @@ export default function AddProject() {
   useEffect(() => {
     if (!up) return;
     let live = true;
+    setHomeError("");
     c.invoke<Listing>("list_folders", { path: null }).then(
       (l) => {
         if (!live) return;
         setHome(l);
         setParent((p) => p ?? defaultParent(l, liveOf(getApp(), hostId).prefs.projectsFolder));
       },
-      (e) => live && setError(errText(e)),
+      (e) => live && setHomeError(errText(e)),
     );
     return () => {
       live = false;
     };
-  }, [hostId, up]);
+  }, [hostId, up, tries]);
 
-  const onListing = useCallback((l: Listing) => setHere(l), []);
+  const onListing = useCallback((l: Listing | null) => setHere(l), []);
+  // Another browser, another folder: none until it lists.
+  useEffect(() => setHere(null), [hostId, mode, picking]);
+  const projectsFolder = live.prefs.projectsFolder;
   const tilde = (p: string) => (home && (p === home.path || p.startsWith(`${home.path}/`)) ? `~${p.slice(home.path.length)}` : p);
 
   const done = (id: string, message: string) => {
@@ -136,7 +143,17 @@ export default function AddProject() {
     else if (mode === "clone") void run("Cloning…", clone);
     else void run("Creating…", create);
   };
-  const label = picking ? "Use this folder" : mode === "folder" ? "Add this folder" : mode === "clone" ? "Clone and add" : "Create project";
+  // The button names the folder it takes.
+  const hereName = here && home ? folderName(here.path, home.path).replace(/^~$/, "home") : null;
+  const known = here ? projectAt(live.world, here.path) : undefined;
+  const label = picking
+    ? hereName ? `Use ${hereName}` : "Use this folder"
+    : mode === "folder"
+      ? known ? `Open ${known.name}` : hereName ? `Add ${hereName}` : "Add this folder"
+      : mode === "clone" ? "Clone and add" : "Create project";
+  // Open folder leads only on a checkout or a project, as the desktop's does;
+  // anywhere else adding means git init, so the button is quieter.
+  const quiet = mode === "folder" && !picking && !!here && !here.repo && !known;
 
   return (
     <View style={{ flex: 1 }}>
@@ -147,6 +164,7 @@ export default function AddProject() {
           onPick={(h) => {
             if (busy) return;
             setHome(null);
+            setHomeError("");
             setHere(null);
             setParent(null);
             setPicking(false);
@@ -167,13 +185,29 @@ export default function AddProject() {
             { id: "new", label: "New project" },
           ]}
         />
-        {!home ? (
+        {!home && homeError ? (
+          <View style={styles.homeError} accessibilityRole="alert">
+            <Text style={styles.homeErrorTitle}>Couldn't list the folders on {host?.name ?? "the machine"}.</Text>
+            <Text style={styles.muted}>{homeError}</Text>
+            <Pressable onPress={() => setTries((n) => n + 1)} style={({ pressed }) => [styles.retry, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+              <Text style={styles.retryText}>Retry</Text>
+            </Pressable>
+          </View>
+        ) : !home ? (
           <View style={styles.wait}>
             <ActivityIndicator color={C.muted} />
             <Text style={styles.muted}>{up ? "Reading its folders…" : `Connecting to ${host?.name ?? "the machine"}…`}</Text>
           </View>
         ) : mode === "folder" || picking ? (
-          <FolderBrowser key={`${hostId}-${mode}-${picking}`} hostId={hostId ?? ""} home={home} start={picking ? parent ?? home.path : home.path} onListing={onListing} />
+          <FolderBrowser
+            key={`${hostId}-${mode}-${picking}`}
+            hostId={hostId ?? ""}
+            machine={host?.name ?? "the machine"}
+            home={home}
+            start={picking ? (parent ?? home.path) : defaultParent(home, projectsFolder)}
+            projectsFolder={projectsFolder}
+            onListing={onListing}
+          />
         ) : (
           <>
             {mode === "clone" ? (
@@ -237,16 +271,16 @@ export default function AddProject() {
             setParent(here!.path);
             setPicking(false);
           }}
-          style={[styles.go, (picking ? !here : !can) && { opacity: 0.4 }]}
+          style={[styles.go, quiet && styles.quiet, (picking ? !here : !can) && { opacity: 0.4 }]}
           accessibilityRole="button"
         >
           {busy ? (
             <View style={styles.busy}>
-              <ActivityIndicator color={C.accentInk} />
-              <Text style={styles.goText}>{busy}</Text>
+              <ActivityIndicator color={quiet ? C.accent : C.accentInk} />
+              <Text style={[styles.goText, quiet && { color: C.accent }]}>{busy}</Text>
             </View>
           ) : (
-            <Text style={styles.goText}>{label}</Text>
+            <Text style={[styles.goText, quiet && { color: C.accent }]}>{label}</Text>
           )}
         </Pressable>
       </View>
@@ -267,6 +301,10 @@ const styles = StyleSheet.create({
   label: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 4 },
   muted: { color: C.faint, fontSize: 13, lineHeight: 18 },
   wait: { flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 20 },
+  homeError: { backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
+  homeErrorTitle: { color: C.text, fontSize: 16, fontWeight: "600" },
+  retry: { alignSelf: "flex-start", backgroundColor: C.accent, borderRadius: R.pill, paddingHorizontal: 16, paddingVertical: 8, marginTop: 6 },
+  retryText: { color: C.accentInk, fontSize: 15, fontWeight: "600" },
   input: { color: C.text, fontSize: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   parent: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 14, minHeight: 48 },
   path: { color: C.text, fontFamily: MONO, fontSize: 14, flex: 1 },
@@ -275,6 +313,7 @@ const styles = StyleSheet.create({
   foot: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 10, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   go: { flex: 1, backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50 },
   cancel: { backgroundColor: C.raised, flex: 0.6 },
+  quiet: { backgroundColor: "transparent", borderWidth: 1.5, borderColor: C.accent },
   busy: { flexDirection: "row", gap: 10, alignItems: "center" },
   goText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
   ask: { color: C.text, fontSize: 16, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },

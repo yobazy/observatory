@@ -1,11 +1,13 @@
 // The task list's glyphs, its header's lead pet, plate and settings menu,
 // and a branch band's cost and Compare link.
-import { openSettings, projectAgents, useAppState } from "../nebula/store";
+import { openSettings, projectAgents, setState, useAppState } from "../nebula/store";
+import { relativeTime } from "../nebula/status";
+import type { OpenMenu } from "./SessionRow";
 import { careDefaultLabel } from "../nebula/care";
 import { PERMISSION_LABELS, useCards } from "../nebula/cards";
 import { levelOf } from "../nebula/leadLevel";
 import { newThreadCare, permissionsOf } from "../nebula/threadCare";
-import type { Project } from "../nebula/types";
+import type { Agent, Project } from "../nebula/types";
 import { BandMore } from "./TopBand";
 import { Plate } from "./Plate";
 import { useLeads } from "../nebula/leadCalls";
@@ -25,17 +27,11 @@ export function BranchGlyph() {
   );
 }
 
-export function UpGlyph() {
+/** A bin: delete a worktree. */
+export function TrashGlyph() {
   return (
-    <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden>
-      <path
-        d="M8 13V3.5M3.5 8 8 3.5 12.5 8"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden>
+      <path d="M2.8 4.2h10.4M6.2 4V2.6h3.6V4M4.2 4.4l.7 9h6.2l.7-9M6.8 6.8v4.4M9.2 6.8v4.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -128,5 +124,30 @@ export function CompareLink({ worktreeId }: { worktreeId: string }) {
     <button className="band-compare" onClick={() => openCompare(group.id)} title={`One of ${n} attempts at: ${group.prompt}`}>
       1 of {n} · Compare
     </button>
+  );
+}
+
+/** Archived threads as a sheet of negatives, newest first: each one's last
+ *  plate, so you can spot a thread again by the figure its work made. */
+export function ContactSheet({ agents, selectedId, onMenu }: { agents: Agent[]; selectedId: string | null; onMenu: OpenMenu }) {
+  const newest = [...agents].sort((a, b) => (b.archived_at || b.status_changed_at) - (a.archived_at || a.status_changed_at));
+  return (
+    <ul className="contact-sheet" aria-label="Archived threads">
+      {newest.map((a) => (
+        <li key={a.id}>
+          <button
+            data-agent={a.id}
+            aria-current={a.id === selectedId ? "true" : undefined}
+            onClick={() => setState({ selectedSession: { Agent: a.id } })}
+            onContextMenu={(e) => onMenu(e, { Agent: a })}
+            title={a.name}
+          >
+            <Plate seed={a.id} work={a.recent_prompts.length} tone="sand" size={56} still />
+            <span className="sheet-name">{a.name}</span>
+            <small>{relativeTime(a.archived_at || a.status_changed_at)}</small>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

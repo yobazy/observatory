@@ -23,7 +23,7 @@ export function revealItemInDir(): Promise<void> {
 // dialog: the folder picker, over the hub's folders (folderPicker.ts).
 export function open(options: { directory?: boolean; defaultPath?: string; title?: string } = {}): Promise<string | null> {
   if (!options.directory) return Promise.reject(new Error(NOT_HERE));
-  return pickFolderOnHub(options.defaultPath, options.title);
+  return pickFolderOnHub(options.defaultPath, { title: options.title });
 }
 
 // notification
