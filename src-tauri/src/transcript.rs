@@ -1450,7 +1450,7 @@ pub(super) mod tests {
         let r = read(&[PROMPT, call, result]);
         assert_eq!(
             r.entries[1].steps[0].detail.as_deref(),
-            Some("@@ -0,0 +1,2 @@\n+ x\n+ y")
+            Some("new file\n@@ -0,0 +1,2 @@\n+ x\n+ y")
         );
     }
 
