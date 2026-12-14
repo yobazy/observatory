@@ -64,6 +64,9 @@ export function getCurrentWindow() {
   return absent("main");
 }
 
+/** The app's other windows (Quick entry's): a page has none. */
+export const Window = { getByLabel: (_label: string): Promise<null> => Promise.resolve(null) };
+
 export function getCurrentWebview() {
   return absent("main");
 }

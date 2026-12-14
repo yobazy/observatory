@@ -41,6 +41,7 @@ mod preview;
 mod project_add;
 mod quick_entry;
 mod reader_extras;
+mod relaunch;
 mod relocate;
 mod review;
 mod router;
@@ -89,7 +90,33 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .clone();
     let handle = app.clone();
     let opener = app.clone();
-    tauri::WebviewWindowBuilder::from_config(app, &config)?
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
+    // After an update's relaunch, the window opens where it was and as it
+    // was: behind the app in front, minimised, or still closed to the menu
+    // bar. Not where no display is any more.
+    let place = relaunch::window_place();
+    if let Some(p) = &place {
+        let screens: Vec<relaunch::Screen> = app
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| {
+                let at = m.position().to_logical::<f64>(m.scale_factor());
+                let size = m.size().to_logical::<f64>(m.scale_factor());
+                (at.x, at.y, size.width, size.height)
+            })
+            .collect();
+        if relaunch::on_screen(p, &screens) {
+            builder = builder.position(p.x, p.y);
+        }
+        builder = builder
+            .inner_size(p.width, p.height)
+            .maximized(p.maximized)
+            .fullscreen(p.fullscreen)
+            .visible(p.visible)
+            .focused(p.focused);
+    }
+    let window = builder
         // A link the page didn't catch would take the whole window to the
         // web, with nothing to come back by: the browser gets it instead.
         .on_navigation(move |to| {
@@ -108,6 +135,9 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
             tauri::webview::NewWindowResponse::Deny
         })
         .build()?;
+    if place.is_some_and(|p| p.minimized) {
+        let _ = window.minimize();
+    }
     Ok(())
 }
 
@@ -142,7 +172,12 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(permissions::FLAG) {
         std::process::exit(permissions::run_cli(&args[1..]));
     }
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // After an update's relaunch made behind another app, the app starts
+    // without taking focus from it (relaunch.rs).
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(relaunch::takes_focus());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
@@ -325,6 +360,10 @@ pub fn run() {
             settings::write_project_setting,
             settings::read_desktop_prefs,
             settings::write_desktop_prefs,
+            relaunch::save_relaunch_checkpoint,
+            relaunch::take_relaunch_checkpoint,
+            relaunch::drop_relaunch_checkpoint,
+            relaunch::system_idle_secs,
             settings::open_worktree,
             spawns::spawn_log_tail,
             nebula_setup::nebula_status,

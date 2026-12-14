@@ -193,7 +193,7 @@ function ThreadItem({ worktree, pr, thread, ticked, onTick }: { worktree: Worktr
           }}
         >
           <textarea
-            className="prp-reply-box"
+            className="prp-reply-box" data-composer
             value={draft}
             autoFocus
             rows={3}
