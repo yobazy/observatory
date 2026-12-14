@@ -170,6 +170,32 @@ export function machines(...ids: string[]) {
     refuse(cmd: string, err: string) {
       errs[cmd] = err;
     },
+    /** Answer what's been asked of `id` with `cmd` and not answered yet:
+     *  `fn`'s value, or its Error's message as the refusal. */
+    async respond(id: string, cmd: string, fn: (args: Record<string, unknown>) => unknown) {
+      const ws = sock(id);
+      for (const m of msgs(ws)) {
+        if (m.cmd !== cmd || done(ws).has(m.id)) continue;
+        done(ws).add(m.id);
+        const r = fn(m.args);
+        ws.reply(r instanceof Error ? { id: m.id, err: r.message } : { id: m.id, ok: r ?? null });
+      }
+      await settle();
+    },
+    /** nebula's answer to the `variant` requests sent to `id`: Ack, or
+     *  Error with `err`. */
+    async ack(id: string, variant: string, err?: string) {
+      const ws = sock(id);
+      for (const m of msgs(ws)) {
+        const req = m.args.request as Record<string, { req_id: number }> | undefined;
+        if (m.cmd !== "send" || done(ws).has(m.id) || !req || typeof req !== "object" || !(variant in req)) continue;
+        done(ws).add(m.id);
+        ws.reply({ id: m.id, ok: null });
+        const req_id = req[variant].req_id;
+        ws.reply({ event: "nebula://event", payload: err ? { Error: { req_id, message: err } } : { Ack: { req_id, created: null } } });
+      }
+      await settle();
+    },
     /** `id` runs a server that cuts transcript reads to the tail. */
     cutsTail(id: string) {
       tails.add(id);

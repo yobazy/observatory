@@ -67,13 +67,31 @@ export function useHealthSettings(): Record<string, HealthSettings | null> {
   return Object.fromEntries(Object.entries(all).map(([id, h]) => [id, h.settings]));
 }
 
-/** "Don't auto-continue" this thread, or let it again. */
+/** "Don't auto-continue" this thread, or let it again; "don't compact" it.
+ *  Shown at once (S95), and put back if the machine refuses. */
 export async function setThreadHealth(hostId: string, agent: string, patch: { noCompact?: boolean; noContinue?: boolean }) {
   const ask = invokers.get(hostId);
   if (!ask) throw new Error("That machine isn't reached.");
-  const h = await ask<ThreadHealth>("set_thread_health", { agent, noCompact: patch.noCompact ?? null, noContinue: patch.noContinue ?? null });
-  put(hostId, { threads: withHealth(of(hostId).threads, h) });
+  const was = of(hostId).threads[agent];
+  const base: ThreadHealth = was ?? { agent, context: null, compactions: [], continue: null, noCompact: false, noContinue: false };
+  const shown = { ...base, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+  put(hostId, { threads: { ...of(hostId).threads, [agent]: shown } });
+  try {
+    const h = await ask<ThreadHealth>("set_thread_health", { agent, noCompact: patch.noCompact ?? null, noContinue: patch.noContinue ?? null });
+    put(hostId, { threads: withHealth(of(hostId).threads, h) });
+  } catch (e) {
+    const threads = { ...of(hostId).threads };
+    if (threads[agent] === shown) {
+      if (was) threads[agent] = was;
+      else delete threads[agent];
+      put(hostId, { threads });
+    }
+    throw e;
+  }
 }
+
+/** One thread's health as this phone knows it (its sheet's switches). */
+export const threadHealthOf = (hostId: string, agent: string): ThreadHealth | null => of(hostId).threads[agent] ?? null;
 
 /** Settings › Sessions: a machine's switches. */
 export async function setHealthSettings(hostId: string, patch: { idleCompaction?: boolean; autoContinue?: boolean }) {

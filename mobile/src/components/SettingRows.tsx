@@ -1,0 +1,226 @@
+// The rows of the phone's settings pages (S95): a row with its label, what
+// it's set to and where that comes from, opening a sheet of its choices or a
+// box to type in; a row with a switch; a read-only one. Every one is at
+// least TAP tall and wraps at large text rather than cutting off.
+import { useEffect, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import type { Choice } from "@shared/nebula/settingsPages";
+import { Sheet } from "./Sheet";
+import { haptic } from "@/lib/haptics";
+import { C, LH, R, T, TAP } from "@/theme";
+
+export function Toggle({ on, label, onChange, disabled }: { on: boolean; label: string; onChange(v: boolean): void; disabled?: boolean }) {
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={() => {
+        haptic.tap();
+        onChange(!on);
+      }}
+      hitSlop={7}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on, disabled }}
+      accessibilityLabel={label}
+      style={[styles.switch, on && styles.switchOn, disabled && styles.off]}
+    >
+      <View style={[styles.knob, on && styles.knobOn]} />
+    </Pressable>
+  );
+}
+
+/** A group of rows on a card, with its heading. */
+export function RowGroup({ title, note, children }: { title?: string; note?: string; children: ReactNode }) {
+  return (
+    <View style={styles.block}>
+      {title ? (
+        <Text style={styles.section} accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
+      <View style={styles.group}>{children}</View>
+      {note ? <Text style={styles.note}>{note}</Text> : null}
+    </View>
+  );
+}
+
+export const RowLine = () => <View style={styles.line} />;
+
+interface Base {
+  label: string;
+  /** What it's set to, with where it comes from. */
+  value: string;
+  /** A line under it: why it's out of step, what it does. */
+  note?: string | null;
+  disabled?: boolean;
+}
+
+/** A row that opens something: a sheet of choices, a box to type in. */
+export function OpenRow({ label, value, note, disabled, onPress }: Base & { onPress(): void }) {
+  return (
+    <Pressable
+      disabled={disabled}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${value}`}
+      accessibilityHint={note ?? undefined}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }, disabled && styles.off]}
+    >
+      <View style={styles.text}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.value}>{value}</Text>
+        {note ? <Text style={styles.note2}>{note}</Text> : null}
+      </View>
+      <Text style={styles.chevron} accessibilityElementsHidden importantForAccessibility="no">
+        ›
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A row with a switch. */
+export function SwitchRow({ label, value, note, disabled, on, onChange }: Base & { on: boolean; onChange(v: boolean): void }) {
+  return (
+    <View style={[styles.row, disabled && styles.off]}>
+      <View style={styles.text}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.value}>{value}</Text>
+        {note ? <Text style={styles.note2}>{note}</Text> : null}
+      </View>
+      <Toggle on={on} label={label} onChange={onChange} disabled={disabled} />
+    </View>
+  );
+}
+
+/** A row that only says. */
+export function InfoRow({ label, value, note }: Base) {
+  return (
+    <View style={styles.row} accessible accessibilityLabel={`${label}, ${value}`}>
+      <View style={styles.text}>
+        <Text style={styles.label}>{label}</Text>
+        <Text style={styles.value}>{value}</Text>
+        {note ? <Text style={styles.note2}>{note}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+/** Its choices, the one it's on ticked. */
+export function ChoiceSheet({ open, title, choices, current, onPick, onClose, children }: { open: boolean; title: string; choices: Choice[]; current: string | null; onPick(id: string): void; onClose(): void; children?: ReactNode }) {
+  return (
+    <Sheet
+      open={open}
+      title={title}
+      onClose={onClose}
+      groups={[choices.map((c) => ({ label: c.label, detail: c.id === current ? "✓" : undefined, onPress: () => c.id !== current && onPick(c.id) }))]}
+    >
+      {children}
+    </Sheet>
+  );
+}
+
+/** A box to type a value in, saved with Save. */
+export function TextSheet({ open, title, value, hint, lines, placeholder, keyboard, onSave, onClose }: { open: boolean; title: string; value: string; hint?: string; lines?: number; placeholder?: string; keyboard?: "default" | "decimal-pad"; onSave(v: string): void; onClose(): void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => {
+    if (open) setText(value);
+  }, [open, value]);
+  const changed = text.trim() !== value.trim();
+  return (
+    <Sheet open={open} title={title} onClose={onClose}>
+      <View style={styles.group}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          multiline={!!lines}
+          numberOfLines={lines}
+          style={[styles.input, lines ? { minHeight: LH.body * lines + 24, textAlignVertical: "top" } : null]}
+          placeholder={placeholder}
+          placeholderTextColor={C.faint}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType={keyboard}
+          accessibilityLabel={title}
+        />
+      </View>
+      {hint ? <Text style={styles.note}>{hint}</Text> : null}
+      <Pressable
+        disabled={!changed}
+        onPress={() => {
+          haptic.ok();
+          onSave(text);
+          onClose();
+        }}
+        accessibilityRole="button"
+        style={[styles.save, !changed && { opacity: 0.4 }]}
+      >
+        <Text style={styles.saveText}>Save</Text>
+      </Pressable>
+      <Pressable onPress={onClose} accessibilityRole="button" style={styles.cancel}>
+        <Text style={styles.cancelText}>Cancel</Text>
+      </Pressable>
+    </Sheet>
+  );
+}
+
+/** Pick one of a few, side by side, wrapping at large text. */
+export function Segments({ choices, current, label, onPick, disabled }: { choices: Choice[]; current: string | null; label: string; onPick(id: string): void; disabled?: boolean }) {
+  return (
+    <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {choices.map((c) => {
+        const on = c.id === current;
+        return (
+          <Pressable
+            key={c.id}
+            disabled={disabled}
+            onPress={() => {
+              haptic.tap();
+              if (!on) onPick(c.id);
+            }}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on, disabled }}
+            style={[styles.segment, on && styles.segmentOn, disabled && styles.off]}
+          >
+            <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{c.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export const rowStyles = StyleSheet.create({
+  page: { padding: 16, gap: 18 },
+  lead: { color: C.muted, fontSize: T.small, lineHeight: LH.small, paddingHorizontal: 4 },
+});
+
+const styles = StyleSheet.create({
+  block: { gap: 8 },
+  section: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4 },
+  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
+  line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
+  row: { minHeight: TAP + 16, paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12 },
+  text: { flex: 1, gap: 2 },
+  label: { color: C.text, fontSize: T.title, lineHeight: LH.title },
+  value: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, paddingHorizontal: 4 },
+  note2: { color: C.amber, fontSize: T.note, lineHeight: LH.note },
+  chevron: { color: C.faint, fontSize: T.chevron },
+  off: { opacity: 0.45 },
+  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
+  switchOn: { backgroundColor: C.done },
+  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },
+  knobOn: { alignSelf: "flex-end" },
+  input: { color: C.text, fontSize: T.body, lineHeight: LH.body, paddingHorizontal: 16, paddingVertical: 12, minHeight: TAP + 6 },
+  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: TAP + 6, marginTop: 12 },
+  saveText: { color: C.accentInk, fontSize: T.title, fontWeight: "700" },
+  cancel: { minHeight: TAP, alignItems: "center", justifyContent: "center", marginTop: 4, marginBottom: 6 },
+  cancelText: { color: C.muted, fontSize: T.title },
+  segments: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  segment: { minHeight: TAP, paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.raised, justifyContent: "center" },
+  segmentOn: { backgroundColor: C.accent },
+  segmentText: { color: C.text, fontSize: T.label, lineHeight: LH.label },
+  segmentTextOn: { color: C.accentInk, fontWeight: "700" },
+});

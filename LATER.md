@@ -105,3 +105,7 @@
 - S91: the sandbox has no PR of its own; S91 was checked live with a stand-in `gh` (Python, in its throwaway sandbox dir) serving a PR, threads and a failed log. Commit one as `scripts/fake-gh` and have `sandbox.sh` put it first on PATH, so PR work can be seen without GitHub.
 - S91: the PR panel shows comments as plain text; render their Markdown (bots' reports are mostly headings, tables and `<details>`), as the Read view does.
 - S91: the panel reads a log only for GitHub Actions checks; another CI's check (Vercel, CircleCI) links to its page. Read those through their own CLIs or APIs if it's worth it.
+- S95: a project's settings the phone changes on pc land in pc's nebula settings, but pc has no desktop brain to act on permissions, care, checks or push after a turn there (S43); the Mac app keeps its own card for a pc project. Act on pc's entry once the brain runs on the hub.
+- S95: the phone shows a project's shared files read only, and its worktree scripts, skills, task kinds, open command and lead not at all; add them if they're wanted away from the Mac.
+- S95: the phone has one dark palette (`userInterfaceStyle: dark`), so "light and dark" screenshots look the same; a light palette is a change to every screen.
+- S95: Every thread's "Standard" written to a machine whose desktop app is open is kept: the app reads its prefs again when its window comes to the front. A save the app makes before that (with the window already in front) can still put its older value back; merge prefs key by key on save if that bites.

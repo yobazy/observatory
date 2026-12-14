@@ -12,6 +12,12 @@ export const filesHref = (hostId: string, id: string, dir?: string) =>
   ({ pathname: "/h/[host]/files/[id]", params: dir ? { host: hostId, id, dir } : { host: hostId, id } }) as const;
 export const fileHref = (hostId: string, id: string, path: string) => ({ pathname: "/h/[host]/file", params: { host: hostId, id, path } }) as const;
 
+/** A project's settings page (S95), on the machine given, else its first reached. */
+export function projectSettingsHref(g: { key: string; locations: { hostId: string; online: boolean }[] }, hostId?: string) {
+  const at = g.locations.find((l) => l.hostId === hostId) ?? g.locations.find((l) => l.online) ?? g.locations[0];
+  return { pathname: "/project-settings", params: { key: g.key, host: at?.hostId ?? "" } } as const;
+}
+
 /** The machine the screen is for, from its route. */
 export function useHostId(): string {
   const { host } = useLocalSearchParams<{ host?: string }>();
