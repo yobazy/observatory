@@ -229,6 +229,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Waking…** while a sleeping thread starts up to take it.
 - **Queue next** holds a message until the agent's turn ends. You can edit it or take it back
   before it goes.
+- **How full the context is**: a small ring beside the reply box fills as the thread's context
+  does, from its last response's size against the model's window (200k, or 1M for a 1M-context
+  model). It turns amber past 80% and red past 92%; hover it for the numbers. When the model isn't
+  known it shows the count alone. A compaction's folded recap says how big the context was before
+  and after ("152k → 9.8k tokens"), and "Compacting the conversation…" shows while it runs.
+- **Usage limits**: a thread stopped at its plan's limit gets a card over the reply box saying when
+  the limit resets. **Continue** turns on once it has, and **Continue when it resets** queues a
+  "continue" for a minute after, which you can cancel from the card. When the machine's own
+  auto-continue is on, the card says when it goes, with **Don't**. The card fades once the thread
+  is working again.
+- **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
+  **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
+  finished first.
 - **Quick commands**: prompts and terminal text you send often, saved once and sent to the thread
   you're on in one click. **Quick** beside the reply box and in the terminal's top corner lists
   them, the project's own first, then the ones for every project (`1`–`9` or `↵` sends one), and
