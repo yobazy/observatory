@@ -24,6 +24,7 @@ import { resumeIdea } from "../nebula/parkRunner";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
+import { Empty } from "./Marks";
 
 const UNSORTED = "unsorted";
 
@@ -188,7 +189,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           </section>
         ))}
         {!shown.length && (ideas.length > 0 || show === "done") && (
-          <p className="usage-empty">{query || focus ? "No idea matches." : show === "done" ? "Nothing done yet." : ""}</p>
+          <Empty line={query || focus ? "No idea matches" : show === "done" ? "Nothing done yet" : ""} />
         )}
       </div>
 
@@ -493,7 +494,7 @@ export function IdeasEntry() {
   const on = state.view === "ideas";
   return (
     <button
-      className={`side-stat${on ? " is-on" : ""}`}
+      className={`side-stat${on ? " is-on" : ""}${open.length ? "" : " is-zero"}`}
       onClick={() => (on ? setState({ view: "sessions" }) : openIdeas())}
       title={`Ideas: ${open.length ? `${open.length} to start` : "none yet"}${late ? `, ${late} overdue` : ""}. Things written down to start later, by project, with a priority and a deadline (⇧⌘I)`}
     >

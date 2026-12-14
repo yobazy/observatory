@@ -80,18 +80,6 @@
   flex-direction: column;
   gap: 6px;
 }
-/* An empty column: a dashed slot where a card would sit; what the column
-   holds is on hover, here and over its name. */
-.st-none {
-  display: grid;
-  place-items: center;
-  height: 44px;
-  border: 1px dashed color-mix(in srgb, var(--line) 80%, transparent);
-  border-radius: var(--r-md);
-  color: var(--faint);
-  font-size: 11.5px;
-}
-
 .st-card {
   position: relative;
   border: 1px solid var(--line);
@@ -223,7 +211,8 @@
   font-variant-numeric: tabular-nums;
 }
 .st-checks {
-  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
 }
 
 .st-act {
@@ -236,4 +225,7 @@
   color: var(--faint);
   font-size: 11px;
   line-height: 1.4;
+}
+.st-checks .mark {
+  color: inherit;
 }

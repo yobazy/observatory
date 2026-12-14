@@ -20,6 +20,7 @@ import { ProjectIcon } from "./ProjectIcon";
 import { RailButton } from "./RailButton";
 import { AgentDot } from "./StatusDot";
 import "../stages.css";
+import { Empty, newTask, ToneMark, type MarkKind } from "./Marks";
 
 /** The board's cards from the app's state now. */
 function cardsOf(s: State, now: number): StageCard[] {
@@ -127,7 +128,7 @@ export function StagesView() {
         .join(" · ")
     : all.length
       ? "No branches match the filter."
-      : "No agent branches yet";
+      : "0 branches";
 
   return (
     <section className="usage stages" aria-labelledby="stages-title">
@@ -163,31 +164,35 @@ export function StagesView() {
         </div>
       </header>
 
-      <div className="st-board">
-        {STAGES.map((s) => (
-          <section key={s.id} className={`st-col is-${s.id}`} aria-label={`${s.label}, ${n(s.id)}`}>
-            <h2 className="st-col-head" title={s.hint}>
-              <span className="st-col-name">{s.label}</span>
-              <span className="st-count">{n(s.id)}</span>
-              {s.id === "merged" && canGo.length > 1 && (
-                <button className="link-btn st-col-act" onClick={() => askCleanUp(canGo)} title="Clean up every merged branch nothing would be lost from">
-                  Clean up {canGo.length}
-                </button>
-              )}
-            </h2>
-            <ul className="st-cards">
-              {cols[s.id].map((c) => (
-                <Card key={c.worktree} card={c} state={state} now={now} verdict={verdicts.get(c.worktree)} onCleanUp={() => askCleanUp([c])} />
-              ))}
-              {n(s.id) === 0 && (
-                <li className="st-none" title={s.hint}>
-                  None
-                </li>
-              )}
-            </ul>
-          </section>
-        ))}
-      </div>
+      {all.length === 0 ? (
+        <Empty
+          line="No agent branches yet"
+          title="A task started in a new worktree shows here."
+          action={{ label: "New task", keys: "⌘N", run: newTask }}
+        />
+      ) : (
+        <div className="st-board">
+          {STAGES.map((s) => (
+            <section key={s.id} className={`st-col is-${s.id}`} aria-label={`${s.label}, ${n(s.id)}`}>
+              <h2 className="st-col-head" title={s.hint}>
+                <span className="st-col-name">{s.label}</span>
+                <span className="st-count">{n(s.id)}</span>
+                {s.id === "merged" && canGo.length > 1 && (
+                  <button className="link-btn st-col-act" onClick={() => askCleanUp(canGo)} title="Clean up every merged branch nothing would be lost from">
+                    Clean up {canGo.length}
+                  </button>
+                )}
+              </h2>
+              <ul className="st-cards">
+                {cols[s.id].map((c) => (
+                  <Card key={c.worktree} card={c} state={state} now={now} verdict={verdicts.get(c.worktree)} onCleanUp={() => askCleanUp([c])} />
+                ))}
+                {n(s.id) === 0 && <Empty as="li" slot line="None" title={s.hint} />}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
       {dialog && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}
     </section>
   );
@@ -203,7 +208,7 @@ function prTone(pr: StagePr): string {
 }
 
 /** A PR's checks as a glyph: ✓ green, ✕ failing, • running. */
-const CHECK_MARK: Record<StagePr["checks"], string> = { passing: "✓", failing: "✕", pending: "•", none: "" };
+const CHECK_MARK: Record<StagePr["checks"], MarkKind | null> = { passing: "good", failing: "bad", pending: "pending", none: null };
 
 function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state: State; now: number; verdict: Verdict | undefined; onCleanUp: () => void }) {
   const project = state.projects[card.project];
@@ -243,7 +248,7 @@ function Card({ card, state, now, verdict, onCleanUp }: { card: StageCard; state
             <span className="st-pr-num">#{card.pr.number}</span>
             {CHECK_MARK[card.pr.checks] && card.pr.state !== "merged" && card.pr.state !== "closed" && (
               <span className={`st-checks is-${card.pr.checks}`} aria-hidden>
-                {CHECK_MARK[card.pr.checks]}
+                <ToneMark tone={CHECK_MARK[card.pr.checks]} />
               </span>
             )}
             <span>{prWord(card.pr)}</span>

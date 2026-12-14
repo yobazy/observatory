@@ -188,9 +188,16 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
             <MatrixChart points={points} split={at} selected={cursorRow?.idea.id ?? null} onSelect={setCursor} />
             <p
               className="mx-legend"
-              title={`${at.median ? "Split at the median of what's scored." : "Split at value 5 and an hour or two, until six are scored."} Dashed: suggested, or the project's Reach.`}
+              title={`${at.median ? "Split at the median of what's scored." : "Split at value 5 and an hour or two, until six are scored."} Hover a dot for its score.`}
             >
-              Hover a dot for its score
+              <span className="mx-key">
+                <span className="mx-swatch" aria-hidden />
+                scored
+              </span>
+              <span className="mx-key">
+                <span className="mx-swatch is-soft" aria-hidden />
+                suggested, or the project&apos;s Reach
+              </span>
             </p>
             {shownRow && (
               <div className="mx-focus" aria-live="polite">

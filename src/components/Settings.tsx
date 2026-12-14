@@ -50,6 +50,7 @@ import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
 import { PhonePushes, QuietHours, Sounds } from "./SettingsNotify";
+import { Empty } from "./Marks";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -254,11 +255,9 @@ export function SettingsView() {
                   </section>
                 ))}
                 {nothing && (
-                  <p className="usage-empty">
-                    {find.searching
-                      ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”.`
-                      : `Every setting ${scope ? `in ${scope} ` : ""}is at its default.`}
-                  </p>
+                  <Empty mark={find.searching ? "none" : "good"} line={find.searching
+                    ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”`
+                    : `Every setting ${scope ? `in ${scope} ` : ""}is at its default`} />
                 )}
               </>
             ) : (
@@ -365,7 +364,7 @@ function ReadView() {
       <Setting id="notes-folder">
         <div className="setting-text">
           <span className="setting-label">Notes folder</span>
-          <span className="setting-hint">
+          <span className="setting-hint is-shown">
             {prefs.notesFolder ? (
               <>
                 Save as note writes a reply to <code>{prefs.notesFolder}</code>.
@@ -711,7 +710,7 @@ function LeadsSettings() {
         <Setting id="lead-answers">
           <div className="setting-text">
             <span className="setting-label">Answers</span>
-            <span className="setting-hint">
+            <span className="setting-hint is-shown">
               {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."} Every lead writes one line per answer to{" "}
               <code>answers.log</code> beside its notes.
             </span>
@@ -777,7 +776,7 @@ function Updates() {
       <Setting id="updates">
         <div className="setting-text">
           <span className="setting-label">Observatory {version ?? ""}</span>
-          <span className="setting-hint">{status}</span>
+          <span className="setting-hint is-shown">{status}</span>
           {(update.kind === "ready" || update.kind === "downloading") && update.notes.length > 0 && (
             <ul className="update-notes update-notes-settings">
               {update.notes.map((n) => (
@@ -1021,7 +1020,7 @@ function CodeEditor() {
         <label className="setting-label" htmlFor="set-editor">
           Code editor
         </label>
-        <span className="setting-hint">
+        <span className={`setting-hint${editors.length === 0 ? " is-shown" : ""}`}>
           What a branch's {"</>"} button opens its checkout in.{" "}
           {editors.length === 0 && "No editor this app knows was found in Applications."}
         </span>

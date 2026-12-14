@@ -65,6 +65,11 @@
      press feedback is quick and plain. (Timings after Orca, MIT,
      Copyright (c) 2026 Lovecast Inc.: src/renderer/src/assets/main.css.) */
   --dur-quick: 120ms;
+  /* How long the pointer rests before a hint card opens: long enough that
+     passing over a list doesn't flash them. */
+  --delay-hint: 300ms;
+  /* A state mark's size (Marks.tsx): ✓ ✕, a question's dot, a clock. */
+  --mark: 10px;
   --dur-enter: 240ms;
   --ease-enter: cubic-bezier(0.2, 0, 0, 1);
   --dur-exit: 180ms;
@@ -3054,12 +3059,60 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--faint);
   padding: 24px;
 }
-/* An empty state's one glyph, before its one line. */
-.empty-glyph {
-  margin-right: 8px;
+/* The app's state marks (Marks.tsx): one size, its tone's color. */
+.mark {
+  flex: none;
+  width: var(--mark);
+  height: var(--mark);
   color: var(--muted);
-  font-size: 15px;
-  vertical-align: -1px;
+}
+.mark.is-good {
+  color: var(--st-done);
+}
+.mark.is-bad {
+  color: var(--st-error);
+}
+.mark.is-ask {
+  color: var(--st-waiting);
+}
+/* An empty state (Marks.tsx Empty): a mark, one short line, one next step.
+   As a slot, a dashed place where a card would sit. */
+.empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 14px 24px;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.empty-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.empty-act::before {
+  content: "·";
+  margin-right: 2px;
+  color: var(--faint);
+}
+.empty.is-slot {
+  justify-content: center;
+  height: 44px;
+  padding: 0;
+  border: 1px dashed color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: var(--r-md);
+  font-size: 11.5px;
+}
+.feed .empty {
+  padding: 6px 10px;
+}
+.empty:is(.map-side-empty, .map-traffic-empty) {
+  padding: 0;
+}
+.empty.inbox-empty {
+  justify-content: center;
 }
 
 .tiles {
@@ -3766,15 +3819,77 @@ td.task-last {
 }
 /* Settings reads as labels and controls: a row's hint waits under its label
    and shows, as a small card, when the pointer rests on the row's text or its
-   control has the keyboard. It stays in the page for screen readers and
-   search, and shows in place while searching (the pane's is-filtering), so a
-   match in it is seen. A hint holding a link or a button stays in place, as
-   does one marked is-shown: the few a label can't do without. */
+   control has the keyboard. It stays in the page for screen readers (tied to
+   its control, SettingsKit.tsx) and search, and shows in place while
+   searching (the pane's is-filtering), so a match in it is seen. A stacked
+   row's card opens above its text, since its control sits right under it.
+   In place: one holding a link or a button, one marked is-shown (state or a
+   warning), and one whose ⓘ is on. */
+.setting-text:has(> .setting-info) {
+  flex-flow: row wrap;
+  align-items: center;
+  column-gap: 6px;
+}
+.setting-text:has(> .setting-info) > :not(.setting-label, .setting-info) {
+  flex-basis: 100%;
+}
+/* The long why behind a row, one click away (Settings › Agents' launch
+   flags, what the status hooks log). */
+.setting-more {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.setting-more > summary {
+  width: max-content;
+  color: var(--faint);
+  cursor: pointer;
+}
+.setting-more > summary:hover,
+.setting-more[open] > summary {
+  color: var(--text);
+}
+.setting-more > p {
+  margin: 4px 0 0;
+}
+.setting-more > .launch-table {
+  margin-top: 8px;
+}
+.setting-info {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--faint);
+}
+.setting-info:hover,
+.setting-info.is-on {
+  color: var(--text);
+  background: var(--shade-hover);
+}
+@media (hover: none) {
+  /* No hover, no card: every hint is in place already. */
+  .setting-info {
+    display: none;
+  }
+}
+.setting-info:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+  color: var(--text);
+}
 @media (hover: hover) {
-  .settings-pane:not(.is-filtering) .setting-text:has(> .setting-hint) {
+  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open) > .setting-text:has(> .setting-hint) {
     position: relative;
   }
-  .settings-pane:not(.is-filtering) .setting-text > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
+  .settings-pane:not(.is-filtering)
+    .setting:not(.is-hint-open)
+    > .setting-text
+    > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
     position: absolute;
     top: calc(100% + 6px);
     left: -10px;
@@ -3792,20 +3907,28 @@ td.task-last {
     transform: translateY(-3px);
     pointer-events: none;
     transition:
-      opacity var(--dur-quick, 0.12s) ease,
-      transform var(--dur-quick, 0.12s) ease;
+      opacity var(--dur-quick) ease,
+      transform var(--dur-quick) ease;
   }
-  .settings-pane:not(.is-filtering) .setting-text:hover > .setting-hint,
-  .settings-pane:not(.is-filtering) .setting:not(.setting-stack):focus-within .setting-text > .setting-hint {
+  .settings-pane:not(.is-filtering)
+    .setting.setting-stack:not(.is-hint-open)
+    > .setting-text
+    > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+  /* As specific as the card's own rule, so it wins by coming after it. */
+  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open) > .setting-text:hover > .setting-hint,
+  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open):focus-within > .setting-text > .setting-hint {
     opacity: 1;
     transform: none;
-    transition-delay: 0.3s;
+    transition-delay: var(--delay-hint);
   }
   /* The label says there's more to read under it. */
-  .settings-pane:not(.is-filtering) .setting-text:has(> .setting-hint:not(.is-shown, :has(a, button, input, select, textarea))) > .setting-label {
-    cursor: help;
-  }
-  .settings-pane:not(.is-filtering) .setting-text:hover:has(> .setting-hint:not(.is-shown, :has(a, button, input, select, textarea))) > .setting-label {
+  .settings-pane:not(.is-filtering)
+    .setting:not(.is-hint-open)
+    > .setting-text:hover:has(> .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)))
+    > .setting-label {
     text-decoration: underline dotted var(--faint);
     text-underline-offset: 3px;
   }
@@ -5244,24 +5367,9 @@ td.task-last {
 }
 .ts-parts .ts-part {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   color: var(--text);
-}
-.ts-tone {
-  font-size: 11px;
-  font-weight: 700;
-}
-.ts-tone.is-good {
-  color: var(--st-done);
-}
-.ts-tone.is-bad {
-  color: var(--st-error);
-}
-.ts-tone.is-ask {
-  color: var(--st-waiting);
-  font-size: 8px;
-  transform: translateY(-1px);
 }
 .ts-more {
   color: var(--faint);
@@ -5357,19 +5465,10 @@ td.task-last {
   color: var(--text);
 }
 .ts-mark {
+  display: inline-grid;
+  place-items: center;
   width: 12px;
   flex: none;
-  text-align: center;
-  font-size: 11px;
-}
-.ts-mark.is-ok {
-  color: var(--st-done);
-}
-.ts-mark.is-bad {
-  color: var(--st-error);
-}
-.ts-mark.is-pending {
-  color: var(--faint);
 }
 /* The commands a turn ran: one line until you go looking for them. */
 .ts-fold {
@@ -7862,9 +7961,8 @@ body.is-reordering * {
   color: var(--accent);
 }
 .mark-safe {
-  color: var(--st-done);
-  font-size: 11px;
-  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
 }
 
 .task-color {
@@ -8209,14 +8307,11 @@ button.attempt-status:hover span:nth-child(2) {
   font-variant-numeric: tabular-nums;
 }
 /* A branch's cost and the main checkout's note wait for the pointer, with
-   the band's actions: the head reads as just the branch's name. */
+   the band's actions: the head reads as just the branch's name, which keeps
+   their room until then. */
 @media (hover: hover) {
-  .band-head :is(.band-cost, .band-note) {
-    opacity: 0;
-    transition: opacity var(--dur-quick) ease;
-  }
-  .band-head:is(:hover, :focus-within) :is(.band-cost, .band-note) {
-    opacity: 1;
+  .band-head:not(:hover, :focus-within) :is(.band-cost, .band-note) {
+    display: none;
   }
 }
 
@@ -10202,9 +10297,12 @@ button.board-main:hover .board-title {
 /* What an idea hasn't been given (a priority, a deadline) and the project
    picker, which its group's name already says, wait for the pointer or the
    keyboard: a row reads as its words, its score and its age. */
+.idea-meta > :is(.idea-prio:not(.is-high, .is-medium, .is-low), .idea-add-due, .idea-project) {
+  order: 1;
+}
 @media (hover: hover) {
   .idea:not(:hover, :focus-within, .is-selected) :is(.idea-prio:not(.is-high, .is-medium, .is-low), .idea-add-due, .idea-project) {
-    display: none;
+    visibility: hidden;
   }
 }
 .idea-actions {
@@ -10278,6 +10376,8 @@ button.board-main:hover .board-title {
   background: var(--st-error);
 }
 .auto-list {
+  /* The rows' columns, shared with the names over them. */
+  --auto-cols: 9px 8px minmax(140px, 1.3fr) minmax(110px, 1fr) minmax(100px, 0.8fr) minmax(100px, 0.8fr) minmax(140px, 1.4fr);
   display: flex;
   flex-direction: column;
   margin: 0;
@@ -10288,7 +10388,7 @@ button.board-main:hover .board-title {
 /* The columns' names once, on the rows' grid (.auto-head). */
 .auto-cols {
   display: grid;
-  grid-template-columns: 9px 8px minmax(140px, 1.3fr) minmax(110px, 1fr) minmax(100px, 0.8fr) minmax(100px, 0.8fr) minmax(140px, 1.4fr);
+  grid-template-columns: var(--auto-cols);
   column-gap: 12px;
   padding: 7px 12px 7px 4px;
   border-bottom: 1px solid var(--line);
@@ -10301,7 +10401,7 @@ button.board-main:hover .board-title {
 }
 .auto-head {
   display: grid;
-  grid-template-columns: 9px 8px minmax(140px, 1.3fr) minmax(110px, 1fr) minmax(100px, 0.8fr) minmax(100px, 0.8fr) minmax(140px, 1.4fr);
+  grid-template-columns: var(--auto-cols);
   align-items: center;
   column-gap: 12px;
   width: 100%;
@@ -11578,7 +11678,9 @@ button.board-main:hover .board-title {
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
+  background: none;
   color: var(--muted);
+  font: inherit;
   font-size: 11.5px;
   cursor: help;
 }
@@ -11601,13 +11703,11 @@ button.board-main:hover .board-title {
   pointer-events: none;
   transition: opacity var(--dur-quick) ease;
 }
-.inbox-keys-wrap:is(:hover, :focus-visible) > .inbox-keys {
+.inbox-keys-wrap:is(:hover, :focus-within) > .inbox-keys {
   opacity: 1;
 }
-.inbox-keys-wrap:focus-visible {
+.inbox-keys-chip:focus-visible {
   outline: none;
-}
-.inbox-keys-wrap:focus-visible > .inbox-keys-chip {
   box-shadow: var(--ring-cursor);
 }
 .inbox-chord {
@@ -14735,6 +14835,9 @@ button.status-row:focus-visible {
 .insp-pad > .insp-empty {
   padding: 2px 4px;
 }
+.empty.insp-empty {
+  font-size: inherit;
+}
 
 /* The toggle at the band's right end, with what changed since you looked. */
 .insp-toggle {
@@ -15661,12 +15764,6 @@ button.status-row:focus-visible {
   margin-left: auto;
   font-size: 11.5px;
 }
-.feed-empty {
-  margin: 6px 10px;
-  color: var(--faint);
-  font-size: 12px;
-  line-height: 1.5;
-}
 .feed-list {
   display: grid;
   gap: 1px;
@@ -15753,14 +15850,33 @@ button.status-row:focus-visible {
   padding: 0;
   box-shadow: none;
 }
-.feed-bad {
-  color: var(--st-error);
-  font-size: 10.5px;
-  font-weight: 700;
+/* Each row's kind as a thin bar at its left edge, so a failed thread and
+   one waiting on you differ at a glance; the plate's mark says it too. */
+.feed-item::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 9px;
+  bottom: 9px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--feed-tone, transparent);
 }
-.feed-empty-mark {
-  margin-right: 6px;
-  color: var(--st-done);
+.feed-item.is-waiting {
+  --feed-tone: var(--st-waiting);
+}
+.feed-item.is-finished {
+  --feed-tone: color-mix(in srgb, var(--st-done) 70%, transparent);
+}
+.feed-item.is-followup {
+  --feed-tone: var(--accent);
+}
+.feed-item.is-failed {
+  --feed-tone: var(--st-error);
+}
+.feed-text > .mark {
+  margin-right: 5px;
+  vertical-align: -1px;
 }
 .feed-age {
   flex: none;
@@ -15774,9 +15890,6 @@ button.status-row:focus-visible {
   text-overflow: ellipsis;
   color: var(--muted);
   font-size: 12.5px;
-}
-.feed-text.is-error {
-  color: var(--st-error);
 }
 .feed-where {
   display: flex;
@@ -15835,6 +15948,11 @@ button.status-row:focus-visible {
   color: var(--accent);
 }
 
+/* A count at zero steps back to the faint text color (still 4.5:1 on the
+   bar in every mode): nothing there to look at. Its label stays as it is. */
+.status-bar :is(.status-item.is-zero .status-count, .status-count.is-zero, .side-stat.is-zero .side-stat-value) {
+  color: var(--faint);
+}
 /* Uncommitted, Ideas and Decisions in the status bar, as plain counts. */
 .status-stats {
   display: flex;

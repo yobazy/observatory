@@ -102,13 +102,13 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
         {project ? <ProjectIcon project={project} size={28} /> : <span className="project-page-home" aria-hidden>⌂</span>}
         <div className="project-page-title">
           <h2>{folderHome ? "Home" : name}</h2>
-          <p className="setting-hint" title={folder}>
+          <p className="setting-hint is-shown" title={folder}>
             {tilde(folder)}
           </p>
         </div>
       </header>
       {!saved && (
-        <p className="setting-hint project-page-draft">
+        <p className="setting-hint project-page-draft is-shown">
           {readError
             ? `Couldn't read the folder: ${readError}.`
             : sources
@@ -351,8 +351,10 @@ function ChecksRow({ card, sources, patch }: { card: ProjectCard; sources: CardS
         </label>
         <span className="setting-hint">
           Check finished work before it shows as done. These run in the checkout, one per line, then a read-only reviewer reads the result.
-          {on && prefs.reviewOn !== true && " Check before done is off in Settings, so only Careful threads are checked."}
         </span>
+        {on && prefs.reviewOn !== true && (
+          <span className="setting-hint is-shown">Check before done is off in Settings, so only Careful threads are checked.</span>
+        )}
       </div>
       <span className="project-inline">
         <Switch id="proj-checks" on={on} onChange={(v) => patch({ reviewOff: v ? undefined : true })} />
@@ -419,10 +421,8 @@ function HomeRows({ target, card, patch }: { target: ProjectTarget; card: Projec
           <label className="setting-label" htmlFor="proj-home">
             Use as Home
           </label>
-          <span className="setting-hint">
-            Errands and scheduling run here.
-            {!card.isHome && elsewhere && ` Home moves here from ${elsewhere}.`}
-          </span>
+          <span className="setting-hint">Errands and scheduling run here.</span>
+          {!card.isHome && elsewhere && <span className="setting-hint is-shown">Home moves here from {elsewhere}.</span>}
         </div>
         {folderHome ? (
           <button

@@ -9,6 +9,7 @@ import { duration, summarize, type Turn } from "../nebula/turnsummary";
 import { noteTurn } from "../nebula/verdicts";
 import { Resizer, TURN_STRIP, useColumnWidth } from "./Resizer";
 import type { Agent, Worktree } from "../nebula/types";
+import { ToneMark } from "./Marks";
 
 const OPEN_KEY = "observatory.turnStrip.open";
 
@@ -101,17 +102,9 @@ export function useTurn(agent: Agent): Turn | null {
 const harness = (agent: Agent) => (agent.kind === "codex" ? "Codex" : "Claude");
 
 function Mark({ ok }: { ok: boolean | null }) {
-  return ok === null ? (
-    <span className="ts-mark is-pending" aria-label="Running">
-      …
-    </span>
-  ) : ok ? (
-    <span className="ts-mark is-ok" aria-label="Worked">
-      ✓
-    </span>
-  ) : (
-    <span className="ts-mark is-bad" aria-label="Failed">
-      ✕
+  return (
+    <span className="ts-mark" role="img" aria-label={ok === null ? "Running" : ok ? "Worked" : "Failed"}>
+      <ToneMark tone={ok === null ? "pending" : ok ? "good" : "bad"} />
     </span>
   );
 }
@@ -126,17 +119,6 @@ const TONE_RANK = (tone: string | null) => (tone === "ask" ? 0 : tone === "bad" 
 /** The facts a one-line summary keeps, here and in the Inbox. */
 export function topFacts<P extends { tone: string | null }>(headline: P[]): P[] {
   return [...headline].sort((a, b) => TONE_RANK(a.tone) - TONE_RANK(b.tone)).slice(0, SHOWN_PARTS);
-}
-
-/** A fact's tone as a mark before it, so its words keep the text's color:
- *  a dot for a question, ✓ and ✕ for checks, nothing for the rest. */
-function ToneMark({ tone }: { tone: string | null }) {
-  if (!tone) return null;
-  return (
-    <span className={`ts-tone is-${tone}`} aria-hidden>
-      {tone === "good" ? "✓" : tone === "bad" ? "✕" : "●"}
-    </span>
-  );
 }
 
 /** One quiet line above the terminal: what the thread did in its latest
@@ -182,8 +164,11 @@ export function TurnStrip({ agent, worktree }: { agent: Agent; worktree: Worktre
               </span>
             ))}
             {sum.headline.length > shown.length && (
-              <span className="ts-more" aria-label={`and ${sum.headline.length - shown.length} more`}>
-                +{sum.headline.length - shown.length}
+              <span className="ts-more">
+                <span aria-hidden>+{sum.headline.length - shown.length}</span>
+                <span className="sr-only">
+                  , and {sum.headline.filter((p) => !shown.includes(p)).map((p) => p.text).join(", ")}
+                </span>
               </span>
             )}
           </span>

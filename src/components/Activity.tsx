@@ -18,6 +18,7 @@ import {
   type Proc,
 } from "../nebula/activity";
 import { remember, settle, smooth, type Margin, type Ordering } from "../nebula/calm";
+import { Empty } from "./Marks";
 
 type Sort = "cpu" | "memory";
 
@@ -315,7 +316,7 @@ export function ActivityView() {
 
       <div className="usage-body" ref={body} onMouseEnter={() => setLooking(true)} onMouseLeave={() => setLooking(false)}>
         {error && <p className="usage-empty" role="alert">Couldn't read what's running: {error}</p>}
-        {processes && !projects.length && <p className="usage-empty">Nothing is running in your projects' folders.</p>}
+        {processes && !projects.length && <Empty line="Nothing running in your projects" />}
         {projects.length > 0 && (
           <ul className="act-projects">
             {projects.map((g) => {

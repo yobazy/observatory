@@ -217,19 +217,13 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
           {p.failing.length === 1 ? "1 check failing" : `${p.failing.length} checks failing`}
         </button>,
       );
-    // The line keeps what needs you and what you can click; the plain facts
-    // around them are on hover over the PR's number.
+    // Every blocker stays on the line, the first of them in color; only
+    // "checks pass" waits on hover over the PR's number.
     const quiet: string[] = [];
     if (!done && p.checks === "pending") parts.push(<span key="checks">checks running</span>);
     else if (!done && p.checks === "passing") quiet.push("checks pass");
-    if (!done && p.conflicts) {
-      if (loud === "conflicts") parts.push(<span key="conflicts" className="pr-loud">conflicts with base</span>);
-      else quiet.push("conflicts with base");
-    }
-    if (!done && p.review === "changes") {
-      if (loud === "changes") parts.push(<span key="changes" className="pr-loud">changes requested</span>);
-      else quiet.push("changes requested");
-    }
+    if (!done && p.conflicts) parts.push(<span key="conflicts" className={loud === "conflicts" ? "pr-loud" : undefined}>conflicts with base</span>);
+    if (!done && p.review === "changes") parts.push(<span key="changes" className={loud === "changes" ? "pr-loud" : undefined}>changes requested</span>);
     if (!done && p.review === "approved") parts.push(<span key="approved">approved</span>);
     if (open.length)
       parts.push(
