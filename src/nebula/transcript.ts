@@ -93,14 +93,51 @@ export function heldAtPrompt(
 }
 
 /** `prev` brought up to date with `next`, which starts at some entry `prev`
- *  may already hold (the last one, whose steps can still gain results). */
+ *  may already hold (the last one, whose steps can still gain results). An
+ *  entry read again unchanged is kept as the object it was, and when nothing
+ *  changed at all `prev` itself comes back: the Read view redraws only the
+ *  rows that changed, and nothing when none did. */
 export function merge(prev: Entry[], next: Entry[], dropped: number): Entry[] {
-  if (!next.length) return prev.filter((e) => e.n >= dropped);
-  const from = next[0].n;
-  return [...prev.filter((e) => e.n >= dropped && e.n < from), ...next];
+  const kept = prev.filter((e) => e.n >= dropped && (!next.length || e.n < next[0].n));
+  const had = new Map(prev.map((e) => [e.n, e]));
+  const read = next.map((e) => {
+    const was = had.get(e.n);
+    return was && sameEntry(was, e) ? was : e;
+  });
+  const out = [...kept, ...read];
+  return out.length === prev.length && out.every((e, i) => e === prev[i]) ? prev : out;
 }
 
-const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+/** Whether `b` says what `a` does: a cheap look at what can change in an
+ *  entry read again (its text, its steps' results, its thinking), in place of
+ *  comparing the two in full. */
+export function sameEntry(a: Entry, b: Entry): boolean {
+  if (a === b) return true;
+  if (a.n !== b.n || a.kind !== b.kind || a.at !== b.at || a.text !== b.text || a.steps.length !== b.steps.length) return false;
+  if (a.thought?.text !== b.thought?.text || a.thought?.secs !== b.thought?.secs) return false;
+  return a.steps.every((s, i) => {
+    const t = b.steps[i];
+    return (
+      s.tool === t.tool &&
+      s.target === t.target &&
+      s.ok === t.ok &&
+      s.detail === t.detail &&
+      s.endMs === t.endMs &&
+      s.exit === t.exit &&
+      s.id === t.id &&
+      sameJson(s.input, t.input) &&
+      sameJson(s.output, t.output) &&
+      sameJson(s.agent, t.agent)
+    );
+  });
+}
+
+/** The few small objects a step carries (a todo list, a subagent's report),
+ *  compared by what they say. */
+const sameJson = (a: unknown, b: unknown) => a === b || (a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b));
+
+/** The tools that change a file. transcript.rs keeps its own list. */
+export const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const LOOKS = new Set(["Read", "Grep", "Glob", "LS"]);
 /** The tools that set or read the plan: TodoWrite, and the Task tools newer
  *  Claude Code uses instead. */

@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
-use std::io::{BufRead, BufReader, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, ErrorKind, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -850,10 +850,9 @@ impl Reading {
         }
     }
 
-    fn catch_up(&mut self) {
-        let Ok(len) = std::fs::metadata(&self.log).map(|m| m.len()) else {
-            return;
-        };
+    /// Read what the log gained: an error when it can't, NotFound if it's gone.
+    fn catch_up(&mut self) -> std::io::Result<()> {
+        let len = std::fs::metadata(&self.log)?.len();
         if len < self.offset {
             *self = Reading {
                 log: self.log.clone(),
@@ -863,14 +862,10 @@ impl Reading {
             };
         }
         if len == self.offset {
-            return;
+            return Ok(());
         }
-        let Ok(mut f) = File::open(&self.log) else {
-            return;
-        };
-        if f.seek(SeekFrom::Start(self.offset)).is_err() {
-            return;
-        }
+        let mut f = File::open(&self.log)?;
+        f.seek(SeekFrom::Start(self.offset))?;
         let mut reader = BufReader::new(f);
         let mut line = Vec::new();
         loop {
@@ -895,15 +890,15 @@ impl Reading {
                 }
             }
         }
+        Ok(())
     }
 }
 
 /// `session`'s conversation, the entries numbered `from` on (all kept ones
-/// when `from` is none). An entry of steps can still gain results, so the
-/// webview asks again from its last entry. `last` keeps only the newest that
-/// many of those, and `talk` only your messages and the replies, without
-/// the thinking: what a reply's card needs (the phone's Decisions), a few
-/// KB where the whole log can be half a MB.
+/// when `from` is none; none when its log isn't there). Steps can still gain
+/// results, so the webview asks again from its last entry. `last` keeps the
+/// newest that many, and `talk` only your messages and the replies without
+/// the thinking: what a reply's card needs (the phone's Decisions), in KB.
 pub async fn thread_transcript(
     session: String,
     from: Option<u64>,
@@ -939,8 +934,12 @@ pub async fn thread_transcript(
             );
         }
         let r = readings.get_mut(&session).expect("just inserted");
-        r.catch_up();
-        Ok(Some(r.window(from, last, talk.unwrap_or(false))))
+        match r.catch_up() {
+            Ok(()) => Ok(Some(r.window(from, last, talk.unwrap_or(false)))),
+            // Gone (deleted, or moved): none, and it's looked for again next time.
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(readings.remove(&session).and(None)),
+            Err(e) => Err(format!("Couldn't read its log: {e}")),
+        }
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1189,7 +1188,7 @@ pub async fn subagent_transcript(
         let asks = s.asks;
         let (r, at) = s.own.get_mut(&key).expect("just inserted");
         *at = asks;
-        r.catch_up();
+        let _ = r.catch_up();
         Ok(Some(r.since(from)))
     })
     .await
@@ -1306,9 +1305,10 @@ mod tests {
             log: log.clone(),
             ..Reading::default()
         };
-        r.catch_up();
+        r.catch_up().unwrap();
         std::fs::remove_file(&log).unwrap();
         assert!(r.turn_ended_at.is_some_and(|t| t > 0));
+        assert_eq!(r.catch_up().unwrap_err().kind(), ErrorKind::NotFound);
     }
 
     #[test]
@@ -1554,7 +1554,7 @@ mod tests {
                 log: log.clone(),
                 ..Reading::default()
             };
-            r.catch_up();
+            r.catch_up().unwrap();
             std::fs::remove_file(&log).unwrap();
             let step = &r.entries[1].steps[1];
             let run = step.agent.clone().unwrap();
@@ -1769,7 +1769,7 @@ mod tests {
             sidechain: true,
             ..Reading::default()
         };
-        r.catch_up();
+        r.catch_up().unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(found, Some(dir.join("agent-af00a1.jsonl")), "by its meta");
         assert_eq!(by_id, Some(dir.join("agent-bb.jsonl")), "by its agent id");

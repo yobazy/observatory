@@ -7,6 +7,7 @@
 // plain Node.
 
 import { saysRunning } from "./checkin.ts";
+import { textCache } from "./textCache.ts";
 import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 
 export type Tone = "done" | "wait" | "bad" | "idle";
@@ -277,7 +278,11 @@ function splitAsks(line: string): string[] {
   return [...out, rest];
 }
 
-export function readCard(text: string): Card {
+/** `text` read as a card, once per text (textCache): the Read view asks on
+ *  every render and poll. What it returns is shared, so leave it as it is. */
+export const readCard = textCache(parseCard);
+
+function parseCard(text: string): Card {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   // The verdict on the last line comes off before anything else reads it,
   // unless it's all the reply says.
@@ -618,16 +623,6 @@ export function beforeAfter(images: string[], text: string): [string, string] | 
   if (a === "before" && b === "after") return [images[0], images[1]];
   if (a === "after" && b === "before") return [images[1], images[0]];
   return null;
-}
-
-/** A reply kept as a Markdown note: named after its headline (else its
- *  opening words), with where it came from in the note's properties. */
-export function noteFor(text: string, from: { thread: string; project: string; date: string }): { name: string; body: string } {
-  const card = readCard(text);
-  const name = (card.headline ?? replyQuote(text, 80)).replace(/\*\*|__|`/g, "").replace(/[.:]+$/, "").trim() || "Reply";
-  const yaml = (s: string) => JSON.stringify(s);
-  const body = ["---", "tags: [observatory]", `thread: ${yaml(from.thread)}`, `project: ${yaml(from.project)}`, `saved: ${from.date}`, "---", "", text.trim(), ""].join("\n");
-  return { name, body };
 }
 
 /** What a thread waits on you for, as Decisions lists it. */

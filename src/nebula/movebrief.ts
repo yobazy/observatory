@@ -3,9 +3,7 @@
 // was asked, where it got to, what it changed, and where the old one is.
 // Kept free of the app so its tests run under plain Node.
 
-import type { Entry } from "./transcript";
-
-const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+import { EDITS, type Entry } from "./transcript.ts";
 
 /** The most asks the brief lists, the latest kept; and how much of the last reply it quotes. */
 export const MAX_ASKS = 6;

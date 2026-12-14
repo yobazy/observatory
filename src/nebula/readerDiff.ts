@@ -7,7 +7,8 @@
 // src/shared/native-chat/tools/native-chat-edit-model.ts,
 // src/renderer/src/components/native-chat/tools/diffs/NativeChatTurnDiffRollup.tsx
 
-import type { Entry, TStep } from "./transcript.ts";
+import { textCache } from "./textCache.ts";
+import { EDITS, type Entry, type TStep } from "./transcript.ts";
 
 export interface DiffRow {
   kind: "add" | "del" | "same" | "gap";
@@ -30,8 +31,11 @@ export interface StepDiff {
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 const MORE = /^… \d+ more lines?$/;
 
-/** Read a step's diff lines. */
-export function parseStepDiff(detail: string): StepDiff {
+/** Read a step's diff lines, once per diff (textCache): the Read view asks
+ *  on every render. What it returns is shared, so leave it as it is. */
+export const parseStepDiff = textCache(readStepDiff);
+
+function readStepDiff(detail: string): StepDiff {
   const rows: DiffRow[] = [];
   let added = 0;
   let removed = 0;
@@ -91,8 +95,6 @@ export function gutterChars(d: StepDiff): number {
   return Math.max(3, String(widest).length + 1);
 }
 
-const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
-
 export interface ChangedFile {
   path: string;
   added: number;
@@ -103,8 +105,14 @@ export interface ChangedFile {
 }
 
 /** Every file a turn's steps changed, in the order first changed, with what
- *  each change added and removed. */
+ *  each change added and removed. A file whose changes the log doesn't show
+ *  as lines (a NotebookEdit, an empty Write) isn't listed: "+0 −0" would
+ *  say nothing changed. Its step still shows among the turn's steps. */
 export function changedFiles(entries: Entry[]): ChangedFile[] {
+  return allChanged(entries).filter((f) => f.added + f.removed > 0);
+}
+
+function allChanged(entries: Entry[]): ChangedFile[] {
   const files = new Map<string, ChangedFile>();
   for (const e of entries)
     for (const s of e.steps) {

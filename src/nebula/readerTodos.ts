@@ -182,6 +182,24 @@ export function runPlan(e: Entry, plans: Plans): { at: number; list: Todo[] } | 
   return null;
 }
 
+/** What one run of steps shows of the plan: the list as it leaves it
+ *  (runPlan), and the task each of its Task steps names, by step. None for a
+ *  run that doesn't touch the plan. */
+export interface EntryPlan {
+  run: { at: number; list: Todo[] } | null;
+  named: Record<number, string>;
+}
+
+export function entryPlan(e: Entry, plans: Plans): EntryPlan | null {
+  if (!e.steps.some(isPlanStep)) return null;
+  const named: Record<number, string> = {};
+  e.steps.forEach((_, i) => {
+    const said = plans.named.get(stepKey(e.n, i));
+    if (said) named[i] = said;
+  });
+  return { run: runPlan(e, plans), named };
+}
+
 /** The latest turn's todo list, done or not: the phone's Progress strip
  *  (S96). A list from a turn before your last message has had its day. */
 export function latestTodos(entries: Entry[], plans: Plans = replayPlans(entries)): Todo[] | null {

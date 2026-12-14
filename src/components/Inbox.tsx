@@ -8,7 +8,7 @@ import { relativeTime, statusReason } from "../nebula/status";
 import { reasonText } from "../nebula/programStatus";
 import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
-import { CardReply, Md, Where, toHtml } from "./Reader";
+import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";

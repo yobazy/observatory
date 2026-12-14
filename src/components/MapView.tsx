@@ -31,7 +31,7 @@ import { queueNewTask } from "../nebula/batch";
 import { kickBatches } from "../nebula/batchRunner";
 import { selectAgent } from "./Sidebar";
 import { hasLog } from "./TurnStrip";
-import { Reader } from "./Reader";
+import { Reader } from "./reader/Reader";
 import { cardAt, edgeBox, HoverCard, useAsleep, useOrbit, useReducedMotion } from "./MapOrbit";
 import { LABEL, SidePanel, startedByLine, whereLine } from "./MapSide";
 import type { Agent } from "../nebula/types";
