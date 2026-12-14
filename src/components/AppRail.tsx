@@ -14,6 +14,7 @@ import { AutomationsRailButton } from "./Automations";
 import { ForkGlyph } from "./Inbox";
 import { IdeasRailButton } from "./Ideas";
 import { MatrixRailButton } from "./Matrix";
+import { StagesRailButton } from "./Stages";
 import { RailButton } from "./RailButton";
 import { BoardGlyph, GearGlyph, ListGlyph } from "./SidebarParts";
 import { BranchGlyph } from "./Uncommitted";
@@ -102,6 +103,7 @@ export function AppRail({
         )}
         <IdeasRailButton />
         <MatrixRailButton />
+        <StagesRailButton />
         <RailButton
           label="Uncommitted"
           detail={files ? `${files} ${files === 1 ? "file" : "files"} on ${dirty.length} ${dirty.length === 1 ? "branch" : "branches"}, by the thread that left them.` : "Nothing uncommitted."}

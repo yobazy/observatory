@@ -1,0 +1,234 @@
+/* Stages (Stages.tsx, S92): every branch in a column for where it is. Each
+   column wears one status tone on its name and its cards' left edge, the
+   tones the rest of the app gives the same states: working blue, needs-you
+   coral, review plain, ready green, merged purple, quiet faint. The page
+   keeps its height; each column scrolls on its own. */
+
+.stages .is-working { --tone: var(--st-running); }
+.stages .is-needs { --tone: var(--st-waiting); }
+.stages .is-review { --tone: var(--muted); }
+.stages .is-ready { --tone: var(--st-done); }
+.stages .is-merged { --tone: var(--st-merged); }
+.stages .is-quiet { --tone: var(--faint); }
+
+#stages-title {
+  outline: none;
+}
+
+.st-board {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  /* All six fit beside the sidebars on a laptop; past that it scrolls across. */
+  grid-template-columns: repeat(6, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 12px 12px 14px;
+  overflow-x: auto;
+}
+
+.st-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+}
+.st-col-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 10px 8px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--text);
+  cursor: default;
+}
+.st-col-head::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.st-count {
+  color: var(--faint);
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.st-col.is-needs .st-col-name,
+.st-col.is-ready .st-col-name {
+  color: color-mix(in srgb, var(--tone) 80%, var(--text));
+}
+.st-col-act {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 550;
+}
+
+.st-cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 6px 8px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.st-none {
+  padding: 10px 6px;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.st-card {
+  position: relative;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--tone);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  transition: border-color 120ms ease;
+}
+.st-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-left-color: var(--tone);
+}
+.st-card.is-idle {
+  border-left-style: dashed;
+}
+.st-open {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 8px 9px 9px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.st-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--r-md);
+}
+
+.st-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.st-project {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-machine {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--faint);
+  font-size: 10px;
+}
+.st-age {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.st-branch {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.st-thread {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+.st-thread-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-more {
+  flex: none;
+  color: var(--faint);
+  font-size: 11px;
+}
+.st-nothread {
+  color: var(--faint);
+  font-style: italic;
+}
+.st-line {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.st-card.is-needs .st-line {
+  color: color-mix(in srgb, var(--st-waiting) 75%, var(--text));
+}
+
+.st-pr {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 1px 7px;
+  border-radius: var(--r-pill);
+  font-size: 11px;
+  color: color-mix(in srgb, var(--pr) 85%, var(--text));
+  background: color-mix(in srgb, var(--pr) 13%, transparent);
+}
+.st-pr.tone-error { --pr: var(--st-error); }
+.st-pr.tone-running { --pr: var(--st-running); }
+.st-pr.tone-done { --pr: var(--st-done); }
+.st-pr.tone-merged { --pr: var(--st-merged); }
+.st-pr.tone-idle { --pr: var(--st-idle); }
+.st-pr-num {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.st-checks {
+  font-weight: 700;
+}
+
+.st-act {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px 9px;
+}
+.st-keep {
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.4;
+}

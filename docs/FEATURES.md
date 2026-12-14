@@ -40,7 +40,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 
 - **App rail**: a thin column of icons down the window's left edge holds the app's pages:
   **Threads**, **Inbox**, **Decisions**, **Map**, **Dispatch** (and its board once you've
-  dispatched), **Ideas**, **Matrix**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
+  dispatched), **Ideas**, **Matrix**, **Stages**, **Uncommitted**, **Activity**, **Automations** and **Usage**, with
   **Settings** at the foot. Hover one for its name and shortcut. Threads and Inbox pick what the
   list beside the rail shows (`⇧⌘S` flips between them); the rest open their page, and a second
   click closes it. On the phone the same pages, all but Map, sit in a row under the list.
@@ -341,6 +341,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   start it or send several to Dispatch. **Suggest scores** asks your agent CLI to score the rest,
   dashed until you accept them. The Projects tab ranks the projects by their best three ideas,
   beside what's live in each. Ideas gains a Score sort, and `⌘I` an optional score row.
+- **Stages** (`⇧⌘L`): every agent branch across projects on one board, in a column for where
+  it is: **Working** (a thread on it), **Needs you** (waiting on you, or finished and not read),
+  **In review** (its PR's checks running or failing, changes asked, or not reviewed yet),
+  **Ready** (approved, or green with no changes asked), **Merged** (merged or closed) and
+  **Quiet** (nothing for the stale days set in Settings). A branch with several threads goes where
+  its most urgent one puts it. Each card shows the project's icon, the branch, the thread and its
+  plate, the PR's number and checks, and how long ago something happened; click it to open the
+  thread. Merged cards offer **Clean up** when the worktree cleanup policy would remove them, or
+  say why they stay. Narrow the board to one project or one tag.
 - **Quick capture**: a hotkey that works from any app (`⌃⌥N` by default) starts a task, saves an
   idea, or pastes a list into Dispatch. Observatory can keep running in the menu bar when you
   close its window, with a count of what's waiting on you.
