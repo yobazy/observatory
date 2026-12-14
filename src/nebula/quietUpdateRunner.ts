@@ -1,12 +1,12 @@
 // Watching for a quiet moment once an update is installed (S115). The
-// window's focus, input, terminals, drags, dialogs and unsent text go into
+// window's focus, input, terminals, drags, dialogs and composers go into
 // quietMoment() (quietUpdate.ts) every few seconds; when it says now, the
 // update relaunches the app (updates.ts).
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWindow, Window } from "@tauri-apps/api/window";
 import { isPreview } from "./client";
 import { allDrafts } from "./drafts";
 import { DRAFT_KEY, readDraft } from "./quickEntry";
-import { quietMoment, type Moment } from "./quietUpdate";
+import { quietMoment, type Composer, type Moment } from "./quietUpdate";
 
 const EVERY_MS = 10_000;
 
@@ -63,23 +63,39 @@ function textOf(el: Element): string {
   return (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement ? el.value : el.textContent ?? "").trim();
 }
 
-/** Unsent text: reply-box drafts, Quick entry's, the field you're in, and
- *  any composer with words in it. Settings' own boxes hold saved values, and
- *  a terminal's textarea is xterm's. */
-function unsent(): number {
-  let n = Object.values(allDrafts()).filter((t) => t.trim()).length;
+/** A box drawn on the page now, not inside something hidden. */
+const onScreen = (el: Element) => el.getClientRects().length > 0;
+
+/** Quick entry's window is up (it hides when it loses focus, S99). When
+ *  that can't be read, it counts as up. */
+async function quickShown(): Promise<boolean> {
+  if (isPreview()) return false;
   try {
-    if (readDraft(localStorage.getItem(DRAFT_KEY)).text.trim()) n++;
+    return (await (await Window.getByLabel("quick"))?.isVisible()) ?? false;
+  } catch {
+    return true;
+  }
+}
+
+/** Every place unsent text could be (quietUpdate.ts writing() decides which
+ *  hold the update): the field you're in, each reply box and composer on the
+ *  page, Quick entry's draft, and every thread's saved draft. Settings' own
+ *  boxes hold saved values, and a terminal's textarea is xterm's. */
+async function composers(): Promise<Composer[]> {
+  const out: Composer[] = Object.values(allDrafts()).map((text) => ({ kind: "draft", text, shown: false }));
+  try {
+    const text = readDraft(localStorage.getItem(DRAFT_KEY)).text;
+    if (text.trim()) out.push({ kind: "quick", text, shown: await quickShown() });
   } catch {
     // No storage, no Quick entry draft.
   }
   const active = document.activeElement;
-  if (active?.matches(FIELD) && !active.closest(".xterm") && textOf(active)) n++;
+  if (active?.matches(FIELD) && !active.closest(".xterm")) out.push({ kind: "field", text: textOf(active), shown: true });
   for (const el of document.querySelectorAll<HTMLTextAreaElement>("textarea")) {
     if (el === active || el.readOnly || el.disabled || el.closest(".xterm, .settings")) continue;
-    if (el.value.trim()) n++;
+    out.push({ kind: "box", text: el.value, shown: onScreen(el) });
   }
-  return n;
+  return out;
 }
 
 const DIALOG = '[role="dialog"], [role="alertdialog"], [role="menu"], [aria-modal="true"], dialog[open]';
@@ -109,7 +125,7 @@ async function moment(): Promise<Moment> {
     lastResizeAt,
     // A held button that hasn't moved in half a minute is a missed pointerup.
     pointerDown: pointers > 0 && Date.now() - lastInputAt < 30_000,
-    unsent: unsent(),
+    composers: await composers(),
     dialogOpen: !!document.querySelector(DIALOG),
   };
 }

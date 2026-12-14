@@ -17,7 +17,7 @@ const busy = {
   lastTerminalAt: 0,
   lastResizeAt: 0,
   pointerDown: false,
-  unsent: 0,
+  composers: [],
   dialogOpen: false,
 };
 
@@ -47,9 +47,23 @@ test('never in the first minute after a launch, even with the window closed', ()
   assert.deepEqual(quietMoment({ ...away, launchedAt: T - 60_000 }), { go: 'now' });
 });
 
-test('unsent text anywhere holds it, however long you have been away', () => {
+test('text in a composer on screen holds it, however long you have been away', () => {
   const away = { ...busy, hidden: true, lastInputAt: 0 };
-  assert.deepEqual(quietMoment({ ...away, unsent: 1 }), { go: 'wait', why: 'unsent' });
+  const held = { go: 'wait', why: 'unsent' };
+  assert.deepEqual(quietMoment({ ...away, composers: [{ kind: 'box', text: 'half a thought', shown: true }] }), held);
+  assert.deepEqual(quietMoment({ ...away, composers: [{ kind: 'field', text: 'retry', shown: true }] }), held);
+  assert.deepEqual(quietMoment({ ...away, composers: [{ kind: 'quick', text: 'call the bank', shown: true }] }), held);
+});
+
+test("a saved draft in a thread that isn't on screen, or Quick entry's closed with text, lets it through", () => {
+  const away = { ...busy, hidden: true, lastInputAt: 0 };
+  const composers = [
+    { kind: 'draft', text: 'half a thought', shown: false },
+    { kind: 'quick', text: 'call the bank', shown: false },
+    // An empty box on screen, or one holding only spaces.
+    { kind: 'box', text: '  \n', shown: true },
+  ];
+  assert.deepEqual(quietMoment({ ...away, composers }), { go: 'now' });
 });
 
 test('an open dialog, sheet or menu holds it', () => {

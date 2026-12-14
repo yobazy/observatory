@@ -43,10 +43,26 @@ export interface Moment {
   lastResizeAt: number;
   /** A button is held: a drag (a split, a column, a card) may be on. */
   pointerDown: boolean;
-  /** Unsent text: reply-box drafts, a composer or a focused field with words in it. */
-  unsent: number;
+  /** Every place unsent text could be, on screen or not. */
+  composers: Composer[];
   /** A dialog, sheet, menu or palette is open. */
   dialogOpen: boolean;
+}
+
+/** Somewhere text waits to be sent: a reply box or composer in the page,
+ *  the field you're in, Quick entry's box, or a thread's saved draft. */
+export interface Composer {
+  kind: "box" | "field" | "quick" | "draft";
+  text: string;
+  /** On screen now: rendered in the page, or Quick entry's window open. */
+  shown: boolean;
+}
+
+/** Whether text you're writing could be cut off. Only a composer on screen
+ *  counts: a saved draft in a thread that isn't showing is kept across the
+ *  relaunch by the checkpoint and is back in its box after. */
+export function writing(composers: Composer[]): boolean {
+  return composers.some((c) => c.shown && c.text.trim() !== "");
 }
 
 export type Wait = "launching" | "dragging" | "unsent" | "dialog" | "terminal" | "in use";
@@ -57,7 +73,7 @@ export function quietMoment(m: Moment): Verdict {
   const wait = (why: Wait): Verdict => ({ go: "wait", why });
   if (m.now - m.launchedAt < LAUNCH_MS) return wait("launching");
   if (m.pointerDown || m.now - m.lastResizeAt < RESIZE_MS) return wait("dragging");
-  if (m.unsent > 0) return wait("unsent");
+  if (writing(m.composers)) return wait("unsent");
   if (m.dialogOpen) return wait("dialog");
   if (m.now - m.lastTerminalAt < TERMINAL_MS) return wait("terminal");
   const idle = m.now - m.lastInputAt >= IDLE_MS;
