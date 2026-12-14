@@ -31,17 +31,7 @@ export function useAsleep(): boolean {
 }
 
 /** The system asks for less motion: the rings hold still. */
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
-  useEffect(() => {
-    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (!mq) return;
-    const change = () => setReduced(mq.matches);
-    mq.addEventListener("change", change);
-    return () => mq.removeEventListener("change", change);
-  }, []);
-  return reduced;
-}
+export { useReducedMotion } from "../nebula/reducedMotion";
 
 /** Where a line between two map points sits: at the first, as long as the
  *  gap, turned toward the second. */

@@ -32,8 +32,8 @@ import { AskPanel } from "./AskPanel";
 import { DecisionReply } from "./DecisionReply";
 import { Skeleton } from "./Motion";
 import { haptic } from "@/lib/haptics";
-import { DUR } from "@/lib/joy";
-import { native, useReduceMotion } from "@/lib/motion";
+import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
+import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { C, LH, R, T } from "@/theme";
 
 export const DecisionCard = memo(function DecisionCard({
@@ -66,8 +66,9 @@ export const DecisionCard = memo(function DecisionCard({
   const going = useRef(false);
   const [open, setOpen] = useState(false);
 
-  /** Up and out (answered) or off to the left (put away), then gone. */
-  const leave = (how: "answered" | "away") => {
+  /** Up and out (answered) or off to the left (put away), then gone. A
+   *  swipe hands over its finger's speed (`vx`, points per ms). */
+  const leave = (how: "answered" | "away", vx = 0) => {
     if (going.current) return;
     going.current = true;
     const done = how === "answered" ? onAnswered : onPutAway;
@@ -75,7 +76,14 @@ export const DecisionCard = memo(function DecisionCard({
     const run =
       how === "answered"
         ? Animated.timing(out, { toValue: 1, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native })
-        : Animated.timing(x, { toValue: -480, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native });
+        : Animated.spring(x, {
+            toValue: -480,
+            velocity: releaseVelocity(vx),
+            ...SPRING.gesture,
+            overshootClamping: true,
+            restDisplacementThreshold: 24,
+            useNativeDriver: native,
+          });
     run.start(() => done());
   };
   // The swipe, made once, reaches this render's.
@@ -110,7 +118,8 @@ export const DecisionCard = memo(function DecisionCard({
           const over = Math.abs(g.dx) > SWIPE && (g.dx < 0 || canRight);
           if (over !== past.current) {
             past.current = over;
-            if (over) haptic.tap();
+            // The detent: past it, letting go acts.
+            if (over) haptic.press();
           }
         },
         onPanResponderRelease: (_, g) => {
@@ -120,16 +129,18 @@ export const DecisionCard = memo(function DecisionCard({
           if (act === "left") {
             haptic.tap();
             track("action", "decisions.swipe", { kind: "left" }, d.hostId);
-            leaving.current("away");
+            leaving.current("away", g.vx);
             return;
           }
           if (act === "right" && send) {
             track("action", "decisions.swipe", { kind: "right" }, d.hostId);
             send.go();
           }
-          Animated.spring(x, { toValue: 0, useNativeDriver: native }).start();
+          // Back to its place, from the finger's speed; at once under Reduce Motion.
+          if (stillNow()) x.setValue(0);
+          else Animated.spring(x, { toValue: 0, velocity: releaseVelocity(g.vx), ...SPRING.gesture, useNativeDriver: native }).start();
         },
-        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: native }).start(),
+        onPanResponderTerminate: () => (stillNow() ? x.setValue(0) : Animated.spring(x, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start()),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],

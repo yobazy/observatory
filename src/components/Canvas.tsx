@@ -13,6 +13,8 @@ import { getState, flash } from "../nebula/store";
 import { cardsOf, dropZone, layout, px, resizeSplit, clampRatio, VIEW_LABEL, type Arrangement, type Box, type Card, type CardView, type Dir, type Edge } from "../nebula/splits";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { onViewDrop, useViewDrag, type ViewDrag } from "./cardDrag";
+import { T } from "../nebula/motion";
+import { dur, ease, modalOpen, reducedMotion } from "../nebula/reducedMotion";
 import "./canvas.css";
 
 export const GAP = 6;
@@ -80,7 +82,7 @@ export function Canvas(p: CanvasProps) {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || getState().view !== "sessions") return;
       // Not behind a dialog, the palette or a menu.
-      if (document.querySelector(".scrim, [role='dialog'], [role='menu']")) return;
+      if (modalOpen()) return;
       const k = keys.current;
       if (e.code === "KeyD" && !e.altKey && k.onSplit) {
         e.preventDefault();
@@ -121,6 +123,8 @@ export function Canvas(p: CanvasProps) {
     });
     return () => onViewDrop(null);
   }, [!!p.onDrop]);
+
+  useCardMotion(root, p.scope, lone, !!live);
 
   const overlayBox = p.overlay ? visible.find((v) => v.card.id === (p.overlay!.card ?? p.overlay!.under))?.box ?? visible[0].box : null;
   const overlayOn = !!p.overlay?.card && visible.some((v) => v.card.id === p.overlay!.card);
@@ -196,7 +200,7 @@ export function Canvas(p: CanvasProps) {
           }}
         />
       ))}
-      {drag && target && <div className="card-drop" style={dropBox(target, target.zone)} aria-hidden />}
+      {drag && target && <DropBox box={dropBox(target, target.zone)} />}
       {drag && (
         <div className="card-ghost" style={{ left: drag.x + 12, top: drag.y + 10 }} aria-hidden>
           {drag.label}
@@ -288,7 +292,7 @@ interface DropTarget {
 function dropAt(root: HTMLElement | null, d: ViewDrag, narrow: boolean): DropTarget | null {
   if (!root) return null;
   const canvas = root.getBoundingClientRect();
-  for (const el of root.querySelectorAll<HTMLElement>("[data-card]")) {
+  for (const el of root.querySelectorAll<HTMLElement>("[data-card]:not([data-ghost])")) {
     const r = el.getBoundingClientRect();
     if (d.x < r.left || d.x > r.right || d.y < r.top || d.y > r.bottom) continue;
     const zone = narrow ? "center" : dropZone((d.x - r.left) / r.width, (d.y - r.top) / r.height);
@@ -309,7 +313,107 @@ function useDropTarget(root: React.RefObject<HTMLDivElement | null>, drag: ViewD
 }
 
 /** The part of the card a drop would fill: half of it at an edge, all of it in the middle. */
-function dropBox(t: DropTarget, zone: Edge | "center"): React.CSSProperties {
+/** A card that's new grows in from the edge it came from (the side it was
+ *  split or dropped toward, the one it shares with the canvas), a card that
+ *  closes shrinks away toward its own, and the cards beside them move over
+ *  to their new places on transforms (FLIP). Only when the set of cards
+ *  changes: dragging a divider or resizing the window moves nothing extra.
+ *  Sizes take their new values at once, so a terminal reflows only once.
+ *  Under Reduce motion cards fade in and out in place. */
+function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: string | undefined, lone: boolean, dragging: boolean) {
+  const was = useRef<{ scope: string | undefined; set: string; lone: boolean; cards: Map<string, { rect: DOMRect; el: HTMLElement }> }>({ scope, set: "", lone, cards: new Map() });
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const els = [...el.querySelectorAll<HTMLElement>(":scope > [data-card]:not([data-ghost])")];
+    const set = els.map((c) => c.dataset.card).sort().join(" ");
+    const before = was.current;
+    // Reads first: every card's place, and the canvas's.
+    const cards = new Map(els.map((c) => [c.dataset.card!, { rect: c.getBoundingClientRect(), el: c }]));
+    was.current = { scope, set, lone, cards };
+    // One card alone before and after (a narrow window shows one at a time):
+    // nothing beside it to move.
+    if (before.set === set || before.scope !== scope || !before.cards.size || (lone && before.lone) || dragging) return;
+    const c = el.getBoundingClientRect();
+    const still = reducedMotion();
+    const edge = (r: DOMRect) => {
+      const near = (a: number, b: number) => Math.abs(a - b) < 8;
+      return near(r.right, c.right) && !near(r.left, c.left) ? (["100%", "50%", 24, 0] as const)
+        : near(r.left, c.left) && !near(r.right, c.right) ? (["0%", "50%", -24, 0] as const)
+        : near(r.bottom, c.bottom) && !near(r.top, c.top) ? (["50%", "100%", 0, 24] as const)
+        : (["50%", "0%", 0, -24] as const);
+    };
+    for (const [id, { rect: r, el: card }] of cards) {
+      const old = before.cards.get(id);
+      if (old) {
+        const dx = old.rect.left - r.left;
+        const dy = old.rect.top - r.top;
+        if (!still && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1))
+          card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: dur("ui"), easing: ease("snappy"), composite: "add" });
+        continue;
+      }
+      // Out of the edge it shares with the canvas alone.
+      const [ox, oy, tx, ty] = edge(r);
+      card.style.transformOrigin = `${ox} ${oy}`;
+      const grow = card.animate(
+        [{ opacity: 0, transform: still ? "none" : `translate(${tx}px, ${ty}px) scale(0.96)` }, { opacity: 1, transform: "none" }],
+        { duration: dur("view"), easing: ease("smooth") },
+      );
+      const clear = () => (card.style.transformOrigin = "");
+      grow.finished.then(clear, clear);
+    }
+    // Closed: a copy where it stood shrinks away toward its outer edge.
+    for (const [id, { rect: r, el: gone }] of before.cards) {
+      if (cards.has(id) || gone.isConnected) continue;
+      const copy = gone.cloneNode(true) as HTMLElement;
+      copy.dataset.ghost = "";
+      // A copy is no card: drops and the next look at the set pass it by.
+      delete copy.dataset.card;
+      copy.setAttribute("inert", "");
+      copy.setAttribute("aria-hidden", "true");
+      const [ox, oy, tx, ty] = edge(r);
+      Object.assign(copy.style, { left: `${r.left - c.left}px`, top: `${r.top - c.top}px`, width: `${r.width}px`, height: `${r.height}px`, transformOrigin: `${ox} ${oy}`, zIndex: "1" });
+      el.appendChild(copy);
+      const shrink = copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: still ? "none" : `translate(${tx}px, ${ty}px) scale(0.96)` }], {
+        duration: dur("exit"),
+        easing: ease("smooth"),
+        fill: "forwards",
+      });
+      const drop = () => copy.remove();
+      shrink.finished.then(drop, drop);
+    }
+  });
+}
+
+/** Where a dragged view would land. It moves between places on transforms
+ *  (FLIP): the box takes its new place at once, and a transform from where
+ *  it stood on screen plays back to none, so a quick sweep across the zones
+ *  follows the pointer without laying the page out every frame. */
+function DropBox({ box }: { box: { left: number; top: number; width: number; height: number } }) {
+  const el = useRef<HTMLDivElement>(null);
+  const key = `${box.left} ${box.top} ${box.width} ${box.height}`;
+  const last = useRef(key);
+  const from = useRef<DOMRect | null>(null);
+  // Where it stands on screen before it moves, any move under way included.
+  if (last.current !== key) {
+    last.current = key;
+    from.current = el.current?.getBoundingClientRect() ?? null;
+  }
+  useLayoutEffect(() => {
+    const node = el.current;
+    const f = from.current;
+    from.current = null;
+    if (!node || !f || reducedMotion()) return;
+    for (const a of node.getAnimations()) a.cancel();
+    const to = node.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+    const t = `translate(${f.left - to.left}px, ${f.top - to.top}px) scale(${f.width / to.width}, ${f.height / to.height})`;
+    node.animate([{ transform: t }, { transform: "none" }], { duration: T.micro, easing: ease("smooth") });
+  }, [key]);
+  return <div ref={el} className="card-drop" style={box} aria-hidden />;
+}
+
+function dropBox(t: DropTarget, zone: Edge | "center"): { left: number; top: number; width: number; height: number } {
   const x = t.rect.left - t.canvas.left;
   const y = t.rect.top - t.canvas.top;
   const w = t.rect.width;

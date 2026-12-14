@@ -8,9 +8,29 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+import { T } from "../nebula/motion";
+import { ease, reducedMotion } from "../nebula/reducedMotion";
 
-/** How long a fold takes; matches .fold in styles.css. */
-const FOLD_MS = 240;
+/** How long a fold takes: .fold's --fold-ms in styles.css is --t-layout. */
+const FOLD_MS = T.layout;
+/** Between the rows coming in as it opens, and after how many they come together. */
+const STAGGER_MS = 15;
+const STAGGER_MAX = 6;
+
+/** Opening, its rows come in one after another, each from 4px up; past
+ *  the sixth they come with the sixth. */
+function stagger(box: HTMLElement | null) {
+  const inner = box?.firstElementChild;
+  if (!inner || reducedMotion()) return;
+  const lis = inner.querySelectorAll<HTMLElement>("li");
+  const rows = [...(lis.length ? lis : inner.children)] as HTMLElement[];
+  rows.forEach((row, i) =>
+    row.animate(
+      { opacity: [0, 1], transform: ["translateY(-4px)", "none"] },
+      { duration: T.ui, delay: Math.min(i, STAGGER_MAX) * STAGGER_MS, easing: ease("snappy"), fill: "backwards" },
+    ),
+  );
+}
 
 export function Fold({
   open,
@@ -43,8 +63,9 @@ export function Fold({
     if (!open || !mounted || shown) return;
     void box.current?.offsetHeight;
     setShown(true);
+    stagger(box.current);
     // Without motion there's no transition to end.
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (reducedMotion())
       setSettled(true);
   }, [open, mounted, shown]);
   if (!mounted) return null;

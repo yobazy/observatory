@@ -47,7 +47,7 @@
   border: 1px solid var(--card-edge);
   border-radius: var(--r-md);
   background: var(--grain), var(--card-bg);
-  transition: border-color var(--dur-quick) ease;
+  transition: border-color var(--dur-quick) var(--ease-quick);
 }
 .canvas:not(.is-lone) .card.is-focused {
   border-color: var(--card-edge-on);
@@ -317,7 +317,7 @@
   inset: 0;
   margin: auto;
   border-radius: 2px;
-  transition: background-color var(--dur-quick) ease;
+  transition: background-color var(--dur-quick) var(--ease-quick);
 }
 .card-gutter.is-row::after {
   width: 2px;
@@ -346,11 +346,8 @@ body.is-resizing-cards .xterm {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
   pointer-events: none;
-  transition:
-    left 90ms ease,
-    top 90ms ease,
-    width 90ms ease,
-    height 90ms ease;
+  /* Moved by a transform (DropBox in Canvas.tsx), from its top-left. */
+  transform-origin: 0 0;
 }
 .card-ghost {
   position: fixed;
@@ -367,8 +364,4 @@ body.is-resizing-cards .xterm {
 .canvas.is-dropping .self-term {
   pointer-events: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .card-drop {
-    transition: none;
-  }
-}
+

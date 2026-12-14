@@ -4,7 +4,8 @@
 // its project's color and carries its place in Do next; hover for its words
 // and breakdown, click to select it in the list. Work in motion (S112) is a
 // hollow ring in its project's color: value for the effort left.
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { QUADRANT_HINT, QUADRANT_LABEL, SCALES, type Quadrant } from "../nebula/rice";
 
 export interface Point {
@@ -61,6 +62,30 @@ function placed(points: Point[]): (Point & { cx: number; cy: number })[] {
   return dots;
 }
 
+/** A dot whose score changed glides from where it shows to its new place
+ *  (FLIP on transforms): re-sorting the chart moves its element, which a
+ *  CSS transition wouldn't survive. */
+function useDotGlide(chart: RefObject<SVGSVGElement | null>, places: string) {
+  const was = useRef(new Map<string, string>());
+  useLayoutEffect(() => {
+    const el = chart.current;
+    if (!el) return;
+    const dots = [...el.querySelectorAll<SVGGElement>("[data-dot]")];
+    // Reads first: where each shows now, a glide under way included.
+    const shown = dots.map((g) => (g.getAnimations().length ? getComputedStyle(g).transform : null));
+    const next = new Map<string, string>();
+    dots.forEach((g, i) => {
+      const to = g.style.transform;
+      const from = shown[i] ?? was.current.get(g.dataset.dot!);
+      next.set(g.dataset.dot!, to);
+      if (!from || from === to || reducedMotion()) return;
+      for (const a of g.getAnimations()) a.cancel();
+      g.animate([{ transform: from }, { transform: to }], { duration: dur("ui"), easing: ease("snappy") });
+    });
+    was.current = next;
+  }, [places]);
+}
+
 export function MatrixChart({
   points,
   split,
@@ -73,6 +98,7 @@ export function MatrixChart({
   onSelect: (id: string) => void;
 }) {
   const [hover, setHover] = useState<string | null>(null);
+  const chart = useRef<SVGSVGElement>(null);
   const sx = x(split.effort);
   const sy = y(split.value);
   const x0 = PAD.left;
@@ -82,6 +108,7 @@ export function MatrixChart({
   // The counts are ideas to start; rings are already moving.
   const count = (q: Quadrant) => points.filter((p) => p.quadrant === q && !p.ring).length;
   const dots = placed(points);
+  useDotGlide(chart, dots.map((d) => `${d.id}@${d.cx},${d.cy}`).join(" "));
   const tip = dots.find((d) => d.id === hover);
   const quads: { q: Quadrant; rx: number; ry: number; w: number; h: number; tx: number; ty: number; anchor: "start" | "end" }[] = [
     { q: "quick", rx: x0, ry: y0, w: sx - x0, h: sy - y0, tx: x0 + 10, ty: y0 + 18, anchor: "start" },
@@ -93,7 +120,7 @@ export function MatrixChart({
 
   return (
     <div className="mx-chart" onMouseLeave={() => setHover(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`The matrix: ${points.length} scored ideas, value against effort`}>
+      <svg ref={chart} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`The matrix: ${points.length} scored ideas, value against effort`}>
         {quads.map((r) => (
           <g key={r.q} className={`mx-quad q-${r.q}`}>
             <rect x={r.rx} y={r.ry} width={Math.max(0, r.w)} height={Math.max(0, r.h)}>
@@ -129,6 +156,7 @@ export function MatrixChart({
         {[...dots].sort((a, b) => Number(!!b.ring) - Number(!!a.ring)).map((d) => (
           <g
             key={d.id}
+            data-dot={d.id}
             className={`mx-dot${d.ring ? " is-ring" : ""}${d.hue === null ? " is-unsorted" : ""}${d.suggested ? " is-suggested" : ""}${d.id === selected ? " is-selected" : ""}${d.id === hover ? " is-hover" : ""}`}
             style={{ transform: `translate(${d.cx}px, ${d.cy}px)`, ...(d.hue === null ? {} : ({ "--pc": d.hue } as React.CSSProperties)) }}
             onMouseEnter={() => setHover(d.id)}

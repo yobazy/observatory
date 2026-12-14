@@ -7,6 +7,7 @@
 import { useEffect, useRef } from "react";
 import { framePace, sandFill, scatter, settle, SETTLING_FPS, workMode, type Mode } from "../nebula/plate";
 import { getState, subscribe } from "../nebula/store";
+import { onReducedMotion, reducedMotion } from "../nebula/reducedMotion";
 import { useTurns } from "../nebula/turnCount";
 import type { Agent, AgentStatus } from "../nebula/types";
 
@@ -72,8 +73,7 @@ interface Live {
 }
 
 const DPR = Math.min(3, Math.max(2, window.devicePixelRatio || 2));
-const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-const reduced = () => motionQuery.matches;
+const reduced = reducedMotion;
 /** The window is behind another or hidden: plates hold their last frame. */
 const asleep = () => document.hidden || !document.hasFocus();
 /** Sand jumps straight to its figure instead of moving there. */
@@ -281,7 +281,7 @@ window.addEventListener("focus", wake);
 // has it; only a real move to another window puts the plates to sleep.
 window.addEventListener("blur", () => setTimeout(() => asleep() && sleep()));
 document.addEventListener("visibilitychange", () => (document.hidden ? sleep() : wake()));
-motionQuery.addEventListener?.("change", () => {
+onReducedMotion(() => {
   if (!reduced()) return wake();
   for (const p of plates) {
     rest(p);

@@ -1,6 +1,7 @@
 // The status bar's parts every item uses (StatusBar.tsx): the readout button,
 // the popover it opens above itself, and the popover's heading.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { POP_EXIT, useExit } from "./useExit";
 
 export const ItemContext = createContext<{ open: boolean; toggle: () => void; close: () => void; anchor: RefObject<HTMLDivElement | null> }>({
   open: false,
@@ -50,6 +51,7 @@ export function Item({
 export function Popover({ anchor, onClose, className, children }: { anchor: RefObject<HTMLDivElement | null>; onClose: () => void; className?: string; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [left, setLeft] = useState<number | null>(null);
+  useExit(box, `status-pop ${className ?? ""}`, POP_EXIT);
   useLayoutEffect(() => {
     const a = anchor.current?.getBoundingClientRect();
     const w = box.current?.offsetWidth ?? 0;

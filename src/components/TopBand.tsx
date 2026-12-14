@@ -4,6 +4,7 @@
 // right end, and a "…" menu for the actions that don't fit beside them.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { POP_EXIT, useExit } from "./useExit";
 import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
 import { statusLabel } from "../nebula/status";
 import { liveThreads } from "../nebula/live";
@@ -99,6 +100,7 @@ export function LivePlates({ current }: { current: string | undefined }) {
 function LivePopover({ anchor, onClose, children }: { anchor: HTMLElement | null; onClose: () => void; children: React.ReactNode }) {
   const pop = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  useExit(pop, "live-pop", POP_EXIT);
   useLayoutEffect(() => {
     const el = pop.current;
     if (!el || !anchor) return;

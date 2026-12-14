@@ -16,6 +16,7 @@ import {
 } from "../vendor/pixel-pets/frames.ts";
 import { DESK, DESK_W, deskStep, doingNow, PROP_AT, type Desk } from "./workCat";
 import type { Act } from "../nebula/transcript";
+import { useReducedMotion } from "../nebula/reducedMotion";
 
 // A pixel cat that lives along the bottom of the sidebar, VS Code Pets
 // style: it wanders, sits, naps, chases a ball of yarn in the theme's
@@ -137,7 +138,7 @@ const BUBBLE_TEXT: Record<NonNullable<Cat["bubble"]>, string> = {
 export const Pet = memo(function Pet({ on }: { on: boolean }) {
   const yard = useRef<HTMLDivElement>(null);
   const width = useRef(200);
-  const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const reduced = useReducedMotion();
   const [cat, setCat] = useState<Cat>({
     x: 12,
     dir: 1,
@@ -300,7 +301,7 @@ function useAim(yard: RefObject<HTMLDivElement | null>, watching: boolean, x: nu
  *  minutes a nap. `what` is the working line's words, so a new step, even
  *  of the same kind, wakes it. */
 export const WorkCat = memo(function WorkCat({ act, what, failed }: { act: Act | null; what: string; failed: number }) {
-  const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const reduced = useReducedMotion();
   const [desk, setDesk] = useState<Desk>(() => deskStep(DESK, doingNow(act, 0)));
   const now = useRef({ act, what, at: Date.now() });
   if (now.current.act !== act || now.current.what !== what) now.current = { act, what, at: Date.now() };

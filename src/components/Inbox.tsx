@@ -13,6 +13,8 @@ import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { InboxEmpty, InboxKeys } from "./InboxKeys";
+import { Pending, useLoadPhase } from "./Loaded";
+import { ListMotion } from "./ListMotion";
 
 const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
 
@@ -51,6 +53,7 @@ export function InboxView() {
   const head = useRef<HTMLDivElement>(null);
   useOverlayKeys(head);
   const found = useWaiting();
+  const load = useLoadPhase(found === null);
   // How long each has waited, kept current while the list is open, and
   // each card checked against its thread's latest reply.
   const [, tick] = useState(0);
@@ -231,7 +234,7 @@ export function InboxView() {
   const inPane = [...list, ...putOff].filter((w) => keyOf(w) === focus || leaving.some((l) => keyOf(l.w) === keyOf(w)));
 
   return (
-    <section className="usage inbox" aria-labelledby="inbox-title">
+    <section className={`usage inbox${load.fresh ? " is-loaded" : ""}`} aria-labelledby="inbox-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="inbox-title">Decisions</h1>
@@ -250,9 +253,11 @@ export function InboxView() {
           </button>
         </div>
       </header>
-      <div className="usage-body inbox-body">
-        {live.length > 0 && (
+      <div className="usage-body inbox-body" aria-busy={load.phase !== "content" || undefined}>
+        {load.phase !== "content" && <div className="inbox-rail"><Pending phase={load.phase} rows={5} /></div>}
+        {live.length > 0 && load.phase === "content" && (
           <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
+            <ListMotion attr="key" />
             <div className="inbox-rail-actions">
               <button
                 className="btn btn-sm"
@@ -299,6 +304,7 @@ export function InboxView() {
         )}
         <div className="inbox-pane" ref={pane}>
           <Moving waiting={found} />
+          <ListMotion attr="key" exit={false} highlight={false} />
           {inPane.map((w) => {
             const k = keyOf(w);
             const isLeaving = leaving.some((l) => keyOf(l.w) === k);
@@ -484,16 +490,9 @@ function InboxItem({
   const latestLeft = backSaid.length > 0 && card.asks.some((a) => a.options.length) && !answerText(picks, draft);
   const ghost = !draft && !answerText(picks, "") && !backSaid.length ? answerText(recommended, "") : "";
   const self = useRef<HTMLElement>(null);
-  // Answered: the card slides away and its space closes, then it leaves the
-  // list. You stay here for the next one.
-  // Slides away, then leaves the list; you stay for the next one.
-  const leave = () => {
-    const el = self.current;
-    const animate = !!el && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Measured before the class goes on, for the height to close from.
-    if (el && animate) el.style.setProperty("--h", `${el.offsetHeight}px`);
-    onSent(animate);
-  };
+  // Answered: the card fades where it stands, then leaves the list and the
+  // next moves up (ListMotion); you stay here for the next one.
+  const leave = () => onSent(!!self.current);
   // Held back: the card flashes and says which changed.
   const holdBack = (stale: number[]) => {
     onHeldBack(stale);

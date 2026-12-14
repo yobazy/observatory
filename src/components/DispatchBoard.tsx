@@ -116,7 +116,7 @@ function focusLater(pick: () => HTMLElement | null | undefined) {
 }
 
 /** After Clear done or Dismiss: the notice's Undo. */
-const focusUndo = () => focusLater(() => document.querySelector<HTMLElement>(".notice-action"));
+const focusUndo = () => focusLater(() => document.querySelector<HTMLElement>(".notice:not([inert]) .notice-action"));
 
 /** Where focus goes when a row's action moves it: the next row's way in,
  *  else the one before, else its section's heading. */

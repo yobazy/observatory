@@ -10,6 +10,7 @@ import { boot } from "@/nebula/boot";
 import { Toast } from "@/components/Toast";
 import { ThreadSettings } from "@/components/ThreadSettings";
 import { useMetricsNav } from "@/metrics/phone";
+import { useStatusHaptics } from "@/lib/motion";
 import { C } from "@/theme";
 
 const theme = {
@@ -19,6 +20,7 @@ const theme = {
 
 export default function Layout() {
   useMetricsNav();
+  useStatusHaptics();
   useEffect(() => {
     void boot();
   }, []);

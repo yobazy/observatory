@@ -5,6 +5,7 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // components/settings/navigation/settings-deep-link-target-watcher.ts and
 // components/settings/section-layout/settings-target-highlight.ts
+import { reducedMotion } from "./reducedMotion.ts";
 
 const WAIT_MS = 5000;
 /** How long the tint stays; the CSS fades it over its last part. */
@@ -34,7 +35,7 @@ export function goToRow(root: HTMLElement, id: string, parent?: string): () => v
     if (!row) return;
     stopWatching();
     shown = row;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const still = reducedMotion();
     row.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
     // Again from the start, when it's the row tinted a moment ago.
     row.classList.remove(TINT);

@@ -3,7 +3,11 @@
 import type { Host } from "@/api/hosts";
 
 export const startPush = () => {};
-export function setShownThread(_id: string | null) {}
+let shown: string | null = null;
+export function setShownThread(id: string | null) {
+  shown = id;
+}
+export const currentThread = () => shown;
 export const shouldOffer = async () => typeof location !== "undefined" && location.search.includes("pushOffer");
 export const declineOffer = async () => {};
 export const enablePush = async (_host: Host) => "Notifications are only on the iPhone.";

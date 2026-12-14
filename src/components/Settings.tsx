@@ -49,7 +49,7 @@ import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
 import { PhonePushes, QuietHours, Sounds } from "./SettingsNotify";
-import { Empty } from "./Marks";
+import { Empty, Pending, useLoadPhase } from "./Marks";
 import { ReadView } from "./SettingsReadView";
 
 const TABS = SETTINGS_TABS;
@@ -67,7 +67,7 @@ export function SettingsView() {
   const sidebar = useSidebarPrefs();
   const [settings, setSettings] = useState<Settings | null>(null);
   const reload = () => void loadSettings().then(setSettings);
-
+  const load = useLoadPhase(!settings);
   useEffect(reload, []);
 
   // The page Projects shows: a project's (or Home's folder's), or the defaults.
@@ -231,9 +231,9 @@ export function SettingsView() {
             projectList={projectList}
             page={pageKey ?? DEFAULTS_PAGE}
           />
-          <div className={`settings-pane${filtering ? " is-filtering" : ""}`} ref={pane}>
-            {!settings ? (
-              <p className="usage-empty">Reading settings…</p>
+          <div className={`settings-pane${filtering ? " is-filtering" : ""}${load.fresh ? " is-loaded" : ""}`} ref={pane} aria-busy={load.phase !== "content" || undefined}>
+            {!settings || load.phase !== "content" ? (
+              <Pending phase={load.phase} rows={8} />
             ) : filtering ? (
               <>
                 {scope && (

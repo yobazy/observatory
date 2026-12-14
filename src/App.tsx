@@ -16,7 +16,8 @@ import { NEW_TASK } from "./components/Marks";
 import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
-import { Notice } from "./components/AddProject";
+import { Notice } from "./components/Notice";
+import { ViewStage } from "./components/ViewStage";
 import { AddProjectHost, openAddProject as openAdd, type AddWay } from "./components/AddProjectDialog";
 import { pickFolder, readCardSources, start } from "./nebula/client";
 import { startHubs } from "./nebula/hubs";
@@ -508,19 +509,23 @@ export default function App() {
         <PreviewHost />
         {phone.on && columnMode === "single" && !chatLead && <ThreadMore />}
       </div>
-      {view === "usage" && <UsageView />}
-      {view === "metrics" && <MetricsView />}
-      {view === "activity" && <ActivityView />}
-      {view === "automations" && <AutomationsView />}
-      {view === "ideas" && <IdeasView onStart={startIdea} onDispatch={dispatchIdeas} />}
-      {view === "matrix" && <MatrixView onStart={startIdea} onDispatch={dispatchIdeas} />}
-      {view === "stages" && <StagesView />}
-      {view === "settings" && <SettingsView />}
-      {view === "inbox" && <InboxView />}
-      {view === "review" && <ReviewView key={getState().review ?? ""} />}
-      {view === "uncommitted" && <UncommittedView />}
-      {view === "compare" && <CompareView />}
-      {view === "dispatch" && <DispatchBoard onOpenList={() => openDispatch()} />}
+      {view !== "sessions" && (
+        <ViewStage key={view} view={view}>
+          {view === "usage" && <UsageView />}
+          {view === "metrics" && <MetricsView />}
+          {view === "activity" && <ActivityView />}
+          {view === "automations" && <AutomationsView />}
+          {view === "ideas" && <IdeasView onStart={startIdea} onDispatch={dispatchIdeas} />}
+          {view === "matrix" && <MatrixView onStart={startIdea} onDispatch={dispatchIdeas} />}
+          {view === "stages" && <StagesView />}
+          {view === "settings" && <SettingsView />}
+          {view === "inbox" && <InboxView />}
+          {view === "review" && <ReviewView key={getState().review ?? ""} />}
+          {view === "uncommitted" && <UncommittedView />}
+          {view === "compare" && <CompareView />}
+          {view === "dispatch" && <DispatchBoard onOpenList={() => openDispatch()} />}
+        </ViewStage>
+      )}
       {launch && (
         <LaunchDialog
           key={launchKey}

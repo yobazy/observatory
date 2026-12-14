@@ -3,11 +3,12 @@
 // the bottom, and Cancel. A tap above it or Cancel closes it. S82: the dim
 // fades while the sheet slides up and settles, and back down on closing
 // (interruptible: opened again mid-way, it turns round); at once under
-// Reduce Motion.
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { DUR, SPRING } from "@/lib/joy";
-import { native, useReduceMotion } from "@/lib/motion";
+// Reduce Motion. Its grabber drags it: let go far enough down, or flung, it
+// goes on down from the finger's speed; else it springs back up.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Easing, Modal, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
+import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
@@ -38,8 +39,42 @@ export function Sheet({
   const [shown, setShown] = useState(open);
   const t = useRef(new Animated.Value(open ? 1 : 0)).current;
   const [height, setHeight] = useState(480);
+  // The finger's drag, on top of where the sheet is.
+  const drag = useRef(new Animated.Value(0)).current;
+  const close = useRef(onClose);
+  close.current = onClose;
+  const tall = useRef(height);
+  tall.current = height;
+  const grab = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        onStartShouldSetPanResponder: () => false,
+        // Down 1:1; up it gives a little and no more.
+        onPanResponderMove: (_, g) => drag.setValue(g.dy > 0 ? g.dy : g.dy * 0.2),
+        onPanResponderRelease: (_, g) => {
+          const away = g.dy > tall.current * 0.3 || g.vy > 0.6;
+          // Reduce Motion: no fling down or spring back; it closes, or is back, at once.
+          if (stillNow()) {
+            drag.setValue(0);
+            if (away) close.current();
+            return;
+          }
+          Animated.spring(drag, {
+            toValue: away ? tall.current + 40 : 0,
+            velocity: releaseVelocity(g.vy),
+            ...(away ? SPRING.gesture : SPRING.flung),
+            overshootClamping: away,
+            useNativeDriver: native,
+          }).start(({ finished }) => finished && away && close.current());
+        },
+        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start(),
+      }),
+    [drag],
+  );
   useEffect(() => {
     if (open) {
+      drag.setValue(0);
       setShown(true);
       if (still) t.setValue(1);
       else Animated.spring(t, { toValue: 1, ...SPRING.sheet, useNativeDriver: native }).start();
@@ -59,15 +94,17 @@ export function Sheet({
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateY: y }] }]}
+        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateY: Animated.add(y, drag) }] }]}
         accessibilityViewIsModal
       >
-        <View style={styles.grabber} />
-        {title ? (
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
-        ) : null}
+        <View {...grab.panHandlers}>
+          <View style={styles.grabber} />
+          {title ? (
+            <Text style={styles.title} numberOfLines={1}>
+              {title}
+            </Text>
+          ) : null}
+        </View>
         {children}
         {groups
           ?.filter((g) => g.length)

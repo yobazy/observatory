@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
-const { clearNotice, flash, getState } = await import('../src/nebula/store.ts');
+const { clearNotice, flash, getState, holdNotice } = await import('../src/nebula/store.ts');
 
 const undo = { label: 'Undo', run: () => {} };
 
@@ -46,4 +46,43 @@ test('once the Undo has gone, a plain notice shows', async () => {
   assert.equal(getState().notice, 'Approved the plan');
   assert.equal(getState().noticeAction, null);
   await new Promise((r) => setTimeout(r, 40));
+});
+
+test('a notice stays while the pointer rests on it, and goes its remaining time after', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  flash('Added observatory', 3000);
+  t.mock.timers.tick(1000);
+  holdNotice(true);
+  t.mock.timers.tick(10_000);
+  assert.equal(getState().notice, 'Added observatory');
+  holdNotice(false);
+  t.mock.timers.tick(1999);
+  assert.equal(getState().notice, 'Added observatory');
+  t.mock.timers.tick(1);
+  assert.equal(getState().notice, null);
+});
+
+test('a notice let go of near its end still gets a moment more to read', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  flash('Added observatory', 3000);
+  t.mock.timers.tick(2900);
+  holdNotice(true);
+  holdNotice(false);
+  t.mock.timers.tick(999);
+  assert.equal(getState().notice, 'Added observatory');
+  t.mock.timers.tick(1);
+  assert.equal(getState().notice, null);
+});
+
+test('an Undo under the pointer keeps a plain notice waiting past its time', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  flash('Cleared 3 done tasks', 3000, undo);
+  holdNotice(true);
+  t.mock.timers.tick(5000);
+  flash('Approved the plan');
+  assert.equal(getState().notice, 'Cleared 3 done tasks');
+  holdNotice(false);
+  t.mock.timers.tick(3000);
+  assert.equal(getState().notice, 'Approved the plan');
+  clearNotice();
 });

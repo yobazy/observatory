@@ -25,7 +25,7 @@ import { AgentDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
 import { useTurn } from "./TurnStrip";
 import { TurnMarks } from "./TurnMarks";
-import { Empty, ToneMark } from "./Marks";
+import { Empty, Pending, ToneMark, useLoadPhase } from "./Marks";
 
 /** The feed's rows, from the store: also the rail's count. */
 export function useInboxFeed(): FeedRow[] {
@@ -119,8 +119,9 @@ export function InboxFeed() {
     };
   };
   const away = rows.some((r) => r.kind === "finished");
+  const load = useLoadPhase(!state.loaded);
   return (
-    <section className="feed" aria-label="Inbox">
+    <section className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
       <header className="feed-head">
         <h2 title="Everything waiting on you, finished while you were away, or flagged to follow up, in every project. Waiting comes first, then the newest.">
           Inbox <span className="projects-count">{rows.length}</span>
@@ -131,7 +132,9 @@ export function InboxFeed() {
           </button>
         )}
       </header>
-      {rows.length === 0 ? (
+      {load.phase !== "content" ? (
+        <Pending phase={load.phase} rows={4} />
+      ) : rows.length === 0 ? (
         <Empty
           mark={state.loaded ? "good" : "none"}
           line={state.loaded ? "Nothing needs you" : "Loading…"}

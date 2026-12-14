@@ -40,7 +40,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--panel);
-  transition: opacity var(--dur-quick) ease;
+  transition: opacity var(--dur-quick) var(--ease-quick);
 }
 .prp-item.is-off {
   opacity: 0.55;

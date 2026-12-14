@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { clearNotice, useAppState } from "../nebula/store";
 import { addAndOpen } from "../nebula/addProjectOps";
 import { Scrim } from "./Scrim";
 
@@ -101,24 +100,4 @@ export function AddConfirmDialog({
       </form>
     </Scrim>
   );
-}
-
-export function Notice() {
-  const { notice, noticeAction } = useAppState();
-  return notice ? (
-    <div className="notice" role="status">
-      {notice}
-      {noticeAction && (
-        <button
-          className="link-btn notice-action"
-          onClick={() => {
-            noticeAction.run();
-            clearNotice();
-          }}
-        >
-          {noticeAction.label}
-        </button>
-      )}
-    </div>
-  ) : null;
 }
