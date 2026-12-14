@@ -187,6 +187,8 @@ fn pr_url(line: &str) -> Option<String> {
 /// what a command that runs `gh pr create` printed. None when the command
 /// also lists or views PRs (their URLs prove nothing), or printed more PRs
 /// than it creates. With two creates, the first one's.
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+// src/shared/native-chat/tools/native-chat-opened-pull-requests.ts
 pub(crate) fn opened_pr(command: &str, output: &str) -> Option<String> {
     let w = words(command);
     let creates = runs(&w, "pr", &["create"]);

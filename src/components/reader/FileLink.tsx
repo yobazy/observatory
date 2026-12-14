@@ -2,7 +2,7 @@
 // opens one in the preview at its line, ⌘-click in the Mac's default app for
 // it. Whether each is there is asked of the app in one call per render pass
 // (termpaths.resolve), and again when the turn ends.
-import { memo, useContext, useEffect, useState } from "react";
+import { memo, useContext, useEffect, useRef, useState } from "react";
 import { resolve } from "../../nebula/termpaths";
 import { openFileAt } from "../../nebula/preview";
 import { Where } from "./Md";
@@ -14,12 +14,15 @@ export function useExisting(paths: string[]): (string | null)[] {
   const where = useContext(Where);
   const key = paths.join("\0");
   const [got, setGot] = useState<{ key: string; abs: (string | null)[] } | null>(null);
+  const ended = useRef(where.turnEndedAt);
   useEffect(() => {
     if (!key) return;
     let live = true;
     const list = key.split("\0");
     // On a turn's end the cache's word on a missing file may be old.
-    void resolve(list, where.root || null, got !== null).then((abs) => live && setGot({ key, abs }));
+    const fresh = ended.current !== where.turnEndedAt;
+    ended.current = where.turnEndedAt;
+    void resolve(list, where.root || null, fresh).then((abs) => live && setGot({ key, abs }));
     return () => {
       live = false;
     };

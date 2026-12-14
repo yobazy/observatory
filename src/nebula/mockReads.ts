@@ -1,11 +1,13 @@
 // The browser preview's reads of a thread (useTranscript), with a few made
 // up for the Read view's harder cases: `localStorage["mock.reader"]` set to
 // "long" makes the long thread (a5) 600 entries whose last run of steps grows
-// every read, as a busy thread's does; "gone" makes its log vanish 10 seconds
+// every read, as a busy thread's does; "steps" makes it a few turns of tool
+// calls (mockSteps.ts); "gone" makes its log vanish 10 seconds
 // after the app starts; "error" makes every read fail. Nothing here runs in the app.
 import { getState } from "./store";
 import { mockTranscript } from "./mock";
 import { longThread } from "./mockThread";
+import { stepsThread } from "./mockSteps";
 import type { Entry, TStep, Transcript } from "./transcript";
 
 const SIZE = 600;
@@ -44,7 +46,9 @@ export function mockRead(agentId: string, from: number | null): Transcript | nul
   if (mode === "error") throw "Couldn't read its log: Permission denied (os error 13)";
   if (mode === "gone" && Date.now() - started > GONE_MS) return null;
   const s = getState();
+  const root = s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? "/tmp";
+  if (mode === "steps") return { entries: stepsThread(root, Math.floor(started / 1000)), dropped: 0, turnEndedAt: started - 60_000 };
   if (mode !== "long") return mockTranscript(s, agentId);
-  const entries = liveLongThread(s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? "/tmp", Date.now());
+  const entries = liveLongThread(root, Date.now());
   return { entries: from === null ? entries : entries.filter((e) => e.n >= from), dropped: 0 };
 }

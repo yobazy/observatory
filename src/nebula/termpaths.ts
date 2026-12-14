@@ -43,7 +43,7 @@ const askApp = batched<string, string | null>(async (keys) => {
  *  `fresh` asks again whatever the cache says: a turn just ended, and what
  *  it wrote is there now. */
 export async function resolve(candidates: string[], cwd: string | null, fresh = false): Promise<(string | null)[]> {
-  if (isPreview()) return candidates.map((c) => (WORTH.test(c) || /\.(tsx?|rs|css|json)$/.test(c) ? c : null));
+  if (isPreview()) return candidates.map((c) => (WORTH.test(c) ? c : null));
   const now = Date.now();
   const key = (c: string) => `${cwd ?? ""}\0${c}`;
   const unknown = [

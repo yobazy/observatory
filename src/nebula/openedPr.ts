@@ -78,7 +78,7 @@ function demoLookup(url: string): Lookup {
     pr: {
       number: ref?.number ?? 1,
       url,
-      title: "Steps show their full output when asked",
+      title: "Fix the cart total",
       state: "OPEN",
       isDraft: false,
       additions: 214,

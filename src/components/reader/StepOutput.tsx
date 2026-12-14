@@ -23,12 +23,12 @@ export function StepOutput({ step }: { step: TStep }) {
   const [open, setOpen] = useState(bad && !!step.detail);
   const [got, setGot] = useState<Got | null>(null);
   const live = useRef(true);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    live.current = true;
+    return () => {
       live.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
   const load = () => {
     if (!src) return;
     setGot({ state: "loading" });

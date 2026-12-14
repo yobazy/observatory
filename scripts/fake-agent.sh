@@ -148,6 +148,14 @@ reply() { # $1 = a prompt, typed or given at start
 t=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
 print(json.dumps({"type":"system","subtype":"compact_boundary","content":"Conversation compacted","timestamp":t}))
 print(json.dumps({"type":"user","isCompactSummary":True,"isVisibleInTranscriptOnly":True,"timestamp":t,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   The user asked to fix the build.\n\n2. Key Technical Concepts:\n   - Tauri, React, Rust"}}))' >>"${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox/fake-$$.jsonl" ;;
+    # Two turns of tool calls (fake-steps.py): one Stop cut short, one with a
+    # long output, a failed lint, an MCP call and a PR it opened.
+    steps*)
+      hook UserPromptSubmit "$line"
+      dir="${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox"
+      mkdir -p "$dir"
+      python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD"
+      echo "done."; hook Stop ;;
     # A reply ending on a close verdict, logged where the app reads it.
     safe*) verdict "$line" "✅ Safe to close" ;;
     keep*) verdict "$line" "🟠 Keep open: waiting on you" ;;
@@ -159,7 +167,7 @@ print(json.dumps({"type":"user","isCompactSummary":True,"isVisibleInTranscriptOn
 # A task it starts on: the prompts above work as tasks too, so scripts/drive
 # can start one without typing into a terminal.
 case "$1" in
-  ask* | menu* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact*) reply "$1" ;;
+  ask* | menu* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do reply "$line"; done
