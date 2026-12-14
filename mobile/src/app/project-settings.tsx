@@ -77,11 +77,8 @@ export default function ProjectSettings() {
     >
       <Stack.Screen options={{ title: group.name }} />
       <View style={styles.head}>
-        <ProjectMark name={group.name} places={group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={32} />
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{group.name}</Text>
-          <Text style={styles.path}>{repo.replace(/^\/(Users|home)\/[^/]+/, "~")}</Text>
-        </View>
+        <ProjectMark name={group.name} places={group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={28} />
+        <Text style={[styles.path, { flex: 1 }]}>{repo.replace(/^\/(Users|home)\/[^/]+/, "~")}</Text>
       </View>
       {hosts.length > 1 ? (
         <View style={{ gap: 6 }}>
@@ -137,7 +134,6 @@ export default function ProjectSettings() {
 
 const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 4 },
-  name: { color: C.text, fontSize: T.heading, lineHeight: LH.heading, fontWeight: "700" },
   path: { color: C.faint, fontSize: T.note, lineHeight: LH.note },
   warn: { color: C.amber, fontSize: T.small, lineHeight: LH.small, paddingHorizontal: 4 },
 });

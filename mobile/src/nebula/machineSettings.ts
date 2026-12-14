@@ -101,7 +101,8 @@ export async function change(c: Change, undoable = true): Promise<void> {
   const took = c.machines.filter((_, i) => done[i]);
   if (!took.length) return;
   if (!undoable) return toast(`Put back ${c.what}`, 2_400, true);
-  const where = c.machines.length > 1 || c.missing.length ? ` on ${took.map((m) => nameOf(m.hostId)).join(" and ")}` : "";
+  // Which machines, once there's more than one paired.
+  const where = getApp().hosts.length > 1 ? ` on ${took.map((m) => nameOf(m.hostId)).join(" and ")}` : "";
   const step = outOfStep(c.missing);
   toast(`${c.what}: ${c.label}${where}.${step ? ` ${step}` : ""}`, 4_000, true, {
     label: "Undo",

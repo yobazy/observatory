@@ -5,7 +5,7 @@
 // Undo) or Unarchive. Mounted once in the app's frame.
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { launchWords, THREAD_CARE, threadCareOf } from "@shared/nebula/settingsPages";
+import { launchWords, projectValue, THREAD_CARE, threadCareOf } from "@shared/nebula/settingsPages";
 import { CARE_LEVELS } from "@shared/nebula/care";
 import { archiveThread, openThreadSettings, renameThread, restartThread, setThreadFlag, unarchiveThread, useThreadSettingsOpen } from "@/nebula/threadSettings";
 import { changeThreadCare, loadMachine, useMachineSettings } from "@/nebula/machineSettings";
@@ -34,6 +34,12 @@ export function ThreadSettings() {
   if (!at || !agent) return <Sheet open={false} onClose={close} />;
 
   const care = m ? threadCareOf(m, agent.id) : null;
+  // What Default comes to: its project's care, else the machine's default.
+  const wt = live.world.worktrees[agent.worktree_id];
+  const repo = wt ? live.world.projects[wt.project_id]?.repo_path : undefined;
+  const dflt = m && repo ? projectValue("project-care", m, repo) : null;
+  const careNote =
+    care === "default" && dflt ? `Default: ${dflt.shown}, ${dflt.from === "project" ? "from its project" : "from Settings › Every thread"}.` : CARE_LEVELS.find((c) => (c.id ?? "default") === care)?.note;
   const launch = launchWords(agent);
   const renamed = name.trim() && name.trim() !== agent.name;
   const save = () => {
@@ -76,9 +82,9 @@ export function ThreadSettings() {
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>Care</Text>
           <Segments label="Care" choices={THREAD_CARE} current={care} disabled={!m} onPick={(v) => void changeThreadCare(hostId, agent.id, v, THREAD_CARE.find((c) => c.id === v)!.label)} />
-          <Text style={styles.hint}>{m ? CARE_LEVELS.find((c) => (c.id ?? "default") === care)?.note : "Reading the machine's settings…"}</Text>
+          <Text style={styles.hint}>{m ? careNote : "Reading the machine's settings…"}</Text>
         </View>
-        <RowGroup>
+        <RowGroup raised>
           <SwitchRow
             label="Don't compact while idle"
             value={health?.noCompact ? "Left as it is, however long it sits" : "Compacted when the machine's switch says"}

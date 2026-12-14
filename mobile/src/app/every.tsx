@@ -39,8 +39,13 @@ export default function EveryThread() {
   );
   const machines = hosts.map((h) => ({ name: h.name, m: isOnline(live[h.id]) ? (all[h.id] ?? null) : null }));
   const at = (id: string) => across(id, machines);
-  const missingNote = (missing: string[]) =>
-    missing.length && missing.length < hosts.length ? `${missing.join(" and ")} not reached: a change here won't reach ${missing.length === 1 ? "it" : "them"}.` : null;
+  // Not reached: said once, at the top. A machine reached that doesn't have
+  // a setting (an older serve): said on its row.
+  const away = machines.filter((x) => !x.m).map((x) => x.name);
+  const missingNote = (missing: string[]) => {
+    const older = missing.filter((n) => !away.includes(n));
+    return older.length ? `${older.join(" and ")} ${older.length === 1 ? "doesn't" : "don't"} have this yet: ${older.length === 1 ? "it needs" : "they need"} a newer Observatory.` : null;
+  };
 
   return (
     <ScrollView
@@ -58,6 +63,11 @@ export default function EveryThread() {
       }
     >
       <Text style={rowStyles.lead}>Each machine keeps its own. A change here goes to every machine that's reached.</Text>
+      {away.length && away.length < hosts.length ? (
+        <Text style={[rowStyles.lead, { color: C.amber }]}>
+          {away.join(" and ")} {away.length === 1 ? "isn't" : "aren't"} reached now: a change here won't reach {away.length === 1 ? "it" : "them"}, so {away.length === 1 ? "it stays" : "they stay"} out of step until changed there.
+        </Text>
+      ) : null}
       {GROUPS.map((g) => (
         <RowGroup key={g.title} title={g.title} note={g.note}>
           {g.ids.map((id, i) => {

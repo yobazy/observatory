@@ -29,7 +29,7 @@ export function Toggle({ on, label, onChange, disabled }: { on: boolean; label: 
 }
 
 /** A group of rows on a card, with its heading. */
-export function RowGroup({ title, note, children }: { title?: string; note?: string; children: ReactNode }) {
+export function RowGroup({ title, note, raised, children }: { title?: string; note?: string; /** On a sheet: a shade darker than it. */ raised?: boolean; children: ReactNode }) {
   return (
     <View style={styles.block}>
       {title ? (
@@ -37,7 +37,7 @@ export function RowGroup({ title, note, children }: { title?: string; note?: str
           {title}
         </Text>
       ) : null}
-      <View style={styles.group}>{children}</View>
+      <View style={[styles.group, raised && { backgroundColor: C.night }]}>{children}</View>
       {note ? <Text style={styles.note}>{note}</Text> : null}
     </View>
   );
