@@ -193,7 +193,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Read**, the first of a thread's tabs in the top band, shows a Claude Code or Codex thread as a
   conversation, starting right under the band, with a reply box below it. A small line at the top
   says where it runs. It opens at what's new since you last looked, and earlier turns fold away.
-  `⌘F` finds in the thread, and an outline down the side has one dot per turn.
+  `⌘F` finds in the thread, and an outline down the side has one dot per turn. A long thread stays
+  quick: a new read redraws only what changed. A thread that can't be read says why, with
+  **Retry** (what was already read stays on screen, with a note); one with no conversation or whose
+  log has gone says that. What you type in the reply box is kept on this device, so a restart or a
+  crash doesn't lose it; once sent, it's gone.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick

@@ -78,8 +78,9 @@ export interface RowProps {
   // Your message.
   /** Your message as it lands: the Sending bubble's place to take. */
   glide?: string;
-  /** Seen under it, since this time (ms). */
-  seen?: number | null;
+  /** Seen under it, since this time (ms) when known. */
+  seen?: boolean;
+  seenSince?: number | null;
   /** Its turn's work, folded behind "Worked for …" once over. */
   worked?: { line: string; open: boolean } | null;
   // A reply.
@@ -168,7 +169,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
 
 /** Your message, with its pictures, its time, Seen, and the line its
  *  turn's work folds behind. */
-function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, worked }: RowProps) {
+function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, worked }: RowProps) {
   const act = useContext(Actions);
   return (
     <>
@@ -177,7 +178,7 @@ function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, worked }: RowP
         <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agentId} />
       </div>
       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}
-      {bubbles && <SeenNote show={seen != null} since={seen ?? null} />}
+      {bubbles && <SeenNote show={!!seen} since={seenSince ?? null} />}
       {worked && <WorkedFor line={worked.line} open={worked.open} onToggle={(open) => act.toggleTurn(e.n, open)} />}
     </>
   );

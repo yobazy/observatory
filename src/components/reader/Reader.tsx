@@ -377,7 +377,8 @@ export function Reader({
       return {
         ...base,
         glide: e.n === landedN ? `sent-${outbox!.at}` : undefined,
-        seen: bubbles && arrival.seen && e.n === arrival.message ? arrival.since : null,
+        // Only the message it's under: the time changing doesn't redraw the rest.
+        ...(bubbles && arrival.seen && e.n === arrival.message ? { seen: true, seenSince: arrival.since } : { seen: false, seenSince: null }),
         worked: w?.ended ? { line: workedLine(w), open: !w.work.some((n) => folded.has(n)) } : null,
       };
     }
