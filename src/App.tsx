@@ -52,6 +52,7 @@ import { useHealthWatch } from "./nebula/healthLoad";
 import { useMainSyncWatch } from "./nebula/mainSyncRunner";
 import { useSchedulesWatch } from "./nebula/schedulesLoad";
 import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
+import { useQuickEntryBridge } from "./nebula/quickEntryBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
@@ -233,6 +234,7 @@ export default function App() {
   useMainSyncWatch();
   useSchedulesWatch();
   useMiniBoardBridge();
+  useQuickEntryBridge();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();

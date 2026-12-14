@@ -20,6 +20,7 @@ import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
 import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
+import type { QuickEntryPrefs } from "./quickEntry";
 import type { NotePrefs } from "./branchNotes";
 import type { HiddenPrefs } from "./hiddenProjects";
 
@@ -61,6 +62,7 @@ export interface DesktopPrefs
     MachinePrefs,
     RunOnPrefs,
     QuickPrefs,
+    QuickEntryPrefs,
     NotePrefs,
     HiddenPrefs {
   mode?: Mode;

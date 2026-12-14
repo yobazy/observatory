@@ -1,0 +1,178 @@
+/* Quick entry's box (QuickEntry.tsx): the whole of its small frameless
+   window, a text box with its target above and the targets below. */
+
+html:has(.qe),
+body:has(.qe) {
+  margin: 0;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.qe {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 10px 12px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg, 14px);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--ui);
+  font-size: 13px;
+  user-select: none;
+}
+
+.qe-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 22px;
+}
+
+.qe-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 2px 9px;
+  border-radius: var(--r-pill, 999px);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 12px;
+}
+.qe-chip.is-assistant {
+  background: color-mix(in srgb, var(--st-running) 18%, transparent);
+}
+.qe-to {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.qe-line {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.qe-line.is-error {
+  color: var(--st-error);
+}
+
+.qe-box {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  resize: none;
+  user-select: text;
+}
+.qe-box::placeholder {
+  color: var(--faint);
+}
+
+.qe-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.qe-picks {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  /* A row too long for the box fades out rather than cutting a name. */
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+.qe-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm, 6px);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.qe-pick:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.qe-pick[aria-selected="true"] {
+  border-color: var(--line);
+  background: var(--shade-selected);
+  color: var(--text);
+}
+.qe-none {
+  padding: 2px 4px;
+}
+
+.qe kbd {
+  font-family: var(--ui);
+  font-size: 10.5px;
+  color: var(--faint);
+}
+.qe-pick[aria-selected="true"] kbd {
+  color: var(--muted);
+}
+
+.qe-keys {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.qe-keys kbd + * {
+  margin-left: 2px;
+}
+
+/* Settings › Shortcuts: Quick entry's hotkey, set by pressing it (SettingsHotkeys.tsx). */
+.hotkey-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.hotkey-rec {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.hotkey-rec-btn {
+  min-width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+.hotkey-rec-btn.is-recording {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.hotkey-rec-error {
+  max-width: 260px;
+  color: var(--st-error);
+  font-size: 11.5px;
+  text-align: right;
+}

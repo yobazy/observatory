@@ -122,3 +122,8 @@
 - S97: the assistant's project shows in New task's project picker on the phone and the desktop's sidebar; hide it there as Projects does.
 - S97: the desktop keeps its own top lead; pointing the desktop's top lead at pc's assistant is still to do.
 - S97: the phone's system rows say only the latest state of each task (finished, or needs you), not each time it happened.
+- S99: Quick entry's Assistant is still the desktop's top lead (`quickEntryBridge.ts` `assistantAgent`), as S97 left the desktop's top lead; send to pc's assistant thread over its machine's connection when the desktop points at it. Its project would also show among Quick entry's targets once the Mac lists it; leave it out as Projects does.
+- S99: on macOS Quick entry's box is a plain always-on-top window, so showing it activates Observatory; if that brings the main window forward too, make the box a non-activating panel (NSPanel, as tauri-nspanel does) so the app you were in stays in front.
+- S99: Quick entry's default moved from ⌥Space to ⌃⌥Space (the user's pick); anyone who set ⌥Space by hand keeps it. If ⌃⌥Space turns out taken on the Mac (an input-source switcher uses ⌃⌥Space by default when two input sources are on), say so on first run rather than only in the failure toast.
+- S99: while Settings records a new Quick entry hotkey, pressing the current one opens the box instead (the system takes it first); unregister it while recording if that trips anyone up.
+- S99: the menu bar icon has no Quick entry item; add one beside Mini board for when the hotkey is off.

@@ -48,8 +48,8 @@ export async function openMiniBoard() {
   await invoke("open_board", saved ?? { x: null, y: null, ...DEFAULT_BOUNDS });
 }
 
-/** Open a thread the board asked for, in front. */
-function openThread(agentId: string) {
+/** Open a thread the board (or Quick entry) asked for, in front. */
+export function openThread(agentId: string) {
   const s = getState();
   const a = s.agents[agentId];
   if (!a) return;

@@ -1,0 +1,13 @@
+{
+  "note": "Key presses Settings records (quickEntry.ts hotkeyFromKeys) and the hotkey each becomes. quick_entry.rs checks every hotkey here parses in the global-shortcut plugin, so what Settings saves can be registered.",
+  "cases": [
+    { "press": { "code": "Space", "altKey": true }, "hotkey": "Alt+Space", "label": "⌥Space" },
+    { "press": { "code": "KeyK", "metaKey": true, "shiftKey": true }, "hotkey": "Shift+Command+K", "label": "⇧⌘K" },
+    { "press": { "code": "Digit1", "ctrlKey": true, "altKey": true }, "hotkey": "Control+Alt+1", "label": "⌃⌥1" },
+    { "press": { "code": "F5", "ctrlKey": true }, "hotkey": "Control+F5", "label": "⌃F5" },
+    { "press": { "code": "ArrowUp", "altKey": true, "metaKey": true }, "hotkey": "Alt+Command+Up", "label": "⌥⌘↑" },
+    { "press": { "code": "Slash", "ctrlKey": true, "altKey": true, "shiftKey": true, "metaKey": true }, "hotkey": "Control+Alt+Shift+Command+Slash", "label": "⌃⌥⇧⌘/" },
+    { "press": { "code": "Period", "metaKey": true }, "hotkey": "Command+Period", "label": "⌘." },
+    { "press": { "code": "Backquote", "altKey": true }, "hotkey": "Alt+Backquote", "label": "⌥`" }
+  ]
+}
