@@ -318,9 +318,9 @@ struct Line {
     content: Option<serde_json::Value>,
     /// An "attachment" line: a queued note handed to Claude mid-turn.
     attachment: Option<Attachment>,
-    /// An API error the CLI logged as Claude's reply, and its kind.
+    /// An API error the CLI logged as Claude's reply, and its kind (a word there; other lines carry an object).
     is_api_error_message: bool,
-    error: Option<String>,
+    error: Option<serde_json::Value>,
     compact_metadata: Option<serde_json::Value>,
     /// The window a Codex log names beside its token count (codex_log).
     context_window: Option<u64>,

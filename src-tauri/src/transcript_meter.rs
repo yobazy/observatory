@@ -111,7 +111,8 @@ impl Meter {
                     // An error the CLI logged as Claude's reply. A usage limit
                     // stays the last word until something else is said.
                     let text = content.map(result_text).unwrap_or_default();
-                    let limit = l.error.as_deref() == Some("rate_limit") || is_limit_text(&text);
+                    let kind = l.error.as_ref().and_then(Value::as_str);
+                    let limit = kind == Some("rate_limit") || is_limit_text(&text);
                     self.limit = limit.then(|| Limit {
                         text: text.split_whitespace().collect::<Vec<_>>().join(" "),
                         at: ms,
@@ -210,6 +211,14 @@ mod tests {
             json(&[PROMPT, DONE]).get("context").is_none(),
             "no usage, no gauge"
         );
+    }
+
+    #[test]
+    fn a_line_whose_error_is_not_a_word_is_still_read() {
+        // A retry's note carries its error as an object; the line mustn't be dropped for it.
+        let retry = r#"{"type":"system","subtype":"api_error","timestamp":"2026-12-13T10:00:07.000Z","error":{"status":529},"retryInMs":1000}"#;
+        assert!(serde_json::from_str::<super::super::Line>(retry).is_ok());
+        assert!(json(&[PROMPT, WORK, retry]).get("limit").is_none());
     }
 
     #[test]
