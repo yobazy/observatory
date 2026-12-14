@@ -33,6 +33,7 @@ import { drawDiagrams } from "../nebula/mermaid";
 import { BrowserView, browserTabName, GlobeGlyph, WIDTHS, type Width } from "./Browser";
 import { pageKey } from "../nebula/browserText";
 import { CameraGlyph, markUp } from "./Markup";
+import { TextView, useText } from "./PreviewText";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -314,7 +315,7 @@ function FileView({ file, rev, width, ...picking }: { file: PreviewFile; rev: nu
     case "csv":
       return <SheetView path={file.path} rev={rev} />;
     default:
-      return <TextView path={file.path} rev={rev} />;
+      return <TextView path={file.path} rev={rev} goto={file.goto} />;
   }
 }
 
@@ -550,20 +551,6 @@ function ImageView({
   );
 }
 
-function useText(path: string, rev: number): { text: string | null; error: string | null } {
-  const [got, setGot] = useState<{ text: string | null; error: string | null }>({ text: null, error: null });
-  useEffect(() => {
-    let live = true;
-    readText(path)
-      .then((text) => live && setGot({ text, error: null }))
-      .catch((e) => live && setGot({ text: null, error: errText(e) }));
-    return () => {
-      live = false;
-    };
-  }, [path, rev]);
-  return got;
-}
-
 /** Markdown as HTML, sanitized: a doc can't run script in the app. Relative
  *  images load from beside the doc; links to other docs and pages open
  *  here, and web links in the browser. */
@@ -708,12 +695,6 @@ function SheetView({ path, rev }: { path: string; rev: number }) {
   if (error) return <p className="fpv-empty">{error}</p>;
   if (text === null) return <p className="fpv-empty">Reading…</p>;
   return <CsvView path={path} text={text} />;
-}
-
-function TextView({ path, rev }: { path: string; rev: number }) {
-  const { text, error } = useText(path, rev);
-  if (error) return <p className="fpv-empty">{error}</p>;
-  return <pre className="fpv-text">{text ?? "Reading…"}</pre>;
 }
 
 // ---- the hover card ----

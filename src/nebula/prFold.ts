@@ -25,6 +25,9 @@ export interface PullRequest extends PrReviewState {
   failedChecks: FailedCheck[];
   conflicts: boolean;
   review: "approved" | "changes" | "required" | null;
+  /** Lines it adds and removes, when gh said. */
+  added?: number;
+  removed?: number;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -70,5 +73,6 @@ export function foldPr(v: Record<string, unknown>): PullRequest {
     review:
       decision === "APPROVED" ? "approved" : decision === "CHANGES_REQUESTED" ? "changes" : decision === "REVIEW_REQUIRED" ? "required" : null,
     ...foldReview(v),
+    ...(typeof v.additions === "number" ? { added: v.additions, removed: Number(v.deletions) || 0 } : {}),
   };
 }

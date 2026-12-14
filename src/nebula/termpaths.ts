@@ -13,25 +13,49 @@ import { isPreview } from "./client";
 import { whereOpened } from "./runs";
 import { hideCard, hoverPath, leavePath, openPreview } from "./preview";
 import { findPaths, findUrls, logicalLine, WORTH, type Row } from "./pathtext";
+import { batched } from "./fileLinks";
 
 // ---- existence, cached ----
 
 const cache = new Map<string, { abs: string | null; at: number }>();
 const TTL_MS = 10_000;
 
-/** Which of `candidates` are files, as absolute paths (else null), cached. */
-export async function resolve(candidates: string[], cwd: string | null): Promise<(string | null)[]> {
-  if (isPreview()) return candidates.map((c) => (WORTH.test(c) ? c : null));
+/** Asks made in the same tick, from every reply and step on screen, go to
+ *  the app as one call per checkout. A key is "<cwd>\0<candidate>". */
+const askApp = batched<string, string | null>(async (keys) => {
+  const byCwd = new Map<string, string[]>();
+  for (const k of keys) {
+    const at = k.indexOf("\0");
+    const cwd = k.slice(0, at);
+    byCwd.set(cwd, [...(byCwd.get(cwd) ?? []), k.slice(at + 1)]);
+  }
+  const got = new Map<string, string | null>();
+  await Promise.all(
+    [...byCwd].map(async ([cwd, candidates]) => {
+      const abs = await invoke<(string | null)[]>("resolve_paths", { candidates, cwd: cwd || null }).catch(() => candidates.map(() => null));
+      candidates.forEach((c, i) => got.set(`${cwd}\0${c}`, abs[i] ?? null));
+    }),
+  );
+  return keys.map((k) => got.get(k) ?? null);
+});
+
+/** Which of `candidates` are files, as absolute paths (else null), cached.
+ *  `fresh` asks again whatever the cache says: a turn just ended, and what
+ *  it wrote is there now. */
+export async function resolve(candidates: string[], cwd: string | null, fresh = false): Promise<(string | null)[]> {
+  if (isPreview()) return candidates.map((c) => (WORTH.test(c) || /\.(tsx?|rs|css|json)$/.test(c) ? c : null));
   const now = Date.now();
   const key = (c: string) => `${cwd ?? ""}\0${c}`;
-  const unknown = candidates.filter((c) => {
-    const hit = cache.get(key(c));
-    return !hit || now - hit.at > TTL_MS;
-  });
+  const unknown = [
+    ...new Set(
+      candidates.filter((c) => {
+        const hit = cache.get(key(c));
+        return fresh || !hit || now - hit.at > TTL_MS;
+      }),
+    ),
+  ];
   if (unknown.length) {
-    const abs = await invoke<(string | null)[]>("resolve_paths", { candidates: unknown, cwd }).catch(() =>
-      unknown.map(() => null),
-    );
+    const abs = await askApp(unknown.map(key));
     unknown.forEach((c, i) => cache.set(key(c), { abs: abs[i], at: now }));
   }
   return candidates.map((c) => cache.get(key(c))?.abs ?? null);

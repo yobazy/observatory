@@ -10,8 +10,9 @@ import { EDITS, clock, type Entry, type TStep } from "./transcript.ts";
 
 /** A step that changed a file: its turn keeps its work on screen. */
 export const changedFile = (s: TStep) => EDITS.has(s.tool) && s.ok !== false;
-/** A step that opened a pull request. */
-export const openedPr = (s: TStep) => s.tool === "Bash" && s.ok !== false && /\bgh\s+pr\s+create\b/.test(s.target);
+/** A step that opened a pull request: one that printed its URL, or a
+ *  `gh pr create` that worked when the URL wasn't read. */
+export const openedPr = (s: TStep) => !!s.pr || (s.tool === "Bash" && s.ok !== false && /\bgh\s+pr\s+create\b/.test(s.target));
 
 export interface TurnWork {
   /** The prompt the turn starts at. */
@@ -29,6 +30,8 @@ export interface TurnWork {
   stopped: boolean;
   /** Changed files or opened a PR: its work stays open once it ends. */
   keepsWork: boolean;
+  /** The PRs it opened, by their URLs, in order, once each. */
+  prs: string[];
 }
 
 /** Each turn of `entries` with work to fold, by its prompt's entry number.
@@ -58,6 +61,7 @@ export function turnWork(entries: Entry[], lastLive: boolean): Map<number, TurnW
       ended: !live,
       stopped,
       keepsWork: steps.some((s) => changedFile(s) || openedPr(s)),
+      prs: [...new Set(steps.flatMap((s) => (s.pr ? [s.pr] : [])))],
     });
   });
   return out;

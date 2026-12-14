@@ -1,7 +1,20 @@
 // The work between replies: runs of tool calls, what was thought before
 // them, and the todo lists they keep.
-import { memo } from "react";
-import { EDITS, failedSteps, stepExit, stepTook, stepsSentence, thoughtLine, type Entry } from "../../nebula/transcript";
+import { memo, useContext, useState } from "react";
+import {
+  EDITS,
+  countsLine,
+  failedReason,
+  runSucceeded,
+  stepCounts,
+  stepExit,
+  stepTook,
+  stepsSentence,
+  thoughtLine,
+  toolName,
+  type Entry,
+} from "../../nebula/transcript";
+import { hasOutput } from "../../nebula/stepOutput";
 import { currentTodo, isPlanStep, planStepSaid, todosDone, type EntryPlan, type Todo, type TodoStatus } from "../../nebula/readerTodos";
 import { isSubagentStep, subagentOf, type Subagent } from "../../nebula/subagents";
 import { parseStepDiff } from "../../nebula/readerDiff";
@@ -9,6 +22,11 @@ import { Fold } from "../ReaderFold";
 import { Md } from "./Md";
 import { Counts, StepDetail } from "./Diffs";
 import { SubagentRow } from "./SubagentRow";
+import { StepOutput, StepSource } from "./StepOutput";
+import { StepFile, useExisting } from "./FileLink";
+
+/** Tools whose target is a file, shown as a link to it when it's there. */
+const FILE_TOOLS = new Set([...EDITS, "Read", "NotebookRead"]);
 
 /** A todo's mark: a circle to do, a dotted one under way, a checked one
  *  done. */
@@ -81,11 +99,14 @@ export const Thought = memo(function Thought({ thought }: { thought: NonNullable
 });
 
 /** A run of tool calls, said in one sentence that opens to each call: a
- *  live run's sentence pulses, a finished one gets a check, and what failed
- *  is counted beside it. A command says how long it took, and its exit code
- *  when it failed.
+ *  live run's sentence pulses, a settled one where every call worked gets a
+ *  check, and what failed and what Stop cut short are counted beside it.
+ *  Folded, a failure keeps the last line it printed in view. A command says
+ *  how long it took, and its exit code when it failed; each call's output
+ *  shows when asked.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
- *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx */
+ *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx,
+ *  src/renderer/src/components/native-chat/tools/tasks/NativeChatBackgroundTaskRun.tsx */
 export const Steps = memo(function Steps({
   entry,
   root,
@@ -115,9 +136,17 @@ export const Steps = memo(function Steps({
     const sub = subagentOf(s, { running: subsRunning, thisTurn });
     return sub ? [sub] : [];
   });
-  const failed = failedSteps(others);
+  const counts = stepCounts(others);
+  const failed = counts.failed;
   const running = live && others.some((s) => s.ok === null);
-  const done = !running && others.every((s) => s.ok === true);
+  const done = runSucceeded(others, running);
+  const [open, setOpen] = useState(false);
+  const reason = !open && failed ? failedReason(others) : null;
+  const src = useContext(StepSource);
+  // Which files the run's steps name are there, asked once for all of them.
+  const files = entry.steps.map((s) => (FILE_TOOLS.has(s.tool) && s.target.startsWith("/") ? s.target : ""));
+  const found = useExisting(files.filter(Boolean));
+  const absOf = new Map(files.filter(Boolean).map((f, i) => [f, found[i]]));
   // The plan as this run left it, under its last step that set or read it.
   const plan = planned?.run ?? null;
   const rows = subs.length > 0 && (
@@ -130,10 +159,14 @@ export const Steps = memo(function Steps({
   if (!others.length) return rows || null;
   return (
     <>
-      <details data-n={entry.n} className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
+      <details
+        data-n={entry.n}
+        className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}
+        onToggle={(e) => setOpen(e.currentTarget.open)}
+      >
         <summary aria-live="polite">
           <span className={`rd-steps-say${running ? " is-live" : ""}`}>{stepsSentence(others, running)}</span>
-          {failed > 0 && <span className="rd-steps-failed"> · {failed} failed</span>}
+          {countsLine(counts) && <span className="rd-steps-failed"> · {countsLine(counts)}</span>}
           {done && (
             <span className="rd-steps-done" aria-label="All done">
               ✓
@@ -145,19 +178,24 @@ export const Steps = memo(function Steps({
             if (isSubagentStep(s)) return null;
             const took = s.tool === "Bash" ? stepTook(s) : null;
             const exit = stepExit(s);
-            const change = s.detail && EDITS.has(s.tool) && s.ok !== false ? parseStepDiff(s.detail) : null;
+            const diff = !!s.detail && EDITS.has(s.tool) && s.ok !== false;
+            const change = diff ? parseStepDiff(s.detail!) : null;
             const isPlan = isPlanStep(s);
             // A Task step names its task; a TodoWrite's list says it all.
             const named = s.tool === "TaskCreate" ? s.target : planned?.named[i];
             return (
               <li key={i}>
-                <span className={`ts-mark ${s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`} aria-hidden>
-                  {s.ok === null ? "…" : s.ok ? "✓" : "✕"}
+                <span
+                  className={`ts-mark ${s.interrupted ? "is-cut" : s.ok === null ? "is-pending" : s.ok ? "is-ok" : "is-bad"}`}
+                  title={s.interrupted ? "Interrupted" : undefined}
+                  aria-hidden
+                >
+                  {s.interrupted ? "–" : s.ok === null ? "…" : s.ok ? "✓" : "✕"}
                 </span>
-                <span className="rd-tool">{isPlan ? planStepSaid(s) : s.tool.replace(/^mcp__.+?__/, "")}</span>
+                <span className="rd-tool">{isPlan ? planStepSaid(s) : toolName(s.tool)}</span>
                 {isPlan
                   ? named && <span className="rd-task-name">{named}</span>
-                  : s.target && <code title={s.target}>{rel(s.target)}</code>}
+                  : s.target && <StepFile target={s.target} shown={rel(s.target)} abs={absOf.get(s.target) ?? null} />}
                 {plan?.at === i && plan.list.length > 0 && <TodoList todos={plan.list} />}
                 {(exit || took || change) && (
                   <span className="rd-step-meta">
@@ -167,12 +205,17 @@ export const Steps = memo(function Steps({
                     {took && <span>{took}</span>}
                   </span>
                 )}
-                {s.detail && <StepDetail detail={s.detail} failed={s.ok === false} output={s.ok === false || s.tool === "Bash"} />}
+                {diff ? <StepDetail detail={s.detail!} /> : (s.detail || (src && hasOutput(s))) && <StepOutput step={s} />}
               </li>
             );
           })}
         </ul>
       </details>
+      {reason && (
+        <p className="rd-steps-why" title={reason}>
+          {reason}
+        </p>
+      )}
       {rows}
     </>
   );

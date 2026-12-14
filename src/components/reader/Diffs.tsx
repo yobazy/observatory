@@ -32,17 +32,16 @@ export function useTurnFiles(work: Map<number, TurnWork>, entries: Entry[]): Map
   }, [work, entries]);
 }
 
-/** What a step changed, or how it failed: a failure shows at once, a
- *  change when you ask. */
-export function StepDetail({ detail, failed, output }: { detail: string; failed: boolean; output: boolean }) {
-  const [open, setOpen] = useState(failed);
-  const diff = useMemo(() => (output ? null : parseStepDiff(detail)), [detail, output]);
+/** What an edit changed, when you ask. (What a step printed is StepOutput.) */
+export function StepDetail({ detail }: { detail: string }) {
+  const [open, setOpen] = useState(false);
+  const diff = useMemo(() => (open ? parseStepDiff(detail) : null), [detail, open]);
   return (
     <>
       <button className="link-btn rd-step-more" onClick={() => setOpen(!open)} aria-expanded={open}>
-        {open ? "Hide" : output ? "Output" : "Diff"}
+        {open ? "Hide" : "Diff"}
       </button>
-      {open && (diff ? <DiffCard diff={diff} /> : <pre className="rd-diff is-output">{detail}</pre>)}
+      {diff && <DiffCard diff={diff} />}
     </>
   );
 }

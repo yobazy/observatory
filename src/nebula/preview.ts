@@ -20,6 +20,9 @@ export interface PreviewFile {
   /** The agent whose terminal or `nebula open` showed it: who comments on
    *  it go to. Unset for a file opened some other way. */
   from?: string;
+  /** The line a link pointed at, to show it there; `key` tells one click
+   *  from the next on the same line. */
+  goto?: { line: number; key: number };
 }
 
 export interface PreviewState {
@@ -85,12 +88,12 @@ export async function readBytes(path: string): Promise<ArrayBuffer> {
 
 /** Open `paths` in the preview, `front` (or the first of them) in front.
  *  Files already open stay, so an agent showing three mockups in a row gets
- *  three tabs. */
-export async function openPreview(paths: string[], from?: string | null, front?: string): Promise<void> {
+ *  three tabs. `line`: a text file shows at that line. */
+export async function openPreview(paths: string[], from?: string | null, front?: string, line?: number): Promise<void> {
   const opened: PreviewFile[] = [];
   for (const path of paths) {
     try {
-      opened.push({ ...(await describe(path)), ...(from ? { from } : {}) });
+      opened.push({ ...(await describe(path)), ...(from ? { from } : {}), ...(line ? { goto: { line, key: Date.now() } } : {}) });
     } catch (e) {
       flash(`Couldn't preview ${tilde(path)}: ${e instanceof Error ? e.message : e}`, 6000);
     }
@@ -111,6 +114,17 @@ export async function openPreview(paths: string[], from?: string | null, front?:
     if (asked >= 0) active = asked;
     return { preview: { files, active } };
   });
+}
+
+/** Open `path` from a link in the Read view: in the preview, at `line` for
+ *  a text file, or with ⌘ (Ctrl elsewhere) held, in the app the Mac opens it
+ *  with. */
+export function openFileAt(e: { metaKey: boolean; ctrlKey: boolean }, path: string, line: number | undefined, from: string | null) {
+  if (e.metaKey || e.ctrlKey) {
+    void import("@tauri-apps/plugin-opener").then(({ openPath }) => openPath(path)).catch(() => flash("Couldn't open it in its app", 4000));
+    return;
+  }
+  void openPreview([path], from, undefined, line);
 }
 
 export function closePreview() {
