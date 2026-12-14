@@ -1,7 +1,7 @@
 // A thread's actions, for its ⋯ in the top bar and a long press on its row:
 // what the web phone's ThreadSheet.tsx offers where the hub supports it from
 // a phone (its terminal, its changes and files, its pull request, a link,
-// Restart, Archive, Stop).
+// Restart, Archive, Stop), and its settings (S95).
 import { Linking } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -12,6 +12,7 @@ import { changesHref, filesHref, terminalHref, threadHref } from "./routes";
 import { stopTurn } from "./screen";
 import { haptic } from "@/lib/haptics";
 import { toast } from "./toast";
+import { archiveThread, openThreadSettings, unarchiveThread } from "./threadSettings";
 
 /** `observatory://thread/<id>?machine=<name>`: opens the thread in this
  *  app, on the machine named (its own `--name`, as notifications say it). */
@@ -52,14 +53,17 @@ export function threadActions(
         { label: "Restart", onPress: () => void act(`Restarted ${agent.name}`, () => c.request("RestartAgent", { id: agent.id })) },
         {
           label: "Archive",
+          // S95: with Undo, and back if the machine refuses.
           onPress: () =>
-            void act(`Archived ${agent.name}`, async () => {
-              await c.request("ArchiveAgent", { id: agent.id });
-              if (opts.here !== "list" && router.canGoBack()) router.back();
+            void archiveThread(hostId, agent).then((ok) => {
+              if (ok) haptic.ok();
+              if (ok && opts.here !== "list" && router.canGoBack()) router.back();
             }),
         },
       ]
-    : [{ label: "Unarchive", onPress: () => void act(`Unarchived ${agent.name}`, () => c.request("UnarchiveAgent", { id: agent.id })) }];
+    : [{ label: "Unarchive", onPress: () => void unarchiveThread(hostId, agent) }];
+  // S95: rename it, its care, don't compact, don't auto-continue.
+  manage.unshift({ label: "Settings", detail: "›", onPress: () => setTimeout(() => openThreadSettings(hostId, agent.id), 350) });
   const stop: SheetAction[] =
     live && agent.status === "running" ? [{ label: "Stop", destructive: true, onPress: () => void act(`Stopped ${agent.name}`, () => stopTurn(hostId, agent)) }] : [];
   return [view, manage, stop];

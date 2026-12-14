@@ -20,6 +20,7 @@ import { useAutoClose } from "./nebula/autocloseRunner";
 import { useCheckInRunner } from "./nebula/checkinRunner";
 import { usePermissionsSync } from "./nebula/permissionsRunner";
 import { useScopesSync } from "./nebula/scopesRunner";
+import { useProjectFieldsSync } from "./nebula/projectFieldsRunner";
 import { IS_WEB } from "./web/platform";
 
 /** Mount once, in App. IS_WEB is fixed at build time, so the hooks are
@@ -41,4 +42,6 @@ export function useBrain() {
   useCheckInRunner();
   usePermissionsSync();
   useScopesSync();
+  // S95: a project's settings where the phone reaches them.
+  useProjectFieldsSync();
 }

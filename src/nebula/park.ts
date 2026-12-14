@@ -13,8 +13,10 @@ import type { Batch } from "./batch";
 import type { Idea, Priority } from "./ideaList";
 import type { TriageLabel } from "./triage";
 import type { Agent, AgentStatus } from "./types";
+import { DEFAULT_PARK_DAYS } from "./settingsPages.ts";
 
-export const DEFAULT_PARK_DAYS = 14;
+// Shared with the phone's Settings › Every thread (S95).
+export { DEFAULT_PARK_DAYS };
 const DAY = 24 * 3600_000;
 export const parkMs = (days: number | undefined) => (days && days > 0 ? days : DEFAULT_PARK_DAYS) * DAY;
 
