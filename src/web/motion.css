@@ -1,0 +1,100 @@
+/* The phone's chat moving like Duet (S110, chatMotion.ts): the shapes that
+   travel between places, the waiting bubble, and the phone's own landing
+   and pill in place of arrival.css's rises, which the glide replaces. */
+
+/* Over the chat, holding your message on its way from the box to its
+   bubble, and a Seen fading where it stood. */
+.phone-motion-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.phone-motion-layer > * {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  animation: none;
+}
+.phone-morph-shape {
+  will-change: clip-path;
+}
+.app.is-phone .reader.is-bubbles .phone-motion-layer > .rd-you {
+  max-width: none;
+  animation: none;
+  border-color: transparent;
+  background: transparent;
+  will-change: transform;
+}
+.app.is-phone .reader.is-bubbles .phone-motion-layer > .rd-seen {
+  animation: none;
+}
+
+/* "• • •" in a small grey bubble where the reply will go, above the pill. */
+.app.is-phone .reader.is-bubbles .rd-pill-row {
+  flex-wrap: wrap;
+}
+.phone-dots {
+  order: -1;
+  flex: 0 0 100%;
+  display: flex;
+}
+.phone-dots-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 43px;
+  padding: 0 17px;
+  border-radius: 20px;
+  background: var(--bubble);
+  animation: fade 180ms ease-out both;
+}
+.phone-dots-bubble > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.55;
+  animation: phone-dot-wave 1.2s ease-in-out infinite;
+}
+.phone-dots-bubble > i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.phone-dots-bubble > i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes phone-dot-wave {
+  0%,
+  60%,
+  100% {
+    transform: none;
+    opacity: 0.55;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+/* The pill comes in where it stands, a plain fade: the rows above glide to
+   make room. Its words and width are chatMotion.ts's. */
+.app.is-phone .reader.is-bubbles .rd-pill-row:not(.is-out) {
+  animation-name: fade;
+}
+.app.is-phone .reader.is-bubbles .rd-pill-words {
+  transition: none;
+}
+.app.is-phone .reader.is-bubbles .rd-pill-word.is-built:not(.is-out) {
+  animation: none;
+}
+
+/* A reply that grew out of the waiting bubble has no rise of its own. */
+.app.is-phone .reader.is-bubbles .rd-col > .rd-reply[data-landed] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-dots-bubble > i {
+    animation: none;
+  }
+}
