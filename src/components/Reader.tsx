@@ -1,4 +1,4 @@
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -12,7 +12,11 @@ import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
 import { Fold } from "./ReaderFold";
 import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
-import { fullTime, messageTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
+import { fullTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
+import { dividers } from "../nebula/chatTime";
+import { colorOf, hueOf } from "../nebula/projectIcons";
+import { Stamp, TimeDivider, WorkedFor } from "./ReaderTime";
+import "./chatBubbles.css";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../nebula/mediaPlace";
 import { githubLine, previewFor, previewable, type LinkPreview } from "../nebula/linkPreview";
 import { SLASH_COMMANDS, choose, filterFiles, filterPicks, tokenAt, type Pick, type Token } from "../nebula/pickers";
@@ -916,30 +920,6 @@ function TurnFiles({ files, root }: { files: ChangedFile[]; root: string }) {
         </button>
       )}
     </section>
-  );
-}
-
-/** When a message was sent, the whole date on hover.
- *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
- *  src/renderer/src/components/native-chat/messages/rows/NativeChatMessageTimestamp.tsx */
-function Stamp({ at, className = "rd-time" }: { at: number; className?: string }) {
-  if (!at) return null;
-  return (
-    <time className={className} dateTime={new Date(at * 1000).toISOString()} title={fullTime(at)}>
-      {messageTime(at)}
-    </time>
-  );
-}
-
-/** A finished turn's line under its prompt, "Worked for 2m 10s": it opens
- *  and folds the turn's work.
- *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
- *  src/renderer/src/components/native-chat/conversation/turns/NativeChatWorkingStatus.tsx */
-function WorkedFor({ line, open, onToggle }: { line: string; open: boolean; onToggle: (open: boolean) => void }) {
-  return (
-    <button className={`rd-worked${open ? " is-open" : ""}`} aria-expanded={open} onClick={() => onToggle(!open)}>
-      {line}
-    </button>
   );
 }
 
@@ -2058,6 +2038,15 @@ export function Reader({
   const lastLive = (agent.status === "running" && !atPrompt) || !!state.shellRuns[agent.id]?.length;
   const work = useMemo(() => turnWork(t?.entries ?? [], lastLive), [t?.entries, lastLive]);
   const [turnOpen, setTurnOpen] = useState<Record<number, boolean>>({});
+  // Chat bubbles (S101, on unless off): your messages in the project's tint,
+  // and the time as a divider only where time has passed.
+  const bubbles = state.prefs.chatBubbles !== false;
+  const home = projectOfWorktree(state, agent.worktree_id);
+  const hue = home ? (colorOf(home, state.prefs.projectColors) ?? hueOf(home.name)) : hueOf(agent.name);
+  const timeDividers = useMemo(() => {
+    const said = bubbles ? (t?.entries ?? []).filter((e) => e.kind === "you" || e.kind === "claude") : [];
+    return dividers(said.map((e) => ({ key: e.n, at: e.at })));
+  }, [bubbles, t?.entries]);
   // What each finished turn changed, shown after its last reply.
   const turnFiles = useMemo(() => {
     const out = new Map<number, ChangedFile[]>();
@@ -2377,7 +2366,8 @@ export function Reader({
     <Where.Provider value={where}>
       <div
         ref={readerEl}
-        className={`reader${state.prefs.readerText ? ` is-text-${state.prefs.readerText}` : ""}${state.prefs.readerWidth === "wide" ? " is-wide" : ""}`}
+        className={`reader${state.prefs.readerText ? ` is-text-${state.prefs.readerText}` : ""}${state.prefs.readerWidth === "wide" ? " is-wide" : ""}${bubbles ? " is-bubbles" : ""}`}
+        style={bubbles ? ({ "--rd-hue": hue } as CSSProperties) : undefined}
       >
         {/* Out of reach under a subagent's sheet, still in view. */}
         <div className="rd-under" inert={sheetAgent !== null}>
@@ -2439,14 +2429,15 @@ export function Reader({
                         </p>,
                       ]
                     : []),
+                  ...(timeDividers.has(e.n) ? [<TimeDivider key={`time-${e.n}`} label={timeDividers.get(e.n)!} />] : []),
                   ...(e.thought && e.kind !== "you" ? [<Thought key={`thought-${e.n}`} thought={e.thought} />] : []),
                   e.kind === "you" ? (
                     <Fragment key={e.n}>
-                      <div data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`}>
+                      <div data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
                         {e.text}
                         <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agent.id} />
                       </div>
-                      <Stamp at={e.at} className="rd-time rd-you-time" />
+                      {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}
                       {work.get(e.n)?.ended && (
                         <WorkedFor
                           line={workedLine(work.get(e.n)!)}
@@ -2743,7 +2734,7 @@ export function Reader({
                     : answerText(picks, "")
                     ? "Add anything else, or just send"
                     : isIdle(agent)
-                      ? `Reply to ${agent.name}`
+                      ? bubbles ? `Message ${home?.name ?? agent.name}` : `Reply to ${agent.name}`
                       : canSend
                         ? `Reply to ${agent.name}. Its agents keep working`
                         : `Queue a reply for when ${agent.name} is done${agent.status === "running" ? ", or ⌃C to stop it" : ""}`

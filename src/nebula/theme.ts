@@ -103,6 +103,9 @@ export interface DesktopPrefs
   readerText?: "small" | "large";
   /** The Read view's column: a reading width when unset, or the pane's. */
   readerWidth?: "wide";
+  /** The Read view as a chat (S101): your messages as bubbles in the
+   *  project's colour, times as dividers. On unless off. */
+  chatBubbles?: boolean;
   /** Where Save as note writes a reply (notes.rs), such as an Obsidian vault. */
   notesFolder?: string;
   /** Where Add a project clones and creates new projects (S88); unset, ~/Programming or home. */
