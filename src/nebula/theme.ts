@@ -244,10 +244,21 @@ export async function loadPrefs(): Promise<DesktopPrefs> {
   return invoke<DesktopPrefs>("read_desktop_prefs").catch(() => ({}));
 }
 
+let savedAt = 0;
+
+/** Read the prefs again when the window comes to the front: the phone may
+ *  have changed some on this machine meanwhile (S95). Not just after a save
+ *  here, whose write may not have landed yet. */
+function reloadPrefs() {
+  if (isPreview() || Date.now() - savedAt < 3_000) return;
+  void loadPrefs().then((prefs) => Date.now() - savedAt >= 3_000 && setState({ prefs }));
+}
+
 /** Save the prefs. desktop.json keeps any key not sent (one this build
  *  doesn't know, or that hadn't loaded yet); a key cleared here, set to
  *  undefined or left out where the last prefs had it, is named so it goes. */
 export async function savePrefs(prefs: DesktopPrefs): Promise<void> {
+  savedAt = Date.now();
   const last = getState().prefs as Record<string, unknown>;
   const next = prefs as Record<string, unknown>;
   const removed = Object.keys({ ...last, ...next }).filter((k) => next[k] === undefined);
@@ -302,7 +313,10 @@ export function useTheme() {
   useEffect(() => {
     void loadPrefs().then((prefs) => setState({ prefs }));
     void loadTheme();
-    const onFocus = () => void loadTheme();
+    const onFocus = () => {
+      void loadTheme();
+      reloadPrefs();
+    };
     window.addEventListener("focus", onFocus);
     let last = "";
     const offStore = subscribe(() => {

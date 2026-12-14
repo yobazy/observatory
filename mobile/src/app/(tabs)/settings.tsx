@@ -4,7 +4,8 @@
 // a checkout), renames it, changes its address (the same machine at another
 // address; the pairing stays) or removes it from this phone; ＋ pairs
 // another), Notifications (each machine's on or off, and a test buzz), Usage
-// (S83: the plan limits' line, opening the meters that were a tab), and App
+// (S83: the plan limits' line, opening the meters that were a tab), Threads
+// and projects (S95: Every thread and each project's page), and App
 // (its version, what it's running, Check for updates, and the workflow
 // metrics, S79; Celebrations, S82). A machine on an older Observatory says
 // so on its row, with how to update it (olderServer.ts). (The edit sheet waits for the menu's to
@@ -35,7 +36,7 @@ import { olderServer, olderWords, useRefusals } from "@/nebula/olderServer";
 import { machineShellProject } from "@/nebula/shell";
 import { openShellAt } from "@/nebula/shellNav";
 import type { SheetAction } from "@/components/Sheet";
-import { C, R } from "@/theme";
+import { C, R, T } from "@/theme";
 
 export default function Hosts() {
   const hosts = useApp((s) => s.hosts);
@@ -152,6 +153,26 @@ export default function Hosts() {
         ))}
       </View>
 
+      {/* S95: what every thread gets on each machine, and each project's own. */}
+      <Text style={styles.section}>Threads and projects</Text>
+      <View style={styles.group}>
+        {[
+          { label: "Every thread", sub: "Permissions, care, compaction, closing and parking", href: "/every" as const },
+          { label: "Projects", sub: "Each project's own: permissions, checks, where tasks run", href: "/projects-settings" as const },
+        ].map((r, i) => (
+          <View key={r.href}>
+            {i > 0 && <View style={styles.line} />}
+            <Pressable style={({ pressed }) => [styles.main, styles.nav, pressed && { backgroundColor: C.press }]} accessibilityRole="button" onPress={() => router.push(r.href)}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name}>{r.label}</Text>
+                <Text style={styles.addr}>{r.sub}</Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          </View>
+        ))}
+      </View>
+
       <Text style={styles.section}>Usage</Text>
       <UsageRow />
 
@@ -249,6 +270,8 @@ const styles = StyleSheet.create({
   olderTitle: { color: C.amber, fontSize: 13, fontWeight: "700" },
   olderHow: { color: C.muted, fontSize: 13, lineHeight: 18 },
   more: { paddingHorizontal: 16, paddingVertical: 14 },
+  nav: { paddingRight: 16 },
+  chevron: { color: C.faint, fontSize: T.chevron },
   moreText: { color: C.muted, fontSize: 22 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
   add: { minHeight: 52, justifyContent: "center", paddingHorizontal: 16 },

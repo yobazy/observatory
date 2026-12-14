@@ -26,7 +26,7 @@ import { conn, errText, refreshHost } from "@/nebula/client";
 import { forgetOrigins, useMachines, useProjectGroups } from "@/nebula/fleet";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { matches, needsYou } from "@/nebula/home";
-import { threadHref } from "@/nebula/routes";
+import { projectSettingsHref, threadHref } from "@/nebula/routes";
 import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
@@ -142,7 +142,8 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
   const menu = (g: ProjectGroup): SheetAction[][] => {
     const others = elsewhere(g);
     return [
-      [{ label: "New task here", onPress: () => startIn(g) }],
+      // S95: its settings, on its first machine reached (the page switches).
+      [{ label: "New task here", onPress: () => startIn(g) }, { label: "Settings", detail: "›", onPress: () => router.push(projectSettingsHref(g)) }],
       g.locations.map((l) => ({
         label: `Terminal on ${l.hostName}${several(g, l)}`,
         detail: l.online ? undefined : "not reached",
