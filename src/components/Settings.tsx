@@ -30,7 +30,6 @@ import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/th
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { openLeadChat } from "../nebula/leadCalls";
 import { FromAnyApp } from "./SettingsHotkeys";
-import { play } from "../nebula/delight";
 import { chosenEditor, useEditors } from "./Editor";
 import { getVersion } from "@tauri-apps/api/app";
 import { isPreview, pickFolder } from "../nebula/client";
@@ -50,6 +49,7 @@ import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, 
 import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
+import { PhonePushes, QuietHours, Sounds } from "./SettingsNotify";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -176,6 +176,8 @@ export function SettingsView() {
     ) : t === "Notifications" ? (
       <>
         <Sounds />
+        <QuietHours />
+        <PhonePushes />
         <PhoneNotifications or={<MenuBar />} />
         <Group title="Terminal app" note="only the TUI plays these">
           {rows(TUI_SOUNDS)}
@@ -1006,87 +1008,6 @@ function ColorTheme({ settings, save }: { settings: Settings; save: (k: string, 
         ))}
       </div>
     </Setting>
-  );
-}
-
-/** The desktop app's chimes and quiet hours (delight.ts). */
-function Sounds() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="Sounds">
-      <Setting id="sounds">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-sounds">
-            Sounds
-          </label>
-          <span className="setting-hint">
-            A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it. The TUI plays its
-            own.
-          </span>
-        </div>
-        <div className="setting-inline">
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={prefs.soundVolume ?? 0.5}
-            disabled={prefs.sounds === false}
-            onChange={(e) => void savePrefs({ ...prefs, soundVolume: Number(e.target.value) })}
-            onMouseUp={() => play("done", true)}
-            onKeyUp={() => play("done", true)}
-            aria-label="Volume"
-            className="volume"
-          />
-          <Switch id="set-sounds" on={prefs.sounds !== false} onChange={(on) => void savePrefs({ ...prefs, sounds: on })} />
-        </div>
-      </Setting>
-      <Setting id="sand-sound">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-sand-sound">
-            Sand when a thread finishes
-          </label>
-          <span className="setting-hint">
-            A soft hiss of settling sand instead of the chime, only while the app is in the background.{" "}
-            <button className="link-btn" onClick={() => play("sand", true)} disabled={prefs.sounds === false}>
-              Play it
-            </button>
-          </span>
-        </div>
-        <Switch
-          id="set-sand-sound"
-          on={prefs.sandSound === true}
-          onChange={(on) => void savePrefs({ ...prefs, sandSound: on })}
-        />
-      </Setting>
-      <Setting id="quiet-hours">
-        <div className="setting-text">
-          <span className="setting-label" id="quiet-label">
-            Quiet hours
-          </span>
-          <span className="setting-hint">
-            No chimes or banners between these times. The badge and the menu bar still count what's waiting.
-          </span>
-        </div>
-        <div className="setting-inline" role="group" aria-labelledby="quiet-label">
-          <input
-            type="time"
-            className="setting-input time-input"
-            value={prefs.quietFrom ?? ""}
-            onChange={(e) => void savePrefs({ ...prefs, quietFrom: e.target.value || undefined })}
-            aria-label="From"
-          />
-          <span className="git-muted">to</span>
-          <input
-            type="time"
-            className="setting-input time-input"
-            value={prefs.quietTo ?? ""}
-            onChange={(e) => void savePrefs({ ...prefs, quietTo: e.target.value || undefined })}
-            aria-label="To"
-          />
-        </div>
-      </Setting>
-    </Group>
   );
 }
 

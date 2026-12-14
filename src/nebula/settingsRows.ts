@@ -252,7 +252,15 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Notifications", "Sounds", [
     { id: "sounds", label: "Sounds", hint: "A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it.", keywords: ["volume", "chime", "notification sound"] },
     { id: "sand-sound", label: "Sand when a thread finishes", hint: "A soft hiss of settling sand instead of the chime, only while the app is in the background.", keywords: ["sound"] },
-    { id: "quiet-hours", label: "Quiet hours", hint: "No chimes or banners between these times.", keywords: ["do not disturb", "notifications", "night"] },
+  ]),
+  ...rows("Notifications", "Quiet hours", [
+    { id: "quiet-hours", label: "Quiet hours", hint: "No chimes, banners or pushes to the phone between these times.", keywords: ["do not disturb", "notifications", "night", "push"] },
+    { id: "quiet-days", label: "On these nights", hint: "The day each quiet stretch starts.", keywords: ["weekend", "weekdays", "quiet hours"] },
+  ]),
+  ...rows("Notifications", "Pushes to the phone", [
+    { id: "phone-pushes", label: "Pushed at once", hint: "Waiting on you and stopped with an error, unless the phone turns them off.", keywords: ["push", "phone", "notifications"] },
+    { id: "phone-check-ins", label: "Check-ins", hint: "Finished threads, gathered into a few pushes a day.", keywords: ["push", "phone", "gathered", "finished"] },
+    { id: "phone-brief", label: "Morning brief", hint: "One push in the morning: what finished overnight, what waits on you, the Matrix's top idea.", keywords: ["push", "phone", "morning", "brief"] },
   ]),
   ...rows("Notifications", "Menu bar", [
     { id: "menu-bar", label: "Keep running in the menu bar", hint: "Closing the window hides it. The menu bar icon counts tasks waiting on you.", keywords: ["badge", "count"] },

@@ -2,16 +2,18 @@
 //! connection of its own that watches threads change status, whether or not a
 //! page is open, and sends a Web Push to every subscribed device on the Mac
 //! app's rules (src/nebula/notify.ts): waiting on you, finished after running,
-//! stopped with an error; never for an archived thread, nor in the quiet
-//! hours set in Settings.
+//! stopped with an error; never for an archived thread. When they go, and
+//! how they read, is pusher.rs's (S98: quiet hours, check-ins, the brief,
+//! the answer first).
 //!
 //! The server's VAPID key and the subscriptions are kept beside its
 //! desktop.json. A subscription the push service says is gone (404 or 410) is
 //! dropped. The page subscribes with `POST /push/subscribe` (same-origin and
 //! the owner only, like the socket; mod.rs checks that first).
 
+use super::answer::Kind;
 use super::webpush::{self, Vapid};
-use crate::daemon::{self, DaemonState, Sink};
+use crate::daemon::Sink;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -30,7 +32,6 @@ const KEY_FILE: &str = "push-vapid.json";
 const SUBS_FILE: &str = "push-subscriptions.json";
 /// Who runs this server, for the push services (RFC 8292's `sub`).
 const CONTACT: &str = "https://github.com/yobazy/observatory";
-const RECONNECT: std::time::Duration = std::time::Duration::from_secs(5);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Keys {
@@ -161,38 +162,10 @@ pub struct Note {
     /// Waiting on you, which gives an Apple notification its category.
     #[serde(skip)]
     pub needs_you: bool,
-}
-
-/// Minutes since midnight for "HH:MM".
-fn minutes(t: Option<&str>) -> Option<u32> {
-    let (h, m) = t?.split_once(':')?;
-    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    if !(1..=2).contains(&h.len()) || m.len() != 2 || !digits(h) || !digits(m) {
-        return None;
-    }
-    Some(h.parse::<u32>().ok()? * 60 + m.parse::<u32>().ok()?)
-}
-
-/// Whether `now` (minutes since local midnight) is in the quiet hours the
-/// prefs set, which may run past midnight (src/nebula/quiet.ts).
-pub fn quiet(prefs: &Value, now: u32) -> bool {
-    let at = |k: &str| minutes(prefs.get(k).and_then(Value::as_str));
-    let (Some(from), Some(to)) = (at("quietFrom"), at("quietTo")) else {
-        return false;
-    };
-    if from == to {
-        false
-    } else if from < to {
-        now >= from && now < to
-    } else {
-        now >= from || now < to
-    }
-}
-
-fn local_minutes() -> u32 {
-    use chrono::Timelike;
-    let now = chrono::Local::now();
-    now.hour() * 60 + now.minute()
+    /// Where a tap goes when it's about no one thread: "tasks" for a
+    /// check-in, "chat" for the morning brief (S98).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<String>,
 }
 
 /// The threads as the daemon last said, enough to word a push.
@@ -201,34 +174,60 @@ pub struct Threads {
     projects: HashMap<String, Project>,
     worktrees: HashMap<String, Worktree>,
     agents: HashMap<String, Agent>,
+    /// The daemon's snapshot is in.
+    loaded: bool,
 }
 
 impl Threads {
-    fn waiting(&self) -> usize {
+    pub(super) fn waiting(&self) -> usize {
         self.agents
             .values()
             .filter(|a| !a.archived && a.status == AgentStatus::NeedsFeedback)
             .count()
     }
 
-    fn project_id(&self, agent: &Agent) -> Option<String> {
+    /// The thread's project, by id and name.
+    fn project_of(&self, agent: &Agent) -> Option<&Project> {
         let wt = self.worktrees.get(agent.worktree_id.as_str())?;
-        Some(wt.project_id.0.clone())
+        self.projects.get(wt.project_id.as_str())
     }
 
-    /// The project, and the branch when it isn't the main checkout.
-    fn place(&self, agent: &Agent) -> String {
-        let wt = self.worktrees.get(agent.worktree_id.as_str());
-        let project = wt.and_then(|w| self.projects.get(w.project_id.as_str()));
-        match (project, wt) {
-            (Some(p), Some(w)) if !w.is_main => format!("{} on {}", p.name, w.branch),
-            (Some(p), _) => p.name.clone(),
-            _ => String::new(),
-        }
+    /// The threads waiting on you, as a brief lists them.
+    pub fn waiting_items(&self) -> Vec<super::schedule::Item> {
+        let mut out: Vec<&Agent> = self
+            .agents
+            .values()
+            .filter(|a| !a.archived && a.status == AgentStatus::NeedsFeedback)
+            .collect();
+        out.sort_by_key(|a| a.status_changed_at);
+        out.into_iter()
+            .map(|a| super::schedule::Item {
+                project: self
+                    .project_of(a)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default(),
+                thread: a.name.clone(),
+                agent: Some(a.id.0.clone()),
+                machine: None,
+                said: None,
+            })
+            .collect()
     }
 
-    /// Take in one event, and say what to push for it, if anything.
-    pub fn apply(&mut self, event: ServerEvent, quiet: bool) -> Option<Note> {
+    /// Whether the daemon's snapshot is in, so a thread not here is gone.
+    pub fn loaded(&self) -> bool {
+        self.loaded
+    }
+
+    /// The thread `id` as it stands now.
+    pub fn agent(&self, id: &str) -> Option<&Agent> {
+        self.agents.get(id)
+    }
+
+    /// Take in one event, and say what changed that a push may be about:
+    /// waiting on you, finished after running, stopped with an error, on a
+    /// thread that isn't archived.
+    pub fn apply(&mut self, event: ServerEvent) -> Option<Change> {
         match event {
             ServerEvent::Snapshot {
                 projects,
@@ -239,6 +238,7 @@ impl Threads {
                 self.projects = projects.into_iter().map(|p| (p.id.0.clone(), p)).collect();
                 self.worktrees = worktrees.into_iter().map(|w| (w.id.0.clone(), w)).collect();
                 self.agents = agents.into_iter().map(|a| (a.id.0.clone(), a)).collect();
+                self.loaded = true;
                 None
             }
             ServerEvent::EntityUpserted { entity } => {
@@ -262,30 +262,54 @@ impl Threads {
             ServerEvent::StatusChanged { agent, status, .. } => {
                 let a = self.agents.get_mut(&agent.0)?;
                 let from = std::mem::replace(&mut a.status, status);
-                if from == status || a.archived || quiet {
+                if from == status || a.archived {
                     return None;
                 }
-                let title = match status {
-                    AgentStatus::NeedsFeedback => format!("{} is waiting on you", a.name),
-                    AgentStatus::Finished if from == AgentStatus::Running => {
-                        format!("{} finished", a.name)
-                    }
-                    AgentStatus::Terminated => format!("{} stopped with an error", a.name),
+                let kind = match status {
+                    AgentStatus::NeedsFeedback => Kind::Waiting,
+                    AgentStatus::Finished if from == AgentStatus::Running => Kind::Finished,
+                    AgentStatus::Terminated => Kind::Stopped,
                     _ => return None,
                 };
                 let a = a.clone();
-                Some(Note {
-                    title,
-                    body: self.place(&a),
-                    project: self.project_id(&a),
-                    thread: Some(a.id.0),
+                let project = self.project_of(&a);
+                Some(Change {
+                    kind,
+                    agent: a.id.0.clone(),
+                    thread: a.name.clone(),
+                    project: project.map(|p| p.name.clone()).unwrap_or_default(),
+                    project_id: project.map(|p| p.id.0.clone()),
+                    texted: project.is_some_and(|p| {
+                        crate::assistant::is_its_folder(&p.repo_path.to_string_lossy())
+                    }),
+                    session: a.session_id.clone(),
+                    agent_kind: serde_json::to_value(a.kind)
+                        .ok()
+                        .and_then(|v| v.as_str().map(String::from)),
                     waiting: self.waiting(),
-                    needs_you: status == AgentStatus::NeedsFeedback,
                 })
             }
             _ => None,
         }
     }
+}
+
+/// A thread's change a push may be about (Threads::apply).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Change {
+    pub kind: Kind,
+    pub agent: String,
+    pub thread: String,
+    /// Its project's name ("" when the daemon hasn't said), and id.
+    pub project: String,
+    pub project_id: Option<String>,
+    /// The assistant's own thread (S97): its replies come like texts.
+    pub texted: bool,
+    /// Its session and agent kind, to read its latest turn.
+    pub session: Option<String>,
+    pub agent_kind: Option<String>,
+    /// Threads waiting on you after it, for the badge.
+    pub waiting: usize,
 }
 
 /// How the push service answered one push.
@@ -385,7 +409,7 @@ fn host_of(endpoint: &str) -> String {
 }
 
 /// The watcher's daemon events, from the same connection code a page uses.
-struct Events(mpsc::UnboundedSender<(String, Value)>);
+pub(super) struct Events(pub(super) mpsc::UnboundedSender<(String, Value)>);
 
 impl Sink for Events {
     fn emit(&self, event: &str, payload: Value) {
@@ -404,7 +428,7 @@ pub struct Targets {
 }
 
 impl Targets {
-    fn send(&self, note: Note) {
+    pub(super) fn send(&self, note: Note) {
         if let Some(store) = &self.web {
             tokio::spawn(send_all(store.clone(), note.clone()));
         }
@@ -416,43 +440,9 @@ impl Targets {
 }
 
 /// Watch the daemon for as long as the server runs, reconnecting when it
-/// goes, and push what the rules say to.
+/// goes, and push what the rules say to, when they say (pusher.rs).
 pub async fn watch(targets: Targets) {
-    watch_with(targets, crate::settings::read_desktop_prefs).await
-}
-
-/// `watch`, with the prefs (for quiet hours) from `prefs`.
-async fn watch_with(targets: Targets, prefs: fn() -> Value) {
-    loop {
-        let (tx, mut rx) = mpsc::unbounded_channel();
-        let state = DaemonState::default();
-        if daemon::open(Arc::new(Events(tx)), &state, false)
-            .await
-            .is_ok()
-        {
-            let mut threads = Threads::default();
-            while let Some((event, payload)) = rx.recv().await {
-                if event == daemon::LINK
-                    && payload.get("state").and_then(Value::as_str) == Some("disconnected")
-                {
-                    break;
-                }
-                if event != daemon::EVENT {
-                    continue;
-                }
-                let Ok(ev) = serde_json::from_value::<ServerEvent>(payload) else {
-                    continue;
-                };
-                let hushed = matches!(ev, ServerEvent::StatusChanged { .. })
-                    && quiet(&prefs(), local_minutes());
-                if let Some(note) = threads.apply(ev, hushed) {
-                    targets.send(note);
-                }
-            }
-            state.close().await;
-        }
-        tokio::time::sleep(RECONNECT).await;
-    }
+    super::pusher::watch(targets).await
 }
 
 fn reply(status: StatusCode, body: Value) -> Response {
@@ -506,6 +496,7 @@ pub async fn route(req: Request, store: Arc<Store>, here: String) -> Response {
                 waiting: 0,
                 project: None,
                 needs_you: false,
+                open: None,
             };
             let st = store.clone();
             let sent = tokio::task::spawn_blocking(move || send_one(&st.vapid, &sub, &note))

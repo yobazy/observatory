@@ -1,4 +1,5 @@
 use super::*;
+use crate::serve::answer::Kind;
 use crate::serve::webpush::tests::{browser_keys, decrypt};
 use nebula_core::{AgentId, ProjectId, WorktreeId};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -60,103 +61,65 @@ fn status(id: &str, status: AgentStatus) -> ServerEvent {
 
 fn threads() -> Threads {
     let mut t = Threads::default();
-    assert_eq!(t.apply(snapshot(), false), None);
+    assert_eq!(t.apply(snapshot()), None);
     t
 }
 
+/// The push a change makes, with no turn to read: the answer-first title,
+/// and the body the status gives without one.
+fn push_of(t: &mut Threads, id: &str, s: AgentStatus) -> Option<Note> {
+    let c = t.apply(status(id, s))?;
+    let body = super::super::answer::body(c.kind, None);
+    Some(super::super::pusher::note_of(&c, body))
+}
+
 #[test]
-fn a_thread_waiting_on_you_says_its_name_and_project() {
+fn a_thread_waiting_on_you_is_pushed_answer_first_with_its_project() {
     let mut t = threads();
     assert_eq!(
-        t.apply(status("a1", AgentStatus::NeedsFeedback), false),
+        push_of(&mut t, "a1", AgentStatus::NeedsFeedback),
         Some(Note {
-            title: "agent-1 is waiting on you".into(),
-            body: "demo-api".into(),
+            title: "demo-api · agent-1".into(),
+            body: "Waiting on you".into(),
             thread: Some("a1".into()),
             waiting: 1,
             project: Some("p1".into()),
             needs_you: true,
+            open: None,
         })
     );
-    // On a branch, the body names it.
-    let note = t
-        .apply(status("a2", AgentStatus::Terminated), false)
-        .unwrap();
-    assert_eq!(note.title, "agent-2 stopped with an error");
-    assert_eq!(note.body, "demo-api on fix-login");
+    let note = push_of(&mut t, "a2", AgentStatus::Terminated).unwrap();
+    assert_eq!(note.title, "demo-api · agent-2");
+    assert_eq!(note.body, "Stopped with an error");
 }
 
 #[test]
 fn only_the_mac_apps_changes_buzz() {
     let mut t = threads();
     assert_eq!(
-        t.apply(status("a1", AgentStatus::Finished), false)
-            .unwrap()
-            .title,
-        "agent-1 finished"
+        t.apply(status("a1", AgentStatus::Finished)).unwrap().kind,
+        Kind::Finished
     );
     // Finished from waiting (answered elsewhere), not from running: no banner.
-    t.apply(status("a2", AgentStatus::NeedsFeedback), false);
-    assert_eq!(t.apply(status("a2", AgentStatus::Finished), false), None);
-    assert_eq!(t.apply(status("a1", AgentStatus::Running), false), None);
+    t.apply(status("a2", AgentStatus::NeedsFeedback));
+    assert_eq!(t.apply(status("a2", AgentStatus::Finished)), None);
+    assert_eq!(t.apply(status("a1", AgentStatus::Running)), None);
     // The same status again is no change.
-    assert!(t
-        .apply(status("a1", AgentStatus::NeedsFeedback), false)
-        .is_some());
-    assert_eq!(
-        t.apply(status("a1", AgentStatus::NeedsFeedback), false),
-        None
-    );
+    assert!(t.apply(status("a1", AgentStatus::NeedsFeedback)).is_some());
+    assert_eq!(t.apply(status("a1", AgentStatus::NeedsFeedback)), None);
     // A thread the snapshot didn't have.
-    assert_eq!(
-        t.apply(status("zz", AgentStatus::NeedsFeedback), false),
-        None
-    );
+    assert_eq!(t.apply(status("zz", AgentStatus::NeedsFeedback)), None);
 }
 
 #[test]
-fn an_archived_thread_or_quiet_hours_send_nothing() {
+fn an_archived_thread_sends_nothing() {
     let mut t = threads();
-    assert_eq!(
-        t.apply(status("a3", AgentStatus::NeedsFeedback), false),
-        None
-    );
-    assert_eq!(
-        t.apply(status("a1", AgentStatus::NeedsFeedback), true),
-        None
-    );
+    assert_eq!(t.apply(status("a3", AgentStatus::NeedsFeedback)), None);
     // Archived after the snapshot, by an upsert.
-    t.apply(
-        ServerEvent::EntityUpserted {
-            entity: Entity::Agent(agent("a2", "agent-2", "running", true, "w2")),
-        },
-        false,
-    );
-    assert_eq!(
-        t.apply(status("a2", AgentStatus::NeedsFeedback), false),
-        None
-    );
-}
-
-#[test]
-fn quiet_hours_read_as_the_mac_app_reads_them() {
-    let prefs = json!({ "quietFrom": "22:00", "quietTo": "8:00" });
-    assert!(quiet(&prefs, 23 * 60));
-    assert!(quiet(&prefs, 7 * 60 + 59));
-    assert!(!quiet(&prefs, 8 * 60));
-    assert!(!quiet(&prefs, 12 * 60));
-    let day = json!({ "quietFrom": "09:30", "quietTo": "17:00" });
-    assert!(quiet(&day, 9 * 60 + 30));
-    assert!(!quiet(&day, 17 * 60));
-    assert!(!quiet(&json!({}), 0));
-    assert!(!quiet(
-        &json!({ "quietFrom": "22:00", "quietTo": "22:00" }),
-        22 * 60
-    ));
-    assert!(!quiet(
-        &json!({ "quietFrom": "22h", "quietTo": "8:00" }),
-        23 * 60
-    ));
+    t.apply(ServerEvent::EntityUpserted {
+        entity: Entity::Agent(agent("a2", "agent-2", "running", true, "w2")),
+    });
+    assert_eq!(t.apply(status("a2", AgentStatus::NeedsFeedback)), None);
 }
 
 /// A push service on 127.0.0.1 that answers every request with `code`, and
@@ -234,9 +197,7 @@ async fn a_thread_going_to_waiting_sends_one_push_its_phone_can_read() {
     let (url, rx) = fake_push_service(201);
     let (store, private, public, auth) = store_with("sent", &url);
     let mut t = threads();
-    let note = t
-        .apply(status("a1", AgentStatus::NeedsFeedback), false)
-        .unwrap();
+    let note = push_of(&mut t, "a1", AgentStatus::NeedsFeedback).unwrap();
     send_all(store.clone(), note).await;
     let (head, body) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
     assert!(head.starts_with("POST /push/abc123 "), "{head}");
@@ -248,7 +209,7 @@ async fn a_thread_going_to_waiting_sends_one_push_its_phone_can_read() {
     let said: Value = serde_json::from_slice(&decrypt(private, &public, &auth, &body)).unwrap();
     assert_eq!(
         said,
-        json!({ "title": "agent-1 is waiting on you", "body": "demo-api", "thread": "a1", "waiting": 1 })
+        json!({ "title": "demo-api · agent-1", "body": "Waiting on you", "thread": "a1", "waiting": 1 })
     );
     // Just the one.
     assert!(rx
@@ -268,6 +229,7 @@ async fn a_subscription_the_push_service_says_is_gone_is_dropped() {
         waiting: 0,
         project: None,
         needs_you: false,
+        open: None,
     };
     send_all(store.clone(), note).await;
     rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
@@ -388,6 +350,7 @@ async fn fake_daemon(dir: &Path) {
             snapshot(),
             status("a3", AgentStatus::NeedsFeedback),
             status("a1", AgentStatus::NeedsFeedback),
+            status("a2", AgentStatus::Finished),
         ] {
             write_frame(&mut stream, &event).await.unwrap();
         }
@@ -420,20 +383,54 @@ async fn the_server_watches_the_daemon_and_pushes_with_no_page_open() {
         apns: Some((Arc::new(apns), devices)),
         here: "pc".into(),
     };
-    let watcher = tokio::spawn(watch_with(targets, || json!({})));
-    let wait = |rx: std::sync::mpsc::Receiver<(String, Vec<u8>)>| {
-        tokio::task::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(10)))
+    // At ten on a Monday morning, outside the quiet hours, on the
+    // assistant's home; the clock moves when the test says.
+    static HOUR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(10);
+    let ctx = super::super::pusher::Ctx {
+        prefs: || json!({ "assistantOn": true }),
+        clock: || {
+            let h = HOUR.load(std::sync::atomic::Ordering::SeqCst);
+            chrono::NaiveDate::from_ymd_opt(2026, 12, 14)
+                .unwrap()
+                .and_hms_opt(h, 0, 0)
+                .unwrap()
+        },
+        lease: None,
+        tick: std::time::Duration::from_millis(50),
     };
-    let (_, body) = wait(rx).await.unwrap().unwrap();
-    let (head, apple) = wait(apns_rx).await.unwrap().unwrap();
+    let watcher = tokio::spawn(super::super::pusher::run(targets, ctx));
+    type Got = Arc<Mutex<std::sync::mpsc::Receiver<(String, Vec<u8>)>>>;
+    let (rx, apns_rx) = (Arc::new(Mutex::new(rx)), Arc::new(Mutex::new(apns_rx)));
+    let wait = |rx: &Got| {
+        let rx = rx.clone();
+        tokio::task::spawn_blocking(move || {
+            rx.lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_secs(10))
+        })
+    };
+    let (_, body) = wait(&rx).await.unwrap().unwrap();
+    let (head, apple) = wait(&apns_rx).await.unwrap().unwrap();
+    // agent-2 finished at ten: held for the noon check-in, which opens Tasks.
+    HOUR.store(12, std::sync::atomic::Ordering::SeqCst);
+    let (_, web_check_in) = wait(&rx).await.unwrap().unwrap();
+    let (_, check_in) = wait(&apns_rx).await.unwrap().unwrap();
     watcher.abort();
+    assert!(!web_check_in.is_empty());
     let said: Value = serde_json::from_slice(&decrypt(private, &public, &auth, &body)).unwrap();
     // The archived thread's change came first and sent nothing.
-    assert_eq!(said["title"], "agent-1 is waiting on you");
+    assert_eq!(said["title"], "demo-api · agent-1");
     assert!(head.starts_with(&format!("POST /3/device/{} ", "cd".repeat(32))));
     let apple: Value = serde_json::from_slice(&apple).unwrap();
-    assert_eq!(apple["aps"]["alert"]["title"], "agent-1 is waiting on you");
+    assert_eq!(apple["aps"]["alert"]["title"], "demo-api · agent-1");
     assert_eq!(apple["aps"]["category"], "THREAD_NEEDS_YOU");
     assert_eq!(apple["aps"]["thread-id"], "p1");
     assert_eq!(apple["thread"], "a1");
+    let check_in: Value = serde_json::from_slice(&check_in).unwrap();
+    assert_eq!(
+        check_in["aps"]["alert"],
+        json!({ "title": "1 finished: demo-api", "body": "agent-2" })
+    );
+    assert_eq!(check_in["open"], "tasks");
+    assert_eq!(check_in.get("thread"), None);
 }

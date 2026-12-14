@@ -285,6 +285,7 @@ fn status_of(did: &Did, on: bool, folder: &Path) -> Status {
         agent_id,
         folder: Some(folder.display().to_string()),
         why,
+        home: None,
     }
 }
 

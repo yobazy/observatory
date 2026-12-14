@@ -58,7 +58,10 @@ test('a row made of two values is changed by either, and its reset clears both',
   assert.equal(changed('sounds', { prefs: { sounds: false } }), true);
   assert.deepEqual(resetFor(D, 'sounds', ctx()), { kind: 'prefs', prefs: { sounds: undefined, soundVolume: undefined } });
   assert.equal(changed('quiet-hours', { prefs: { quietTo: '07:00' } }), true);
-  assert.deepEqual(resetFor(D, 'quiet-hours', ctx()), { kind: 'prefs', prefs: { quietFrom: undefined, quietTo: undefined } });
+  // Quiet hours are on, 22:00 to 08:00, until changed (S98): those written out are no change.
+  assert.equal(changed('quiet-hours', { prefs: { quietFrom: '22:00', quietTo: '08:00' } }), false);
+  assert.equal(changed('quiet-hours', { prefs: { quietHours: false } }), true);
+  assert.deepEqual(resetFor(D, 'quiet-hours', ctx()), { kind: 'prefs', prefs: { quietHours: undefined, quietFrom: undefined, quietTo: undefined } });
 });
 
 test("nebula's data rows compare with their def, inverted switches by what's stored, and reset writes the def", () => {

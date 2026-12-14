@@ -254,7 +254,8 @@ pub fn device_token_ok(token: &str) -> Option<String> {
 }
 
 /// What the app gets: the banner, grouped by project, the "waiting on you"
-/// category for its buttons, the badge, and the thread a tap opens.
+/// category for its buttons, the badge, and the thread (or the tab) a tap
+/// opens.
 pub fn payload(note: &Note, here: &str) -> Value {
     let mut alert = json!({ "title": note.title });
     if !note.body.is_empty() {
@@ -273,6 +274,10 @@ pub fn payload(note: &Note, here: &str) -> Value {
     if let Some(thread) = &note.thread {
         body["thread"] = json!(thread);
         body["link"] = json!(format!("/?thread={thread}"));
+    }
+    // A check-in opens Tasks, the morning brief Chat (S98).
+    if let Some(open) = &note.open {
+        body["open"] = json!(open);
     }
     body
 }
@@ -407,6 +412,7 @@ pub async fn route(
                 waiting: 0,
                 project: None,
                 needs_you: false,
+                open: None,
             };
             let now = super::pairing::now();
             let (t, sandbox) = (token.clone(), device.apns_sandbox);

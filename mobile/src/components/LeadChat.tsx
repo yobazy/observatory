@@ -9,7 +9,7 @@
 // S97: the assistant's chat too (the Chat tab, `bare` there: its own header
 // row in place of the top bar's), with the tasks its replies name under
 // them and a compact row when one finishes or needs you.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -52,7 +52,7 @@ import { AnswerBar } from "./AnswerBar";
 
 type Row = { key: string; view: () => React.ReactNode };
 
-export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: string; lead: LeadEntry; agent: Agent; assistant?: boolean; bare?: "tab" | "embedded" }) {
+export function LeadChat({ hostId, lead, agent, assistant, bare, above }: { hostId: string; lead: LeadEntry; agent: Agent; assistant?: boolean; bare?: "tab" | "embedded"; /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode }) {
   const agents = useApp((s) => liveOf(s, hostId).world.agents);
   const projects = useApp((s) => liveOf(s, hostId).world.projects);
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
@@ -279,6 +279,7 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
         <Stack.Screen options={{ headerTitle, headerRight }} />
       )}
       <OfflineBar />
+      {above ? <View style={styles.above}>{above}</View> : null}
       <FlatList
         inverted
         data={[...rows].reverse()}
@@ -367,6 +368,7 @@ function dayLabels(items: ChatItem[], now = new Date()): Map<string, string> {
 
 const styles = StyleSheet.create({
   title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230, flexShrink: 1 },
+  above: { paddingHorizontal: 12, paddingTop: 10 },
   bareHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   name: { fontSize: 16, fontWeight: "700" },
   meta: { color: C.faint, fontSize: 12 },

@@ -9,6 +9,7 @@
 import { useSyncExternalStore } from "react";
 import { EMPTY_MACHINE, everyWrite, everyValue, outOfStep, projectValue, projectWrite, rowById, labelOf, threadCareOf, threadCareWrite, type MachineSettings, type Write } from "@shared/nebula/settingsPages";
 import type { HealthSettings } from "@shared/nebula/sessionHealth";
+import { patchOf, type PushPrefKeys } from "@shared/nebula/pushPrefs";
 import { conn, ready } from "./conns";
 import { errText } from "./hostClient";
 import { getApp } from "./store";
@@ -146,4 +147,19 @@ export function changeThreadCare(hostId: string, agentId: string, value: string,
     missing: [],
     label,
   });
+}
+
+/** Settings › Notifications (S98): one of a machine's push keys (pushPrefs.ts),
+ *  put back to the default by removing it. `label` says the new value. */
+export function changePush<K extends keyof PushPrefKeys>(hostId: string, key: K, value: PushPrefKeys[K], what: string, label: string): Promise<void> {
+  const was = (machineOf(hostId) ?? EMPTY_MACHINE).prefs[key] as PushPrefKeys[K];
+  const step =
+    (v: PushPrefKeys[K]): Step =>
+    (m) => {
+      const patch = patchOf(key, v);
+      const prefs: Record<string, unknown> = { ...m.prefs, ...patch.prefs };
+      for (const k of patch.removed) delete prefs[k];
+      return { write: { cmd: "write_desktop_prefs", args: { prefs: patch.prefs, removed: patch.removed } }, next: { ...m, prefs } };
+    };
+  return change({ what, machines: [{ hostId, to: step(value), back: step(was) }], missing: [], label });
 }

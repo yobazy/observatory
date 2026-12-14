@@ -9,11 +9,13 @@ import { useEffect, useMemo, useRef } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { contextMachines, findAssistant, type AssistantAt } from "@shared/nebula/assistant";
 import { validPet, type LeadEntry } from "@shared/nebula/leadChat";
-import type { Task } from "@shared/nebula/taskStates";
+import { upNext, type Task } from "@shared/nebula/taskStates";
+import { localDay } from "@shared/nebula/ideaList";
+import { ideaMachinesOf } from "./taskView";
 import { useMachines } from "./fleet";
 import { conn, ready } from "./conns";
 import { getApp, setLive, useApp } from "./store";
-import { readAssistantStatus, type AssistantStatus } from "./assistantStatus";
+import { homeWrite, readAssistantStatus, type AssistantStatus } from "./assistantStatus";
 
 export { readAssistantStatus, type AssistantStatus };
 
@@ -69,11 +71,12 @@ export function useAssistant(): AssistantView {
  *  (null: off everywhere). Answers the machines that refused. */
 export async function setAssistantHome(hostId: string | null): Promise<string[]> {
   const failed: string[] = [];
+  const home = getApp().hosts.find((h) => h.id === hostId)?.name ?? null;
   await Promise.all(
     getApp().hosts.map(async (h) => {
       if (!ready(h.id) || getApp().live[h.id]?.prefs.assistant === null) return;
       try {
-        await conn(h.id).invoke("write_desktop_prefs", { prefs: { assistantOn: h.id === hostId }, removed: [] });
+        await conn(h.id).invoke("write_desktop_prefs", homeWrite(h.id === hostId, home));
         await loadAssistant(h.id);
       } catch {
         failed.push(h.name);
@@ -81,6 +84,25 @@ export async function setAssistantHome(hostId: string | null): Promise<string[]>
     }),
   );
   return failed;
+}
+
+/** Tell each other machine where the assistant lives when its prefs don't
+ *  say (pc on by default, a Mac never told): once a session each. */
+export function useHomeKnown(home: { hostId: string; name: string } | null, statuses: Record<string, AssistantStatus | null | undefined>) {
+  const told = useRef(new Set<string>());
+  useEffect(() => {
+    if (!home) return;
+    for (const h of getApp().hosts) {
+      const st = statuses[h.id];
+      const key = `${h.id}:${home.name}`;
+      if (h.id === home.hostId || !st || st.home === home.name || told.current.has(key) || !ready(h.id)) continue;
+      told.current.add(key);
+      void conn(h.id)
+        .invoke("write_desktop_prefs", { prefs: { assistantHome: home.name }, removed: [] })
+        .then(() => loadAssistant(h.id))
+        .catch(() => told.current.delete(key));
+    }
+  }, [home, statuses]);
 }
 
 /** How often its home hears what the other machines have. */
@@ -92,7 +114,17 @@ export function useNoteMachines(homeId: string | null, tasks: readonly Task[], n
   const machines = useMachines();
   const last = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const others = useMemo(
-    () => (homeId ? contextMachines(machines.filter((m) => m.world.loaded), tasks, homeId, now).map((m) => ({ ...m, seenAt: 0 })) : []),
+    () => {
+      if (!homeId) return [];
+      const loaded = machines.filter((m) => m.world.loaded);
+      // S98: each one's best-scored idea, for the home's morning brief.
+      const day = localDay(new Date(now));
+      const topOf = (name: string) => {
+        const n = upNext(ideaMachinesOf(loaded.filter((m) => m.name === name)), day, 1)[0];
+        return n ? { text: n.idea.text, project: n.project?.name ?? null, score: n.score.score } : null;
+      };
+      return contextMachines(loaded, tasks, homeId, now).map((m) => ({ ...m, seenAt: 0, top: topOf(m.name) }));
+    },
     [homeId, machines, tasks, now],
   );
   useEffect(() => {

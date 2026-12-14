@@ -14,7 +14,7 @@ import { getApp, liveOf, setApp, subscribe } from "@/nebula/store";
 import { threadHref } from "@/nebula/routes";
 import { errText } from "@/nebula/client";
 import { toast } from "@/nebula/toast";
-import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, badgeCount, hostFor, intentOf, targetOf, type Intent } from "./route";
+import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, badgeCount, hostFor, intentOf, screenOf, targetOf, type Intent } from "./route";
 
 const ASKED = "observatory.pushAsked";
 let started = false;
@@ -66,8 +66,12 @@ export function setShownThread(key: string | null) {
 const currentThread = () => shownThread;
 
 async function respond(r: Notifications.NotificationResponse) {
-  const intent = intentOf(r.actionIdentifier, r.userText, targetOf(r.notification.request.content.data, payloadOf(r.notification)));
-  if (intent) await act(intent);
+  const data = r.notification.request.content.data;
+  const intent = intentOf(r.actionIdentifier, r.userText, targetOf(data, payloadOf(r.notification)));
+  if (intent) return act(intent);
+  // A check-in opens Tasks; the morning brief, Chat, where its card is (S98).
+  const screen = screenOf(data, payloadOf(r.notification));
+  if (screen) router.navigate(screen === "tasks" ? "/tasks" : "/");
 }
 
 /** Open the thread on the machine the note came from (and send the typed
