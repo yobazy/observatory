@@ -194,7 +194,6 @@ function Night({ start, end, edgeL, edgeR, span, width, moon }: { start: number;
         })}
         {moon && w > 36 ? (
           <View style={[styles.moon, { left: w / 2 - 15 }]}>
-            <View style={styles.moonGlow} />
             <Moon size={16} bg={NIGHT} />
           </View>
         ) : null}
@@ -332,7 +331,6 @@ const styles = StyleSheet.create({
   slice: { position: "absolute", top: 0, bottom: GROUND, width: SLICE },
   star: { position: "absolute", backgroundColor: C.text },
   moon: { position: "absolute", top: 8, width: 30, height: 30, alignItems: "center", justifyContent: "center" },
-  moonGlow: { position: "absolute", width: 30, height: 30, borderRadius: 15, backgroundColor: C.text, opacity: 0.07 },
   ground: { position: "absolute", left: 0, right: 0, bottom: 0, height: GROUND, backgroundColor: GROUND_C, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   hour: { position: "absolute", top: 3, color: C.faint, fontSize: T.tiny, lineHeight: 14 },
   sunAt: { position: "absolute", top: 8, width: 26, bottom: GROUND, alignItems: "center" },
