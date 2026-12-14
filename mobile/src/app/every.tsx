@@ -13,7 +13,7 @@ import { across, rowById, type PageRow } from "@shared/nebula/settingsPages";
 import { changeEvery, loadMachines, useMachineSettings } from "@/nebula/machineSettings";
 import { useApp } from "@/nebula/store";
 import { isOnline } from "@shared/hub/fleet";
-import { ChoiceSheet, OpenRow, RowGroup, RowLine, rowStyles, SwitchRow } from "@/components/SettingRows";
+import { ChoiceSheet, OpenRow, PageNote, RowGroup, RowLine, rowStyles, SwitchRow } from "@/components/SettingRows";
 import { C } from "@/theme";
 
 const GROUPS: { title: string; ids: string[]; note?: string }[] = [
@@ -62,10 +62,11 @@ export default function EveryThread() {
         />
       }
     >
-      <Text style={rowStyles.lead}>Each machine keeps its own. A change here goes to every machine that's reached.</Text>
+      <PageNote title="Goes to every machine" text="Each machine keeps its own. A change here goes to every machine that's reached." />
       {away.length && away.length < hosts.length ? (
         <Text style={[rowStyles.lead, { color: C.amber }]}>
-          {away.join(" and ")} {away.length === 1 ? "isn't" : "aren't"} reached now: a change here won't reach {away.length === 1 ? "it" : "them"}, so {away.length === 1 ? "it stays" : "they stay"} out of step until changed there.
+          {away.join(" and ")} {away.length === 1 ? "isn't" : "aren't"} reached now: a change here won't reach {away.length === 1 ? "it" : "them"}, so {away.length === 1 ? "it stays" : "they stay"}{" "}
+          out of step until changed there.
         </Text>
       ) : null}
       {GROUPS.map((g) => (
@@ -80,14 +81,15 @@ export default function EveryThread() {
                 {r.kind === "switch" ? (
                   <SwitchRow
                     label={r.label}
-                    value={none ? "Not reached" : a.value ? r.hint : a.text}
+                    value={none ? "Not reached" : a.value ? null : a.text}
+                    info={r.hint}
                     note={missingNote(a.missing)}
                     on={a.value === "on"}
                     disabled={none}
                     onChange={(on) => void changeEvery(id, on ? "on" : "off")}
                   />
                 ) : (
-                  <OpenRow label={r.label} value={a.text} note={missingNote(a.missing)} disabled={none} onPress={() => setPicking(r)} />
+                  <OpenRow label={r.label} value={a.text} info={r.hint} note={missingNote(a.missing)} disabled={none} onPress={() => setPicking(r)} />
                 )}
               </View>
             );

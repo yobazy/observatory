@@ -66,3 +66,14 @@ export function readyCard(p: { isUpdatePending: boolean; downloadedUpdate?: { up
   const id = p.downloadedUpdate?.updateId ?? "pending";
   return id === dismissed ? null : id;
 }
+
+/** Where looking for an update got to, in a word or two, for Check for
+ *  updates' row (calm-down round 1): the whole of it is under Version. */
+export function progressWord(p: Progress): string {
+  if (p.isUpdatePending) return "Ready";
+  if (p.isDownloading) return "Downloading…";
+  if (p.isChecking) return "Looking…";
+  if (p.downloadError || p.checkError) return "Couldn't look";
+  if (p.lastCheckForUpdateTimeSinceRestart) return "Up to date";
+  return "";
+}

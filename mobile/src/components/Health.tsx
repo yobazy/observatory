@@ -26,6 +26,8 @@ import { useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { errText } from "@/nebula/client";
 import { haptic } from "@/lib/haptics";
+import { IconLine, IconRow } from "./SettingRows";
+import { TINT } from "./icons";
 import { C, R, T } from "@/theme";
 
 const COLOR: Record<ContextLevel, string> = { ok: C.muted, warn: C.amber, high: C.error };
@@ -46,9 +48,7 @@ export function ContextMeter({ hostId, agentId }: { hostId: string; agentId: str
   return (
     <View style={styles.meter} accessible accessibilityLabel={`${contextLabel(c)}, ${contextDetail(c)}`}>
       <Bar c={c} width={22} />
-      <Text style={[styles.meterText, { color: level === "ok" ? C.faint : COLOR[level] }, level === "high" && styles.strong]}>
-        {100 - usedPercent(c)}% left
-      </Text>
+      <Text style={[styles.meterText, { color: level === "ok" ? C.faint : COLOR[level] }, level === "high" && styles.strong]}>{100 - usedPercent(c)}% left</Text>
     </View>
   );
 }
@@ -136,8 +136,7 @@ export function SessionsSetting() {
   const all = useHealthSettings();
   const shown = hosts.filter((h) => all[h.id]);
   if (!shown.length) return <Text style={styles.empty}>No machine says yet. They need this version of Observatory.</Text>;
-  const set = (hostId: string, patch: { idleCompaction?: boolean; autoContinue?: boolean }) =>
-    void setHealthSettings(hostId, patch).catch((e) => toast(errText(e)));
+  const set = (hostId: string, patch: { idleCompaction?: boolean; autoContinue?: boolean }) => void setHealthSettings(hostId, patch).catch((e) => toast(errText(e)));
   return (
     <View style={styles.group}>
       {shown.map((h, i) => {
@@ -147,20 +146,21 @@ export function SessionsSetting() {
           <View key={h.id}>
             {i > 0 && <View style={styles.line} />}
             {shown.length > 1 ? <Text style={styles.machine}>{h.name}</Text> : null}
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.plain}>Compact idle Claude threads</Text>
-                <Text style={styles.sub}>/compact before a big thread's hour-long cache runs out, only at its prompt.</Text>
-              </View>
-              <Toggle on={s.idleCompaction} label={`Compact idle Claude threads${named}`} onChange={(v) => set(h.id, { idleCompaction: v })} />
-            </View>
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.plain}>Continue after a usage limit</Text>
-                <Text style={styles.sub}>A minute after the limit resets, once. Each thread's card has Don't.</Text>
-              </View>
-              <Toggle on={s.autoContinue} label={`Continue after a usage limit${named}`} onChange={(v) => set(h.id, { autoContinue: v })} />
-            </View>
+            <IconRow
+              icon="compress"
+              tint={TINT.orange}
+              label="Compact idle threads"
+              info="/compact before a big Claude thread's hour-long cache runs out, only at its prompt."
+              right={<Toggle on={s.idleCompaction} label={`Compact idle Claude threads${named}`} onChange={(v) => set(h.id, { idleCompaction: v })} />}
+            />
+            <IconLine />
+            <IconRow
+              icon="clock"
+              tint={TINT.teal}
+              label="Continue after a limit"
+              info="A minute after a usage limit resets, once. Each thread's card has Don't."
+              right={<Toggle on={s.autoContinue} label={`Continue after a usage limit${named}`} onChange={(v) => set(h.id, { autoContinue: v })} />}
+            />
           </View>
         );
       })}

@@ -9,13 +9,28 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BRIEF_AT, briefWords, checkInWords, DAY_NAMES, DAY_SHORT, daysKept, daysWords, minutesOf, hhmm, QUIET_FROM, QUIET_TO, quietWords, readPushPrefs, type PushPrefKeys } from "@shared/nebula/pushPrefs";
+import {
+  BRIEF_AT,
+  briefWords,
+  checkInWords,
+  DAY_NAMES,
+  DAY_SHORT,
+  daysKept,
+  daysWords,
+  minutesOf,
+  hhmm,
+  QUIET_FROM,
+  QUIET_TO,
+  quietWords,
+  readPushPrefs,
+  type PushPrefKeys,
+} from "@shared/nebula/pushPrefs";
 import { changePush, loadMachine, useMachineSettings } from "@/nebula/machineSettings";
 import { useAssistant } from "@/nebula/assistant";
 import { useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { isOnline } from "@shared/hub/fleet";
-import { OpenRow, RowGroup, RowLine, rowStyles, Segments, SwitchRow, TextSheet } from "@/components/SettingRows";
+import { OpenRow, PageNote, RowGroup, RowLine, rowStyles, Segments, SwitchRow, TextSheet } from "@/components/SettingRows";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, T, TAP } from "@/theme";
 
@@ -91,22 +106,38 @@ export default function Notifications() {
       {hosts.length > 1 ? (
         <View style={{ gap: 6 }}>
           <Segments label="Machine" choices={hosts.map((x) => ({ id: x.id, label: x.name }))} current={h.id} onPick={setHostId} />
-          <Text style={rowStyles.lead}>Each machine keeps its own. Its desktop shows them under Settings › Notifications.</Text>
         </View>
       ) : null}
       {!reached ? <Text style={styles.warn}>{h.name} isn't reached. Its notifications show once it is.</Text> : !m ? <Text style={rowStyles.lead}>Reading {h.name}'s notifications…</Text> : null}
-      <Text style={rowStyles.lead}>{homeWords}</Text>
+      <PageNote
+        title={!home ? "Check-ins are off" : isHome ? `${h.name} sends the check-ins` : `${home.name} sends the check-ins`}
+        text={`${homeWords}${hosts.length > 1 ? " Each machine keeps its own settings; its desktop shows them under Settings › Notifications." : ""}`}
+      />
 
-      <RowGroup title="Quiet hours" note="Nothing pushes in them. What waits on you is pushed when they end, if it still does.">
-        <SwitchRow label="Quiet hours" value={quietWords(p)} on={p.quietOn} disabled={!ready} onChange={(on) => set("quietHours", on, "Quiet hours", on ? quietWords({ ...p, quietOn: true }) : "Off")} />
+      <RowGroup
+        title="Quiet hours"
+        note="Nothing pushes in them. What waits on you is pushed when they end, if it still does. Each night starts the evening of its day: Friday's runs into Saturday morning."
+      >
+        <SwitchRow
+          label="Quiet hours"
+          value={quietWords(p)}
+          on={p.quietOn}
+          disabled={!ready}
+          onChange={(on) => set("quietHours", on, "Quiet hours", on ? quietWords({ ...p, quietOn: true }) : "Off")}
+        />
         <RowLine />
         <OpenRow label="From" value={p.quietFrom} disabled={!ready || !p.quietOn} onPress={time("quietFrom", "Quiet from", p.quietFrom, QUIET_FROM, "24-hour, like 22:00.")} />
         <RowLine />
-        <OpenRow label="Until" value={p.quietTo} disabled={!ready || !p.quietOn} onPress={time("quietTo", "Quiet until", p.quietTo, QUIET_TO, "24-hour, like 08:00. The next morning when it's earlier than From.")} />
+        <OpenRow
+          label="Until"
+          value={p.quietTo}
+          disabled={!ready || !p.quietOn}
+          onPress={time("quietTo", "Quiet until", p.quietTo, QUIET_TO, "24-hour, like 08:00. The next morning when it's earlier than From.")}
+        />
         <RowLine />
         <View style={[styles.days, (!ready || !p.quietOn) && { opacity: 0.45 }]}>
           <Text style={styles.label}>On these nights</Text>
-          <Text style={styles.value}>{daysWords(p.quietDays)}: the night each starts. Friday's runs into Saturday morning.</Text>
+          <Text style={styles.value}>{daysWords(p.quietDays)}</Text>
           <View style={styles.chips} accessibilityRole="none">
             {[1, 2, 3, 4, 5, 6, 0].map((d) => (
               <Pressable
@@ -126,14 +157,30 @@ export default function Notifications() {
       </RowGroup>
 
       <RowGroup title="Pushed at once" note="Outside quiet hours. The title is the project and thread; the line under it, the answer or the question.">
-        <SwitchRow label="Waiting on you" value={p.pushWaiting ? "A question or a prompt, as it comes" : "Off: only in the morning brief"} on={p.pushWaiting} disabled={!ready} onChange={(on) => set("pushWaiting", on, "Waiting on you", on ? "on" : "off")} />
+        <SwitchRow
+          label="Waiting on you"
+          value={p.pushWaiting ? null : "Only in the morning brief"}
+          info="A question or a prompt, as it comes."
+          on={p.pushWaiting}
+          disabled={!ready}
+          onChange={(on) => set("pushWaiting", on, "Waiting on you", on ? "on" : "off")}
+        />
         <RowLine />
-        <SwitchRow label="Stopped with an error" value={p.pushStopped ? "As it happens" : "Off"} on={p.pushStopped} disabled={!ready} onChange={(on) => set("pushStopped", on, "Stopped with an error", on ? "on" : "off")} />
+        <SwitchRow label="Stopped with an error" on={p.pushStopped} disabled={!ready} onChange={(on) => set("pushStopped", on, "Stopped with an error", on ? "on" : "off")} />
         <RowLine />
-        <SwitchRow label="Finished" value={p.pushFinished ? "Each one, as it finishes" : "Off: gathered into the check-ins"} on={p.pushFinished} disabled={!ready} onChange={(on) => set("pushFinished", on, "Finished", on ? "pushed at once" : "gathered into check-ins")} />
+        <SwitchRow
+          label="Finished"
+          value={p.pushFinished ? null : "Gathered into the check-ins"}
+          on={p.pushFinished}
+          disabled={!ready}
+          onChange={(on) => set("pushFinished", on, "Finished", on ? "pushed at once" : "gathered into check-ins")}
+        />
       </RowGroup>
 
-      <RowGroup title="Check-ins" note={`One push listing what finished since the last, opening Tasks. None when nothing did.${isHome || !home ? "" : ` ${home.name}'s times are the ones that count.`}`}>
+      <RowGroup
+        title="Check-ins"
+        note={`One push listing what finished since the last, opening Tasks. None when nothing did.${isHome || !home ? "" : ` ${home.name}'s times are the ones that count.`}`}
+      >
         <OpenRow
           label="Times"
           value={p.pushFinished ? `${checkInWords(p.checkIns)} (finished pushes at once)` : checkInWords(p.checkIns)}
@@ -145,7 +192,12 @@ export default function Notifications() {
       <RowGroup title="Morning brief" note="One push a day, after quiet hours: what finished overnight, what waits on you, and the Matrix's top idea. Opening the app shows it at the top of Chat.">
         <SwitchRow label="Morning brief" value={briefWords(p)} on={p.briefOn} disabled={!ready} onChange={(on) => set("briefOn", on, "Morning brief", on ? `at ${p.briefAt}` : "off")} />
         <RowLine />
-        <OpenRow label="At" value={p.briefAt} disabled={!ready || !p.briefOn} onPress={time("briefAt", "Morning brief at", p.briefAt, BRIEF_AT, "24-hour, like 08:30. Inside quiet hours, it waits for them to end.")} />
+        <OpenRow
+          label="At"
+          value={p.briefAt}
+          disabled={!ready || !p.briefOn}
+          onPress={time("briefAt", "Morning brief at", p.briefAt, BRIEF_AT, "24-hour, like 08:30. Inside quiet hours, it waits for them to end.")}
+        />
       </RowGroup>
 
       <TextSheet
