@@ -52,7 +52,7 @@ mod lead_tests;
 mod notes;
 mod shell_paths;
 
-use folders::{MOMENTS, SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
+use folders::{SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
 
 /// The flag S31's per-lead hook runs the guard with.
 pub const FLAG: &str = "--lead-guard";
@@ -618,7 +618,7 @@ impl TaskGuard<'_> {
     /// project's folders ask; system and toolchain folders read freely,
     /// scratch and note folders take writes too; anything else asks.
     fn elsewhere(&self, p: &Path, write: bool, remove: bool) -> Verdict {
-        if !write && p.starts_with(self.home.join(MOMENTS)) {
+        if !write && folders::app_reads(&self.home, p) {
             return Verdict::Allow;
         }
         if p.starts_with(self.home.join("Library")) {

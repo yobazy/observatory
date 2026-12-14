@@ -119,6 +119,25 @@ Adapted elsewhere:
   window goes, with removals written at once so a sent draft can't come back
   (`src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts`,
   `native-chat-composer-draft-journal.ts`).
+- `src/nebula/pastes.ts`, `src-tauri/src/pastes.rs` and `src/components/reader/Pastes.tsx`: a long
+  paste saved as a file and sent as an `@` path, its chip and the not-saved state
+  (`src/renderer/src/components/native-chat/paste/`).
+- `src/nebula/promptHistory.ts`: ↑ through what you sent, rebuilt from the transcript, and which
+  user turns a harness put in (`src/renderer/src/components/native-chat/drafts/native-chat-sent-prompt-history.ts`,
+  `src/shared/agent-session/journal/harness-injected-user-turns.ts`).
+- `src/nebula/hiddenChars.ts`: which invisible characters a paste or quote loses, and what's kept
+  in context, with the note's words (`src/shared/text/prompt-hidden-characters.ts`).
+- `src/nebula/steer.ts`, `src/components/reader/useChordHeld.ts`, `Composer.tsx` and `Queue.tsx`:
+  steering a working thread or queueing for its turn's end, the chord that does the other, Send
+  relabelled while the modifier is held, the Esc ladder, the double-click guard on Send and Stop,
+  and the queue's Send now, reorder, inline edit, header and Send all
+  (`src/renderer/src/components/native-chat/composer/`, `src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview.ts`,
+  `src/renderer/src/components/native-chat/queue/`).
+- `src/nebula/approvals.ts` and `src/components/reader/Answered.tsx`: turning a permission prompt
+  down with your own words, and an answered prompt as one line
+  (`src/renderer/src/components/native-chat/prompts/`).
+- `src/nebula/termDraft.ts`: refusing to take unsent terminal text holding a folded paste or
+  picture (`src/renderer/src/components/native-chat/drafts/use-native-chat-terminal-draft-pickup.ts`).
 - `src/nebula/launch.ts` and `src-tauri/src/trust.rs`: the per-agent launch table and the
   folder-trust preflight (`src/shared/agent-launch/`, `src/main/agent-launch/trust/`).
 - `src/nebula/programStatus.ts`: the OSC 7501 scanner, its reply, and the precedence, freshness

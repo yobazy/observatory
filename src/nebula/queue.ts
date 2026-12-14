@@ -4,10 +4,11 @@
 // localStorage across launches, and sent only while the app is open.
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
-import { createAgent, defaultKind, followUp, takerFor } from "./actions";
+import { createAgent, defaultKind, followUp, stopTurn, takerFor } from "./actions";
 import { isPreview, onAgentStatus, readSettings } from "./client";
 import { trackedCommand } from "./command";
 import * as gate from "./queuegate";
+import { moveQueued } from "./steer";
 import { endRun, startRun } from "./shellruns";
 import { flash, getState, setState } from "./store";
 import { isReport } from "./typed";
@@ -24,6 +25,10 @@ export interface Queued {
   afterAgents?: true;
   /** Held until then (ms) too: a "continue" for when a usage limit resets. */
   notBefore?: number;
+  /** Being typed in now, after the turn ended: it can't move or change. */
+  sending?: true;
+  /** Open to edit in the Read view: it waits, and the queue behind it. */
+  editing?: true;
 }
 
 const KEY = "observatory.queue";
@@ -31,7 +36,12 @@ const KEY = "observatory.queue";
 function load(): Record<string, Queued[]> {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    return raw && typeof raw === "object" ? raw : {};
+    if (!raw || typeof raw !== "object") return {};
+    // What a message was going through when the app went is over.
+    const out: Record<string, Queued[]> = {};
+    for (const [id, items] of Object.entries(raw as Record<string, Queued[]>))
+      if (Array.isArray(items)) out[id] = items.map(({ sending: _s, editing: _e, ...q }) => q);
+    return out;
   } catch {
     return {};
   }
@@ -189,6 +199,39 @@ export function editQueued(agentId: string, id: string, text: string): boolean {
   return true;
 }
 
+/** Set (or clear) a flag on one queued message. */
+function mark(agentId: string, id: string, flag: "sending" | "editing", on: boolean) {
+  const items = getState().queue[agentId] ?? [];
+  if (!items.some((q) => q.id === id && !!q[flag] !== on)) return;
+  write(
+    agentId,
+    items.map((q) => {
+      if (q.id !== id) return q;
+      const rest = { ...q };
+      delete rest[flag];
+      return on ? { ...rest, [flag]: true as const } : rest;
+    }),
+  );
+}
+
+/** A queued message opened to edit (true) or closed again: while it's open
+ *  it isn't sent, nor anything queued behind it. False when it's gone or
+ *  already going. */
+export function editingQueued(agentId: string, id: string, on: boolean): boolean {
+  const item = (getState().queue[agentId] ?? []).find((q) => q.id === id);
+  if (!item || (on && item.sending)) return false;
+  mark(agentId, id, "editing", on);
+  return true;
+}
+
+/** Move queued message `id` to place `to` (steer.ts moveQueued): the one
+ *  being sent stays first. */
+export function moveInQueue(agentId: string, id: string, to: number) {
+  const items = getState().queue[agentId] ?? [];
+  const moved = moveQueued(items, id, to, items.find((q) => q.sending)?.id ?? null);
+  if (moved) write(agentId, moved);
+}
+
 /** When the queued prompt `id` went to its agent; undefined while it's
  *  queued, or once it's been taken back or edited out of the queue. */
 export function queuedSentAt(id: string): number | undefined {
@@ -197,16 +240,21 @@ export function queuedSentAt(id: string): number | undefined {
 
 /** Send a queued prompt without waiting: for a thread at its prompt with
  *  subagents still out, or one whose turn is over and the prompt hasn't
- *  gone. If it can't go, it goes back in the queue and this throws. */
-export async function sendQueued(agent: Agent, id: string, turnEndedAt: number | null | undefined) {
+ *  gone. Mid-turn, `how` steers it in (typed now, read at the agent's next
+ *  step) or stops the turn first. If it can't go, it goes back in the queue
+ *  and this throws. */
+export async function sendQueued(agent: Agent, id: string, turnEndedAt: number | null | undefined, how: "send" | "steer" | "interrupt" = "send") {
   const items = getState().queue[agent.id] ?? [];
   const item = items.find((q) => q.id === id);
   if (!item) return;
   const now = getState().agents[agent.id] ?? agent;
-  if (!canSendQueued(now, turnEndedAt)) throw new Error(`${now.name} isn't at its prompt`);
+  if (item.editing) throw new Error("It's open to edit");
+  if (now.status === "needs_feedback") throw new Error(`${now.name} is waiting on a choice`);
+  if (how === "send" && !canSendQueued(now, turnEndedAt)) throw new Error(`${now.name} isn't at its prompt`);
   sentAt.set(id, Date.now());
   write(agent.id, items.filter((q) => q.id !== id));
   try {
+    if (how === "interrupt") await interrupt(now);
     await type(now, item.text, false);
   } catch (e) {
     sentAt.delete(id);
@@ -215,10 +263,36 @@ export async function sendQueued(agent: Agent, id: string, turnEndedAt: number |
   }
 }
 
+/** Stop the turn (Esc, as ⌃C does in the Read view), and give the CLI a
+ *  moment to come back to its prompt before anything is typed. */
+async function interrupt(a: Agent) {
+  if (a.status !== "running") return;
+  await stopTurn(a);
+  await new Promise((r) => setTimeout(r, INTERRUPT_SETTLE_MS));
+}
+const INTERRUPT_SETTLE_MS = 600;
+
+/** Type `text` into `agent` now, mid-turn or not: Claude Code reads it at
+ *  its next step (steering). `interrupt` stops the turn first, for an agent
+ *  that can't take a message mid-turn. Never into one waiting on a choice,
+ *  which the text would answer, unless `cleared`: its screen was just read
+ *  and shows no choice, though the daemon hasn't said so yet. */
+export async function sendNow(agent: Agent, text: string, how: "steer" | "interrupt", cleared = false) {
+  const now = getState().agents[agent.id] ?? agent;
+  if (now.status === "needs_feedback" && !cleared) throw new Error(`${now.name} is waiting on a choice`);
+  if (how === "interrupt") await interrupt(now);
+  await type(now, text, false);
+}
+
 /** Whether a queued prompt for `a` can go now, by hand: it's at its prompt,
  *  done with its turn or held there for its subagents. */
 export function canSendQueued(a: Agent, turnEndedAt: number | null | undefined, now = Date.now()): boolean {
   return gate.canSendQueued(a, turnEndedAt, sends(a.id), now);
+}
+
+/** Put `items` back as `agentId`'s queue: a Send all that couldn't go. */
+export function putQueue(agentId: string, items: Queued[]) {
+  write(agentId, items);
 }
 
 export function unqueue(agentId: string, id: string) {
@@ -240,15 +314,18 @@ async function endingFor(a: Agent, next: Queued): Promise<number | null | undefi
 async function sendNext(agentId: string) {
   const first = getState().agents[agentId];
   const [next] = getState().queue[agentId] ?? [];
-  if (!next || !first || !gate.due(next, Date.now())) return;
+  if (!next || !first || !gate.due(next, Date.now()) || next.editing || next.sending) return;
   const ended = await endingFor(first, next);
   if (gate.holdNext(first, sends(agentId), onScreen(agentId), Date.now(), ended)) return;
   sending.set(agentId, Date.now());
+  // It's going: it can't move or be opened to edit meanwhile.
+  mark(agentId, next.id, "sending", true);
   try {
     // Let the CLI settle back to its prompt before typing into it.
     await new Promise((r) => setTimeout(r, 1_200));
   } finally {
     sending.delete(agentId);
+    mark(agentId, next.id, "sending", false);
   }
   const ending = await endingFor(getState().agents[agentId] ?? first, next);
   const now = getState().agents[agentId];

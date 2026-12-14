@@ -216,7 +216,10 @@ export function StopButton({ agent }: { agent: Agent }) {
       className="btn rd-stop"
       aria-label={`Stop ${agent.name}`}
       title={`Stop ${agent.name}'s turn (⌃C)`}
-      onClick={() =>
+      // A double-click on Send turns it into this before its second press:
+      // that press isn't a stop.
+      onClick={(e) =>
+        e.detail <= 1 &&
         stopTurn(agent).then(
           () => flash(`Stopped ${agent.name}`, 1500),
           () => flash(`Couldn't stop ${agent.name}`, 4000),

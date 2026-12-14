@@ -22,6 +22,8 @@ import { Steps, Thought } from "./Steps";
 import { TurnFiles } from "./Diffs";
 import { OpenedPrs } from "./OpenedPr";
 import { SubagentPrompt } from "./SubagentRow";
+import { AnsweredLines } from "./Answered";
+import type { Answered } from "../../nebula/approvals";
 
 /** What a row can ask of the Read view. The same object through every
  *  render (useActions), so passing it doesn't redraw a row. */
@@ -79,6 +81,8 @@ export interface RowProps {
   files?: ChangedFile[] | null;
   /** The pull requests its turn opened, after its last reply. */
   prs?: string[] | null;
+  /** Permission prompts you answered from here while it was last. */
+  answered?: Answered[] | null;
   // Your message.
   /** Your message as it lands: the Sending bubble's place to take. */
   glide?: string;
@@ -120,7 +124,7 @@ export interface RowProps {
 
 /** Props compared by what they say, not by identity: small objects made
  *  again on every poll (your answers, a plan, a check-in's state). */
-const BY_VALUE = new Set(["picks", "marks", "changed", "plan", "worked", "checkIn", "prs", "compaction"]);
+const BY_VALUE = new Set(["picks", "marks", "changed", "plan", "worked", "checkIn", "prs", "compaction", "answered"]);
 
 function sameRow(a: RowProps, b: RowProps): boolean {
   const keys = Object.keys(a) as (keyof RowProps)[];
@@ -171,6 +175,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
       )}
       {p.files && <TurnFiles files={p.files} root={p.root} />}
       {p.prs && <OpenedPrs urls={p.prs} />}
+      {p.answered && <AnsweredLines list={p.answered} />}
     </>
   );
 }, sameRow);
