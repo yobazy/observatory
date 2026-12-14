@@ -33,6 +33,10 @@ export interface Sends {
   lastTyped?: number;
 }
 
+/** Whether a queued prompt's time has come: one held for a time (a usage
+ *  limit's reset) waits for it, whatever its agent is doing. */
+export const due = (q: { notBefore?: number }, now = Date.now()): boolean => !(q.notBefore && now < q.notBefore);
+
 /** Whether an agent can take a prompt right now: done with its turn (or
  *  never started one) and not waiting on you. */
 export function isIdle(a: GateAgent, now = Date.now()): boolean {

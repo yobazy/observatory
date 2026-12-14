@@ -22,6 +22,8 @@ export interface Queued {
    *  next step. Anything you write goes in when the turn ends, as the
    *  terminal takes it, background agents or not. */
   afterAgents?: true;
+  /** Held until then (ms) too: a "continue" for when a usage limit resets. */
+  notBefore?: number;
 }
 
 const KEY = "observatory.queue";
@@ -128,7 +130,7 @@ async function type(agent: Agent, text: string, select: boolean) {
 export async function enqueue(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; by?: "reader" } = {},
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number; by?: "reader" } = {},
 ): Promise<"sent" | "queued"> {
   const how = await enqueueAs(agent, text, opts);
   // A reply you typed, for the metrics (S79): sent now or queued.
@@ -139,9 +141,10 @@ export async function enqueue(
 async function enqueueAs(
   agent: Agent,
   text: string,
-  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean },
+  opts: { stay?: boolean; turnEndedAt?: number | null; afterAgents?: boolean; notBefore?: number },
 ): Promise<"sent" | "queued"> {
   const was = getState().agents[agent.id] ?? agent;
+  const later = !gate.due(opts, Date.now());
   // Not handed the log's turn ending (Decisions, the palette, menus): read
   // it, so a reply to a thread held for its subagents goes straight in.
   const ended =
@@ -150,12 +153,14 @@ async function enqueueAs(
   const now = s.agents[agent.id] ?? agent;
   const ahead = s.queue[agent.id] ?? [];
   const reading = !opts.afterAgents && gate.reads(now, ended, sends(now.id));
-  if (!ahead.length && s.link.state === "connected" && (reading || gate.readyForNext(now, sends(now.id)))) {
+  if (!later && !ahead.length && s.link.state === "connected" && (reading || gate.readyForNext(now, sends(now.id)))) {
     await type(now, text, !opts.stay);
     return "sent";
   }
   const item: Queued = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, at: Date.now() };
-  write(agent.id, [...ahead, opts.afterAgents ? { ...item, afterAgents: true } : item]);
+  if (opts.afterAgents) item.afterAgents = true;
+  if (later) item.notBefore = opts.notBefore;
+  write(agent.id, [...ahead, item]);
   return "queued";
 }
 
@@ -235,7 +240,7 @@ async function endingFor(a: Agent, next: Queued): Promise<number | null | undefi
 async function sendNext(agentId: string) {
   const first = getState().agents[agentId];
   const [next] = getState().queue[agentId] ?? [];
-  if (!next || !first) return;
+  if (!next || !first || !gate.due(next, Date.now())) return;
   const ended = await endingFor(first, next);
   if (gate.holdNext(first, sends(agentId), onScreen(agentId), Date.now(), ended)) return;
   sending.set(agentId, Date.now());

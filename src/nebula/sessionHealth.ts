@@ -89,11 +89,12 @@ export function contextLabel(c: ThreadContext): string {
   return `${c.estimated ? "about " : ""}${leftPercent(c)}% context left`;
 }
 
-/** Tokens, short: 950, 12k, 234k, 1.2M. */
+/** Tokens, short: 950, 9.8k, 12k, 234k, 1.2M. */
 export function tokens(n: number): string {
   if (!(n > 0)) return "0";
   if (n < 1000) return String(Math.round(n));
-  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
+  if (n < 9_950) return `${Math.round(n / 100) / 10}k`;
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
   const m = n / 1_000_000;
   return `${m >= 10 ? Math.round(m) : Math.round(m * 10) / 10}M`;
 }

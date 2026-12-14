@@ -42,7 +42,10 @@ test('the meter warns from 80% used and more strongly from 90%', () => {
 });
 
 test('tokens read short', () => {
-  assert.deepEqual([950, 12_400, 234_002, 1_000_000, 1_240_000, 12_500_000, 0].map(tokens), ['950', '12k', '234k', '1M', '1.2M', '13M', '0']);
+  assert.deepEqual(
+    [950, 1_000, 9_800, 9_960, 12_400, 234_002, 999_700, 1_000_000, 1_240_000, 12_500_000, 0].map(tokens),
+    ['950', '1k', '9.8k', '10k', '12k', '234k', '1M', '1M', '1.2M', '13M', '0'],
+  );
 });
 
 test('the divider says the sizes before and after, a guess marked', () => {

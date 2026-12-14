@@ -26,7 +26,8 @@ import { arrivalMotion, arrivalPhase } from "../../nebula/arrival";
 import { waitingDots } from "../../nebula/glide";
 import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
-import { AutoContinueCard } from "../HealthParts";
+import { Compacting } from "./Compacting";
+import { ContinueOffers } from "./LimitCard";
 import { ReaderFind, useLanding } from "../ReaderFind";
 import { Sending, WaitingBubble, Working, onPhone, reducedMotion, useReducedMotion } from "../ReaderArrival";
 import { useGlide } from "../useGlide";
@@ -387,6 +388,7 @@ export function Reader({
         thisTurn: e.n > turnFrom,
         opens: agent.kind !== "codex",
       };
+    if (e.kind === "summary") return { ...base, compaction: t?.compactions?.find((c) => c.n === e.n) ?? null };
     return base;
   };
   const view = read.view;
@@ -443,7 +445,7 @@ export function Reader({
                     <StepSource.Provider value={agent.session_id ? stepSource : null}>
                       <RowList shown={shown} leaving={going} rowOf={rowOf} />
                     </StepSource.Provider>
-                    <AutoContinueCard agent={agent.id} />
+                    <Compacting agent={agent} known={t.compactions?.length ?? 0} />
                     {outbox && !landed && (
                       <Sending glide={`sent-${outbox.at}`} text={outbox.text} sent={outbox.sent} agent={agent}>
                         <Pictures paths={picturesIn(outbox.text).map((p) => p.path)} from={agent.id} />
@@ -534,6 +536,18 @@ export function Reader({
                   onDismiss={dec.dismiss}
                 />
               )}
+              {ready && !waiting && (
+                <ContinueOffers
+                  agent={agent}
+                  limit={t.limit}
+                  lastKind={entries[entries.length - 1]?.kind}
+                  queue={queue}
+                  draft={draft}
+                  sending={!!outbox && !landed}
+                  atPrompt={atPrompt}
+                  turnEndedAt={turnEndedAt}
+                />
+              )}
               <Composer
                 agent={agent}
                 root={root}
@@ -557,6 +571,7 @@ export function Reader({
                 atPrompt={atPrompt}
                 messageTo={bubbles ? (s.home?.name ?? agent.name) : null}
                 send={(thenNext) => void send(thenNext)}
+                context={t?.context}
               />
             </div>
           </div>

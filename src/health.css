@@ -1,6 +1,6 @@
 /* Session health (HealthParts.tsx, S85): the context ring, plain until 80%
    used, amber from 80, red from 90 (Orca's levels); the idle-compaction
-   divider; the auto-continue card. */
+   divider. */
 
 .ctx-meter {
   display: inline-flex;
@@ -50,32 +50,4 @@
   content: "";
   flex: 1;
   border-top: 1px dashed var(--line);
-}
-
-.ctx-continue {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin: 12px 0;
-  padding: 10px 14px;
-  border: 1px solid rgb(242 184 75 / 0.35);
-  border-radius: var(--r-md);
-  background: rgb(242 184 75 / 0.08);
-  font-size: 13px;
-}
-.ctx-continue.is-skipped {
-  border-color: var(--line);
-  background: var(--raised);
-}
-.ctx-continue-why {
-  color: var(--muted);
-}
-.ctx-continue-line {
-  color: var(--text);
-  font-weight: 600;
-}
-.ctx-continue.is-skipped .ctx-continue-line {
-  font-weight: 400;
-  color: var(--muted);
 }
