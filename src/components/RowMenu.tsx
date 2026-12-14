@@ -353,12 +353,19 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
 
   const openFor = (
     e: React.MouseEvent,
-    target: { Agent: Agent } | { Terminal: TerminalTab } | { Worktree: Worktree },
+    /** A branch's `extra` items lead its menu: the narrow list's ⋯ adds the
+     *  buttons its head has no room for. */
+    target: { Agent: Agent } | { Terminal: TerminalTab } | { Worktree: Worktree; extra?: MenuItem[] },
   ) => {
     const { x, y } = at(e);
     if ("Agent" in target) setMenu({ items: agentItems(target.Agent), x, y, label: `${target.Agent.name} actions` });
     else if ("Worktree" in target)
-      setMenu({ items: worktreeItems(target.Worktree), x, y, label: `${target.Worktree.branch} actions` });
+      setMenu({
+        items: [...(target.extra ?? []), ...worktreeItems(target.Worktree).map((it, i) => (i === 0 && target.extra?.length ? { ...it, separated: true } : it))],
+        x,
+        y,
+        label: `${target.Worktree.branch} actions`,
+      });
     else setMenu({ items: terminalItems(target.Terminal), x, y, label: `${target.Terminal.name} actions` });
   };
 

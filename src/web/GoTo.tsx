@@ -8,7 +8,7 @@ import { daemonName, getState, projectAgents, projectOfWorktree, setState, sorte
 import { goToLabel, nextWaiting, rank, type GoToItem } from "../nebula/goTo";
 import { lastPrompt } from "../nebula/status";
 import { lastPromptedAt } from "../nebula/threadOrder";
-import { setSidebarPrefs } from "../nebula/sidebarLayout";
+import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import type { Agent, Project } from "../nebula/types";
 import { selectAgent } from "../components/selectAgent";
 import { ProjectIcon } from "../components/ProjectIcon";
@@ -107,7 +107,7 @@ function GoToSheet({ onClose }: { onClose: () => void }) {
     close();
     if (r.kind === "thread") return selectAgent(r.agent);
     // A project opens on the list with its threads showing.
-    setSidebarPrefs({ folded: null });
+    setSidebarPrefs((s) => openOnPick(s, r.project.id));
     setState({ selectedProject: r.project.id });
     requestAnimationFrame(() =>
       document.querySelector(".column-sidebar .project-row.is-selected")?.scrollIntoView({ block: "start", behavior: "smooth" }),
