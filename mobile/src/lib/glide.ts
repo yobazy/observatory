@@ -1,0 +1,78 @@
+// The numbers the iPhone app's chat moves by (S111), worked out from the
+// shared ones (@shared/nebula/motion) so they can be tested without React
+// Native: Animated.spring's config for the shared spring, where each row
+// glides from, and when each of the pill's words comes in.
+import { SPRING, SWEEP_MS, WORD_STEP_MS, springAt, springSettle } from "@shared/nebula/motion";
+
+/** Animated.spring's config for a critically damped spring of `omega`:
+ *  stiffness ω², damping 2ω, mass 1, so it moves as springAt says. */
+export function springConfig(omega: number = SPRING.omega) {
+  return { stiffness: omega * omega, damping: 2 * omega, mass: 1, restDisplacementThreshold: 0.5, restSpeedThreshold: 0.5 } as const;
+}
+
+/** A glide under way: where it started (px from its place) and when (ms). */
+export interface Run {
+  from: number;
+  at: number;
+}
+
+/** How far from its place a gliding row is `now`, in px. */
+export function offsetNow(run: Run | null | undefined, now: number, omega: number = SPRING.omega): number {
+  return run ? run.from * (1 - springAt((now - run.at) / 1000, omega)) : 0;
+}
+
+/** Where each row that moved should glide from, in px on screen (positive
+ *  is down): its top before the change less its top after, plus whatever
+ *  glide it's still part way through. Only rows on screen (`view` is the
+ *  screen's top and bottom) and only moves of half a point or more. */
+export function glideOffsets(
+  before: ReadonlyMap<string, number>,
+  after: ReadonlyMap<string, { top: number; height: number }>,
+  view: { top: number; bottom: number },
+  now: number,
+  runs: ReadonlyMap<string, Run> = new Map(),
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [id, was] of before) {
+    const is = after.get(id);
+    if (!is) continue;
+    const moved = was - is.top;
+    if (Math.abs(moved) < 0.5) continue;
+    const top = Math.min(was, is.top);
+    const bottom = Math.max(was, is.top) + is.height;
+    if (bottom < view.top || top > view.bottom) continue;
+    out.set(id, moved + offsetNow(runs.get(id), now));
+  }
+  return out;
+}
+
+/** When each of the pill's `n` words comes in, in ms from the first: one
+ *  every WORD_STEP_MS, or all at once under Reduce Motion. */
+export function wordTimes(n: number, still: boolean): number[] {
+  return Array.from({ length: n }, (_, i) => (still ? 0 : i * WORD_STEP_MS));
+}
+
+/** The pill capsule's width once `shown` of its words are in: from its
+ *  left to the right edge of the last word in, plus its padding (`ends` are
+ *  each word's right edge, `whole` the width with everything in it). With
+ *  none in yet, just the dot. */
+export function pillWidth(ends: readonly number[], shown: number, whole: number, pad: number, dotOnly: number): number {
+  if (shown <= 0 || !ends.length) return dotOnly;
+  if (shown >= ends.length) return whole + pad;
+  return ends[shown - 1] + pad;
+}
+
+/** A reply's chips come in after its text has swept in, `step` ms apart. */
+export function chipDelay(i: number, step = 60): number {
+  return SWEEP_MS + step * i;
+}
+
+/** The spring's shape squeezed into a fixed time, as an Animated easing
+ *  (0 to 1 over the run): for a move that must end on time, such as your
+ *  message reaching its bubble in MORPH_MS. */
+export function springEase(omega: number = SPRING.omega): (p: number) => number {
+  // The shared spring counts in seconds.
+  const settle = springSettle(omega);
+  const end = springAt(settle, omega);
+  return (p) => (p >= 1 ? 1 : springAt(p * settle, omega) / end);
+}

@@ -14,7 +14,7 @@ src/components/Inbox.tsx	822
 src/components/MapView.tsx	799
 src/components/Preview.tsx	804
 src/components/ProjectChat.tsx	705
-src/components/Reader.tsx	2811
+src/components/Reader.tsx	2807
 src/components/Settings.tsx	971
 src/nebula/batch.ts	677
 src/nebula/leadActions.ts	610

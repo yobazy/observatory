@@ -4,7 +4,7 @@
 // keys going in), Sent, Goes when its turn ends, or Not sent with Retry and
 // Edit. Stuck a while before any key went, it offers Cancel (back to the
 // box, unsent) and Retry. The reader and a lead's chat draw it in their own
-// bubble; Home's rows say it in a word.
+// bubble; Home's rows say it in a word. S111: the reader's starts as the box.
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { cancel, canCancel, editBack, retry, STUCK_MS, type OutItem } from "@/nebula/outbox";
@@ -12,7 +12,8 @@ import { outWords } from "@/nebula/outWords";
 import { useHost } from "@/nebula/store";
 import { haptic } from "@/lib/haptics";
 import { Appear } from "./Motion";
-import { EntryView } from "./Entry";
+import { SentBubble } from "./SendMorph";
+import { takeFrom } from "@/lib/morph";
 import { C } from "@/theme";
 
 export { outWords };
@@ -108,16 +109,19 @@ export function OutNote({ item }: { item: OutItem }) {
 }
 
 /** The reader's bubble for a message on its way: yours, in the project's
- *  `tint` (S105), dimmed until it's sent. */
+ *  `tint` (S105), dimmed until it's sent. S111: sent from the box just now,
+ *  it starts as the box and becomes its bubble; else it rises in. */
 export function OutBubble({ item, tint }: { item: OutItem; tint?: string }) {
-  return (
-    <Appear style={styles.wrap}>
+  const [from] = useState(() => takeFrom(item.id));
+  const body = (
+    <>
       <View style={[styles.full, item.state !== "sent" && styles.dim]}>
-        <EntryView e={{ n: -1, kind: "you", text: item.text, at: 0, steps: [] }} last={false} tint={tint} />
+        <SentBubble text={item.text} tint={tint} from={from} />
       </View>
       <OutNote item={item} />
-    </Appear>
+    </>
   );
+  return from ? <View style={styles.wrap}>{body}</View> : <Appear style={styles.wrap}>{body}</Appear>;
 }
 
 const styles = StyleSheet.create({

@@ -39,6 +39,9 @@ export function TimeDivider({ label }: { label: string }) {
   );
 }
 
+/** Your bubble's parts, for the one that becomes it as it's sent (SendMorph). */
+export const youStyle = () => ({ wrap: styles.youWrap, shape: styles.you, text: styles.youText, dim: styles.dim });
+
 const styles = StyleSheet.create({
   youWrap: { alignSelf: "flex-end", maxWidth: "80%", alignItems: "flex-end", gap: 4 },
   you: { borderRadius: BUBBLE_RADIUS, paddingHorizontal: 16, paddingVertical: 11 },

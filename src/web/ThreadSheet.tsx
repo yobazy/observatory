@@ -14,7 +14,7 @@ import { afterClosing } from "../nebula/recentThreads";
 import { quickDetail } from "../nebula/quickCommands";
 import { openQuickSettings, runQuick, useQuickFor } from "../nebula/quickRun";
 import type { Agent } from "../nebula/types";
-import { hasLog, setTurnLineHidden, useTurnLineHidden } from "../components/TurnStrip";
+import { hasLog } from "../components/TurnStrip";
 import { showInspectorTab } from "../nebula/inspectorStore";
 import { openLink } from "../components/Run";
 import { Sheet, SheetRow } from "./Sheet";
@@ -73,7 +73,6 @@ function ThreadSheet({ agent, onClose }: { agent: Agent; onClose: () => void }) 
   const standIn = useStandIn(agent.id);
   const canRead = hasLog(agent) || !!standIn;
   const reading = canRead && mode === "read";
-  const summaryHidden = useTurnLineHidden();
   const wt = state.worktrees[agent.worktree_id];
   const pr = state.prs[agent.worktree_id];
   const live = !agent.archived;
@@ -126,7 +125,6 @@ function ThreadSheet({ agent, onClose }: { agent: Agent; onClose: () => void }) 
                   {reading ? "Terminal" : "Read view"}
                 </SheetRow>
               )}
-              {canRead && summaryHidden && <SheetRow onPick={pick(() => setTurnLineHidden(false))}>Show the turn summary</SheetRow>}
               <SheetRow
                 onPick={pick(() => void copyThreadLink(agent))}
               >

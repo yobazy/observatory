@@ -18,7 +18,6 @@ import { openLeadChat, useIsLead } from "../nebula/leadCalls";
 import { BROWSER_PATH } from "../nebula/browser";
 import type { Agent, TerminalTab } from "../nebula/types";
 import { TextDialog, type TextDialogSpec } from "./Dialogs";
-import { setTurnLineHidden, useTurnLineHidden } from "./TurnStrip";
 import { AgentServerLink } from "./Run";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
@@ -64,7 +63,6 @@ export function ThreadBand({
   const landed = useLanded(agent ? state.worktrees[agent.worktree_id]?.path : undefined, verdict);
   // A lead's raw session (S29), opened from its chat: a way back to it.
   const lead = useIsLead(agent?.id);
-  const summaryHidden = useTurnLineHidden();
   const [dialog, setDialog] = useState<TextDialogSpec | null>(null);
   const [noting, setNoting] = useState(false);
   const inspector = useInspector();
@@ -95,16 +93,13 @@ export function ThreadBand({
     void request("ArchiveAgent", { id: agent.id });
     setState(afterClosing);
   };
-  // An archived thread keeps its turn summary, so it keeps the way to show it.
-  const summaryOff = canRead && summaryHidden;
   // The branch's note is always here, with Restart, which the band leaves
   // to this menu; the rest is what a narrow band drops.
   const more: MenuItem[] = [
     ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), run: () => setNoting(true) }] : []),
-    ...(summaryOff ? [{ label: "Show the turn summary", run: () => setTurnLineHidden(false), separated: !!wt }] : []),
     ...(live
       ? [
-          { label: "Restart", run: restart, separated: !!wt || summaryOff },
+          { label: "Restart", run: restart, separated: !!wt },
           { label: "Archive", run: archive },
         ]
       : []),
@@ -203,11 +198,6 @@ export function ThreadBand({
         {lead && agent && (
           <button className="btn btn-sm btn-primary" onClick={() => openLeadChat(agent.id)} title="Back to the lead's chat">
             Chat
-          </button>
-        )}
-        {summaryOff && (
-          <button className="btn btn-sm btn-rare band-wide" onClick={() => setTurnLineHidden(false)} title="Show what the latest turn did, above the terminal">
-            Summary
           </button>
         )}
         {live && (
