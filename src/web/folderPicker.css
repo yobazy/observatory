@@ -1,4 +1,5 @@
-/* The web build's folder picker (folderPicker.ts), in the app's colors. */
+/* The folder browser (folderPicker.ts), in the app's colors: the web
+ * build's own picker, and the Mac app's for another machine's folders. */
 .fp-backdrop {
   position: fixed;
   inset: 0;
@@ -12,8 +13,8 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: min(520px, 100%);
-  max-height: min(640px, 90vh);
+  width: min(540px, 100%);
+  height: min(600px, 88vh);
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -21,56 +22,253 @@
   color: var(--text);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
 }
+.fp:focus {
+  outline: none;
+}
+.fp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.fp-titles {
+  flex: 1;
+  min-width: 0;
+}
 .fp-title {
   font-weight: 600;
 }
 .fp-sub,
-.fp-note,
-.fp-empty {
+.fp-empty,
+.fp-hint {
   color: var(--faint);
   font-size: 13px;
 }
-.fp-note:empty {
+.fp-goto[aria-expanded="true"] {
+  background: var(--shade-selected);
+}
+
+/* Go to…: a typed path, secondary. */
+.fp-type {
+  display: flex;
+  gap: 6px;
+}
+.fp-type[hidden] {
   display: none;
 }
 .fp-path {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: transparent;
   color: inherit;
-  font: inherit;
-  font-size: 16px;
+  font-family: var(--mono, monospace);
+  font-size: 13px;
 }
+
+/* Places to jump to: small pills. */
+.fp-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.fp-places:empty {
+  display: none;
+}
+.fp-place {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted, inherit);
+  font: inherit;
+  font-size: 12px;
+}
+.fp-place:hover {
+  background: var(--shade-hover);
+}
+.fp-place[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  color: var(--text);
+}
+
+/* Where you are: crumbs to tap back up to. */
+.fp-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-height: 26px;
+  font-size: 14px;
+}
+.fp-crumb {
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted, inherit);
+  font: inherit;
+}
+.fp-crumb:hover {
+  background: var(--shade-hover);
+  color: var(--text);
+}
+.fp-crumb[aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+.fp-sep {
+  color: var(--faint);
+  font-size: 12px;
+}
+.fp-crumbs > .fp-mark {
+  margin-left: 6px;
+}
+
+/* Its folders. */
 .fp-list {
   flex: 1;
-  min-height: 120px;
+  min-height: 0;
   overflow-y: auto;
+  margin: 0 -6px;
+  padding: 2px 0;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 .fp-row {
-  display: block;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 8px);
+  margin: 1px 4px;
+  min-height: 34px;
+  padding: 5px 8px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  border-radius: var(--r-sm, 6px);
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
+  outline: none;
 }
-.fp-up {
-  color: var(--accent, inherit);
+.fp-row:hover {
+  background: var(--shade-hover);
+}
+.fp-row:focus-visible,
+.fp-row:focus {
+  background: var(--shade-selected);
+  box-shadow: var(--ring-cursor);
+}
+.fp-glyph {
+  flex: none;
+  color: var(--muted, var(--faint));
+}
+.fp-row:focus .fp-glyph {
+  color: var(--accent);
+}
+.fp-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fp-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.fp-mark.is-git {
+  color: var(--st-done, #5c9);
+  background: color-mix(in srgb, var(--st-done, #5c9) 14%, transparent);
+}
+.fp-mark.is-project {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.fp-mark-glyph {
+  width: 11px;
+  height: 11px;
 }
 .fp-empty {
-  padding: 12px 4px;
+  padding: 14px 10px;
 }
+
+/* Listing: rows that stand in. */
+.fp-skel {
+  height: 14px;
+  width: var(--w, 50%);
+  margin: 12px 10px 12px 36px;
+  border-radius: 4px;
+  background: var(--shade-hover, rgb(127 127 127 / 0.15));
+  animation: fp-pulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes fp-pulse {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-skel {
+    animation: none;
+  }
+}
+
+/* It couldn't list: why, and what to do. */
+.fp-error {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px 10px;
+}
+.fp-error-title {
+  font-weight: 600;
+}
+.fp-error-why {
+  color: var(--faint);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.fp-error-acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
 .fp-foot {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
+}
+.fp-hint {
+  margin-right: auto;
+  font-size: 12px;
+}
+.fp-hint kbd {
+  font-family: inherit;
+}
+.fp-foot .btn:last-child {
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .fp-hint {
+    display: none;
+  }
+  .fp-row {
+    min-height: 44px;
+  }
 }

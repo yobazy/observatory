@@ -4,7 +4,7 @@
 // (brief, answers, review, trying it), not the agent's. The scales, the
 // score and its breakdown, the value-against-effort quadrants and the
 // ranking live here, free of the app, so their tests run under plain Node.
-import { due, isOpen, type Idea } from "./ideaList.ts";
+import { daysUntil, due, isOpen, SOON_DAYS, type Idea } from "./ideaList.ts";
 
 export type Field = "reach" | "impact" | "confidence" | "effort";
 
@@ -15,6 +15,9 @@ export interface Rice {
   impact?: number;
   confidence?: number;
   effort?: number;
+  /** Once it's in motion (S112): your time still to give it, beside Effort,
+   *  which stays the estimate for starting it. */
+  left?: number;
   suggested?: true;
 }
 
@@ -72,8 +75,8 @@ export function stepOf(field: Field, v: number | undefined): Step | undefined {
   return v === undefined ? undefined : SCALES[field].find((s) => s.value === v);
 }
 
-/** An idea's Reach: its own, else its project's (by repo path), else 1.
- *  `inherited` while it isn't set on the idea. */
+/** An idea's (or a thread's, S112) Reach: its own, else its project's (by
+ *  repo path), else 1. `inherited` while it isn't set on the idea. */
 export function reachOf(idea: Pick<Idea, "project" | "rice">, projectReach: Record<string, number> | undefined): { value: number; inherited: boolean } {
   const own = idea.rice?.reach;
   if (own !== undefined) return { value: own, inherited: false };
@@ -95,6 +98,13 @@ export function timeFactor(idea: Idea, today: string): TimeFactor {
   return d === "overdue" ? { factor: 2, why: "overdue" } : d === "soon" ? { factor: 1.5, why: "due soon" } : { factor: 1, why: null };
 }
 
+/** The same push from a deadline alone, for work already under way (S112). */
+export function deadlineFactor(deadline: string | null | undefined, today: string): TimeFactor {
+  if (!deadline) return { factor: 1, why: null };
+  const d = daysUntil(deadline, today);
+  return d < 0 ? { factor: 2, why: "overdue" } : d <= SOON_DAYS ? { factor: 1.5, why: "due soon" } : { factor: 1, why: null };
+}
+
 export interface Score {
   reach: number;
   reachInherited: boolean;
@@ -107,15 +117,23 @@ export interface Score {
   /** value ÷ E × time. */
   score: number;
   suggested: boolean;
+  /** Work already in motion (S112): Effort is what's left of your time on
+   *  it (answering, reviewing, trying it), so the score is value for that. */
+  remaining?: true;
 }
 
 /** An idea's score, or null until it's scored. */
 export function scoreOf(idea: Idea, projectReach: Record<string, number> | undefined, today: string): Score | null {
-  if (!isScored(idea)) return null;
-  const r = idea.rice!;
-  const reach = reachOf(idea, projectReach);
+  return scoreFrom(idea, projectReach, timeFactor(idea, today));
+}
+
+/** A score from what's stored (an idea's, or a thread's own, S112), with
+ *  the deadline's push given; null until Impact, Confidence and Effort are set. */
+export function scoreFrom(of: Pick<Idea, "project" | "rice">, projectReach: Record<string, number> | undefined, time: TimeFactor): Score | null {
+  if (!isScored(of)) return null;
+  const r = of.rice!;
+  const reach = reachOf(of, projectReach);
   const value = reach.value * r.impact! * r.confidence!;
-  const time = timeFactor(idea, today);
   return {
     reach: reach.value,
     reachInherited: reach.inherited,
@@ -134,10 +152,11 @@ export function round1(n: number): string {
   return String(Math.round(n * 10) / 10);
 }
 
-/** "5 × 2 × 80% ÷ 0.5 × 1.5 due soon = 24". */
+/** "5 × 2 × 80% ÷ 0.5 × 1.5 due soon = 24"; "÷ 0.5 left" for work in motion. */
 export function breakdown(s: Score): string {
   const time = s.time.why ? ` × ${s.time.factor} ${s.time.why}` : "";
-  return `${s.reach} × ${s.impact} × ${Math.round(s.confidence * 100)}% ÷ ${s.effort}${time} = ${round1(s.score)}`;
+  const left = s.remaining ? " left" : "";
+  return `${s.reach} × ${s.impact} × ${Math.round(s.confidence * 100)}% ÷ ${s.effort}${left}${time} = ${round1(s.score)}`;
 }
 
 export type Quadrant = "quick" | "bet" | "fill" | "sink";

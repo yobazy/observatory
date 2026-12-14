@@ -38,6 +38,15 @@ export function followArrival(entries: readonly Entry[], status: string, kept: S
   return { arrival, sent };
 }
 
+/** The waiting bubble shows while it works on your message (S111): past
+ *  Getting ready, and not right after something it said (that's the reply
+ *  the bubble became). */
+export function waitingDots(arrival: Arrival, entries: readonly Pick<Entry, "n" | "kind">[]): boolean {
+  if (arrival.phase !== "thinking" && arrival.phase !== "working") return false;
+  const last = entries[entries.length - 1];
+  return !(last && last.kind === "claude" && arrival.message !== null && last.n > arrival.message);
+}
+
 export interface ThreadArrival {
   arrival: Arrival;
   /** Its turn is under way: running, and not at rest on a turn the log says ended. */

@@ -14,6 +14,7 @@ import type { CareDefault, CarePrefs } from "./care";
 import type { PermissionLevel } from "./cards";
 import type { ContinuePrefs } from "./continuation";
 import type { Idea } from "./ideaList";
+import type { Rice } from "./rice";
 import type { TermFontPrefs } from "./termfont";
 import type { ThreadTagRecord } from "./threadtags";
 import type { CleanupPolicy } from "./cleanupPolicy";
@@ -144,6 +145,10 @@ export interface DesktopPrefs
   ideas?: Idea[];
   /** Each project's RICE Reach, by repo path, which its ideas inherit (rice.ts). */
   projectReach?: Record<string, number>;
+  /** RICE scores of threads in motion that didn't come from an idea, by
+   *  agent id (riceMotion.ts, S112). Effort is what's left of your time on it.
+   *  Dropped once the thread is archived or gone (prune.ts). */
+  threadRice?: Record<string, Rice>;
   /** Which of those the app flagged itself, when a turn ended while you
    *  weren't looking (followupRules.ts); they clear once you act. */
   autoFollowUps?: Record<string, true>;

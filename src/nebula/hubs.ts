@@ -239,6 +239,7 @@ export async function portsReachOn(machine: string, ports: number[]): Promise<Po
 
 /** An app command run on `machine` (null: here), over its serve. */
 export function invokeOn<T>(machine: string | null, cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  if (isPreview() && machine) return import("./mockRemote").then((m) => m.mockInvoke<T>(cmd, args));
   return viaMachine(machine, () => invoke<T>(cmd, args));
 }
 

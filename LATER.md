@@ -140,3 +140,5 @@
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
 - S115: remember the window's size and place across every launch, not only after an update's relaunch (relaunch.rs has the code).
 - S115: the in-app browser's open page isn't in the relaunch checkpoint, so it closes across an update.
+- S112: an idea started through Dispatch (`startedAs: "dispatch"`) doesn't follow the thread Dispatch starts for it, so it's on neither In motion nor Landed; record the agent id once Dispatch starts it.
+- S112: a started idea whose thread was deleted (not archived) leaves the Matrix without landing; offer Mark done for it too once every machine's threads are in.

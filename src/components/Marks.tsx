@@ -3,7 +3,8 @@
 // something scheduled. Each is a
 // 10px SVG in its tone's color (styles.css .mark), so a line's words keep the
 // text's color and the mark carries the state. Empty is an empty state built
-// from one: a mark, one short line, and the next step as one link.
+// from one: a mark, one short line, and the next step as one link. The push
+// arrow and the changed-files page are here too, so they're drawn one way.
 import type { ReactNode } from "react";
 
 /** New task from anywhere, for an empty state's next step: App opens the
@@ -68,5 +69,24 @@ export function Empty({
         </button>
       )}
     </Tag>
+  );
+}
+
+/** The one push arrow: bare, a push that's done; in a chip with a count,
+ *  commits still to push (or, pointing down, to pull). */
+export function PushGlyph({ down }: { down?: boolean }) {
+  return (
+    <svg className="glyph" width="10" height="10" viewBox="0 0 10 10" aria-hidden style={down ? { transform: "rotate(180deg)" } : undefined}>
+      <path d="M5 8.6V1.6M2.2 4.2 5 1.4l2.8 2.8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** The one changed-files glyph: a page with its corner turned. */
+export function FileGlyph() {
+  return (
+    <svg className="glyph" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+      <path d="M2.2 1.2h3.6l2 2v5.6H2.2zM5.6 1.4v2h2" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
+    </svg>
   );
 }

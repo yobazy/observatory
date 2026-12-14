@@ -1,21 +1,29 @@
 // How a reply arrives in a thread on the phone (S106), as the desktop's Read
 // view draws it (S102, ReaderArrival.tsx and arrival.css): "Seen" under your
 // message, a pill whose word changes in place where the reply will appear,
-// then the reply landing whole, rising a little as it fades in, its chips
-// following one after another. Calm and short: 180 to 220 ms on an ease-out,
-// transforms and opacity only (the native driver), and under Reduce Motion
-// plain fades with no movement and no pulse (arrivalMotion, shared).
+// then the reply landing, its chips following one after another. S111 moves
+// it as Duet does, on the shared numbers (@shared/nebula/motion): Seen comes
+// SEEN_DELAY_MS after the send and fades out when the next message goes, and
+// the pill builds itself: a bare dot first, then its words one at a time,
+// WORD_STEP_MS apart, its capsule's width springing to fit each. Transforms
+// and opacity on the native driver, widths on the JS one; under Reduce
+// Motion plain fades with no movement and no pulse (arrivalMotion, shared).
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Dimensions, Easing, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { arrivalMotion, pillTime, type Arrival } from "@shared/nebula/arrival";
+import { MORPH_MS, SEEN_DELAY_MS, SPRING, SWEEP_MS, WIDEN_MS, WORD_STEP_MS } from "@shared/nebula/motion";
 import { native, useReduceMotion } from "@/lib/motion";
+import { pillWidth, springConfig, wordTimes } from "@/lib/glide";
 import { hslHex } from "@/lib/bubbles";
 import { C, MONO, T } from "@/theme";
 
-/** The desktop's timings: the reply's landing, the pill word's change, and
- *  the step between one chip and the next. */
-export const ARRIVE = { land: 220, word: 180, chipStep: 60 } as const;
+/** The shared timings, as the phone uses them: a fade (in or out), Seen's
+ *  wait after the send, the step between the pill's words, the waiting
+ *  bubble widening and the reply's sweep, and the step between chips. */
+export const ARRIVE = { fade: MORPH_MS, seenDelay: SEEN_DELAY_MS, wordStep: WORD_STEP_MS, widen: WIDEN_MS, sweep: SWEEP_MS, chipStep: 60 } as const;
 const EASE = Easing.bezier(0.2, 0, 0, 1);
+/** The room between the pill's dot and its first word. */
+const WORDS_LEFT = 8;
 
 /** How far things travel, and whether the dot pulses, read from the shared
  *  arrivalMotion so the phone moves as the desktop does. */
@@ -33,7 +41,7 @@ export function Land({ on, delay = 0, children, style }: { on: boolean; delay?: 
   const t = useRef(new Animated.Value(coming ? 0 : 1)).current;
   useEffect(() => {
     if (!coming) return;
-    Animated.timing(t, { toValue: 1, duration: ARRIVE.land, delay, easing: EASE, useNativeDriver: native }).start();
+    Animated.timing(t, { toValue: 1, duration: ARRIVE.fade, delay, easing: EASE, useNativeDriver: native }).start();
   }, []);
   const move = coming && rise ? { transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) }] } : null;
   return <Animated.View style={[style, { opacity: t }, move]}>{children}</Animated.View>;
@@ -45,65 +53,150 @@ export function Fade({ on, delay = 0, children }: { on: boolean; delay?: number;
   const coming = useRef(on).current;
   const t = useRef(new Animated.Value(coming ? 0 : 1)).current;
   useEffect(() => {
-    if (coming) Animated.timing(t, { toValue: 1, duration: ARRIVE.word, delay, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+    if (coming) Animated.timing(t, { toValue: 1, duration: ARRIVE.fade, delay, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
   }, []);
   return <Animated.View style={{ opacity: t }}>{children}</Animated.View>;
 }
 
 /** "Seen", small and muted under your message, from the moment the thread
- *  takes it until its reply lands. */
-export function Seen() {
-  const t = useRef(new Animated.Value(0)).current;
+ *  takes it until its reply lands. `leaving`: the next message went, so it
+ *  fades out where it stood, taking no room. */
+export function Seen({ leaving }: { leaving?: boolean }) {
+  const t = useRef(new Animated.Value(leaving ? 1 : 0)).current;
   useEffect(() => {
-    Animated.timing(t, { toValue: 1, duration: ARRIVE.word, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
-  }, []);
+    Animated.timing(t, { toValue: leaving ? 0 : 1, duration: ARRIVE.fade, easing: Easing.out(Easing.quad), useNativeDriver: native }).start();
+  }, [leaving]);
   return (
-    <Animated.Text style={[styles.seen, { opacity: t }]} accessibilityLiveRegion="polite">
+    <Animated.Text style={[styles.seen, leaving && styles.seenLeaving, { opacity: t }]} accessibilityLiveRegion="polite" accessibilityElementsHidden={leaving}>
       Seen
     </Animated.Text>
   );
 }
 
-/** One of the pill's words: rising in as it comes, or rising out as it goes. */
-function Word({ text, out, rise, onGone }: { text: string; out: boolean; rise: number; onGone(): void }) {
+/** When Seen may show for an arrival: SEEN_DELAY_MS after its message went,
+ *  re-rendering then. */
+export function useSeenAfter(seen: boolean, since: number | null): boolean {
+  const at = since === null ? 0 : since + ARRIVE.seenDelay;
+  const [, tick] = useState(0);
+  const wait = seen ? at - Date.now() : 0;
+  useEffect(() => {
+    if (wait <= 0) return;
+    const timer = setTimeout(() => tick((n) => n + 1), wait);
+    return () => clearTimeout(timer);
+  }, [seen, at]);
+  return seen && wait <= 0;
+}
+
+/** One of the pill's words, fading (and rising) in `delay` ms after its
+ *  label came, its right edge reported for the capsule's width. */
+function Word({ text, delay, rise, onEnd }: { text: string; delay: number; rise: number; onEnd(x: number): void }) {
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.timing(t, { toValue: 1, duration: ARRIVE.word, easing: EASE, useNativeDriver: native }).start();
+    Animated.timing(t, { toValue: 1, duration: ARRIVE.fade, delay, easing: EASE, useNativeDriver: native }).start();
   }, []);
-  useEffect(() => {
-    if (!out) return;
-    t.setValue(0);
-    Animated.timing(t, { toValue: 1, duration: ARRIVE.word, easing: EASE, useNativeDriver: native }).start(({ finished }) => finished && onGone());
-  }, [out]);
-  const opacity = out ? t.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) : t;
-  const move = rise ? { transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: out ? [0, -rise] : [rise, 0] }) }] } : null;
+  const move = rise ? { transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) }] } : null;
   return (
-    <Animated.Text
-      style={[styles.word, out && styles.leaving, { opacity }, move]}
-      numberOfLines={1}
-      accessibilityElementsHidden={out}
-      importantForAccessibility={out ? "no-hide-descendants" : "auto"}
-    >
+    <Animated.Text style={[styles.word, { opacity: t }, move]} numberOfLines={1} onLayout={(e) => onEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width)}>
       {text}
     </Animated.Text>
   );
 }
 
-/** The pill's word, which changes in place: the old one rises out where the
- *  new one rises in. */
-function PillWord({ text }: { text: string }) {
+/** One label's words, built one at a time; once the next label comes it
+ *  fades (and rises) out where it stood. */
+function Words({ text, out, rise, still, tail, onSize, onGone }: { text: string; out: boolean; rise: number; still: boolean; tail: ReactNode; onSize(ends: number[], whole: number): void; onGone(): void }) {
+  const words = text.split(" ").filter(Boolean);
+  const times = wordTimes(words.length, still);
+  const ends = useRef<number[]>([]);
+  const whole = useRef(0);
+  const report = () => {
+    if (ends.current.filter((x) => x !== undefined).length < words.length) return;
+    const all = tail ? whole.current : ends.current[words.length - 1];
+    if (all) onSize([...ends.current], all);
+  };
+  const o = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!out) return;
+    Animated.timing(o, { toValue: 0, duration: ARRIVE.fade, easing: EASE, useNativeDriver: native }).start(({ finished }) => finished && onGone());
+  }, [out]);
+  const lift = out && rise ? { transform: [{ translateY: o.interpolate({ inputRange: [0, 1], outputRange: [-rise, 0] }) }] } : null;
+  return (
+    <Animated.View
+      style={[styles.words, { opacity: o }, lift]}
+      testID={out ? undefined : "pill-words"}
+      accessibilityElementsHidden={out}
+      importantForAccessibility={out ? "no-hide-descendants" : "auto"}
+    >
+      {words.map((w, i) => (
+        <Word
+          key={i}
+          text={w}
+          delay={times[i]}
+          rise={rise}
+          onEnd={(x) => {
+            ends.current[i] = x;
+            report();
+          }}
+        />
+      ))}
+      {tail ? (
+        <View
+          onLayout={(e) => {
+            whole.current = e.nativeEvent.layout.x + e.nativeEvent.layout.width;
+            report();
+          }}
+        >
+          {tail}
+        </View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+/** The pill's words, which change in place: the old ones fade out where the
+ *  new ones build in, the capsule's width springing to fit each word as it
+ *  comes (`tail`, the time, is in once they all are). */
+function PillWords({ text, tail }: { text: string; tail: ReactNode }) {
   const still = useReduceMotion();
   const { wordRise } = arrivalMoves(still);
-  const [words, setWords] = useState([{ text, k: 0, out: false }]);
-  const last = words[words.length - 1];
-  // A new word: the one showing leaves (any older one still leaving goes at once).
-  if (last.text !== text) setWords([{ ...last, out: true }, { text, k: last.k + 1, out: false }]);
+  const [groups, setGroups] = useState([{ text, k: 0, out: false, at: Date.now() }]);
+  const last = groups[groups.length - 1];
+  const lastK = useRef(last.k);
+  lastK.current = last.k;
+  // A new label: the one showing leaves (any older one still leaving goes at once).
+  if (last.text !== text) setGroups([{ ...last, out: true }, { text, k: last.k + 1, out: false, at: Date.now() }]);
+  const width = useRef(new Animated.Value(0)).current;
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  const fit = (k: number, at: number, ends: number[], whole: number) => {
+    if (k !== lastK.current) return;
+    timers.current.forEach(clearTimeout);
+    const most = Dimensions.get("window").width - 150;
+    const to = (shown: number) => Math.min(most, pillWidth(ends, shown, whole, WORDS_LEFT, 0));
+    if (still) return width.setValue(to(ends.length));
+    const spring = (shown: number) => Animated.spring(width, { toValue: to(shown), ...springConfig(SPRING.omega), useNativeDriver: false }).start();
+    const since = Date.now() - at;
+    wordTimes(ends.length, still).forEach((t, i) => {
+      const wait = t - since;
+      if (wait <= 0) spring(i + 1);
+      else timers.current.push(setTimeout(() => spring(i + 1), wait));
+    });
+  };
   return (
-    <View style={styles.words}>
-      {words.map((w) => (
-        <Word key={w.k} text={w.text} out={w.out} rise={wordRise} onGone={() => setWords((was) => was.filter((x) => x.k !== w.k))} />
+    <Animated.View style={[styles.clip, { width }]}>
+      {groups.map((g) => (
+        <Words
+          key={g.k}
+          text={g.text}
+          out={g.out}
+          rise={wordRise}
+          still={still}
+          tail={g.out ? null : tail}
+          onSize={(ends, whole) => fit(g.k, g.at, ends, whole)}
+          onGone={() => setGroups((was) => was.filter((x) => x.k !== g.k))}
+        />
       ))}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -146,10 +239,10 @@ export function ArrivalPill({ show, word, since, hue, printed, onPress }: { show
   useEffect(() => {
     if (show) {
       setGone(false);
-      Animated.timing(o, { toValue: 1, duration: ARRIVE.land, easing: EASE, useNativeDriver: native }).start();
+      Animated.timing(o, { toValue: 1, duration: ARRIVE.fade, easing: EASE, useNativeDriver: native }).start();
       return;
     }
-    Animated.timing(o, { toValue: 0, duration: ARRIVE.word, easing: Easing.out(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setGone(true));
+    Animated.timing(o, { toValue: 0, duration: ARRIVE.fade, easing: Easing.out(Easing.quad), useNativeDriver: native }).start(({ finished }) => finished && setGone(true));
   }, [show]);
   const now = useTicking(show);
   if (gone && !show) return null;
@@ -167,8 +260,7 @@ export function ArrivalPill({ show, word, since, hue, printed, onPress }: { show
           testID="arrival-pill"
         >
           <Dot hue={hue} />
-          <PillWord text={p.word} />
-          {time ? <Text style={styles.time}>· {time}</Text> : null}
+          <PillWords text={p.word} tail={time ? <Text style={styles.time}>· {time}</Text> : null} />
         </Pressable>
         {p.printed ? (
           <Text style={styles.printed} numberOfLines={1}>
@@ -193,15 +285,17 @@ function useTicking(on: boolean): number {
 
 const styles = StyleSheet.create({
   seen: { alignSelf: "flex-end", color: C.faint, fontSize: T.caption, fontWeight: "500", marginTop: -4 },
+  seenLeaving: { position: "absolute", right: 0, bottom: -17 },
   slot: { paddingTop: 14 },
   // Leaving: no room of its own, it fades where it stood as the reply comes in.
   leavingSlot: { position: "absolute", top: 0, left: 0, right: 0, paddingTop: 14 },
   row: { alignSelf: "flex-start", maxWidth: "100%", gap: 6 },
-  pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 8, height: 30, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: C.line, maxWidth: "100%" },
+  pill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", height: 30, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: C.line, maxWidth: "100%" },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  words: { flexShrink: 1, overflow: "hidden" },
-  word: { color: C.muted, fontSize: T.note },
-  leaving: { position: "absolute", left: 0, top: 0 },
-  time: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
+  // The words lay out at their own width inside a clip the capsule's width springs to.
+  clip: { alignSelf: "stretch", overflow: "hidden" },
+  words: { position: "absolute", left: WORDS_LEFT, top: 0, bottom: 0, width: 1000, flexDirection: "row", alignItems: "center", gap: 4 },
+  word: { color: C.muted, fontSize: T.note, flexShrink: 0 },
+  time: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"], marginLeft: 2 },
   printed: { color: C.faint, fontFamily: MONO, fontSize: T.caption, lineHeight: 17, paddingLeft: 14 },
 });

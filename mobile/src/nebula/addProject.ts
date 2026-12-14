@@ -3,18 +3,10 @@
 // a new project's name, and the folder a clone or a new project goes in.
 // Pure, so its tests run under Node.
 import type { Project } from "@shared/nebula/types";
+import type { Listing } from "@shared/nebula/folderBrowse";
 import type { World } from "./reducer";
 
-/** `list_folders` (serve/folders.rs). */
-export interface Listing {
-  path: string;
-  parent: string | null;
-  folders: string[];
-  /** This folder is a git checkout. */
-  repo: boolean;
-  /** Which of `folders` are git checkouts. */
-  checkouts?: string[];
-}
+export type { Listing };
 
 /** `inspect_folder` (daemon.rs). */
 export interface FolderInfo {
@@ -34,13 +26,14 @@ const parentOf = (path: string): string | undefined => {
   return cut > 0 ? path.slice(0, cut) : undefined;
 };
 
-/** The project that already owns `path`: it, or a folder above it, is a
- *  project's repo or one of its checkouts (the desktop's AddProject.tsx). */
-export function projectAt(world: World, path: string): Project | undefined {
+/** The project that already owns `path`: it, or a folder above it (unless
+ *  `exact`), is a project's repo or one of its checkouts (the desktop's
+ *  addProjectOps.ts). */
+export function projectAt(world: World, path: string, exact = false): Project | undefined {
   const owners = new Map<string, string>();
-  for (const p of Object.values(world.projects)) owners.set(p.repo_path, p.id);
-  for (const w of Object.values(world.worktrees)) owners.set(w.path, w.project_id);
-  for (let dir: string | undefined = path.replace(/\/+$/, ""); dir; dir = parentOf(dir)) {
+  for (const p of Object.values(world.projects)) owners.set(p.repo_path.replace(/\/+$/, ""), p.id);
+  for (const w of Object.values(world.worktrees)) owners.set(w.path.replace(/\/+$/, ""), w.project_id);
+  for (let dir: string | undefined = path.replace(/\/+$/, ""); dir; dir = exact ? undefined : parentOf(dir)) {
     const id = owners.get(dir);
     if (id && world.projects[id]) return world.projects[id];
   }
@@ -77,12 +70,4 @@ export const baseName = (path: string) => path.replace(/\/+$/, "").split("/").po
 export function defaultParent(home: Listing, projectsFolder?: string): string {
   if (projectsFolder) return projectsFolder;
   return home.folders.includes("Programming") ? joinPath(home.path, "Programming") : home.path;
-}
-
-/** The folders to jump to from the browser: home first, then ~/Programming
- *  when it exists. */
-export function shortcuts(home: Listing): { label: string; path: string }[] {
-  const out = [{ label: "Home", path: home.path }];
-  if (home.folders.includes("Programming")) out.push({ label: "Programming", path: joinPath(home.path, "Programming") });
-  return out;
 }

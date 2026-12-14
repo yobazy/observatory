@@ -9,13 +9,24 @@ import type { Agent } from "./types.ts";
 export type FeedKind = "waiting" | "finished" | "followup";
 export type FeedRow = { agent: Agent; kind: FeedKind; at: number };
 
+/** What a thread wants of you, the most urgent first: waiting on you, then
+ *  finished or failed and not read, then flagged to follow up; null for
+ *  nothing, or once it's archived. The Inbox's lanes, waitingAgents
+ *  (store.ts) and the Matrix's work in motion (riceMotion.ts, S112) read
+ *  it here, so they agree. `status` is as the app shows it (holds.ts). */
+export type NeedsYou = "waiting" | "unread" | "followup";
+export function needsYou(a: Pick<Agent, "archived" | "status" | "unseen">, followedUp = false): NeedsYou | null {
+  if (a.archived) return null;
+  if (a.status === "needs_feedback") return "waiting";
+  if (a.unseen && (a.status === "finished" || a.status === "terminated")) return "unread";
+  return followedUp ? "followup" : null;
+}
+
 /** What finished, or failed, since `since`, that you haven't looked at yet
  *  (the old While you were away card's rule). None while there's no `since`. */
 export function awayAgents(agents: Agent[], since: number | null): Agent[] {
   if (since === null) return [];
-  return agents.filter(
-    (a) => !a.archived && a.unseen && (a.status === "finished" || a.status === "terminated") && a.status_changed_at >= since,
-  );
+  return agents.filter((a) => needsYou(a) === "unread" && a.status_changed_at >= since);
 }
 
 export function inboxFeed(waiting: Agent[], away: Agent[], followUps: { agent: Agent; at: number }[]): FeedRow[] {
@@ -39,4 +50,48 @@ export function inboxFeed(waiting: Agent[], away: Agent[], followUps: { agent: A
     ),
   ];
   return [...first.sort(newest), ...rest.sort(newest)];
+}
+
+export type FeedGroupKey = "waiting" | "today" | "yesterday" | "week" | "earlier";
+export type FeedGroup = { key: FeedGroupKey; rows: FeedRow[] };
+
+/** The feed under small headings, keeping its order: what's waiting on you
+ *  first, as one group, then the rest by the day of its time, in this
+ *  machine's time zone (`now` and the rows' times in ms): today, yesterday,
+ *  earlier this week (from `weekStart`, the locale's first day of the week,
+ *  0 Sunday to 6 Saturday, up to yesterday), then earlier. Empty groups are
+ *  left out. */
+export function feedGroups(rows: FeedRow[], now: number, weekStart = 1): FeedGroup[] {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const daysBack = (n: number) => {
+    const d = new Date(midnight);
+    d.setDate(d.getDate() - n);
+    return d.getTime();
+  };
+  const today = midnight.getTime();
+  const yesterday = daysBack(1);
+  // Today's place in the week; on its first day, the week is today alone.
+  const week = daysBack((midnight.getDay() - weekStart + 7) % 7);
+  const keyOf = (r: FeedRow): FeedGroupKey =>
+    r.kind === "waiting" ? "waiting" : r.at >= today ? "today" : r.at >= yesterday ? "yesterday" : r.at >= week ? "week" : "earlier";
+  const groups: FeedGroup[] = [];
+  for (const r of rows) {
+    const key = keyOf(r);
+    const group = groups.find((g) => g.key === key);
+    if (group) group.rows.push(r);
+    else groups.push({ key, rows: [r] });
+  }
+  return groups;
+}
+
+/** A row's time as its heading leaves it to say: how long ago, today and
+ *  while waiting ("4m", "3h"); the time of day yesterday ("22:31"); the
+ *  weekday earlier this week ("Thu"); the date before that ("3 Dec"). */
+export function feedTime(key: FeedGroupKey, at: number, ago: (at: number) => string, locale?: string): string {
+  const d = new Date(at);
+  if (key === "yesterday") return d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  if (key === "week") return d.toLocaleDateString(locale, { weekday: "short" });
+  if (key === "earlier") return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return ago(at);
 }

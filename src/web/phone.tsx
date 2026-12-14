@@ -9,6 +9,7 @@ import { getSidebarPrefs, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { IS_WEB } from "./platform";
 import { useThreadLink } from "./threadLink";
 import { useHeldReply } from "./heldReply";
+import { useChatMotion } from "./chatMotion";
 import "./phone.css";
 import "./chat.css";
 
@@ -181,6 +182,7 @@ export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; bac
   useKeyboardInset(on);
   useLongPress(on);
   useHeldReply(on);
+  useChatMotion(on);
 
   // The list first, even with a thread remembered from last time.
   const [pane, setPane] = useState<PhonePane>("list");
