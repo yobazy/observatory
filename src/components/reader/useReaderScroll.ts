@@ -145,13 +145,14 @@ export function useReaderScroll(o: {
     if (!el || n === null) return;
     if (opening) {
       // Something new since you were here starts you where it starts.
+      // (Near the end, that's the end.)
       const since = el.querySelector<HTMLElement>(".rd-since");
       const at = since ? contentTop(el, since) - 24 : 0;
       if (since && at + el.clientHeight < el.scrollHeight) {
         stick.current = false;
         setTop(at);
         prevFromEnd.current = fromEnd(geometryOf(el));
-      } else if (o.place && restore(o.place)) {
+      } else if (!since && o.place && restore(o.place)) {
         if (!stick.current) hold.current = { at: o.place, until: performance.now() + HOLD_MS };
       } else pin();
       place.current = stick.current ? null : placeOf(el);
