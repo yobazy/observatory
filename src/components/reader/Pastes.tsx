@@ -27,9 +27,11 @@ function save(thread: string, text: string): Promise<string> {
   return Promise.resolve(path);
 }
 
-function read(path: string, max: number): Promise<string | null> {
+/** `thread` says whose paste it is: it's read on the machine that thread
+ *  runs on, where it was saved (remoteRoute.ts). */
+function read(thread: string, path: string, max: number): Promise<string | null> {
   if (isPreview()) return Promise.resolve(mockFiles.has(path) ? mockFiles.get(path)!.slice(0, max) : null);
-  return invoke<string | null>("paste_read", { path, max });
+  return invoke<string | null>("paste_read", { thread, path, max });
 }
 
 export interface PasteBox {
@@ -133,7 +135,7 @@ export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAr
       await Promise.all(
         now.current.map(async (p) => {
           if (!p.path || p.missing) return;
-          const got = await read(p.path, 0).catch(() => null);
+          const got = await read(agentId, p.path, 0).catch(() => null);
           if (got === null) gone.add(p.id);
         }),
       );
@@ -149,7 +151,7 @@ export function usePasteBox(agentId: string, d: Draft, box: RefObject<HTMLTextAr
       if (!p) return;
       if (texts.has(id)) return show(texts.get(id)!);
       if (!p.path || p.missing) return show(null);
-      void read(p.path, PREVIEW_BYTES)
+      void read(agentId, p.path, PREVIEW_BYTES)
         .catch(() => null)
         .then((got) => {
           if (got === null) set(now.current.map((x) => (x.id === id ? { ...x, missing: true } : x)));
