@@ -198,6 +198,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Retry** (what was already read stays on screen, with a note); one with no conversation or whose
   log has gone says that. What you type in the reply box is kept on this device, so a restart or a
   crash doesn't lose it; once sent, it's gone.
+- **It follows the thread's end** as replies come in, and stops only when you scroll up yourself
+  (a picture loading or a fold opening never moves you). Past a short way up, **Jump to latest**
+  takes you back. Switch to another thread and back, and it opens where you were reading, unless
+  something new came in since (then it opens there). The thread scrolls on behind the reply box,
+  so the scrollbar runs to the bottom edge. What came in or kept growing while you were away gets
+  a small **New** line above it, until you type a reply. A turn that finishes while you watch
+  folds its work behind "Worked for" with a short fade instead of a jump.
 - **Replies written as cards** (a bold headline, status dots, a **Needs you** list, folded
   **Details**) read as cards. Lettered options are buttons that build `1 A, 2 B` in the reply box,
   and when the agent recommends an answer, **Tab** takes it. The option a reply marks as its pick

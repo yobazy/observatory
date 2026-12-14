@@ -11,7 +11,8 @@ export interface ReaderKeys {
   /** The Read view: keys count while focus is in it. */
   reader: RefObject<HTMLDivElement | null>;
   scroller: RefObject<HTMLDivElement | null>;
-  stick: { current: boolean };
+  /** Stops following the end: these keys go somewhere you asked for. */
+  leaveEnd: () => void;
   /** A subagent's sheet is open: the thread is out of reach, keys and all. */
   sheetOpen: boolean;
   /** Earlier turns are folded away, so ⌘↑ at the top opens them. */
@@ -57,7 +58,7 @@ export function useReaderKeys(keys: ReaderKeys) {
       if (e.shiftKey) {
         if (up) {
           k.unfoldAll();
-          k.stick.current = false;
+          k.leaveEnd();
           el.scrollTop = 0;
         } else k.toBottom("auto");
         return;
@@ -66,8 +67,8 @@ export function useReaderKeys(keys: ReaderKeys) {
       const mine = [...el.querySelectorAll<HTMLElement>(".rd-you:not(.is-queued, .is-sending)")];
       const next = up ? mine.filter((m) => m.getBoundingClientRect().top < top - 4).pop() : mine.find((m) => m.getBoundingClientRect().top > top + 20);
       if (next) {
-        k.stick.current = false;
-        el.scrollTop += next.getBoundingClientRect().top - top - 16;
+        k.leaveEnd();
+        el.scrollTop +=next.getBoundingClientRect().top - top - 16;
       } else if (up && k.folded) k.unfold();
       else if (!up) k.toBottom("auto");
     };

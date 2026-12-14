@@ -69,8 +69,8 @@ export interface RowProps {
   plain?: boolean;
   /** A subagent's first message: the prompt it was sent, folded. */
   first?: boolean;
-  /** "New since you were here" goes above it. */
-  since?: boolean;
+  /** The New line above it, in its words ("New since you were here"). */
+  mark?: string | null;
   /** The time divider above it, with chat bubbles. */
   divider?: string | null;
   /** The files its turn changed, after its last reply. */
@@ -132,9 +132,9 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
   const e = p.entry;
   return (
     <>
-      {p.since && (
-        <p className="rd-since" role="separator">
-          <span>New since you were here</span>
+      {p.mark && (
+        <p className="rd-since" role="separator" aria-label={p.mark}>
+          <span>{p.mark}</span>
         </p>
       )}
       {p.divider && <TimeDivider label={p.divider} />}

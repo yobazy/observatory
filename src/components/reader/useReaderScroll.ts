@@ -1,110 +1,310 @@
-// Where the Read view is scrolled: it stays at the bottom while new entries
-// come in, unless you scrolled up, and then says something new is below. It
-// opens where the new part starts, and keeps track of the turn you're
-// reading for the rail.
-import { useEffect, useLayoutEffect, useRef, useState, type UIEvent } from "react";
-import { markRead } from "../../nebula/readmark";
+// Where the Read view is scrolled. It follows the end while entries come in
+// and lets go only when you scroll up (follow.ts decides, from the scroll and
+// from your input before it): a picture loading or a fold opening never
+// counts. The app's own scrolls are marked with where they land, so their
+// scroll events don't read as yours. It opens where the new part starts,
+// else where you were reading the thread last time (readingPosition.ts),
+// else at the end; and keeps the rail's turn lit as you read.
+// Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+// src/renderer/src/components/native-chat/viewport/scroll/use-native-chat-transcript-scroll.ts
+// and native-chat-reader-scroll-input.ts beside it.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type UIEvent, type WheelEvent } from "react";
+import { entrySize, markRead } from "../../nebula/readmark";
+import { setReadingAt, type ReadingAt } from "../../nebula/readingPosition";
+import { REARM_PX, SCROLL_KEYS, fromEnd, geometryOf, gestureDirection, gestureLeavesEnd, modifiedScrollKey, nearEnd, nextFollowing, scrollMarks, showsJump, type Geometry, type Gesture } from "../../nebula/follow";
 import type { Entry } from "../../nebula/transcript";
 import { onPhone, reducedMotion } from "../ReaderArrival";
 
-export function useReaderScroll(agentId: string, entries: Entry[] | undefined, bubbles: boolean) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
-  const lastTop = useRef(0);
-  const lastN = useRef<number | null>(null);
-  // A glide down to the latest is under way; resizes leave it be.
-  const gliding = useRef(false);
-  // Something arrived below while you were scrolled up.
-  const [behind, setBehind] = useState(false);
-  const seenAll = () => lastN.current !== null && markRead(agentId, lastN.current);
+/** A restored place holds through late layout (pictures, code coloring)
+ *  this long, unless you move first. */
+const HOLD_MS = 1500;
 
+/** The rows a place is kept by: each entry's own element in the column. */
+const rowsOf = (el: HTMLElement) => el.querySelectorAll<HTMLElement>(".rd-col > [data-n]");
+const contentTop = (el: HTMLElement, row: HTMLElement) => row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+
+/** The first row reaching below the view's top, and how far into it. */
+function placeOf(el: HTMLElement): ReadingAt | null {
+  const top = el.getBoundingClientRect().top;
+  for (const row of rowsOf(el)) {
+    const r = row.getBoundingClientRect();
+    if (r.bottom > top) return { n: Number(row.dataset.n), offset: top - r.top };
+  }
+  return null;
+}
+
+/** Nested scroll areas (a long code block, a picker) keep a gesture until
+ *  they can't move any further its way. */
+function reachesThread(target: EventTarget, thread: HTMLElement, way: number): boolean {
+  if (!(target instanceof Element) || !thread.contains(target)) return false;
+  for (let el: Element | null = target; el && el !== thread; el = el.parentElement) {
+    const s = getComputedStyle(el);
+    if (s.overflowY !== "auto" && s.overflowY !== "scroll") continue;
+    const canMove = way < 0 ? el.scrollTop > 0 : el.scrollTop < el.scrollHeight - el.clientHeight;
+    if (canMove || s.overscrollBehaviorY === "contain" || s.overscrollBehaviorY === "none") return false;
+  }
+  return true;
+}
+
+export function useReaderScroll(o: {
+  agentId: string;
+  /** The thread, for its reading place. */
+  thread: string;
+  entries: Entry[] | undefined;
+  bubbles: boolean;
+  /** You've looked away (another app, the window hidden): nothing is read. */
+  away: { current: boolean };
+  /** Where to open instead of the end when nothing's new, read once. A
+   *  search landing after it moves on from it, as any scroll of yours does. */
+  place: ReadingAt | null;
+}) {
+  const { agentId, thread, entries, bubbles, away } = o;
+  const scroller = useRef<HTMLDivElement>(null);
+  /** Following the end. */
+  const stick = useRef(true);
+  const marks = useMemo(scrollMarks, []);
+  const prev = useRef<Geometry | null>(null);
+  const prevFromEnd = useRef(Number.POSITIVE_INFINITY);
+  const lastN = useRef<number | null>(null);
+  // A glide down to the latest is under way; pins leave it be.
+  const gliding = useRef(false);
+  // The scrollbar or a finger is down: pins wait, and up is leaving.
+  const held = useRef(false);
+  // A restored place, kept through late layout until you move.
+  const hold = useRef<{ at: ReadingAt; until: number } | null>(null);
+  // Where you're reading, kept as you scroll, for when the thread closes.
+  const place = useRef<ReadingAt | null>(null);
+  const [behind, setBehind] = useState(false);
+  const latest = useRef(entries);
+  latest.current = entries;
+
+  const seenAll = () => {
+    const last = latest.current?.[latest.current.length - 1];
+    if (last && !away.current) markRead(agentId, last.n, entrySize(last));
+  };
+  const sync = (g = scroller.current && geometryOf(scroller.current)) => g && setBehind(showsJump(stick.current, g));
+
+  /** The app's scroll: marked, so its event isn't read as yours. */
+  const setTop = (top: number) => {
+    const el = scroller.current;
+    if (!el) return;
+    const was = el.scrollTop;
+    el.scrollTop = top;
+    if (el.scrollTop !== was) marks.mark(el.scrollTop);
+  };
+  /** Keep to the end while following, unless you hold the scroll. */
+  const pin = () => {
+    const el = scroller.current;
+    if (el && stick.current && !held.current && !gliding.current) setTop(el.scrollHeight);
+  };
+  const leaveEnd = () => {
+    const el = scroller.current;
+    stick.current = false;
+    gliding.current = false;
+    if (el) prevFromEnd.current = fromEnd(geometryOf(el));
+    sync();
+  };
+  const follow = () => {
+    stick.current = true;
+    hold.current = null;
+    setBehind(false);
+  };
   const toBottom = (how: ScrollBehavior) => {
     const el = scroller.current;
     if (!el) return;
-    stick.current = true;
-    setBehind(false);
+    follow();
     const smooth = how === "smooth" && !(bubbles && !onPhone()) && !reducedMotion();
-    gliding.current = smooth;
+    if (!smooth) return setTop(el.scrollHeight);
+    gliding.current = true;
     // WebKit has no scrollend; reaching the bottom ends the glide, or this.
-    if (smooth) window.setTimeout(() => (gliding.current = false), 700);
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+    window.setTimeout(() => (gliding.current = false), 700);
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
 
-  // Stay at the bottom while new entries come in, unless you scrolled up;
-  // then say something new is below instead.
+  /** Back to `at`, by its row, or the first row after it. */
+  const restore = (at: ReadingAt): boolean => {
+    const el = scroller.current;
+    if (!el) return false;
+    const rows = [...rowsOf(el)];
+    const row = rows.find((r) => Number(r.dataset.n) === at.n) ?? rows.find((r) => Number(r.dataset.n) > at.n);
+    if (!row) return false;
+    stick.current = false;
+    setTop(contentTop(el, row) + (Number(row.dataset.n) === at.n ? at.offset : 0));
+    const g = geometryOf(el);
+    stick.current = nearEnd(g, REARM_PX);
+    prevFromEnd.current = fromEnd(g);
+    return true;
+  };
+
+  // Opening, and entries coming in.
   useLayoutEffect(() => {
     const el = scroller.current;
     const n = entries?.length ? entries[entries.length - 1].n : null;
-    const grew = lastN.current !== null && n !== null && n > lastN.current;
-    const opening = lastN.current === null;
+    const opening = lastN.current === null && n !== null;
     lastN.current = n;
-    if (!el) return;
-    // Polls hand back the same list when nothing changed; only arrivals move you.
-    // Opening on something new starts you where it starts, not at the end.
-    const since = opening ? el.querySelector<HTMLElement>(".rd-since") : null;
-    const at = since ? since.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 24 : 0;
-    if (since && at + el.clientHeight < el.scrollHeight) {
-      stick.current = false;
-      el.scrollTop = at;
-      lastTop.current = el.scrollTop;
-      setBehind(true);
-    } else if (stick.current && (grew || opening)) toBottom(opening ? "auto" : "smooth");
-    else if (grew) setBehind(true);
+    if (!el || n === null) return;
+    if (opening) {
+      // Something new since you were here starts you where it starts.
+      const since = el.querySelector<HTMLElement>(".rd-since");
+      const at = since ? contentTop(el, since) - 24 : 0;
+      if (since && at + el.clientHeight < el.scrollHeight) {
+        stick.current = false;
+        setTop(at);
+        prevFromEnd.current = fromEnd(geometryOf(el));
+      } else if (o.place && restore(o.place)) {
+        if (!stick.current) hold.current = { at: o.place, until: performance.now() + HOLD_MS };
+      } else pin();
+      place.current = stick.current ? null : placeOf(el);
+      prev.current = geometryOf(el);
+    } else pin();
     if (stick.current) seenAll();
+    sync();
   }, [entries]);
 
-  // Pictures and folds change the height after the entries land; stay at
-  // the bottom through that too.
+  // Pictures, folds and the reply box change the height after the entries
+  // land: stay at the end through that, or at a place just restored.
   const shown = !!entries;
   useEffect(() => {
     const el = scroller.current;
     const col = el?.firstElementChild;
     if (!el || !col) return;
     const watch = new ResizeObserver(() => {
-      if (stick.current && !gliding.current) el.scrollTop = el.scrollHeight;
+      const h = hold.current;
+      if (h && performance.now() < h.until && !stick.current) restore(h.at);
+      else hold.current = null;
+      pin();
+      sync();
     });
     watch.observe(col);
+    watch.observe(el);
     return () => watch.disconnect();
   }, [shown]);
 
-  // The turn you're reading, lit on the rail: the last of your messages
-  // above a third of the way down.
-  const [activeTurn, setActiveTurn] = useState<number | null>(null);
-  const readingAt = useRef(0);
-  const findActiveTurn = () => {
-    cancelAnimationFrame(readingAt.current);
-    readingAt.current = requestAnimationFrame(() => {
+  // Back from looking away: what's at the end now counts as read.
+  const wasAway = useRef(away.current);
+  useEffect(() => {
+    if (wasAway.current && !away.current && stick.current) seenAll();
+    wasAway.current = away.current;
+  });
+
+  // Where you were reading, kept as you go and saved as the thread closes.
+  const keeping = useRef(0);
+  const keepPlace = () => {
+    if (keeping.current) return;
+    keeping.current = requestAnimationFrame(() => {
+      keeping.current = 0;
       const el = scroller.current;
-      if (!el) return;
-      const line = el.getBoundingClientRect().top + el.clientHeight / 3;
-      let at: number | null = null;
-      for (const you of el.querySelectorAll<HTMLElement>(".rd-you[data-n]")) {
-        if (you.getBoundingClientRect().top > line) break;
-        at = Number(you.dataset.n);
-      }
-      setActiveTurn(at);
+      if (el) place.current = stick.current ? null : placeOf(el);
     });
   };
-  useEffect(() => () => cancelAnimationFrame(readingAt.current), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(keeping.current);
+      if (lastN.current !== null) setReadingAt(thread, stick.current ? null : place.current);
+    },
+    [],
+  );
 
-  const onScroll = (e: UIEvent<HTMLDivElement>) => {
-    findActiveTurn();
-    // Only scrolling up lets go of the bottom, so a smooth glide down
-    // to a new entry doesn't count as leaving it.
+  // You moved: a restored place stops holding, and what a gesture does
+  // decides following before its scroll event comes.
+  const gesture = (g: Gesture, e: UIEvent<HTMLDivElement>) => {
+    hold.current = null;
     const el = e.currentTarget;
-    // Content shrinking (a fold closing, the working line going)
-    // pulls scrollTop back too; that isn't you, unless it leaves
-    // you away from the bottom.
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    if (el.scrollTop < lastTop.current - 2 && !near) stick.current = false;
-    else if (near) {
-      if (!stick.current) seenAll();
-      stick.current = true;
-      gliding.current = false;
-      setBehind(false);
-    }
-    lastTop.current = el.scrollTop;
+    if (!reachesThread(e.target, el, gestureDirection(g))) return;
+    if (stick.current && gestureLeavesEnd(g, geometryOf(el))) leaveEnd();
+  };
+  useEffect(() => {
+    const up = () => (held.current = false);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("touchend", up);
+    window.addEventListener("touchcancel", up);
+    return () => {
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("touchend", up);
+      window.removeEventListener("touchcancel", up);
+    };
+  }, []);
+  const inputs = {
+    onWheel: (e: WheelEvent<HTMLDivElement>) => {
+      if (e.deltaY !== 0 && !e.ctrlKey) gesture({ kind: "wheel", deltaY: e.deltaY }, e);
+    },
+    onTouchStart: (e: UIEvent<HTMLDivElement>) => {
+      held.current = true;
+      gesture({ kind: "touch-drag" }, e);
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+      const t = e.target as HTMLElement;
+      if (!SCROLL_KEYS.has(e.key) || t.isContentEditable || t.closest("input, textarea, select")) return;
+      // Space on a button presses it.
+      if (e.key === " " && t.closest("button, summary, a")) return;
+      if (!modifiedScrollKey(e) && !e.defaultPrevented && !e.nativeEvent.isComposing) gesture({ kind: "key", key: e.key, shift: e.shiftKey }, e);
+    },
+    // The scrollbar belongs to the scroller itself; content presses don't count.
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      if (e.target !== e.currentTarget) return;
+      held.current = true;
+      gesture({ kind: "scrollbar-press" }, e);
+    },
+    // Opening a fold (steps, Worked for, what it thought) shows what's in it
+    // where it is: the end lets go, so nothing pushes it up out of view.
+    onClickCapture: (e: MouseEvent<HTMLDivElement>) => {
+      const t = e.target as Element;
+      const summary = t.closest("summary");
+      const opens = summary ? !(summary.parentElement as HTMLDetailsElement | null)?.open : t.closest("[aria-expanded='false']");
+      if (opens && stick.current) leaveEnd();
+    },
   };
 
-  return { scroller, stick, lastTop, behind, toBottom, onScroll, activeTurn, findActiveTurn };
+  const onScroll = (e: UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const g = geometryOf(el);
+    const programmatic = marks.consume(g.scrollTop, g.scrollHeight - g.clientHeight);
+    if (!programmatic) hold.current = null;
+    const was = stick.current;
+    stick.current = nextFollowing({ following: was, programmatic, held: held.current, geometry: g, previous: prev.current, previousFromEnd: prevFromEnd.current });
+    if (stick.current && !was) {
+      gliding.current = false;
+      hold.current = null;
+      seenAll();
+    }
+    prev.current = g;
+    prevFromEnd.current = fromEnd(g);
+    sync(g);
+    keepPlace();
+    // Still following but left short of the end by something that isn't
+    // you (content shrinking under a pin): back to it.
+    if (stick.current && !programmatic && !gliding.current && !held.current && !nearEnd(g, REARM_PX)) pin();
+  };
+
+  // The turn you're reading, lit on the rail: the last of your messages
+  // above a third of the way down. Watched, not measured on every scroll.
+  const [activeTurn, setActiveTurn] = useState<number | null>(null);
+  const above = useRef(new Map<number, boolean>());
+  const io = useRef<IntersectionObserver | null>(null);
+  const findActiveTurn = () => {
+    const el = scroller.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    io.current?.disconnect();
+    above.current.clear();
+    const watch = new IntersectionObserver(
+      (seen) => {
+        for (const s of seen) {
+          const n = Number((s.target as HTMLElement).dataset.n);
+          const line = s.rootBounds ? s.rootBounds.bottom : el.getBoundingClientRect().top + el.clientHeight / 3;
+          above.current.set(n, s.boundingClientRect.top <= line);
+        }
+        let at: number | null = null;
+        for (const [n, up] of above.current) if (up && (at === null || n > at)) at = n;
+        setActiveTurn(at);
+      },
+      { root: el, rootMargin: "0px 0px -66.6% 0px" },
+    );
+    for (const you of el.querySelectorAll<HTMLElement>(".rd-you[data-n]")) watch.observe(you);
+    io.current = watch;
+  };
+  useEffect(() => () => io.current?.disconnect(), []);
+
+  return { scroller, stick, behind, toBottom, onScroll, inputs, setTop, pin, leaveEnd, follow, activeTurn, findActiveTurn };
 }

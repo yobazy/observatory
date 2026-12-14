@@ -6085,8 +6085,41 @@ button.pr-chip:focus-visible {
   /* The scrollbar's room is kept on both sides, so the column stays centred
      over the reply box below it. */
   scrollbar-gutter: stable both-edges;
-  /* What you read fades out at the foot instead of being cut off. */
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  /* It runs on behind the dock (the reply box and what's over it) to the
+     pane's foot, so the scrollbar does too (useDockInset.ts); scrolling to
+     something stops above the dock. */
+  margin-bottom: calc(-1 * var(--rd-inset, 0px));
+  scroll-padding-bottom: var(--rd-inset, 0px);
+  /* What you read fades out above the dock instead of being cut off; the
+     scrollbar's strip stays whole. */
+  mask-image: linear-gradient(#000, #000), linear-gradient(to bottom, #000 calc(100% - var(--rd-inset, 0px) - 24px), transparent calc(100% - var(--rd-inset, 0px)));
+  mask-size:
+    var(--rd-track, 12px) 100%,
+    100% 100%;
+  mask-position:
+    right top,
+    left top;
+  mask-repeat: no-repeat;
+}
+/* Room to scroll the last of the thread up above the dock. */
+.rd-scroll::after {
+  content: "";
+  display: block;
+  height: var(--rd-inset, 0px);
+}
+/* Over the thread's foot: its empty sides let a wheel or a press through
+   to the thread under them; its cards and the reply box take them. */
+.rd-dock {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+.rd-dock > :not(.rd-compose),
+.rd-dock > .rd-compose > * {
+  pointer-events: auto;
 }
 .rd-col {
   max-width: var(--rd-measure);
@@ -7488,21 +7521,59 @@ button.rd-sub:focus-visible .rd-sub-open {
   color: var(--text);
   border-style: solid;
 }
+/* The New line (useNewRows.ts): a small faint word and a hairline, above
+   what came while you were away. Nothing to click. */
 .rd-since {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--accent) 75%, var(--faint));
+  pointer-events: none;
+  user-select: none;
 }
-.rd-since::before,
 .rd-since::after {
   content: "";
   flex: 1;
   border-top: 1px solid currentColor;
-  opacity: 0.45;
+  opacity: 0.3;
+}
+/* A finished turn's work folding behind "Worked for" as you watch
+   (useTurnLeave.ts): it fades where it is, then its room closes, the gap
+   above it with it. */
+.rd-leave {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation:
+    rd-leave-fade var(--t-exit) var(--ease-smooth) both,
+    rd-leave-close var(--t-layout) var(--ease-smooth) var(--t-exit) both;
+}
+.rd-leave-in {
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rd-leave .is-new {
+  animation: none;
+}
+@keyframes rd-leave-fade {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rd-leave-close {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0;
+    grid-template-rows: 0fr;
+    margin-top: -16px;
+  }
 }
 .rd-working {
   text-align: left;
@@ -7749,8 +7820,8 @@ button.rd-sub:focus-visible .rd-sub-open {
 /* Takes no room, so showing it doesn't move what you're reading. */
 .rd-latest-at {
   position: sticky;
-  /* Clear of the fade at the foot of the scroll. */
-  bottom: 26px;
+  /* Clear of the dock and the fade above it. */
+  bottom: calc(var(--rd-inset, 0px) + 26px);
   height: 0;
   display: flex;
   justify-content: center;

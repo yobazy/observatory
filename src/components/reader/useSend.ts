@@ -44,7 +44,8 @@ export function useSend(o: {
   pointed: Pointed | null;
   setPointed: (p: Pointed | null) => void;
   box: RefObject<HTMLTextAreaElement | null>;
-  stick: { current: boolean };
+  /** Follows the end again: what you send goes there. */
+  follow: () => void;
   /** Your message leaves the box as a shape (useGlide). */
   morphFrom: (box: Element | null) => void;
   showReply: (n: number) => void;
@@ -107,7 +108,7 @@ export function useSend(o: {
     o.d.setDraft("");
     dec.setTapped(NO_TAPS);
     o.setPointed(null);
-    o.stick.current = true;
+    o.follow();
     o.morphFrom(o.box.current);
     const after = lastEntry();
     const at = Date.now();
@@ -135,7 +136,7 @@ export function useSend(o: {
   // A prompt queued before the turn ended would otherwise wait out the agents,
   // or, on a thread that's done, whatever held it back.
   const sendNow = async (q: Queued) => {
-    o.stick.current = true;
+    o.follow();
     const after = lastEntry();
     const at = Date.now();
     setOutbox({ text: q.text, after, at, sent: false });

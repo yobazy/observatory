@@ -129,7 +129,9 @@ export function ReaderFind({
     for (let d = r.startContainer.parentElement?.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
     const box = r.getBoundingClientRect();
     const view = el.getBoundingClientRect();
-    if (box.top < view.top + 48 || box.bottom > view.bottom - 16) el.scrollTop += box.top - view.top - view.height / 3;
+    // The foot of the scroller runs on behind the reply box (useDockInset.ts).
+    const bottom = view.bottom - (parseFloat(getComputedStyle(el).getPropertyValue("--rd-inset")) || 0);
+    if (box.top < view.top + 48 || box.bottom > bottom - 16) el.scrollTop += box.top - view.top - (bottom - view.top) / 3;
   }, [ranges, at]);
   useEffect(
     () => () => {

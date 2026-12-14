@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readPlan } from '../src/nebula/readmark.ts';
+import { entrySize, leftAt, missedFrom, readPlan } from '../src/nebula/readmark.ts';
 
 const kinds = ['you', 'claude', 'steps', 'claude', 'you', 'claude', 'you', 'claude', 'you', 'claude'];
 const thread = kinds.map((kind, n) => ({ n, kind }));
@@ -20,4 +20,39 @@ test('what came in since you last read starts a line, and its turn stays open', 
 test('a short thread folds nothing', () => {
   assert.deepEqual(readPlan(thread.slice(0, 6), null), { unread: null, foldTo: null, turns: 0 });
   assert.deepEqual(readPlan(thread.slice(0, 6), 1).foldTo, null);
+});
+
+// Entries with what they said, for growth.
+const said = thread.map((e) => ({ ...e, text: 'x'.repeat(10), steps: [] }));
+
+test('the entry you saw last, grown since, is where the new part starts', () => {
+  const grown = said.map((e) => (e.n === 9 ? { ...e, text: 'x'.repeat(25) } : e));
+  assert.deepEqual(readPlan(grown, 9, 2, 10), { unread: 9, foldTo: 6, turns: 2 });
+  // The same size: nothing's new.
+  assert.equal(readPlan(said, 9, 2, 10).unread, null);
+  // Size not known (kept before sizes were): only later entries count.
+  assert.equal(readPlan(grown, 9, 2, null).unread, null);
+  assert.equal(readPlan(grown, 7, 2, null).unread, 8);
+});
+
+test('a run of steps that went on counts as grown', () => {
+  const more = said.map((e) => (e.n === 2 ? { ...e, steps: [{}, {}] } : e));
+  assert.equal(entrySize(more[2]), 12);
+  assert.equal(readPlan(more, 2, 2, 10).unread, 2);
+});
+
+test('away from an open thread: the reply still being written is new from where it was', () => {
+  const left = leftAt(said.slice(0, 8));
+  assert.deepEqual(left, { n: 7, size: 10 });
+  const back = said.map((e) => (e.n === 7 ? { ...e, text: 'x'.repeat(40) } : e));
+  assert.equal(missedFrom(back, left), 7);
+});
+
+test('away from an open thread: entries that came are new from the first of them', () => {
+  assert.equal(missedFrom(said, { n: 7, size: 10 }), 8);
+  assert.equal(missedFrom(said, { n: 9, size: 10 }), null);
+  assert.equal(missedFrom(said, null), null);
+  // What it thought before a reply counts too.
+  const thought = said.map((e) => (e.n === 9 ? { ...e, thought: { text: 'hmm', secs: 2 } } : e));
+  assert.equal(missedFrom(thought, { n: 9, size: 10 }), 9);
 });

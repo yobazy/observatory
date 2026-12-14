@@ -1,6 +1,24 @@
 // The rail of your messages down the side of the Read view.
 import { useEffect, useRef, useState } from "react";
-import type { turnsOf } from "../../nebula/replycard";
+import { readCard, type turnsOf } from "../../nebula/replycard";
+import { plainPreview } from "../../nebula/readerTurns";
+import type { Entry } from "../../nebula/transcript";
+
+/** What the rail's card says of the turn at prompt `n`: its prompt and its
+ *  last reply, as plain words. */
+export function previewOf(entries: Entry[], n: number) {
+  const at = entries.findIndex((e) => e.n === n);
+  const next = entries.findIndex((e, i) => i > at && e.kind === "you");
+  const reply = entries
+    .slice(at + 1, next < 0 ? undefined : next)
+    .filter((e) => e.kind === "claude")
+    .pop();
+  const card = reply ? readCard(reply.text) : null;
+  return {
+    prompt: plainPreview(entries[at]?.text ?? ""),
+    reply: reply ? plainPreview(card?.headline ? `${card.headline} ${card.body}` : reply.text) : "",
+  };
+}
 
 /** The thread's turns as ticks down the side: the one you're reading is
  *  lit, each is colored by how its last reply ended, and hovering or
