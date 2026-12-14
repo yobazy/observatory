@@ -7,7 +7,7 @@
 import { createContext, memo, useContext, useMemo, useRef } from "react";
 import type { Entry } from "../../nebula/transcript";
 import type { EntryPlan } from "../../nebula/readerTodos";
-import type { ChangedFile } from "../../nebula/readerDiff";
+import type { ChangedFile } from "../../nebula/readerFiles";
 import type { Subagent } from "../../nebula/subagents";
 import type { TCompaction } from "../../nebula/contextGauge";
 import { fullTime } from "../../nebula/readerTurns";

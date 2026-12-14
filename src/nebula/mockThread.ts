@@ -203,7 +203,7 @@ export function longThread(root: string, nowSec: number): Entry[] {
     { ...step("TodoWrite", ""), input: TODOS_FIRST },
     step("Edit", p("src/catalog/slug.ts"), true, `${patch(1, SLUG_OLD, SLUG_NEW).split("\n").slice(0, 41).join("\n")}\n… 12 more lines`),
     step("Edit", p("src/catalog/slug.test.ts"), true, patch(18, [], TEST_NEW, ["});", ""], ['test("caps the length", () => {'])),
-    step("Write", p("src/catalog/transliterate.ts"), true, patch(0, [], TRANSLIT).replace("@@ -0,0 +0,", "@@ -0,0 +1,")),
+    step("Write", p("src/catalog/transliterate.ts"), true, `new file\n${patch(0, [], TRANSLIT).replace("@@ -0,0 +0,", "@@ -0,0 +1,")}`),
     ran("npm test -- src/catalog", 178, 4_180, 1, FAILED_TEST),
     step(
       "Edit",
@@ -246,7 +246,15 @@ export function longThread(root: string, nowSec: number): Entry[] {
     taskUpdate("1", "in_progress"),
     step("Read", p("src/routes/product.ts")),
     step("Edit", p("src/routes/product.ts"), true, diff(['  const product = await products.bySlug(params.slug);', "  if (!product) return notFound();"], ['  const product = await products.bySlug(params.slug);', "  if (!product) {", "    const moved = await products.byOldSlug(params.slug);", "    return moved ? redirect(`/p/${moved.slug}`, 301) : notFound();", "  }"])),
-    step("Write", p("src/catalog/old-slugs.ts"), true, diff([], ["export async function byOldSlug(slug: string) {", "  return db.oldSlugs.find({ slug });", "}"])),
+    step("Write", p("src/catalog/old-slugs.ts"), true, `new file\n@@ -0,0 +1,3 @@\n${diff([], ["export async function byOldSlug(slug: string) {", "  return db.oldSlugs.find({ slug });", "}"])}`),
+    // One word changed, where the log says it landed.
+    step("Edit", p("src/routes/product.ts"), true, patch(9, ["  const shop = await shops.byHost(request.headers.host);"], ["  const shop = await shops.byDomain(request.headers.host);"], ["export async function productPage(request: Request, params: { slug: string }) {"], ["  const product = await products.bySlug(params.slug);"])),
+    // A file moved with its contents changed, as Codex logs one.
+    step("Edit", p("src/catalog/ascii-slug.ts"), true, `rename from ${p("src/catalog/legacy-slug.ts")}\n${patch(3, ["export const LEGACY = true;"], ["export const LEGACY = false;"])}`),
+    ran("git mv src/catalog/slug-map.ts src/catalog/old-slug-map.ts", 113, 40),
+    ran("rm docs/slug-notes.md", 113, 20),
+    // Long enough to be coloured off the main thread.
+    step("Write", p("src/catalog/fixtures/names.json"), true, `new file\n@@ -0,0 +1,${NAMES.length} @@\n${diff([], NAMES)}`),
     ran("npm test -- src/routes", 112, 2_410),
     taskUpdate("1", "completed"),
     taskUpdate("2", "in_progress"),
@@ -266,6 +274,26 @@ export function longThread(root: string, nowSec: number): Entry[] {
   );
   return entries;
 }
+
+/** A fixture of product names and their slugs, long enough (past 4,000
+ *  characters) that its diff is coloured in a worker. */
+const NAMES = [
+  "[",
+  ...Array.from({ length: 48 }, (_, i) => `  { "name": "Café Crème Tee ${i + 1}", "slug": "cafe-creme-tee-${i + 1}", "shop": "north-${i % 4}", "keepsLetters": ${i % 3 === 0} },`),
+  '  { "name": "Футболка", "slug": "futbolka", "shop": "north-0", "keepsLetters": true }',
+  "]",
+];
+
+/** The test the phone subagent wrote. */
+const SPEC_WRITTEN = [
+  "new file",
+  "@@ -0,0 +1,5 @@",
+  '+ import { test, expect } from "@playwright/test";',
+  "+ ",
+  '+ test("an old slug redirects once", async ({ page }) => {',
+  '+   expect((await page.goto("/p/cafe-creme"))?.url()).toMatch(/cafe-creme-tee$/);',
+  "+ });",
+].join("\n");
 
 // The thread's subagents, by the tool-use id of the call that sent each.
 const EXPLORE = "toolu_mock_explore";
@@ -324,6 +352,8 @@ export async function mockSubagent(call: string): Promise<Transcript | null> {
       entries: [
         entry(0, 111, "you", "Open http://localhost:5173/p/cafe-creme on a throttled iPhone 13 profile and check it lands on /p/cafe-creme-tee with one 301. Report the redirect chain and the time to first paint."),
         entry(1, 110.8, "steps", "", [
+          // Named relatively: the turn's files count it with the rest.
+          { ...did("Write", "e2e/old-slug.spec.ts"), detail: SPEC_WRITTEN },
           did("Bash", "npx playwright test e2e/old-slug.spec.ts --project='iPhone 13 slow 4G'"),
           did("Read", "test-results/old-slug/trace.json"),
         ]),
