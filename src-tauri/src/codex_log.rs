@@ -93,6 +93,97 @@ fn call(at: &Value, id: &str, tool: &str, input: Value, ok: bool) -> [String; 2]
     ]
 }
 
+/// A file change's files, each as the Claude Code tool that does the same,
+/// its path, and what Claude Code would log of its result: a new file's
+/// content (`"type": "create"`), a deleted one's (`"delete"`), an update's
+/// patch, and where a moved file came from (`movedFrom`). Codex logs the
+/// changes keyed by path (`{ "type": "update", "unified_diff", "move_path" }`)
+/// or as a list (`{ "path", "kind": { "type", "move_path" }, "diff" }`).
+fn file_changes(item: &Value) -> Vec<(&'static str, String, Option<Value>)> {
+    let listed: Vec<(String, &Value)> = match item.get("changes") {
+        Some(Value::Object(by_path)) => by_path.iter().map(|(p, c)| (p.clone(), c)).collect(),
+        Some(Value::Array(list)) => list
+            .iter()
+            .map(|c| (str_of(c, "path").to_string(), c))
+            .collect(),
+        _ => vec![],
+    };
+    listed
+        .into_iter()
+        .filter(|(path, _)| !path.is_empty())
+        .map(|(path, c)| {
+            let kind = c.get("kind").unwrap_or(c);
+            let kind_type = kind.as_str().unwrap_or_else(|| str_of(kind, "type"));
+            let text = |keys: &[&str]| {
+                keys.iter()
+                    .find_map(|k| c.get(*k)?.as_str())
+                    .map(str::to_string)
+            };
+            let moved = [kind, c]
+                .iter()
+                .find_map(|v| v.get("move_path")?.as_str())
+                .map(str::to_string);
+            match kind_type {
+                "add" | "delete" => {
+                    let content = text(&["content", "diff"]).unwrap_or_default();
+                    let kind = if kind_type == "add" {
+                        "create"
+                    } else {
+                        "delete"
+                    };
+                    let tool = if kind_type == "add" { "Write" } else { "Edit" };
+                    (
+                        tool,
+                        path,
+                        Some(json!({ "type": kind, "content": content })),
+                    )
+                }
+                _ => {
+                    let hunks = text(&["unified_diff", "diff"]).map(|d| hunks_of(&d));
+                    let mut result = json!({ "structuredPatch": hunks.unwrap_or_default() });
+                    let to = match moved {
+                        Some(to) => {
+                            result["movedFrom"] = Value::String(path);
+                            to
+                        }
+                        None => path,
+                    };
+                    ("Edit", to, Some(result))
+                }
+            }
+        })
+        .collect()
+}
+
+/// A unified diff's hunks as Claude Code's `structuredPatch` holds them;
+/// the file headers ahead of the first are skipped.
+fn hunks_of(diff: &str) -> Vec<Value> {
+    let mut hunks: Vec<Value> = vec![];
+    for line in diff.lines() {
+        if let Some(head) = line.strip_prefix("@@ -") {
+            let mut parts = head.split(' ');
+            let old = parts.next().unwrap_or("");
+            let new = parts.next().unwrap_or("").trim_start_matches('+');
+            let (old_start, old_lines) = range_of(old);
+            let (new_start, new_lines) = range_of(new);
+            hunks.push(json!({ "oldStart": old_start, "oldLines": old_lines,
+                "newStart": new_start, "newLines": new_lines, "lines": [] }));
+        } else if let Some(Value::Array(lines)) = hunks.last_mut().map(|h| &mut h["lines"]) {
+            lines.push(Value::String(line.to_string()));
+        }
+    }
+    hunks
+}
+
+/// A hunk header's "11,3" as its start and count; "11" alone counts 1.
+fn range_of(range: &str) -> (i64, i64) {
+    let num = |n: &str| n.parse().unwrap_or(0);
+    match range.split_once(',') {
+        Some((start, count)) => (num(start), num(count)),
+        None => (num(range), 1),
+    }
+}
+
 /// The Claude Code lines that tell what `raw` (one Codex log line) does;
 /// none for the many lines that don't matter here.
 pub(crate) fn as_claude(raw: &str) -> Vec<String> {
@@ -182,24 +273,26 @@ pub(crate) fn as_claude(raw: &str) -> Vec<String> {
                 }
                 "FileChange" => {
                     let ok = !matches!(str_of(item, "status"), "failed" | "declined");
-                    item.get("changes")
-                        .and_then(|c| c.as_object())
-                        .map(|changes| {
-                            changes
-                                .keys()
-                                .enumerate()
-                                .flat_map(|(i, path)| {
-                                    call(
-                                        &at,
-                                        &format!("{id}-{i}"),
-                                        "Edit",
-                                        json!({ "file_path": path }),
-                                        ok,
-                                    )
-                                })
-                                .collect()
+                    file_changes(item)
+                        .into_iter()
+                        .enumerate()
+                        .flat_map(|(i, (tool, path, result))| {
+                            let [asked, mut back] = call(
+                                &at,
+                                &format!("{id}-{i}"),
+                                tool,
+                                json!({ "file_path": path }),
+                                ok,
+                            );
+                            if let Some(result) = result.filter(|_| ok) {
+                                let mut line: Value =
+                                    serde_json::from_str(&back).unwrap_or_default();
+                                line["toolUseResult"] = result;
+                                back = line.to_string();
+                            }
+                            [asked, back]
                         })
-                        .unwrap_or_default()
+                        .collect()
                 }
                 _ => vec![],
             }
@@ -286,8 +379,62 @@ mod tests {
             edits,
             [
                 r#"Edit {"file_path":"/r/a.ts"}"#,
-                r#"Edit {"file_path":"/r/b.ts"}"#
+                r#"Write {"file_path":"/r/b.ts"}"#
             ]
+        );
+    }
+
+    /// What each result line of `lines` logs beside its result.
+    fn logged(lines: &[String]) -> Vec<Value> {
+        lines
+            .iter()
+            .map(|l| serde_json::from_str::<Value>(l).unwrap())
+            .filter(|v| v["type"] == "user")
+            .map(|v| v["toolUseResult"].clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_moved_file_keeps_its_old_path_and_its_patch() {
+        let lines = as_claude(&event(json!({
+            "type": "FileChange", "id": "f1", "status": "completed",
+            "changes": { "/r/old.ts": { "type": "update", "move_path": "/r/new.ts",
+                "unified_diff": "--- a/old.ts\n+++ b/new.ts\n@@ -3,2 +3 @@\n a\n-b\n@@ -10 +9,2 @@\n-c\n+C\n+D\n" } }
+        })));
+        assert_eq!(kinds(&lines)[0].1, r#"Edit {"file_path":"/r/new.ts"}"#);
+        assert_eq!(
+            logged(&lines),
+            [json!({ "movedFrom": "/r/old.ts", "structuredPatch": [
+                { "oldStart": 3, "oldLines": 2, "newStart": 3, "newLines": 1, "lines": [" a", "-b"] },
+                { "oldStart": 10, "oldLines": 1, "newStart": 9, "newLines": 2, "lines": ["-c", "+C", "+D"] }
+            ] })]
+        );
+    }
+
+    #[test]
+    fn an_added_and_a_deleted_file_carry_their_content_in_either_shape() {
+        let lines = as_claude(&event(json!({
+            "type": "FileChange", "id": "f1",
+            "changes": [
+                { "path": "/r/n.ts", "kind": { "type": "add" }, "diff": "x\ny\n" },
+                { "path": "/r/gone.ts", "kind": { "type": "delete" }, "diff": "z\n" }
+            ]
+        })));
+        assert_eq!(
+            logged(&lines),
+            [
+                json!({ "type": "create", "content": "x\ny\n" }),
+                json!({ "type": "delete", "content": "z\n" })
+            ]
+        );
+        let failed = as_claude(&event(json!({
+            "type": "FileChange", "id": "f2", "status": "failed",
+            "changes": { "/r/a.ts": { "type": "delete", "content": "q" } }
+        })));
+        assert_eq!(
+            logged(&failed),
+            [Value::Null],
+            "a failed change shows nothing it didn't do"
         );
     }
 

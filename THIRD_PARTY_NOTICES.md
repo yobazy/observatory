@@ -25,6 +25,19 @@ Adapted in the Read view:
   `src/renderer/src/components/native-chat/tools/diffs/NativeChatDiffCard.tsx`,
   `src/renderer/src/components/native-chat/tools/diffs/NativeChatTurnDiffRollup.tsx` and
   `src/renderer/src/assets/main.css`.
+- `diffPatch` in `src/nebula/readerDiff.ts`, `src/components/reader/DiffBody.tsx`,
+  `src/components/reader/diffLib.ts`, `src/components/reader/diffWarm.ts`,
+  `src/components/reader/diffs.css`, and `DiffCard` and `FileRow` in
+  `src/components/reader/Diffs.tsx`: the coloured diff body, line numbers only where the hunks'
+  places are known, its worker pool, loading the grammar as a diff is about to open, plain rows
+  when it can't, and a changed file's kind, old name and type, from
+  `src/renderer/src/components/native-chat/tools/diffs/NativeChatDiffCardBody.tsx`,
+  `native-chat-edit-file-diff.ts`, `native-chat-diff-worker-pool.ts`, `NativeChatDiffCard.tsx` and
+  `src/renderer/src/components/native-chat/files/NativeChatFileCard.tsx`.
+- `src/nebula/readerFiles.ts` and `useTurnFiles` in `src/components/reader/Diffs.tsx`: a turn's
+  files with its subagents' edits counted in, one row per file however its path is written, and
+  a moved file's row following it (`src/shared/native-chat/tools/native-chat-turn-diffs.ts`,
+  `src/renderer/src/components/native-chat/tools/diffs/use-native-chat-turn-diffs.ts`).
 - `src/nebula/codeBlocks.ts`, `codeHeader` in `src/components/Reader.tsx` and `highlightWhenSeen` in
   `src/nebula/highlight.ts`: code block headers and the HTML preview, from
   `src/renderer/src/components/native-chat/markdown/code/NativeChatCodeBlock.tsx`,
@@ -208,6 +221,30 @@ Adapted elsewhere:
 - `src/components/SettingsKit.tsx` and `src/styles.css`: a group of settings as a rounded card
   with its title above it and hairlines between rows, its body set a pixel under the card's
   border (`src/renderer/src/components/settings/section-layout/SettingsGroup.tsx`).
+
+## @pierre/diffs
+
+The Read view draws diffs with `@pierre/diffs` (and the `@pierre/patches`, `@pierre/theme` and
+`@pierre/theming` packages it uses), loaded when a diff first opens. Copyright 2025 Pierre
+Computer Company. Licensed under the Apache License, Version 2.0, the same license as Observatory
+(see `LICENSE` for its text); the packages are used unmodified from npm. It colours code with
+Shiki (MIT, Copyright (c) 2021 Pine Wu, Copyright (c) 2023 Anthony Fu), whose grammars keep their own licenses in
+`node_modules/@shikijs/langs`.
+
+```
+Copyright 2025 Pierre Computer Company
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+this file except in compliance with the License. You may obtain a copy of the
+License at http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed
+under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+```
+
+## Orca license
 
 ```
 MIT License

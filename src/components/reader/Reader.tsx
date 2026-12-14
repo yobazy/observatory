@@ -204,7 +204,7 @@ export function Reader({
   const still = useReducedMotion();
   const timeDividers = useMemo(() => dividers((bubbles ? entries.filter((e) => e.kind === "you" || e.kind === "claude") : []).map((e) => ({ key: e.n, at: e.at }))), [bubbles, entries]);
   // What each finished turn changed, shown after its last reply.
-  const turnFiles = useTurnFiles(work, entries);
+  const turnFiles = useTurnFiles(work, entries, rootPath, agent.session_id ?? "");
   // And the PRs it opened, after those.
   const turnPrs = useMemo(() => new Map([...work.values()].filter((w) => w.ended && w.prs.length).map((w) => [w.reply, w.prs])), [work]);
   const stepSource = useMemo(() => ({ session: agent.session_id ?? "", kind: agent.kind }), [agent.session_id, agent.kind]);

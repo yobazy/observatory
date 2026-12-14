@@ -33,6 +33,18 @@ const tauriShims = [
   { find: /^@tauri-apps\/plugin-[a-z-]+$/, replacement: "/src/web/plugins.ts" },
 ];
 
+/** The diff library's grammars: the languages listed in diffLangs.ts rather
+ *  than all of Shiki's, which would add hundreds of files to the app; and
+ *  none of what it can load but the Read view doesn't use (diffUnused.ts). */
+const here = (path: string) => decodeURIComponent(new URL(path, import.meta.url).pathname);
+const unused = here("./src/components/reader/diffUnused.ts");
+const diffGrammars = [
+  { find: /^shiki\/langs$/, replacement: here("./src/components/reader/diffLangs.ts") },
+  { find: /^(@pierre\/theming\/themes|@pierre\/highlights\/themes\/loader|shiki\/wasm)$/, replacement: unused },
+  // Its other highlighter, in the page and in its worker: diffs use Shiki.
+  { find: /^\.\/(backends\/highlights|highlights-zyQja1qw)\.js$/, replacement: unused },
+];
+
 /** The Mac app's `@tauri-apps/api/core` is src/nebula/routedCore.ts, which
  *  sends a command about another machine's thread over that machine's
  *  connection (S44). Only routedCore.ts itself gets Tauri's own. */
@@ -72,9 +84,12 @@ function homeScreen() {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   plugins: [react(), pdfjsAssets(mode === WEB ? "dist-web" : "dist"), ...(mode === WEB ? [homeScreen()] : [routedCore()])],
+  // The diff library's worker loads its grammars as they're needed, which
+  // takes a module worker.
+  worker: { format: "es" as const },
   ...(mode === WEB
-    ? { resolve: { alias: tauriShims }, publicDir: "web/public", build: { outDir: "dist-web" } }
-    : {}),
+    ? { resolve: { alias: [...tauriShims, ...diffGrammars] }, publicDir: "web/public", build: { outDir: "dist-web" } }
+    : { resolve: { alias: diffGrammars } }),
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

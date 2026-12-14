@@ -1,0 +1,131 @@
+/* The Read view's diffs (Diffs.tsx, DiffBody.tsx): the coloured body the
+   diff library draws, its kinds of change, and the turn's file rows. The
+   plain rows and the card's box are in styles.css (.rd-dcard, .rd-drow).
+   Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+   src/renderer/src/components/native-chat/tools/diffs/NativeChatDiffCardBody.tsx,
+   src/renderer/src/assets/main.css */
+
+/* The words that changed, a step stronger than their row's tint. */
+.rd-dcard {
+  --diff-added-emphasis: color-mix(in srgb, var(--st-done) 30%, transparent);
+  --diff-removed-emphasis: color-mix(in srgb, var(--st-error) 26%, transparent);
+}
+
+/* What the library reads inside its shadow root (custom properties reach
+   in): the card's face and size, its tints, and no second background. */
+.rd-dbody.is-lib {
+  padding: 4px 0;
+  --diffs-font-family: var(--mono);
+  --diffs-header-font-family: inherit;
+  --diffs-font-size: 11.5px;
+  --diffs-line-height: calc(11.5px * 1.55);
+  --diffs-tab-size: 4;
+  --diffs-gap-block: 0px;
+  --diffs-light-bg: transparent;
+  --diffs-dark-bg: transparent;
+  --diffs-bg-context-override: transparent;
+  --diffs-bg-context-gutter-override: transparent;
+  --diffs-bg-buffer-override: transparent;
+  --diffs-bg-separator-override: color-mix(in srgb, var(--line) 60%, transparent);
+  --diffs-light: var(--text);
+  --diffs-dark: var(--text);
+  --diffs-fg-number-override: var(--faint);
+  --diffs-addition-color-override: var(--st-done);
+  --diffs-deletion-color-override: var(--st-error);
+  --diffs-bg-addition-override: var(--diff-added-background);
+  --diffs-bg-deletion-override: var(--diff-removed-background);
+  --diffs-bg-addition-number-override: var(--diff-added-gutter);
+  --diffs-bg-deletion-number-override: var(--diff-removed-gutter);
+  --diffs-bg-addition-emphasis-override: var(--diff-added-emphasis);
+  --diffs-bg-deletion-emphasis-override: var(--diff-removed-emphasis);
+
+  /* The theme's colours (diffLib.ts): the same as code in a reply. */
+  --code-foreground: var(--text);
+  --code-background: transparent;
+  --code-token-keyword: var(--accent);
+  --code-token-string: var(--st-done);
+  --code-token-string-expression: var(--st-done);
+  --code-token-constant: var(--amber);
+  --code-token-comment: var(--faint);
+  --code-token-function: var(--st-running);
+  --code-token-parameter: var(--text);
+  --code-token-punctuation: var(--muted);
+  --code-token-link: var(--accent);
+  --code-token-inserted: var(--st-done);
+  --code-token-deleted: var(--st-error);
+}
+
+/* A file's kind of change: a page with a mark, in the row's own colour but
+   for a deleted one's. */
+.rd-change-icon {
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--faint);
+}
+.rd-change-icon.is-added {
+  color: var(--st-done);
+}
+.rd-change-icon.is-deleted {
+  color: var(--st-error);
+}
+
+/* A moved file's old name, struck, then an arrow to the new one. */
+.rd-moved-from {
+  min-width: 0;
+  max-width: 30%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.rd-moved-arrow {
+  flex-shrink: 0;
+  color: var(--faint);
+}
+
+/* A changed file's row: the row opens its changes; Open sits beside it. On
+   a narrow screen the folder gives way first. */
+.rd-files {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rd-file-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.rd-file-line > .rd-file-row {
+  flex: 1;
+  min-width: 0;
+}
+.rd-file-row:disabled {
+  opacity: 1;
+}
+.rd-file-row:disabled::before {
+  visibility: hidden;
+}
+.rd-file-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-file-open {
+  flex-shrink: 0;
+  padding: 3px 4px;
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.rd-file:hover .rd-file-open,
+.rd-file-open:focus-visible {
+  opacity: 1;
+}
+/* No hover on a phone: Open stays in view. */
+@media (hover: none) {
+  .rd-file-open {
+    opacity: 1;
+  }
+}

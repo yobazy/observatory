@@ -48,10 +48,16 @@ fn clip_lines(mut lines: Vec<String>) -> String {
 
 /// An edit's change as the CLI logged it, with the lines it landed on: each
 /// hunk starts "@@ -old,n +new,m @@", then "- old", "+ new" and "  same"
-/// lines. A new file is all added, from line 1.
+/// lines. A new file is all added, from line 1, under a "new file" line; a
+/// deleted one (Codex's, `codex_log`) all removed under "deleted file"; a
+/// moved one starts "rename from <old path>".
 pub(super) fn patch_of(result: &serde_json::Value) -> Option<String> {
     let hunks = result.get("structuredPatch").and_then(|p| p.as_array());
+    let kind = result.get("type").and_then(|t| t.as_str());
     let mut lines = vec![];
+    if let Some(from) = result.get("movedFrom").and_then(|f| f.as_str()) {
+        lines.push(format!("rename from {from}"));
+    }
     for h in hunks.into_iter().flatten() {
         let num = |k: &str| h.get(k).and_then(|v| v.as_i64()).unwrap_or(0);
         lines.push(format!(
@@ -77,11 +83,59 @@ pub(super) fn patch_of(result: &serde_json::Value) -> Option<String> {
             });
         }
     }
-    if lines.is_empty() && result.get("type").and_then(|t| t.as_str()) == Some("create") {
-        let content = result.get("content").and_then(|c| c.as_str())?;
-        let added: Vec<_> = content.lines().map(|l| format!("+ {l}")).collect();
-        lines.push(format!("@@ -0,0 +1,{} @@", added.len()));
-        lines.extend(added);
+    if matches!(kind, Some("create" | "delete")) {
+        let content = result.get("content").and_then(|c| c.as_str()).unwrap_or("");
+        let (sign, head) = if kind == Some("create") {
+            ("+", "new file")
+        } else {
+            ("-", "deleted file")
+        };
+        let body: Vec<_> = content.lines().map(|l| format!("{sign} {l}")).collect();
+        let hunk = match (sign, body.len()) {
+            (_, 0) => None,
+            ("+", n) => Some(format!("@@ -0,0 +1,{n} @@")),
+            (_, n) => Some(format!("@@ -1,{n} +0,0 @@")),
+        };
+        // Claude Code logs a write's patch as well when there is one.
+        if lines.iter().all(|l| !l.starts_with("@@")) {
+            lines.extend(hunk);
+            lines.extend(body);
+        }
+        lines.insert(0, head.to_string());
     }
     (!lines.is_empty()).then(|| clip_lines(lines))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::patch_of;
+    use serde_json::json;
+
+    #[test]
+    fn a_deleted_file_reads_as_removed_from_its_first_line() {
+        let r = json!({ "type": "delete", "content": "a\nb" });
+        assert_eq!(
+            patch_of(&r).as_deref(),
+            Some("deleted file\n@@ -1,2 +0,0 @@\n- a\n- b")
+        );
+    }
+
+    #[test]
+    fn a_moved_file_says_where_it_came_from_ahead_of_its_hunks() {
+        let r = json!({ "movedFrom": "/r/old.ts", "structuredPatch": [
+            { "oldStart": 4, "oldLines": 1, "newStart": 4, "newLines": 1, "lines": ["-x", "+y"] }
+        ] });
+        assert_eq!(
+            patch_of(&r).as_deref(),
+            Some("rename from /r/old.ts\n@@ -4,1 +4,1 @@\n- x\n+ y")
+        );
+        let pure = json!({ "movedFrom": "/r/old.ts", "structuredPatch": [] });
+        assert_eq!(patch_of(&pure).as_deref(), Some("rename from /r/old.ts"));
+    }
+
+    #[test]
+    fn an_empty_new_file_is_still_new() {
+        let r = json!({ "type": "create", "content": "", "structuredPatch": [] });
+        assert_eq!(patch_of(&r).as_deref(), Some("new file"));
+    }
 }

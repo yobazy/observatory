@@ -20,7 +20,7 @@ import { isSubagentStep, subagentOf, type Subagent } from "../../nebula/subagent
 import { parseStepDiff } from "../../nebula/readerDiff";
 import { Fold } from "../ReaderFold";
 import { Md } from "./Md";
-import { Counts, StepDetail } from "./Diffs";
+import { ChangeIcon, Counts, MovedFrom, StepDetail } from "./Diffs";
 import { SubagentRow } from "./SubagentRow";
 import { StepOutput, StepSource } from "./StepOutput";
 import { StepFile, useExisting } from "./FileLink";
@@ -193,9 +193,14 @@ export const Steps = memo(function Steps({
                   {s.interrupted ? "–" : s.ok === null ? "…" : s.ok ? "✓" : "✕"}
                 </span>
                 <span className="rd-tool">{isPlan ? planStepSaid(s) : toolName(s.tool)}</span>
+                {change && <ChangeIcon kind={change.kind} />}
+                {change?.from && <MovedFrom from={change.from} shown={rel(change.from)} />}
                 {isPlan
                   ? named && <span className="rd-task-name">{named}</span>
-                  : s.target && <StepFile target={s.target} shown={rel(s.target)} abs={absOf.get(s.target) ?? null} />}
+                  : s.target && (
+                      // A deleted file has nothing left to open.
+                      <StepFile target={s.target} shown={rel(s.target)} abs={change?.kind === "deleted" ? null : (absOf.get(s.target) ?? null)} />
+                    )}
                 {plan?.at === i && plan.list.length > 0 && <TodoList todos={plan.list} />}
                 {(exit || took || change) && (
                   <span className="rd-step-meta">
@@ -205,7 +210,12 @@ export const Steps = memo(function Steps({
                     {took && <span>{took}</span>}
                   </span>
                 )}
-                {diff ? <StepDetail detail={s.detail!} /> : (s.detail || (src && hasOutput(s))) && <StepOutput step={s} />}
+                {diff ? (
+                  // A move alone or an empty new file has no lines to show.
+                  change!.rows.length > 0 && <StepDetail detail={s.detail!} path={s.target} />
+                ) : (
+                  (s.detail || (src && hasOutput(s))) && <StepOutput step={s} />
+                )}
               </li>
             );
           })}

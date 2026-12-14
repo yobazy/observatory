@@ -1,7 +1,6 @@
 // A subagent's own thread, in a sheet over the Read view.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { isPreview } from "../../nebula/client";
+import { readSubagent } from "./readSubagent";
 import { doingLine, liveStep, merge, type Entry, type Transcript } from "../../nebula/transcript";
 import { entryPlan, replayPlans } from "../../nebula/readerTodos";
 import { stateLine, subagentOf, type Subagent } from "../../nebula/subagents";
@@ -64,14 +63,8 @@ function useSubagentTranscript(session: string, sub: Subagent | null): Transcrip
     if (!call) return;
     let live = true;
     const read = async () => {
-      let t: Transcript | null = null;
-      try {
-        t = isPreview()
-          ? await (await import("../../nebula/mockThread")).mockSubagent(call)
-          : await invoke<Transcript | null>("subagent_transcript", { session, call, agent: sub?.agentId ?? null, from: null });
-      } catch {
-        // No log to read: the sheet says so.
-      }
+      // No log to read: the sheet says so.
+      const t = await readSubagent(session, call, sub?.agentId ?? null);
       if (!live) return;
       // Nothing new: keep what's shown as it is (merge hands back the same entries).
       setGot((prev) => {
