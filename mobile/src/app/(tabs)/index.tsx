@@ -5,7 +5,8 @@
 // when one finishes or needs you, opening it. Until it's there: why
 // (starting, off, an older serve). What Home showed is at the top of
 // Projects now. While it's open, the phone tells the assistant's machine
-// what the other machines have, for its context file.
+// what the other machines have, for its context file. The morning brief
+// (S98) is a card above the conversation on the day it's sent.
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
@@ -14,9 +15,11 @@ import { tasksAcross } from "@shared/nebula/taskStates";
 import { useApp } from "@/nebula/store";
 import { useMachines } from "@/nebula/fleet";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
-import { assistantLead, setAssistantHome, useAssistant, useNoteMachines } from "@/nebula/assistant";
+import { assistantLead, setAssistantHome, useAssistant, useHomeKnown, useNoteMachines } from "@/nebula/assistant";
 import { toast } from "@/nebula/toast";
 import { LeadChat } from "@/components/LeadChat";
+import { BriefCard } from "@/components/BriefCard";
+import { useBrief } from "@/nebula/brief";
 import { OfflineBar } from "@/components/OfflineBar";
 import { TabHeader } from "@/components/TabHeader";
 import { Empty, Unpaired } from "@/components/Empty";
@@ -45,6 +48,9 @@ export default function Chat() {
   }, [focused]);
   const tasks = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: [], hide: leadKeys(leads), now }), [machines, leads, now]);
   useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, now);
+  useHomeKnown(home, statuses);
+  // S98: the morning brief, at the top while it's today's.
+  const brief = useBrief(at ? (home?.hostId ?? at.hostId) : null, focused);
 
   if (booted && !hosts.length)
     return (
@@ -58,7 +64,18 @@ export default function Chat() {
         <Unpaired />
       </View>
     );
-  if (at) return <LeadChat key={`${at.hostId}/${at.agent.id}`} hostId={at.hostId} lead={assistantLead(at.agent)} agent={at.agent} assistant bare="tab" />;
+  if (at)
+    return (
+      <LeadChat
+        key={`${at.hostId}/${at.agent.id}`}
+        hostId={at.hostId}
+        lead={assistantLead(at.agent)}
+        agent={at.agent}
+        assistant
+        bare="tab"
+        above={brief.brief ? <BriefCard brief={brief.brief} homeId={home?.hostId ?? at.hostId} onPutAway={brief.putAway} /> : null}
+      />
+    );
 
   const known = hosts.filter((h) => statuses[h.id] !== undefined);
   const newer = hosts.filter((h) => statuses[h.id]);

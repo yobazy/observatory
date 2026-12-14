@@ -363,6 +363,7 @@ fn the_context_lists_each_machines_projects_and_threads_by_state() {
                 threads: vec![],
             },
         ],
+        top: None,
     };
     let mac = Machine {
         name: "mac".into(),
@@ -373,6 +374,7 @@ fn the_context_lists_each_machines_projects_and_threads_by_state() {
             path: String::new(),
             threads: vec![thread("Sync config", State::Waiting)],
         }],
+        top: None,
     };
     let text = context::render(&[pc, mac], "at 14:02 on 2026-12-13", &|_| "at 13:58".into());
     assert_eq!(
@@ -413,6 +415,7 @@ fn a_big_fleet_still_fits_in_20_kb_and_names_every_machine() {
                     .collect(),
             })
             .collect(),
+        top: None,
     };
     let text = context::render(
         &[

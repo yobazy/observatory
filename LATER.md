@@ -122,3 +122,8 @@
 - S97: the assistant's project shows in New task's project picker on the phone and the desktop's sidebar; hide it there as Projects does.
 - S97: the desktop keeps its own top lead; pointing the desktop's top lead at pc's assistant is still to do.
 - S97: the phone's system rows say only the latest state of each task (finished, or needs you), not each time it happened.
+- S98: a push for a thread waiting on a terminal prompt (a `[y/N]`, a permission menu) says the reply's first sentence, not the prompt: the serve reads the turn's log, not the screen (`health/screen.rs` could give it).
+- S98: the other machines' finished threads reach the home's check-ins only through the phone's note while Chat is open; with the phone closed, a Mac's finished work shows in the next check-in after the phone next opens. A serve-to-serve note would fix it.
+- S98: if the assistant's home is down, a machine that knows of it holds its finished pushes with no one to send them; fall back to pushing at once when the home hasn't been heard from (needs a heartbeat between serves).
+- S98: the desktop app's own banners don't follow "what pushes at once" or answer first (they keep notify.ts's words); only quiet hours and their nights are shared.
+- S98: the web build's service worker (`web/public/sw.js`) opens `/` for a check-in or the brief; it could open Tasks or the brief as the iPhone app does.

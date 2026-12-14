@@ -249,7 +249,16 @@ Notifications: Settings › Notifications › This phone turns them on for the d
 the app to the Home Screen and open it from there first; iOS lets only home-screen apps notify).
 The server keeps its own connection to the daemon and sends a Web Push when a thread is waiting
 on you, finishes after running, or stops with an error, page open or not; never for an archived
-thread or in the quiet hours set in the Mac app's Settings. Tapping one opens the thread. Its
+thread. When, and how it reads, follows this machine's prefs (S98, set on the phone's Settings ›
+Notifications; `serve/schedule.rs`): nothing in the quiet hours (22:00 to 08:00 unless changed;
+what waits on you is pushed when they end, if it still does); waiting on you and stopped with an
+error at once; finished threads gathered into check-ins (12:00 and 17:00) and an optional morning
+brief, which only the assistant's home sends, under the `brief-<daemon>` lease, covering what a
+phone told it of the other machines. A machine whose prefs name another as the assistant's home
+(`assistantHome`) leaves its finished threads to it; one that knows of none pushes them at once.
+Each push's title is the project and thread, its body the first sentence of the reply or the
+question asked. What's gathered and the last brief are kept in `push-schedule.json`. Tapping one
+opens the thread (a check-in opens Tasks, the brief Chat). Its
 VAPID key (`push-vapid.json`) and the devices (`push-subscriptions.json`) are kept beside its
 `desktop.json`, readable only by you; the pushes go out through `curl`, so it needs to be on the
 PATH. Delete both files to start over (every device then turns notifications on again).

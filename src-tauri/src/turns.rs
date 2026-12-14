@@ -49,11 +49,11 @@ pub struct Turn {
     started: i64,
     /// When the log last moved in this turn (Unix seconds).
     last: i64,
-    steps: Vec<Step>,
+    pub(crate) steps: Vec<Step>,
     /// Steps dropped from the front of a long turn.
     dropped: u32,
     /// The last thing Claude said, if anything yet.
-    said: Option<String>,
+    pub(crate) said: Option<String>,
     /// Its end, which `said` cuts off: where a reply says whether the thread
     /// is safe to close.
     said_end: Option<String>,
@@ -62,13 +62,13 @@ pub struct Turn {
 
 #[derive(Clone, Serialize, Debug, PartialEq)]
 pub struct Step {
-    tool: String,
+    pub(crate) tool: String,
     /// What it acted on: a file, a command, a pattern, a URL, a question.
-    target: String,
+    pub(crate) target: String,
     /// The call's own note on what it's for (a command's description).
     note: Option<String>,
     /// Whether it worked, once its result is in.
-    ok: Option<bool>,
+    pub(crate) ok: Option<bool>,
     /// What a failed call's result said, clipped: how the webview tells one
     /// error repeating from several different ones (stuck.ts).
     #[serde(skip_serializing_if = "Option::is_none")]

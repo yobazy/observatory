@@ -24,6 +24,9 @@ import { threadActions } from "@/nebula/threadActions";
 import { threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
 import { TaskRow, IdeaRow } from "@/components/TaskRow";
+import { BriefCard } from "@/components/BriefCard";
+import { useBrief } from "@/nebula/brief";
+import { useAssistant } from "@/nebula/assistant";
 import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
 import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
@@ -52,6 +55,9 @@ export default function TasksTab() {
   const hosts = useApp((s) => s.hosts);
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  // The morning brief (S98) shows here only while Chat has no assistant to show it on.
+  const { at: assistantAt, home } = useAssistant();
+  const brief = useBrief(!assistantAt && home ? home.hostId : null, focused);
   const [now, setNow] = useState(() => Date.now());
   const [active, setActive] = useState(AppState.currentState === "active");
   const [pulling, setPulling] = useState(false);
@@ -194,6 +200,8 @@ export default function TasksTab() {
         ListHeaderComponent={
           <View style={styles.top}>
             <TabHeader title="Tasks" />
+            {/* S98: the morning brief, here when there's no Chat to show it. */}
+            {brief.brief && home ? <BriefCard brief={brief.brief} homeId={home.hostId} onPutAway={brief.putAway} /> : null}
             {tasks.loaded ? (
               <View style={styles.counts} accessibilityRole="summary">
                 {ORDER.filter((k) => k !== "next" || tasks.ideas).map((k) => (

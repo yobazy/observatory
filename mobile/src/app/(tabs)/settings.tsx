@@ -3,7 +3,8 @@
 // in its first project's main checkout, since nebula keeps every terminal in
 // a checkout), renames it, changes its address (the same machine at another
 // address; the pairing stays) or removes it from this phone; ＋ pairs
-// another), Notifications (each machine's on or off, and a test buzz), Usage
+// another), Notifications (each machine's on or off, and a test buzz; S98:
+// quiet hours, check-ins and the morning brief, on their own page), Usage
 // (S83: the plan limits' line, opening the meters that were a tab), Threads
 // and projects (S95: Every thread and each project's page), Assistant (S97:
 // the machine it lives on, or off), and App
@@ -154,6 +155,15 @@ export default function Hosts() {
           </View>
         ))}
       </View>
+
+      {/* S98: when each machine pushes: quiet hours, check-ins, the brief. */}
+      <Pressable style={({ pressed }) => [styles.group, styles.main, styles.nav, pressed && { backgroundColor: C.press }]} accessibilityRole="button" onPress={() => router.push("/notifications")}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>Quiet hours and check-ins</Text>
+          <Text style={styles.addr}>What pushes at once, check-ins and the morning brief</Text>
+        </View>
+        <Text style={styles.chevron}>›</Text>
+      </Pressable>
 
       {/* S97: the machine the assistant lives on, or off. */}
       <Text style={styles.section}>Assistant</Text>

@@ -403,7 +403,9 @@ test('red banner: a job that turns red in quiet hours banners once they end, if 
   assert.deepEqual(read(at(6), [job('a', true)], true), []);
   assert.deepEqual(read(at(9), [job('a', true)]), []);
 
-  // No quiet hours set: it banners straight away.
-  assert.equal(inQuietHours({}, at(23)), false);
+  // Quiet hours turned off: it banners straight away. (Unset, they're
+  // 22:00 to 08:00, S98.)
+  assert.equal(inQuietHours({ quietHours: false }, at(23)), false);
+  assert.equal(inQuietHours({}, at(23)), true);
   assert.deepEqual(redToBanner({ red: [], held: [] }, [job('a', true)], { quiet: false, looking: false }).fire, ['a']);
 });
