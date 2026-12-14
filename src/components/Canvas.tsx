@@ -321,7 +321,7 @@ function useDropTarget(root: React.RefObject<HTMLDivElement | null>, drag: ViewD
  *  Sizes take their new values at once, so a terminal reflows only once.
  *  Under Reduce motion cards fade in and out in place. */
 function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: string | undefined, lone: boolean, dragging: boolean) {
-  const was = useRef<{ scope: string | undefined; set: string; cards: Map<string, { rect: DOMRect; el: HTMLElement }> }>({ scope, set: "", cards: new Map() });
+  const was = useRef<{ scope: string | undefined; set: string; lone: boolean; cards: Map<string, { rect: DOMRect; el: HTMLElement }> }>({ scope, set: "", lone, cards: new Map() });
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
@@ -330,8 +330,10 @@ function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: stri
     const before = was.current;
     // Reads first: every card's place, and the canvas's.
     const cards = new Map(els.map((c) => [c.dataset.card!, { rect: c.getBoundingClientRect(), el: c }]));
-    was.current = { scope, set, cards };
-    if (before.set === set || before.scope !== scope || !before.cards.size || lone || dragging) return;
+    was.current = { scope, set, lone, cards };
+    // One card alone before and after (a narrow window shows one at a time):
+    // nothing beside it to move.
+    if (before.set === set || before.scope !== scope || !before.cards.size || (lone && before.lone) || dragging) return;
     const c = el.getBoundingClientRect();
     const still = reducedMotion();
     const edge = (r: DOMRect) => {

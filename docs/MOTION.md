@@ -56,22 +56,35 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Toasts | rise from the edge; older step back (0.95, −8px a step, 3 max); hover holds | `Notice.tsx`, `toasts.ts` |
 | Overlay panel | transitions + `@starting-style`, `data-state="closing"` | `usePresence.ts` |
 | Unmounted outright | an inert copy plays the exit; a reopen comes back from it | `useExit.ts` |
-| List rows | FLIP on WAAPI, `composite: "add"`, ui; joining fades in from −4px (20ms apart, 6 at most); leaving fades to 0.98 on exit; more than 8 at once cuts | `useFlip.ts`, `ListMotion.tsx` |
-| Selection | one fill slides between rows on micro; picks under 100ms apart move it at once | `SlidingHighlight.tsx` |
+| List rows | FLIP on WAAPI, `composite: "add"`, ui, only when the keys change (join, leave, reorder); joining fades in from −4px (20ms apart, the 7th on with the 6th); leaving fades to 0.98 on exit; more than 8 at once, or another list (`scope`), cuts | `useFlip.ts`, `ListMotion.tsx` |
+| Selection | one fill under the rows slides on micro, starting on the press; it rides its row's glide; picks under 100ms apart move it at once | `ListMotion.tsx` |
 | Fold | body on `--t-layout`, first rows 15ms apart, chevron on micro | `Fold.tsx` |
-| Column hide/show | grid changes once; columns slide on transforms; terminal refits once at the end | `startSlide` in `Resizer.tsx` |
+| Column hide/show | grid changes once; columns slide on transforms (reopened mid-slide, from where they are); the terminal keeps its width until the end, so no strip opens; refits once | `startSlide` in `Resizer.tsx` |
 | Hover card | grows from its row (0.96), fades out | `HoverPreview.tsx` |
-| Loading | skeleton at size; spinner after 300ms, kept 300ms; content fades in | `Loaded.tsx`, `loading.ts` |
-| Cards | a new one grows from its outer edge; neighbours slide over | `useCardMotion` in `Canvas.tsx` |
+| Loading | nothing for 120ms, then a skeleton at size; spinner after 300ms, kept 300ms; content fades in once | `Loaded.tsx`, `loading.ts` |
+| Cards | a new one grows from its outer edge, a closed one shrinks toward it; neighbours slide over; only when the set of cards changes (not while dragging a divider or resizing) | `useCardMotion` in `Canvas.tsx` |
+| Matrix | a dot whose score changed glides to its place | `useDotGlide` in `MatrixChart.tsx` |
 | Status | color moves on micro; done drops and bounces once; waiting wiggles once; working loops; never in the first second or for more than 3 at once | `StatusDot.tsx` |
 | Counts | the rail badge rolls its digits, up or down by sign; the status bar crossfades (one event, one motion) | `RollingNumber.tsx` |
-| Window behind | words and glyphs on the rail and title bands dim to 0.8; pills, plates and badges don't | `windowFocus.ts` |
+| Window behind | the rail's and title bands' text colors step 20% toward the night (`--text-dim` and kin): words and glyphs dim; pills, plates and badges keep their colors | `windowFocus.ts` |
+
+## The phone (mobile/)
+
+The same springs: `lib/joy.ts`'s `SPRING` is `motion.ts`'s presets as Animated.spring takes them
+(stiffness and damping, mass 1): release on micro, a sheet on view, rows on ui, a drag let go on
+gesture (flung: bouncy 0.4). Releases hand over the finger's speed (`releaseVelocity`, vx × 1000).
+A press lands at once (scale 0.97) and springs back on micro; rows darken (`C.press`).
+LayoutAnimation is for a discrete change only (a row joining or leaving, a tap folding a
+section): rows move on the ui spring, and nothing under Reduce Motion. Tabs crossfade. Haptics,
+once per event as it happens: a pick is selection, a swipe's detent is light, a thread starting to
+wait on you is a warning, a turn finishing is a success (`useStatusHaptics`, one for a batch).
 
 ## Known exceptions
 
 Still animating layout, each kept short on `--t-layout`: a fold's `grid-template-rows` and a
-project's margin as it opens, and the add-project progress width. Card sizes in a split change at once (only their places
-slide).
+project's margin as it opens, and the add-project progress width. Card sizes in a split change at
+once (only their places slide). Under Reduce motion a column, a split card and a fold crossfade
+rather than move.
 
 ## Don't
 
