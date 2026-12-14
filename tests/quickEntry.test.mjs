@@ -26,31 +26,31 @@ const key = (k, mods = {}) => ({ key: k, metaKey: false, ctrlKey: false, shiftKe
 
 // ---- the hotkey: registered at start, re-registered when changed, off unregisters ----
 
-test('at start, Quick entry registers ⌥Space and quick capture its own hotkey', () => {
+test('at start, Quick entry registers ⌃⌥Space and quick capture its own hotkey', () => {
   const wanted = wantedHotkeys({ quickCapture: QUICK_CAPTURE_DEFAULT, quickEntry: QUICK_ENTRY_DEFAULT });
   assert.deepEqual(hotkeyPlan([], wanted), {
     unregister: [],
     register: [
-      { key: 'Alt+Space', action: 'entry' },
+      { key: 'Control+Alt+Space', action: 'entry' },
       { key: 'Control+Alt+N', action: 'capture' },
     ],
   });
 });
 
 test('changing the Quick entry hotkey in Settings drops the old one and registers the new, leaving quick capture alone', () => {
-  const before = wantedHotkeys({ quickCapture: 'Control+Alt+N', quickEntry: 'Alt+Space' });
+  const before = wantedHotkeys({ quickCapture: 'Control+Alt+N', quickEntry: 'Control+Alt+Space' });
   const after = wantedHotkeys({ quickCapture: 'Control+Alt+N', quickEntry: 'Shift+Command+K' });
   assert.deepEqual(hotkeyPlan(before, after), {
-    unregister: ['Alt+Space'],
+    unregister: ['Control+Alt+Space'],
     register: [{ key: 'Shift+Command+K', action: 'entry' }],
   });
 });
 
 test('turning Quick entry off unregisters it and registers nothing', () => {
-  const before = wantedHotkeys({ quickCapture: 'Control+Alt+N', quickEntry: 'Alt+Space' });
+  const before = wantedHotkeys({ quickCapture: 'Control+Alt+N', quickEntry: 'Control+Alt+Space' });
   const after = wantedHotkeys({ quickCapture: 'Control+Alt+N', quickEntry: 'off' });
   assert.deepEqual(after, [{ key: 'Control+Alt+N', action: 'capture' }]);
-  assert.deepEqual(hotkeyPlan(before, after), { unregister: ['Alt+Space'], register: [] });
+  assert.deepEqual(hotkeyPlan(before, after), { unregister: ['Control+Alt+Space'], register: [] });
   // Both off: everything goes.
   assert.deepEqual(hotkeyPlan(after, wantedHotkeys({ quickCapture: 'off', quickEntry: 'off' })), { unregister: ['Control+Alt+N'], register: [] });
 });
@@ -64,11 +64,13 @@ test('when both hotkeys are the same keys Quick entry has them, and a move betwe
   assert.deepEqual(hotkeyPlan(was, now), { unregister: ['Control+Alt+Space'], register: now });
 });
 
-test('the Quick entry row is unchanged at ⌥Space and changed when off, and putting it back clears the pref', () => {
+test('the Quick entry row is unchanged at ⌃⌥Space and changed when off or set to another, and putting it back clears the pref', () => {
   const defaults = settingDefaults([]);
   const at = (prefs) => isChanged(defaults, 'quick-entry', { prefs, settings: {}, layout: 'river' });
   assert.equal(at({}), false);
-  assert.equal(at({ quickEntry: 'Alt+Space' }), false);
+  assert.equal(at({ quickEntry: 'Control+Alt+Space' }), false);
+  // One set by hand, the old ⌥Space among them, stays and counts as changed.
+  assert.equal(at({ quickEntry: 'Alt+Space' }), true);
   assert.equal(at({ quickEntry: 'off' }), true);
   assert.equal(at({ quickEntry: 'Shift+Command+K' }), true);
   assert.deepEqual(resetFor(defaults, 'quick-entry', { prefs: { quickEntry: 'off' }, settings: {}, layout: 'river' }), { kind: 'prefs', prefs: { quickEntry: undefined } });

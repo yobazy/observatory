@@ -140,7 +140,6 @@ mod tests {
             .collect();
         // The defaults and quick capture's choices (quickCapture.ts) too.
         keys.extend([
-            "Alt+Space",
             "Control+Alt+N",
             "Control+Alt+Space",
             "Alt+Command+N",

@@ -11,7 +11,7 @@
 // With none running, a message to it starts a task in the last project used.
 
 /** Unset is this; "off" turns it off. In the global-shortcut plugin's syntax. */
-export const QUICK_ENTRY_DEFAULT = "Alt+Space";
+export const QUICK_ENTRY_DEFAULT = "Control+Alt+Space";
 
 export interface QuickEntryPrefs {
   /** The Quick entry hotkey, in the plugin's syntax, or "off". Unset is
@@ -92,7 +92,7 @@ const MOD_MARKS: [RegExp, string][] = [
 const MARK_ORDER = "⌃⌥⇧⌘";
 const KEY_MARKS: Record<string, string> = { Up: "↑", Down: "↓", Left: "←", Right: "→", Enter: "↩", Tab: "⇥", Backspace: "⌫", Delete: "⌦", Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Backquote: "`", Minus: "-", Equal: "=" };
 
-/** A hotkey as macOS writes it: "Alt+Space" is ⌥Space; "off" is Off. */
+/** A hotkey as macOS writes it: "Control+Alt+Space" is ⌃⌥Space; "off" is Off. */
 export function hotkeyLabel(hotkey: string): string {
   if (hotkey === "off") return "Off";
   const parts = hotkey.split("+").map((p) => p.trim());

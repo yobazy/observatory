@@ -107,5 +107,6 @@
 - S91: the panel reads a log only for GitHub Actions checks; another CI's check (Vercel, CircleCI) links to its page. Read those through their own CLIs or APIs if it's worth it.
 - S99: Quick entry's Assistant is the desktop's top lead (`quickEntryBridge.ts` `assistantAgent`) until S97 lands; then send to the pc assistant's thread over its machine's connection.
 - S99: on macOS Quick entry's box is a plain always-on-top window, so showing it activates Observatory; if that brings the main window forward too, make the box a non-activating panel (NSPanel, as tauri-nspanel does) so the app you were in stays in front.
+- S99: Quick entry's default moved from ⌥Space to ⌃⌥Space (the user's pick); anyone who set ⌥Space by hand keeps it. If ⌃⌥Space turns out taken on the Mac (an input-source switcher uses ⌃⌥Space by default when two input sources are on), say so on first run rather than only in the failure toast.
 - S99: while Settings records a new Quick entry hotkey, pressing the current one opens the box instead (the system takes it first); unregister it while recording if that trips anyone up.
 - S99: the menu bar icon has no Quick entry item; add one beside Mini board for when the hotkey is off.
