@@ -42,7 +42,8 @@ export const NOTHING_SAID = "Nothing said yet.";
  *  Loading only shows its cue after LOADING_CUE_MS. */
 export function readerView(r: ReadState): ReaderView {
   if (r.entries) {
-    if (r.error) return { kind: "ready", note: `Couldn't read what's new: ${r.error}. Retrying.` };
+    // A reason that says it couldn't read (transcript.rs) isn't said twice.
+    if (r.error) return { kind: "ready", note: `${/^couldn't read/i.test(r.error) ? r.error : `Couldn't read what's new: ${r.error}`}. Retrying.` };
     if (r.missing) return { kind: "ready", note: `${LOG_GONE} What's here was read before it went.` };
     return { kind: "ready", note: null };
   }

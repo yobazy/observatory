@@ -78,6 +78,11 @@ test('a failed read with nothing on screen shows its reason; with entries on scr
     kind: 'ready',
     note: "Couldn't read what's new: Permission denied. Retrying.",
   });
+  // The app's own reason already says it couldn't read: said once.
+  assert.deepEqual(readerView(read({ entries: 12, error: "Couldn't read its log: Permission denied (os error 13)" })), {
+    kind: 'ready',
+    note: "Couldn't read its log: Permission denied (os error 13). Retrying.",
+  });
 });
 
 test('a thread with no session or no log says so instead of spinning', () => {
