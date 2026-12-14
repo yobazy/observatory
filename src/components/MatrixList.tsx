@@ -39,7 +39,11 @@ export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Ro
       <section className="mx-list" aria-labelledby="mx-next">
         <header className="mx-list-head">
           <h2 id="mx-next">Do next</h2>
-          <span className="mx-list-note">{rows.length ? "by score: value for your time, sooner when a deadline is near" : ""}</span>
+          {rows.length > 0 && (
+            <span className="mx-list-note" title="By score: value for your time, sooner when a deadline is near">
+              by score
+            </span>
+          )}
           {suggested.length > 0 && (
             <button className="btn btn-sm" onClick={() => void acceptScores(suggested)} title="Keep every suggested score as it is">
               Accept all ({suggested.length})
@@ -53,7 +57,9 @@ export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Ro
             ))}
           </ol>
         ) : (
-          <p className="mx-empty">Nothing scored yet. Pick a row below and give it an impact, a confidence and an effort, or Suggest scores.</p>
+          <p className="mx-empty" title="Pick a row below and give it an impact, a confidence and an effort, or Suggest scores.">
+            Nothing scored yet
+          </p>
         )}
       </section>
       {unscored.length > 0 && (
@@ -62,7 +68,9 @@ export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Ro
             <h2 id="mx-unscored">
               Unscored <span className="ideas-count">{unscored.length}</span>
             </h2>
-            <span className="mx-list-note">not on the matrix until they have impact, confidence and effort</span>
+            <span className="mx-list-note" title="Not on the matrix until they have impact, confidence and effort">
+              need impact, confidence, effort
+            </span>
             <button
               className="btn btn-sm btn-primary"
               disabled={suggesting}

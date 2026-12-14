@@ -127,13 +127,13 @@ export function StagesView() {
         .join(" · ")
     : all.length
       ? "No branches match the filter."
-      : "No agent branches yet. A task started in a new worktree shows here.";
+      : "No agent branches yet";
 
   return (
     <section className="usage stages" aria-labelledby="stages-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="stages-title" ref={title} tabIndex={-1}>
+          <h1 id="stages-title" ref={title} tabIndex={-1} title="Every agent branch by where it is: working, needing you, in review, ready, merged or quiet. A task started in a new worktree shows here.">
             Stages
           </h1>
           <p className="usage-sub">{sub}</p>
@@ -179,7 +179,11 @@ export function StagesView() {
               {cols[s.id].map((c) => (
                 <Card key={c.worktree} card={c} state={state} now={now} verdict={verdicts.get(c.worktree)} onCleanUp={() => askCleanUp([c])} />
               ))}
-              {n(s.id) === 0 && <li className="st-none">{s.hint}</li>}
+              {n(s.id) === 0 && (
+                <li className="st-none" title={s.hint}>
+                  None
+                </li>
+              )}
             </ul>
           </section>
         ))}

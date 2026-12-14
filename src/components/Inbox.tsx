@@ -12,6 +12,7 @@ import { CardReply, Md, Where, toHtml } from "./Reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { InboxKeys } from "./InboxKeys";
 
 const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
 
@@ -243,12 +244,7 @@ export function InboxView() {
           </p>
         </div>
         <div className="usage-controls" ref={head}>
-          {live.length > 0 && (
-            <p className="inbox-keys" aria-label="Keys">
-              <kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd> <kbd>a</kbd> pick · <kbd>r</kbd> recommended · <kbd>↵</kbd> send · <kbd>⇧↵</kbd> send all · <kbd>e</kbd> reply · <kbd>l</kbd>{" "}
-              later · <kbd>o</kbd> open
-            </p>
-          )}
+          {live.length > 0 && <InboxKeys />}
           <button className="btn" onClick={() => setState({ view: "sessions" })}>
             Done
           </button>

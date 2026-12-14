@@ -128,7 +128,7 @@ export function SettingsView() {
       <Appearance settings={settings} save={save} />
     ) : t === "Sessions" ? (
       <>
-        <Group title="Sessions">{rows(SESSIONS)}</Group>
+        <Group>{rows(SESSIONS)}</Group>
         <ClosingThreads />
         <Group title="Worktrees">
           {rows(WORKTREES)}
@@ -196,10 +196,9 @@ export function SettingsView() {
     <section className="settings" aria-labelledby="settings-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="settings-title">Settings</h1>
-          <p className="usage-sub">
-            Shared with the nebula TUI: a change here shows up there, and the other way round.
-          </p>
+          <h1 id="settings-title" title="Shared with the nebula TUI: a change here shows up there, and the other way round.">
+            Settings
+          </h1>
         </div>
         <div className="usage-controls">
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Close (Esc)">
@@ -231,7 +230,7 @@ export function SettingsView() {
             projectList={projectList}
             page={pageKey ?? DEFAULTS_PAGE}
           />
-          <div className="settings-pane" ref={pane}>
+          <div className={`settings-pane${filtering ? " is-filtering" : ""}`} ref={pane}>
             {!settings ? (
               <p className="usage-empty">Reading settings…</p>
             ) : filtering ? (
@@ -774,7 +773,7 @@ function Updates() {
               ? `The last check failed: ${update.message}`
               : "Checked soon after launch and every few hours.";
   return (
-    <Group title="Updates">
+    <Group>
       <Setting id="updates">
         <div className="setting-text">
           <span className="setting-label">Observatory {version ?? ""}</span>

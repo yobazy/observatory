@@ -1540,6 +1540,11 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   text-overflow: ellipsis;
   color: var(--faint);
 }
+/* On the desktop the band keeps to the name and its status: where the
+   thread is shows in the sidebar, and on hover over its name or plate. */
+.app:not(.is-phone) .thread-band .band-where {
+  display: none;
+}
 /* An empty band: still a title bar to drag the window by. */
 .band-gap {
   flex: 1;
@@ -3049,6 +3054,13 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--faint);
   padding: 24px;
 }
+/* An empty state's one glyph, before its one line. */
+.empty-glyph {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 15px;
+  vertical-align: -1px;
+}
 
 .tiles {
   display: grid;
@@ -3433,6 +3445,22 @@ td.task-last {
 .settings-tab.is-empty {
   color: var(--faint);
 }
+/* A section's glyph before its name (SettingsGlyphs.tsx), lined up with the
+   projects' icons under Projects. */
+.settings-tab-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-glyph {
+  flex: none;
+  color: var(--faint);
+}
+.settings-tab:hover .settings-glyph,
+.settings-tab.is-on .settings-glyph {
+  color: var(--accent);
+}
 .settings-tab-count {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -3735,6 +3763,52 @@ td.task-last {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
+}
+/* Settings reads as labels and controls: a row's hint waits under its label
+   and shows, as a small card, when the pointer rests on the row's text or its
+   control has the keyboard. It stays in the page for screen readers and
+   search, and shows in place while searching (the pane's is-filtering), so a
+   match in it is seen. A hint holding a link or a button stays in place, as
+   does one marked is-shown: the few a label can't do without. */
+@media (hover: hover) {
+  .settings-pane:not(.is-filtering) .setting-text:has(> .setting-hint) {
+    position: relative;
+  }
+  .settings-pane:not(.is-filtering) .setting-text > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: -10px;
+    z-index: 15;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(460px, calc(100% + 20px));
+    padding: 8px 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--raised);
+    box-shadow: var(--shadow-float);
+    color: var(--text);
+    opacity: 0;
+    transform: translateY(-3px);
+    pointer-events: none;
+    transition:
+      opacity var(--dur-quick, 0.12s) ease,
+      transform var(--dur-quick, 0.12s) ease;
+  }
+  .settings-pane:not(.is-filtering) .setting-text:hover > .setting-hint,
+  .settings-pane:not(.is-filtering) .setting:not(.setting-stack):focus-within .setting-text > .setting-hint {
+    opacity: 1;
+    transform: none;
+    transition-delay: 0.3s;
+  }
+  /* The label says there's more to read under it. */
+  .settings-pane:not(.is-filtering) .setting-text:has(> .setting-hint:not(.is-shown, :has(a, button, input, select, textarea))) > .setting-label {
+    cursor: help;
+  }
+  .settings-pane:not(.is-filtering) .setting-text:hover:has(> .setting-hint:not(.is-shown, :has(a, button, input, select, textarea))) > .setting-label {
+    text-decoration: underline dotted var(--faint);
+    text-underline-offset: 3px;
+  }
 }
 .stepper {
   display: flex;
@@ -5162,6 +5236,36 @@ td.task-last {
 }
 .ts-part.is-ask {
   color: var(--st-waiting);
+}
+/* On the line above the terminal, the words keep the text's color and a
+   mark before each carries its tone (TurnStrip.tsx ToneMark). */
+.ts-parts {
+  column-gap: 16px;
+}
+.ts-parts .ts-part {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--text);
+}
+.ts-tone {
+  font-size: 11px;
+  font-weight: 700;
+}
+.ts-tone.is-good {
+  color: var(--st-done);
+}
+.ts-tone.is-bad {
+  color: var(--st-error);
+}
+.ts-tone.is-ask {
+  color: var(--st-waiting);
+  font-size: 8px;
+  transform: translateY(-1px);
+}
+.ts-more {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
 }
 .ts-ago {
   color: var(--faint);
@@ -8104,6 +8208,17 @@ button.attempt-status:hover span:nth-child(2) {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+/* A branch's cost and the main checkout's note wait for the pointer, with
+   the band's actions: the head reads as just the branch's name. */
+@media (hover: hover) {
+  .band-head :is(.band-cost, .band-note) {
+    opacity: 0;
+    transition: opacity var(--dur-quick) ease;
+  }
+  .band-head:is(:hover, :focus-within) :is(.band-cost, .band-note) {
+    opacity: 1;
+  }
+}
 
 /* ---------- sounds, time and file drops ---------- */
 
@@ -10084,6 +10199,14 @@ button.board-main:hover .board-title {
   color: var(--faint);
   font-size: 11.5px;
 }
+/* What an idea hasn't been given (a priority, a deadline) and the project
+   picker, which its group's name already says, wait for the pointer or the
+   keyboard: a row reads as its words, its score and its age. */
+@media (hover: hover) {
+  .idea:not(:hover, :focus-within, .is-selected) :is(.idea-prio:not(.is-high, .is-medium, .is-low), .idea-add-due, .idea-project) {
+    display: none;
+  }
+}
 .idea-actions {
   display: flex;
   align-items: center;
@@ -10161,6 +10284,16 @@ button.board-main:hover .board-title {
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--line);
+}
+/* The columns' names once, on the rows' grid (.auto-head). */
+.auto-cols {
+  display: grid;
+  grid-template-columns: 9px 8px minmax(140px, 1.3fr) minmax(110px, 1fr) minmax(100px, 0.8fr) minmax(100px, 0.8fr) minmax(140px, 1.4fr);
+  column-gap: 12px;
+  padding: 7px 12px 7px 4px;
+  border-bottom: 1px solid var(--line);
+  color: var(--faint);
+  font-size: 11.5px;
 }
 .auto-job {
   border-bottom: 1px solid var(--line);
@@ -11426,15 +11559,56 @@ button.board-main:hover .board-title {
   margin-left: 0;
 }
 .inbox-keys {
-  margin: 0 8px 0 0;
+  margin: 0;
   color: var(--faint);
   font-size: 11.5px;
   white-space: nowrap;
 }
-@container band (max-width: 980px) {
-  .inbox-keys {
-    display: none;
-  }
+/* The keys as one quiet "Keys" chip; the whole list opens under it on
+   hover or focus. */
+.inbox-keys-wrap {
+  position: relative;
+  margin-right: 8px;
+}
+.inbox-keys-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: help;
+}
+.inbox-keys-wrap > .inbox-keys {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-float);
+  color: var(--muted);
+  line-height: 1.9;
+  white-space: normal;
+  width: max-content;
+  max-width: 300px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-quick) ease;
+}
+.inbox-keys-wrap:is(:hover, :focus-visible) > .inbox-keys {
+  opacity: 1;
+}
+.inbox-keys-wrap:focus-visible {
+  outline: none;
+}
+.inbox-keys-wrap:focus-visible > .inbox-keys-chip {
+  box-shadow: var(--ring-cursor);
 }
 .inbox-chord {
   color: var(--accent);
@@ -15572,6 +15746,21 @@ button.status-row:focus-visible {
 }
 .feed-kind.is-failed {
   --k: var(--st-error);
+}
+/* A flagged row's one mark: the flag, no box. */
+.feed-kind.is-followup {
+  display: inline-flex;
+  padding: 0;
+  box-shadow: none;
+}
+.feed-bad {
+  color: var(--st-error);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.feed-empty-mark {
+  margin-right: 6px;
+  color: var(--st-done);
 }
 .feed-age {
   flex: none;

@@ -50,11 +50,10 @@ export function MetricsView() {
     <section className="usage metrics" aria-labelledby="metrics-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="metrics-title">Metrics</h1>
-          <p className="usage-sub">
-            How you use Observatory on the desktop, the web and the phone, to know what to improve.
-            {summary && (summary.source === "hub" && hub ? ` Counted on ${hub.name}.` : " This machine's own.")}
-          </p>
+          <h1 id="metrics-title" title="How you use Observatory on the desktop, the web and the phone, to know what to improve.">
+            Metrics
+          </h1>
+          {summary && <p className="usage-sub">{summary.source === "hub" && hub ? `Counted on ${hub.name}` : "This machine's own"}</p>}
         </div>
         <div className="usage-controls" ref={controls}>
           <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
