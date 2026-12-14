@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { currentTodo, openTodos, parseTodos, planStepSaid, replayPlans, runPlan, stepKey, todosDone } from '../src/nebula/readerTodos.ts';
+import { currentTodo, latestTodos, openTodos, parseTodos, planStepSaid, replayPlans, runPlan, stepKey, todosDone } from '../src/nebula/readerTodos.ts';
 
 const LIST = {
   todos: [
@@ -44,10 +44,12 @@ test('the latest list docks while some of it is left', () => {
   const done = { todos: LIST.todos.map((t) => ({ ...t, status: 'completed' })) };
   assert.equal(openTodos([e(0, [step(LIST)]), e(1, [{ tool: 'Read', target: '', ok: true }])]).length, 3);
   assert.equal(openTodos([e(0, [step(LIST)]), e(1, [step(done)])]), null, 'all done since');
+  assert.equal(todosDone(latestTodos([e(0, [step(LIST)]), e(1, [step(done)])])), '3/3', 'the Progress strip keeps it, done');
   assert.equal(openTodos([e(0, [step(done), step(LIST)])]).length, 3, 'the last call in a run counts');
   assert.equal(openTodos([]), null);
   const you = { n: 9, kind: 'you', text: 'next thing', at: 0, steps: [] };
   assert.equal(openTodos([e(0, [step(LIST)]), you]), null, 'a list from before your last message');
+  assert.equal(latestTodos([e(0, [step(done)]), you]), null, 'done or not');
   assert.equal(openTodos([you, e(10, [step(LIST)])]).length, 3, 'one from this turn');
 });
 

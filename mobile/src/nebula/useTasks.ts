@@ -1,0 +1,84 @@
+// The Tasks tab's data (S96): every reached machine's threads by where they
+// stand (taskStates.ts, shared), with Decisions' list (so Ready for you's
+// "to decide" is the very list Decisions shows), the threads at a usage
+// limit (S85's records) and the leads left out; each machine's best-scored
+// ideas; and the working threads' live lines, read off their terminals a
+// few at a time while the tab is on screen.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
+import { byState, tasksAcross, upNext, type ByState, type NextIdea, type Task } from "@shared/nebula/taskStates";
+import { localDay } from "@shared/nebula/ideaList";
+import { useMachines } from "./fleet";
+import { useDecisions, type Decision } from "./decisions";
+import { useLimited } from "./health";
+import { leadKeys, useLeadsAcross } from "./useLeads";
+import { readScreen } from "./screen";
+import { readLive, type LiveLine } from "./liveLine";
+import { hasIdeas, ideaMachinesOf } from "./taskView";
+
+export interface Tasks {
+  all: Task[];
+  by: ByState;
+  next: NextIdea[];
+  /** Some machine's desktop keeps ideas: Up next has something to say. */
+  ideas: boolean;
+  /** Decisions' list, by threadKey: what each waits on. */
+  decisions: ReadonlyMap<string, Decision>;
+  /** A machine's world is in. */
+  loaded: boolean;
+}
+
+export function useTasks(now: number): Tasks {
+  const machines = useMachines();
+  const { list } = useDecisions();
+  const limited = useLimited();
+  const leads = useLeadsAcross();
+  const hide = useMemo(() => leadKeys(leads), [leads]);
+  const loaded = useMemo(() => machines.filter((m) => m.world.loaded), [machines]);
+  const all = useMemo(() => tasksAcross({ machines: loaded, decisions: list.map((d) => d.key), limited, hide, now }), [loaded, list, limited, hide, now]);
+  const by = useMemo(() => byState(all), [all]);
+  const ideaMs = useMemo(() => ideaMachinesOf(loaded), [loaded]);
+  const day = localDay(new Date(now));
+  const next = useMemo(() => upNext(ideaMs, day), [ideaMs, day]);
+  const decisions = useMemo(() => new Map(list.map((d) => [d.key, d])), [list]);
+  return { all, by, next, ideas: hasIdeas(ideaMs), decisions, loaded: loaded.length > 0 };
+}
+
+/** Working threads whose live line is read at once: each read is up to
+ *  48 KB of screen and a parse, so only the first few listed. */
+export const LIVE_MAX = 4;
+/** How often each is read again while the tab is on screen. */
+const LIVE_EVERY_MS = 6_000;
+
+/** The live line of the first few working threads, by threadKey, read one
+ *  at a time while `on` (the tab on screen, the app in front). */
+export function useLiveLines(working: readonly Task[], on: boolean): Record<string, LiveLine> {
+  const [lines, setLines] = useState<Record<string, LiveLine>>({});
+  const rows = useRef(working);
+  rows.current = working;
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    let t: ReturnType<typeof setTimeout>;
+    const pass = async () => {
+      const now = rows.current.filter((r) => r.agent.status === "running" && r.agent.alive).slice(0, LIVE_MAX);
+      for (const r of now) {
+        if (!live) return;
+        if (AppState.currentState !== "active") break;
+        const screen = await readScreen(r.hostId, r.agent).catch(() => null);
+        if (!live) return;
+        if (screen) {
+          const l = readLive(screen);
+          setLines((m) => ({ ...m, [r.key]: l }));
+        }
+      }
+      if (live) t = setTimeout(pass, LIVE_EVERY_MS);
+    };
+    void pass();
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [on]);
+  return lines;
+}
