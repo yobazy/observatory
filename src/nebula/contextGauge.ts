@@ -106,11 +106,12 @@ const ESCAPES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[
 
 /** Whether the end of a Claude Code terminal's output is it compacting the
  *  conversation: its "Compacting conversation…" spinner, not yet followed
- *  by "Compacted". */
+ *  by its word that it's done ("Compacted (ctrl+o…)", or "Conversation
+ *  compacted" as other versions say it). */
 export function compactingIn(output: string): boolean {
   const text = output.replace(ESCAPES, "");
   const at = text.lastIndexOf("Compacting conversation");
-  return at >= 0 && at > text.lastIndexOf("Compacted");
+  return at >= 0 && at > Math.max(text.lastIndexOf("Compacted"), text.lastIndexOf("compacted"));
 }
 
 const same = (a: object | undefined, b: object | undefined) => a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));

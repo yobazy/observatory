@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compactionSizes, gauge, keepMeter, windowOf } from '../src/nebula/contextGauge.ts';
+import { compactingIn, compactionSizes, gauge, keepMeter, windowOf } from '../src/nebula/contextGauge.ts';
 
 const ctx = (tokens, model = 'claude-opus-5-5', window = undefined) => ({ tokens, model, window, at: 0 });
 
@@ -50,6 +50,15 @@ test('a compaction says its sizes before and after', () => {
   assert.equal(compactionSizes({ before: 152_345 }), '152k tokens before', 'no request since');
   assert.equal(compactionSizes({ before: 0, after: 9_800 }), '9.8k tokens after');
   assert.equal(compactionSizes({ before: 0 }), null);
+});
+
+test("the terminal says it's compacting until it says it's done", () => {
+  const spin = '\r\x1b[K✻ Compacting conversation… (esc to interrupt · 3s)';
+  assert.equal(compactingIn(`› /compact\n${spin}`), true);
+  assert.equal(compactingIn(`${spin}\r\x1b[K⎿  Compacted (ctrl+o to see full summary)\n› `), false);
+  assert.equal(compactingIn(`${spin}\r\x1b[K✻ Conversation compacted (ctrl+o for history)\n› `), false, 'said the other way round');
+  assert.equal(compactingIn(`⎿  Compacted (ctrl+o to see full summary)\n› /compact\n${spin}`), true, 'an older one, then a new one running');
+  assert.equal(compactingIn('› fix the build\n✻ Thinking…'), false);
 });
 
 test('a read that says the same keeps the meter objects it had', () => {
