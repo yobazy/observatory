@@ -2569,7 +2569,7 @@ export function Reader({
                     </span>
                   </div>
                 ))}
-                {suggesting && !run && Array.isArray(next) && next.length > 0 && !draft && !outbox && !(state.queue[agent.id] ?? []).length && (
+                {suggesting && !run && Array.isArray(next) && next.length > 0 && !draft && !(outbox && !landed) && !(state.queue[agent.id] ?? []).length && (
                   <div className="rd-next" role="group" aria-label="Suggested next prompts">
                     {next.map((p) => (
                       <button

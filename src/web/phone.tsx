@@ -8,7 +8,9 @@ import { getState, setState, subscribe } from "../nebula/store";
 import { getSidebarPrefs, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { IS_WEB } from "./platform";
 import { useThreadLink } from "./threadLink";
+import { useHeldReply } from "./heldReply";
 import "./phone.css";
+import "./chat.css";
 
 export const PHONE_WIDTH = 700;
 const QUERY = `(max-width: ${PHONE_WIDTH}px)`;
@@ -178,6 +180,7 @@ export function usePhone(): { on: boolean; pane: PhonePane; moving: boolean; bac
   }, [on]);
   useKeyboardInset(on);
   useLongPress(on);
+  useHeldReply(on);
 
   // The list first, even with a thread remembered from last time.
   const [pane, setPane] = useState<PhonePane>("list");

@@ -35,6 +35,8 @@ import { BandMore, LivePlates } from "./TopBand";
 import { MachineTag } from "./MachineTag";
 import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
+import { useIsPhone } from "../web/phone";
+import { PhoneTitle } from "../web/PhoneTitle";
 
 export function ThreadBand({
   agent,
@@ -67,6 +69,7 @@ export function ThreadBand({
   const [noting, setNoting] = useState(false);
   const inspector = useInspector();
   const treeShown = inspector.open && inspector.tab === "files";
+  const phone = useIsPhone();
   const session = agent ?? tab;
   if (!session) {
     return (
@@ -110,19 +113,25 @@ export function ThreadBand({
   return (
     <header className="pane-head top-band thread-band" data-tauri-drag-region>
       <div className="pane-title" data-tauri-drag-region>
-        {agent && (
-          <span className="band-plate" title={about}>
-            <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} />
-          </span>
+        {phone && agent ? (
+          <PhoneTitle agent={agent} project={project} />
+        ) : (
+          <>
+            {agent && (
+              <span className="band-plate" title={about}>
+                <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} />
+              </span>
+            )}
+            <RenameableTitle
+              key={session.id}
+              name={session.name}
+              about={about}
+              onRename={(name) =>
+                agent ? request("RenameAgent", { id: agent.id, name }) : request("RenameTerminal", { id: tab!.id, name })
+              }
+            />
+          </>
         )}
-        <RenameableTitle
-          key={session.id}
-          name={session.name}
-          about={about}
-          onRename={(name) =>
-            agent ? request("RenameAgent", { id: agent.id, name }) : request("RenameTerminal", { id: tab!.id, name })
-          }
-        />
         <span className="pane-meta">
           {agent && (
             <span className={`pill pill-${shellRun ? "running" : agent.status}`} title={agentSpec(agent)}>
