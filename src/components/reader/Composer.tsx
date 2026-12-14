@@ -292,18 +292,22 @@ export function QueueRows({
 }) {
   const goes = atPrompt || isIdle(agent);
   const now = Date.now();
-  return queue.map((q) => (
+  // The queue goes in order: what's behind a continue held for a limit's reset waits for it too.
+  const held = queue.findIndex((q) => !due(q, now));
+  return queue.map((q, i) => (
     <div key={q.id} className="rd-you is-queued">
       {q.text}
       <span className="rd-queued-bar">
         <span>
           {!due(q, now)
             ? `Queued, sent ${when(q.notBefore!, now)} when the limit resets`
-            : atPrompt && q.afterAgents
-              ? "Queued, sent when its agents finish"
-              : goes
-                ? "Queued. Its turn is over, so it goes in a moment"
-                : "Queued, sent when its turn ends"}
+            : held >= 0 && held < i
+              ? "Queued, sent after the limit resets"
+              : atPrompt && q.afterAgents
+                ? "Queued, sent when its agents finish"
+                : goes
+                  ? "Queued. Its turn is over, so it goes in a moment"
+                  : "Queued, sent when its turn ends"}
         </span>
         {goes && due(q, now) && (
           <button className="link-btn" onClick={() => onSendNow(q)}>
