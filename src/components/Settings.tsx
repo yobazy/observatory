@@ -29,7 +29,7 @@ import {
 import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/theme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { openLeadChat } from "../nebula/leadCalls";
-import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/quickCapture";
+import { FromAnyApp } from "./SettingsHotkeys";
 import { play } from "../nebula/delight";
 import { chosenEditor, useEditors } from "./Editor";
 import { getVersion } from "@tauri-apps/api/app";
@@ -979,35 +979,6 @@ function MenuBar() {
   );
 }
 
-/** The system-wide hotkey that starts a new task (desktop.ts). */
-function QuickCapture() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="From any app">
-      <Setting id="quick-capture">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-capture">
-            Quick capture hotkey
-          </label>
-          <span className="setting-hint">Starts a new task from any app: pick the project, type, done.</span>
-        </div>
-        <select
-          id="set-capture"
-          className="setting-input"
-          value={prefs.quickCapture ?? QUICK_CAPTURE_DEFAULT}
-          onChange={(e) => void savePrefs({ ...prefs, quickCapture: e.target.value })}
-        >
-          {QUICK_CAPTURE_CHOICES.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-      </Setting>
-    </Group>
-  );
-}
-
 function ColorTheme({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
   const { prefs } = useAppState();
   const theme = themeName(settings.theme);
@@ -1155,7 +1126,7 @@ function CodeEditor() {
 function Shortcuts() {
   return (
     <>
-      <QuickCapture />
+      <FromAnyApp />
       <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
         <dl className="shortcuts">
           {SHORTCUTS.map(([k, what]) => (

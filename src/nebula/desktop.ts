@@ -1,13 +1,14 @@
 // The app's life outside its window: the menu bar icon (tray.rs) kept in
 // step with what's waiting, closing to the menu bar, and a system-wide
-// hotkey that brings up a new task from anywhere.
-import { useEffect, useRef, useSyncExternalStore } from "react";
+// hotkey that brings up a new task from anywhere, and Quick entry's (S99).
+import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isPreview } from "./client";
 import { flashSetting, getState, projectOfWorktree, subscribe, threadAgents, waitingAgents } from "./store";
 import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "./quickCapture";
+import { hotkeyLabel, hotkeyPlan, QUICK_ENTRY_DEFAULT, wantedHotkeys, type Binding, type HotkeyAction } from "./quickEntry";
 
 export { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT };
 
@@ -66,27 +67,58 @@ export function useDesktopShell(onCapture: () => void, onOpenAgent: (id: string)
     return () => void off.then((f) => f());
   }, []);
 
-  // The system-wide hotkey, re-registered when it's changed in Settings.
-  // Registration goes through one queue: an unregister still in flight
-  // (StrictMode's double effect, a quick change of key) would otherwise
-  // land after the next register and take the new hotkey with it.
-  const key = useQuickCaptureKey();
-  const capture = useRef(onCapture);
-  capture.current = onCapture;
+  // The system-wide hotkeys, quick capture and Quick entry (S99),
+  // registered at start and again when they're changed in Settings.
+  const wanted = useWantedHotkeys();
+  captureNow = onCapture;
+  // A change moves only the hotkey that changed; all go when the window does.
   useEffect(() => {
-    if (isPreview() || key === "off") return;
-    void hotkeys(async (gs) => {
-      if (await gs.isRegistered(key)) await gs.unregister(key);
-      await gs.register(key, (e) => {
-        if (e.state === "Pressed") void invoke("show_main_window").then(() => capture.current());
-      });
-    }).catch((e) => {
-      const label = QUICK_CAPTURE_CHOICES.find((c) => c.value === key)?.label ?? key;
-      flashSetting(`Couldn't set the quick-capture hotkey ${label}; another app may have it. Pick another in Settings.`, { tab: "Shortcuts", row: "quick-capture" });
-      console.warn("[nebula] quick-capture hotkey", key, e);
-    });
-    return () => void hotkeys((gs) => gs.unregister(key)).catch(() => {});
-  }, [key]);
+    if (!isPreview()) applyHotkeys(JSON.parse(wanted) as Binding[]);
+  }, [wanted]);
+  useEffect(() => () => void (isPreview() || applyHotkeys([])), []);
+}
+
+/** What the main window does on each hotkey: capture brings it up with New
+ *  task; Quick entry shows its box over whatever app is in front, or hides it. */
+let captureNow: () => void = () => {};
+const ACTIONS: Record<HotkeyAction, () => void> = {
+  capture: () => void invoke("show_main_window").then(() => captureNow()),
+  entry: () => void invoke("quick_entry", { show: null }).catch((e) => console.warn("[nebula] quick entry", e)),
+};
+const ROW: Record<HotkeyAction, { what: string; row: string }> = {
+  capture: { what: "quick-capture hotkey", row: "quick-capture" },
+  entry: { what: "Quick entry hotkey", row: "quick-entry" },
+};
+
+/** The hotkeys registered now, as quickEntry.ts's plan reads them. */
+let registered: Binding[] = [];
+
+/** Register what's wanted and drop what isn't (quickEntry.ts hotkeyPlan). It
+ *  goes through one queue: an unregister still in flight (StrictMode's
+ *  double effect, a quick change of key) would otherwise land after the
+ *  next register and take the new hotkey with it. */
+function applyHotkeys(wanted: Binding[]) {
+  void hotkeys(async (gs) => {
+    const plan = hotkeyPlan(registered, wanted);
+    for (const key of plan.unregister) {
+      await gs.unregister(key).catch(() => {});
+      registered = registered.filter((b) => b.key !== key);
+    }
+    for (const b of plan.register) {
+      try {
+        // One left from before this page reloaded would refuse the register.
+        if (await gs.isRegistered(b.key)) await gs.unregister(b.key);
+        await gs.register(b.key, (e) => {
+          if (e.state === "Pressed") ACTIONS[b.action]();
+        });
+        registered = [...registered, b];
+      } catch (e) {
+        const label = QUICK_CAPTURE_CHOICES.find((c) => c.value === b.key)?.label ?? hotkeyLabel(b.key);
+        flashSetting(`Couldn't set the ${ROW[b.action].what} ${label}; another app may have it. Pick another in Settings.`, { tab: "Shortcuts", row: ROW[b.action].row });
+        console.warn("[nebula] hotkey", b.key, e);
+      }
+    }
+  }).catch(() => {});
 }
 
 type GlobalShortcut = typeof import("@tauri-apps/plugin-global-shortcut");
@@ -102,7 +134,12 @@ function hotkeys<T>(fn: (gs: GlobalShortcut) => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Only the hotkey matters here: select it, rather than re-render on every store write. */
-function useQuickCaptureKey(): string {
-  return useSyncExternalStore(subscribe, quickCaptureKey);
+/** The hotkeys Settings ask for, as one string: only they matter here, so
+ *  select them rather than re-render on every store write. */
+function wantedNow(): string {
+  const p = getState().prefs;
+  return JSON.stringify(wantedHotkeys({ quickCapture: quickCaptureKey(), quickEntry: p.quickEntry ?? QUICK_ENTRY_DEFAULT }));
+}
+function useWantedHotkeys(): string {
+  return useSyncExternalStore(subscribe, wantedNow);
 }

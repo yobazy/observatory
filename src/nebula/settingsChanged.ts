@@ -17,6 +17,7 @@ import { DEFAULT_STALE_DAYS } from "./triage.ts";
 import { DEFAULT_TASK_BUDGET } from "./stuck.ts";
 import { DEFAULT_PARK_DAYS } from "./park.ts";
 import { QUICK_CAPTURE_DEFAULT } from "./quickCapture.ts";
+import { QUICK_ENTRY_DEFAULT } from "./quickEntry.ts";
 import { machineList } from "./machines.ts";
 
 /** Everything a row's value is read from. */
@@ -182,6 +183,7 @@ const HAND: Record<string, Default> = {
   "use-log": pref("keepUseLog", false),
   // Shortcuts
   "quick-capture": pref("quickCapture", QUICK_CAPTURE_DEFAULT),
+  "quick-entry": pref("quickEntry", QUICK_ENTRY_DEFAULT),
 };
 
 /** A data row's default: its `def`, read the way its control reads it. */
