@@ -4,6 +4,7 @@
 import type { State } from "./store";
 import type { DesktopPrefs } from "./theme";
 import { liveNotes } from "./branchNotes.ts";
+import { liveThreadRice } from "./riceMotion.ts";
 
 /** What `pruned` reads of the app's state. */
 export type PruneState = Pick<State, "loaded" | "agents" | "worktrees" | "projects"> & Partial<Pick<State, "hubs">>;
@@ -49,6 +50,8 @@ export function pruned(s: PruneState, prefs: DesktopPrefs): DesktopPrefs {
     parkKeep: keep(prefs.parkKeep),
     // "Continued from" links (continuation.ts), by the thread that continues.
     continuedFrom: keep(prefs.continuedFrom),
+    // A thread's own Matrix score (riceMotion.ts), once it's archived as well as gone.
+    threadRice: liveThreadRice(prefs.threadRice, s.agents),
     // Branch notes (branchNotes.ts), once their worktree is deleted.
     worktreeNotes: liveNotes(prefs.worktreeNotes, new Set(Object.values(s.worktrees).map((w) => w.path))),
   };

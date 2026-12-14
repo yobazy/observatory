@@ -3,8 +3,13 @@
 // ideas it has open, and what's live there now: threads waiting on you,
 // finished and unread, open pull requests, overdue ideas. The top row
 // answers "which project". Clicking one shows its ideas on the matrix.
+// Beside the backlog, what's in motion there (S112): how many, and their
+// scores summed (value for the effort left). The rank stays the backlog's:
+// it answers where to start something, and work in motion isn't a reason to
+// start more there; its count sits beside it to temper that.
 import { due, isOpen, type Idea } from "../nebula/ideaList";
 import { setProjectReach } from "../nebula/ideas";
+import { motionByProject, WIP_LIMIT, type MotionItem } from "../nebula/riceMotion";
 import { backlogValue, DEFAULT_REACH, round1, type Ranked } from "../nebula/rice";
 import { projectAgents, projectWorktrees, type State } from "../nebula/store";
 import type { Project } from "../nebula/types";
@@ -23,9 +28,13 @@ interface ProjectRow {
   unread: number;
   prs: number;
   overdue: number;
+  /** In motion there (S112), and their scores summed. */
+  moving: number;
+  movingValue: number;
 }
 
-function rowsOf(state: State, projects: Project[], ideas: Idea[], ranked: Ranked[], today: string): ProjectRow[] {
+function rowsOf(state: State, projects: Project[], ideas: Idea[], ranked: Ranked[], motion: MotionItem[], today: string): ProjectRow[] {
+  const by = motionByProject(motion);
   const of = (repo: string | null) => ({
     open: ideas.filter((i) => isOpen(i) && i.project === repo),
     scores: ranked.filter((r) => r.idea.project === repo).map((r) => r.score.score),
@@ -47,10 +56,12 @@ function rowsOf(state: State, projects: Project[], ideas: Idea[], ranked: Ranked
         return pr?.kind === "found" && (pr.pr.state === "open" || pr.pr.state === "draft");
       }).length,
       overdue: open.filter((i) => due(i, today) === "overdue").length,
+      moving: by.get(p.repo_path)?.count ?? 0,
+      movingValue: by.get(p.repo_path)?.value ?? 0,
     };
   });
   const loose = of(null);
-  if (loose.open.length)
+  if (loose.open.length || by.has(null))
     rows.push({
       key: "unsorted",
       project: null,
@@ -62,6 +73,8 @@ function rowsOf(state: State, projects: Project[], ideas: Idea[], ranked: Ranked
       unread: 0,
       prs: 0,
       overdue: loose.open.filter((i) => due(i, today) === "overdue").length,
+      moving: by.get(null)?.count ?? 0,
+      movingValue: by.get(null)?.value ?? 0,
     });
   // Best backlog first; then the one with more open; the sidebar's order after.
   return rows.map((r, n) => ({ r, n })).sort((a, b) => b.r.value - a.r.value || b.r.open - a.r.open || a.n - b.n).map(({ r }) => r);
@@ -72,6 +85,7 @@ export function MatrixProjects({
   projects,
   ideas,
   ranked,
+  motion,
   today,
   onOpen,
 }: {
@@ -79,11 +93,13 @@ export function MatrixProjects({
   projects: Project[];
   ideas: Idea[];
   ranked: Ranked[];
+  /** Everything in motion (riceMotion.ts), every project's. */
+  motion: MotionItem[];
   today: string;
   /** Show one project's ideas: a repo path, or "unsorted". */
   onOpen: (key: string) => void;
 }) {
-  const rows = rowsOf(state, projects, ideas, ranked, today);
+  const rows = rowsOf(state, projects, ideas, ranked, motion, today);
   const top = Math.max(1, ...rows.map((r) => r.value));
   return (
     <section className="mx-projects" aria-label="Projects by backlog value">
@@ -92,7 +108,11 @@ export function MatrixProjects({
         <span>Project</span>
         <span title="Who its work helps; its ideas inherit it">Reach</span>
         <span className="is-num">Open</span>
-        <span>Backlog value</span>
+        <span title="The sum of its three best open ideas' scores: what's worth starting there">Backlog value</span>
+        <span className="is-num" title="Threads moving there now, started ideas among them">
+          In motion
+        </span>
+        <span title="Their scores summed: value for the effort you have left on them">Value moving</span>
         <span>Live now</span>
       </div>
       <ol>
@@ -130,6 +150,18 @@ export function MatrixProjects({
                 <span className="mx-bar" aria-hidden>
                   <span style={{ width: `${(r.value / top) * 100}%` }} />
                 </span>
+              </span>
+              <span
+                className={`mx-proj-moving is-num${r.moving >= WIP_LIMIT ? " is-busy" : ""}`}
+                title={r.moving ? `${r.moving} in motion${r.moving >= WIP_LIMIT ? ": finishing one may be worth more than starting another" : ""}` : "Nothing moving here"}
+              >
+                {r.moving || <span className="mx-live-none">–</span>}
+              </span>
+              <span
+                className="mx-proj-moving-value"
+                title={r.moving ? (r.movingValue ? `Their scores summed, for the effort you have left on them` : "None of them scored yet") : undefined}
+              >
+                {r.movingValue ? round1(r.movingValue) : <span className="mx-live-none">–</span>}
               </span>
               <span className="mx-live">
                 {live.length ? (

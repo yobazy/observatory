@@ -286,6 +286,8 @@ mod tests {
             "ideas": [
                 { "text": "Cache the plant images", "project": "/src/garden", "createdAt": 1, "rice": { "impact": 2, "confidence": 0.8, "effort": 0.5 } },
                 { "text": "Done already", "project": null, "createdAt": 2, "doneAt": 5, "rice": { "reach": 10, "impact": 3, "confidence": 1, "effort": 0.25 } },
+                // In motion on the Matrix (S112), but the brief's top is what to start.
+                { "text": "Started already", "project": null, "createdAt": 5, "startedAs": "agent-7", "rice": { "reach": 10, "impact": 3, "confidence": 1, "effort": 0.25 } },
                 { "text": "Due tomorrow", "project": null, "createdAt": 3, "deadline": "2026-12-15", "rice": { "reach": 2, "impact": 2, "confidence": 1, "effort": 0.5 } },
                 { "text": "Not scored", "project": null, "createdAt": 4 }
             ]
