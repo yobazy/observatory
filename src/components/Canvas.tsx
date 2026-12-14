@@ -14,7 +14,7 @@ import { cardsOf, dropZone, layout, px, resizeSplit, clampRatio, VIEW_LABEL, typ
 import { ContextMenu, type MenuItem } from "./Menu";
 import { onViewDrop, useViewDrag, type ViewDrag } from "./cardDrag";
 import { T } from "../nebula/motion";
-import { ease, reducedMotion } from "../nebula/reducedMotion";
+import { ease, modalOpen, reducedMotion } from "../nebula/reducedMotion";
 import "./canvas.css";
 
 export const GAP = 6;
@@ -82,7 +82,7 @@ export function Canvas(p: CanvasProps) {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey || e.ctrlKey || getState().view !== "sessions") return;
       // Not behind a dialog, the palette or a menu.
-      if (document.querySelector(".scrim, [role='dialog'], [role='menu']")) return;
+      if (modalOpen()) return;
       const k = keys.current;
       if (e.code === "KeyD" && !e.altKey && k.onSplit) {
         e.preventDefault();

@@ -11,8 +11,8 @@ import {
 import { T } from "../nebula/motion";
 import { reducedMotion } from "../nebula/reducedMotion";
 
-/** How long a fold takes: .fold's --fold-ms in styles.css is --t-ui. */
-const FOLD_MS = T.ui;
+/** How long a fold takes: .fold's --fold-ms in styles.css is --t-layout. */
+const FOLD_MS = T.layout;
 
 export function Fold({
   open,

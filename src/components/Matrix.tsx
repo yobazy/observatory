@@ -14,6 +14,7 @@ import { MatrixProjects } from "./MatrixProjects";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
 import { Breakdown, fieldsOf } from "./RiceFields";
+import { modalOpen } from "../nebula/reducedMotion";
 
 const UNSORTED = "unsorted";
 const KEYS: Record<string, Field> = { r: "reach", i: "impact", c: "confidence", e: "effort" };
@@ -75,7 +76,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement) return;
-      if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".scrim, [role='dialog'], [role='menu']")) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || modalOpen()) return;
       const k = keys.current;
       if (k.tab !== "ideas" || !k.order.length) return;
       const idx = k.cursorRow ? k.order.indexOf(k.cursorRow) : -1;

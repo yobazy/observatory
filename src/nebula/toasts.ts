@@ -1,4 +1,4 @@
-// The notices on screen as a stack (Notice in AddProject.tsx): the store
+// The notices on screen as a stack (Notice.tsx): the store
 // has one notice at a time; a newer one goes on top and the ones it
 // replaced step back behind it, up to three standing, until the newest
 // goes and takes them with it.

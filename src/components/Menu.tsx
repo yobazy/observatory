@@ -33,7 +33,7 @@ export function ContextMenu(p: MenuProps) {
  *  from where it had got to. */
 export const MENU_EXIT: ExitSpec = {
   parts: [{ to: { opacity: 0 } }],
-  before: (copy) => {
+  prelude: (copy) => {
     const item = copy.querySelector<HTMLElement>("[data-picked]");
     if (!item) return 0;
     for (const other of copy.querySelectorAll(".is-hover")) other.classList.remove("is-hover");

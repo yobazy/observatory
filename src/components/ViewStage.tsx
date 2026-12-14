@@ -1,25 +1,24 @@
-// The page over the threads (usage, settings, the inbox…): each comes in
-// with a short crossfade as it slides 12px into place, and goes with a
-// quicker fade, sliding back out when you return to the threads. It never
-// holds up a click: the one leaving is a copy that takes no input
-// (useExit.ts), and the threads stay visible under the one coming until
-// it's in (styles.css .app.is-overlay).
+// The page over the threads (usage, settings, the inbox…). It's there,
+// opaque, the frame you ask for it; what's on it fades in as it slides 6px
+// into place (styles.css). Another page coming simply covers it. Going back
+// to the threads, a copy of it fades and slides back out over them
+// (useExit.ts), taking no input.
 import { useRef, type ReactNode } from "react";
+import { getState } from "../nebula/store";
 import { useExit, type ExitSpec } from "./useExit";
 
-const page = ":scope > *";
 const VIEW_EXIT: ExitSpec = {
-  parts: [{ sel: page, to: { opacity: 0, transform: "translateX(12px)" } }],
-  // Giving way to another page, it fades in place under it.
-  partsAt: (parent) =>
-    (parent as Element).querySelector(":scope > .view-stage:not([data-ghost])")
-      ? [{ sel: page, to: { opacity: 0, transform: "none" } }]
-      : [{ sel: page, to: { opacity: 0, transform: "translateX(12px)" } }],
+  parts: [{ sel: ":scope > *", to: { opacity: 0, transform: "translateX(6px)" } }],
+  // A page replacing it is opaque from its first frame: a copy wouldn't show.
+  skip: () => getState().view !== "sessions",
+  same: (el, copy) => el.dataset.view === copy.dataset.view,
+  // Under the page that's up, if one is.
+  before: (parent) => (parent as Element).querySelector(":scope > .view-stage:not([data-ghost])"),
 };
 
 export function ViewStage({ view, children }: { view: string; children: ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
-  useExit(el, `view ${view}`, VIEW_EXIT);
+  useExit(el, "view", VIEW_EXIT);
   return (
     <div ref={el} className="view-stage" data-view={view}>
       {children}

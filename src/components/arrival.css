@@ -5,12 +5,13 @@
    sets --land-rise, --word-rise and --pill-pulse from arrivalMotion(), which
    zeroes the movement and the pulse under Reduce motion. */
 .reader {
-  /* On the app's motion tokens (styles.css): a reply lands on the ui
-     spring, words fade on the micro one. */
-  --dur-land: var(--t-ui);
+  /* On the app's motion tokens (styles.css): a reply lands on the chat's
+     own spring, the one it glides on (motion.ts SPRING); words fade on the
+     micro one. */
+  --dur-land: var(--t-chat);
   --dur-word: var(--t-micro);
   --chip-step: 60ms;
-  --ease-land: var(--ease-snappy);
+  --ease-land: var(--ease-smooth);
 }
 
 /* "Seen", small and muted under your last message. */

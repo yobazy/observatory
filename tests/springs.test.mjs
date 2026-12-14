@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EASE, SPRINGS, T, linearAt, spring, springLinear, springValue } from '../src/nebula/motion.ts';
+import { EASE, SPRING, SPRINGS, T, T_REDUCED, linearAt, springAt, spring, springLinear, springValue } from '../src/nebula/motion.ts';
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 /** A custom property's value in the first :root block of styles.css. */
@@ -72,10 +72,29 @@ test("styles.css's easings are motion.ts's springs", () => {
 
 test("styles.css's durations are motion.ts's T, each its spring's settle time", () => {
   for (const [name, ms] of Object.entries(T)) assert.equal(token(`t-${name}`), `${ms}ms`);
-  for (const role of ['micro', 'ui', 'view', 'gesture']) {
+  for (const role of ['micro', 'ui', 'view', 'gesture', 'chat']) {
     const settle = SPRINGS[role].settle * 1000;
     assert.ok(Math.abs(T[role] - settle) < 5, `${role}: ${T[role]} vs ${settle}`);
   }
   // Leaving takes about 0.6 of a view's spring.
   assert.ok(T.exit >= 150 && T.exit <= 200);
+});
+
+test("under Reduce motion the CSS durations are motion.ts's T_REDUCED, each a short fade", () => {
+  const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) {\n  /* Nothing travels'));
+  const body = block.slice(0, block.indexOf('\n  }\n'));
+  for (const [name, ms] of Object.entries(T_REDUCED)) {
+    const m = body.match(new RegExp(`--t-${name}:\\s*([^;]+);`));
+    assert.ok(m, `--t-${name} is set under Reduce motion`);
+    assert.equal(m[1], `${ms}ms`);
+    assert.ok(ms <= 180 && ms <= T[name]);
+  }
+});
+
+test("the chat's Duet spring is --ease-smooth over --t-chat, so arrival.css lands on the spring the chat glides on", () => {
+  for (let ms = 0; ms <= T.chat; ms += 5) {
+    const css = linearAt(token('ease-smooth'), ms / T.chat);
+    const chat = springAt(ms / 1000, SPRING.omega);
+    assert.ok(Math.abs(css - chat) < 0.01, `${ms}ms: ${css} vs ${chat}`);
+  }
 });

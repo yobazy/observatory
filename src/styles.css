@@ -84,10 +84,15 @@
   --t-exit: 170ms;
   /* Something summoned by a key, the palette: opacity only, in and out. */
   --t-key: 100ms;
+  /* The few movements that still lay the page out each frame (a fold's
+     height, a column sliding shut): kept short. */
+  --t-layout: 240ms;
+  /* The chat's spring, measured from Duet (motion.ts SPRING, ω 16). */
+  --t-chat: 530ms;
   /* How far things travel: a panel rising, a view's hierarchy slide, a
      popover's and a dialog's grow. Reduce motion zeroes them. */
   --rise-panel: 8px;
-  --shift-view: 12px;
+  --shift-view: 6px;
   --scale-pop: 0.95;
   --scale-dialog: 0.96;
   --scale-press: 0.97;
@@ -99,13 +104,12 @@
   --ease-enter: var(--ease-snappy);
   --dur-exit: var(--t-exit);
   --ease-exit: var(--ease-smooth);
-  /* A fold: its body (Fold.tsx, whose timer is motion.ts's T.ui) and the
-     chevrons and switches that turn with it. --fold-ms and --fold-ease are
-     the same pair under the older names. */
-  --dur-fold: var(--t-ui);
-  --ease-fold: var(--ease-snappy);
-  --fold-ms: var(--dur-fold);
-  --fold-ease: var(--ease-fold);
+  /* A fold: its body grows on --fold-ms (Fold.tsx's timer is motion.ts's
+     T.layout), its chevron turns on --dur-fold. */
+  --fold-ms: var(--t-layout);
+  --fold-ease: var(--ease-snappy);
+  --dur-fold: var(--t-micro);
+  --ease-fold: var(--ease-smooth);
   /* A panel, dialog or notice coming up: a short fade as it rises. */
   --dur-panel: var(--t-ui);
   --ease-panel: var(--ease-snappy);
@@ -144,6 +148,9 @@
     --t-view: 180ms;
     --t-gesture: 180ms;
     --t-exit: 100ms;
+    --t-key: 100ms;
+    --t-layout: 150ms;
+    --t-chat: 180ms;
     --ease-bouncy: var(--ease-smooth);
     --rise-panel: 0px;
     --shift-view: 0px;
@@ -334,7 +341,7 @@ p {
    animate, and the moving one keeps its full width inside, clipped, so it
    slides rather than squeezes. */
 .app.is-sliding {
-  transition: grid-template-columns var(--dur-enter) var(--ease-enter);
+  transition: grid-template-columns var(--t-layout) var(--ease-snappy);
 }
 .app.is-sliding .column-sidebar,
 .app.is-sliding .column-sessions {
@@ -354,21 +361,19 @@ p {
 .column-terminal {
   grid-area: 1 / 4;
 }
-/* The usage view covers both; they stay mounted underneath, hidden once
-   the page coming over them is in, so it never fades in over nothing. */
+/* The usage view covers both; they stay mounted underneath, hidden. */
 .app.is-overlay .column-sessions,
 .app.is-overlay .column-terminal {
   visibility: hidden;
-  transition: visibility 0s linear var(--t-view);
 }
 /* A page over the threads (ViewStage.tsx): its wrapper takes no box, so the
-   page is still the grid's; the page comes in with a short crossfade as it
-   slides 12px into place. */
+   page is still the grid's. The page itself is there at once, opaque; what's
+   under its title band fades in as it slides a little into place. */
 .view-stage {
   display: contents;
 }
-.app > .view-stage > * {
-  animation: view-in var(--t-view) var(--ease-smooth);
+.app > .view-stage > * > :not(.top-band) {
+  animation: view-in var(--t-ui) var(--ease-snappy);
 }
 @keyframes view-in {
   from {
@@ -1596,14 +1601,15 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
    overlay views put their title and actions in it the same way. */
 /* The window behind another: its chrome (the rail and the title bands)
    recedes a little, as a Mac window's does, and comes back with the focus
-   (windowFocus.ts). Their backgrounds are the night the window is, so only
-   what's on them dims. */
-.app-rail,
-.top-band {
-  transition: opacity var(--t-micro) var(--ease-smooth);
+   (windowFocus.ts). Its words and glyphs dim; what says a state (status
+   pills, plates, count badges) keeps its strength. A filter, so it never
+   fights an element's own opacity. */
+.top-band :is(h1, h2, .band-where, .usage-sub) {
+  transition: filter var(--t-micro) var(--ease-smooth);
 }
-:root[data-blurred] :is(.app-rail, .top-band) {
-  opacity: 0.7;
+:root[data-blurred] .app-rail .rail-btn > svg,
+:root[data-blurred] .top-band :is(h1, h2, .band-where, .usage-sub, .band-tab, .btn, .icon-btn) {
+  filter: opacity(0.8);
 }
 .top-band {
   container: band / inline-size;
@@ -1710,7 +1716,10 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--faint);
   font-size: 12.5px;
   font-weight: 550;
-  transition: color var(--dur-quick) var(--ease-quick), background var(--dur-quick) var(--ease-quick);
+  transition:
+    color var(--dur-quick) var(--ease-quick),
+    background var(--dur-quick) var(--ease-quick),
+    filter var(--t-micro) var(--ease-smooth);
 }
 /* Only where there's a pointer: a tap leaves :hover stuck on a phone. */
 @media (hover: hover) {
@@ -1881,7 +1890,10 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--faint);
   border-color: transparent;
   background: transparent;
-  transition: color var(--dur-quick) var(--ease-quick), border-color var(--dur-quick) var(--ease-quick);
+  transition:
+    color var(--dur-quick) var(--ease-quick),
+    border-color var(--dur-quick) var(--ease-quick),
+    scale var(--t-micro) var(--ease-smooth);
 }
 .pane-head:hover .pane-actions .btn-rare,
 .pane-actions .btn-rare:focus-visible {
@@ -2021,15 +2033,31 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     scale var(--t-micro) var(--ease-smooth),
     background-color var(--t-micro) var(--ease-smooth),
     border-color var(--t-micro) var(--ease-smooth),
-    color var(--t-micro) var(--ease-smooth);
+    color var(--t-micro) var(--ease-smooth),
+    filter var(--t-micro) var(--ease-smooth);
 }
 .btn:active:not(:disabled) {
   scale: var(--scale-press);
   transition-duration: 0s;
 }
-.icon-btn:active:not(:disabled),
+/* An icon gives a little more (0.94) and its ground darkens; on the rail
+   only the glyph gives, so a count badge on it holds still. */
+.icon-btn:active:not(:disabled) {
+  scale: calc(1 - (1 - var(--scale-press)) * 2);
+  background-color: var(--shade-press);
+  transition-duration: 0s;
+}
 .rail-btn:active:not(:disabled) {
-  scale: calc(1 - (1 - var(--scale-press)) * 3);
+  background-color: var(--shade-press);
+  transition-duration: 0s;
+}
+.rail-btn > svg {
+  transition:
+    scale var(--t-micro) var(--ease-smooth),
+    filter var(--t-micro) var(--ease-smooth);
+}
+.rail-btn:active:not(:disabled) > svg {
+  scale: calc(1 - (1 - var(--scale-press)) * 2);
   transition-duration: 0s;
 }
 :is(.palette-item, .usage-source, .status-item):active {
@@ -2069,6 +2097,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   display: inline-flex;
 }
 .roll-digit {
+  position: relative;
   display: inline-grid;
   overflow: clip;
   overflow-clip-margin: 2px;
@@ -2077,6 +2106,12 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   grid-area: 1 / 1;
   text-align: center;
   animation: var(--t-ui) var(--ease-snappy) both;
+}
+/* The digit leaving takes no room, so a count losing a digit (10 to 9)
+   narrows at once instead of keeping a blank column. */
+.roll-digit > .roll-out {
+  position: absolute;
+  inset: 0;
 }
 .roll-digit.is-up > .roll-out {
   animation-name: roll-out-up;
@@ -2113,6 +2148,12 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     transform: translateY(var(--roll, 100%));
     opacity: 0;
   }
+}
+/* A crossfade in place: the status bar's counts, beside the rail badge
+   that rolls for the same change (one event, one motion). */
+.roll.is-fade,
+.roll.is-fade .roll-digit {
+  --roll: 0%;
 }
 @media (prefers-reduced-motion: reduce) {
   .roll {
@@ -2798,6 +2839,11 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   display: grid;
   max-width: calc(100vw - 32px);
   --step-toast: 8px;
+  /* Only the toasts take the pointer, not the box they stack in. */
+  pointer-events: none;
+}
+.notice[data-state="open"]:not([inert]) {
+  pointer-events: auto;
 }
 .notice {
   --depth: 0;
@@ -4735,16 +4781,17 @@ td.task-last {
    keeps the room; the ship button, which carries state, always shows. */
 .band-actions .icon-btn {
   opacity: 0;
-  transition: opacity var(--dur-quick);
+  /* The press's transitions (scale, shade) as well as its own fade. */
+  transition:
+    opacity var(--dur-quick) var(--ease-quick),
+    scale var(--t-micro) var(--ease-smooth),
+    background-color var(--t-micro) var(--ease-smooth),
+    color var(--t-micro) var(--ease-smooth),
+    filter var(--t-micro) var(--ease-smooth);
 }
 .band:hover .band-actions .icon-btn,
 .band:focus-within .band-actions .icon-btn {
   opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .band-actions .icon-btn {
-    transition: none;
-  }
 }
 
 /* ---------- sidebar cat ---------- */
@@ -4943,6 +4990,10 @@ td.task-last {
   outline: none;
   /* From the click: Menu.tsx puts the transform-origin there. */
   animation: pop var(--t-ui) var(--ease-snappy);
+}
+/* A menu on its way out stays under a dialog or page it opened. */
+.menu[data-ghost] {
+  z-index: 19;
 }
 .menu-item {
   display: block;
@@ -6357,7 +6408,7 @@ button.pr-chip:focus-visible {
   color: inherit;
 }
 .rd-opt:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(var(--scale-press));
   transition-duration: 0s;
 }
 .rd-opt.is-on {
@@ -12457,7 +12508,6 @@ button.care-mark.is-inherited {
   border-radius: 50%;
   opacity: 0;
   pointer-events: none;
-  will-change: transform, opacity;
   animation: plate-hum 1.6s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
 }
 /* A big plate's ring spreads less of its size, or it would reach far past it. */

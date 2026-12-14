@@ -5,13 +5,12 @@
 // palette, summoned by a key, only fades, and quicker.
 import { useRef, type HTMLAttributes } from "react";
 import { createPortal } from "react-dom";
-import { T } from "../nebula/motion";
 import { useExit, type ExitSpec } from "./useExit";
 
 const DIALOG: ExitSpec = {
   parts: [{ to: { opacity: 0 } }, { sel: ":scope > *", to: { opacity: 0, transform: "scale(0.96)" } }],
 };
-const PALETTE: ExitSpec = { parts: [{ to: { opacity: 0 } }], ms: T.key };
+const PALETTE: ExitSpec = { parts: [{ to: { opacity: 0 } }], ms: "key", enterMs: "key" };
 
 export function Scrim({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   const el = useRef<HTMLDivElement>(null);

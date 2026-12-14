@@ -129,9 +129,9 @@ function ThreadsItem({ state }: { state: State }) {
       title="Threads working, and waiting on you"
       label={
         <>
-          <RollingNumber className={`status-count${working ? "" : " is-zero"}`} value={working} /> working
+          <RollingNumber fade className={`status-count${working ? "" : " is-zero"}`} value={working} /> working
           <span className="status-sep">·</span>
-          <RollingNumber className={`status-count${waiting ? " is-waiting" : " is-zero"}`} value={waiting} /> need you
+          <RollingNumber fade className={`status-count${waiting ? " is-waiting" : " is-zero"}`} value={waiting} /> need you
         </>
       }
     >
@@ -257,7 +257,7 @@ function servers(s: State): { url: string; who: string }[] {
 function ServersItem({ state }: { state: State }) {
   const list = servers(state);
   return (
-    <Item icon={<ServerGlyph />} tone={list.length ? undefined : "zero"} title="Dev servers your threads and run terminals are serving" label={<><RollingNumber className="status-count" value={list.length} /> {list.length === 1 ? "server" : "servers"}</>}>
+    <Item icon={<ServerGlyph />} tone={list.length ? undefined : "zero"} title="Dev servers your threads and run terminals are serving" label={<><RollingNumber fade className="status-count" value={list.length} /> {list.length === 1 ? "server" : "servers"}</>}>
       <PopHead>Dev servers</PopHead>
       {list.length === 0 ? (
         <p className="status-note">Nothing serving. Addresses a thread prints show up here while they answer.</p>

@@ -3,7 +3,10 @@
 // timings around it. Shared by the Read view, the phone web view and the
 // iPhone app (`@shared/nebula/motion`), so no app or React imports.
 
-/** The spring: ω in rad/s. Duet's movements fit 14 to 18. */
+/** The spring: ω in rad/s. Duet's movements fit 14 to 18. It's the app's
+ *  smooth spring at duration 2π/16 (SPRINGS.chat), which styles.css has as
+ *  --t-chat with --ease-smooth, so the chat's CSS (arrival.css) moves on it
+ *  too. */
 export const SPRING = { omega: 16 };
 
 /** Your message leaving the reply box for its bubble. */
@@ -118,6 +121,8 @@ export const SPRINGS = {
   gesture: spring(0.4, SNAPPY),
   /** A drag let go with a fling. */
   flung: spring(0.4, BOUNCY),
+  /** The chat gliding (S109), measured from Duet: SPRING. */
+  chat: spring((2 * Math.PI) / SPRING.omega, SMOOTH),
 };
 
 /** The CSS durations, in ms, of the --t-* tokens: each spring's settle,
@@ -130,6 +135,23 @@ export const T = {
   exit: 170,
   /** Something summoned by a key, the palette: opacity only. */
   key: 100,
+  /** What still lays the page out as it moves (a fold's height): short. */
+  layout: 240,
+  /** The chat's spring (SPRINGS.chat): a reply landing. */
+  chat: 530,
+};
+
+/** The same under Reduce motion, where each is a short crossfade
+ *  (styles.css's prefers-reduced-motion :root block). */
+export const T_REDUCED: typeof T = {
+  micro: 120,
+  ui: 150,
+  view: 180,
+  gesture: 180,
+  exit: 100,
+  key: 100,
+  layout: 150,
+  chat: 180,
 };
 
 /** A spring's shape as a CSS `linear()` easing, to run over `s.settle`.
