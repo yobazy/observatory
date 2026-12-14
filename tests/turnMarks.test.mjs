@@ -26,6 +26,10 @@ test('only the furthest git step shows, and a failed push is not one', () => {
   assert.deepEqual(said(turnMarks(turn([step('Bash', 'git push'), step('Bash', 'gh pr merge 12')]), '/r')), ['Merged a PR']);
 });
 
+test('commands that all worked go unsaid', () => {
+  assert.deepEqual(turnMarks(turn([step('Bash', 'ls'), step('Bash', 'rg x')]), '/r'), []);
+});
+
 test('a passing build or lint goes unsaid; tests still running say so', () => {
   const marks = turnMarks(turn([step('Bash', 'npm run build'), step('Bash', 'npm run lint'), step('Bash', 'npm test', null)]), '/r');
   assert.deepEqual(marks, [{ kind: 'check', check: 'tests', tone: null, label: 'Running tests' }]);

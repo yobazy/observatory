@@ -46,9 +46,11 @@ export type FeedGroup = { key: FeedGroupKey; rows: FeedRow[] };
 
 /** The feed under small headings, keeping its order: what's waiting on you
  *  first, as one group, then the rest by the day of its time, in this
- *  machine's time zone (`now` and the rows' times in ms). This week is the
- *  five days before yesterday. Empty groups are left out. */
-export function feedGroups(rows: FeedRow[], now: number): FeedGroup[] {
+ *  machine's time zone (`now` and the rows' times in ms): today, yesterday,
+ *  earlier this week (from `weekStart`, the locale's first day of the week,
+ *  0 Sunday to 6 Saturday, up to yesterday), then earlier. Empty groups are
+ *  left out. */
+export function feedGroups(rows: FeedRow[], now: number, weekStart = 1): FeedGroup[] {
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
   const daysBack = (n: number) => {
@@ -58,7 +60,8 @@ export function feedGroups(rows: FeedRow[], now: number): FeedGroup[] {
   };
   const today = midnight.getTime();
   const yesterday = daysBack(1);
-  const week = daysBack(6);
+  // Today's place in the week; on its first day, the week is today alone.
+  const week = daysBack((midnight.getDay() - weekStart + 7) % 7);
   const keyOf = (r: FeedRow): FeedGroupKey =>
     r.kind === "waiting" ? "waiting" : r.at >= today ? "today" : r.at >= yesterday ? "yesterday" : r.at >= week ? "week" : "earlier";
   const groups: FeedGroup[] = [];
@@ -69,4 +72,15 @@ export function feedGroups(rows: FeedRow[], now: number): FeedGroup[] {
     else groups.push({ key, rows: [r] });
   }
   return groups;
+}
+
+/** A row's time as its heading leaves it to say: how long ago, today and
+ *  while waiting ("4m", "3h"); the time of day yesterday ("22:31"); the
+ *  weekday earlier this week ("Thu"); the date before that ("3 Dec"). */
+export function feedTime(key: FeedGroupKey, at: number, ago: (at: number) => string, locale?: string): string {
+  const d = new Date(at);
+  if (key === "yesterday") return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  if (key === "week") return d.toLocaleDateString(locale, { weekday: "short" });
+  if (key === "earlier") return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
+  return ago(at);
 }

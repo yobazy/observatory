@@ -1,7 +1,8 @@
 // The chips under the project filter (Pinned, Recent, Active), and the
 // threads you marked active under their projects while Active is on.
 import { useMemo, useState } from "react";
-import { projectOfWorktree, threadAgents, useAppState } from "../nebula/store";
+import { machineFilterOf, projectOfWorktree, setState, threadAgents, useAppState } from "../nebula/store";
+import { HERE } from "../nebula/remote";
 import { lastPrompt, relativeTime } from "../nebula/status";
 import type { Agent, Project } from "../nebula/types";
 import { useVisits } from "../nebula/recent";
@@ -78,13 +79,35 @@ const TITLE: Record<ListChip, string> = {
 };
 
 /** The chips, then any lost machine's line (S44). Which machine's threads
- *  show is the machine switch's, under the list (web/machines.tsx). */
+ *  show is the machine switch's, under the list (web/machines.tsx); while
+ *  it's narrowed to one, that machine shows here too, as a chip that clears it. */
 export function ListChips(props: { chip: ListChip | null; onChip: (c: ListChip | null) => void; counts: Record<ListChip, number> }) {
   return (
     <>
       <OnlyChips {...props} />
       <HubNotices />
     </>
+  );
+}
+
+/** The machine the list is narrowed to, as a chip whose × shows them all. */
+function MachineFilterChip() {
+  const state = useAppState();
+  const on = machineFilterOf(state);
+  if (!on) return null;
+  const name = on === HERE ? state.prefs.machineName?.trim() || "This Mac" : on;
+  return (
+    <button
+      className="tag-chip list-chip is-on machine-filter-chip"
+      onClick={() => setState({ machineFilter: null })}
+      title={`Only ${name}'s projects and threads show. Show every machine's again.`}
+      aria-label={`Showing only ${name}. Show every machine`}
+    >
+      {name}
+      <span className="machine-filter-x" aria-hidden>
+        ×
+      </span>
+    </button>
   );
 }
 
@@ -106,6 +129,7 @@ function OnlyChips({ chip, onChip, counts }: { chip: ListChip | null; onChip: (c
           </button>
         );
       })}
+      <MachineFilterChip />
     </div>
   );
 }

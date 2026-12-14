@@ -15,7 +15,7 @@ import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
 import { sameSession, type Agent } from "../nebula/types";
-import { cyclePriority, isActive, isFollowUp, isPinned, toggleActive, toggleFlag } from "../nebula/organize";
+import { cyclePriority, isActive, isAutoFollowUp, isFollowUp, isPinned, toggleActive, toggleFlag } from "../nebula/organize";
 import { useVerdict } from "../nebula/verdicts";
 import { warmth } from "../nebula/warmth";
 import { AgentServerMark } from "./Run";
@@ -54,7 +54,9 @@ export function AgentRow({
   const detail = rowDetail(agent, statusLine(agent), report ? reportText(report) : null, state.worktrees[agent.worktree_id]?.branch);
   const stackedOn = useStackedOn(agent.worktree_id);
   const pinned = !agent.archived && isPinned(state, agent);
-  const flagged = isFollowUp(state, agent.id);
+  // Your flag; the app's own, on a turn that ended unseen, would be on most
+  // rows and say nothing a row can tell apart (the Inbox lists those).
+  const flagged = isFollowUp(state, agent.id) && !isAutoFollowUp(state, agent.id);
   const active = isActive(state, agent);
   const priority = agent.archived ? undefined : state.prefs.taskPriorities?.[agent.id];
   const colorStyle = useTaskColorStyle(agent);

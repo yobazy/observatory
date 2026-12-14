@@ -25,6 +25,15 @@ export function BranchGlyph() {
   );
 }
 
+/** A pencil: draft a message to edit before it's used. */
+export function DraftGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden>
+      <path d="M10.6 2.6 13.4 5.4 5.8 13 2.6 13.4 3 10.2zM9.2 4l2.8 2.8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** A bin: delete a worktree. */
 export function TrashGlyph() {
   return (

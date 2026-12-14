@@ -1,8 +1,9 @@
 // Where a branch's code stands, under its name, as small chips and marks
 // that wrap rather than run off a narrow list: conflicts, the files changed
-// and their lines (+ green, − red), commits to push, a branch never pushed,
-// commits behind its upstream, and Review as an icon at the end. Each says
-// itself in full on hover and to a screen reader.
+// and their lines (+ green, − a muted red), commits to push (amber when the
+// branch was never pushed), and commits behind its upstream. The files chip
+// is the Review button; with nothing uncommitted, the branch's commits are.
+// Each says itself in full on hover and to a screen reader.
 import { useState } from "react";
 import { request } from "../nebula/client";
 import { changedFiles, neverPushed, type GitState } from "../nebula/git";
@@ -12,7 +13,7 @@ import { relativeTime } from "../nebula/status";
 import type { Worktree } from "../nebula/types";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { showChanges } from "./Inspector";
-import { ToneMark } from "./Marks";
+import { FileGlyph, PushGlyph, ToneMark } from "./Marks";
 
 const commits = (n: number) => `${n} ${n === 1 ? "commit" : "commits"}`;
 
@@ -51,34 +52,6 @@ function Chip({ className, said, children }: { className?: string; said: string;
   );
 }
 
-function FileGlyph() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-      <path d="M2.2 1.2h3.6l2 2v5.6H2.2zM5.6 1.4v2h2" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function WarnGlyph() {
-  return (
-    <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-      <path d="M5 1.2 9.2 8.6H0.8z" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M5 4.2v2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-      <circle cx="5" cy="7.4" r="0.6" fill="currentColor" />
-    </svg>
-  );
-}
-
-/** Two pages, the second marked: what changed, side by side. */
-function ReviewGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-      <path d="M1.5 2.5h4v7h-4zM6.5 2.5h4v7h-4z" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M7.6 5h1.8M8.5 4.1v1.8M2.6 6h1.8" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
-    </svg>
-  );
-}
-
 /** Where the branch's code stands, in the order it matters: conflicts, then
  *  uncommitted work, then commits that aren't on the remote yet. */
 export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
@@ -102,10 +75,12 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
     );
   if (!git.branch) parts.push(<span className="git-muted">Detached HEAD</span>);
   if (git.conflicted > 0) parts.push(<span className="git-warn">{git.conflicted} in conflict</span>);
+  const reviewable = files > 0 || (!worktree.is_main && (git.baseAhead ?? 0) > 0);
+  const review = (what: string) => ({ onClick: () => showChanges(worktree.id), title: `Review ${what}, in the inspector` });
   if (files > 0) {
     const lines = git.insertions > 0 || git.deletions > 0 ? `, ${git.insertions} lines added, ${git.deletions} removed` : "";
     parts.push(
-      <span className="git-files" title={`${files} ${files === 1 ? "file" : "files"} changed: ${git.staged} staged, ${git.unstaged} modified, ${git.untracked} untracked`}>
+      <button className="git-files git-reviewable" {...review("the uncommitted changes")}>
         <span className="git-chip" aria-hidden>
           <FileGlyph />
           {files}
@@ -121,27 +96,52 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
           </span>
         )}
         <span className="sr-only">
-          {files} {files === 1 ? "file" : "files"} changed{lines}
+          Review {files} {files === 1 ? "file" : "files"} changed{lines}
         </span>
-      </span>,
+      </button>,
     );
   }
   if (git.ahead > 0 && !git.upstreamGone)
     parts.push(
-      <Chip said={`${commits(git.ahead)} to push`}>↑{git.ahead}</Chip>,
+      <Chip said={`${commits(git.ahead)} to push`}>
+        <PushGlyph />
+        {git.ahead}
+      </Chip>,
     );
-  if (neverPushed(git, worktree)) {
+  // Never pushed: its commits as the push chip, in amber. With nothing
+  // uncommitted, they're what Review shows.
+  const never = neverPushed(git, worktree);
+  if (never) {
+    const n = git.baseAhead ?? 0;
+    const said = `${commits(n)} on this branch, never pushed`;
+    const chip = (
+      <span className="git-chip is-never" aria-hidden>
+        <PushGlyph />
+        {n}
+      </span>
+    );
+    parts.push(
+      files === 0 ? (
+        <button className="git-reviewable" {...review(`what this branch changed (${said})`)}>
+          {chip}
+          <span className="sr-only">Review {said}</span>
+        </button>
+      ) : (
+        <span title={said}>
+          {chip}
+          <span className="sr-only">{said}</span>
+        </span>
+      ),
+    );
+  } else if (reviewable && files === 0) {
     const n = git.baseAhead ?? 0;
     parts.push(
-      <span className="git-never" title={`${commits(n)} on this branch, never pushed`}>
-        <span className="git-mark is-warn" aria-hidden>
-          <WarnGlyph />
-        </span>
+      <button className="git-reviewable" {...review("what this branch changed")}>
         <span className="git-chip" aria-hidden>
           {commits(n)}
         </span>
-        <span className="sr-only">{commits(n)}, never pushed</span>
-      </span>,
+        <span className="sr-only">Review the branch's {commits(n)}</span>
+      </button>,
     );
   }
   if (git.upstreamGone)
@@ -152,7 +152,10 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
     );
   if (git.behind > 0 && !git.upstreamGone)
     parts.push(
-      <Chip className="is-behind" said={`${commits(git.behind)} behind ${git.upstream}`}>↓{git.behind}</Chip>,
+      <Chip className="is-behind" said={`${commits(git.behind)} behind ${git.upstream}`}>
+        <PushGlyph down />
+        {git.behind}
+      </Chip>,
     );
   if (parts.length === 0)
     parts.push(
@@ -161,7 +164,6 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
         {git.upstream ? "Clean, pushed" : "Clean"}
       </span>,
     );
-  const reviewable = files > 0 || (!worktree.is_main && (git.baseAhead ?? 0) > 0);
 
   return (
     <p className="git-line">
@@ -175,16 +177,6 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
           {git.lastCommit.subject}
           <span className="git-age">{relativeTime(git.lastCommit.time * 1000)}</span>
         </span>
-      )}
-      {reviewable && (
-        <button
-          className="icon-btn git-review"
-          onClick={() => showChanges(worktree.id)}
-          aria-label={`Review ${files > 0 ? "the changes" : "what changed"} on ${worktree.branch}`}
-          title={files > 0 ? "Review: the uncommitted changes, in the inspector" : "Review: what this branch changed, in the inspector"}
-        >
-          <ReviewGlyph />
-        </button>
       )}
     </p>
   );

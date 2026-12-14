@@ -2624,10 +2624,12 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.git-chip > svg,
-.git-chip > span > svg {
+.git-chip > svg {
   flex: none;
   color: var(--faint);
+}
+.git-chip.is-behind > svg {
+  color: inherit;
 }
 .git-chip.is-quiet {
   color: var(--faint);
@@ -2636,15 +2638,41 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--st-running);
   background: color-mix(in srgb, var(--st-running) 12%, transparent);
 }
-.git-files,
-.git-never {
+.git-files {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
-.git-mark.is-warn {
-  display: inline-grid;
+/* Never pushed: the push chip in amber. */
+.git-chip.is-never {
   color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 13%, transparent);
+}
+.git-chip.is-never > svg {
+  color: inherit;
+}
+/* The files chip, or a branch's commits, is the Review button. */
+.git-reviewable {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.git-reviewable:hover .git-chip,
+.git-reviewable:focus-visible .git-chip {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.git-reviewable:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
 }
 .git-clean {
   display: inline-flex;
@@ -2660,7 +2688,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--st-done);
 }
 .git-del {
-  color: var(--st-error);
+  color: color-mix(in srgb, var(--st-error) 55%, var(--muted));
 }
 .git-push {
   color: var(--muted);
@@ -5180,15 +5208,6 @@ td.task-last {
   font-size: 12px;
   color: var(--text);
 }
-/* One quiet sentence: number, state, then what stands. Only the part that
-   needs you is colored (Pr.tsx), and a failing check is its own fix button. */
-.pr-sentence {
-  min-width: 0;
-  color: var(--muted);
-}
-.pr-sep {
-  color: var(--faint);
-}
 .pr-state {
   color: var(--muted);
 }
@@ -5196,18 +5215,65 @@ td.task-last {
   color: var(--st-merged);
   font-weight: 600;
 }
-.pr-loud {
-  color: var(--st-waiting);
+/* The PR line's chips (Pr.tsx), in GitLine's shape: what needs you takes
+   color, a failing check and the open threads are buttons. */
+.pr-part {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.pr-chip-shown {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+button.pr-chip {
+  border: 0;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+button.pr-chip:hover:not(:disabled) {
+  color: var(--text);
+}
+button.pr-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+}
+.pr-chip.is-bad {
+  color: var(--st-error);
+  background: color-mix(in srgb, var(--st-error) 14%, transparent);
   font-weight: 600;
 }
-.link-btn.pr-loud {
-  font-size: inherit;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--st-waiting) 45%, transparent);
-  text-underline-offset: 3px;
+.pr-chip.is-warn {
+  color: var(--st-waiting);
+  background: color-mix(in srgb, var(--st-waiting) 13%, transparent);
 }
-.link-btn.pr-loud:hover:not(:disabled) {
-  text-decoration-color: currentColor;
+.pr-chip.is-good {
+  color: var(--st-done);
+}
+.pr-chip.is-quiet {
+  color: var(--faint);
+}
+.pr-chip .glyph,
+.pr-chip > svg {
+  flex: none;
+}
+/* Its one next step, at the line's end, and the rest behind ⋯. */
+.pr-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.pr-acts + .pr-refresh {
+  margin-left: 0;
+}
+.pr-more {
+  width: 22px;
+  height: 22px;
+  font-size: 14px;
 }
 .pr-line .btn-sm {
   height: 22px;
@@ -5260,16 +5326,7 @@ td.task-last {
 .pr-refresh:focus-visible {
   opacity: 1;
 }
-.git-review.icon-btn {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  margin-left: auto;
-  color: var(--muted);
-}
-.git-review.icon-btn:hover {
-  color: var(--accent);
-}
+
 
 /* ---------- answering from the waiting list ---------- */
 
@@ -8019,6 +8076,12 @@ body.is-reordering * {
 .row-mark {
   display: inline-grid;
   color: var(--faint);
+}
+/* A dev server's mark is its dot and port side by side, not stacked. */
+.row-mark.row-server {
+  display: inline-flex;
+  color: var(--st-done);
+  white-space: nowrap;
 }
 .mark-flag {
   color: var(--accent);
@@ -15666,19 +15729,7 @@ button.status-row:focus-visible {
 .sessions.is-compact .git-last {
   display: none;
 }
-/* Its buttons sit over the branch's row on hover: Ship is its arrow alone
-   there (its name is its label and tooltip), so they fit a narrow list. */
-.sessions.is-compact .btn-ship {
-  width: 24px;
-  padding: 0;
-  justify-content: center;
-}
-.sessions.is-compact .btn-ship .ship-label {
-  display: none;
-}
-.sessions.is-compact .band-actions {
-  max-width: calc(100% - 8px);
-}
+
 /* A thread in one line: its plate carries its status, and its name its
    weight. A second line, smaller and fainter, only when it's worth reading. */
 .row.is-compact {
@@ -15973,9 +16024,9 @@ button.status-row:focus-visible {
   padding: 0;
   box-shadow: none;
 }
-/* A thin bar at the left edge only where the row asks something of you:
-   waiting on your answer, or stopped with an error. The rest go without, so
-   the bar stands out where it's drawn. */
+/* A thin bar at the left edge only where a thread stopped with an error;
+   the rest go without, so the bar stands out where it's drawn. Waiting on
+   you is said by its group's heading and the plate's mark. */
 .feed-item.has-edge::before {
   content: "";
   position: absolute;
@@ -15985,9 +16036,6 @@ button.status-row:focus-visible {
   width: 2px;
   border-radius: 2px;
   background: var(--feed-tone);
-}
-.feed-item.is-needs {
-  --feed-tone: var(--st-waiting);
 }
 .feed-item.is-failed {
   --feed-tone: var(--st-error);
@@ -16077,7 +16125,8 @@ button.status-row:focus-visible {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.tmark-glyph {
+.tmark > .glyph,
+.tmark > svg {
   flex: none;
   width: 10px;
   height: 10px;
@@ -16179,19 +16228,37 @@ button.status-row:focus-visible {
 .sessions.is-compact .band-head {
   position: relative;
 }
+/* Hidden by opacity, not visibility, so Tab still reaches them (an empty,
+   clean branch has nothing else to focus); the branch's name fades out
+   under their left edge rather than being cut. */
 .sessions.is-compact .band-actions {
   position: absolute;
   top: 50%;
   right: 4px;
   transform: translateY(-50%);
-  padding-left: 8px;
+  max-width: 72%;
+  padding-left: 4px;
   border-radius: var(--r-sm);
-  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.sessions.is-compact .band-actions::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 100%;
+  width: 28px;
+  background: linear-gradient(to right, transparent, var(--raised));
 }
 .sessions.is-compact .band:hover .band-actions,
 .sessions.is-compact .band:focus-within .band-actions {
-  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
   background: var(--raised);
+}
+.sessions.is-compact .band-actions .btn-ship {
+  margin-right: 0;
 }
 .river-item .sidebar-scroll,
 .app.is-river .sidebar-scroll {

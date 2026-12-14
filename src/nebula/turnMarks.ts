@@ -1,8 +1,8 @@
 // What a thread's latest turn did, as a few small marks rather than a
 // sentence, for a row with no room for one (the Inbox): failures first, then
 // how its tests went, how far its git work got, how many files it edited and
-// how many commands it ran. Each mark carries its words for a tooltip and a
-// screen reader. Read from the same summary as the turn line's sentence
+// how many of its commands failed. Each mark carries its words for a tooltip
+// and a screen reader. Read from the same summary as the turn line's sentence
 // (turnsummary.ts). Kept free of the app so its tests run under plain Node.
 import { BUILDS, LINTS, TESTS, gitAction, summarize, type Command, type Turn } from "./turnsummary.ts";
 
@@ -12,7 +12,7 @@ export type TurnMark =
   /** The furthest its git work got. */
   | { kind: "git"; step: "committed" | "pushed" | "pr" | "merged"; label: string }
   | { kind: "edited"; n: number; label: string }
-  /** Commands other than checks and git, and how many of those failed. */
+  /** Commands other than checks and git, when some of them failed. */
   | { kind: "commands"; n: number; failed: number; label: string }
   | { kind: "ask"; label: string }
   | { kind: "stopped"; label: string };
@@ -56,9 +56,8 @@ export function turnMarks(turn: Turn, root: string, waiting = false): TurnMark[]
   if (git) marks.push({ kind: "git", step: git.step, label: git.said });
   if (s.edited.length) marks.push({ kind: "edited", n: s.edited.length, label: `Edited ${plural(s.edited.length, "file")}` });
   const plain = s.commands.filter((c) => ![TESTS, BUILDS, LINTS].some((k) => k.test(c.command)) && !gitAction(c.command));
-  if (plain.length) {
-    const failed = plain.filter((c) => c.ok === false).length;
-    marks.push({ kind: "commands", n: plain.length, failed, label: `Ran ${plural(plain.length, "command")}${failed ? `, ${failed} failed` : ""}` });
-  }
+  // Commands that worked are the usual run of a turn: only failures say so.
+  const failed = plain.filter((c) => c.ok === false).length;
+  if (failed) marks.push({ kind: "commands", n: plain.length, failed, label: `Ran ${plural(plain.length, "command")}, ${failed} failed` });
   return marks;
 }

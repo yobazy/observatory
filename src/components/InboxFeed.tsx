@@ -3,18 +3,19 @@
 // you were away and what's flagged to follow up (inboxFeed.ts), under small
 // day headings. A row opens its thread; on hover it offers what the old cards
 // did: Answer, tick off, Archive. The row's layout, in two lines: its face,
-// name and age, then where it lives (its project, and its branch when that
-// isn't the default) and what it asks or what its turn did, as marks.
+// name and its time, then where it lives (its project, and its branch when
+// that isn't its main checkout's) and what it asks or its turn did, as marks.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
-import { useMemo, useState } from "react";
+import { memo, useCallback, useId, useMemo, useState } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { request } from "../nebula/client";
-import { awayAgents, feedGroups, inboxFeed, type FeedGroupKey, type FeedKind, type FeedRow } from "../nebula/inboxFeed";
+import { awayAgents, feedGroups, feedTime, inboxFeed, type FeedGroupKey, type FeedKind, type FeedRow } from "../nebula/inboxFeed";
 import { isAutoFollowUp, isFollowUp, followUpAgents, toggleFlag } from "../nebula/organize";
 import { afterClosing } from "../nebula/recentThreads";
 import { lastPrompt, relativeTime, statusLabel, statusLine } from "../nebula/status";
 import { flash, projectOfWorktree, setState, threadAgents, useAppState, waitingAgents } from "../nebula/store";
 import { turnMarks } from "../nebula/turnMarks";
+import type { Priority } from "../nebula/priority";
 import { sameSession, type Agent, type Project } from "../nebula/types";
 import { CheckGlyph, FlagGlyph, PriorityMark } from "./Organize";
 import { ThreadPlate } from "./Plate";
@@ -37,19 +38,73 @@ export function useInboxFeed(): FeedRow[] {
 }
 
 const KIND: Record<FeedKind, string> = { waiting: "Waiting", finished: "Finished", followup: "Follow up" };
-const GROUP: Record<FeedGroupKey, string> = { waiting: "Waiting on you", today: "Today", yesterday: "Yesterday", week: "This week", earlier: "Earlier" };
+const GROUP: Record<FeedGroupKey, string> = {
+  waiting: "Waiting on you",
+  today: "Today",
+  yesterday: "Yesterday",
+  week: "Earlier this week",
+  earlier: "Earlier",
+};
+
+/** The locale's first day of the week, 0 Sunday to 6 Saturday; Monday where
+ *  the browser can't say. */
+const WEEK_START = (() => {
+  try {
+    const loc = new Intl.Locale(navigator.language) as Intl.Locale & { weekInfo?: { firstDay: number }; getWeekInfo?: () => { firstDay: number } };
+    const first = (loc.getWeekInfo?.() ?? loc.weekInfo)?.firstDay;
+    return typeof first === "number" ? first % 7 : 1;
+  } catch {
+    return 1;
+  }
+})();
+
+/** What a row shows that it reads from the store, worked out once by the
+ *  list so a row only draws again when its own part changes. */
+type RowView = {
+  project: Project | undefined;
+  /** Its branch, when it isn't the one its project's main checkout is on. */
+  branch: string | null;
+  root: string;
+  selected: boolean;
+  flagged: boolean;
+  /** Flagged by you, not by the app when a turn ended unseen. */
+  yourFlag: boolean;
+  priority: Priority | undefined;
+};
 
 export function InboxFeed() {
   const rows = useInboxFeed();
-  const { loaded } = useAppState();
+  const state = useAppState();
+  const uid = useId();
   // Waiting rows opened to answer from here, by agent id.
   const [answering, setAnswering] = useState<Set<string>>(() => new Set());
-  const toggleAnswer = (id: string) =>
-    setAnswering((open) => {
-      const next = new Set(open);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const toggleAnswer = useCallback(
+    (id: string) =>
+      setAnswering((open) => {
+        const next = new Set(open);
+        if (!next.delete(id)) next.add(id);
+        return next;
+      }),
+    [],
+  );
+  const mainBranch = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const w of Object.values(state.worktrees)) if (w.is_main) out[w.project_id] = w.branch;
+    return out;
+  }, [state.worktrees]);
+  const view = (agent: Agent): RowView => {
+    const wt = state.worktrees[agent.worktree_id];
+    const flagged = isFollowUp(state, agent.id);
+    return {
+      project: projectOfWorktree(state, agent.worktree_id),
+      branch: wt && wt.branch !== mainBranch[wt.project_id] ? wt.branch : null,
+      root: wt?.path ?? "",
+      selected: sameSession(state.selectedSession, { Agent: agent.id }),
+      flagged,
+      yourFlag: flagged && !isAutoFollowUp(state, agent.id),
+      priority: state.prefs.taskPriorities?.[agent.id],
+    };
+  };
   const away = rows.some((r) => r.kind === "finished");
   return (
     <section className="feed" aria-label="Inbox">
@@ -65,20 +120,29 @@ export function InboxFeed() {
       </header>
       {rows.length === 0 ? (
         <Empty
-          mark={loaded ? "good" : "none"}
-          line={loaded ? "Nothing needs you" : "Loading…"}
-          title={loaded ? "Threads waiting on you, finished while you were away, or flagged to follow up show up here." : undefined}
+          mark={state.loaded ? "good" : "none"}
+          line={state.loaded ? "Nothing needs you" : "Loading…"}
+          title={state.loaded ? "Threads waiting on you, finished while you were away, or flagged to follow up show up here." : undefined}
         />
       ) : (
-        feedGroups(rows, Date.now()).map((g) => (
-          <section key={g.key} className={`feed-group is-${g.key}`} aria-labelledby={`feed-group-${g.key}`}>
-            <h3 className="feed-day" id={`feed-group-${g.key}`}>
+        feedGroups(rows, Date.now(), WEEK_START).map((g) => (
+          <section key={g.key} className={`feed-group is-${g.key}`} aria-labelledby={`${uid}-${g.key}`}>
+            <h3 className="feed-day" id={`${uid}-${g.key}`}>
               {GROUP[g.key]}
               {g.key === "waiting" && <span className="feed-day-count">{g.rows.length}</span>}
             </h3>
             <ul className="feed-list">
               {g.rows.map((r) => (
-                <FeedItem key={r.agent.id} row={r} answering={answering.has(r.agent.id)} onAnswer={() => toggleAnswer(r.agent.id)} />
+                <FeedItem
+                  key={r.agent.id}
+                  agent={r.agent}
+                  kind={r.kind}
+                  at={r.at}
+                  group={g.key}
+                  {...view(r.agent)}
+                  answering={answering.has(r.agent.id)}
+                  onAnswer={toggleAnswer}
+                />
               ))}
             </ul>
           </section>
@@ -88,26 +152,40 @@ export function InboxFeed() {
   );
 }
 
-function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boolean; onAnswer: () => void }) {
-  const state = useAppState();
-  const { agent, kind } = row;
-  const project = projectOfWorktree(state, agent.worktree_id);
-  const worktree = state.worktrees[agent.worktree_id];
-  const selected = sameSession(state.selectedSession, { Agent: agent.id });
+const FeedItem = memo(function FeedItem({
+  agent,
+  kind,
+  at,
+  group,
+  project,
+  branch,
+  root,
+  selected,
+  flagged,
+  yourFlag,
+  priority,
+  answering,
+  onAnswer,
+}: RowView & {
+  agent: Agent;
+  kind: FeedKind;
+  at: number;
+  group: FeedGroupKey;
+  answering: boolean;
+  onAnswer: (id: string) => void;
+}) {
   const failed = agent.status === "terminated";
-  const flagged = isFollowUp(state, agent.id);
-  // The flag you set; the app's own, on a turn that ended unseen, is what
-  // most rows here are, so it says nothing a row can tell apart.
-  const yourFlag = flagged && !isAutoFollowUp(state, agent.id);
   const label = failed && kind !== "waiting" ? "Stopped" : KIND[kind];
-  // The edge only where the row asks something of you: waiting, or stopped.
-  const edge = kind === "waiting" ? " has-edge is-needs" : failed ? " has-edge is-failed" : "";
+  // The edge only where a row went wrong: in the waiting group its heading
+  // and the plate's mark already say it waits on you.
+  const edge = failed ? " has-edge is-failed" : "";
   const archive = () => {
     void request("ArchiveAgent", { id: agent.id })
       .then(() => flash(`Archived ${agent.name}`, 6000, { label: "Undo", run: () => void request("UnarchiveAgent", { id: agent.id }) }))
       .catch((e) => flash(e instanceof Error ? e.message : String(e)));
     if (selected) setState(afterClosing);
   };
+  const when = new Date(at).toLocaleString();
   return (
     <li className={`feed-item is-${kind}${edge}${answering ? " is-answering" : ""}`}>
       <button
@@ -120,7 +198,7 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
         <span className="feed-main">
           <span className="feed-top">
             <span className="feed-name">
-              <PriorityMark priority={state.prefs.taskPriorities?.[agent.id]} />
+              <PriorityMark priority={priority} />
               {agent.name}
             </span>
             {yourFlag && (
@@ -129,12 +207,14 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
               </span>
             )}
             <span className="sr-only">, {label}</span>
-            <span className="feed-age" title={kind === "followup" ? `Flagged ${new Date(row.at).toLocaleString()}` : new Date(row.at).toLocaleString()}>
-              {relativeTime(row.at)}
+            {/* Under a day's heading, the time of day, weekday or date rather
+                than an age that could read as another day. */}
+            <span className="feed-age" title={kind === "followup" ? `Flagged ${when}` : when}>
+              {feedTime(group, at, relativeTime)}
             </span>
           </span>
           <span className="feed-sub">
-            <Where project={project} branch={worktree?.branch} main={!!worktree?.is_main} />
+            <Where project={project} branch={branch} />
             {kind === "waiting" ? (
               <span className="feed-text">{statusLine(agent) ?? lastPrompt(agent) ?? "Waiting on your reply"}</span>
             ) : agent.archived ? (
@@ -145,7 +225,7 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
                 Stopped
               </span>
             ) : (
-              <DidMarks agent={agent} />
+              <DidMarks agent={agent} root={root} />
             )}
           </span>
         </span>
@@ -155,7 +235,7 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
         {kind === "waiting" && (
           <button
             className={`feed-act${answering ? " is-on" : ""}`}
-            onClick={onAnswer}
+            onClick={() => onAnswer(agent.id)}
             aria-expanded={answering}
             aria-label={`${answering ? "Hide" : "Answer"} ${agent.name} here`}
             title={answering ? "Hide" : "Answer without opening it"}
@@ -177,18 +257,16 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
       {answering && <QuickAnswer agent={agent} onOpen={() => selectAgent(agent)} />}
     </li>
   );
-}
+});
 
 /** Where a row lives: its project's icon and name, small, and its branch as
- *  a chip when it isn't the default one (main or master, or the project's
- *  own checkout). */
-function Where({ project, branch, main }: { project: Project | undefined; branch: string | undefined; main: boolean }) {
-  const odd = branch && !main && !/^(main|master)$/.test(branch);
+ *  a chip when it isn't the one the project's main checkout is on. */
+function Where({ project, branch }: { project: Project | undefined; branch: string | null }) {
   return (
     <span className="feed-where">
       {project && <ProjectIcon project={project} size={12} />}
       {project && <span className="feed-where-name">{project.name}</span>}
-      {odd && (
+      {branch && (
         <span className="feed-branch" title={branch}>
           {branch}
         </span>
@@ -198,10 +276,9 @@ function Where({ project, branch, main }: { project: Project | undefined; branch
 }
 
 /** What its last turn did, as marks, or your last prompt to it. */
-function DidMarks({ agent }: { agent: Agent }) {
-  const state = useAppState();
+function DidMarks({ agent, root }: { agent: Agent; root: string }) {
   const turn = useTurn(agent);
-  const marks = turn ? turnMarks(turn, state.worktrees[agent.worktree_id]?.path ?? "") : [];
+  const marks = useMemo(() => (turn ? turnMarks(turn, root) : []), [turn, root]);
   if (marks.length) return <TurnMarks marks={marks} />;
   return <span className="feed-text is-quiet">{lastPrompt(agent) || "Finished"}</span>;
 }

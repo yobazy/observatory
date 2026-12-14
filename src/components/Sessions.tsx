@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProjectIdeas } from "./Ideas";
 import {
-  flash,
   getState,
   projectWorktrees,
   setState,
@@ -11,11 +10,7 @@ import {
   worktreeTerminals,
 } from "../nebula/store";
 import { KIND_LABEL, relativeTime } from "../nebula/status";
-import { commitWith } from "../nebula/drafting";
-import { DraftDialog } from "./DraftDialog";
 import { request } from "../nebula/client";
-import { shipKind, type GitStatus } from "../nebula/git";
-import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat, takerFor } from "../nebula/actions";
 import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
 import { useHoverPreview } from "./HoverPreview";
@@ -34,9 +29,12 @@ import { reorderKey, useReorder } from "./useReorder";
 import { Plate } from "./Plate";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph, UpGlyph } from "./SessionsParts";
+import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph } from "./SessionsParts";
 import { BranchNoteLine } from "./BranchNote";
 import { GitLine } from "./GitLine";
+import { ShipButton } from "./ShipButton";
+export { ShipButton };
+import { BandMore } from "./BandMore";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -430,21 +428,24 @@ function Band({
           <BandCost worktreeId={worktree.id} />
         </span>
         <span className="band-actions">
-          {git && !("error" in git) && <ShipButton worktree={worktree} git={git} />}
-          {!worktree.is_main && <BandRunButton worktree={worktree} />}
-          <EditorButton worktree={worktree} />
-          <button
-            className="icon-btn"
-            title="New shell in this checkout"
-            aria-label={`New shell in ${worktree.branch}`}
-            onClick={() =>
-              request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
-                if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
-              })
-            }
-          >
-            <ShellGlyph />
-          </button>
+          {git && !("error" in git) && <ShipButton worktree={worktree} git={git} compact={compact} />}
+          {/* The narrow list keeps Ship, + and the bin; the rest is in ⋯. */}
+          {!compact && !worktree.is_main && <BandRunButton worktree={worktree} />}
+          {!compact && <EditorButton worktree={worktree} />}
+          {!compact && (
+            <button
+              className="icon-btn"
+              title="New shell in this checkout"
+              aria-label={`New shell in ${worktree.branch}`}
+              onClick={() =>
+                request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
+                  if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
+                })
+              }
+            >
+              <ShellGlyph />
+            </button>
+          )}
           <button
             className="icon-btn"
             title={`New task on ${worktree.branch}`}
@@ -459,6 +460,7 @@ function Band({
               <TrashGlyph />
             </button>
           )}
+          {compact && <BandMore worktree={worktree} onMenu={onMenu} />}
         </span>
       </header>
       <BranchNoteLine worktree={worktree} />
@@ -584,83 +586,6 @@ function PickBar({ agents, onClear }: { agents: Agent[]; onClear: () => void }) 
 function rank(ids: string[], id: string): number {
   const i = ids.indexOf(id);
   return i < 0 ? ids.length : i;
-}
-
-/** One click to get a branch shipped, by an agent on it. */
-export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStatus }) {
-  const state = useAppState();
-  const [sending, setSending] = useState(false);
-  const [drafting, setDrafting] = useState(false);
-  const kind = shipKind(git, worktree);
-  if (!kind || !git.branch) return null;
-  const branch = git.branch;
-  const taker = takerFor(state, worktree.id);
-  const blocked = taker.kind === "busy" || sending;
-  const why =
-    taker.kind === "busy"
-      ? taker.agent.status === "fresh"
-        ? `${taker.agent.name} is still starting up`
-        : `${taker.agent.name} is still working on this branch`
-      : taker.kind === "agent"
-        ? `Ask ${taker.agent.name} to ${shipWhat(kind, branch)}`
-        : `Start an agent to ${shipWhat(kind, branch)}`;
-
-  return (
-    <>
-      <button
-        className={`btn btn-sm btn-ship${kind === "resolve" ? " is-resolve" : ""}`}
-        aria-disabled={blocked}
-        aria-label={`${SHIP_LABEL[kind]} ${branch}. ${why}`}
-        title={why}
-        onClick={async () => {
-          if (blocked) {
-            flash(why);
-            return;
-          }
-          setSending(true);
-          try {
-            await runOnWorktree(worktree.id, shipPrompt(kind, git), shipWhat(kind, branch));
-          } catch (e) {
-            flash(e instanceof Error ? e.message : String(e));
-          } finally {
-            // The agent takes a moment to report it's running; don't double-send.
-            setTimeout(() => setSending(false), 2500);
-          }
-        }}
-      >
-        <UpGlyph />
-        <span className="ship-label">{sending ? "Sending…" : SHIP_LABEL[kind]}</span>
-      </button>
-      {kind === "commit" && (
-        <button
-          className="btn btn-sm"
-          aria-disabled={blocked}
-          title="Draft the commit message from the diff with your agent CLI, read-only, to edit before committing"
-          onClick={() => (blocked ? flash(why) : setDrafting(true))}
-        >
-          Draft
-        </button>
-      )}
-      {drafting && (
-        <DraftDialog
-          worktree={worktree}
-          kind="commit"
-          onClose={() => setDrafting(false)}
-          onUse={async ({ body }) => {
-            setSending(true);
-            try {
-              await runOnWorktree(worktree.id, commitWith(shipPrompt("commit", git), body), shipWhat("commit", branch));
-            } finally {
-              setTimeout(() => setSending(false), 2500);
-            }
-          }}
-        />
-      )}
-      <span className="sr-only" aria-live="polite">
-        {sending ? `Sending to ${taker.kind === "agent" ? taker.agent.name : "a new agent"}` : ""}
-      </span>
-    </>
-  );
 }
 
 function TerminalRow({ tab, onMenu }: { tab: TerminalTab; onMenu: OpenMenu }) {
