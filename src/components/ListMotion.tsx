@@ -100,10 +100,25 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
     // The fill sets off for the row you press on at once, on the press:
     // opening a thread is heavy work, and the fill needn't wait for it. The
     // render that opens it finds the fill already on its way.
+    // A press with a modifier (a multi-pick, a menu) isn't opening one.
+    // A press that ends without opening it (dragged off, cancelled) puts the
+    // fill back on the open row the frame after.
     const press = (e: PointerEvent) => {
-      if (!highlight || e.button !== 0) return;
+      if (!highlight || e.button !== 0 || e.metaKey || e.shiftKey || e.ctrlKey || e.altKey) return;
       const row = (e.target as Element | null)?.closest<HTMLElement>(ROWS);
-      if (row && box.contains(row) && !row.closest("[data-ghost]") && !row.matches(SELECTED)) place(box, null, false, row);
+      if (!row || !box.contains(row) || row.closest("[data-ghost]") || row.matches(SELECTED)) return;
+      const open = box.querySelector(SELECTED);
+      place(box, null, false, row);
+      const settle = () => {
+        window.removeEventListener("pointerup", settle, true);
+        window.removeEventListener("pointercancel", settle, true);
+        // After the click has had its turn to open the row.
+        requestAnimationFrame(() => {
+          if (box.isConnected && box.querySelector(SELECTED) === open) place(box, null, false);
+        });
+      };
+      window.addEventListener("pointerup", settle, true);
+      window.addEventListener("pointercancel", settle, true);
     };
     box.addEventListener("pointerdown", press);
     return () => {

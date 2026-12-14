@@ -5,7 +5,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AccessibilityInfo, AppState, LayoutAnimation, Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { DUR, Once, ReduceMotion, statusHaptic } from "./joy";
+import { DUR, Once, ReduceMotion, statusHaptic, threadStatuses } from "./joy";
+import { isOnline } from "@shared/hub/fleet";
 import { getApp, subscribe } from "@/nebula/store";
 import { currentThread } from "@/push/push";
 import { SNAPPY, T } from "@shared/nebula/motion";
@@ -42,9 +43,10 @@ export function layoutNext(ms: number = T.ui) {
 /** Animate the layout when `sig` (what a list shows, its keys joined)
  *  changes: a row answered slides away, the rest close up. Not on the first
  *  render. Asked during render, so it's set before the change commits. */
-export function useLayoutOnChange(sig: string) {
+export function useLayoutOnChange(sig: string, on = true) {
   const last = useRef<string | null>(null);
-  if (last.current !== null && last.current !== sig) layoutNext();
+  // Off (typing a search, the screen out of sight): it only keeps up.
+  if (on && last.current !== null && last.current !== sig) layoutNext();
   last.current = sig;
 }
 
@@ -99,16 +101,23 @@ export function useStatusHaptics() {
   useEffect(() => {
     let before = new Map<string, string>();
     const look = () => {
-      const after = new Map<string, string>();
-      for (const [host, live] of Object.entries(getApp().live)) {
-        if (!live.world.loaded) continue;
-        for (const a of Object.values(live.world.agents)) after.set(`${host}/${a.id}`, a.status);
-      }
+      const after = threadStatuses(Object.entries(getApp().live).map(([id, live]) => ({ id, online: isOnline(live), agents: Object.values(live.world.agents) })));
       const felt = AppState.currentState === "active" ? statusHaptic(before, after, currentThread()) : null;
       before = after;
       if (felt) haptic[felt]();
     };
     look();
-    return subscribe(look);
+    const unsub = subscribe(look);
+    // Back in front: what changed while away isn't news now. The next look
+    // is a baseline (a machine reconnecting is one already: threadStatuses).
+    const app = AppState.addEventListener("change", (s) => {
+      if (s !== "active") return;
+      before = new Map();
+      look();
+    });
+    return () => {
+      unsub();
+      app.remove();
+    };
   }, []);
 }

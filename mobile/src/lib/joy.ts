@@ -196,6 +196,16 @@ export function tweenMs(from: number, to: number, still: boolean): number {
 
 // ---- What a status change says, once -----------------------------------
 
+/** Each thread's status by `host/thread`, for the machines that are online
+ *  now only: one offline (asleep, reconnecting) is left out, so when it
+ *  comes back its threads are new to the comparison and say nothing, however
+ *  much changed while it was away. */
+export function threadStatuses(hosts: Iterable<{ id: string; online: boolean; agents: Iterable<{ id: string; status: string }> }>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const h of hosts) if (h.online) for (const a of h.agents) out.set(`${h.id}/${a.id}`, a.status);
+  return out;
+}
+
 /** The haptic a batch of status changes earns, one for the batch however
  *  many threads moved: one starting to wait on you warns; else one
  *  finishing a turn says done. `before` and `after` are status by thread
@@ -207,8 +217,10 @@ export function statusHaptic(before: ReadonlyMap<string, string>, after: Readonl
   for (const [key, now] of after) {
     const was = before.get(key);
     if (was === undefined || was === now) continue;
+    // The thread on screen shows its own question and reply: not felt twice.
+    if (key === shown) continue;
     if (now === "needs_feedback") return "warn";
-    if (now === "finished" && was === "running" && key !== shown) done = true;
+    if (now === "finished" && was === "running") done = true;
   }
   return done ? "ok" : null;
 }

@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, Modal, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
-import { native, useReduceMotion } from "@/lib/motion";
+import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
@@ -54,6 +54,12 @@ export function Sheet({
         onPanResponderMove: (_, g) => drag.setValue(g.dy > 0 ? g.dy : g.dy * 0.2),
         onPanResponderRelease: (_, g) => {
           const away = g.dy > tall.current * 0.3 || g.vy > 0.6;
+          // Reduce Motion: no fling down or spring back; it closes, or is back, at once.
+          if (stillNow()) {
+            drag.setValue(0);
+            if (away) close.current();
+            return;
+          }
           Animated.spring(drag, {
             toValue: away ? tall.current + 40 : 0,
             velocity: releaseVelocity(g.vy),

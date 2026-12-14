@@ -292,7 +292,7 @@ interface DropTarget {
 function dropAt(root: HTMLElement | null, d: ViewDrag, narrow: boolean): DropTarget | null {
   if (!root) return null;
   const canvas = root.getBoundingClientRect();
-  for (const el of root.querySelectorAll<HTMLElement>("[data-card]")) {
+  for (const el of root.querySelectorAll<HTMLElement>("[data-card]:not([data-ghost])")) {
     const r = el.getBoundingClientRect();
     if (d.x < r.left || d.x > r.right || d.y < r.top || d.y > r.bottom) continue;
     const zone = narrow ? "center" : dropZone((d.x - r.left) / r.width, (d.y - r.top) / r.height);
@@ -325,7 +325,7 @@ function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: stri
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const els = [...el.querySelectorAll<HTMLElement>(":scope > [data-card]")];
+    const els = [...el.querySelectorAll<HTMLElement>(":scope > [data-card]:not([data-ghost])")];
     const set = els.map((c) => c.dataset.card).sort().join(" ");
     const before = was.current;
     // Reads first: every card's place, and the canvas's.
@@ -367,6 +367,8 @@ function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: stri
       if (cards.has(id) || gone.isConnected) continue;
       const copy = gone.cloneNode(true) as HTMLElement;
       copy.dataset.ghost = "";
+      // A copy is no card: drops and the next look at the set pass it by.
+      delete copy.dataset.card;
       copy.setAttribute("inert", "");
       copy.setAttribute("aria-hidden", "true");
       const [ox, oy, tx, ty] = edge(r);

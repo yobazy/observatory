@@ -33,7 +33,7 @@ import { DecisionReply } from "./DecisionReply";
 import { Skeleton } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
-import { native, useReduceMotion } from "@/lib/motion";
+import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { C, LH, R, T } from "@/theme";
 
 export const DecisionCard = memo(function DecisionCard({
@@ -136,10 +136,11 @@ export const DecisionCard = memo(function DecisionCard({
             track("action", "decisions.swipe", { kind: "right" }, d.hostId);
             send.go();
           }
-          // Back to its place, from the finger's speed.
-          Animated.spring(x, { toValue: 0, velocity: releaseVelocity(g.vx), ...SPRING.gesture, useNativeDriver: native }).start();
+          // Back to its place, from the finger's speed; at once under Reduce Motion.
+          if (stillNow()) x.setValue(0);
+          else Animated.spring(x, { toValue: 0, velocity: releaseVelocity(g.vx), ...SPRING.gesture, useNativeDriver: native }).start();
         },
-        onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start(),
+        onPanResponderTerminate: () => (stillNow() ? x.setValue(0) : Animated.spring(x, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start()),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
