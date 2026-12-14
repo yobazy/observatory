@@ -19,6 +19,7 @@ import { showInspectorTab } from "../nebula/inspectorStore";
 import { openLink } from "../components/Run";
 import { Sheet, SheetRow } from "./Sheet";
 import { copyThreadLink } from "./threadLink";
+import { NextNeedingYou } from "./GoTo";
 
 /** ⋯ beside an open thread's name, when the thread is an agent's. */
 export function ThreadMore() {
@@ -29,6 +30,7 @@ export function ThreadMore() {
   if (!agent || state.view !== "sessions") return null;
   return (
     <div className="phone-more">
+      <NextNeedingYou />
       <button
         type="button"
         className="phone-more-btn"
