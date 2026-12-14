@@ -2,7 +2,7 @@
 // push, or resolve conflicts, with Draft to write the commit message first.
 // In the narrow river list it's a short name, and Draft is in the branch's ⋯
 // (BranchMore.tsx), which opens it through `draft`.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { commitWith } from "../nebula/drafting";
 import { shipKind, type GitStatus } from "../nebula/git";
@@ -33,6 +33,11 @@ export function ShipButton({
   const drafting = draft ? draft.open : ownDraft;
   const setDrafting = draft ? draft.set : setOwnDraft;
   const kind = shipKind(git, worktree);
+  // Once there's nothing to commit, an open Draft goes for good, rather
+  // than coming back by itself with the next change.
+  useEffect(() => {
+    if (drafting && kind !== "commit") setDrafting(false);
+  }, [drafting, kind, setDrafting]);
   if (!kind || !git.branch) return null;
   const branch = git.branch;
   const taker = takerFor(state, worktree.id);

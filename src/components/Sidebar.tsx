@@ -33,7 +33,7 @@ import { Fold } from "./Fold";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { PreviewArea } from "./HoverPreview";
-import { clickProject, isOpen, openOnPick, setAllOpen, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
+import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
@@ -130,7 +130,7 @@ export function Sidebar({
         aria-label={`${open ? "Fold" : "Open"} ${p.name}`}
         title={`${open ? "Fold" : "Open"} ${p.name} (⌥-click: every project)`}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => (e.altKey ? setSidebarPrefs(setAllOpen(projects.map((q) => q.id), !open)) : fold(!open))}
+        onClick={(e) => (e.altKey ? foldAllProjects(Object.keys(state.projects), !open) : fold(!open))}
       >
         <span className="chev" aria-hidden>
           ▸
@@ -138,7 +138,7 @@ export function Sidebar({
       </button>
     )}
     <ProjectRow
-      open={river ? open : undefined}
+      open={river && chip !== "active" ? open : undefined}
       onPick={() => {
         if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
         setState({ selectedProject: p.id });
@@ -151,7 +151,7 @@ export function Sidebar({
       )}
       selected={p.id === state.selectedProject}
       onMenu={projectMenu.openFor}
-      tasksId={river ? tasksId : undefined}
+      tasksId={river && chip !== "active" ? tasksId : undefined}
       onKeyDown={(e) => {
         // ← folds and → opens, as in a tree; ⌥↑/⌥↓ still move it.
         const bare = !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;

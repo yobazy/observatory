@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clickProject, isOpen, openOnPick, parseSidebarPrefs, setAllOpen, setOpen } from '../src/nebula/sidebarLayout.ts';
+import { clickProject, isOpen, openOnPick, parseSidebarPrefs, pinChange, setAllOpen, setOpen } from '../src/nebula/sidebarLayout.ts';
 
 const DEFAULTS = { layout: 'river', page: 'threads', pinned: [], collapsed: [], expanded: [] };
 
@@ -66,4 +66,9 @@ test('clicking the project you are in folds it, and again opens it; another proj
   assert.deepEqual(clickProject({ ...DEFAULTS, collapsed: ['a'] }, 'a', 'a'), { collapsed: [], expanded: [] });
   assert.deepEqual(clickProject({ ...DEFAULTS, collapsed: ['a', 'b'] }, 'b', 'a'), { collapsed: ['a'] });
   assert.deepEqual(openOnPick({ ...DEFAULTS, collapsed: ['a', 'b'] }, 'a'), { collapsed: ['b'] });
+});
+
+test('pinning a folded project opens it; unpinning leaves its fold alone', () => {
+  assert.deepEqual(pinChange({ ...DEFAULTS, collapsed: ['a', 'b'] }, 'a'), { pinned: ['a'], collapsed: ['b'] });
+  assert.deepEqual(pinChange({ ...DEFAULTS, pinned: ['a'], collapsed: ['b'] }, 'a'), { pinned: [] });
 });

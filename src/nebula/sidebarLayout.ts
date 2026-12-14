@@ -89,7 +89,14 @@ export function useSidebarPrefs(): SidebarPrefs {
 /** Pin a project, or unpin it: a pinned one stays open in the river and is
  *  listed under the Pinned chip. */
 export function togglePinned(projectId: string) {
-  setSidebarPrefs((p) => ({ pinned: p.pinned.includes(projectId) ? p.pinned.filter((id) => id !== projectId) : [...p.pinned, projectId] }));
+  setSidebarPrefs((p) => pinChange(p, projectId));
+}
+
+/** What pinning or unpinning a project changes: pinning opens it, folded
+ *  before or not. */
+export function pinChange(p: SidebarPrefs, projectId: string): Partial<SidebarPrefs> {
+  if (p.pinned.includes(projectId)) return { pinned: p.pinned.filter((id) => id !== projectId) };
+  return { pinned: [...p.pinned, projectId], collapsed: p.collapsed.filter((id) => id !== projectId) };
 }
 
 /** Whether a project shows its tasks in the river: shut if you folded it,

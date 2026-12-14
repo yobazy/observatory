@@ -11,6 +11,7 @@ import {
 } from "../nebula/store";
 import { KIND_LABEL } from "../nebula/status";
 import { request } from "../nebula/client";
+import { shipKind } from "../nebula/git";
 import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
 import { useHoverPreview } from "./HoverPreview";
@@ -408,8 +409,13 @@ function Band({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selectedSession]);
   const git = state.git[worktree.id];
-  // Draft, opened from the narrow list's ⋯ rather than a button of its own.
+  // Draft, opened from the narrow list's ⋯ rather than a button of its own;
+  // it closes for good when there's no longer anything to commit.
   const [drafting, setDrafting] = useState(false);
+  const commitable = !!git && !("error" in git) && shipKind(git, worktree) === "commit";
+  useEffect(() => {
+    if (drafting && !commitable) setDrafting(false);
+  }, [drafting, commitable]);
 
   if (searching && !agents.length && !archived.length && !terminals.length) return null;
   // A search or chip shows the archived tasks it finds without being asked.

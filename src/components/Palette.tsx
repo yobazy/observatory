@@ -44,7 +44,7 @@ import { quickTarget, runQuick } from "../nebula/quickRun";
 import { convoQuery } from "../nebula/convoSearch";
 import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
-import { foldAllProjects, getSidebarPrefs } from "../nebula/sidebarLayout";
+import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -239,7 +239,10 @@ function build(s: State, ctx: PaletteContext): Item[] {
       label: p.name,
       detail: p.repo_path.replace(/^\/Users\/[^/]+/, "~"),
       keys: i >= 0 && i < 9 ? `⌘${i + 1}` : undefined,
-      run: () => setState({ selectedProject: p.id, view: "sessions" }),
+      run: () => {
+        setSidebarPrefs((sp) => openOnPick(sp, p.id));
+        setState({ selectedProject: p.id, view: "sessions" });
+      },
     });
   });
 
