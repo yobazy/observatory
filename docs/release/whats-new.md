@@ -10,22 +10,27 @@
   underneath on its own.
 -->
 
-### Quiet hours, check-ins and a morning brief
+### Threads that read like a conversation
 
-Your phone stays quiet overnight: from 22:00 to 08:00 nothing pushes, and anything still waiting on you or stopped with an error arrives when quiet hours end. Finished threads no longer push one by one. They gather into check-ins at 12:00 and 17:00, and a check-in with nothing in it is skipped. Turn on the **morning brief** for one note a day: what finished overnight, what waits on you, and the Matrix's top idea. Every push now says the answer first: the thread's name as the title and the first sentence of its reply underneath. Set all of it per machine in the iPhone app's Settings, or quiet hours in Settings › Notifications on the Mac.
+The Read view is now a chat. Your messages are bubbles in the project's colour, so each project feels like its own room, and replies sit in soft grey bubbles. Times show only where time has passed, as a small line like "Yesterday 10:28 PM"; rest on a message for its exact time. The reply box says "Message storefront". Prefer the old look? Turn off **Chat bubbles** in Settings › Reading & previews.
 
-### A calmer desktop
+### Watch a reply arrive
 
-The app shows less text without losing anything: what came off a screen is now on hover, in a menu or one click away.
+When the agent picks up your message, **Seen** appears under it. A small pill sits where the reply will go and changes its word as the work moves: Getting ready, Reading retry.ts, Running npm test, Thinking · 13s. While it works, Send becomes a round **Stop**. Then the reply lands whole, its answer chips follow, and the pill and Seen fade away. With Reduce motion on, it's all plain fades.
 
-- A Settings row is its label and its control. Its explanation opens as a small card when you rest on it, and an ⓘ toggles it on the few labels that can't explain themselves. Hints that say something is wrong stay in view.
-- The line above the terminal shows a question for you first, then a failure, each with a ✓ ✕ ● mark. The rest is on hover.
-- A PR line keeps what needs you: "#128 · 1 check failing · 4 unresolved". Inbox rows lose their pills and get a thin bar by kind.
-- Pages show their counts under the title, and an empty page says its next step in one link, like "None scheduled · New automation".
+### The phone, the same way
 
-### A calmer iPhone app
+- **The phone web view** shows a thread as a chat: the project's icon in its colour, a pill reply box with the mic, answer chips in one row you swipe, and Copy or Point at this behind a long press on a reply.
+- **The iPhone app** has the same bubbles and dividers, and replies arrive the same way, with a light tap when one lands on the screen you're watching. A lead's replies keep its pet's colour.
 
-- **Tasks** has one status bar split by state. Tap a pill to see only that state, and pick projects and machines behind one **Everywhere** button. Each row is a mark, one line of title and one of preview.
-- **Decisions** shows a newer Claude Code's tick lists as buttons. The phone checks the mark landed on the row you tapped before it presses anything, and says so if it didn't.
-- **Settings** looks like iOS Settings: coloured tiles, values on the right, and longer explanations behind (i).
-- **Every thread** reads each machine again as it connects, instead of saying "Not reached" for good.
+![A reply on its way in the iPhone app: Seen under your message and the pill getting ready](docs/release/phone-arrival.jpg)
+
+### Go to
+
+Search every project and thread from one sheet: the magnifier in the phone's Threads header, or in the iPhone app's Chat and Tasks. With nothing typed it lists what needs you first, then what's new, then recent, with labels like "Needs you · pc". In a thread, **Next needing you** (or "2 ›" in the iPhone app) opens the next one waiting on you.
+
+### Quiet hours on a strip of the day
+
+In the iPhone app's Settings › Notifications, your quiet hours, check-ins and morning brief are drawn across the day: a night band with a moon, a sun for each check-in, a sunrise for the brief. Drag either edge of the night to change quiet hours, in 15-minute steps.
+
+![Quiet hours, check-ins and the morning brief on a strip of the day](docs/release/quiet-strip.jpg)
