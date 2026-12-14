@@ -65,7 +65,8 @@ export interface FileOp {
 }
 
 // Anything a shell would expand, join or redirect: those are left alone.
-const SHELLY = /[;&|<>`$(){}*?[\]~\\\n]/;
+// So is a command the log cut short ("…"): its last name isn't whole.
+const SHELLY = /[;&|<>`$(){}*?[\]~\\\n…]/;
 const QUOTED = /^(['"])([^'"]*)\1$/;
 const QUIET_FLAGS = new Set(["-f", "-v", "-q", "-fv", "-vf", "--force", "--verbose", "--quiet"]);
 
