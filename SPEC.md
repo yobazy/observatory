@@ -1264,6 +1264,150 @@ Acceptance criteria:
 
 Status: built 2026-12-13 on `yobazy/s99-quick-entry` (off `yobazy/duet`, then main with S95 to S97 merged in), for review. The Assistant target stays the desktop's top lead after S97: S97's assistant lives on pc and the desktop doesn't point at it yet, so sending there is more than a one-line change (LATER.md). New: `src/nebula/quickEntry.ts` (pure: the hotkey recorded from a key press and written as macOS writes it, `wantedHotkeys`/`hotkeyPlan` for what to register or drop, the targets, `@project` parsing, `keyAction` for Enter, ⌘Enter, Esc, ⌘0–9 and Tab, where a message goes, the kept draft), `src/nebula/quickEntryBridge.ts` (the main window's side: the projects and the assistant for the box, and the sending), `src/components/QuickEntry.tsx` and `quickEntry.css` (the box, `index.html?view=quick`), `src/components/SettingsHotkeys.tsx` (Settings › Shortcuts › From any app: Quick entry's hotkey, set by pressing it, with an off switch; quick capture's row moved here from Settings.tsx), `src-tauri/src/quick_entry.rs` (the frameless always-on-top window, centred a fifth of the way down the screen the pointer is on, hidden on Esc, on send and on losing focus; `quick_entry` toggles, shows or hides it), `src-tauri/capabilities/quick.json`, `tests/fixtures/hotkeys/recorded.json`. Changed: `desktop.ts` registers both system-wide hotkeys (quick capture and Quick entry, default ⌃⌥Space; it was ⌥Space until the user picked ⌃⌥Space, and a hotkey set by hand stays as set) through the plan, so a change moves only the key that changed, off drops it, and the two never share a key (Quick entry wins); the pref `quickEntry` (`QuickEntryPrefs`); the settings row `quick-entry` and its default; ⌃⌥Space in SHORTCUTS. Calls made: ⌘0 is the assistant and ⌘1–9 the sidebar's own ⌘ numbers, so they match the main window; a leading `@name ` picks a project when it names just one (the name, else the start of one name, else part of one), Tab takes the first suggestion, and an `@` that names none stays in the message; the assistant is the desktop's top lead until S97, and with none running the box says so before you send ("No assistant running: this starts a task in demo-api.") and starts a task in the last project used (the one open in the main window, else Quick entry's last); a project's task is New task's start with its defaults (the machine New task would pick, its main checkout or a new worktree when Settings say so, the default agent and care), and waits in Dispatch when every slot is taken, as New task's Enter does; the chip keeps its target after a send; a failed send brings the box back with the draft and why. Tests: 20 in `tests/quickEntry.test.mjs` (registered at start, re-registered on a change leaving the other key alone, off unregisters, a clash, the row's default and reset, recording and labels, `@project` parsing and suggestions, Enter to the assistant, to the fallback project and to a project, ⌘Enter, Esc keeping the draft, ⌘ numbers, Tab, the last project used, broken drafts); 3 in `quick_entry.rs` (placement on a 2× laptop, a second screen and a small one; only the box losing focus hides it; every hotkey the recorder writes, from the shared fixture, and quick capture's choices parse in the global-shortcut plugin). Checks: root build, 1351 tests and the line ratchet (Settings.tsx 1173 → 1144); Rust fmt, clippy and tests, 570 passing but the 2 known macOS plist ones. Seen in a throwaway sandbox under Xvfb on pc (`/data/tmp/sys/claude-1000/sb-s99/`, its own daemon, runtime dir and home), with the real hotkey pressed through XTest (then still ⌥Space; the default is ⌃⌥Space since, checked by the unit tests and the plugin-parse test): the hotkey opened the box over the main window; `@web` suggested demo-web and `@web ` picked it; Enter started "add a health route" in demo-web and the box reopened saying so; Esc hid it and the draft was there on reopening, as it was after clicking into the main window (the box hid on losing focus); with every slot taken a send was queued in Dispatch and said so; with the top lead started, ⌘0 then Enter went to Lead ("Lead is busy; it gets this when its turn ends."); Ctrl+Enter started a task in demo-api and opened it in the main window; recording ⌃⇧K in Settings moved the hotkey (only it re-registered, and ⌃⇧K then opened the box), and the switch off dropped it and on brought it back. Shots: `/data/tmp/sys/claude-1000/duet-shots/s99/` (01-opened-no-assistant … 19-back-with-draft, and hotkey-log.txt, the registrations as they happened). Xvfb has no window manager, so the shots raise the box by hand after each show (nothing there keeps an always-on-top window above others), and on Linux GTK makes it 200 px high rather than 148. **Needs a check on the Mac:** ⌃⌥Space registering at all (macOS may refuse it, or another app, such as an input-source switcher, may hold it); the box showing over a full-screen app and on the current Space, above other apps' windows; whether showing it brings Observatory's main window forward too (then it wants a non-activating panel, LATER.md); hiding when you click into another app, and the app you were in getting the focus back after Esc or a send; its size (148 high), rounded border and shadow; ⌘0–9 and ⌘Enter (checked here as Ctrl); recording a hotkey by pressing it in WKWebView.
 
+## Feeling like Duet (S101 to S108)
+
+Asked 2026-12-14: study the Claude Duet Mac app (clean room: only what's on screen) and bring what it does well to the desktop Read view, the phone web view and the iPhone app. The study is in the vault, "Observatory Duet Study". The user loves how replies arrive, the reader's typography, the channels and the overall vibe. S95 to S99 already took Duet's structure (Chat, channels, Tasks, quiet hours, Quick entry); these stories take its feel. What we take:
+- **Your messages are bubbles in the channel's colour.** Duet tints your bubbles with a deep, dark shade of the channel's colour (teal, amber, rust, wine), while its own replies stay neutral grey. Each channel feels like its own room. Here, the project's colour (`colorOf`/`hueOf`) does that job.
+- **Times are dividers.** A small centred line ("Yesterday 10:28 PM") appears only when time has passed, instead of a time on every message.
+- **A reply arrives in steps.** "Seen" appears under your message, then a pill with a dot reads "Getting ready" and changes in place to "Thinking". Send turns into a round Stop. Then the reply lands whole, with its chips under it, and "Seen" goes away.
+- **Go to.** A palette searches channels and sessions, with "Unread" and "Needs input · Your computer" labels, and Next Unread is a key away.
+- **Quiet hours as a picture.** Settings › Notifications draws a day strip, with check-ins under a sun, quiet hours under a moon and the morning brief at sunrise, and drags its two handles.
+
+Taken as ideas, in our own code, look and words; nothing from Duet's app bundle. Wave 1, in parallel: S101, S104, S107, S108. Wave 2: S102, S103 and S105, once S101 is in. Wave 3: S106, once S102 is in. All of the iPhone app's stories are JS only (no native modules), so they ship over the air.
+
+### S101: Your messages as bubbles in the project's colour, and times as dividers, in the Read view
+As a user, I want my messages in the Read view as bubbles tinted with the project's colour, and the replies as soft grey bubbles, with the time shown only where time has passed, so that a thread reads like a calm conversation and each project feels like its own room.
+Notes:
+- **Your prompts:** right-aligned bubbles, at most 75% of the column. The fill mixes the project's hue into the surface, deep and dark, about `color-mix(in oklch, hsl(<hue> 60% 40%) 30%, var(--surface))`, with near-white text. A project with no colour falls back to its `hueOf(name)`.
+- **Replies:** left-aligned bubbles on a raised neutral surface (a token, about #303030 on the Night watch background).
+  - Radius 20px, padding 12px × 16px, paragraphs 10px apart.
+  - Body at the Read view's text size, line height about 1.5.
+  - The reply's card parts (Needs you, options, verdict) stay inside the bubble.
+  - Steps, thinking and diffs sit between bubbles, unboxed, as now.
+- **Time dividers:** new shared `src/nebula/chatTime.ts`, used by the desktop, the phone web view and the iPhone app (S105).
+  - `dividerLabel(prev, at, now)` returns a label when 30 minutes or more have passed since the previous message, or the day changed, and null otherwise.
+  - The label reads "Today 12:22 AM", "Yesterday 10:28 PM", a weekday within six days ("Saturday 5:54 PM"), else "Dec 3, 5:54 PM", in the system's 12- or 24-hour clock.
+  - The per-message time stays on hover, as a tooltip.
+- **The reply box placeholder** names the thread's project: "Message <project>".
+- **Settings › General › Read view:** a "Chat bubbles" switch, on by default. Off brings back the current layout.
+Acceptance criteria:
+- Given entries 5 minutes, 40 minutes and two days apart, then `dividerLabel` returns null, "Today …" and the weekday label, respectively (unit test, with a fixed `now` and locale).
+- Given a sandbox thread in a project with a colour and one without, then your messages show in each project's tint, replies as grey bubbles, and a divider before a turn sent the day before (before/after screenshots).
+- Given Chat bubbles off, then the Read view looks as it did before (screenshot).
+
+### S102: A reply arrives as Duet's do: Seen, a pill whose word changes, Stop, then the reply lands whole
+As a user, I want to see that my message was picked up and what the agent is doing, in one small pill that changes its word in place, and then the reply landing in one movement, so that waiting feels calm and alive instead of jumpy.
+Notes:
+- **New shared `src/nebula/arrival.ts`:** `arrivalPhase(entries, status, sentAt)` reads the thread's entries since your last message and the agent's status.
+  - **sending:** before the daemon has the message (S84's Sending).
+  - **seen:** the agent took the message: its status went to running, or an entry came after the message.
+  - **getting ready:** seen, with nothing new yet.
+  - **thinking:** the latest entry is a thinking block.
+  - **working:** a tool is running. The label is the step's one-line sentence ("Reading 3 files").
+  - **landed:** a text reply came after your message.
+  - Elapsed seconds come from the message's time.
+- **Seen:** small muted text under your last bubble, shown from seen until the reply lands.
+- **The pill** replaces the working line where the reply will appear:
+  - An outlined capsule with a 6px dot in the project's colour, softly pulsing.
+  - The word cross-fades in place (the old word rises 4px and fades out, the new one rises in, 180 ms).
+  - Past 10 s it adds the time: "Thinking · 12s".
+  - The existing elapsed time and stall warning (S22, `stall.ts`) move into it.
+- **Send becomes Stop:** while the turn runs, Send in the reply box turns into a round Stop (■) that does what ⌃C does (#269). It turns back when the turn ends.
+- **The reply lands whole:**
+  - Each new text entry rises 8px and fades in over 220 ms.
+  - Its chips and options follow 60 ms apart.
+  - The pill fades out as the bubble comes in, with no jump in scroll: the view stays pinned to the bottom when it was there.
+- **Reduce motion:** under Reduce motion (system, or Settings › General › Motion, set to Reduced), everything is a plain fade, with no movement and no pulse.
+Acceptance criteria:
+- Given entry lists for each phase, then `arrivalPhase` returns sending, seen, getting ready, thinking, working with the step's sentence, and landed (unit tests).
+- Given the sandbox with the fake Claude, then a sent message shows Seen, the pill reads Getting ready and then Working, Send is Stop while it runs, and the reply lands with its chips, with Seen and the pill gone (a numbered screenshot series from `scripts/drive run`).
+- Given Reduce motion, then the pill doesn't pulse and the reply doesn't move (unit test on the class or style chosen).
+
+### S103: The phone web view's thread as a chat, with a pill reply box
+As a user on the phone web view, I want a thread to look and behave like a messaging app, so that reading and answering on the phone feels like texting.
+Notes:
+- **What it takes:** at phone width (`useIsPhone`), the Read view uses S101's bubbles and S102's arrival, sized for the phone.
+  - Your bubbles at most 80% of the width; replies the full width minus 24px.
+  - Text at 16px, so iOS doesn't zoom into the box.
+- **Header:** the project's icon in its colour, then the thread's name with ⌄, which opens the thread's existing menu (ThreadSheet). ‹ stays on the left.
+- **Reply box:** a pill (radius 22px) holding +, the text "Message <project>", the mic (Dictation.tsx) and a round Send that turns into Stop (S102). It stays above the keyboard (`--kb`).
+- **Answer chips:** one horizontal row under the latest reply that scrolls sideways, instead of wrapping.
+- **Hover parts:** Copy and Point at this sit behind a long press on a bubble (a small action row), since the phone has no hover.
+Acceptance criteria:
+- Given the sandbox at 390×844 in the web build, then a thread shows tinted bubbles, a divider, the pill box with the mic, and a chip row that scrolls (before/after screenshots).
+- Given a long press on a reply, then its action row shows Copy and Point at this (component test or screenshot).
+
+### S104: Go to on the phone web view: search projects and threads, with what needs you marked
+As a user on the phone web view, I want one search that finds any project or thread and shows which ones need me or have something new, so that I get anywhere in two taps.
+Notes:
+- **Opening it:** a search button in the Threads tab's header opens a sheet (Sheet.tsx) with "Search projects and threads" focused.
+- **With no text:** threads that need you first, then those with something new since you last opened them (the Read view's "New since you were here" marker), then recent projects.
+- **Groups:** Projects (icon in colour, opens the project's threads) and Threads.
+- **Labels on the right:** "Needs you", "New" and the machine's name when there's more than one ("Needs you · pc").
+- **Matching:** names, branches and the first line of each thread's latest prompt. Fuzzy, word starts first: shared `src/nebula/goTo.ts`, also used by S107.
+- **In a thread,** a "Next needing you ›" button in the header appears when another thread waits on you, and opens it.
+Acceptance criteria:
+- Given threads waiting, new and idle on two machines, then `goTo.rank("")` orders them needs you, new, then recent, and `rank("seo")` puts word-start matches first (unit tests).
+- Given the sandbox at phone width, then the sheet shows both groups with their labels, and Next needing you opens the next waiting thread (screenshots).
+
+### S105: The iPhone app's chats in bubbles of the project's colour, with times as dividers
+As a user of the iPhone app, I want the channel chats and threads to show my messages in the project's colour and the time only where time has passed, so that the app has Duet's calm, each project its own room.
+Notes:
+- **Where:** `ChatParts.tsx` (`Mine`), the thread view (`h/[host]/thread/[id].tsx`, `Entry`/`ReplyEntry`) and the assistant's Chat.
+- **Your messages:** take the project's colour from `ProjectMark`'s colours (`projectColors`, else the name's hue), mixed dark into the surface (`mix` in `lib/colors`). The assistant's Chat, with no project, keeps today's colour.
+- **Replies:** a raised neutral bubble with radius 20.
+- **Time dividers:** from S101's shared `chatTime.ts`, as small centred lines.
+- **JS only.**
+Acceptance criteria:
+- Given a channel with a colour, then your bubbles take its tint and a divider shows before a message sent the day before (component test with fixed times, and a simulator or web-build screenshot).
+- Given the assistant's Chat, then its bubbles keep the current colour (component test).
+
+### S106: The iPhone app's replies arrive in steps, with a tap of haptics when they land
+As a user of the iPhone app, I want to see Seen, the pill changing its word, and the reply landing whole with a light tap, so that the phone feels as alive as Duet while I wait.
+Notes:
+- **Shared logic:** S102's `arrivalPhase`, drawn with React Native's `Animated`.
+  - Seen under your last message.
+  - The pill with a dot in the project's colour, its word cross-fading (180 ms).
+  - Composer's Send turns into a round Stop while the turn runs, using the existing stop command.
+  - The reply rises 8px and fades in.
+  - The chips follow 60 ms apart.
+- **Haptic:** a light haptic (`haptic`) when a reply lands while that screen is open and the app is in front. None for a thread you're not looking at.
+- **Reduce motion:** `AccessibilityInfo.isReduceMotionEnabled` gives plain fades and no pulse.
+- **JS only.**
+Acceptance criteria:
+- Given a sequence of thread states, then the screen shows Seen, then the pill's words in order, then the reply, with the haptic called once (component test with a mocked `haptic`).
+- Given Reduce motion, then no translate animation runs (component test).
+- Given the paired sandbox, then the steps show on screen (screenshots).
+
+### S107: Go to and Next needing you in the iPhone app
+As a user of the iPhone app, I want one search across channels, tasks and threads, and a way to hop to the next thing that needs me, so that I never dig through tabs.
+Notes:
+- **Opening it:** a search button in the Chat and Tasks headers opens a sheet (`Sheet.tsx`).
+- **What it shows:** channels (projects with `ProjectMark`), then tasks and threads. With no text it lists what needs you, then what's new, then recent. Labels on the right: "Needs you", "New", and the machine's name ("Needs you · pc").
+- **Ranking and matching:** S104's shared `goTo.ts`.
+- **Next needing you:** in a thread, a "›" button in the header with a count ("2 ›") opens the next thread waiting on you, with a light haptic.
+- **JS only.**
+Acceptance criteria:
+- Given a fleet with threads waiting on two machines, then the sheet lists them first with "· <machine>", and search finds a channel by a word inside its name (component test).
+- Given two waiting threads, then Next opens the other one and the count goes down (component test, plus a screenshot).
+
+### S108: Quiet hours drawn as a day strip in the iPhone app's Settings
+As a user of the iPhone app, I want to see my quiet hours, check-ins and morning brief on a strip of the day and drag its edges, so that setting when the app may reach me is one look and one drag.
+Notes:
+- **Where:** Settings › Notifications (S98's quiet hours, check-ins and brief).
+- **The strip:**
+  - It runs from 6 PM to 3 PM the next day.
+  - Quiet hours are a night band with a moon and a few stars.
+  - Check-ins (12:00 and 17:00) are small marks under a sun.
+  - The morning brief, when on, is a sunrise mark at the end of quiet hours.
+  - Hour labels sit along the bottom, in the system's clock.
+- **The handles:** two handles drag the start and end in 15-minute steps, with a selection haptic at each step, and save when let go.
+- **The subtitle sums it up:** "Quiet 10 PM–8 AM · Brief on · 2 check-ins".
+- **How it's drawn:** Views and `Animated`, no SVG (the app has no react-native-svg, and adding it would need a new build), so it stays JS only. VoiceOver reads each handle as an adjustable value ("Quiet hours start, 10 PM").
+Acceptance criteria:
+- Given a drag from 22:00 to 23:10, then the start snaps to 23:15 and is saved once on release (component test).
+- Given brief on and check-ins at 12 and 17, then the marks sit at their hours and the subtitle reads as above (component test, and a screenshot).
+
 ## Long sessions (S22 to S24)
 
 Problem: the Nov 2026 usage audit (vault `Tech/Claude Ultra Usage Review 2026-11.md`) found that sessions running past 24h are 65% of Mac spend. Some sit near the 1M context limit after 500h or more, and coming back to one rewrites about 900k tokens into the cache. Nothing in the app tells me a thread has grown that big, and starting over by hand loses the thread's state. "Catch me up" (49 asks in 30 days) has the same cost, because it asks the big thread itself.
