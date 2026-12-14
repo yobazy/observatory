@@ -6,7 +6,7 @@
 // name and its time, then where it lives (its project, and its branch when
 // that isn't its main checkout's) and what it asks or its turn did, as marks.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
-import { memo, useCallback, useId, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { request } from "../nebula/client";
 import { awayAgents, feedGroups, feedTime, inboxFeed, type FeedGroupKey, type FeedKind, type FeedRow } from "../nebula/inboxFeed";
@@ -58,6 +58,16 @@ const WEEK_START = (() => {
   }
 })();
 
+/** The time, moved on once a minute. */
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
 /** What a row shows that it reads from the store, worked out once by the
  *  list so a row only draws again when its own part changes. */
 type RowView = {
@@ -76,6 +86,9 @@ export function InboxFeed() {
   const rows = useInboxFeed();
   const state = useAppState();
   const uid = useId();
+  // The clock the rows' ages count from, a minute at a time, so a memoized
+  // row still moves on from "4m".
+  const now = useMinute();
   // Waiting rows opened to answer from here, by agent id.
   const [answering, setAnswering] = useState<Set<string>>(() => new Set());
   const toggleAnswer = useCallback(
@@ -125,7 +138,7 @@ export function InboxFeed() {
           title={state.loaded ? "Threads waiting on you, finished while you were away, or flagged to follow up show up here." : undefined}
         />
       ) : (
-        feedGroups(rows, Date.now(), WEEK_START).map((g) => (
+        feedGroups(rows, now, WEEK_START).map((g) => (
           <section key={g.key} className={`feed-group is-${g.key}`} aria-labelledby={`${uid}-${g.key}`}>
             <h3 className="feed-day" id={`${uid}-${g.key}`}>
               {GROUP[g.key]}
@@ -139,6 +152,7 @@ export function InboxFeed() {
                   kind={r.kind}
                   at={r.at}
                   group={g.key}
+                  now={now}
                   {...view(r.agent)}
                   answering={answering.has(r.agent.id)}
                   onAnswer={toggleAnswer}
@@ -157,6 +171,7 @@ const FeedItem = memo(function FeedItem({
   kind,
   at,
   group,
+  now,
   project,
   branch,
   root,
@@ -171,6 +186,8 @@ const FeedItem = memo(function FeedItem({
   kind: FeedKind;
   at: number;
   group: FeedGroupKey;
+  /** The minute the ages count from (InboxFeed's clock). */
+  now: number;
   answering: boolean;
   onAnswer: (id: string) => void;
 }) {
@@ -210,11 +227,12 @@ const FeedItem = memo(function FeedItem({
             {/* Under a day's heading, the time of day, weekday or date rather
                 than an age that could read as another day. */}
             <span className="feed-age" title={kind === "followup" ? `Flagged ${when}` : when}>
-              {feedTime(group, at, relativeTime)}
+              {feedTime(group, at, (t) => relativeTime(t, now))}
             </span>
           </span>
-          <span className="feed-sub">
-            <Where project={project} branch={branch} />
+          {/* Waiting: the question alone, where it lives on hover. */}
+          <span className="feed-sub" title={kind === "waiting" ? [project?.name, branch].filter(Boolean).join(" · ") : undefined}>
+            {kind !== "waiting" && <Where project={project} branch={branch} />}
             {kind === "waiting" ? (
               <span className="feed-text">{statusLine(agent) ?? lastPrompt(agent) ?? "Waiting on your reply"}</span>
             ) : agent.archived ? (
@@ -229,6 +247,7 @@ const FeedItem = memo(function FeedItem({
             )}
           </span>
         </span>
+        {kind === "waiting" && project && <span className="sr-only">, in {[project.name, branch].filter(Boolean).join(", ")}</span>}
         {agent.unseen && <span className="sr-only">, unread</span>}
       </button>
       <span className="feed-actions">

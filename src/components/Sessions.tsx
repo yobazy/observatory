@@ -9,7 +9,7 @@ import {
   worktreeAgents,
   worktreeTerminals,
 } from "../nebula/store";
-import { KIND_LABEL, relativeTime } from "../nebula/status";
+import { KIND_LABEL } from "../nebula/status";
 import { request } from "../nebula/client";
 import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
@@ -26,15 +26,14 @@ import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggle
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
 import { reorderKey, useReorder } from "./useReorder";
-import { Plate } from "./Plate";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph } from "./SessionsParts";
+import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph, ContactSheet } from "./SessionsParts";
 import { BranchNoteLine } from "./BranchNote";
 import { GitLine } from "./GitLine";
 import { ShipButton } from "./ShipButton";
 export { ShipButton };
-import { BandMore } from "./BandMore";
+import { BranchMore } from "./BranchMore";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -409,6 +408,8 @@ function Band({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selectedSession]);
   const git = state.git[worktree.id];
+  // Draft, opened from the narrow list's ⋯ rather than a button of its own.
+  const [drafting, setDrafting] = useState(false);
 
   if (searching && !agents.length && !archived.length && !terminals.length) return null;
   // A search or chip shows the archived tasks it finds without being asked.
@@ -428,8 +429,10 @@ function Band({
           <BandCost worktreeId={worktree.id} />
         </span>
         <span className="band-actions">
-          {git && !("error" in git) && <ShipButton worktree={worktree} git={git} compact={compact} />}
-          {/* The narrow list keeps Ship, + and the bin; the rest is in ⋯. */}
+          {git && !("error" in git) && (
+            <ShipButton worktree={worktree} git={git} compact={compact} draft={compact ? { open: drafting, set: setDrafting } : undefined} />
+          )}
+          {/* The narrow list keeps Ship; the rest is in ⋯ (BranchMore). */}
           {!compact && !worktree.is_main && <BandRunButton worktree={worktree} />}
           {!compact && <EditorButton worktree={worktree} />}
           {!compact && (
@@ -446,26 +449,31 @@ function Band({
               <ShellGlyph />
             </button>
           )}
-          <button
-            className="icon-btn"
-            title={`New task on ${worktree.branch}`}
-            aria-label={`New task on ${worktree.branch}`}
-            onClick={() => onNewTask(worktree.id)}
-          >
-            +
-          </button>
+          {!compact && (
+            <button
+              className="icon-btn"
+              title={`New task on ${worktree.branch}`}
+              aria-label={`New task on ${worktree.branch}`}
+              onClick={() => onNewTask(worktree.id)}
+            >
+              +
+            </button>
+          )}
           {/* With no task to right-click, its menu's Delete worktree is out of reach. */}
-          {empty && !worktree.is_main && (
+          {!compact && empty && !worktree.is_main && (
             <button className="icon-btn" title="Delete worktree" aria-label={`Delete worktree ${worktree.branch}`} onClick={() => onDelete(worktree)}>
               <TrashGlyph />
             </button>
           )}
-          {compact && <BandMore worktree={worktree} onMenu={onMenu} />}
+          {compact && <BranchMore worktree={worktree} git={git} onMenu={onMenu} onNewTask={() => onNewTask(worktree.id)} onDraft={() => setDrafting(true)} />}
         </span>
       </header>
       <BranchNoteLine worktree={worktree} />
-      {git && <GitLine git={git} worktree={worktree} />}
-      {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
+      {/* Where its code and its pull request stand, as one line of chips. */}
+      <div className="branch-stats">
+        {git && <GitLine git={git} worktree={worktree} />}
+        {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
+      </div>
       <BandRunLine worktree={worktree} />
 
       <ul className="rows" ref={reorder.list}>
@@ -517,31 +525,6 @@ function Band({
         </>
       )}
     </section>
-  );
-}
-
-/** Archived threads as a sheet of negatives, newest first: each one's last
- *  plate, so you can spot a thread again by the figure its work made. */
-function ContactSheet({ agents, selectedId, onMenu }: { agents: Agent[]; selectedId: string | null; onMenu: OpenMenu }) {
-  const newest = [...agents].sort((a, b) => (b.archived_at || b.status_changed_at) - (a.archived_at || a.status_changed_at));
-  return (
-    <ul className="contact-sheet" aria-label="Archived threads">
-      {newest.map((a) => (
-        <li key={a.id}>
-          <button
-            data-agent={a.id}
-            aria-current={a.id === selectedId ? "true" : undefined}
-            onClick={() => setState({ selectedSession: { Agent: a.id } })}
-            onContextMenu={(e) => onMenu(e, { Agent: a })}
-            title={a.name}
-          >
-            <Plate seed={a.id} work={a.recent_prompts.length} tone="sand" size={56} still />
-            <span className="sheet-name">{a.name}</span>
-            <small>{relativeTime(a.archived_at || a.status_changed_at)}</small>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 

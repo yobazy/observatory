@@ -1,6 +1,7 @@
 // One click to get a branch shipped by an agent on it: commit and push,
 // push, or resolve conflicts, with Draft to write the commit message first.
-// In the narrow river list it's a short name and Draft's pencil.
+// In the narrow river list it's a short name, and Draft is in the branch's ⋯
+// (BranchMore.tsx), which opens it through `draft`.
 import { useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { commitWith } from "../nebula/drafting";
@@ -8,16 +9,29 @@ import { shipKind, type GitStatus } from "../nebula/git";
 import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat, takerFor } from "../nebula/actions";
 import type { Worktree } from "../nebula/types";
 import { DraftDialog } from "./DraftDialog";
-import { DraftGlyph, UpGlyph } from "./SessionsParts";
+import { PushGlyph } from "./Marks";
 
 /** Ship's name in the narrow list, where its buttons sit over the branch. */
 const SHIP_SHORT: Record<keyof typeof SHIP_LABEL, string> = { resolve: "Resolve", commit: "Commit", push: "Push" };
 
 /** One click to get a branch shipped, by an agent on it. */
-export function ShipButton({ worktree, git, compact }: { worktree: Worktree; git: GitStatus; compact?: boolean }) {
+export function ShipButton({
+  worktree,
+  git,
+  compact,
+  draft,
+}: {
+  worktree: Worktree;
+  git: GitStatus;
+  compact?: boolean;
+  /** Draft's dialog, opened from elsewhere (the narrow list's ⋯): no Draft button here then. */
+  draft?: { open: boolean; set: (open: boolean) => void };
+}) {
   const state = useAppState();
   const [sending, setSending] = useState(false);
-  const [drafting, setDrafting] = useState(false);
+  const [ownDraft, setOwnDraft] = useState(false);
+  const drafting = draft ? draft.open : ownDraft;
+  const setDrafting = draft ? draft.set : setOwnDraft;
   const kind = shipKind(git, worktree);
   if (!kind || !git.branch) return null;
   const branch = git.branch;
@@ -55,21 +69,20 @@ export function ShipButton({ worktree, git, compact }: { worktree: Worktree; git
           }
         }}
       >
-        <UpGlyph />
+        <PushGlyph />
         {sending ? "Sending…" : compact ? SHIP_SHORT[kind] : SHIP_LABEL[kind]}
       </button>
-      {kind === "commit" && (
+      {kind === "commit" && !draft && (
         <button
-          className={compact ? "icon-btn" : "btn btn-sm"}
+          className="btn btn-sm"
           aria-disabled={blocked}
-          aria-label={compact ? `Draft the commit message for ${branch}` : undefined}
           title="Draft the commit message from the diff with your agent CLI, read-only, to edit before committing"
           onClick={() => (blocked ? flash(why) : setDrafting(true))}
         >
-          {compact ? <DraftGlyph /> : "Draft"}
+          Draft
         </button>
       )}
-      {drafting && (
+      {drafting && kind === "commit" && (
         <DraftDialog
           worktree={worktree}
           kind="commit"

@@ -5267,8 +5267,34 @@ button.pr-chip:focus-visible {
   gap: 2px;
   margin-left: auto;
 }
-.pr-acts + .pr-refresh {
-  margin-left: 0;
+.pr-check-name {
+  max-width: 9em;
+  margin-left: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A branch's git chips and its PR's on one line (Sessions.tsx), wrapping
+   only when they must, the PR's next step at the end. */
+.branch-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 8px;
+  margin: -4px 0 4px;
+  padding: 0 8px 0 26px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.branch-stats:empty {
+  display: none;
+}
+.branch-stats > :is(.git-line, .pr-line) {
+  display: contents;
+}
+.branch-stats .pr-glyph {
+  position: static;
+  margin-left: 2px;
 }
 .pr-more {
   width: 22px;
@@ -5314,17 +5340,6 @@ button.pr-chip:focus-visible {
     flex-basis: 100%;
     padding-left: 21px;
   }
-}
-.pr-refresh {
-  width: 20px;
-  height: 20px;
-  font-size: 13px;
-  margin-left: auto;
-  opacity: 0;
-}
-.band:hover .pr-refresh,
-.pr-refresh:focus-visible {
-  opacity: 1;
 }
 
 
@@ -16236,7 +16251,7 @@ button.status-row:focus-visible {
   top: 50%;
   right: 4px;
   transform: translateY(-50%);
-  max-width: 72%;
+  max-width: 60%;
   padding-left: 4px;
   border-radius: var(--r-sm);
   opacity: 0;

@@ -26,7 +26,9 @@ export function ContextMenu(p: MenuProps) {
 
 /** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
  *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
- *  inside the window near its edges. */
+ *  inside the window near its edges. The highlighted item has the focus, and
+ *  closing gives it back to what had it before (the ⋯ that opened it), unless
+ *  what was picked moved it on. */
 function PopoverMenu({
   items,
   x,
@@ -37,6 +39,20 @@ function PopoverMenu({
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
   const [hover, setHover] = useState(0);
+  const opener = useRef<Element | null>(document.activeElement);
+
+  useLayoutEffect(
+    () => () => {
+      const now = document.activeElement;
+      const back = opener.current;
+      if (back instanceof HTMLElement && back.isConnected && (!now || now === document.body || menu.current?.contains(now))) back.focus();
+    },
+    [],
+  );
+
+  useEffect(() => {
+    menu.current?.querySelectorAll<HTMLElement>(".menu-item")[hover]?.focus();
+  }, [hover]);
 
   useLayoutEffect(() => {
     const el = menu.current;

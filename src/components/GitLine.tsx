@@ -80,7 +80,11 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
   if (files > 0) {
     const lines = git.insertions > 0 || git.deletions > 0 ? `, ${git.insertions} lines added, ${git.deletions} removed` : "";
     parts.push(
-      <button className="git-files git-reviewable" {...review("the uncommitted changes")}>
+      <button
+        className="git-files git-reviewable"
+        onClick={() => showChanges(worktree.id)}
+        title={`${files} ${files === 1 ? "file" : "files"} changed: ${git.staged} staged, ${git.unstaged} modified, ${git.untracked} untracked. Review them in the inspector`}
+      >
         <span className="git-chip" aria-hidden>
           <FileGlyph />
           {files}

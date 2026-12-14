@@ -79,7 +79,7 @@ export function feedGroups(rows: FeedRow[], now: number, weekStart = 1): FeedGro
  *  weekday earlier this week ("Thu"); the date before that ("3 Dec"). */
 export function feedTime(key: FeedGroupKey, at: number, ago: (at: number) => string, locale?: string): string {
   const d = new Date(at);
-  if (key === "yesterday") return d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  if (key === "yesterday") return d.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
   if (key === "week") return d.toLocaleDateString(locale, { weekday: "short" });
   if (key === "earlier") return d.toLocaleDateString(locale, { day: "numeric", month: "short" });
   return ago(at);

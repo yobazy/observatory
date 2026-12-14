@@ -43,7 +43,15 @@ function canOpenPr(git: GitStatus): boolean {
 }
 
 /** A step the PR line offers: the first is its button, the rest its menu. */
-type Act = { label: string; title: string; run: () => void; disabled?: boolean; ship?: boolean };
+type Act = {
+  label: string;
+  title: string;
+  run: () => void;
+  disabled?: boolean;
+  ship?: boolean;
+  /** Never the line's button, only in its menu. */
+  menuOnly?: boolean;
+};
 
 /** A chip on the PR line: its short form shown, its words on hover and for
  *  a screen reader (GitLine's chips, in the PR's colors). */
@@ -55,16 +63,6 @@ function PrChip({ className, said, children }: { className?: string; said: strin
       </span>
       <span className="sr-only">{said}</span>
     </span>
-  );
-}
-
-/** Changes requested: a page with a mark against it. */
-function ChangesGlyph() {
-  return (
-    <svg className="glyph" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-      <path d="M2.2 1.2h3.6l2 2v5.6H2.2z" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M3.8 4.6h2.4M5 3.4v2.4M3.8 7h2.4" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
-    </svg>
   );
 }
 
@@ -243,7 +241,10 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
             : "Click to start an agent to fix them";
       chips.push(
         <button className="git-chip pr-chip is-bad" disabled={busy} onClick={fixCi} title={`Failing: ${p.failing.join(", ")}\n${who}`}>
-          <span aria-hidden>✕{n}</span>
+          {/* One failing check by its name; several, how many. */}
+          <span className="pr-chip-shown" aria-hidden>
+            ✕{n === 1 ? <span className="pr-check-name">{p.failing[0]}</span> : n}
+          </span>
           <span className="sr-only">{n === 1 ? "1 check failing" : `${n} checks failing`}. Fix</span>
         </button>,
       );
@@ -264,7 +265,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
     if (!done && p.review === "changes")
       chips.push(
         <PrChip className="is-warn" said="Changes requested">
-          <ChangesGlyph />
+          changes
         </PrChip>,
       );
     if (!done && p.review === "approved")
@@ -312,14 +313,16 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
           new commits
         </PrChip>,
       );
+    // Once the agent has pushed after a review, marking what it fixed comes
+    // first; sending the review again waits in the menu.
+    if (toResolve.length > 0)
+      acts.push({ label: "Mark resolved…", title: "The agent has pushed since you sent it the review: pick the threads it addressed", run: () => setResolving(toResolve) });
     if (open.length > 0)
       acts.push({
         label: "Address review",
         title: `Send the ${open.length === 1 ? "open thread" : `${open.length} open threads`} (file, line and comments) to the agent on ${branch}.\n${handTitle("the review")}`,
         run: () => void run(async () => flash(await addressReview(worktree, p, branch))),
       });
-    if (toResolve.length > 0)
-      acts.push({ label: "Mark resolved…", title: "The agent has pushed since you sent it the review: pick the threads it addressed", run: () => setResolving(toResolve) });
     if (p.state === "draft")
       acts.push({
         label: busy ? "Marking…" : "Mark ready",
@@ -345,10 +348,12 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
         run: () => confirmMerge(p, true),
         ship: true,
       });
+    // Merging on its own needs nothing from you: undoing it is in the menu.
     if (step?.kind === "armed" || step?.kind === "queued")
       acts.push({
-        label: "Cancel",
+        label: step.kind === "queued" ? "Take out of the merge queue" : "Turn off auto-merge",
         title: step.kind === "queued" ? "Take it out of the merge queue" : "Turn off auto-merge (gh pr merge --disable-auto)",
+        menuOnly: true,
         run: () =>
           void run(async () => {
             await cancelAutoMerge(worktree, p);
@@ -358,8 +363,10 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
     if (done) acts.push(cleanUpAct(p.state === "closed" ? "closed" : landed ? "landed" : "merged-newer"));
   }
   if (!chips.length && !acts.length) return null;
-  const [first, ...rest] = acts;
-  const more = rest.filter((a) => !a.disabled);
+  if (pr && pr.kind !== "unavailable")
+    acts.push({ label: "Check GitHub again", title: "Check GitHub again", run: () => void refreshPrs([worktree.id]), menuOnly: true });
+  const first = acts.find((a) => !a.menuOnly);
+  const more = acts.filter((a) => a !== first && !a.disabled);
 
   return (
     <>
@@ -370,11 +377,13 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
             {c}
           </span>
         ))}
-        {first && (
+        {(first || more.length > 0) && (
           <span className="pr-acts">
-            <button className={`btn btn-sm${first.ship ? " btn-ship" : ""}`} disabled={busy || first.disabled} onClick={first.run} title={first.title}>
-              {first.label}
-            </button>
+            {first && (
+              <button className={`btn btn-sm${first.ship ? " btn-ship" : ""}`} disabled={busy || first.disabled} onClick={first.run} title={first.title}>
+                {first.label}
+              </button>
+            )}
             {more.length > 0 && (
               <button
                 className="icon-btn pr-more"
@@ -390,16 +399,6 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
               </button>
             )}
           </span>
-        )}
-        {pr && pr.kind !== "unavailable" && (
-          <button
-            className="icon-btn pr-refresh"
-            onClick={() => void refreshPrs([worktree.id])}
-            title="Check GitHub again"
-            aria-label="Check the pull request again"
-          >
-            ↻
-          </button>
         )}
       </p>
       {menu && (
