@@ -127,7 +127,6 @@ function Threads({ locations }: { locations: Place[] }) {
       data={rows}
       keyExtractor={(r) => r.key}
       contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 40 }}
-      ListHeaderComponent={<Text style={styles.lede}>No lead here: its threads are its chat. Each opens on its own.</Text>}
       renderItem={({ item, index }) => (
         <View style={[listStyles.card, index === 0 && listStyles.cardTop, index === rows.length - 1 && listStyles.cardBottom]}>
           {index > 0 && <View style={listStyles.sep} />}
@@ -164,7 +163,9 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
   const here = useMemo(() => new Set(locations.map((l) => `${l.hostId}\n${l.projectId}`)), [locations]);
   const by = useMemo(() => byState(tasks.all.filter((t) => t.project && here.has(`${t.hostId}\n${t.project.id}`))), [tasks.all, here]);
   const many = new Set(locations.map((l) => l.hostId)).size > 1;
-  const sections = (["ready", "working", "stopped", "resolved"] as const).flatMap((k) => (by[k].length ? [{ k, rows: k === "resolved" ? by[k].slice(0, RESOLVED_SHOWN) : by[k], count: by[k].length }] : []));
+  const sections = (["ready", "working", "stopped", "resolved"] as const).flatMap((k) =>
+    by[k].length ? [{ k, rows: k === "resolved" ? by[k].slice(0, RESOLVED_SHOWN) : by[k], count: by[k].length }] : [],
+  );
   const open = useCallback((t: Task) => {
     haptic.tap();
     router.push(threadHref(t.hostId, t.agent.id));

@@ -8,7 +8,7 @@
 // what the other machines have, for its context file. The morning brief
 // (S98) is a card above the conversation on the day it's sent.
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tasksAcross } from "@shared/nebula/taskStates";
@@ -55,7 +55,7 @@ export default function Chat() {
   if (booted && !hosts.length)
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
-        <Empty title="Pair a machine" body="Run `observatory pair` on the machine that runs your agents, then open its link here or type its code." action="Pair" onAction={() => router.push("/pair")} />
+        <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
       </View>
     );
   if (hosts.length && hosts.every((h) => live[h.id]?.socket === "revoked"))
@@ -92,18 +92,18 @@ export default function Chat() {
       {!known.length ? (
         <Skeleton rows={3} label="Connecting" />
       ) : home ? (
-        <Empty title={`Starting the assistant on ${home.name}`} body={home.status.why && home.status.why !== "Starting." ? home.status.why : "Its thread opens here in a moment. Then text it like a person: the answer comes first, and longer work becomes a task."} />
+        <Empty glyph="bubble" title={`Starting on ${home.name}`} body={home.status.why && home.status.why !== "Starting." ? home.status.why : "It opens here in a moment."} />
       ) : newer.length ? (
         <Empty
+          glyph="bubble"
           title="The assistant is off"
-          body={`Turn it on and it lives on ${newer[0].name}, answers like a text, and starts tasks for longer work. Settings picks another machine.`}
+          body="Text it like a person; it starts tasks for longer work."
           action={`Turn it on at ${newer[0].name}`}
           onAction={() => void turnOn(newer[0].id, newer[0].name)}
         />
       ) : (
-        <Empty title="Update Observatory first" body="The assistant needs this version's `observatory serve` on the machine it lives on. Update it there, and Chat opens on it." />
+        <Empty glyph="update" title="Update Observatory first" body="The assistant needs the latest `observatory serve`." />
       )}
-      <Text style={styles.foot}>Projects has every project and thread; Tasks has what's under way.</Text>
     </View>
   );
 }

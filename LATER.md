@@ -132,3 +132,6 @@
 - S99: Quick entry's default moved from ⌥Space to ⌃⌥Space (the user's pick); anyone who set ⌥Space by hand keeps it. If ⌃⌥Space turns out taken on the Mac (an input-source switcher uses ⌃⌥Space by default when two input sources are on), say so on first run rather than only in the failure toast.
 - S99: while Settings records a new Quick entry hotkey, pressing the current one opens the box instead (the system takes it first); unregister it while recording if that trips anyone up.
 - S99: the menu bar icon has no Quick entry item; add one beside Mini board for when the hotkey is off.
+- Phone calm-down r1: the boxes-and-arrows AskUserQuestion reader (`listed` in mobile/src/nebula/terminalAsk.ts) is built from the iPhone screenshot's footer, not a capture; take a real one from the Mac's Claude Code and add it to mobile/tests/captures.ts, and move the reader into src/nebula/question.ts if the desktop wants it too.
+- Phone calm-down r1: Decisions still has its row of project and machine chips while Tasks moved them behind one "Everywhere ▾" button; pick one for both.
+- Phone calm-down r1: on the web build, a thread's long name in the header runs under the back arrow (app/h/[host]/thread/[id].tsx `title` maxWidth); check on the iPhone.
