@@ -59,6 +59,18 @@ test('a turn that changed files or opened a PR keeps its work on screen', () => 
   assert.equal(workShows(work.get(0), null), false, 'a quiet turn folds');
 });
 
+test('a turn lists the PRs its commands opened, once each, in order', () => {
+  n = 0;
+  const pr = (url, ok = true) => ({ ...s('Bash', 'gh pr create --fill', ok), pr: url });
+  const a = 'https://github.com/acme/shop/pull/42';
+  const b = 'https://github.com/acme/api/pull/7';
+  const t = [e('you', 0), e('steps', 1, [pr(a), s('Read', '/a')]), e('claude', 2), e('steps', 3, [pr(b, false), pr(a)]), e('claude', 4)];
+  const work = turnWork(t, false).get(0);
+  assert.deepEqual(work.prs, [a, b], 'a failed call that printed its PR still opened it');
+  assert.equal(work.keepsWork, true);
+  assert.deepEqual(turnWork(thread(), false).get(0).prs, []);
+});
+
 test('a failed edit is no change', () => {
   n = 0;
   const t = [e('you', 0), e('steps', 1, [s('Edit', '/a', false)]), e('claude', 2)];

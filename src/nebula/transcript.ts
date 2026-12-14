@@ -20,8 +20,13 @@ export interface TStep {
   /** What its result gave back, for the tools the reader draws from it: the
    *  id a TaskCreate's task got, the tasks a TaskList or TaskGet saw. */
   output?: unknown;
-  /** A subagent's call: its tool-use id, which its own log is found by. */
+  /** Its call's tool-use id: its whole output is read back by it
+   *  (`step_output`), and a subagent's own log is found by it. */
   id?: string;
+  /** Cut short by Stop, not failed (transcript.rs). */
+  interrupted?: boolean;
+  /** The pull request a `gh pr create` opened, from the URL it printed. */
+  pr?: string;
   /** A subagent's call: what its result and the CLI's notes say of it. */
   agent?: AgentRun;
 }
@@ -125,6 +130,8 @@ export function sameEntry(a: Entry, b: Entry): boolean {
       s.endMs === t.endMs &&
       s.exit === t.exit &&
       s.id === t.id &&
+      s.interrupted === t.interrupted &&
+      s.pr === t.pr &&
       sameJson(s.input, t.input) &&
       sameJson(s.output, t.output) &&
       sameJson(s.agent, t.agent)
@@ -164,8 +171,43 @@ export function stepsSentence(steps: TStep[], live = false): string {
   return sentence(steps, live, false);
 }
 
-/** How many of `steps` failed. */
-export const failedSteps = (steps: TStep[]) => steps.filter((s) => s.ok === false).length;
+/** A call that reported failure; one cut short by Stop didn't fail. */
+export const failedStep = (s: TStep) => s.ok === false && !s.interrupted;
+
+/** How many of `steps` failed, and how many Stop cut short.
+ *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+ *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRunCallCounts.tsx */
+export function stepCounts(steps: TStep[]): { failed: number; interrupted: number } {
+  return { failed: steps.filter(failedStep).length, interrupted: steps.filter((s) => s.interrupted).length };
+}
+
+/** "2 failed, 1 interrupted", or "" when neither. */
+export function countsLine({ failed, interrupted }: { failed: number; interrupted: number }): string {
+  return [failed ? `${failed} failed` : "", interrupted ? `${interrupted} interrupted` : ""].filter(Boolean).join(", ");
+}
+
+/** A run's ✓: it settled and every call said it worked. */
+export const runSucceeded = (steps: TStep[], running: boolean) => !running && steps.length > 0 && steps.every((s) => s.ok === true);
+
+/** The last line a failed call printed, for its run's folded header. */
+export function lastLine(text: string | undefined): string | null {
+  const lines = (text ?? "").split("\n").map((l) => l.trim());
+  for (let i = lines.length - 1; i >= 0; i--) if (lines[i]) return lines[i].length > 160 ? `${lines[i].slice(0, 159)}…` : lines[i];
+  return null;
+}
+
+/** The reason a folded run failed: the last line its last failed call
+ *  printed, or its exit code. */
+export function failedReason(steps: TStep[]): string | null {
+  const s = [...steps].reverse().find(failedStep);
+  return s ? (lastLine(s.detail) ?? stepExit(s)) : null;
+}
+
+/** A tool's name for a step row: an MCP tool as "server / tool". */
+export function toolName(tool: string): string {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  return m ? `${m[1]} / ${m[2]}` : tool;
+}
 
 /** "exit 1" when a command failed with a code. Nothing when it passed, so a
  *  run of good commands shows only how long each took. */
@@ -207,7 +249,7 @@ function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {
   const edited = [...new Set(steps.filter((s) => EDITS.has(s.tool)).map((s) => base(s.target)))];
   const looked = steps.filter((s) => LOOKS.has(s.tool)).length;
   const commands = steps.filter((s) => s.tool === "Bash");
-  const failed = commands.filter((s) => s.ok === false).length;
+  const failed = commands.filter(failedStep).length;
   const web = steps.filter((s) => s.tool === "WebFetch" || s.tool === "WebSearch").length;
   const subagents = steps.filter((s) => s.tool === "Agent" || s.tool === "Task").length;
   const counted = edited.length ? steps.filter((s) => EDITS.has(s.tool)).length : 0;

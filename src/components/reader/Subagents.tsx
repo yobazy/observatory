@@ -7,6 +7,7 @@ import { entryPlan, replayPlans } from "../../nebula/readerTodos";
 import { stateLine, subagentOf, type Subagent } from "../../nebula/subagents";
 import { SubagentFacts, SubagentMark } from "./SubagentRow";
 import { EntryRow } from "./ReaderRows";
+import { StepSource } from "./StepOutput";
 
 /** `sub` as its row in `entries` says it is now, or as it was when it was
  *  opened if they don't have it. `live` says where the thread is at an entry. */
@@ -140,6 +141,8 @@ export function SubagentSheet({
   const last = entries[entries.length - 1];
   // Its own subagents are going while it is.
   const subsRunning = running && sub.state === "running";
+  // Its steps' output is in its own log, found by the call that sent it.
+  const source = useMemo(() => ({ session, call: sub.call, agent: sub.agentId }), [session, sub.call, sub.agentId]);
   useLayoutEffect(() => {
     body.current?.focus({ preventScroll: true });
   }, [sub.call]);
@@ -182,37 +185,39 @@ export function SubagentSheet({
           </button>
         </div>
         <div className="rd-sheet-body" ref={body} tabIndex={-1}>
-          <div className="rd-col">
-            {t === undefined ? (
-              <p className="rd-note">Reading what it did…</p>
-            ) : !entries.length ? (
-              <p className="rd-note">{sub.state === "running" ? "Nothing from it yet." : "Its log isn't on this Mac."}</p>
-            ) : (
-              entries.map((e, i) => (
-                <EntryRow
-                  key={e.n}
-                  entry={e}
-                  agentId=""
-                  root={root}
-                  fresh={false}
-                  bubbles={false}
-                  plain
-                  first={i === 0}
-                  stepsLive={sub.state === "running" && e === last}
-                  plan={entryPlan(e, plans)}
-                  subsRunning={subsRunning}
-                  thisTurn
-                  opens
-                />
-              ))
-            )}
-            {sub.state === "running" && entries.length > 0 && (
-              <p className="rd-note rd-working">
-                <span className="rd-pulse" aria-hidden />
-                <span className="rd-doing">{last && liveStep(entries, false) ? doingLine(liveStep(entries, false)!) : "Working…"}</span>
-              </p>
-            )}
-          </div>
+          <StepSource.Provider value={session && sub.call ? source : null}>
+            <div className="rd-col">
+              {t === undefined ? (
+                <p className="rd-note">Reading what it did…</p>
+              ) : !entries.length ? (
+                <p className="rd-note">{sub.state === "running" ? "Nothing from it yet." : "Its log isn't on this Mac."}</p>
+              ) : (
+                entries.map((e, i) => (
+                  <EntryRow
+                    key={e.n}
+                    entry={e}
+                    agentId=""
+                    root={root}
+                    fresh={false}
+                    bubbles={false}
+                    plain
+                    first={i === 0}
+                    stepsLive={sub.state === "running" && e === last}
+                    plan={entryPlan(e, plans)}
+                    subsRunning={subsRunning}
+                    thisTurn
+                    opens
+                  />
+                ))
+              )}
+              {sub.state === "running" && entries.length > 0 && (
+                <p className="rd-note rd-working">
+                  <span className="rd-pulse" aria-hidden />
+                  <span className="rd-doing">{last && liveStep(entries, false) ? doingLine(liveStep(entries, false)!) : "Working…"}</span>
+                </p>
+              )}
+            </div>
+          </StepSource.Provider>
         </div>
       </div>
     </>

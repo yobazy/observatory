@@ -79,6 +79,20 @@ Adapted elsewhere:
 - `src/components/reader/useTurnLeave.ts`: a finished turn's rows fading, then closing
   (`src/renderer/src/components/native-chat/conversation/turns/use-native-chat-quiet-turn-leave.ts`,
   `src/renderer/src/assets/main.css`).
+- `src/components/reader/StepOutput.tsx`: a step's whole output read on request, with a note
+  when it's cut and a line when it can't be read
+  (`src/renderer/src/components/native-chat/tools/lines/NativeChatToolOutput.tsx`).
+- `src/nebula/transcript.ts` (`stepCounts`) and `src/components/reader/Steps.tsx`: failed and
+  interrupted calls counted apart, the check only once a run settled with every call working,
+  and a folded failure's last line (`src/renderer/src/components/native-chat/tools/runs/`,
+  `src/renderer/src/components/native-chat/tools/tasks/NativeChatBackgroundTaskRun.tsx`).
+- `src-tauri/src/step_output.rs` (`opened_pr`) and `src/components/reader/OpenedPr.tsx`: a pull
+  request a `gh pr create` printed, and its row at the turn's end
+  (`src/shared/native-chat/tools/native-chat-opened-pull-requests.ts`,
+  `src/renderer/src/components/native-chat/tools/pull-requests/`).
+- `src/nebula/fileLinks.ts`: file paths with a line and column (`a.ts:12:5`, `#L10C5`, `file:`
+  links) in replies and steps (`src/renderer/src/components/native-chat/links/actions/native-chat-file-link.ts`,
+  `src/renderer/src/components/native-chat/markdown/native-chat-markdown-file-destinations.ts`).
 - `src/nebula/drafts.ts`: saving reply-box drafts a moment after typing stops and again as the
   window goes, with removals written at once so a sent draft can't come back
   (`src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts`,

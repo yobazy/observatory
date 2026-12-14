@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, projectOfWorktree, sameFields, useStore, type State } from "../../nebula/store";
 import { isIdle } from "../../nebula/queue";
-import { actOf, doingLine, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
+import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
 import { turnWork, workShows, workedLine } from "../../nebula/readerTurns";
 import { dividers } from "../../nebula/chatTime";
 import { colorOf, hueOf } from "../../nebula/projectIcons";
@@ -35,6 +35,7 @@ import "../chatBubbles.css";
 import { Where } from "./Md";
 import { LinkPeek, Pictures } from "./Media";
 import { DockedTodos } from "./Steps";
+import { StepSource } from "./StepOutput";
 import { useTurnFiles } from "./Diffs";
 import { TurnRail, previewOf } from "./TurnRail";
 import { saveNote, useShip } from "./replyActions";
@@ -147,7 +148,7 @@ export function Reader({
     return {
       doing: live ? doingLine(live) : null,
       act: live ? actOf(live) : null,
-      failed: last?.kind === "steps" ? last.steps.filter((x) => x.ok === false).length : 0,
+      failed: last?.kind === "steps" ? last.steps.filter(failedStep).length : 0,
     };
   }, [entries, !!run]);
   useEffect(() => {
@@ -203,6 +204,9 @@ export function Reader({
   const timeDividers = useMemo(() => dividers((bubbles ? entries.filter((e) => e.kind === "you" || e.kind === "claude") : []).map((e) => ({ key: e.n, at: e.at }))), [bubbles, entries]);
   // What each finished turn changed, shown after its last reply.
   const turnFiles = useTurnFiles(work, entries);
+  // And the PRs it opened, after those.
+  const turnPrs = useMemo(() => new Map([...work.values()].filter((w) => w.ended && w.prs.length).map((w) => [w.reply, w.prs])), [work]);
+  const stepSource = useMemo(() => ({ session: agent.session_id ?? "", kind: agent.kind }), [agent.session_id, agent.kind]);
   const unread = plan.current?.unread ?? null;
   const folded = useMemo(() => {
     const out = new Set<number>();
@@ -340,6 +344,7 @@ export function Reader({
       mark: e.n === markAt ? mark!.label : null,
       divider: timeDividers.get(e.n) ?? null,
       files: turnFiles.get(e.n) ?? null,
+      prs: turnPrs.get(e.n) ?? null,
     };
     if (e.kind === "you") {
       const w = work.get(e.n);
@@ -435,7 +440,9 @@ export function Reader({
                   <>
                     {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
                     {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
-                    <RowList shown={shown} leaving={going} rowOf={rowOf} />
+                    <StepSource.Provider value={agent.session_id ? stepSource : null}>
+                      <RowList shown={shown} leaving={going} rowOf={rowOf} />
+                    </StepSource.Provider>
                     <AutoContinueCard agent={agent.id} />
                     {outbox && !landed && (
                       <Sending glide={`sent-${outbox.at}`} text={outbox.text} sent={outbox.sent} agent={agent}>

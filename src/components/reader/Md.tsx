@@ -2,10 +2,11 @@
 // their own Copy and Run, paths that open in the preview, "#75" as a link
 // to that PR. Shared by the Read view, the Inbox and the project chat.
 import { createContext, memo, useContext, useEffect, useMemo, useRef, type MouseEvent } from "react";
-import { marked } from "marked";
+import { marked, type Token } from "marked";
 import DOMPurify from "dompurify";
 import { flash, getState, subscribe } from "../../nebula/store";
-import { findPrRefs, pathInCode, prLink } from "../../nebula/pathtext";
+import { findPrRefs, prLink } from "../../nebula/pathtext";
+import { fileHref, fileTarget, keptFileHref, type FileTarget } from "../../nebula/fileLinks";
 import { breakPath } from "../breakPath";
 import { resolve } from "../../nebula/termpaths";
 import { enqueue } from "../../nebula/queue";
@@ -14,14 +15,18 @@ import { INERT_HEAD, isHtmlBlock, languageLabel } from "../../nebula/codeBlocks"
 import { commandIn } from "../../nebula/command";
 import { isRunning } from "../../nebula/shellruns";
 import { fitTables } from "../../nebula/tablecols";
-import { openPreview } from "../../nebula/preview";
+import { openFileAt } from "../../nebula/preview";
 import { textCache } from "../../nebula/textCache";
 
 // A line break in a reply is one on screen too, so lines written one under
 // another (a list after a bold label, with no blank line) don't run together.
 // Each text is made into HTML once (textCache): every render asks again.
-const blockHtml = textCache((md) => DOMPurify.sanitize(marked.parse(md, { async: false, breaks: true }) as string));
-const inlineHtml = textCache((md) => DOMPurify.sanitize(marked.parseInline(md, { async: false, breaks: true }) as string));
+// A link to a file keeps an address the sanitizer lets through (fileLinks.ts).
+const walkTokens = (t: Token) => {
+  if (t.type === "link") t.href = keptFileHref(t.href);
+};
+const blockHtml = textCache((md) => DOMPurify.sanitize(marked.parse(md, { async: false, breaks: true, walkTokens }) as string));
+const inlineHtml = textCache((md) => DOMPurify.sanitize(marked.parseInline(md, { async: false, breaks: true, walkTokens }) as string));
 export const toHtml = (md: string, inline = false) => (inline ? inlineHtml : blockHtml)(md);
 
 /** What a reply's paths and "#75"s are read against: the thread they're
@@ -45,18 +50,46 @@ export const Where = createContext<{
 });
 
 /** Links in a reply open in the browser, not in the app's webview; a path
- *  opens in the preview. */
+ *  opens in the preview at its line (⌘-click: in its app). A link to a file
+ *  that isn't there does nothing. */
 export function openLink(e: MouseEvent) {
-  const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path]");
+  const path = (e.target as HTMLElement).closest<HTMLElement>("[data-path], [data-target]");
   if (path) {
     e.preventDefault();
-    void openPreview([path.dataset.path!], path.dataset.from || null);
+    if (path.dataset.path) openFileAt(e, path.dataset.path, Number(path.dataset.line) || undefined, path.dataset.from || null);
     return;
   }
   const href = (e.target as HTMLElement).closest("a")?.getAttribute("href");
   if (!href) return;
   e.preventDefault();
   if (/^(https?|mailto):/i.test(href)) void import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(href)).catch(() => {});
+}
+
+/** Marks `el` as naming the file `t`, to be checked for. */
+function markTarget(el: HTMLElement, t: FileTarget) {
+  el.dataset.target = t.path;
+  if (t.line) el.dataset.line = String(t.line);
+}
+
+/** The file names in `root` not yet found, checked against `cwd` (`fresh`:
+ *  past the cache); each that's there becomes a link. */
+async function findFiles(root: HTMLElement, cwd: string, from: string, fresh: boolean, live: () => boolean) {
+  const els = [...root.querySelectorAll<HTMLElement>("[data-target]:not([data-path])")];
+  if (!els.length) return;
+  const abs = await resolve(
+    els.map((el) => el.dataset.target!),
+    cwd || null,
+    fresh,
+  );
+  if (!live()) return;
+  els.forEach((el, i) => {
+    const path = abs[i];
+    if (!path) return;
+    el.classList.add("rd-path");
+    el.dataset.path = path;
+    el.dataset.from = from;
+    el.title = `Open ${path}${el.dataset.line ? ` at line ${el.dataset.line}` : ""} (⌘-click: in its app)`;
+  });
 }
 
 /** Put `text` on the clipboard and say so. */
@@ -229,28 +262,26 @@ export const Md = memo(function Md({ text, className = "" }: { text: string; cla
   }, [html, where.from, where.run]);
   // A table scrolls sideways when it's wide, and its columns drag to resize.
   useEffect(() => (el.current ? fitTables(el.current) : undefined), [html]);
-  // A code span that names a file on disk opens it; "#75" goes to that PR.
+  // A code span or a link that names a file on disk opens it, at the line
+  // it says ("a.ts:12", "#L12"); one that isn't there stays text. "#75" goes
+  // to that PR.
   useEffect(() => {
     const root = el.current;
     if (!root) return;
     let live = true;
-    const spans = [...root.querySelectorAll<HTMLElement>("code")].filter((c) => !c.closest("pre") && pathInCode(c.textContent ?? ""));
-    // A long path wraps between its folders, not inside a name, and keeps
-    // its file name whole; copying it still copies all of it.
-    spans.forEach(breakPath);
-    void resolve(
-      spans.map((c) => pathInCode(c.textContent ?? "")!),
-      where.root || null,
-    ).then((abs) => {
-      if (!live) return;
-      spans.forEach((c, i) => {
-        if (!abs[i]) return;
-        c.classList.add("rd-path");
-        c.dataset.path = abs[i]!;
-        c.dataset.from = where.from;
-        c.title = `Open ${abs[i]}`;
-      });
-    });
+    for (const c of root.querySelectorAll<HTMLElement>("code")) {
+      const t = c.closest("pre, a") ? null : fileTarget(c.textContent ?? "");
+      if (!t) continue;
+      // A long path wraps between its folders, not inside a name, and keeps
+      // its file name whole; copying it still copies all of it.
+      breakPath(c);
+      markTarget(c, t);
+    }
+    for (const a of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+      const t = fileHref(a.getAttribute("href") ?? "");
+      if (t) markTarget(a, t);
+    }
+    void findFiles(root, where.root, where.from, false, () => live);
     if (where.prUrl) {
       const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
         acceptNode: (n) => (n.parentElement?.closest("a, code, pre") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
@@ -278,5 +309,16 @@ export const Md = memo(function Md({ text, className = "" }: { text: string; cla
       live = false;
     };
   }, [html, where.root, where.prUrl]);
+  // A turn ending may have written what a reply named: look again.
+  const ended = useRef(where.turnEndedAt);
+  useEffect(() => {
+    if (ended.current === where.turnEndedAt || !el.current) return;
+    ended.current = where.turnEndedAt;
+    let live = true;
+    void findFiles(el.current, where.root, where.from, true, () => live);
+    return () => {
+      live = false;
+    };
+  }, [where.turnEndedAt]);
   return <div ref={el} className={`md-doc rd-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} onClick={openLink} />;
 });

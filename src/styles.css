@@ -6880,31 +6880,139 @@ button.pr-chip:focus-visible {
 .rd-step-more {
   font-size: 11.5px;
 }
-.rd-diff {
+/* What a step printed, under its line: a box that scrolls past 16rem. A
+   failure's in the failure colour. */
+.rd-out-wrap {
   flex-basis: 100%;
+  min-width: 0;
   margin: 2px 0 6px 20px;
-  max-height: 260px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.rd-out {
+  width: 100%;
+  max-height: 16rem;
   overflow: auto;
+  margin: 0;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--panel);
+  color: var(--muted);
   font-family: var(--mono);
   font-size: 11.5px;
   line-height: 1.5;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
-.rd-diff .is-add {
-  color: var(--st-done);
+.rd-out.is-bad {
+  color: color-mix(in srgb, var(--st-error) 80%, var(--text));
 }
-.rd-diff .is-del {
-  color: var(--st-error);
+.rd-out:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
-.rd-diff .is-gap {
+.rd-out-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+/* Folded, a failed run keeps the last line it printed under its header. */
+.rd-steps-why {
+  margin: 2px 0 0 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: color-mix(in srgb, var(--st-error) 75%, var(--faint));
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+/* A call Stop cut short: neither done nor failed. */
+.ts-mark.is-cut {
   color: var(--faint);
 }
-.rd-diff.is-output {
+/* The pull requests a turn opened, at its end. */
+.rd-opened-prs {
+  display: grid;
+  gap: 4px;
+}
+.rd-opened-pr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   color: var(--muted);
+  font-size: 12.5px;
+  text-decoration: none;
+  transition: background var(--t-micro) var(--ease-smooth);
+}
+.rd-opened-pr:hover {
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+}
+.rd-opened-pr:active {
+  background: color-mix(in srgb, var(--raised) 85%, transparent);
+}
+.rd-opened-glyph {
+  flex: none;
+  align-self: center;
+  color: var(--faint);
+}
+/* Narrow, its state and size go to a line of their own. */
+.rd-opened-what {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rd-opened-name {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.rd-opened-title {
+  color: var(--faint);
+}
+.rd-opened-state {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 18px;
+  background: color-mix(in srgb, var(--st-done) 16%, transparent);
+  color: var(--st-done);
+}
+.rd-opened-state.is-draft,
+.rd-opened-state.is-closed {
+  background: color-mix(in srgb, var(--faint) 16%, transparent);
+  color: var(--muted);
+}
+.rd-opened-state.is-merged {
+  background: color-mix(in srgb, var(--st-merged) 16%, transparent);
+  color: var(--st-merged);
+}
+.rd-opened-pr .rd-counts {
+  flex: none;
+  font-size: 11.5px;
+}
+.rd-opened-ci {
+  flex: none;
+  align-self: center;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-done);
+}
+.rd-opened-ci.is-pending {
+  background: var(--st-running);
+}
+.rd-opened-ci.is-failing {
+  background: var(--st-error);
 }
 /* A change: added and removed lines tinted with the theme's green and red,
    their line numbers a step stronger so they stay legible.
@@ -9334,6 +9442,12 @@ button.attempt-status:hover span:nth-child(2) {
 .fpv .fpv-text {
   user-select: text;
 }
+/* The line a link pointed at. */
+.fpv-line {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: inherit;
+  border-radius: 2px;
+}
 .fpv-empty {
   padding: 24px;
   color: var(--muted);
@@ -11327,8 +11441,24 @@ button.board-main:hover .board-title {
   text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent);
   text-underline-offset: 3px;
 }
-.rd-md code.rd-path:hover {
+.rd-md code.rd-path:hover,
+.rd-steps code.rd-path:hover {
   color: var(--accent);
+}
+/* A step's file, once it's known to be there. */
+.rd-steps code.rd-path {
+  cursor: pointer;
+  text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+/* A link to a file that isn't there reads as its words. */
+.rd-md a[data-target]:not([data-path]) {
+  color: inherit;
+  text-decoration: none;
+  cursor: text;
+}
+.rd-md a.rd-path {
+  cursor: pointer;
 }
 .rd-md a.rd-pr {
   font-weight: 600;

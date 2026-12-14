@@ -19,6 +19,7 @@ import { Pictures } from "./Media";
 import { Reply, Revealed, type CheckInView, type Ship } from "./Cards";
 import { Steps, Thought } from "./Steps";
 import { TurnFiles } from "./Diffs";
+import { OpenedPrs } from "./OpenedPr";
 import { SubagentPrompt } from "./SubagentRow";
 
 /** What a row can ask of the Read view. The same object through every
@@ -75,6 +76,8 @@ export interface RowProps {
   divider?: string | null;
   /** The files its turn changed, after its last reply. */
   files?: ChangedFile[] | null;
+  /** The pull requests its turn opened, after its last reply. */
+  prs?: string[] | null;
   // Your message.
   /** Your message as it lands: the Sending bubble's place to take. */
   glide?: string;
@@ -113,7 +116,7 @@ export interface RowProps {
 
 /** Props compared by what they say, not by identity: small objects made
  *  again on every poll (your answers, a plan, a check-in's state). */
-const BY_VALUE = new Set(["picks", "marks", "changed", "plan", "worked", "checkIn"]);
+const BY_VALUE = new Set(["picks", "marks", "changed", "plan", "worked", "checkIn", "prs"]);
 
 function sameRow(a: RowProps, b: RowProps): boolean {
   const keys = Object.keys(a) as (keyof RowProps)[];
@@ -163,6 +166,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
         <p className={`rd-note${p.fresh ? " is-new" : ""}`}>{p.plain ? "Stopped" : "Stopped by you"}</p>
       )}
       {p.files && <TurnFiles files={p.files} root={p.root} />}
+      {p.prs && <OpenedPrs urls={p.prs} />}
     </>
   );
 }, sameRow);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsLine, stepsSentence, thoughtLine } from '../src/nebula/transcript.ts';
+import { countsLine, doingLine, failedReason, heldAtPrompt, liveStep, merge, runSucceeded, stepCounts, stepExit, stepTook, stepsLine, stepsSentence, thoughtLine, toolName } from '../src/nebula/transcript.ts';
 
 const e = (n, kind = 'claude', text = `e${n}`) => ({ n, kind, text, at: 0, steps: [] });
 const s = (tool, target = '', ok = true) => ({ tool, target, ok });
@@ -112,12 +112,12 @@ test('a command you run comes before a backgrounded step left open in the log', 
 test('a step group says what it did in one sentence, and what it is doing while live', () => {
   const steps = [s('Read', '/r/a.ts'), s('Read', '/r/b.ts'), s('Bash', 'npm test', false), s('Bash', 'npm run lint')];
   assert.equal(stepsSentence(steps), 'Read 2 files, ran 2 commands', 'failures are counted beside it');
-  assert.equal(failedSteps(steps), 1);
+  assert.deepEqual(stepCounts(steps), { failed: 1, interrupted: 0 });
   assert.equal(stepsSentence([s('Read'), s('Edit', '/r/x.ts'), s('Bash', 'npm test', null)], true), 'Reading 1 file, editing x.ts, running npm test');
   assert.equal(stepsSentence([s('WebSearch'), s('mcp__a__b')], true), 'Searching the web, using 1 other tool');
   assert.equal(stepsSentence([], true), 'Working');
   assert.equal(stepsSentence([]), 'Worked');
-  assert.equal(failedSteps([s('Read', '', false), s('Edit', '', null)]), 1, 'any tool can fail, not only commands');
+  assert.equal(stepCounts([s('Read', '', false), s('Edit', '', null)]).failed, 1, 'any tool can fail, not only commands');
   assert.equal(stepsSentence([s('Read'), s('TodoWrite'), s('TodoWrite')]), 'Read 1 file, updated the plan');
   assert.equal(stepsSentence([s('TodoWrite')], true), 'Updating the plan');
   assert.equal(stepsSentence([s('TaskCreate'), s('TaskCreate'), s('TaskUpdate'), s('TaskList'), s('TaskGet')]), 'Updated the plan', 'the Task tools too');
@@ -149,4 +149,35 @@ test('a command shows its exit code only when it failed', () => {
   assert.equal(stepExit(ran(127)), 'exit 127');
   assert.equal(stepExit(ran(0)), null, 'a passing command shows only its time');
   assert.equal(stepExit(s('Bash', 'x')), null, 'backgrounded or still running');
+});
+
+test('a run counts what failed apart from what Stop cut short', () => {
+  const cut = { ...s('Bash', 'npm test', false), interrupted: true };
+  const pending = { ...s('Read', '/r/a.ts', null), interrupted: true };
+  const steps = [s('Bash', 'npm run lint', false), s('Bash', 'npm run build', false), cut, pending, s('Read')];
+  assert.deepEqual(stepCounts(steps), { failed: 2, interrupted: 2 });
+  assert.equal(countsLine(stepCounts(steps)), '2 failed, 2 interrupted');
+  assert.equal(countsLine({ failed: 0, interrupted: 1 }), '1 interrupted');
+  assert.equal(countsLine({ failed: 0, interrupted: 0 }), '');
+  assert.equal(stepsLine([s('Bash', 'a', false), cut]), 'Ran 2 commands, 1 failed', 'the stopped one did not fail');
+});
+
+test('a run is checked only once it settled with every call reporting success', () => {
+  assert.equal(runSucceeded([s('Read'), s('Bash', 'x')], false), true);
+  assert.equal(runSucceeded([s('Read'), s('Bash', 'x', null)], false), false, 'one never reported');
+  assert.equal(runSucceeded([s('Read')], true), false, 'still running');
+  assert.equal(runSucceeded([{ ...s('Bash', 'x', false), interrupted: true }], false), false, 'cut short is not success');
+});
+
+test('a folded failure says the last line its last failed call printed', () => {
+  const failed = { ...s('Bash', 'npm test', false), detail: 'ok 1\nnot ok 2 - sync\n\n', exit: 1 };
+  assert.equal(failedReason([s('Read'), failed, s('Bash', 'echo hi')]), 'not ok 2 - sync');
+  assert.equal(failedReason([{ ...s('Bash', 'false', false), exit: 2 }]), 'exit 2', 'nothing printed: its exit code');
+  assert.equal(failedReason([{ ...s('Bash', 'x', false), interrupted: true, detail: 'cut' }]), null);
+});
+
+test('an mcp tool is named by its server and its tool', () => {
+  assert.equal(toolName('mcp__github__create_issue'), 'github / create_issue');
+  assert.equal(toolName('mcp__claude_ai_Gmail__send_message'), 'claude_ai_Gmail / send_message');
+  assert.equal(toolName('Bash'), 'Bash');
 });
