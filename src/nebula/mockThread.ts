@@ -165,22 +165,24 @@ The upstream issue about Cyrillic names is https://github.com/example/storefront
 
 export function longThread(root: string, nowSec: number): Entry[] {
   const entries: Entry[] = [];
-  // `ago` is minutes before now.
+  // `ago` is minutes before now. The first turn, before the summary, was the
+  // day before, so the Read view's time dividers show a new day.
+  const back = (ago: number) => (ago > 150.5 ? ago + 21 * 60 : ago);
   const add = (ago: number, kind: Entry["kind"], text = "", steps: TStep[] = [], thought?: Entry["thought"]) =>
-    entries.push({ n: entries.length, kind, text, at: Math.round(nowSec - ago * 60), steps, ...(thought ? { thought } : {}) });
+    entries.push({ n: entries.length, kind, text, at: Math.round(nowSec - back(ago) * 60), steps, ...(thought ? { thought } : {}) });
   const p = (rel: string) => `${root}/${rel}`;
   const step = (tool: string, target: string, ok: boolean | null = true, detail?: string): TStep =>
     detail === undefined ? { tool, target, ok } : { tool, target, ok, detail };
   // A command run `ago` minutes back that took `ms`, with its exit code (the
   // Read view shows the code only when it isn't 0).
   const ran = (target: string, ago: number, ms: number, exit = 0, detail?: string): TStep => {
-    const startMs = Math.round((nowSec - ago * 60) * 1000);
+    const startMs = Math.round((nowSec - back(ago) * 60) * 1000);
     return { ...step("Bash", target, exit === 0, detail), startMs, endMs: startMs + ms, exit };
   };
 
   // A subagent sent off `ago` minutes back that ran for `ms`.
   const sent = (id: string, about: string, ago: number, ms: number, agent: NonNullable<TStep["agent"]>): TStep => {
-    const startMs = Math.round((nowSec - ago * 60) * 1000);
+    const startMs = Math.round((nowSec - back(ago) * 60) * 1000);
     return { tool: "Agent", target: about, ok: true, id, startMs, endMs: startMs + ms, agent: { ms, ...agent } };
   };
 

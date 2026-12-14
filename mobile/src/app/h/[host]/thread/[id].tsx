@@ -7,6 +7,8 @@
 // transcript's own copy takes its place. S96: a Progress strip over the
 // conversation, folded: its todo list, changes, PR and checks, context.
 // S107: "2 ›" by ⋯ opens the next thread waiting on you.
+// S105: your messages in the project's tint, its replies in grey bubbles,
+// and the time only where time has passed.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -57,6 +59,10 @@ import { Progress } from "@/components/Progress";
 import { NextNeeding, useHopRun } from "@/components/NextNeeding";
 import { foldPr, type PullRequest } from "@shared/nebula/prFold";
 import { C } from "@/theme";
+import { mineTint } from "@/lib/bubbles";
+import { useProjectHue } from "@/nebula/useProjectHue";
+import { TimeDivider } from "@/components/Bubble";
+import { entryDividers } from "@/nebula/chatDividers";
 
 /** A row of the conversation: an entry of its transcript, or a message of yours on its way (S84). */
 type Row = Entry | { out: OutItem };
@@ -132,6 +138,9 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const lastN = transcript?.entries.length ? transcript.entries[transcript.entries.length - 1].n : -1;
   const entries = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(transcript?.entries ?? [])].reverse()], [transcript, out]);
   const step = agent?.status === "running" ? liveStep(transcript?.entries, false) : null;
+  // S105: the project's tint, and a divider where time has passed.
+  const tint = mineTint(useProjectHue(hostId, wt?.project_id));
+  const times = useMemo(() => entryDividers(transcript?.entries ?? []), [transcript]);
   // Round 1: what its terminal shows while it works, so there's no need to peek.
   const live = useMemo(() => (agent?.status === "running" && screen ? readLive(screen) : null), [agent?.status, screen]);
   // Its printed line seen once per visit, however often the live line comes
@@ -231,20 +240,27 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           inverted
           data={entries}
           keyExtractor={(e: Row) => ("out" in e ? e.out.id : String(e.n))}
-          extraData={[cards, files]}
+          extraData={[cards, files, tint, times]}
           renderItem={({ item }) =>
             "out" in item ? (
-              <OutBubble item={item.out} />
-            ) : // S80: a reply written as a card reads as one.
-            item.kind === "claude" ? (
-              <ReplyEntry hostId={hostId} agent={agent} e={item} cards={cards} deliver={typeInto(hostId, agent)} files={files.byEntry[item.n]} />
-            ) : item.kind === "summary" ? (
-              <View>
-                <IdleDivider hostId={hostId} agentId={agent.id} entry={item} />
-                <EntryView e={item} last={item.n === lastN} />
-              </View>
+              <OutBubble item={item.out} tint={tint} />
             ) : (
-              <EntryView e={item} last={item.n === lastN} />
+              <View style={styles.row}>
+                {times.has(item.n) ? <TimeDivider label={times.get(item.n)!} /> : null}
+                {
+                  // S80: a reply written as a card reads as one.
+                  item.kind === "claude" ? (
+                    <ReplyEntry hostId={hostId} agent={agent} e={item} cards={cards} deliver={typeInto(hostId, agent)} files={files.byEntry[item.n]} bubble />
+                  ) : item.kind === "summary" ? (
+                    <View>
+                      <IdleDivider hostId={hostId} agentId={agent.id} entry={item} />
+                      <EntryView e={item} last={item.n === lastN} />
+                    </View>
+                  ) : (
+                    <EntryView e={item} last={item.n === lastN} tint={tint} />
+                  )
+                }
+              </View>
             )
           }
           contentContainerStyle={styles.list}
@@ -299,6 +315,7 @@ const styles = StyleSheet.create({
   more: { paddingHorizontal: 6 },
   moreText: { color: C.accent, fontSize: 24, lineHeight: 26 },
   list: { paddingHorizontal: 16, paddingVertical: 14 },
+  row: { gap: 10 },
   strip: { paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   liveAlone: { paddingHorizontal: 16, paddingBottom: 12 },
   state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },

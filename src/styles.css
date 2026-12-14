@@ -6,6 +6,9 @@
   --raised: #1e2538;
   --line: #1f2638;
   --term: #0d1120;
+  /* A reply's bubble in the Read view (S101): a soft grey a step off the
+     terminal's night, nearly neutral so each project's tint reads against it. */
+  --bubble: #22262f;
 
   --text: #efeadf;
   --muted: #b7b3a8;
@@ -114,6 +117,7 @@
   --raised: #161a26;
   --line: #1c2030;
   --term: #000000;
+  --bubble: #1b1c21;
 }
 /* Night watch by day: ivory pages and ink-blue type. The plates stay night,
    so each lens is a piece of dark sky in the window. */
@@ -124,6 +128,7 @@
   --raised: #e2e0d8;
   --line: #dddad1;
   --term: #fbfaf7;
+  --bubble: #efede6;
   --text: #121726;
   --muted: #4f5466;
   --faint: #636878;

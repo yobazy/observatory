@@ -1,7 +1,8 @@
 // Chat with a project (S77): a lead's thread opens as its project's chat,
 // as on the desktop (ProjectChat.tsx), not as the reader or the terminal.
 // Its face in the top bar (blinking, with a dot: idle, working, something
-// for you), its replies on the left in its tint, yours on the right, the
+// for you), its replies on the left, yours on the right (S105: in the
+// project's tint, with times as dividers), the
 // app's [observatory] lines as small event lines, under a reply the tasks it
 // started and its asks with Yes and No, and a reply box. A message sent
 // while it's busy waits on the phone and goes when its turn ends. Terminal,
@@ -36,7 +37,7 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
-import { AskRow, DayLine, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
+import { AskRow, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
 import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
 import { Mic, useDictation } from "./Mic";
 import { Breathe } from "./Motion";
@@ -48,6 +49,11 @@ import { C, R, TAP } from "@/theme";
 import { useThreadCards } from "@/nebula/useCards";
 import { eventLines } from "@/nebula/replyCards";
 import { ReplyEntry } from "./ReplyEntry";
+// S105: your bubbles in the project's tint, times only where time has passed.
+import { chatDividers } from "@/nebula/chatDividers";
+import { mineTint } from "@/lib/bubbles";
+import { useProjectHue } from "@/nebula/useProjectHue";
+import { TimeDivider } from "./Bubble";
 import { AnswerBar } from "./AnswerBar";
 
 type Row = { key: string; view: () => React.ReactNode };
@@ -162,16 +168,21 @@ export function LeadChat({
     setAnswering(null);
   };
 
+  // The project's tint on your bubbles; the assistant's and the top lead's
+  // chats have no project, and keep the plain colour.
+  const hue = useProjectHue(hostId, lead.projectId);
+  const mineColor = mineTint(hue);
+
   const rows = useMemo((): Row[] => {
     const out: Row[] = [];
     const starts = runStarts(items);
-    const days = dayLabels(items);
+    const times = chatDividers(items);
     for (const it of items) {
-      const day = days.get(it.key);
-      if (day) out.push({ key: `d${it.key}`, view: () => <DayLine text={day} /> });
+      const time = times.get(it.key);
+      if (time) out.push({ key: `d${it.key}`, view: () => <TimeDivider label={time} /> });
       out.push(...itemRows(it, starts.has(it.key)));
     }
-    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
+    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} tint={mineColor} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
     const lastIsPet = items.length > 0 && items[items.length - 1].kind === "pet" && !sent.length && !queued.length;
     if (working) out.push({ key: "typing", view: () => <Typing lead={lead} first={!lastIsPet} /> });
     return out;
@@ -179,7 +190,7 @@ export function LeadChat({
     function itemRows(it: ChatItem, first: boolean): Row[] {
       switch (it.kind) {
         case "me":
-          return [{ key: it.key, view: () => <Mine text={it.text} /> }];
+          return [{ key: it.key, view: () => <Mine text={it.text} tint={mineColor} /> }];
         case "event":
           return [{ key: it.key, view: () => <EventLine hostId={hostId} text={it.text} thread={it.thread && agents[it.thread] && !agents[it.thread].archived ? it.thread : undefined} /> }];
         case "task":
@@ -245,7 +256,7 @@ export function LeadChat({
         }
       }
     }
-  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead]);
+  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead, mineColor]);
 
   const tint = tintOf(lead);
   const asking = !!ask;
@@ -367,23 +378,6 @@ export function LeadChat({
 }
 
 const statusWord = (s: FaceStatus) => (s === "idle" ? "idle" : s === "working" ? "working" : "has something for you");
-
-/** "Today", "Yesterday" or a date before the first item of each day. */
-function dayLabels(items: ChatItem[], now = new Date()): Map<string, string> {
-  const out = new Map<string, string>();
-  const dayOf = (sec: number) => new Date(sec * 1000).toDateString();
-  const today = now.toDateString();
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
-  let last: string | null = null;
-  for (const it of items) {
-    if (!("at" in it)) continue;
-    const d = dayOf(it.at);
-    if (d === last) continue;
-    last = d;
-    out.set(it.key, d === today ? "Today" : d === yesterday ? "Yesterday" : new Date(it.at * 1000).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }));
-  }
-  return out;
-}
 
 const styles = StyleSheet.create({
   title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230, flexShrink: 1 },
