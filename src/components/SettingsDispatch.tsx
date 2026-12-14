@@ -10,7 +10,7 @@ import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
 import { DEFAULT_PARK_DAYS } from "../nebula/park";
 import { DEFAULT_CAP, globalCap } from "../nebula/batch";
 import { defaultPrefixes, parsePrefixes } from "../nebula/automations";
-import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, InfoToggle, Setting, Switch, TextSetting } from "./SettingsKit";
 
 /** router.rs's DEFAULT_COMMAND: no saved session, no tools. */
 const ROUTER_DEFAULT = 'claude -p --no-session-persistence --tools ""';
@@ -27,6 +27,7 @@ export function DispatchSettings() {
             <label className="setting-label" htmlFor="set-router">
               Router
             </label>
+            <InfoToggle />
             <span className="setting-hint">
               The agent CLI that turns a pasted list into a plan, run headless with the prompt on stdin. Codex needs{" "}
               <code>--skip-git-repo-check</code>.
@@ -107,6 +108,7 @@ export function DispatchSettings() {
             <label className="setting-label" htmlFor="set-triage-on">
               Triage queue
             </label>
+            <InfoToggle />
             <span className="setting-hint">
               A cheap model reads the end of each open thread that changed since its last read and says in one line what
               it needs from you, ranked at the top of the Dispatch board and walked by ⌘J. Each read is a model call, a
@@ -170,6 +172,7 @@ export function DispatchSettings() {
             <label className="setting-label" htmlFor="set-tagger">
               Thread tagging
             </label>
+            <InfoToggle />
             <span className="setting-hint">
               The agent CLI that tags untagged threads from their project's tags, every 10 minutes, run headless with
               the prompt on stdin. A cheap model is plenty. Empty is off; tags you set by hand are never changed. The

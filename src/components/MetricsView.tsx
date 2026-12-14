@@ -8,6 +8,7 @@ import { useOverlayKeys } from "./Overlay";
 import { setState, useAppState } from "../nebula/store";
 import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop";
 import { durationText, words, type MetricsSummary } from "../nebula/metricsSchema";
+import { Empty } from "./Marks";
 
 const RANGES = [
   { days: 7, label: "7 days" },
@@ -96,7 +97,7 @@ export function MetricsView() {
               Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own.
             </p>
           )}
-          {summary.events === 0 ? <p className="usage-empty">Nothing noted in these {days} days yet.</p> : <Body s={summary} />}
+          {summary.events === 0 ? <Empty line={`Nothing noted in these ${days} days yet`} /> : <Body s={summary} />}
         </div>
       )}
     </section>

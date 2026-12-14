@@ -22,6 +22,7 @@ import { ProjectDot } from "./SidebarParts";
 import { AgentDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
 import { topFacts, useTurn } from "./TurnStrip";
+import { Empty, ToneMark } from "./Marks";
 
 /** The feed's rows, from the store: also the rail's count. */
 export function useInboxFeed(): FeedRow[] {
@@ -62,21 +63,11 @@ export function InboxFeed() {
         )}
       </header>
       {rows.length === 0 ? (
-        <p
-          className="feed-empty"
+        <Empty
+          mark={loaded ? "good" : "none"}
+          line={loaded ? "Nothing needs you" : "Loading…"}
           title={loaded ? "Threads waiting on you, finished while you were away, or flagged to follow up show up here." : undefined}
-        >
-          {loaded ? (
-            <>
-              <span className="feed-empty-mark" aria-hidden>
-                ✓
-              </span>
-              Nothing needs you
-            </>
-          ) : (
-            "Loading…"
-          )}
-        </p>
+        />
       ) : (
         <ul className="feed-list">
           {rows.map((r) => (
@@ -104,7 +95,7 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
     if (selected) setState(afterClosing);
   };
   return (
-    <li className={`feed-item is-${kind}${answering ? " is-answering" : ""}`}>
+    <li className={`feed-item is-${kind}${failed && kind !== "waiting" ? " is-failed" : ""}${answering ? " is-answering" : ""}`}>
       <button
         className={`feed-row${selected ? " is-selected" : ""}${agent.unseen ? " is-unseen" : ""}`}
         data-agent={agent.id}
@@ -135,9 +126,7 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
             <span className="feed-text">Archived</span>
           ) : failed ? (
             <span className="feed-text">
-              <span className="feed-bad" aria-hidden>
-                ✕{" "}
-              </span>
+              <ToneMark tone="bad" />
               Stopped with an error
             </span>
           ) : (

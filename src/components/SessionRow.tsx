@@ -22,6 +22,7 @@ import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } fro
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { MachineTag } from "./MachineTag";
+import { ToneMark } from "./Marks";
 import { useStackedOn } from "../nebula/stacks";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
@@ -58,7 +59,7 @@ export function AgentRow({
   const safe = useVerdict(agent)?.tone === "done";
   const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
   const harness = harnessLabel(agent);
-  const odd = harness !== usualHarness(Object.values(state.agents));
+  const odd = harness !== usualHarness(state.agents);
   return (
     <>
       <button
@@ -102,7 +103,7 @@ export function AgentRow({
               <ThreadMarks agent={agent} />
               {safe && (
                 <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
-                  ✓
+                  <ToneMark tone="good" />
                 </span>
               )}
               {flagged && (

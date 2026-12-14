@@ -18,6 +18,7 @@ import {
 } from "../nebula/diff";
 import { ShipButton } from "./Sessions";
 import { hasLog, TurnBrief } from "./TurnStrip";
+import { Empty } from "./Marks";
 
 type Scope = "uncommitted" | "branch";
 
@@ -183,13 +184,11 @@ export function ReviewView() {
       ) : !diff ? (
         <p className="usage-empty">Reading the diff…</p>
       ) : diff.files.length === 0 ? (
-        <p className="usage-empty">
-          {scope === "uncommitted"
-            ? base
-              ? "Nothing uncommitted. Switch to Whole branch to review what's been committed."
-              : "Nothing uncommitted here."
-            : `No changes since this branch left ${base}.`}
-        </p>
+        <Empty
+          mark="good"
+          line={scope === "uncommitted" ? "Nothing uncommitted" : `No changes since this branch left ${base}`}
+          action={scope === "uncommitted" && base ? { label: "Show whole branch", run: () => setScope("branch") } : undefined}
+        />
       ) : (
         <div className="review-body">
           <nav className="review-files" aria-label="Changed files">

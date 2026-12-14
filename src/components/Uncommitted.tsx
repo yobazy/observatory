@@ -7,6 +7,7 @@ import { getState, setState, useAppState } from "../nebula/store";
 import { relativeTime, statusLabel } from "../nebula/status";
 import { AgentDot } from "./StatusDot";
 import { commitPrompt, dirtyWorktrees, loadUncommitted, type BranchWork } from "../nebula/uncommitted";
+import { Empty } from "./Marks";
 
 /** Every uncommitted file across the checkouts, under the thread that left
  *  it, so nothing a thread finished gets lost. */
@@ -66,7 +67,7 @@ export function UncommittedView() {
       ) : !work ? (
         <p className="usage-empty">Reading the changes…</p>
       ) : work.length === 0 ? (
-        <p className="usage-empty">Everything is committed.</p>
+        <Empty mark="good" line="Everything is committed" />
       ) : (
         <div className="usage-body">
           {work.map(({ worktree, project, groups, error: failed }) => (
@@ -170,7 +171,7 @@ export function UncommittedEntry() {
   const files = dirty.reduce((n, d) => n + d.files, 0);
   return (
     <button
-      className={`side-stat${state.view === "uncommitted" ? " is-on" : ""}`}
+      className={`side-stat${state.view === "uncommitted" ? " is-on" : ""}${files ? "" : " is-zero"}`}
       onClick={() => setState((s) => ({ view: s.view === "uncommitted" ? "sessions" : "uncommitted" }))}
       title={`Uncommitted: ${files} ${files === 1 ? "file" : "files"} on ${dirty.length} ${dirty.length === 1 ? "branch" : "branches"}. See them by the thread that left them.`}
     >

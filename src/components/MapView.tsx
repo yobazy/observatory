@@ -35,6 +35,7 @@ import { Reader } from "./Reader";
 import { cardAt, edgeBox, HoverCard, useAsleep, useOrbit, useReducedMotion } from "./MapOrbit";
 import { LABEL, SidePanel, startedByLine, whereLine } from "./MapSide";
 import type { Agent } from "../nebula/types";
+import { Empty, newTask } from "./Marks";
 
 const POSITIONS_KEY = "observatory.mapPositions";
 /** The traffic log is read this often while the map is open, and not otherwise. */
@@ -613,11 +614,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
                 +
               </button>
             </div>
-            {note && (
-              <div className="map-note" role="status">
-                {note}
-              </div>
-            )}
+            {note && <div className="map-note" role="status">{note}</div>}
           </div>
 
           <section className="map-traffic" aria-label="Traffic">
@@ -626,7 +623,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
               <span>asks, answers and handoffs between agents</span>
             </div>
             {traffic.entries.length === 0 ? (
-              <p className="map-traffic-empty">Nothing yet. Asks, sends and handoffs between agents show here.</p>
+              <Empty className="map-traffic-empty" line="No traffic yet" />
             ) : (
               <ol>
                 {traffic.entries
@@ -708,7 +705,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
               }}
             />
           ) : (
-            <p className="map-side-empty">No agents yet. Start a task, or a lead from a project's menu.</p>
+            <Empty className="map-side-empty" line="No agents yet" title="Start a task, or a lead from a project's menu." action={{ label: "New task", keys: "⌘N", run: newTask }} />
           )}
           {selAgent && (
             <div className="map-reader">

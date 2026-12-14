@@ -29,10 +29,10 @@ export function ProjectsFolderRow() {
     <Setting id="projects-folder">
       <div className="setting-text">
         <span className="setting-label">Where new projects go</span>
-        <span className="setting-hint">
+        <span className="setting-hint is-shown">
           Add a project clones and creates them in{" "}
           <code>{shown?.folder ? tildify(shown.folder, shown.home) : "…"}</code>
-          {prefs.projectsFolder ? "." : ", the default: ~/Programming when there's one, else your home folder."}
+          {prefs.projectsFolder ? "." : ", the default."}
         </span>
       </div>
       <div className="setting-inline">
