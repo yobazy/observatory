@@ -12,7 +12,7 @@ import type { HubLink } from "./remote";
 
 const now = Date.now();
 const min = 60_000;
-const HOME = "/home/dev/code";
+const HOME = "/home/dev/Programming";
 
 const projects: Project[] = [
   // The demo's storefront, cloned on pc too: one project in the list.
@@ -112,4 +112,64 @@ export function addMockProject(machine: string, path: string): string {
     machine,
   );
   return id;
+}
+
+/** The made-up machine's folders, for its folder browser (list_folders,
+ *  inspect_folder): by path, each child's name and whether it's a git
+ *  checkout. `?folders=fail` makes listing fail, `?folders=slow` slow. */
+const FOLDERS: Record<string, [string, boolean][]> = {
+  "/": [["data", false], ["home", false], ["srv", false]],
+  "/home": [["dev", false]],
+  "/home/dev": [["Desktop", false], ["Documents", false], ["Downloads", false], ["Programming", false]],
+  "/home/dev/Documents": [["Notes", false], ["Receipts", false]],
+  [HOME]: [
+    ["dotfiles", true],
+    ["experiments", false],
+    ["garden-planner", true],
+    ["observatory", true],
+    ["render-farm", true],
+    ["storefront", true],
+    ["storefront-worktrees", false],
+  ],
+  [`${HOME}/experiments`]: [["ml-notes", true], ["sketches", false]],
+  [`${HOME}/observatory`]: [["docs", false], ["mobile", false], ["scripts", false], ["src", false], ["src-tauri", false]],
+  [`${HOME}/storefront-worktrees`]: [["nightly-reindex", true]],
+};
+
+const trimmed = (p: string) => p.replace(/\/+$/, "") || "/";
+const parentOf = (p: string) => (p === "/" ? null : p.slice(0, p.lastIndexOf("/")) || "/");
+const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+/** Whether `p` is one of the made-up folders, and whether it's a checkout. */
+function known(p: string): { git: boolean } | null {
+  if (FOLDERS[p]) return { git: false };
+  const up = parentOf(p);
+  const row = up ? FOLDERS[up]?.find(([n]) => n === nameOf(p)) : undefined;
+  return row ? { git: row[1] } : null;
+}
+const inGit = (p: string | null): boolean => !!p && (!!known(p)?.git || inGit(parentOf(p)));
+
+/** The made-up machine's answer to an app command (hubs.ts invokeOn). */
+export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
+  const how = new URLSearchParams(location.search).get("folders");
+  const reply = (v: unknown, ms = how === "slow" ? 2500 : 450) => new Promise<T>((r) => setTimeout(() => r(v as T), ms));
+  const fail = (why: string) => new Promise<T>((_, no) => setTimeout(() => no(new Error(why)), 450));
+  const at = typeof args.path === "string" && args.path ? trimmed(args.path) : "/home/dev";
+  if (cmd === "home_dir") return reply("/home/dev", 0);
+  if (cmd === "inspect_folder") {
+    const k = known(at);
+    return reply({ exists: !!k, path: at, inGitRepo: inGit(at), empty: !FOLDERS[at]?.length }, 0);
+  }
+  if (cmd === "list_folders") {
+    if (how === "fail") return fail("Couldn't reach Observatory on the machine: connection refused.");
+    if (!known(at)) return fail(`${at}: No such file or directory (os error 2)`);
+    const rows = FOLDERS[at] ?? [];
+    return reply({
+      path: at,
+      parent: parentOf(at),
+      folders: rows.map(([n]) => n),
+      repo: !!known(at)?.git,
+      checkouts: rows.filter(([, g]) => g).map(([n]) => n),
+    });
+  }
+  return fail(`${cmd} isn't in the preview.`);
 }
