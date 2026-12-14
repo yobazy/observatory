@@ -5,7 +5,6 @@ src-tauri/src/automations.rs	970
 src-tauri/src/files.rs	682
 src-tauri/src/git.rs	828
 src-tauri/src/link_preview.rs	731
-src-tauri/src/permissions.rs	625
 src-tauri/src/scope_guard.rs	1868
 src-tauri/src/transcript.rs	2163
 src-tauri/src/turns.rs	668
@@ -17,7 +16,7 @@ src/components/Preview.tsx	804
 src/components/ProjectChat.tsx	705
 src/components/Reader.tsx	2825
 src/components/Sessions.tsx	810
-src/components/Settings.tsx	1094
+src/components/Settings.tsx	1065
 src/nebula/batch.ts	677
 src/nebula/leadActions.ts	610
 src/nebula/leadRunner.ts	735

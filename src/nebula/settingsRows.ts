@@ -276,6 +276,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "moments", label: "Marked moments", hint: "⇧⌘M saves the last minute of this log, what's on screen and a screenshot to a folder." },
   ]),
   ...rows("Shortcuts", "From any app", [
+    { id: "quick-entry", label: "Quick entry", hint: "A message box over any app: text the assistant, or start a task with @project.", keywords: ["shortcut", "global", "hotkey", "assistant", "duet", "control option space"] },
     { id: "quick-capture", label: "Quick capture hotkey", hint: "Starts a new task from any app: pick the project, type, done.", keywords: ["shortcut", "global"] },
   ]),
 ];
@@ -283,6 +284,7 @@ export const HAND_ROWS: SettingEntry[] = [
 /** The desktop app's shortcuts, as the Shortcuts tab lists them. */
 export const SHORTCUTS: [string, string][] = [
   ["⌘K", "Command palette: jump to anything, run any action"],
+  ["⌃⌥Space", "Quick entry, from any app: text the assistant or start a task (set it above)"],
   ["⌘N", "New task in the selected project"],
   ["⌘O", "Add a project"],
   ["⌘P", "Open a file in the selected project, by name"],

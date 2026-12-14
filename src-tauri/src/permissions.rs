@@ -10,6 +10,12 @@
 //!   - it refuses `~/Library`, your keys and sign-ins (`~/.ssh`, `~/.aws`, …),
 //!     deleting a folder outside the checkout (or the checkout itself),
 //!     force-pushing main, and wiping disks;
+//!   - one part of `~/Library` it lets threads read: WhatsApp's shared folder
+//!     (`Group Containers/group.net.whatsapp.WhatsApp.shared`, with its chats
+//!     in `ChatStorage.sqlite` and photos in `Message/Media`), so a project's
+//!     script can pull them. Read, Grep and Glob there, `sqlite3` with
+//!     `-readonly` or only queries, and `cp`/`rsync` out of it are allowed;
+//!     writing, deleting or moving anything in it is refused;
 //!   - it says nothing (so the usual rules decide) for writes and paths
 //!     elsewhere in your home, `sudo`, keychain and system changes, force
 //!     pushes to other branches, and tools it doesn't know, MCP tools among
@@ -27,6 +33,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use whatsapp::{rejoin_group_containers, whatsapp_no, WHATSAPP};
+
+#[path = "permissions_whatsapp.rs"]
+mod whatsapp;
 
 /// The flag that runs the check instead of the app.
 pub const FLAG: &str = "--permissions";
@@ -113,6 +123,8 @@ impl Config {
 enum Place {
     Project,
     Temp,
+    /// WhatsApp's shared folder: the one part of `~/Library` threads may read.
+    WhatsApp,
     Library,
     Secrets,
     /// Under your home, outside the project.
@@ -188,6 +200,8 @@ impl Check {
             Place::Project
         } else if self.temp.iter().any(|t| p.starts_with(t)) {
             Place::Temp
+        } else if p.starts_with(self.home.join(WHATSAPP)) {
+            Place::WhatsApp
         } else if p.starts_with(self.home.join("Library")) {
             Place::Library
         } else if SECRETS.iter().any(|s| p.starts_with(self.home.join(s))) {
@@ -221,6 +235,9 @@ impl Check {
         let place = self.place(&p);
         if let Some(no) = self.refused(&p, &place) {
             return no;
+        }
+        if place == Place::WhatsApp {
+            return if writes { whatsapp_no(&p) } else { Call::Allow };
         }
         match place {
             Place::Project | Place::Temp => Call::Allow,
@@ -273,7 +290,10 @@ impl Check {
     }
 
     fn shell(&self, command: &str) -> Call {
-        let words = words(command);
+        if let Some(no) = self.whatsapp_writes(command) {
+            return no;
+        }
+        let words = rejoin_group_containers(words(command));
         // Each program and its arguments, up to the next operator.
         let mut pass = false;
         for (i, w) in words.iter().enumerate() {
@@ -312,6 +332,10 @@ impl Check {
             let place = self.place(&p);
             if let Some(no) = self.refused(&p, &place) {
                 return no;
+            }
+            // Writes into it were refused above, so this mention only reads.
+            if place == Place::WhatsApp {
+                continue;
             }
             if place == Place::Home {
                 pass = true;
@@ -422,204 +446,5 @@ pub fn run_cli(args: &[String]) -> i32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn check() -> Check {
-        Check {
-            roots: vec![
-                PathBuf::from("/Users/me/code/shop-worktrees/fix"),
-                PathBuf::from("/Users/me/code/shop"),
-            ],
-            home: PathBuf::from("/Users/me"),
-            cwd: PathBuf::from("/Users/me/code/shop-worktrees/fix"),
-            temp: vec![PathBuf::from("/tmp"), PathBuf::from("/private/tmp")],
-        }
-    }
-
-    fn bash(cmd: &str) -> Call {
-        check().judge("Bash", &json!({ "command": cmd }))
-    }
-
-    fn is_deny(c: &Call) -> bool {
-        matches!(c, Call::Deny(_))
-    }
-
-    #[test]
-    fn everyday_commands_run_without_asking() {
-        for cmd in [
-            "npm install && npm test",
-            "cargo clippy --all-targets -- -D warnings",
-            "git commit -am 'x' && git push -u origin fix",
-            "rm -rf node_modules dist",
-            "curl -s https://example.com | head",
-            "gh pr create --draft --fill",
-            "cat /usr/share/dict/words > /dev/null",
-            "rm -rf /tmp/scratch",
-        ] {
-            assert_eq!(bash(cmd), Call::Allow, "{cmd}");
-        }
-    }
-
-    #[test]
-    fn files_in_the_checkout_are_allowed_and_elsewhere_ask_as_usual() {
-        let c = check();
-        let edit = |p: &str| c.judge("Edit", &json!({ "file_path": p }));
-        assert_eq!(edit("src/app.ts"), Call::Allow);
-        assert_eq!(edit("/Users/me/code/shop/README.md"), Call::Allow);
-        assert_eq!(edit("/tmp/notes.txt"), Call::Allow);
-        assert_eq!(edit("/Users/me/Documents/notes.md"), Call::Pass);
-        assert_eq!(edit("/etc/hosts"), Call::Pass);
-        assert_eq!(
-            c.judge("Read", &json!({ "file_path": "/usr/include/stdio.h" })),
-            Call::Allow
-        );
-        assert_eq!(
-            c.judge("Read", &json!({ "file_path": "../../other/x.md" })),
-            Call::Pass
-        );
-    }
-
-    #[test]
-    fn library_and_secrets_are_refused() {
-        let c = check();
-        assert!(is_deny(
-            &c.judge("Read", &json!({ "file_path": "~/.ssh/id_ed25519" }))
-        ));
-        assert!(is_deny(&c.judge(
-            "Write",
-            &json!({ "file_path": "/Users/me/Library/LaunchAgents/x.plist" })
-        )));
-        assert!(is_deny(&bash("cat ~/.aws/credentials")));
-        assert!(is_deny(&bash("ls $HOME/Library/Keychains")));
-        assert!(is_deny(&bash("cp x ~/.config/gh/hosts.yml")));
-    }
-
-    #[test]
-    fn deleting_outside_the_checkout_or_the_checkout_itself_is_refused() {
-        assert!(is_deny(&bash("rm -rf ~")));
-        assert!(is_deny(&bash("rm -rf /")));
-        assert!(is_deny(&bash("rm -fr ../../shop")));
-        assert!(is_deny(&bash("rm -r .")));
-        assert!(is_deny(&bash("rm --recursive ~/Documents")));
-        // Not recursive: an ordinary file delete, with the usual rules for
-        // places outside the project.
-        assert_eq!(bash("rm build.log"), Call::Allow);
-        assert_eq!(bash("rm ~/Documents/old.txt"), Call::Pass);
-    }
-
-    #[test]
-    fn force_pushing_main_is_refused_and_other_force_pushes_ask_as_usual() {
-        assert!(is_deny(&bash("git push --force origin main")));
-        assert!(is_deny(&bash("git push -f origin HEAD:main")));
-        assert!(is_deny(&bash("git push origin +master")));
-        assert_eq!(bash("git push --force-with-lease origin fix"), Call::Pass);
-        assert_eq!(bash("git push origin main"), Call::Allow);
-    }
-
-    #[test]
-    fn system_and_disk_commands_are_left_to_the_usual_rules_or_refused() {
-        assert_eq!(bash("sudo rm /etc/x"), Call::Pass);
-        assert_eq!(bash("security find-generic-password -s x"), Call::Pass);
-        assert_eq!(bash("echo hi >> ~/.zshrc"), Call::Pass);
-        assert!(is_deny(&bash("diskutil eraseDisk APFS x disk2")));
-        assert!(is_deny(&bash("sudo dd if=/dev/zero of=/dev/disk2")));
-    }
-
-    #[test]
-    fn unknown_and_mcp_tools_are_left_to_the_usual_rules() {
-        let c = check();
-        assert_eq!(c.judge("mcp__gmail__send_message", &json!({})), Call::Pass);
-        assert_eq!(
-            c.judge("WebFetch", &json!({ "url": "https://x" })),
-            Call::Allow
-        );
-    }
-
-    fn scratch(name: &str) -> PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("observatory-perm-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        real(&d)
-    }
-
-    #[test]
-    fn a_worktree_counts_as_its_repos_project() {
-        let d = scratch("wt");
-        let main = d.join("shop");
-        let wt = d.join("shop-worktrees/fix");
-        std::fs::create_dir_all(main.join(".git/worktrees/fix")).unwrap();
-        std::fs::create_dir_all(wt.join("src")).unwrap();
-        std::fs::write(
-            wt.join(".git"),
-            format!("gitdir: {}\n", main.join(".git/worktrees/fix").display()),
-        )
-        .unwrap();
-        let other = d.join("blog");
-        std::fs::create_dir_all(other.join(".git")).unwrap();
-
-        let config = Config {
-            projects: vec![ProjectRule {
-                root: main.to_string_lossy().into(),
-                level: "free".into(),
-            }],
-            skip: vec!["lead-1".into()],
-        };
-        assert_eq!(
-            config.roots(&wt.join("src"), "free"),
-            Some(vec![wt.clone(), main.clone()])
-        );
-        assert_eq!(
-            config.roots(&main, "free"),
-            Some(vec![main.clone(), main.clone()])
-        );
-        assert_eq!(config.roots(&other, "free"), None);
-
-        let call = |cwd: &Path| json!({ "cwd": cwd, "tool_name": "Bash", "tool_input": { "command": "npm test" } });
-        let home = d.clone();
-        assert_eq!(decide(&config, &call(&wt), "a1", home.clone()), Call::Allow);
-        assert_eq!(
-            decide(&config, &call(&other), "a1", home.clone()),
-            Call::Pass
-        );
-        assert_eq!(
-            decide(&config, &call(&wt), "lead-1", home.clone()),
-            Call::Pass
-        );
-        assert_eq!(decide(&config, &call(&wt), "", home.clone()), Call::Pass);
-        let ask = Config {
-            projects: vec![ProjectRule {
-                root: main.to_string_lossy().into(),
-                level: "ask".into(),
-            }],
-            skip: vec![],
-        };
-        assert_eq!(decide(&ask, &call(&wt), "a1", home), Call::Pass);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn a_folder_outside_git_matches_by_path() {
-        let d = scratch("plain");
-        let config = Config {
-            projects: vec![ProjectRule {
-                root: d.to_string_lossy().into(),
-                level: "free".into(),
-            }],
-            skip: vec![],
-        };
-        // The scratch folder is under the system temp dir, which has no .git above it.
-        assert_eq!(config.roots(&d.join("sub"), "free"), Some(vec![d.clone()]));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn allow_and_deny_print_hook_json_and_pass_prints_nothing() {
-        assert_eq!(hook_output(&Call::Pass), None);
-        let out = hook_output(&Call::Allow).unwrap();
-        assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "allow");
-        let out = hook_output(&Call::Deny("no".into())).unwrap();
-        assert_eq!(out["hookSpecificOutput"]["permissionDecision"], "deny");
-    }
-}
+#[path = "permissions_tests.rs"]
+mod tests;

@@ -127,3 +127,8 @@
 - S98: if the assistant's home is down, a machine that knows of it holds its finished pushes with no one to send them; fall back to pushing at once when the home hasn't been heard from (needs a heartbeat between serves).
 - S98: the desktop app's own banners don't follow "what pushes at once" or answer first (they keep notify.ts's words); only quiet hours and their nights are shared.
 - S98: the web build's service worker (`web/public/sw.js`) opens `/` for a check-in or the brief; it could open Tasks or the brief as the iPhone app does.
+- S99: Quick entry's Assistant is still the desktop's top lead (`quickEntryBridge.ts` `assistantAgent`), as S97 left the desktop's top lead; send to pc's assistant thread over its machine's connection when the desktop points at it. Its project would also show among Quick entry's targets once the Mac lists it; leave it out as Projects does.
+- S99: on macOS Quick entry's box is a plain always-on-top window, so showing it activates Observatory; if that brings the main window forward too, make the box a non-activating panel (NSPanel, as tauri-nspanel does) so the app you were in stays in front.
+- S99: Quick entry's default moved from ⌥Space to ⌃⌥Space (the user's pick); anyone who set ⌥Space by hand keeps it. If ⌃⌥Space turns out taken on the Mac (an input-source switcher uses ⌃⌥Space by default when two input sources are on), say so on first run rather than only in the failure toast.
+- S99: while Settings records a new Quick entry hotkey, pressing the current one opens the box instead (the system takes it first); unregister it while recording if that trips anyone up.
+- S99: the menu bar icon has no Quick entry item; add one beside Mini board for when the hotkey is off.

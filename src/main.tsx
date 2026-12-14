@@ -33,19 +33,23 @@ import { startMoments } from "./nebula/moments";
 import { startLinks } from "./nebula/links";
 
 import { MiniBoard } from "./components/MiniBoard";
+import { QuickEntry } from "./components/QuickEntry";
 import { startAnimationClock } from "./nebula/animationClock";
 import { IS_WEB } from "./web/platform";
 import { OfflineBar } from "./web/OfflineBar";
 import { registerServiceWorker } from "./web/sw";
 
 // The pop-out mini board (miniBoard.ts) is this page in its own window: just
-// the board, fed by the main window, with nothing else started.
-const board = new URLSearchParams(location.search).get("view") === "board";
+// the board, fed by the main window, with nothing else started. So is Quick
+// entry's box (quickEntry.ts).
+const view = new URLSearchParams(location.search).get("view");
+const board = view === "board";
+const quick = view === "quick";
 
 // Status dots pulse in step, and stop out of sight (both windows).
 startAnimationClock();
 
-if (!board) {
+if (!board && !quick) {
   registerServiceWorker();
   startUseLog();
   startMetrics();
@@ -58,7 +62,7 @@ if (!board) {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <ErrorBoundary>{board ? <MiniBoard /> : <App />}</ErrorBoundary>
+    <ErrorBoundary>{board ? <MiniBoard /> : quick ? <QuickEntry /> : <App />}</ErrorBoundary>
     {IS_WEB && <OfflineBar />}
   </React.StrictMode>,
 );
