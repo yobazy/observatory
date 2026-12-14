@@ -26,6 +26,7 @@ import { layoutNext } from "@/lib/motion";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
 import { Options } from "./DecisionChips";
+import { ARRIVE, Land } from "./Arrival";
 import { HeldRow, MainButton, type Main } from "./CardSend";
 import { C, LH, MONO, R, T, TAP } from "@/theme";
 
@@ -61,6 +62,8 @@ export interface CardProps {
   onQuick?(text: string): void;
   /** Just the decisions, as Home's row shows them. */
   compact?: boolean;
+  /** Just in (S106): its chips, then its Needs you, follow it 60 ms apart. */
+  land?: boolean;
 }
 
 export const ReplyCard = memo(function ReplyCard(p: CardProps) {
@@ -77,15 +80,18 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
       {!compact && card.chips.length > 0 && (
         <View style={styles.chips}>
           {card.chips.map((c, i) => (
-            <View key={i} style={[styles.chip, { backgroundColor: alpha(TONE_COLOR[c.tone], 0.12) }]}>
-              <View style={[styles.dot, { backgroundColor: TONE_COLOR[c.tone] }]} />
-              <Text style={styles.chipText}>{c.text}</Text>
-            </View>
+            <Land key={i} on={!!p.land} delay={ARRIVE.chipStep * (i + 1)}>
+              <View style={[styles.chip, { backgroundColor: alpha(TONE_COLOR[c.tone], 0.12) }]}>
+                <View style={[styles.dot, { backgroundColor: TONE_COLOR[c.tone] }]} />
+                <Text style={styles.chipText}>{c.text}</Text>
+              </View>
+            </Land>
           ))}
         </View>
       )}
       {!compact && card.body ? <Markdown text={card.body} /> : null}
       {needs && (
+        <Land on={!!p.land} delay={ARRIVE.chipStep * (card.chips.length + 1)}>
         <View style={[styles.needs, compact && styles.needsCompact]} accessibilityLabel="Needs you">
           {!compact && <Text style={styles.needsTitle}>Needs you</Text>}
           {card.asks.map((a) => (
@@ -112,6 +118,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
           ) : null}
           {!compact && card.asksNote && !quick.length ? <Markdown text={card.asksNote} /> : null}
         </View>
+        </Land>
       )}
       {!compact && card.details ? (
         <View>

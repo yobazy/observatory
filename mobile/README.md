@@ -188,6 +188,10 @@ Home and Settings say to pair it again.
   one), replies on neutral grey, and the time only where 30 minutes or a day have passed
   (`components/Bubble.tsx`, `lib/bubbles.ts`, `nebula/chatDividers.ts` over the desktop's
   `chatTime.ts`, `nebula/useProjectHue.ts`).
+- A reply arriving (S106): a thread's conversation (`components/ThreadChat.tsx`) shows Seen
+  under your message, a pill whose word changes in place while it works (a tap opens the
+  terminal), Stop for Send, and the reply landing whole with its chips just behind and a light tap
+  (`nebula/useArrival.ts` over the desktop's `arrival.ts`, `components/Arrival.tsx`).
 - `src/theme.ts`: the palette, `TAP` (44 points, the least a thing you tap measures), `SLOP` (a
   text link's reach to it) and the type scale `T`; new and touched code uses them.
 - `src/terminal/`: xterm's page for the WebView, inlined (`npm ci` writes
