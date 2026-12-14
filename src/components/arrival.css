@@ -1,0 +1,168 @@
+/* How a reply arrives with chat bubbles on (S102, ReaderArrival.tsx): Seen
+   under your message, a pill whose word changes in place where the reply
+   will appear, then the reply landing whole, its chips just behind it.
+   Calm and short: fades and rises of 180 to 220ms on an ease-out. Reader.tsx
+   sets --land-rise, --word-rise and --pill-pulse from arrivalMotion(), which
+   zeroes the movement and the pulse under Reduce motion. */
+.reader {
+  --dur-land: 220ms;
+  --dur-word: 180ms;
+  --chip-step: 60ms;
+  --ease-land: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* "Seen", small and muted under your last message. */
+.rd-seen {
+  align-self: flex-end;
+  margin: -10px 4px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 500;
+  user-select: none;
+  animation: fade var(--dur-word) ease-out both;
+}
+
+/* The pill sits where the reply will land, on the left. */
+.rd-pill-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  animation: rd-land var(--dur-land) var(--ease-land) both;
+}
+/* Leaving, it takes no room (nor the gap before it) and fades where it
+   stood, inside the column's foot, so the reply coming in doesn't jump. */
+.rd-pill-row.is-out {
+  height: 0;
+  margin-top: -16px;
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+  transition: opacity var(--dur-word) ease-out;
+}
+.rd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill, 999px);
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.rd-pill-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: hsl(var(--rd-hue, 200) 60% 58%);
+  animation: var(--pill-pulse, rd-pill-breathe) 1.6s ease-in-out infinite;
+}
+:root[data-mode="light"] .rd-pill-dot {
+  background: hsl(var(--rd-hue, 200) 55% 45%);
+}
+/* The words share one cell, so the old one leaves where the new one comes. */
+.rd-pill-words {
+  display: inline-grid;
+  overflow: hidden;
+  transition: width var(--dur-word) var(--ease-land);
+}
+.rd-pill-word {
+  grid-area: 1 / 1;
+  justify-self: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: rd-word-in var(--dur-word) var(--ease-land) both;
+}
+.rd-pill-word.is-out {
+  animation: rd-word-out var(--dur-word) var(--ease-land) both;
+}
+.rd-pill-time {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The reply lands whole, rising a little as it fades in, and its answer
+   chips follow one after another. Replaces the word-by-word reveal. */
+.reader.is-bubbles .rd-col > .rd-reply.is-new,
+.reader.is-bubbles .rd-col > .rd-reply.is-new:has(> .rd-card) {
+  animation: rd-land var(--dur-land) var(--ease-land) both;
+}
+.reader.is-bubbles .rd-reply.is-new .rd-card,
+.reader.is-bubbles .rd-reply.is-new .rd-card > * {
+  animation: none;
+}
+.reader.is-bubbles .rd-reply.is-new .rd-opt {
+  animation: rd-land var(--dur-land) var(--ease-land) both;
+  animation-delay: calc(var(--chip-step) * 1);
+}
+.reader.is-bubbles .rd-reply.is-new .rd-opt:nth-child(2) {
+  animation-delay: calc(var(--chip-step) * 2);
+}
+.reader.is-bubbles .rd-reply.is-new .rd-opt:nth-child(3) {
+  animation-delay: calc(var(--chip-step) * 3);
+}
+.reader.is-bubbles .rd-reply.is-new .rd-opt:nth-child(n + 4) {
+  animation-delay: calc(var(--chip-step) * 4);
+}
+
+/* Send turned Stop while the turn runs: round, with a square. */
+.rd-stop {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  animation: fade var(--dur-word) ease-out;
+}
+.rd-stop-square {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+@keyframes rd-land {
+  from {
+    opacity: 0;
+    transform: translateY(var(--land-rise, 8px));
+  }
+}
+@keyframes rd-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--word-rise, 4px));
+  }
+}
+@keyframes rd-word-out {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--word-rise, 4px)));
+  }
+}
+@keyframes rd-pill-breathe {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+/* The system's Reduce motion, before Reader.tsx has set the properties:
+   plain fades, no pulse. */
+@media (prefers-reduced-motion: reduce) {
+  .reader {
+    --land-rise: 0px;
+    --word-rise: 0px;
+    --pill-pulse: none;
+  }
+  .rd-pill-words {
+    transition: none;
+  }
+}

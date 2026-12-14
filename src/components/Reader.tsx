@@ -11,7 +11,7 @@ import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
 import { Fold } from "./ReaderFold";
-import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
+import { actOf, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { dividers } from "../nebula/chatTime";
 import { colorOf, hueOf } from "../nebula/projectIcons";
@@ -65,7 +65,8 @@ import { AutoContinueCard, Compacted } from "./HealthParts";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind, useLanding } from "./ReaderFind";
 import { MachineTag } from "./MachineTag";
-import { WorkCat } from "./Pet";
+import { StopButton, Working, useReducedMotion } from "./ReaderArrival";
+import { arrivalMotion, arrivalPhase } from "../nebula/arrival";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
 import { QuickButton } from "./QuickMenu";
@@ -766,9 +767,10 @@ export function useReveal(el: React.RefObject<HTMLElement | null>, on: boolean) 
 }
 
 /** A reply's box, faded in word by word when it's new. */
-function Revealed({ on, children, ...rest }: { on: boolean; children: React.ReactNode; className: string; "data-n": number }) {
+function Revealed({ on, whole, children, ...rest }: { on: boolean; whole: boolean; children: React.ReactNode; className: string; "data-n": number }) {
   const el = useRef<HTMLDivElement>(null);
-  useReveal(el, on);
+  // With chat bubbles it lands whole instead (arrival.css).
+  useReveal(el, on && !whole);
   return (
     <div ref={el} {...rest}>
       {children}
@@ -1222,17 +1224,6 @@ function DockedTodos({ todos }: { todos: Todo[] }) {
       <TodoList todos={todos} />
     </details>
   );
-}
-
-/** How long the turn under way has run, ticking. */
-function Elapsed({ since }: { since: number }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  if (!since) return null;
-  return <span className="rd-elapsed">{clock((now - since) / 1000)}</span>;
 }
 
 type Undecided = ReturnType<typeof openDecisions>[number];
@@ -1799,7 +1790,7 @@ export function Reader({
     if (caughtUp) setCatching(null);
   }, [caughtUp]);
   // A reply on its way, shown in the thread until the agent's copy lands.
-  const [outbox, setOutbox] = useState<{ text: string; after: number; sent: boolean } | null>(null);
+  const [outbox, setOutbox] = useState<{ text: string; after: number; at: number; sent: boolean } | null>(null);
   // The thread's own copy of a reply you sent takes the Sending bubble's
   // place, which already rose in, so it doesn't rise a second time.
   const landedN = outbox ? (t?.entries ?? []).find((e) => e.kind === "you" && e.n > outbox.after)?.n : undefined;
@@ -2043,6 +2034,12 @@ export function Reader({
   const bubbles = state.prefs.chatBubbles !== false;
   const home = projectOfWorktree(state, agent.worktree_id);
   const hue = home ? (colorOf(home, state.prefs.projectColors) ?? hueOf(home.name)) : hueOf(agent.name);
+  // Where the reply to your last message is: Seen under it, the pill's word.
+  const arrival = useMemo(
+    () => arrivalPhase(t?.entries ?? [], atPrompt ? "finished" : agent.status, outbox && { after: outbox.after, at: outbox.at, delivered: outbox.sent }),
+    [t?.entries, atPrompt, agent.status, outbox],
+  );
+  const still = useReducedMotion();
   const timeDividers = useMemo(() => {
     const said = bubbles ? (t?.entries ?? []).filter((e) => e.kind === "you" || e.kind === "claude") : [];
     return dividers(said.map((e) => ({ key: e.n, at: e.at })));
@@ -2323,12 +2320,13 @@ export function Reader({
     setPointed(null);
     stick.current = true;
     const after = t?.entries.length ? t.entries[t.entries.length - 1].n : -1;
-    setOutbox({ text, after, sent: false });
+    const at = Date.now();
+    setOutbox({ text, after, at, sent: false });
     try {
       const how = await enqueue(agent, text, { turnEndedAt, by: "reader" });
       setQueued({ entry: latest, picks, text, how });
       // A queued one shows in the queue instead, a command on the working line.
-      setOutbox(how === "queued" || commandOf(text) !== null ? null : { text, after, sent: true });
+      setOutbox(how === "queued" || commandOf(text) !== null ? null : { text, after, at, sent: true });
       if (how === "queued") flash(`Queued for ${agent.name}: sent when its turn ends`);
       justSent.set(agent.id, agent.status_changed_at);
       sending.current = false;
@@ -2350,11 +2348,12 @@ export function Reader({
   const sendNow = async (q: Queued) => {
     stick.current = true;
     const after = t?.entries.length ? t.entries[t.entries.length - 1].n : -1;
-    setOutbox({ text: q.text, after, sent: false });
+    const at = Date.now();
+    setOutbox({ text: q.text, after, at, sent: false });
     setQueued((was) => (was.text === q.text ? { ...was, how: "sent" } : was));
     try {
       await sendQueued(agent, q.id, turnEndedAt);
-      setOutbox({ text: q.text, after, sent: true });
+      setOutbox({ text: q.text, after, at, sent: true });
     } catch {
       setOutbox(null);
       setQueued((was) => (was.text === q.text ? { ...was, how: "queued" } : was));
@@ -2367,7 +2366,7 @@ export function Reader({
       <div
         ref={readerEl}
         className={`reader${state.prefs.readerText ? ` is-text-${state.prefs.readerText}` : ""}${state.prefs.readerWidth === "wide" ? " is-wide" : ""}${bubbles ? " is-bubbles" : ""}`}
-        style={bubbles ? ({ "--rd-hue": hue } as CSSProperties) : undefined}
+        style={bubbles ? ({ "--rd-hue": hue, ...arrivalMotion(still) } as CSSProperties) : undefined}
       >
         {/* Out of reach under a subagent's sheet, still in view. */}
         <div className="rd-under" inert={sheetAgent !== null}>
@@ -2438,6 +2437,7 @@ export function Reader({
                         <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agent.id} />
                       </div>
                       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}
+                      {bubbles && arrival.seen && e.n === arrival.message && <p className="rd-seen">Seen</p>}
                       {work.get(e.n)?.ended && (
                         <WorkedFor
                           line={workedLine(work.get(e.n)!)}
@@ -2450,7 +2450,7 @@ export function Reader({
                     <Revealed
                       key={e.n}
                       data-n={e.n}
-                      on={fresh(e)}
+                      on={fresh(e)} whole={bubbles}
                       className={`rd-reply${pointed?.entry === e.n ? " is-pointed" : ""}${fresh(e) ? " is-new" : ""}`}
                     >
                       <Reply
@@ -2590,19 +2590,10 @@ export function Reader({
                     ))}
                   </div>
                 )}
-                {(agent.status === "running" || run) && (
-                  <p className="rd-note rd-working">
-                    {state.prefs.pet !== false ? (
-                      <WorkCat act={act ?? (runStep && actOf(runStep))} what={doing ?? run?.command ?? ""} failed={failed} />
-                    ) : (
-                      <span className="rd-pulse" aria-hidden />
-                    )}
-                    <span className="rd-doing" title={run?.command}>
-                      {atPrompt && !run ? "Agents are working in the background. You can keep talking." : (doing ?? (runStep ? doingLine(runStep) : "Working…"))}
-                    </span>
-                    <Elapsed since={run?.at ?? agent.status_changed_at} />
-                  </p>
-                )}
+                <Working show={agent.status === "running" || !!run} bubbles={bubbles} pet={state.prefs.pet !== false} arrival={arrival} since={run?.at ?? agent.status_changed_at}
+                  act={act ?? (runStep && actOf(runStep))} what={doing ?? run?.command ?? ""} failed={failed} title={run?.command}
+                  text={atPrompt && !run ? "Agents are working in the background. You can keep talking." : (doing ?? (runStep ? doingLine(runStep) : null))}
+                />
               </>
             )}
           </div>
@@ -2780,9 +2771,13 @@ export function Reader({
                   }
                 }}
               />
-              <button className="btn btn-primary" disabled={!outgoing} onClick={() => void send()} title="Send (↵). Shift-↵ for a new line">
-                {canSend ? "Send" : "Queue"}
-              </button>
+              {agent.status === "running" && !atPrompt && !outgoing ? (
+                <StopButton agent={agent} />
+              ) : (
+                <button className="btn btn-primary" disabled={!outgoing} onClick={() => void send()} title="Send (↵). Shift-↵ for a new line">
+                  {canSend ? "Send" : "Queue"}
+                </button>
+              )}
               {nextUp && (
                 <button
                   className="link-btn rd-sendnext"
