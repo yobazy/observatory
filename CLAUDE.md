@@ -25,6 +25,7 @@ What to test and how, and the file-size ratchet: [docs/testing.md](docs/testing.
 - Commit subjects say what the app now does, in plain words ("Remove a project from the list,
   from its menu"), not "feat:" prefixes.
 - Match the surrounding code's style and comment density. Rust is formatted by `cargo fmt`.
+- Motion follows [docs/MOTION.md](docs/MOTION.md): the `--t-*` and `--ease-*` tokens, exits, no layout animation.
 
 ## Seeing it work
 

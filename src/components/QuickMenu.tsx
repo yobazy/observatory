@@ -9,6 +9,8 @@ import { getState } from "../nebula/store";
 import { quickDetail, type QuickCommand } from "../nebula/quickCommands";
 import { openQuickSettings, quickTarget, runQuick, useQuickFor } from "../nebula/quickRun";
 import type { SessionRef } from "../nebula/types";
+import { MENU_EXIT, markPicked } from "./Menu";
+import { useExit } from "./useExit";
 import "../quick.css";
 
 /** More than this many and the menu has a filter box. */
@@ -81,7 +83,8 @@ function QuickMenu(p: {
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [hover, setHover] = useState(0);
-  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const [at, setAt] = useState<{ left: number; top: number; transformOrigin: string } | null>(null);
+  useExit(menu, "quick-menu", MENU_EXIT);
   const total = p.project.length + p.every.length;
   const filtering = total > FILTER_PAST;
 
@@ -106,7 +109,10 @@ function QuickMenu(p: {
     const r = el.getBoundingClientRect();
     const below = b.bottom + 6;
     const top = below + r.height > window.innerHeight - 8 ? Math.max(8, b.top - 6 - r.height) : below;
-    setAt({ left: Math.max(8, Math.min(b.left, window.innerWidth - r.width - 8)), top });
+    const left = Math.max(8, Math.min(b.left, window.innerWidth - r.width - 8));
+    // It grows out of the button.
+    const transformOrigin = `${b.left + b.width / 2 - left}px ${top === below ? 0 : r.height}px`;
+    setAt({ left, top, transformOrigin });
     (input.current ?? el).focus();
   }, [p.anchor, shown.length]);
 
@@ -132,7 +138,10 @@ function QuickMenu(p: {
     { label: "Edit quick commands…", run: p.onEdit },
   ];
   const count = shown.length + extra.length;
-  const pick = (i: number) => (i < shown.length ? p.onRun(shown[i]) : extra[i - shown.length]?.run());
+  const pick = (i: number) => {
+    markPicked(menu.current, i);
+    return i < shown.length ? p.onRun(shown[i]) : extra[i - shown.length]?.run();
+  };
 
   let n = -1;
   return createPortal(

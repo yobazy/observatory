@@ -151,3 +151,6 @@ export function ContactSheet({ agents, selectedId, onMenu }: { agents: Agent[]; 
     </ul>
   );
 }
+
+// The list's motion (ListMotion.tsx), for the threads column.
+export { ListMotion } from "./ListMotion";

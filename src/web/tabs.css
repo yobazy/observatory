@@ -198,7 +198,7 @@ html.is-phone .phone-tab:active {
 }
 
 /* Usage and Settings are tabs here, so their Done has nowhere to go back to. */
-html.phone-tabs-on .app.is-phone > .usage .btn[title="Back to sessions (Esc)"],
-html.phone-tabs-on .app.is-phone > .settings .btn[title="Close (Esc)"] {
+html.phone-tabs-on .app.is-phone > .view-stage > .usage .btn[title="Back to sessions (Esc)"],
+html.phone-tabs-on .app.is-phone > .view-stage > .settings .btn[title="Close (Esc)"] {
   display: none;
 }

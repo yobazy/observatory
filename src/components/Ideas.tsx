@@ -342,7 +342,7 @@ function IdeaRow({
         {editing ? (
           <div className="idea-edit">
             <textarea
-              value={text}
+              value={text} data-composer
               onChange={(e) => setText(e.target.value)}
               rows={Math.min(6, Math.max(2, text.split("\n").length))}
               aria-label="Idea"

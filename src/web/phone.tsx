@@ -12,6 +12,7 @@ import { useHeldReply } from "./heldReply";
 import { useChatMotion } from "./chatMotion";
 import "./phone.css";
 import "./chat.css";
+import { modalOpen } from "../nebula/reducedMotion";
 
 export const PHONE_WIDTH = 700;
 const QUERY = `(max-width: ${PHONE_WIDTH}px)`;
@@ -72,7 +73,7 @@ function useEdgeSwipe(active: boolean, back: () => void) {
       const t = e.touches[0];
       // Not under a sheet, over another view, or while a selection is dragged.
       const busy =
-        document.querySelector(".scrim, .sheet-scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
+        modalOpen(".scrim, .sheet-scrim") || getState().view !== "sessions" || !(window.getSelection()?.isCollapsed ?? true);
       from = !busy && e.touches.length === 1 && t.clientX < EDGE_PX ? { x: t.clientX, y: t.clientY } : null;
     };
     const move = (e: TouchEvent) => {

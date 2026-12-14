@@ -3,20 +3,37 @@
 // rule that a moment happens once per event (and the loud ones at most once
 // in a while), and the tween's arithmetic. Free of React Native, so the tests
 // run under Node; lib/motion.ts and components/Motion.tsx do the drawing.
+import { BOUNCY, SPRINGS, spring, type Spring } from "@shared/nebula/motion";
 
 /** How long things take, in ms. Short, so motion reads as speed, not delay:
- *  a press lands in 90, a pick or a count in 150–220, a sheet in 300 at most. */
-export const DUR = { press: 90, quick: 150, base: 220, slow: 300, burst: 650 } as const;
+ *  a press lands at once (as on the desktop), a pick or a count in 150–220,
+ *  a sheet in 300 at most. */
+export const DUR = { press: 0, quick: 150, base: 220, slow: 300, burst: 650 } as const;
 
-/** Springs for Animated.spring (speed and bounciness, RN's own scale). */
+/** A spring of the app's (@shared/nebula/motion, the desktop's tokens) as
+ *  Animated.spring takes it: stiffness (2π/d)², damping 4π(1 − b)/d, mass 1. */
+export const rnSpring = (s: Spring) => ({ stiffness: s.stiffness, damping: s.damping, mass: 1 });
+
+/** Springs for Animated.spring, Apple's duration and bounce, on the same
+ *  roles as the desktop's --t-* tokens. */
 export const SPRING = {
-  /** Back from a press: quick, no wobble. */
-  release: { speed: 40, bounciness: 4 },
-  /** A picked option or a count landing: one small overshoot. */
-  pop: { speed: 28, bounciness: 12 },
-  /** A sheet arriving: settles without a bounce. */
-  sheet: { speed: 22, bounciness: 0 },
+  /** Back from a press: micro (smooth 0.2), no wobble. */
+  release: rnSpring(SPRINGS.micro),
+  /** A picked option or a count landing: the once-off bounce (bouncy 0.3). */
+  pop: rnSpring(spring(0.3, BOUNCY)),
+  /** A sheet or a toast arriving: the view spring (smooth 0.35). */
+  sheet: rnSpring(SPRINGS.view),
+  /** Something small moving, a row closing up: ui (snappy 0.3). */
+  ui: rnSpring(SPRINGS.ui),
+  /** A drag let go: gesture (snappy 0.4), with the finger's velocity. */
+  gesture: rnSpring(SPRINGS.gesture),
+  /** A drag let go with a fling: bouncy 0.4. */
+  flung: rnSpring(SPRINGS.flung),
 } as const;
+
+/** Animated.spring's starting velocity from a PanResponder release: its
+ *  vx and vy are points per ms; the spring wants points per second. */
+export const releaseVelocity = (v: number) => v * 1000;
 
 /** How far a pressed button shrinks, and a picked option grows. */
 export const PRESS_SCALE = 0.97;
@@ -175,4 +192,35 @@ export function tweenAt(from: number, to: number, t: number, ms: number): number
 export function tweenMs(from: number, to: number, still: boolean): number {
   if (still || from === to || !Number.isFinite(from) || !Number.isFinite(to)) return 0;
   return Math.min(DUR.slow, DUR.quick + Math.abs(to - from) * 3);
+}
+
+// ---- What a status change says, once -----------------------------------
+
+/** Each thread's status by `host/thread`, for the machines that are online
+ *  now only: one offline (asleep, reconnecting) is left out, so when it
+ *  comes back its threads are new to the comparison and say nothing, however
+ *  much changed while it was away. */
+export function threadStatuses(hosts: Iterable<{ id: string; online: boolean; agents: Iterable<{ id: string; status: string }> }>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const h of hosts) if (h.online) for (const a of h.agents) out.set(`${h.id}/${a.id}`, a.status);
+  return out;
+}
+
+/** The haptic a batch of status changes earns, one for the batch however
+ *  many threads moved: one starting to wait on you warns; else one
+ *  finishing a turn says done. `before` and `after` are status by thread
+ *  key; a thread new to `after` (a snapshot, a reconnect) says nothing, nor
+ *  does `shown` finishing (the thread on screen: its reply landing is felt
+ *  there, useArrival.ts). */
+export function statusHaptic(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>, shown: string | null = null): "warn" | "ok" | null {
+  let done = false;
+  for (const [key, now] of after) {
+    const was = before.get(key);
+    if (was === undefined || was === now) continue;
+    // The thread on screen shows its own question and reply: not felt twice.
+    if (key === shown) continue;
+    if (now === "needs_feedback") return "warn";
+    if (now === "finished" && was === "running") done = true;
+  }
+  return done ? "ok" : null;
 }

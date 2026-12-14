@@ -143,6 +143,11 @@
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
+- Motion r1: the phone web view (src/web/*.css) keeps its own timings (sheet's iOS curve, S110 chat); put them on the --t-* tokens once the phone gets its own motion pass.
+- Motion r1: animationClock's STATUS_LOOPS still names "beckon", which no longer loops (waiting wiggles once now); its test asserts the name, so drop both together.
+- Motion r2: a split's neighbour cards take their new size at once and only slide to their new place; growing them would mean scaling a terminal mid-reflow.
+- S115: remember the window's size and place across every launch, not only after an update's relaunch (relaunch.rs has the code).
+- S115: the in-app browser's open page isn't in the relaunch checkpoint, so it closes across an update.
 - S112: an idea started through Dispatch (`startedAs: "dispatch"`) doesn't follow the thread Dispatch starts for it, so it's on neither In motion nor Landed; record the agent id once Dispatch starts it.
 - S112: a started idea whose thread was deleted (not archived) leaves the Matrix without landing; offer Mark done for it too once every machine's threads are in.
 - S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
@@ -152,3 +157,4 @@
 - S113: research Claude Code's own OS-level sandbox (the `sandbox` settings, with auto-allow for sandboxed Bash; Seatbelt on macOS, bubblewrap on Linux) as the structural replacement for parsing shell commands in Run free: writes outside the checkout and reads of secrets refused by the OS rather than by reading the command.
 - S113: a loop variable (`for f in *.log; do rm "$f"; done`) can't be told, so its delete asks; reading what the loop runs over would let it through when that's inside the checkout.
 - S113: the Claude program you set yourself is run by the launcher but isn't added to the hook's guarded files, as any `claude` on the PATH is.
+- Motion r3: the phone app's motion was checked by tests, the iOS export and the web export (tabs); swipes, sheets and status haptics need a try on a device against the sandbox.

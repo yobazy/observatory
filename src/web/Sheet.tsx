@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { createPortal } from "react-dom";
 import type { MenuItem } from "../components/Menu";
 import "./sheet.css";
+import { reducedMotion } from "../nebula/reducedMotion";
 
 /** A drag down this far closes the sheet when let go. */
 const CLOSE_PX = 80;
@@ -18,7 +19,7 @@ function useExit(onClose: () => void): [boolean, () => void] {
   const [leaving, setLeaving] = useState(false);
   const exit = useCallback(() => {
     setLeaving(true);
-    setTimeout(onClose, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : EXIT_MS);
+    setTimeout(onClose, reducedMotion() ? 0 : EXIT_MS);
   }, [onClose]);
   return [leaving, exit];
 }

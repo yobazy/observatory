@@ -4,6 +4,7 @@
 // moving the original file doesn't lose the icon.
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { whilePicking } from "./nativeDialogs";
 import { isPreview } from "./client";
 import { getState, setState, subscribe } from "./store";
 import { savePrefs, type ProjectIconChoice } from "./theme";
@@ -32,11 +33,13 @@ export async function setProjectIcon(repo: string, choice: ProjectIconChoice | n
 export async function pickIconImage(repo: string): Promise<string | null> {
   if (isPreview()) return previewLogo("#5fd4b0", "◆");
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const path = await open({
-    title: "Choose an icon",
-    defaultPath: repo,
-    filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"] }],
-  });
+  const path = await whilePicking(() =>
+    open({
+      title: "Choose an icon",
+      defaultPath: repo,
+      filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"] }],
+    }),
+  );
   if (typeof path !== "string") return null;
   return invoke<string>("read_icon", { path });
 }

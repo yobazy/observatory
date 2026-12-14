@@ -29,7 +29,7 @@ import type { DesktopPrefs } from "../nebula/theme";
 import { reorderKey, useReorder } from "./useReorder";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph, ContactSheet } from "./SessionsParts";
+import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph, ContactSheet, ListMotion } from "./SessionsParts";
 import { BranchNoteLine } from "./BranchNote";
 import { GitLine } from "./GitLine";
 import { ShipButton } from "./ShipButton";
@@ -331,6 +331,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
       </div>}
       <PicksContext.Provider value={picks}>
       <div className="bands" ref={bandsRef} data-preview onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
+        {!compact && <ListMotion attr="agent" />}
         {worktrees.map((wt) => (
           <Band
             key={wt.id}

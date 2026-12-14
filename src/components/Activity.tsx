@@ -1,6 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState } from "react";
 import { openDevServer } from "../nebula/browser";
 import { useOverlayKeys } from "./Overlay";
+import { useFlip } from "./useFlip";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { ProjectDot, selectAgent } from "./Sidebar";
 import { setState, useAppState, type State } from "../nebula/store";
@@ -87,35 +88,6 @@ const held = (prev: Ordering | undefined, keys: string[]): Ordering => {
   const kept = (prev?.order ?? []).filter((k) => keys.includes(k));
   return { order: [...kept, ...keys.filter((k) => !kept.includes(k))], ahead: prev?.ahead ?? new Map() };
 };
-
-/** After each render, rows marked `data-flip` that moved slide from where
- *  they were to where they are, so a re-sort reads as motion, not a jump. */
-function useFlip(box: RefObject<HTMLElement | null>) {
-  const tops = useRef(new Map<string, number>());
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const origin = el.getBoundingClientRect().top - el.scrollTop;
-    const next = new Map<string, number>();
-    for (const node of el.querySelectorAll<HTMLElement>("[data-flip]")) {
-      const key = node.dataset.flip!;
-      // Where it sits without any slide still under way.
-      const shift = node.style.transform ? new DOMMatrix(getComputedStyle(node).transform).m42 : 0;
-      const top = node.getBoundingClientRect().top - shift - origin;
-      next.set(key, top);
-      const was = tops.current.get(key);
-      if (still || was === undefined || Math.abs(was - top) < 1) continue;
-      node.style.transition = "none";
-      node.style.transform = `translateY(${was - top}px)`;
-      requestAnimationFrame(() => {
-        node.style.transition = "transform 220ms cubic-bezier(0.2, 0, 0, 1)";
-        node.style.transform = "";
-      });
-    }
-    tops.current = next;
-  });
-}
 
 /** A project's CPU over the last reads, as a quiet line. */
 function Spark({ values }: { values: number[] }) {
@@ -353,7 +325,7 @@ export function ActivityView() {
                       <Spark values={calm.spark.get(g.id) ?? []} />
                     </span>
                     <span className="act-bar" title={`${Math.round(share * 100)}% of the busiest project's ${sort === "cpu" ? "CPU" : "memory"}`}>
-                      <span style={{ width: `${Math.max(2, share * 100)}%` }} />
+                      <span style={{ transform: `scaleX(${Math.max(0.02, share)})` }} />
                     </span>
                     <span className="act-num" title="CPU, as a share of one core">
                       {percent(cpu(key))}

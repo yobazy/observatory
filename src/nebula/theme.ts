@@ -74,6 +74,9 @@ export interface DesktopPrefs
   /** Closing the window keeps the app in the menu bar (desktop.ts); on
    *  unless turned off. */
   keepInMenuBar?: boolean;
+  /** An installed update relaunches the app by itself at a quiet moment
+   *  (quietUpdate.ts), or waits for Restart: "ask". Unset is "quiet". */
+  installUpdates?: "quiet" | "ask";
   /** The system-wide quick-capture hotkey, in the global-shortcut plugin's
    *  syntax, or "off". Unset is QUICK_CAPTURE_DEFAULT. */
   quickCapture?: string;

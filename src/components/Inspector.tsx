@@ -5,6 +5,7 @@
 // window it lies over the conversation, and on the phone it's a sheet from
 // the bottom.
 import { useEffect } from "react";
+import { usePresence } from "./usePresence";
 import { getState, setState, useAppState, worktreeAgents, worktreeTerminals } from "../nebula/store";
 import { changedFiles, type GitStatus } from "../nebula/git";
 import { openReview } from "../nebula/diff";
@@ -87,12 +88,15 @@ export function InspectorHost({ paneWidth, windowWidth, phone }: { paneWidth: nu
     hosts++;
     return () => void hosts--;
   }, []);
-  if (!prefs.open) return null;
+  // Over the conversation it slides back out as it closes (usePresence).
   const fit = fitInspector(prefs.width, paneWidth, windowWidth);
   const mode = phone ? "sheet" : fit.overlay ? "over" : "beside";
+  const presence = usePresence(prefs.open && mode === "over");
+  if (!prefs.open && !presence.mounted) return null;
   return (
     <Inspector
       key={worktree?.id ?? "none"}
+      presence={prefs.open ? "open" : "closing"}
       worktree={worktree}
       agent={agent}
       tab={prefs.tab}
@@ -110,7 +114,9 @@ function Inspector({
   mode,
   width,
   maxWidth,
+  presence,
 }: {
+  presence: "open" | "closing";
   worktree: Worktree | undefined;
   agent: Agent | undefined;
   tab: InspectorTab;
@@ -128,6 +134,8 @@ function Inspector({
       {mode === "sheet" && <button className="insp-scrim" aria-label="Close the inspector" onClick={close} />}
       <aside
         className={`inspector is-${mode}`}
+        data-state={presence}
+        inert={presence === "closing" || undefined}
         style={mode === "sheet" ? undefined : { width }}
         aria-label="Inspector"
         tabIndex={-1}

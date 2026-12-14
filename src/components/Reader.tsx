@@ -65,7 +65,7 @@ import { AutoContinueCard, Compacted } from "./HealthParts";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind, useLanding } from "./ReaderFind";
 import { MachineTag } from "./MachineTag";
-import { Seen as SeenNote, Sending, StopButton, WaitingBubble, Working, onPhone, useReducedMotion } from "./ReaderArrival";
+import { Seen as SeenNote, Sending, StopButton, WaitingBubble, Working, onPhone, reducedMotion, useReducedMotion } from "./ReaderArrival";
 import { useGlide } from "./useGlide";
 import { arrivalMotion, arrivalPhase } from "../nebula/arrival";
 import { waitingDots } from "../nebula/glide";
@@ -754,7 +754,7 @@ function More({ card, from, pair }: { card: Card; from: string; pair: [string, s
  *  held hidden from the first paint, then split into words once the
  *  reply's own effects (Copy buttons, PR links) have made its text. */
 export function useReveal(el: React.RefObject<HTMLElement | null>, on: boolean) {
-  const go = useRef(on && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const go = useRef(on && !reducedMotion());
   useLayoutEffect(() => {
     if (go.current) el.current?.classList.add("rv-hold");
   }, [el]);
@@ -2135,7 +2135,7 @@ export function Reader({
       const el = scroller.current?.querySelector<HTMLElement>(`${which}[data-n="${n}"]`);
       if (!el) return;
       stick.current = false;
-      el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      el.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
       el.classList.remove("is-flash");
       void el.offsetWidth;
       el.classList.add("is-flash");
@@ -2263,7 +2263,7 @@ export function Reader({
     if (!el) return;
     stick.current = true;
     setBehind(false);
-    const smooth = how === "smooth" && !(bubbles && !onPhone()) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const smooth = how === "smooth" && !(bubbles && !onPhone()) && !reducedMotion();
     gliding.current = smooth;
     // WebKit has no scrollend; reaching the bottom ends the glide, or this.
     if (smooth) window.setTimeout(() => (gliding.current = false), 700);
@@ -2708,7 +2708,7 @@ export function Reader({
               {picking && token && <PickerMenu kind={token.kind} picks={offered} at={pickAt} onChoose={pickIt} onHover={setPickAt} />}
               <QuickButton session={{ Agent: agent.id }} reading className="rd-quick" />
               <textarea
-                ref={box}
+                ref={box} data-composer
                 rows={2}
                 value={draft}
                 placeholder={

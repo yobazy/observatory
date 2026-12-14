@@ -63,7 +63,7 @@ let shownThread: string | null = null;
 export function setShownThread(key: string | null) {
   shownThread = key;
 }
-const currentThread = () => shownThread;
+export const currentThread = () => shownThread;
 
 async function respond(r: Notifications.NotificationResponse) {
   const data = r.notification.request.content.data;
