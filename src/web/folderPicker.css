@@ -22,6 +22,9 @@
   color: var(--text);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.25);
 }
+.fp:focus {
+  outline: none;
+}
 .fp-head {
   display: flex;
   align-items: flex-start;

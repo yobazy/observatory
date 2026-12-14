@@ -9,7 +9,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance 
 import { conn, errText } from "@/nebula/client";
 import { projectAt, type Listing } from "@/nebula/addProject";
 import { useLive } from "@/nebula/store";
-import { checkoutSet, childPath, crumbs, quickPlaces } from "@shared/nebula/folderBrowse";
+import { checkoutSet, childPath, crumbs, parentPath, quickPlaces } from "@shared/nebula/folderBrowse";
 import { Glyph } from "./icons";
 import { haptic } from "@/lib/haptics";
 import { C, R, SLOP } from "@/theme";
@@ -38,8 +38,10 @@ export function FolderBrowser({
   const seq = useRef(0);
   const crumbBar = useRef<ScrollViewInstance>(null);
 
+  /** Open `path`. `fallback`: when it can't be listed, its nearest parent
+   *  that can, else home (where it starts). */
   const go = useCallback(
-    async (path: string) => {
+    async (path: string, fallback = false) => {
       const n = ++seq.current;
       setWant(path);
       setError("");
@@ -52,6 +54,11 @@ export function FolderBrowser({
         onListing(l);
       } catch (e) {
         if (n !== seq.current) return;
+        if (fallback) {
+          clearTimeout(t);
+          const up = parentPath(path);
+          return void go(up ?? home.path, up !== null);
+        }
         setListing(null);
         onListing(null);
         setError(errText(e));
@@ -60,11 +67,15 @@ export function FolderBrowser({
         if (n === seq.current) setWaiting(false);
       }
     },
-    [hostId, onListing],
+    [hostId, home.path, onListing],
   );
 
   useEffect(() => {
-    void go(start);
+    void go(start, true);
+    // A listing that lands after it's gone (another machine, another mode) is dropped.
+    return () => {
+      seq.current++;
+    };
     // Only where it starts; after that the taps move it.
   }, [start]);
 
@@ -97,7 +108,14 @@ export function FolderBrowser({
           return (
             <View key={c.path} style={styles.crumbSlot}>
               {i > 0 && <Text style={styles.sep}>›</Text>}
-              <Pressable onPress={() => !last && tap(c.path)} disabled={last} hitSlop={SLOP} accessibilityRole="button" accessibilityLabel={c.label === "~" ? "Home" : c.label} style={({ pressed }) => [styles.crumb, pressed && { backgroundColor: C.press }]}>
+              <Pressable
+                onPress={() => !last && tap(c.path)}
+                hitSlop={SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={c.label === "~" ? "Home" : c.label === "/" ? "Root folder" : c.label}
+                accessibilityState={{ selected: last }}
+                style={({ pressed }) => [styles.crumb, pressed && !last && { backgroundColor: C.press }]}
+              >
                 <Text style={[styles.crumbText, last && styles.crumbHere]} numberOfLines={1}>
                   {c.label}
                 </Text>
@@ -120,7 +138,7 @@ export function FolderBrowser({
           </View>
         </View>
       ) : waiting || !listing ? (
-        <View style={styles.group} accessibilityLabel="Listing folders" accessibilityState={{ busy: true }}>
+        <View style={styles.group} accessible accessibilityLabel="Listing folders" accessibilityState={{ busy: true }}>
           {[62, 40, 54, 70, 46].map((w, i) => (
             <View key={i} style={[styles.row, i > 0 && styles.rowLine]}>
               <View style={styles.skelIcon} />

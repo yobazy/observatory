@@ -25,6 +25,13 @@ const trim = (p: string) => p.replace(/\/+$/, "") || "/";
 /** `name` inside `parent`. */
 export const childPath = (parent: string, name: string) => `${trim(parent).replace(/\/$/, "")}/${name}`;
 
+/** The folder `path` is in; null for the root. */
+export function parentPath(path: string): string | null {
+  const p = trim(path);
+  if (p === "/" || !p.startsWith("/")) return null;
+  return p.slice(0, p.lastIndexOf("/")) || "/";
+}
+
 /** The folder's own name: ~ for home, / for the root. */
 export function folderName(path: string, home: string | null): string {
   const p = trim(path);
@@ -47,12 +54,13 @@ export function crumbs(path: string, home: string | null): Crumb[] {
   return out;
 }
 
-/** A typed path as the machine reads it: ~ and ~/… under its home folder,
- *  and a relative one under the folder you're in. */
+/** A typed path as the machine reads it: ~ and ~/… under its home folder
+ *  (as typed while that isn't known yet), and a relative one under the
+ *  folder you're in. */
 export function typedPath(typed: string, home: string | null, here: string | null): string {
   const t = typed.trim();
   if (!t) return here ?? home ?? "";
-  if (home && (t === "~" || t.startsWith("~/"))) return trim(home + t.slice(1));
+  if (t === "~" || t.startsWith("~/")) return home ? trim(home + t.slice(1)) : trim(t);
   if (t.startsWith("/") || !here) return trim(t);
   return trim(childPath(here, t));
 }

@@ -8,7 +8,7 @@
 // opens, Backspace goes up, Esc closes. Plain DOM, so the web shim needs
 // nothing from the app.
 import { invoke } from "./socket";
-import { checkoutSet, childPath, crumbs, folderName, quickPlaces, typedPath, type Listing } from "../nebula/folderBrowse";
+import { checkoutSet, childPath, crumbs, folderName, parentPath, quickPlaces, typedPath, type Listing } from "../nebula/folderBrowse";
 import "./folderPicker.css";
 
 type Call = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
@@ -60,6 +60,7 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-modal", "true");
     box.setAttribute("aria-labelledby", "fp-title");
+    box.tabIndex = -1;
     const head = el("div", "fp-head");
     const titles = el("div", "fp-titles");
     const h = el("div", "fp-title", title);
@@ -98,7 +99,11 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     foot.append(hint, cancel, use);
     box.append(head, typeRow, places, crumbBar, list, foot);
     back.append(box);
+    // Focus comes in at once, so Esc closes this and not what's under it,
+    // and goes back where it was after.
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.append(back);
+    box.focus();
 
     let home: Listing | null = null;
     let current: Listing | null = null;
@@ -107,7 +112,9 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     const tilde = (p: string) => (home && (p === home.path || p.startsWith(`${home.path}/`)) ? `~${p.slice(home.path.length)}` : p);
 
     const done = (v: string | null) => {
+      seq++;
       back.remove();
+      if (before?.isConnected) before.focus();
       resolve(v);
     };
 
@@ -121,7 +128,7 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     const paintUse = () => {
       const p = choice();
       const project = p ? o.projectAt?.(p, false) : undefined;
-      const name = p ? folderName(p, home?.path ?? null) : "";
+      const name = p ? folderName(p, home?.path ?? null).replace(/^~$/, "home") : "";
       use.textContent = !p ? "Use this folder" : o.action ? o.action(name, project) : `Use ${name}`;
       use.disabled = !p;
       const lead = !o.checkoutsLead || (p === current?.path && (current?.repo || !!project));
@@ -206,7 +213,9 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
       retry.focus();
     };
 
-    const go = async (to?: string) => {
+    /** Open `to` (home when none). `fallback`: when it can't be listed, its
+     *  nearest parent that can, else home (where it starts). */
+    const go = async (to?: string, fallback = false) => {
       const n = ++seq;
       const from = current?.path ?? null;
       // Rows that stand in while it lists, once it's taken a moment.
@@ -225,11 +234,17 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
         if (n !== seq) return;
         if (!to && !home) home = got;
         current = got;
+        // Go to…'s box says where you are now, not what was typed to get here.
+        if (!typeRow.hidden) path.value = tilde(got.path);
         paintPlaces();
         paintCrumbs(got.path);
         paintList(got, from);
       } catch (e) {
         if (n !== seq) return;
+        if (fallback && to) {
+          clearTimeout(wait);
+          return void go(parentPath(to) ?? undefined, true);
+        }
         current = null;
         if (to) paintCrumbs(to);
         else crumbBar.replaceChildren();
@@ -269,7 +284,16 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     gotoBtn.onclick = () => showType(!!typeRow.hidden);
     box.addEventListener("keydown", (e) => {
       const inField = e.target === path;
-      if (e.key === "Escape") {
+      if (e.key === "Tab") {
+        // Tab stays inside.
+        const stops = [...box.querySelectorAll<HTMLElement>("button, input")].filter((x) => !(x as HTMLButtonElement).disabled && x.tabIndex >= 0 && x.offsetParent !== null);
+        const i = stops.indexOf(document.activeElement as HTMLElement);
+        if (!stops.length) return e.preventDefault();
+        if (e.shiftKey ? i <= 0 : i < 0 || i === stops.length - 1) {
+          e.preventDefault();
+          stops[e.shiftKey ? stops.length - 1 : 0].focus();
+        }
+      } else if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
         if (!inField) return done(null);
@@ -309,6 +333,6 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
         () => {},
       );
     }
-    void go(start);
+    void go(start, true);
   });
 }

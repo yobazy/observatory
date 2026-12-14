@@ -75,6 +75,8 @@ export default function AddProject() {
   }, [hostId, up, tries]);
 
   const onListing = useCallback((l: Listing | null) => setHere(l), []);
+  // Another browser, another folder: none until it lists.
+  useEffect(() => setHere(null), [hostId, mode, picking]);
   const projectsFolder = live.prefs.projectsFolder;
   const tilde = (p: string) => (home && (p === home.path || p.startsWith(`${home.path}/`)) ? `~${p.slice(home.path.length)}` : p);
 
@@ -142,13 +144,16 @@ export default function AddProject() {
     else void run("Creating…", create);
   };
   // The button names the folder it takes.
-  const hereName = here && home ? folderName(here.path, home.path) : null;
+  const hereName = here && home ? folderName(here.path, home.path).replace(/^~$/, "home") : null;
   const known = here ? projectAt(live.world, here.path) : undefined;
   const label = picking
     ? hereName ? `Use ${hereName}` : "Use this folder"
     : mode === "folder"
       ? known ? `Open ${known.name}` : hereName ? `Add ${hereName}` : "Add this folder"
       : mode === "clone" ? "Clone and add" : "Create project";
+  // Open folder leads only on a checkout or a project, as the desktop's does;
+  // anywhere else adding means git init, so the button is quieter.
+  const quiet = mode === "folder" && !picking && !!here && !here.repo && !known;
 
   return (
     <View style={{ flex: 1 }}>
@@ -266,16 +271,16 @@ export default function AddProject() {
             setParent(here!.path);
             setPicking(false);
           }}
-          style={[styles.go, (picking ? !here : !can) && { opacity: 0.4 }]}
+          style={[styles.go, quiet && styles.quiet, (picking ? !here : !can) && { opacity: 0.4 }]}
           accessibilityRole="button"
         >
           {busy ? (
             <View style={styles.busy}>
-              <ActivityIndicator color={C.accentInk} />
-              <Text style={styles.goText}>{busy}</Text>
+              <ActivityIndicator color={quiet ? C.accent : C.accentInk} />
+              <Text style={[styles.goText, quiet && { color: C.accent }]}>{busy}</Text>
             </View>
           ) : (
-            <Text style={styles.goText}>{label}</Text>
+            <Text style={[styles.goText, quiet && { color: C.accent }]}>{label}</Text>
           )}
         </Pressable>
       </View>
@@ -308,6 +313,7 @@ const styles = StyleSheet.create({
   foot: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 10, backgroundColor: C.night, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   go: { flex: 1, backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50 },
   cancel: { backgroundColor: C.raised, flex: 0.6 },
+  quiet: { backgroundColor: "transparent", borderWidth: 1.5, borderColor: C.accent },
   busy: { flexDirection: "row", gap: 10, alignItems: "center" },
   goText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
   ask: { color: C.text, fontSize: 16, lineHeight: 22, paddingHorizontal: 6, marginBottom: 14 },

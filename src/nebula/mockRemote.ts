@@ -116,7 +116,8 @@ export function addMockProject(machine: string, path: string): string {
 
 /** The made-up machine's folders, for its folder browser (list_folders,
  *  inspect_folder): by path, each child's name and whether it's a git
- *  checkout. `?folders=fail` makes listing fail, `?folders=slow` slow. */
+ *  checkout. `?folders=fail` makes listing fail, `?folders=slow` slow, and
+ *  `?folders=gone` lists ~/Programming as missing (where Browse starts). */
 const FOLDERS: Record<string, [string, boolean][]> = {
   "/": [["data", false], ["home", false], ["srv", false]],
   "/home": [["dev", false]],
@@ -141,10 +142,9 @@ const parentOf = (p: string) => (p === "/" ? null : p.slice(0, p.lastIndexOf("/"
 const nameOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 /** Whether `p` is one of the made-up folders, and whether it's a checkout. */
 function known(p: string): { git: boolean } | null {
-  if (FOLDERS[p]) return { git: false };
   const up = parentOf(p);
   const row = up ? FOLDERS[up]?.find(([n]) => n === nameOf(p)) : undefined;
-  return row ? { git: row[1] } : null;
+  return row ? { git: row[1] } : FOLDERS[p] ? { git: false } : null;
 }
 const inGit = (p: string | null): boolean => !!p && (!!known(p)?.git || inGit(parentOf(p)));
 
@@ -161,7 +161,7 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
   }
   if (cmd === "list_folders") {
     if (how === "fail") return fail("Couldn't reach Observatory on the machine: connection refused.");
-    if (!known(at)) return fail(`${at}: No such file or directory (os error 2)`);
+    if (!known(at) || (how === "gone" && at.startsWith(HOME))) return fail(`${at}: No such file or directory (os error 2)`);
     const rows = FOLDERS[at] ?? [];
     return reply({
       path: at,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { childPath, crumbs, folderName, quickPlaces, typedPath } from '../src/nebula/folderBrowse.ts';
+import { childPath, crumbs, folderName, parentPath, quickPlaces, typedPath } from '../src/nebula/folderBrowse.ts';
 
 const HOME = '/home/dev';
 
@@ -42,8 +42,17 @@ test('a typed path reads ~ as home and a bare name as inside the folder you are 
   assert.equal(typedPath('/data/repos', HOME, '/srv'), '/data/repos');
   assert.equal(typedPath('observatory', HOME, '/home/dev/Programming'), '/home/dev/Programming/observatory');
   assert.equal(typedPath('', HOME, '/srv'), '/srv');
-  // Without a home folder known, ~ stays as typed.
+  // Without a home folder known, ~ stays as typed, never under the folder you're in.
   assert.equal(typedPath('~/x', null, null), '~/x');
+  assert.equal(typedPath('~/x/', null, '/srv'), '~/x');
+  assert.equal(typedPath('~', null, '/srv'), '~');
+});
+
+test("a folder that can't be listed falls back up through its parents to the root", () => {
+  assert.equal(parentPath('/home/dev/Programming/gone/'), '/home/dev/Programming');
+  assert.equal(parentPath('/home'), '/');
+  assert.equal(parentPath('/'), null);
+  assert.equal(parentPath('~/x'), null);
 });
 
 test('the places to jump to are home, ~/Programming when there is one, and the projects folder once', () => {
