@@ -10,6 +10,31 @@
   underneath on its own.
 -->
 
+### What to work on next: the Matrix
+
+⇧⌘R opens the Matrix: your ideas on a chart of value against your own time, and a ranked **Do next** list with Start beside each. Score them with Reach, Impact, Confidence and Effort. Reach is set once per project, and a deadline coming up or already passed lifts an idea's score. **Suggest scores** fills in anything unscored for you to accept or change. The Projects tab ranks which project to give time to first.
+
+### Main stays up to date by itself
+
+Each project's main branch is fetched and fast-forwarded every 15 minutes, when the app comes to the front, after a PR merges and before New task, so new work starts from the latest. It only ever fast-forwards: a checkout with uncommitted changes or commits of your own is left alone, and its row shows ↓N with **Sync now** in its menu. pc keeps its own projects up to date even with the Mac closed.
+
+### Add a project the way you meant to
+
+Add project now offers **Browse folder**, **Clone from URL** with progress and Cancel, and **Create new project**. New projects go in your Projects folder, set in Settings and `~/Programming` until you change it. Pointing it at a folder of repos imports them all as one sidebar folder.
+
+### Every branch by stage, and more from Orca
+
+- ⇧⌘L opens **Stages**: every agent branch across your projects, under Working, Needs you, In review, Ready, Merged and Quiet.
+- Each project has its own base branch, and New task can start from any branch, an agent's branch or a PR's own branch.
+- **Shared files** like `.env` and `node_modules` are copied or linked into each new worktree before its thread starts.
+- A PR's review comments show with their code, and failing checks with their log. Tick which ones go to the agent.
+- **Scheduled tasks** on the Automations page run a prompt as a thread on a schedule.
+- Give a branch a note, and hide the projects you're not working on.
+
+### More from the phone
+
+The iPhone app changes a project's, a thread's and every thread's settings on each machine. It has a **Tasks** tab showing every thread by where it stands, and opens on **Chat**: one assistant to text, with each project as a channel.
+
 ### A new layout: rail, Inbox, side panel and split cards
 
 The app's pages move to a thin icon rail on the left, and Waiting on you, While you were away and Follow up become one Inbox feed, most urgent first, with Answer right in the row. A thread's tabs and actions sit in one slim top bar. ⌥⌘I opens a panel on the right with the thread's changes, files, PR checks and servers beside its conversation. ⌘D and ⇧⌘D split the main pane into up to four cards, so the Read view can sit next to the terminal, the browser or the preview, and each worktree keeps its arrangement.
