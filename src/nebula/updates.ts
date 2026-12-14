@@ -12,9 +12,9 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { getVersion } from "@tauri-apps/api/app";
 import { flushMetrics, track } from "./metricsDesktop";
 import { isPreview } from "./client";
-import { flash, getState, openSettings } from "./store";
+import { flash, flashSetting, getState, openSettings } from "./store";
 import { IS_WEB } from "../web/platform";
-import { installMode, updatedTo, type Installed } from "./quietUpdate";
+import { installMode, landed, mayRelaunch, relaunchTarget, updatedTo, type Installed, type Tries } from "./quietUpdate";
 import { captureCheckpoint, dropCheckpoint, restoreCheckpoint, saveCheckpoint, takeCheckpoint } from "./checkpoint";
 import { quietNow, watchQuietMoment } from "./quietUpdateRunner";
 
@@ -31,6 +31,27 @@ const CHECK_EVERY_MS = 6 * 60 * 60_000;
 /** The version installed and its notes, until a launch shows it running:
  *  quitting by hand gets the toast too (quietUpdate.ts updatedTo). */
 const INSTALLED_KEY = "observatory.update.installed";
+/** The version a relaunch is for, written just before it: {target, at}. */
+const TARGET_KEY = "observatory.update.relaunch";
+/** One automatic relaunch per version, and none for one that didn't take. */
+const TRIES_KEY = "observatory.update.tries";
+
+function tries(): Tries {
+  try {
+    const t = JSON.parse(localStorage.getItem(TRIES_KEY) ?? "null");
+    return { tried: typeof t?.tried === "string" ? t.tried : null, failed: typeof t?.failed === "string" ? t.failed : null };
+  } catch {
+    return { tried: null, failed: null };
+  }
+}
+
+function keepTries(patch: Partial<Tries>) {
+  try {
+    localStorage.setItem(TRIES_KEY, JSON.stringify({ ...tries(), ...patch }));
+  } catch {
+    // Without storage the checkpoint still says where a relaunch landed.
+  }
+}
 
 let state: UpdateState = { kind: "idle" };
 /** The update this launch started on, for Settings' What's new. */
@@ -125,6 +146,14 @@ export async function restartToUpdate(quiet = false): Promise<boolean> {
     return true;
   }
   try {
+    if (ready) {
+      try {
+        localStorage.setItem(TARGET_KEY, JSON.stringify({ target: ready.version, at: Date.now() }));
+      } catch {
+        // The checkpoint names the version too.
+      }
+      if (quiet) keepTries({ tried: ready.version });
+    }
     track("action", quiet ? "update.apply.quiet" : "update.apply");
     await flushMetrics();
     if (isPreview()) {
@@ -146,15 +175,26 @@ export async function restartToUpdate(quiet = false): Promise<boolean> {
 async function afterLaunch() {
   // Read before anything waits: an update found this run writes it anew.
   let raw: string | null = null;
+  let aimed: string | null = null;
   try {
     raw = localStorage.getItem(INSTALLED_KEY);
+    aimed = relaunchTarget(localStorage.getItem(TARGET_KEY), Date.now());
     localStorage.removeItem(INSTALLED_KEY);
+    localStorage.removeItem(TARGET_KEY);
   } catch {
     // Without storage, only a relaunch's checkpoint says.
   }
   const cp = await takeCheckpoint();
   if (cp) void restoreCheckpoint(cp);
   const current = isPreview() ? null : await getVersion().catch(() => null);
+  // Back on the old version: the update didn't take. Say so, and don't try
+  // it by itself again (one that comes back the same would loop).
+  const target = aimed ?? cp?.version ?? null;
+  if (landed(target, current) === "failed") {
+    keepTries({ failed: target });
+    flashSetting(`Couldn't finish updating to ${target}. Restart now in Settings › Updates tries again.`, { tab: "Updates", row: "updates" });
+    return;
+  }
   const done = updatedTo(raw, current) ?? (cp && (current === null || cp.version === current) ? { version: cp.version, notes: cp.notes } : null);
   if (!done) return;
   applied = done;
@@ -172,7 +212,7 @@ export function useUpdateCheck() {
     void afterLaunch();
     const quietly = () =>
       watchQuietMoment(
-        () => state.kind === "ready" && installMode(getState().prefs) === "quiet",
+        () => state.kind === "ready" && installMode(getState().prefs) === "quiet" && mayRelaunch(state.version, tries()),
         () => restartToUpdate(true),
       );
     // `?update=ready` in the browser preview: an update waiting to restart,

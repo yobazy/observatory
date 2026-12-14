@@ -5,15 +5,13 @@
 // imports, so its tests run under plain Node; quietUpdateRunner.ts watches the
 // window and checkpoint.ts saves and restores.
 
-/** No keys, clicks or scrolling in the window this long: you've stepped away. */
+/** No key, click or mouse move this long (anywhere on the Mac, where it can
+ *  say; else in the window): you've stepped away. */
 export const IDLE_MS = 2 * 60_000;
 /** Typing into a terminal this recently: you may be mid-command. */
 export const TERMINAL_MS = 2 * 60_000;
 /** Never this soon after a launch: the app is still settling. */
 export const LAUNCH_MS = 60_000;
-/** Another app in front this long, with nothing moved over the window meanwhile.
- *  A quick look at another app and back isn't away. */
-export const AWAY_MS = 30_000;
 /** A window resize this recent is still going on. */
 export const RESIZE_MS = 2_000;
 /** A checkpoint older than this is left from a relaunch that never came. */
@@ -31,11 +29,14 @@ export function installMode(prefs: { installUpdates?: string }): InstallMode {
 export interface Moment {
   now: number;
   launchedAt: number;
-  /** The window can't be seen: closed to the menu bar, or minimised. */
+  /** The window can't be seen: closed to the menu bar, minimised or covered. */
   hidden: boolean;
-  focused: boolean;
-  /** When it last lost focus; null while it has it. */
-  blurredAt: number | null;
+  /** The window has focus but the page doesn't: the in-app browser or a
+   *  mockup (child webviews) has it, and they say nothing of their input. */
+  elsewhere: boolean;
+  /** How long the Mac has had no key, click or mouse move (macOS); null
+   *  where it can't say, and then the window's own input counts. */
+  systemIdleMs: number | null;
   /** The last key, click, pointer move or scroll anywhere in the window. */
   lastInputAt: number;
   /** The last key typed into an in-app terminal. */
@@ -45,7 +46,7 @@ export interface Moment {
   pointerDown: boolean;
   /** Every place unsent text could be, on screen or not. */
   composers: Composer[];
-  /** A dialog, sheet, menu or palette is open. */
+  /** A dialog, sheet, menu or palette is showing, or a native file picker is open. */
   dialogOpen: boolean;
 }
 
@@ -76,11 +77,59 @@ export function quietMoment(m: Moment): Verdict {
   if (writing(m.composers)) return wait("unsent");
   if (m.dialogOpen) return wait("dialog");
   if (m.now - m.lastTerminalAt < TERMINAL_MS) return wait("terminal");
-  const idle = m.now - m.lastInputAt >= IDLE_MS;
-  // Unfocused counts once it has lasted, and nothing has moved over the
-  // window since: a background window can still be scrolled and read.
-  const behind = !m.focused && m.now - Math.max(m.blurredAt ?? m.now, m.lastInputAt) >= AWAY_MS;
-  return m.hidden || behind || idle ? { go: "now" } : wait("in use");
+  if (m.elsewhere) return wait("in use");
+  // Only away, never just behind another app: a relaunch can bring the app
+  // to the front, and it mustn't take focus from what you're doing.
+  const idle = (m.systemIdleMs ?? m.now - m.lastInputAt) >= IDLE_MS;
+  return m.hidden || idle ? { go: "now" } : wait("in use");
+}
+
+// ---- one try per version ----
+
+/** What became of automatic relaunches, kept across launches: the version
+ *  last relaunched into by itself, and one that didn't take. */
+export interface Tries {
+  tried: string | null;
+  failed: string | null;
+}
+
+/** An update relaunches by itself once at most: a relaunch that came back on
+ *  the old version (a bundle that didn't change, a latest.json ahead of the
+ *  release) would otherwise download, install and relaunch again and again. */
+export function mayRelaunch(version: string, tries: Tries): boolean {
+  return tries.tried !== version && tries.failed !== version;
+}
+
+/** At launch, after a relaunch aimed at `target`: whether `current` is it.
+ *  Null when there was no relaunch, or no version to compare (the preview). */
+export function landed(target: string | null, current: string | null): "updated" | "failed" | null {
+  if (!target || current === null) return null;
+  return target === current ? "updated" : "failed";
+}
+
+/** The version a relaunch aimed at, written just before it ({target, at}),
+ *  when that was within CHECKPOINT_MS of `now`. */
+export function relaunchTarget(raw: string | null, now: number): string | null {
+  try {
+    const o = obj(JSON.parse(raw ?? "null"));
+    const target = str(o?.target);
+    return target && typeof o?.at === "number" && now - o.at <= CHECKPOINT_MS && o.at - now <= 60_000 ? target : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The part of a saved selection that still exists: a thread the daemon no
+ *  longer has, or a project gone, is left as the launch found it. */
+export function liveSelection(
+  cp: Pick<Checkpoint, "selectedProject" | "selectedSession">,
+  has: { project: (id: string) => boolean; agent: (id: string) => boolean; terminal: (id: string) => boolean },
+): Partial<Pick<Checkpoint, "selectedProject" | "selectedSession">> {
+  const out: Partial<Pick<Checkpoint, "selectedProject" | "selectedSession">> = {};
+  const sel = cp.selectedSession;
+  if (sel && ("Agent" in sel ? has.agent(sel.Agent) : has.terminal(sel.Terminal))) out.selectedSession = sel;
+  if (cp.selectedProject && has.project(cp.selectedProject)) out.selectedProject = cp.selectedProject;
+  return out;
 }
 
 // ---- the checkpoint ----

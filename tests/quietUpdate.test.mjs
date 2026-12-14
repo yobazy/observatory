@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installMode, quietMoment, readCheckpoint, scrollSpot, updatedTo } from '../src/nebula/quietUpdate.ts';
+import { installMode, landed, liveSelection, mayRelaunch, quietMoment, readCheckpoint, relaunchTarget, scrollSpot, updatedTo } from '../src/nebula/quietUpdate.ts';
 import { allDrafts, draftFor, keepDraft, onDraftAdded, restoreDraft } from '../src/nebula/drafts.ts';
 
 const MIN = 60_000;
@@ -11,8 +11,8 @@ const busy = {
   now: T,
   launchedAt: T - 60 * MIN,
   hidden: false,
-  focused: true,
-  blurredAt: null,
+  elsewhere: false,
+  systemIdleMs: null,
   lastInputAt: T - 1000,
   lastTerminalAt: 0,
   lastResizeAt: 0,
@@ -29,16 +29,21 @@ test('a focused window in use waits; two minutes without a key or a click is qui
   assert.deepEqual(quietMoment({ ...busy, lastInputAt: T - 2 * MIN }), { go: 'now' });
 });
 
-test('a window closed to the menu bar is quiet at once', () => {
-  assert.deepEqual(quietMoment({ ...busy, hidden: true, focused: false, blurredAt: T - 1000 }), { go: 'now' });
+test('a window closed to the menu bar, minimised or covered is quiet at once', () => {
+  assert.deepEqual(quietMoment({ ...busy, hidden: true }), { go: 'now' });
 });
 
-test('another app in front counts after 30 seconds, and only with nothing moved over the window since', () => {
-  const behind = { ...busy, focused: false, lastInputAt: T - MIN };
-  assert.deepEqual(quietMoment({ ...behind, blurredAt: T - 10_000 }), { go: 'wait', why: 'in use' });
-  assert.deepEqual(quietMoment({ ...behind, blurredAt: T - 30_000 }), { go: 'now' });
-  // Scrolled over while another app had focus: still being read.
-  assert.deepEqual(quietMoment({ ...behind, blurredAt: T - 5 * MIN, lastInputAt: T - 20_000 }), { go: 'wait', why: 'in use' });
+test("the Mac's own idle time decides where it can say: working in another app isn't away", () => {
+  // No input in the window for ten minutes, but keys and clicks elsewhere on the Mac.
+  const behind = { ...busy, lastInputAt: T - 10 * MIN };
+  assert.deepEqual(quietMoment({ ...behind, systemIdleMs: 5000 }), { go: 'wait', why: 'in use' });
+  assert.deepEqual(quietMoment({ ...behind, systemIdleMs: 2 * MIN }), { go: 'now' });
+  // Away from the Mac, even though the window was the last thing touched.
+  assert.deepEqual(quietMoment({ ...busy, systemIdleMs: 3 * MIN }), { go: 'now' });
+});
+
+test('the in-app browser or a mockup having focus counts as in use, however idle the page looks', () => {
+  assert.deepEqual(quietMoment({ ...busy, lastInputAt: T - 10 * MIN, elsewhere: true }), { go: 'wait', why: 'in use' });
 });
 
 test('never in the first minute after a launch, even with the window closed', () => {
@@ -70,8 +75,8 @@ test('an open dialog, sheet or menu holds it', () => {
   assert.deepEqual(quietMoment({ ...busy, lastInputAt: 0, dialogOpen: true }), { go: 'wait', why: 'dialog' });
 });
 
-test('a key typed into a terminal in the last two minutes holds it, even from behind another app', () => {
-  const away = { ...busy, focused: false, blurredAt: T - 5 * MIN, lastInputAt: T - 5 * MIN };
+test('a key typed into a terminal in the last two minutes holds it, even with the window closed', () => {
+  const away = { ...busy, hidden: true, lastInputAt: T - 5 * MIN };
   assert.deepEqual(quietMoment({ ...away, lastTerminalAt: T - 2 * MIN + 1 }), { go: 'wait', why: 'terminal' });
   assert.deepEqual(quietMoment({ ...away, lastTerminalAt: T - 2 * MIN }), { go: 'now' });
 });
@@ -174,4 +179,40 @@ test("the toast names the version installed once it's the one running", () => {
   assert.deepEqual(updatedTo(raw, null), { version: '0.25.0', notes: ['A', 'B'] });
   assert.equal(updatedTo(null, '0.25.0'), null);
   assert.equal(updatedTo('not json', '0.25.0'), null);
+});
+
+// ---- one try per version ----
+
+test('an update relaunches by itself once, and never again after it failed to take', () => {
+  const none = { tried: null, failed: null };
+  assert.equal(mayRelaunch('0.25.0', none), true);
+  assert.equal(mayRelaunch('0.25.0', { ...none, tried: '0.25.0' }), false);
+  assert.equal(mayRelaunch('0.25.0', { ...none, failed: '0.25.0' }), false);
+  // A newer one gets its own try.
+  assert.equal(mayRelaunch('0.25.1', { tried: '0.25.0', failed: '0.25.0' }), true);
+});
+
+test('a relaunch that comes back on the old version is a failure; on the new one, an update', () => {
+  assert.equal(landed('0.25.0', '0.24.0'), 'failed');
+  assert.equal(landed('0.25.0', '0.25.0'), 'updated');
+  assert.equal(landed(null, '0.24.0'), null);
+  assert.equal(landed('0.25.0', null), null);
+});
+
+test("the relaunch's target counts for ten minutes after it's written", () => {
+  const raw = JSON.stringify({ target: '0.25.0', at: T });
+  assert.equal(relaunchTarget(raw, T + 9 * MIN), '0.25.0');
+  assert.equal(relaunchTarget(raw, T + 10 * MIN + 1), null);
+  assert.equal(relaunchTarget(JSON.stringify({ target: '0.25.0' }), T), null);
+  assert.equal(relaunchTarget(null, T), null);
+  assert.equal(relaunchTarget('nope', T), null);
+});
+
+test("a saved selection goes back only where its thread and project still exist", () => {
+  const has = (ids) => (id) => ids.includes(id);
+  const world = { project: has(['p1']), agent: has(['a7']), terminal: has(['t1']) };
+  assert.deepEqual(liveSelection({ selectedProject: 'p1', selectedSession: { Agent: 'a7' } }, world), { selectedProject: 'p1', selectedSession: { Agent: 'a7' } });
+  assert.deepEqual(liveSelection({ selectedProject: 'p1', selectedSession: { Terminal: 't1' } }, world), { selectedProject: 'p1', selectedSession: { Terminal: 't1' } });
+  assert.deepEqual(liveSelection({ selectedProject: 'p9', selectedSession: { Agent: 'a8' } }, world), {});
+  assert.deepEqual(liveSelection({ selectedProject: null, selectedSession: null }, world), {});
 });

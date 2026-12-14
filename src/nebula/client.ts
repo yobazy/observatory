@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { whilePicking } from "./nativeDialogs";
 import { listen } from "@tauri-apps/api/event";
 import { fromDaemon, getState, setState, withoutProject, withoutWorktree } from "./store";
 import { onStatusChanged, updateBadge } from "./notify";
@@ -280,7 +281,7 @@ export function runSuggester(prompt: string, previewReply: () => string): Promis
 export async function pickFolder(defaultPath?: string, title = "Open a folder as a project"): Promise<string | null> {
   if (mockSend) return title.includes("Home") ? "/Users/dev/home" : "/Users/dev/code/new-idea";
   const { open } = await import("@tauri-apps/plugin-dialog");
-  const picked = await open({ directory: true, defaultPath, title });
+  const picked = await whilePicking(() => open({ directory: true, defaultPath, title }));
   return typeof picked === "string" ? picked : null;
 }
 

@@ -252,7 +252,7 @@ export const HAND_ROWS: SettingEntry[] = [
     {
       id: "install-updates",
       label: "Install updates",
-      hint: "A new version restarts the app by itself once you've stepped away, and opens where you were; or it waits for Restart now.",
+      hint: "A new version restarts the app by itself once the window is closed or you've stepped away from the Mac, and opens where you were; or it waits for Restart now.",
       keywords: ["automatic", "auto update", "restart", "relaunch", "quiet", "ask"],
     },
   ]),

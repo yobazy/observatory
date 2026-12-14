@@ -24,10 +24,35 @@ pub struct Place {
     pub height: f64,
     pub maximized: bool,
     pub fullscreen: bool,
+    /// In the Dock: it opens there again.
+    #[serde(default)]
+    pub minimized: bool,
     /// False when it was closed to the menu bar: it opens closed again.
     pub visible: bool,
     /// False when another app was in front: it opens without taking focus.
     pub focused: bool,
+}
+
+/// A screen's area, in logical pixels: x, y, width, height.
+pub type Screen = (f64, f64, f64, f64);
+
+/// Whether `p` overlaps any of `screens` by at least a title bar's worth: a
+/// window saved on a display that's gone opens where the app puts it.
+pub fn on_screen(p: &Place, screens: &[Screen]) -> bool {
+    const ENOUGH: f64 = 40.0;
+    screens.iter().any(|&(x, y, w, h)| {
+        let across = (p.x + p.width).min(x + w) - p.x.max(x);
+        let down = (p.y + p.height).min(y + h) - p.y.max(y);
+        across >= ENOUGH && down >= ENOUGH
+    })
+}
+
+/// Whether the app may take focus as it starts: not after a relaunch made
+/// while it was hidden, minimised or behind another app, so it doesn't pull
+/// you out of what you're doing.
+#[cfg(target_os = "macos")]
+pub fn takes_focus() -> bool {
+    window_place().is_none_or(|p| p.visible && !p.minimized && p.focused)
 }
 
 fn path() -> Result<PathBuf, String> {
@@ -60,21 +85,24 @@ fn place_of(window: &tauri::WebviewWindow) -> Option<Place> {
         height: size.height,
         maximized: window.is_maximized().unwrap_or(false),
         fullscreen: window.is_fullscreen().unwrap_or(false),
-        visible: window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false),
+        minimized: window.is_minimized().unwrap_or(false),
+        visible: window.is_visible().unwrap_or(true),
         focused: window.is_focused().unwrap_or(true),
     })
 }
 
 /// Write `cp` to `path` and read it back: a checkpoint that didn't land
-/// must not be relaunched over.
+/// must not be relaunched over. Read back means it parses and holds the same
+/// `at`; a fraction (a scroll offset, a window's place) may come back a last
+/// digit off, which is no reason to stay.
 fn write_checked(path: &Path, cp: Map<String, Value>) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let cp = Value::Object(cp);
-    settings::write_json(path, &cp).map_err(|e| e.to_string())?;
+    let at = cp.get("at").cloned();
+    settings::write_json(path, &Value::Object(cp)).map_err(|e| e.to_string())?;
     match settings::read_object(path)? {
-        Some(back) if cp.as_object() == Some(&back) => Ok(()),
+        Some(back) if at.is_some() && back.get("at") == at.as_ref() => Ok(()),
         _ => Err("the checkpoint didn't read back as written".into()),
     }
 }
@@ -110,6 +138,30 @@ pub fn drop_relaunch_checkpoint() {
     if let Ok(path) = path() {
         let _ = std::fs::remove_file(path);
     }
+}
+
+/// How long the Mac has had no key, click or mouse move, in seconds: the
+/// quiet moment's idle time (quietUpdate.ts). None where it can't say.
+#[tauri::command]
+pub fn system_idle_secs() -> Option<f64> {
+    idle_secs()
+}
+
+#[cfg(target_os = "macos")]
+fn idle_secs() -> Option<f64> {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
+    }
+    // kCGEventSourceStateCombinedSessionState (0), kCGAnyInputEventType (~0).
+    // SAFETY: a plain C call with no pointers; it only reads the event state.
+    let secs = unsafe { CGEventSourceSecondsSinceLastEventType(0, u32::MAX) };
+    (secs.is_finite() && secs >= 0.0).then_some(secs)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn idle_secs() -> Option<f64> {
+    None
 }
 
 /// Where the main window opens after a relaunch: where it was. None on any
@@ -158,7 +210,8 @@ mod tests {
             height: 800.0,
             maximized: false,
             fullscreen: false,
-            visible: false,
+            minimized: true,
+            visible: true,
             focused: false,
         };
         let cp = obj(json!({"v": 1, "at": 5, "drafts": {"a1": "half a thought"}, "window": place}));
@@ -168,5 +221,41 @@ mod tests {
         let read: Place = serde_json::from_value(back["window"].clone()).unwrap();
         assert_eq!(read, place);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn fractions_that_come_back_a_digit_off_still_read_back() {
+        let dir = std::env::temp_dir().join(format!("obs-relaunch-f-{}", std::process::id()));
+        let path = dir.join("relaunch.json");
+        // Scroll offsets and window places are fractions; serde_json reads some
+        // of them back a last digit off, which an exact comparison refused.
+        let offsets: Vec<f64> = (1..2000).map(|i| i as f64 / 7.3 + 0.1).collect();
+        let cp = obj(json!({"v": 1, "at": 1_765_000_000_123u64, "offsets": offsets}));
+        assert_eq!(write_checked(&path, cp), Ok(()));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_window_left_on_a_display_that_is_gone_is_not_put_back_there() {
+        let at = |x: f64, y: f64| Place {
+            x,
+            y,
+            width: 1200.0,
+            height: 800.0,
+            maximized: false,
+            fullscreen: false,
+            minimized: false,
+            visible: true,
+            focused: true,
+        };
+        let laptop = (0.0, 0.0, 1512.0, 982.0);
+        let external = (1512.0, -200.0, 2560.0, 1440.0);
+        assert!(on_screen(&at(100.0, 60.0), &[laptop]));
+        assert!(on_screen(&at(1800.0, 0.0), &[laptop, external]));
+        // The external display unplugged: nothing of it on the laptop's.
+        assert!(!on_screen(&at(1800.0, 0.0), &[laptop]));
+        // A sliver along an edge isn't enough to grab.
+        assert!(!on_screen(&at(1490.0, 60.0), &[laptop]));
+        assert!(!on_screen(&at(100.0, 60.0), &[]));
     }
 }

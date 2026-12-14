@@ -12,7 +12,8 @@ import { parseLayouts } from "./splits";
 import { getInspector, setInspector } from "./inspectorStore";
 import { readInspector } from "./inspector";
 import type { PreviewState } from "./preview";
-import { readCheckpoint, scrollSpot, type Checkpoint, type ScrollSpot } from "./quietUpdate";
+import { liveSelection, readCheckpoint, scrollSpot, type Checkpoint, type ScrollSpot } from "./quietUpdate";
+import { actedSince, watchInput } from "./quietUpdateRunner";
 
 /** The browser preview's stand-in for relaunch.json. */
 const PREVIEW_KEY = "observatory.relaunchCheckpoint";
@@ -95,27 +96,44 @@ export async function takeCheckpoint(): Promise<Checkpoint | null> {
   }
 }
 
-/** Once the daemon's list has landed: a selection put back before it could
- *  be replaced by the first thread when it does. */
-function whenLoaded(): Promise<void> {
+/** How long a checkpoint waits for the daemon's list before giving up:
+ *  one that landed hours later would cover newer work. */
+const RESTORE_WAIT_MS = 30_000;
+
+/** Once the daemon's list has landed (true), or after `ms` without it. A
+ *  selection put back before it could be replaced by the first thread. */
+function whenLoaded(ms: number): Promise<boolean> {
   return new Promise((done) => {
-    if (getState().loaded) return done();
+    if (getState().loaded) return done(true);
     const off = subscribe(() => {
       if (!getState().loaded) return;
       off();
-      done();
+      window.clearTimeout(late);
+      done(true);
     });
+    const late = window.setTimeout(() => {
+      off();
+      done(false);
+    }, ms);
   });
 }
 
 /** Put the window back as `cp` saw it. Drafts go back at once, so a reply
- *  box opening first finds its own; the rest once the threads are in. */
+ *  box opening first finds its own; the rest once the threads are in, unless
+ *  that takes over 30 s, or you've clicked, typed or changed the view
+ *  meanwhile (the daemon's first list may move the selection by itself, so
+ *  a moved selection alone can't say it was you). Only a thread and project
+ *  that still exist are selected, as client.ts does with a Snapshot. */
 export async function restoreCheckpoint(cp: Checkpoint) {
   for (const [id, text] of Object.entries(cp.drafts)) restoreDraft(id, text);
-  await whenLoaded();
+  watchInput();
+  const at = Date.now();
+  const view = getState().view;
+  if (!(await whenLoaded(RESTORE_WAIT_MS)) || actedSince(at) || getState().view !== view) return;
+  const s = getState();
+  const live = liveSelection(cp, { project: (id) => id in s.projects, agent: (id) => id in s.agents, terminal: (id) => id in s.terminals });
   setState((s) => ({
-    selectedProject: cp.selectedProject,
-    selectedSession: cp.selectedSession,
+    ...live,
     view: cp.view as State["view"],
     settingsTab: cp.settingsTab ?? s.settingsTab,
     settingsProject: cp.settingsProject,
@@ -126,7 +144,7 @@ export async function restoreCheckpoint(cp: Checkpoint) {
   }));
   // Read the way a saved one is, so a bad one is left out.
   const layout = cp.layout && parseLayouts(JSON.stringify({ [cp.layout.worktree]: cp.layout.arrangement }))[cp.layout.worktree];
-  if (cp.layout && layout) updateArrangement(cp.layout.worktree, () => layout);
+  if (cp.layout && layout && cp.layout.worktree in s.worktrees) updateArrangement(cp.layout.worktree, () => layout);
   if (cp.inspector) setInspector(readInspector({ getItem: () => JSON.stringify(cp.inspector) }, "checkpoint"));
   restoreScroll(cp.scroll);
 }

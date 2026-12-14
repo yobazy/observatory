@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { Group, Setting } from "./SettingsKit";
 import { isPreview } from "../nebula/client";
+import { IS_WEB } from "../web/platform";
 import { useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { checkForUpdates, restartToUpdate, useUpdated, useUpdateState } from "../nebula/updates";
@@ -31,14 +32,14 @@ export function Updates() {
         ? `Downloading ${update.version}${update.percent != null ? ` (${update.percent}%)` : ""}…`
         : update.kind === "ready"
           ? mode === "quiet"
-            ? `${update.version} is installed. It starts the next time you step away, where you left off; your agents keep running.`
+            ? `${update.version} is installed. It starts the next time you step away from the Mac or close the window, where you left off; your agents keep running.`
             : `${update.version} is installed. Restart to use it; your agents keep running.`
-          : updated
-            ? `Updated to ${updated.version}.${updated.notes.length ? " What's new:" : ""}`
-            : update.kind === "current"
-              ? "You're on the latest version."
-              : update.kind === "error"
-                ? `The last check failed: ${update.message}`
+          : update.kind === "error"
+            ? `The last check failed: ${update.message}`
+            : updated
+              ? `Updated to ${updated.version}.${updated.notes.length ? " What's new:" : ""}`
+              : update.kind === "current"
+                ? "You're on the latest version."
                 : "Checked soon after launch and every few hours.";
   const notes = update.kind === "ready" || update.kind === "downloading" ? update.notes : updated && update.kind !== "error" ? updated.notes : [];
   return (
@@ -69,30 +70,33 @@ export function Updates() {
           </button>
         )}
       </Setting>
-      <Setting id="install-updates">
-        <div className="setting-text">
-          <span className="setting-label" id="install-updates-label">
-            Install updates
-          </span>
-          <span className="setting-hint">
-            At a quiet moment: once you've stepped away and nothing is half-typed, the app restarts into the new version and opens where you
-            were. Ask me first waits for Restart now.
-          </span>
-        </div>
-        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="install-updates-label">
-          {MODES.map((o) => (
-            <button
-              key={o.id}
-              role="radio"
-              aria-checked={mode === o.id}
-              className={mode === o.id ? "is-on" : ""}
-              onClick={() => void savePrefs({ ...prefs, installUpdates: o.id === "quiet" ? undefined : o.id })}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </Setting>
+      {/* The web build's hub updates by rebuilding, not from the page. */}
+      {!IS_WEB && (
+        <Setting id="install-updates">
+          <div className="setting-text">
+            <span className="setting-label" id="install-updates-label">
+              Install updates
+            </span>
+            <span className="setting-hint">
+              At a quiet moment: with the window closed, or 2 minutes away from the Mac, and nothing half-typed on screen, the app restarts into
+              the new version and opens where you were. Ask me first waits for Restart now.
+            </span>
+          </div>
+          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="install-updates-label">
+            {MODES.map((o) => (
+              <button
+                key={o.id}
+                role="radio"
+                aria-checked={mode === o.id}
+                className={mode === o.id ? "is-on" : ""}
+                onClick={() => void savePrefs({ ...prefs, installUpdates: o.id === "quiet" ? undefined : o.id })}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </Setting>
+      )}
     </Group>
   );
 }
