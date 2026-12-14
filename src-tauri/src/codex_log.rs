@@ -108,6 +108,35 @@ pub(crate) fn as_claude(raw: &str) -> Vec<String> {
         return vec![];
     };
     match str_of(p, "type") {
+        // The request's size, for the reply box's gauge: a reply line with
+        // only its usage, which the reader doesn't show as one.
+        "token_count" => {
+            let info = p.get("info").unwrap_or(&Value::Null);
+            let last = info.get("last_token_usage").unwrap_or(&Value::Null);
+            let n = |k: &str| last.get(k).and_then(Value::as_u64).unwrap_or(0);
+            let tokens = match n("total_tokens") {
+                0 => n("input_tokens") + n("output_tokens"),
+                t => t,
+            };
+            if tokens == 0 {
+                return vec![];
+            }
+            let window = info
+                .get("model_context_window")
+                .cloned()
+                .unwrap_or(Value::Null);
+            vec![
+                json!({ "type": "assistant", "timestamp": at, "contextWindow": window,
+                "message": { "usage": { "input_tokens": tokens } } })
+                .to_string(),
+            ]
+        }
+        // A usage limit, said as Claude Code logs one: an error as its reply.
+        "error" if crate::health::context::is_limit_text(str_of(p, "message")) => {
+            vec![json!({ "type": "assistant", "timestamp": at, "isApiErrorMessage": true,
+                "error": "rate_limit", "message": { "content": [{ "type": "text", "text": str_of(p, "message") }] } })
+            .to_string()]
+        }
         "turn_aborted" => vec![user(
             &at,
             json!([{ "type": "text", "text": "[Request interrupted by user]" }]),
