@@ -1350,6 +1350,23 @@ Acceptance criteria:
 - Given threads waiting, new and idle on two machines, then `goTo.rank("")` orders them needs you, new, then recent, and `rank("seo")` puts word-start matches first (unit tests).
 - Given the sandbox at phone width, then the sheet shows both groups with their labels, and Next needing you opens the next waiting thread (screenshots).
 
+Status: built 2026-12-14 on `yobazy/s104-web-goto`, for review. Shared: `src/nebula/goTo.ts`, with no imports so the iPhone app can take it as it is. It has `rank(query, items)` for items with `name`, `kind`, `needsYou`, `isNew`, `machine`, `recentAt` and `extra`; `goToLabel(item, manyMachines)` ("Needs you · pc"); and `nextWaiting(waiting, current)`. Phone web view: `src/web/GoTo.tsx` and `goto.css`. A search button in the Threads header (Sidebar.tsx, at phone width only) opens the sheet with its field focused (`Sheet` gained a `focus` target). ⋯ in an open thread's header has "Next needing you ›" beside it (ThreadSheet.tsx) while another thread waits on you. Claude's calls:
+- **What counts as New** is nebula's `unseen` (a finished turn you haven't opened), the same as the list's "finished, unread". The Read view's "New since you were here" marker reads each thread's transcript against `readTo`, and the sheet can't read every transcript.
+- **Ranking:** the name's start comes first, then a word in the name (after punctuation, or at a capital after a small letter), then a word in the extra text, then inside a word in the name, then inside the extra, then the letters in order. Every word of the query must match. Within a tier: needs you, then new, then most recent.
+- **The extra text** is the branch, the first line of the latest prompt and the project's name, so typing a project's name also lists its threads.
+- **Order of the groups:** with nothing typed, Threads (needs you and new, topped up to 5 with recent ones) come before Projects (6 most recent). Typed, Projects (5) come before Threads.
+- **Projects** carry no Needs you or New label. A tap opens the project in the list and scrolls to it.
+- **The web build holds one machine's threads**, so the machine label shows only when there is more than one (`goToLabel`'s rule, unit-tested).
+- **Next needing you:** it goes in Waiting's order, after the open thread, wrapping round. While it shows, the thread's status chip hides so the name keeps its room; the dot on its plate still shows the status.
+
+Tests: `tests/goTo.test.mjs`, 9 cases covering `rank("")` across two machines, `rank("seo")`'s tiers, capitals as word starts, extra text, multi-word queries, ties, no match, the labels, and `nextWaiting`. Checks: build, 1385 tests and the line ratchet. Sandbox: a throwaway nebula daemon with the S98 serve and this branch's web build on pc (`/data/tmp/sys/claude-1000/s104/`: garden, tools and seo-site, with a stand-in agent), at 390×844 in Chromium:
+- The sheet listed Sync config and Sitemap for seo pages as Needs you, then four New threads, then the projects.
+- "seo" gave seo-site, then the threads named with seo, then Museo and Session overview.
+- "gard" then a tap on garden opened garden in the list.
+- In Sync config, Next needing you opened Sitemap for seo pages.
+
+Shots: `/data/tmp/sys/claude-1000/s104/shots/`. Not checked: a real iPhone (the keyboard coming up with the field focused), and the machine label live (the web build lists one machine).
+
 ### S105: The iPhone app's chats in bubbles of the project's colour, with times as dividers
 As a user of the iPhone app, I want the channel chats and threads to show my messages in the project's colour and the time only where time has passed, so that the app has Duet's calm, each project its own room.
 Notes:
