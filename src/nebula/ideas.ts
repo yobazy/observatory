@@ -7,7 +7,7 @@ import { flash, getState, setState } from "./store";
 import { savePrefs } from "./theme";
 import { patched, type Idea } from "./ideaList";
 import { accepted, withField, type Field, type Rice } from "./rice";
-import { acceptThreads, withThreadField } from "./riceMotion";
+import { acceptThreads, withMotionField, withThreadField } from "./riceMotion";
 
 async function save(change: (ideas: Idea[]) => Idea[]): Promise<boolean> {
   const prefs = getState().prefs;
@@ -59,6 +59,12 @@ export function markStarted(ids: string[], as: string) {
 /** One RICE field set by hand (the Matrix, rice.ts); undefined clears it. */
 export function setScore(id: string, field: Field, value: number | undefined) {
   return save((all) => patched(all, [id], (i) => ({ rice: withField(i.rice, field, value) })));
+}
+
+/** One field of a started idea in motion (S112): Effort goes to `left`,
+ *  its estimate kept for if it's ever reopened. */
+export function setMotionIdeaScore(id: string, field: Field, value: number | undefined) {
+  return save((all) => patched(all, [id], (i) => ({ rice: withMotionField(i.rice, field, value) })));
 }
 
 /** Suggested scores kept as they are, yours now. */

@@ -2,12 +2,15 @@
 // already moving: started ideas whose threads are live, and live threads
 // that didn't come from an idea, what needs you first. Each row shows the
 // thread's state with the app's marks; clicking its words opens the thread,
-// and its four fields score it, Effort being what's left of your time.
+// and its four fields score it, Effort being what's left of your time (kept
+// as `left`; a started idea shows its estimate dashed until then). What
+// needs you and what's scored show; the rest folds under one line.
 // Landed, at the foot, holds started ideas whose thread was archived or
 // whose PR merged, to mark done.
 import { useEffect, useRef } from "react";
-import { setDone, acceptScores, acceptThreadScores, setScore, setThreadScore } from "../nebula/ideas";
-import { MOTION_LABEL, type Landed, type MotionItem, type MotionPr } from "../nebula/riceMotion";
+import { setDone, acceptScores, acceptThreadScores, setMotionIdeaScore, setThreadScore } from "../nebula/ideas";
+import { foldedLine, MOTION_LABEL, type Landed, type MotionItem, type MotionPr } from "../nebula/riceMotion";
+import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant } from "../nebula/rice";
 import { listedProject, setState, getState } from "../nebula/store";
 import { STATUS_LABEL } from "../nebula/status";
@@ -23,9 +26,18 @@ export function openThread(id: string) {
   setState({ view: "sessions", selectedSession: { Agent: id }, ...(wt ? { selectedProject: listedProject(s, wt.project_id) } : {}) });
 }
 
-/** Set one field of an in-motion row: on the idea, or the thread's own. */
+/** Set one field of an in-motion row: on the idea, or the thread's own;
+ *  Effort as what's left. */
 export function setMotionScore(m: MotionItem, field: Field, value: number | undefined) {
-  return m.idea ? setScore(m.idea.id, field, value) : setThreadScore(m.thread.id, field, value);
+  return m.idea ? setMotionIdeaScore(m.idea.id, field, value) : setThreadScore(m.thread.id, field, value);
+}
+
+/** A row's four values and why each is dashed: suggested, the project's
+ *  Reach, or the idea's estimate standing in for the effort left. */
+export function motionFieldsOf(m: MotionItem, projectReach: Record<string, number> | undefined) {
+  const f = fieldsOf({ project: m.project, rice: m.fields }, projectReach);
+  if (m.leftInherited && !f.soft.effort) f.soft.effort = "the idea's estimate; set what's left";
+  return f;
 }
 
 const CHECK_MARK: Record<MotionPr["checks"], MarkKind | null> = { passing: "good", failing: "bad", pending: "pending", none: null };
@@ -33,8 +45,8 @@ const CHECK_WORD: Record<MotionPr["checks"], string | null> = { passing: "checks
 
 /** The row's mark: a question waiting, done, still running, or the PR's checks. */
 function markOf(m: MotionItem): MarkKind | null {
-  if (m.motion === "waiting") return "ask";
-  if (m.motion === "unread") return "good";
+  if (m.motion === "waiting" || m.motion === "followup") return "ask";
+  if (m.motion === "unread") return m.thread.status === "terminated" ? "bad" : "good";
   if (m.motion === "working") return "pending";
   if (m.motion === "review") return (m.thread.pr && CHECK_MARK[m.thread.pr.checks]) ?? "pending";
   return m.thread.status === "terminated" || m.thread.status === "disconnected" ? "bad" : null;
@@ -42,7 +54,7 @@ function markOf(m: MotionItem): MarkKind | null {
 
 /** Where it stands, in a few words: "waiting on you", "PR #12 · checks failing". */
 export function motionWords(m: MotionItem): string {
-  if (m.motion === "waiting" && m.thread.held) return "at a usage limit";
+  if (m.motion === "unread" && m.thread.status === "terminated") return "stopped, unread";
   if (m.motion === "idle") return STATUS_LABEL[m.thread.status].toLowerCase();
   return MOTION_LABEL[m.motion];
 }
@@ -61,15 +73,34 @@ interface Shared {
   quadrantOf: (m: MotionItem) => Quadrant | null;
 }
 
-export function InMotion({ items, ...shared }: Shared & { items: MotionItem[] }) {
-  if (!items.length) return null;
-  const suggested = items.filter((m) => m.score?.suggested);
-  const needs = items.filter((m) => m.motion === "waiting" || m.motion === "unread" || m.motion === "review").length;
+export function InMotion({
+  items,
+  folded,
+  showAll,
+  onShowAll,
+  focus,
+  ...shared
+}: Shared & {
+  /** What needs you and what's scored. */
+  items: MotionItem[];
+  /** The rest: unscored, working or quiet. */
+  folded: MotionItem[];
+  showAll: boolean;
+  onShowAll: (on: boolean) => void;
+  /** The project shown, for Suggest scores. */
+  focus: string | undefined;
+}) {
+  const suggesting = useSuggesting();
+  if (!items.length && !folded.length) return null;
+  const all = [...items, ...folded];
+  const suggested = all.filter((m) => m.score?.suggested);
+  const unscored = all.filter((m) => !m.score).length;
+  const needs = items.filter((m) => m.motion !== "working" && m.motion !== "idle").length;
   return (
     <section className="mx-list is-motion" aria-labelledby="mx-motion">
       <header className="mx-list-head">
         <h2 id="mx-motion">
-          In motion <span className="ideas-count">{items.length}</span>
+          In motion <span className="ideas-count">{all.length}</span>
         </h2>
         <span className="mx-list-note" title={`What needs you first, then by score. ${REMAINING_WHY}.`}>
           {needs ? `${needs} need${needs === 1 ? "s" : ""} you · ` : ""}value for the effort left
@@ -86,12 +117,32 @@ export function InMotion({ items, ...shared }: Shared & { items: MotionItem[] })
             Accept all ({suggested.length})
           </button>
         )}
+        {unscored > 0 && (
+          <button
+            className="btn btn-sm"
+            disabled={suggesting}
+            onClick={() => void suggestScores(focus)}
+            title="Ask the agent CLI to score what's moving (by the effort you have left) and your unscored ideas, from their words and first prompts. Its scores show dashed until you accept them."
+          >
+            {suggesting ? "Suggesting…" : "Suggest scores"}
+          </button>
+        )}
       </header>
       <ul className="mx-rows">
-        {items.map((m) => (
+        {[...items, ...(showAll ? folded : [])].map((m) => (
           <MotionRow key={m.key} item={m} {...shared} />
         ))}
       </ul>
+      {folded.length > 0 && (
+        <button
+          className="link-btn mx-fold"
+          onClick={() => onShowAll(!showAll)}
+          aria-expanded={showAll}
+          title={showAll ? "Fold the unscored ones that don't need you" : "Unscored threads that don't need you now: working, or quiet"}
+        >
+          {showAll ? "Show less" : foldedLine(folded)}
+        </button>
+      )}
     </section>
   );
 }
@@ -99,7 +150,7 @@ export function InMotion({ items, ...shared }: Shared & { items: MotionItem[] })
 function MotionRow({ item: m, cursor, onCursor, keyField, projectReach, projectOf, quadrantOf }: Shared & { item: MotionItem }) {
   const on = cursor === m.key;
   const li = useRef<HTMLLIElement>(null);
-  const { values, soft } = fieldsOf({ project: m.project, rice: m.rice }, projectReach);
+  const { values, soft } = motionFieldsOf(m, projectReach);
   const project = projectOf(m.project);
   const quadrant = quadrantOf(m);
   const mark = markOf(m);

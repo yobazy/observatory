@@ -8,13 +8,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isOpen, localDay, type Idea } from "../nebula/ideaList";
 import { setScore } from "../nebula/ideas";
 import { colorOf, hueOf } from "../nebula/projectIcons";
-import { motionByProject, MOTION_LABEL, wipNote, type MotionItem } from "../nebula/riceMotion";
+import { foldMotion, motionByProject, MOTION_LABEL, wipNote, type MotionItem } from "../nebula/riceMotion";
 import { motionNow } from "../nebula/riceMotionState";
 import { breakdown, quadrant, rank, SCALES, split, type Field } from "../nebula/rice";
 import { setState, sortedProjects, useAppState } from "../nebula/store";
 import { MatrixChart, type Point } from "./MatrixChart";
 import { DoNext, type Row } from "./MatrixList";
-import { InMotion, LandedList, motionWords, openThread, setMotionScore } from "./MatrixMotion";
+import { InMotion, LandedList, motionFieldsOf, motionWords, openThread, setMotionScore } from "./MatrixMotion";
 import { MatrixProjects } from "./MatrixProjects";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
@@ -36,6 +36,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
   const [cursor, setCursor] = useState<string | null>(null);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [keyField, setKeyField] = useState<Field | null>(null);
+  const [showAllMoving, setShowAllMoving] = useState(false);
   // Focus goes to the title, so the keys below work at once and no control wears a ring.
   const title = useRef<HTMLHeadingElement>(null);
   useOverlayKeys(title);
@@ -49,8 +50,16 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
   const inFocusRepo = (repo: string | null) => focus === undefined || (focus === UNSORTED ? repo === null : repo === focus);
   const inFocus = (i: Idea) => inFocusRepo(i.project);
   const shown = ideas.filter(inFocus);
-  const motion = motionNow(state, today);
-  const moving = motion.items.filter((m) => inFocusRepo(m.project));
+  // Worked out again only when what it reads changes, not on every render.
+  const { agents, worktrees, projects: allProjects, prs, machineOf } = state;
+  const { threadRice, followUps, topLead } = state.prefs;
+  const motion = useMemo(
+    () => motionNow({ agents, worktrees, projects: allProjects, prs, machineOf, prefs: { ideas, threadRice, projectReach, followUps, topLead } }, today),
+    [agents, worktrees, allProjects, prs, machineOf, ideas, threadRice, projectReach, followUps, topLead, today],
+  );
+  const fold = foldMotion(motion.items.filter((m) => inFocusRepo(m.project)));
+  // What the list shows: rings and the cursor go over these.
+  const moving = showAllMoving ? [...fold.shown, ...fold.folded] : fold.shown;
   const landed = motion.landed.filter((l) => inFocusRepo(l.idea.project));
   const movingBy = motionByProject(motion.items);
   const wipOf = (repo: string | null) => wipNote(movingBy.get(repo)?.count ?? 0, projectOf(repo).name);
@@ -165,7 +174,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
               ? "Which project: ranked by the value of its best three ideas, beside what's live there"
               : rows.length || unscored.length || moving.length
                 ? [
-                    moving.length && `${moving.length} in motion`,
+                    fold.shown.length + fold.folded.length && `${fold.shown.length + fold.folded.length} in motion`,
                     rows.length && `${rows.length} scored`,
                     quick && `${quick} quick win${quick === 1 ? "" : "s"}`,
                     unscored.length && `${unscored.length} unscored`,
@@ -249,7 +258,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
                 <span className="mx-focus-head">In motion · {shownMotion.motion === "idle" ? motionWords(shownMotion) : MOTION_LABEL[shownMotion.motion]}</span>
                 <span className="mx-focus-text">{shownMotion.text}</span>
                 {shownMotion.score ? (
-                  <Breakdown score={shownMotion.score} soft={fieldsOf({ project: shownMotion.project, rice: shownMotion.rice }, projectReach).soft} />
+                  <Breakdown score={shownMotion.score} soft={motionFieldsOf(shownMotion, projectReach).soft} />
                 ) : (
                   <span className="mx-focus-none">Not on the matrix yet: give it an impact, a confidence and the effort you have left on it.</span>
                 )}
@@ -292,7 +301,11 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
             wipOf={wipOf}
             before={
               <InMotion
-                items={moving}
+                items={fold.shown}
+                folded={fold.folded}
+                showAll={showAllMoving}
+                onShowAll={setShowAllMoving}
+                focus={focus}
                 cursor={cursorEntry?.key ?? null}
                 onCursor={(key) => {
                   setCursor(key);

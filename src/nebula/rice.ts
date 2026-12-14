@@ -15,6 +15,9 @@ export interface Rice {
   impact?: number;
   confidence?: number;
   effort?: number;
+  /** Once it's in motion (S112): your time still to give it, beside Effort,
+   *  which stays the estimate for starting it. */
+  left?: number;
   suggested?: true;
 }
 

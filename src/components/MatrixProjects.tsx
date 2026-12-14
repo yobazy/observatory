@@ -1,17 +1,17 @@
 // The Matrix's Projects tab (S86): a row per project, ranked by its backlog
 // value (the sum of its three best scores), with its Reach to set, how many
-// ideas it has open, and what's live there now: threads waiting on you,
-// finished and unread, open pull requests, overdue ideas. The top row
-// answers "which project". Clicking one shows its ideas on the matrix.
-// Beside the backlog, what's in motion there (S112): how many, and their
-// scores summed (value for the effort left). The rank stays the backlog's:
-// it answers where to start something, and work in motion isn't a reason to
-// start more there; its count sits beside it to temper that.
+// ideas it has open, and what's live there now. The top row answers "which
+// project". Clicking one shows its ideas on the matrix. Live now is its
+// work in motion (S112, riceMotion.ts): how many, then waiting on you,
+// finished unread, a PR to review, to follow up, working, and overdue ideas,
+// so the count and its parts come from one list. The rank stays the
+// backlog's: it answers where to start something, and work in motion isn't
+// a reason to start more there; the count beside it tempers that.
 import { due, isOpen, type Idea } from "../nebula/ideaList";
 import { setProjectReach } from "../nebula/ideas";
-import { motionByProject, WIP_LIMIT, type MotionItem } from "../nebula/riceMotion";
+import { motionByProject, WIP_LIMIT, type Motion, type MotionItem } from "../nebula/riceMotion";
 import { backlogValue, DEFAULT_REACH, round1, type Ranked } from "../nebula/rice";
-import { projectAgents, projectWorktrees, type State } from "../nebula/store";
+import type { State } from "../nebula/store";
 import type { Project } from "../nebula/types";
 import { ProjectIcon } from "./ProjectIcon";
 import { FieldChips } from "./RiceFields";
@@ -24,24 +24,26 @@ interface ProjectRow {
   value: number;
   /** How many of its ideas are scored. */
   scored: number;
-  waiting: number;
-  unread: number;
-  prs: number;
   overdue: number;
   /** In motion there (S112), and their scores summed. */
   moving: number;
-  movingValue: number;
+  /** Its best in-motion score, for the hover. */
+  best: number | null;
+  by: Partial<Record<Motion, number>>;
 }
 
-function rowsOf(state: State, projects: Project[], ideas: Idea[], ranked: Ranked[], motion: MotionItem[], today: string): ProjectRow[] {
+function rowsOf(projects: Project[], ideas: Idea[], ranked: Ranked[], motion: MotionItem[], today: string): ProjectRow[] {
   const by = motionByProject(motion);
+  const moving = (repo: string | null) => {
+    const m = by.get(repo);
+    return { moving: m?.count ?? 0, best: m?.best ?? null, by: m?.by ?? {} };
+  };
   const of = (repo: string | null) => ({
     open: ideas.filter((i) => isOpen(i) && i.project === repo),
     scores: ranked.filter((r) => r.idea.project === repo).map((r) => r.score.score),
   });
   const rows: ProjectRow[] = projects.map((p) => {
     const { open, scores } = of(p.repo_path);
-    const agents = projectAgents(state, p.id);
     return {
       key: p.repo_path,
       project: p,
@@ -49,15 +51,8 @@ function rowsOf(state: State, projects: Project[], ideas: Idea[], ranked: Ranked
       open: open.length,
       value: backlogValue(scores),
       scored: scores.length,
-      waiting: agents.filter((a) => a.status === "needs_feedback").length,
-      unread: agents.filter((a) => a.status === "finished" && a.unseen).length,
-      prs: projectWorktrees(state, p.id).filter((w) => {
-        const pr = state.prs[w.id];
-        return pr?.kind === "found" && (pr.pr.state === "open" || pr.pr.state === "draft");
-      }).length,
       overdue: open.filter((i) => due(i, today) === "overdue").length,
-      moving: by.get(p.repo_path)?.count ?? 0,
-      movingValue: by.get(p.repo_path)?.value ?? 0,
+      ...moving(p.repo_path),
     };
   });
   const loose = of(null);
@@ -69,12 +64,8 @@ function rowsOf(state: State, projects: Project[], ideas: Idea[], ranked: Ranked
       open: loose.open.length,
       value: backlogValue(loose.scores),
       scored: loose.scores.length,
-      waiting: 0,
-      unread: 0,
-      prs: 0,
       overdue: loose.open.filter((i) => due(i, today) === "overdue").length,
-      moving: by.get(null)?.count ?? 0,
-      movingValue: by.get(null)?.value ?? 0,
+      ...moving(null),
     });
   // Best backlog first; then the one with more open; the sidebar's order after.
   return rows.map((r, n) => ({ r, n })).sort((a, b) => b.r.value - a.r.value || b.r.open - a.r.open || a.n - b.n).map(({ r }) => r);
@@ -99,7 +90,7 @@ export function MatrixProjects({
   /** Show one project's ideas: a repo path, or "unsorted". */
   onOpen: (key: string) => void;
 }) {
-  const rows = rowsOf(state, projects, ideas, ranked, motion, today);
+  const rows = rowsOf(projects, ideas, ranked, motion, today);
   const top = Math.max(1, ...rows.map((r) => r.value));
   return (
     <section className="mx-projects" aria-label="Projects by backlog value">
@@ -109,19 +100,19 @@ export function MatrixProjects({
         <span title="Who its work helps; its ideas inherit it">Reach</span>
         <span className="is-num">Open</span>
         <span title="The sum of its three best open ideas' scores: what's worth starting there">Backlog value</span>
-        <span className="is-num" title="Threads moving there now, started ideas among them">
-          In motion
-        </span>
-        <span title="Their scores summed: value for the effort you have left on them">Value moving</span>
-        <span>Live now</span>
+        <span title="Its work in motion (threads, started ideas among them) and what each wants, and overdue ideas">Live now</span>
       </div>
       <ol>
         {rows.map((r, n) => {
           const reach = r.project ? state.prefs.projectReach?.[r.project.repo_path] : undefined;
+          const count = (m: Motion) => r.by[m] ?? 0;
           const live = [
-            r.waiting && { tone: "wait", text: `${r.waiting} waiting on you` },
-            r.unread && { tone: "done", text: `${r.unread} finished, unread` },
-            r.prs && { tone: "pr", text: `${r.prs} open PR${r.prs === 1 ? "" : "s"}` },
+            count("waiting") && { tone: "wait", text: `${count("waiting")} waiting on you` },
+            count("unread") && { tone: "done", text: `${count("unread")} finished, unread` },
+            count("review") && { tone: "pr", text: `${count("review")} PR${count("review") === 1 ? "" : "s"} to review` },
+            count("followup") && { tone: "wait", text: `${count("followup")} to follow up` },
+            count("working") && { tone: "work", text: `${count("working")} working` },
+            count("idle") && { tone: "idle", text: `${count("idle")} quiet` },
             r.overdue && { tone: "late", text: `${r.overdue} overdue idea${r.overdue === 1 ? "" : "s"}` },
           ].filter(Boolean) as { tone: string; text: string }[];
           return (
@@ -151,19 +142,15 @@ export function MatrixProjects({
                   <span style={{ width: `${(r.value / top) * 100}%` }} />
                 </span>
               </span>
-              <span
-                className={`mx-proj-moving is-num${r.moving >= WIP_LIMIT ? " is-busy" : ""}`}
-                title={r.moving ? `${r.moving} in motion${r.moving >= WIP_LIMIT ? ": finishing one may be worth more than starting another" : ""}` : "Nothing moving here"}
-              >
-                {r.moving || <span className="mx-live-none">–</span>}
-              </span>
-              <span
-                className="mx-proj-moving-value"
-                title={r.moving ? (r.movingValue ? `Their scores summed, for the effort you have left on them` : "None of them scored yet") : undefined}
-              >
-                {r.movingValue ? round1(r.movingValue) : <span className="mx-live-none">–</span>}
-              </span>
               <span className="mx-live">
+                {r.moving > 0 && (
+                  <span
+                    className={`mx-proj-moving${r.moving >= WIP_LIMIT ? " is-busy" : ""}`}
+                    title={`${r.moving} in motion${r.best !== null ? `; the best scores ${round1(r.best)} for the effort left` : ", none scored yet"}${r.moving >= WIP_LIMIT ? ". Finishing one may be worth more than starting another" : ""}`}
+                  >
+                    {r.moving} in motion
+                  </span>
+                )}
                 {live.length ? (
                   live.map((l) => (
                     <span key={l.tone} className={`mx-live-chip is-${l.tone}`}>

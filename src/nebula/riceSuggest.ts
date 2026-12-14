@@ -152,22 +152,23 @@ export function parseScoreReply(text: string, sent: string[]): ScoreReply {
 }
 
 /** The scores laid on the ideas as they are now, as suggestions. An idea
- *  scored by hand meanwhile, or no longer open, is left alone (one in
- *  `moving`, started and still in motion, S112, takes them while not done);
- *  a field set by hand on one still unscored is kept, the rest filled in. A
- *  suggested Reach is kept only where the idea has none of its own and it
- *  differs from its project's. */
+ *  scored by hand meanwhile, or no longer open, is left alone; a field set
+ *  by hand on one still unscored is kept, the rest filled in. A suggested
+ *  Reach is kept only where the idea has none of its own and it differs
+ *  from its project's. An idea in `moving` (started and still in motion,
+ *  S112) takes it as work in motion: its effort goes to `left`, its
+ *  estimate kept, while it isn't done. */
 export function mergeSuggested(all: Idea[], scores: Record<string, Rice>, projectReach: Record<string, number> | undefined, moving?: ReadonlySet<string>): Idea[] {
   return all.map((i) => {
     const s = scores[i.id];
-    if (!s || !(isOpen(i) || (moving?.has(i.id) && !i.doneAt))) return i;
-    const rice = suggestedOver(i, s, projectReach);
+    if (!s) return i;
+    const rice = moving?.has(i.id) && !i.doneAt ? suggestedLeft(i, s, projectReach) : isOpen(i) ? suggestedOver(i, s, projectReach) : null;
     return rice ? { ...i, rice } : i;
   });
 }
 
-/** Threads' own scores (S112, by thread id) with the reply's laid on, by
- *  the same rules as ideas'; the reply names them by threadKey. */
+/** Threads' own scores (S112, by thread id) with the reply's laid on as
+ *  work in motion (Effort as `left`); the reply names them by threadKey. */
 export function mergeThreadSuggested(
   rec: Record<string, Rice> | undefined,
   scores: Record<string, Rice>,
@@ -180,23 +181,45 @@ export function mergeThreadSuggested(
     const id = key.slice(2);
     const project = projectOf(id);
     if (project === undefined) continue;
-    const rice = suggestedOver({ project, rice: next[id] }, s, projectReach);
+    const rice = suggestedLeft({ project, rice: next[id] }, s, projectReach);
     if (rice) next[id] = rice;
   }
   return next;
+}
+
+/** A suggested Reach: only where none is set and it differs from the project's. */
+function reachFrom(own: Rice, s: Rice, project: string | null, projectReach: Record<string, number> | undefined): Rice {
+  const inherited = reachOf({ project }, projectReach).value;
+  const reach = own.reach ?? (s.reach !== undefined && s.reach !== inherited ? s.reach : undefined);
+  return reach !== undefined ? { reach } : {};
 }
 
 /** A suggestion over what's stored, or null to leave it: scored by hand already. */
 function suggestedOver(of: Pick<Idea, "project" | "rice">, s: Rice, projectReach: Record<string, number> | undefined): Rice | null {
   if (isScored(of) && !of.rice?.suggested) return null;
   const own = of.rice?.suggested ? {} : (of.rice ?? {});
-  const inherited = reachOf({ project: of.project }, projectReach).value;
-  const reach = own.reach ?? (s.reach !== undefined && s.reach !== inherited ? s.reach : undefined);
   return {
-    ...(reach !== undefined ? { reach } : {}),
+    ...reachFrom(own, s, of.project, projectReach),
     impact: own.impact ?? s.impact,
     confidence: own.confidence ?? s.confidence,
     effort: own.effort ?? s.effort,
+    suggested: true,
+  };
+}
+
+/** The same for work in motion: the reply's effort is what's left, kept as
+ *  `left`; an idea's estimate stays. Null once impact, confidence and the
+ *  effort left are set by hand. */
+function suggestedLeft(of: Pick<Idea, "project" | "rice">, s: Rice, projectReach: Record<string, number> | undefined): Rice | null {
+  const r = of.rice ?? {};
+  if (!r.suggested && r.impact !== undefined && r.confidence !== undefined && r.left !== undefined) return null;
+  const own = r.suggested ? {} : r;
+  return {
+    ...(r.effort !== undefined ? { effort: r.effort } : {}),
+    ...reachFrom(own, s, of.project, projectReach),
+    impact: own.impact ?? s.impact,
+    confidence: own.confidence ?? s.confidence,
+    left: own.left ?? s.effort,
     suggested: true,
   };
 }

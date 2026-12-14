@@ -59,6 +59,12 @@ function projects(): ScoreProject[] {
   ];
 }
 
+/** What a thread was first asked, for the prompt. */
+function firstPrompt(id: string): string | null {
+  const prompts = getState().agents[id]?.recent_prompts ?? [];
+  return [...prompts].sort((a, b) => a.submitted_at - b.submitted_at)[0]?.text ?? null;
+}
+
 /** Suggest scores for the open unscored ideas and the unscored work in
  *  motion, of one project (a repo path or "unsorted") or all of them. */
 export async function suggestScores(project?: string) {
@@ -69,7 +75,7 @@ export async function suggestScores(project?: string) {
   const moving = toSuggestMoving(
     motionNow(s0, localDay())
       .items.filter((m) => inFocus(m.project))
-      .map((m) => ({ id: m.key, text: m.text, project: m.project, prompt: m.thread.prompt, deadline: m.idea?.deadline, score: m.score })),
+      .map((m) => ({ id: m.key, text: m.text, project: m.project, prompt: firstPrompt(m.thread.id), deadline: m.idea?.deadline, score: m.score })),
     MAX_IDEAS - sent.length,
   );
   const total = sent.length + moving.length;
