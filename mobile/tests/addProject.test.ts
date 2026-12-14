@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultParent, nameProblem, planAdd, shortcuts } from "@/nebula/addProject";
+import { defaultParent, nameProblem, planAdd, projectAt } from "@/nebula/addProject";
 import { EMPTY, type World } from "@/nebula/reducer";
 import { project, worktree } from "./fixtures";
 
@@ -16,6 +16,13 @@ describe("adding a project from the phone", () => {
     for (const path of ["/r/shop", "/r/shop/", "/r/shop/src/lib", "/wt/shop/feature/docs"]) {
       expect(planAdd(world, { exists: true, path, inGitRepo: true })).toEqual({ kind: "known", project: world.projects.p1 });
     }
+  });
+
+  it("the browser marks only the folder that is a project or a checkout, not the folders inside it", () => {
+    expect(projectAt(world, "/r/shop/", true)?.id).toBe("p1");
+    expect(projectAt(world, "/wt/shop/feature", true)?.id).toBe("p1");
+    expect(projectAt(world, "/r/shop/src", true)).toBeUndefined();
+    expect(projectAt(world, "/r/shop/src")?.id).toBe("p1");
   });
 
   it("a folder beside a project is not that project", () => {
@@ -38,13 +45,7 @@ describe("adding a project from the phone", () => {
   it("clones and new projects go in ~/Programming when there is one, else home", () => {
     const home = { path: "/home/me", parent: "/home", folders: ["Documents", "Programming"], repo: false };
     expect(defaultParent(home)).toBe("/home/me/Programming");
-    expect(shortcuts(home)).toEqual([
-      { label: "Home", path: "/home/me" },
-      { label: "Programming", path: "/home/me/Programming" },
-    ]);
-    const bare = { ...home, folders: ["Documents"] };
-    expect(defaultParent(bare)).toBe("/home/me");
-    expect(shortcuts(bare)).toEqual([{ label: "Home", path: "/home/me" }]);
+    expect(defaultParent({ ...home, folders: ["Documents"] })).toBe("/home/me");
   });
 
   it("the desktop's Where new projects go comes first when it's set", () => {

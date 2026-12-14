@@ -10,6 +10,7 @@ import { track } from "./metricsDesktop";
 import { createFolder } from "./organize";
 import { baseName, defaultProjectsFolder, joinPath } from "./addSource";
 import type { Project } from "./types";
+import type { PickOptions } from "../web/folderPicker";
 
 /** `inspect_folder`, with S88's `empty`. */
 type Folder = FolderInfo & { empty?: boolean };
@@ -65,24 +66,38 @@ export async function projectsFolderOn(machine: string | null): Promise<{ folder
   return { folder: defaultProjectsFolder(home, !!programming?.exists), home };
 }
 
-/** A folder picked on `machine`: the system's picker here, the hub's
- *  folder list (web/folderPicker.ts) on another machine. */
-export async function pickFolderOn(machine: string | null, start: string | undefined, title: string): Promise<string | null> {
+/** A folder picked on `machine`: the system's picker here, a browser of
+ *  that machine's folders (web/folderPicker.ts) on another, with its
+ *  projects marked. `action` says what its button does with a folder. */
+export async function pickFolderOn(
+  machine: string | null,
+  start: string | undefined,
+  title: string,
+  how: Pick<PickOptions, "action" | "checkoutsLead"> = {},
+): Promise<string | null> {
   if (!machine) return pickFolder(start, title);
   const { pickFolderOnHub } = await import("../web/folderPicker");
-  return pickFolderOnHub(start, title, (cmd, args) => invokeOn(machine, cmd, args), `On ${machine}`);
+  // Its projects folder is ~/Programming or home there (projectsFolderOn),
+  // which the browser's places have already.
+  return pickFolderOnHub(start, {
+    ...how,
+    title,
+    machine,
+    call: (cmd, args) => invokeOn(machine, cmd, args),
+    projectAt: (path, exact) => projectAt(machine, path, exact)?.name,
+  });
 }
 
 /** The project that already owns `path` on `machine`: it, or a folder above
- *  it, is a project's repo or one of its checkouts (the TUI's
- *  `project_at_path`). */
-export function projectAt(machine: string | null, path: string): Project | undefined {
+ *  it (unless `exact`), is a project's repo or one of its checkouts (the
+ *  TUI's `project_at_path`). */
+export function projectAt(machine: string | null, path: string, exact = false): Project | undefined {
   const s = getState();
   const here = (id: string) => (s.machineOf[id] ?? null) === machine;
   const owners = new Map<string, string>();
-  for (const p of Object.values(s.projects)) if (here(p.id)) owners.set(p.repo_path, p.id);
-  for (const w of Object.values(s.worktrees)) if (here(w.id)) owners.set(w.path, w.project_id);
-  for (let dir: string | undefined = path.replace(/\/+$/, ""); dir; dir = dir.slice(0, Math.max(0, dir.lastIndexOf("/"))) || undefined) {
+  for (const p of Object.values(s.projects)) if (here(p.id)) owners.set(p.repo_path.replace(/\/+$/, ""), p.id);
+  for (const w of Object.values(s.worktrees)) if (here(w.id)) owners.set(w.path.replace(/\/+$/, ""), w.project_id);
+  for (let dir: string | undefined = path.replace(/\/+$/, ""); dir; dir = exact ? undefined : dir.slice(0, Math.max(0, dir.lastIndexOf("/"))) || undefined) {
     const id = owners.get(dir);
     if (id && s.projects[id]) return s.projects[id];
   }
@@ -107,7 +122,10 @@ export async function addAndOpen(machine: string | null, path: string, kind: str
  *  or one outside git asks first; one that holds repos lists them to
  *  import. */
 export async function browseFolder(machine: string | null, start?: string): Promise<BrowseResult> {
-  const picked = await pickFolderOn(machine, start, "Open a folder as a project");
+  const picked = await pickFolderOn(machine, start, "Open a folder as a project", {
+    action: (name, project) => (project ? `Open ${project}` : `Add ${name}`),
+    checkoutsLead: true,
+  });
   if (!picked) return { kind: "cancelled" };
   const folder = await inspectOn(machine, picked);
   if (!folder.exists) return { kind: "create", path: picked };

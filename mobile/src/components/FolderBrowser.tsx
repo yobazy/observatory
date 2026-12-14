@@ -1,38 +1,81 @@
-// A machine's folders, one level at a time, as Orca's host folder browser:
-// Home and ~/Programming to jump to, the folder you're in (marked when it's a
-// git checkout), Up, and its folders to tap into (checkouts marked). The
-// button under it is the caller's: "Add this folder", "Clone here".
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+// A machine's folders, one level at a time, as the desktop's folder browser
+// (src/web/folderPicker.ts): places to jump to (Home, Programming, where new
+// projects go), the folder you're in as crumbs to tap back up (~ ›
+// Programming › observatory), then its folders with git checkouts and
+// projects marked. Rows that stand in while it lists; when it can't, why and
+// Retry. The button under it is the caller's, named for the folder.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { conn, errText } from "@/nebula/client";
-import { shortcuts, type Listing } from "@/nebula/addProject";
+import { projectAt, type Listing } from "@/nebula/addProject";
+import { useLive } from "@/nebula/store";
+import { checkoutSet, childPath, crumbs, parentPath, quickPlaces } from "@shared/nebula/folderBrowse";
+import { Glyph } from "./icons";
 import { haptic } from "@/lib/haptics";
-import { C, MONO, R, SLOP } from "@/theme";
+import { C, R, SLOP } from "@/theme";
 
-export function FolderBrowser({ hostId, home, start, onListing }: { hostId: string; home: Listing; start: string; onListing(l: Listing): void }) {
+export function FolderBrowser({
+  hostId,
+  machine,
+  home,
+  start,
+  projectsFolder,
+  onListing,
+}: {
+  hostId: string;
+  /** The machine's name, for when it can't list. */
+  machine: string;
+  home: Listing;
+  start: string;
+  projectsFolder?: string;
+  onListing(l: Listing | null): void;
+}) {
+  const world = useLive(hostId).world;
   const [listing, setListing] = useState<Listing | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [want, setWant] = useState(start);
+  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
+  const seq = useRef(0);
+  const crumbBar = useRef<ScrollViewInstance>(null);
 
+  /** Open `path`. `fallback`: when it can't be listed, its nearest parent
+   *  that can, else home (where it starts). */
   const go = useCallback(
-    async (path: string) => {
-      setBusy(true);
+    async (path: string, fallback = false) => {
+      const n = ++seq.current;
+      setWant(path);
       setError("");
+      // Rows stand in only once it's taken a moment.
+      const t = setTimeout(() => n === seq.current && setWaiting(true), 150);
       try {
         const l = await conn(hostId).invoke<Listing>("list_folders", { path });
+        if (n !== seq.current) return;
         setListing(l);
         onListing(l);
       } catch (e) {
+        if (n !== seq.current) return;
+        if (fallback) {
+          clearTimeout(t);
+          const up = parentPath(path);
+          return void go(up ?? home.path, up !== null);
+        }
+        setListing(null);
+        onListing(null);
         setError(errText(e));
       } finally {
-        setBusy(false);
+        clearTimeout(t);
+        if (n === seq.current) setWaiting(false);
       }
     },
-    [hostId, onListing],
+    [hostId, home.path, onListing],
   );
 
   useEffect(() => {
-    void go(start);
+    void go(start, true);
+    // A listing that lands after it's gone (another machine, another mode) is dropped.
+    return () => {
+      seq.current++;
+    };
     // Only where it starts; after that the taps move it.
   }, [start]);
 
@@ -40,36 +83,75 @@ export function FolderBrowser({ hostId, home, start, onListing }: { hostId: stri
     haptic.tap();
     void go(path);
   };
-  const marks = new Set(listing?.checkouts ?? []);
+  const git = checkoutSet(listing);
+  const at = listing?.path ?? want;
+  const trail = crumbs(at, home.path);
+  const here = listing ? projectAt(world, listing.path, true) : undefined;
   const tilde = (p: string) => (p === home.path || p.startsWith(`${home.path}/`) ? `~${p.slice(home.path.length)}` : p);
 
   return (
-    <View style={{ gap: 10 }}>
-      <View style={styles.shortcuts}>
-        {shortcuts(home).map((s) => (
-          <Pressable key={s.path} onPress={() => tap(s.path)} hitSlop={SLOP} style={[styles.short, listing?.path === s.path && styles.shortOn]} accessibilityRole="button">
-            <Text style={[styles.shortText, listing?.path === s.path && { color: C.accentInk }]}>{s.label}</Text>
-          </Pressable>
-        ))}
-        {busy && <ActivityIndicator color={C.muted} />}
+    <View style={{ gap: 12 }}>
+      <View style={styles.places}>
+        {quickPlaces(home, projectsFolder).map((q) => {
+          const on = at === q.path;
+          return (
+            <Pressable key={q.path} onPress={() => tap(q.path)} hitSlop={SLOP} style={[styles.place, on && styles.placeOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+              <Text style={[styles.placeText, on && { color: C.accentInk }]}>{q.label}</Text>
+            </Pressable>
+          );
+        })}
       </View>
-      {listing && (
-        <View style={styles.here}>
-          <Text style={styles.path} numberOfLines={2}>
-            {tilde(listing.path)}
+
+      <ScrollView ref={crumbBar} horizontal showsHorizontalScrollIndicator={false} onContentSizeChange={() => crumbBar.current?.scrollToEnd({ animated: false })} contentContainerStyle={styles.crumbs} accessibilityLabel="Folder">
+        {trail.map((c, i) => {
+          const last = i === trail.length - 1;
+          return (
+            <View key={c.path} style={styles.crumbSlot}>
+              {i > 0 && <Text style={styles.sep}>›</Text>}
+              <Pressable
+                onPress={() => !last && tap(c.path)}
+                hitSlop={SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={c.label === "~" ? "Home" : c.label === "/" ? "Root folder" : c.label}
+                accessibilityState={{ selected: last }}
+                style={({ pressed }) => [styles.crumb, pressed && !last && { backgroundColor: C.press }]}
+              >
+                <Text style={[styles.crumbText, last && styles.crumbHere]} numberOfLines={1}>
+                  {c.label}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+        {listing && <Mark git={listing.repo} project={!!here} />}
+      </ScrollView>
+
+      {error ? (
+        <View style={styles.error} accessibilityRole="alert">
+          <Text style={styles.errorTitle}>
+            Couldn't list {tilde(want)} on {machine}.
           </Text>
-          {listing.repo && <Text style={styles.git}>git checkout</Text>}
+          <Text style={styles.errorWhy}>{error}</Text>
+          <View style={styles.errorActs}>
+            <Small label="Retry" primary onPress={() => tap(want)} />
+            {want !== home.path && <Small label="Home" onPress={() => tap(home.path)} />}
+          </View>
         </View>
-      )}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {listing && (
-        <View style={styles.group}>
-          {listing.parent && (
-            <Row label="Up" detail={tilde(listing.parent)} onPress={() => tap(listing.parent!)} first />
-          )}
-          {listing.folders.map((f, i) => (
-            <Row key={f} label={f} git={marks.has(f)} onPress={() => tap(`${listing.path.replace(/\/+$/, "")}/${f}`)} first={!listing.parent && i === 0} />
+      ) : waiting || !listing ? (
+        <View style={styles.group} accessible accessibilityLabel="Listing folders" accessibilityState={{ busy: true }}>
+          {[62, 40, 54, 70, 46].map((w, i) => (
+            <View key={i} style={[styles.row, i > 0 && styles.rowLine]}>
+              <View style={styles.skelIcon} />
+              <View style={[styles.skel, { width: `${w}%` }]} />
+            </View>
           ))}
+        </View>
+      ) : (
+        <View style={styles.group}>
+          {listing.folders.map((f, i) => {
+            const to = childPath(listing.path, f);
+            return <Row key={f} label={f} git={git.has(f)} project={!!projectAt(world, to, true)} onPress={() => tap(to)} first={i === 0} />;
+          })}
           {!listing.folders.length && <Text style={styles.none}>No folders in here.</Text>}
         </View>
       )}
@@ -77,37 +159,63 @@ export function FolderBrowser({ hostId, home, start, onListing }: { hostId: stri
   );
 }
 
-function Row({ label, detail, git, first, onPress }: { label: string; detail?: string; git?: boolean; first?: boolean; onPress(): void }) {
+/** "git" or "project", beside a folder. */
+function Mark({ git, project }: { git: boolean; project: boolean }) {
+  if (!git && !project) return null;
+  const color = project ? C.accent : C.done;
+  return <Text style={[styles.mark, { color, borderColor: color }]}>{project ? "project" : "git"}</Text>;
+}
+
+function Small({ label, primary, onPress }: { label: string; primary?: boolean; onPress(): void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={git ? `${label}, git checkout` : label} style={({ pressed }) => [styles.row, !first && styles.rowLine, pressed && { backgroundColor: C.press }]}>
-      <Text style={styles.icon}>{detail ? "↑" : "▸"}</Text>
+    <Pressable onPress={onPress} hitSlop={SLOP} accessibilityRole="button" style={({ pressed }) => [styles.small, primary && { backgroundColor: C.accent }, pressed && { opacity: 0.7 }]}>
+      <Text style={[styles.smallText, primary && { color: C.accentInk }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Row({ label, git, project, first, onPress }: { label: string; git: boolean; project: boolean; first: boolean; onPress(): void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={project ? `${label}, a project` : git ? `${label}, a git repository` : label}
+      style={({ pressed }) => [styles.row, !first && styles.rowLine, pressed && { backgroundColor: C.press }]}
+    >
+      <Glyph id="folder" color={git || project ? C.muted : C.faint} size={18} />
       <Text style={styles.name} numberOfLines={1}>
         {label}
       </Text>
-      {git && <Text style={styles.git}>git</Text>}
-      {detail ? (
-        <Text style={styles.detail} numberOfLines={1}>
-          {detail}
-        </Text>
-      ) : null}
+      <Mark git={git} project={project} />
+      <Text style={styles.chevron}>›</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  shortcuts: { flexDirection: "row", gap: 8, alignItems: "center" },
-  short: { borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 14, paddingVertical: 7 },
-  shortOn: { backgroundColor: C.accent },
-  shortText: { color: C.text, fontSize: 14 },
-  here: { flexDirection: "row", alignItems: "center", gap: 8 },
-  path: { color: C.muted, fontFamily: MONO, fontSize: 13, flex: 1 },
-  git: { flexShrink: 0, color: C.done, fontSize: 12, fontWeight: "700", borderWidth: 1, borderColor: C.done, borderRadius: 6, paddingHorizontal: 5, overflow: "hidden" },
+  places: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  place: { borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 12, paddingVertical: 6 },
+  placeOn: { backgroundColor: C.accent },
+  placeText: { color: C.text, fontSize: 14 },
+  crumbs: { alignItems: "center", gap: 2, paddingRight: 8 },
+  crumbSlot: { flexDirection: "row", alignItems: "center", gap: 2 },
+  crumb: { borderRadius: 8, paddingHorizontal: 6, paddingVertical: 4 },
+  crumbText: { color: C.muted, fontSize: 16 },
+  crumbHere: { color: C.text, fontWeight: "700" },
+  sep: { color: C.faint, fontSize: 15 },
+  mark: { flexShrink: 0, fontSize: 12, fontWeight: "700", borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, overflow: "hidden", marginLeft: 4 },
   group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, minHeight: 46 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, minHeight: 48 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
-  icon: { color: C.faint, fontSize: 14, width: 14 },
-  name: { color: C.text, fontSize: 16, flexShrink: 1 },
-  detail: { color: C.faint, fontSize: 13, flex: 1, textAlign: "right" },
+  name: { color: C.text, fontSize: 16, flex: 1 },
+  chevron: { color: C.faint, fontSize: 20, marginLeft: 2 },
+  skelIcon: { width: 18, height: 14, borderRadius: 3, backgroundColor: C.raised },
+  skel: { height: 12, borderRadius: 4, backgroundColor: C.raised },
   none: { color: C.faint, fontSize: 14, padding: 14 },
-  error: { color: C.error, fontSize: 14 },
+  error: { backgroundColor: C.panel, borderRadius: R.card, padding: 16, gap: 6 },
+  errorTitle: { color: C.text, fontSize: 16, fontWeight: "600" },
+  errorWhy: { color: C.faint, fontSize: 14, lineHeight: 19 },
+  errorActs: { flexDirection: "row", gap: 8, marginTop: 6 },
+  small: { borderRadius: R.pill, backgroundColor: C.raised, paddingHorizontal: 16, paddingVertical: 8 },
+  smallText: { color: C.text, fontSize: 15, fontWeight: "600" },
 });
