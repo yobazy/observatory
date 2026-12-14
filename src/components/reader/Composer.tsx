@@ -320,8 +320,21 @@ export function QueueRows({
 /** Catch me up: asks for a fresh card, where it stands and every decision
  *  still open. It stays busy until a reply follows your ask, or the agent
  *  stops after it went out. A queued ask goes out when the turn before it
- *  ends; taken back or edited instead, it's not coming. */
-export function CatchUp({ agent, entries, queue, turnEndedAt }: { agent: Agent; entries: Entry[]; queue: Queued[] | undefined; turnEndedAt: number | null }) {
+ *  ends; taken back or edited instead, it's not coming. `hidden` while the
+ *  thread waits on a choice: it stays mounted, so it still knows it asked. */
+export function CatchUp({
+  hidden,
+  agent,
+  entries,
+  queue,
+  turnEndedAt,
+}: {
+  hidden: boolean;
+  agent: Agent;
+  entries: Entry[];
+  queue: Queued[] | undefined;
+  turnEndedAt: number | null;
+}) {
   // Asked after this entry, at this time; `queued` is its id in the queue.
   const [catching, setCatching] = useState<{ after: number; at: number; queued: string | null } | null>(null);
   const caughtUp = useMemo(() => {
@@ -337,6 +350,7 @@ export function CatchUp({ agent, entries, queue, turnEndedAt }: { agent: Agent; 
     if (caughtUp) setCatching(null);
   }, [caughtUp]);
   const busy = catching !== null;
+  if (hidden) return null;
   return (
     <button
       className={`link-btn rd-catchup${busy ? " is-busy" : ""}`}

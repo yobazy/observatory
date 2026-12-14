@@ -6,7 +6,7 @@ import { isPreview } from "../../nebula/client";
 import { useStandIn } from "../../nebula/pane";
 import { merge, type Transcript } from "../../nebula/transcript";
 import { waitingFrom } from "../../nebula/subagents";
-import { LOADING_CUE_MS, readError, readerView, type ReaderView } from "../../nebula/readerView";
+import { LOADING_CUE_MS, NOTHING_SAID, readError, readerView, type ReaderView } from "../../nebula/readerView";
 import type { Agent } from "../../nebula/types";
 
 /** How often the thread is read again. */
@@ -111,14 +111,16 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
     void Promise.all([readNow.current(), shown]).finally(() => setRetrying(false));
   }, []);
 
-  if (standIn) return { t: standIn, view: { kind: "ready", note: null }, retry, retrying: false };
+  if (standIn) return { t: standIn, view: standIn.entries.length ? { kind: "ready", note: null } : { kind: "empty", line: NOTHING_SAID }, retry, retrying: false };
   const view = readerView({
     session: !!session,
     entries: now.got ? now.got.entries.length : null,
     missing: now.missing,
     error: now.error,
     waited: cue ? LOADING_CUE_MS : 0,
-    ran: agent.status !== "fresh" || agent.recent_prompts.length > 0,
+    // A live thread's new session (just started, /clear, resumed) has no log
+    // until its first message; one asleep that ran had a log, and lost it.
+    ran: !agent.alive && (agent.status !== "fresh" || agent.recent_prompts.length > 0),
   });
   return { t: now.got, view, retry, retrying };
 }

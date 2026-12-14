@@ -70,6 +70,25 @@ test("a write leaves another window's drafts as they are", async (t) => {
   assert.deepEqual(Object.keys(saved()).sort(), ['mine', 'theirs']);
 });
 
+test('a draft sent from another window is gone here too, and its new drafts show up', async (t) => {
+  store.clear();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const heard = {};
+  globalThis.addEventListener = (type, fn) => (heard[type] = fn);
+  try {
+    store.set(KEY, JSON.stringify({ a1: { text: 'shared draft', at: Date.now() } }));
+    const app = await launch();
+    assert.equal(app.draftFor('a1'), 'shared draft');
+    // The other window sends it, and starts one on another thread.
+    store.set(KEY, JSON.stringify({ a2: { text: 'begun over there', at: Date.now() } }));
+    heard.storage({ key: KEY });
+    assert.equal(app.draftFor('a1'), '');
+    assert.equal(app.draftFor('a2'), 'begun over there');
+  } finally {
+    delete globalThis.addEventListener;
+  }
+});
+
 test('a draft left a month on a thread you never went back to is let go', async () => {
   const day = 24 * 3600_000;
   store.clear();

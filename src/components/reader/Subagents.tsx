@@ -74,7 +74,7 @@ function useSubagentTranscript(session: string, sub: Subagent | null): Transcrip
       if (!live) return;
       // Nothing new: keep what's shown as it is (merge hands back the same entries).
       setGot((prev) => {
-        if (prev?.call !== call || !prev.t || !t) return { call, t };
+        if (prev?.call !== call || !prev.t || !t || !t.entries.length) return { call, t };
         const entries = merge(prev.t.entries, t.entries, t.dropped);
         return entries === prev.t.entries && t.dropped === prev.t.dropped ? prev : { call, t: { ...t, entries } };
       });

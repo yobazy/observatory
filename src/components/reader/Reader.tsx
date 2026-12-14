@@ -325,7 +325,7 @@ export function Reader({
   );
   // With chat bubbles, rows glide to their places on a spring (S109),
   // measured when what's in the column changes.
-  const glide = useGlide(scroller, stick, bubbles && !still && !onPhone(), agent.id, [t?.entries, folded, outbox, queue?.length, arrival, !!run]);
+  const glide = useGlide(scroller, stick, bubbles && !still && !onPhone(), agent.id, [t?.entries, folded, foldTo, outbox, queue?.length, arrival, !!run]);
   glideRef.current = glide;
   // Behind a queued prompt, a reply still waits its turn.
   const canSend = isIdle(agent) || (atPrompt && !queue?.length);
@@ -540,7 +540,7 @@ export function Reader({
                 </div>
               )}
             </div>
-            {!waiting && ready && entries.length > 0 && <CatchUp agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
+            {ready && entries.length > 0 && <CatchUp hidden={waiting} agent={agent} entries={entries} queue={queue} turnEndedAt={turnEndedAt} />}
             {!waiting && docked && <DockedTodos todos={docked} />}
             {!waiting && dec.undecided.length > 0 && (
               <OpenDecisions

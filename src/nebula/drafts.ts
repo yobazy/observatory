@@ -46,15 +46,27 @@ function stored(): Record<string, Saved> {
 function all(): Map<string, Saved> {
   if (drafts) return drafts;
   drafts = new Map();
-  const since = Date.now() - KEEP_MS;
-  for (const [id, d] of Object.entries(stored()))
-    if (typeof d?.text === "string" && d.text && typeof d.at === "number" && d.at > since) drafts.set(id, { text: d.text, at: d.at });
+  adopt();
   // The window going (closed, reloaded, hidden on a phone) writes what's waiting.
-  const w = globalThis as { addEventListener?: (type: string, fn: () => void) => void; document?: Document };
+  const w = globalThis as { addEventListener?: (type: string, fn: (e: { key?: string | null }) => void) => void; document?: Document };
   w.addEventListener?.("pagehide", saveDrafts);
   w.addEventListener?.("beforeunload", saveDrafts);
   w.document?.addEventListener("visibilitychange", () => w.document?.visibilityState === "hidden" && saveDrafts());
+  // Another window wrote: take up its drafts, unless this one has its own change waiting.
+  w.addEventListener?.("storage", (e) => e.key === KEY && adopt());
   return drafts;
+}
+
+/** What storage holds, over what's in memory, for the threads this window
+ *  hasn't changed since its last write. A draft cleared elsewhere goes here
+ *  too, so a sent draft doesn't come back from another window's memory. */
+function adopt() {
+  const mine = drafts!;
+  const since = Date.now() - KEEP_MS;
+  const got = stored();
+  for (const id of [...mine.keys()]) if (!dirty.has(id) && !(id in got)) mine.delete(id);
+  for (const [id, d] of Object.entries(got))
+    if (!dirty.has(id) && typeof d?.text === "string" && d.text && typeof d.at === "number" && d.at > since) mine.set(id, { text: d.text, at: d.at });
 }
 
 /** Write the drafts that changed now, not in a moment: before the app
