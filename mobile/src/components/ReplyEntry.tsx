@@ -7,8 +7,10 @@
 // sending only the picks: what's in the reply box stays there), or "Fill ★
 // 2 of 3". Round 3: a tap on an option while its picks are held stops
 // them going and changes them (`tapOption`, as the Decisions card does);
-// held when the app was closed, the card says it wasn't sent.
-import { memo, useMemo } from "react";
+// held when the app was closed, the card says it wasn't sent. S105: in the
+// reader, what it said sits in a grey bubble (`bubble`), its thinking line
+// above and its files under; a lead's chat has its own bubble around it.
+import { memo, useMemo, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
@@ -28,6 +30,7 @@ import { haptic } from "@/lib/haptics";
 import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
+import { ReplyBubble } from "./Bubble";
 import { C, LH, T } from "@/theme";
 
 /** The reader's Deliver: a reply typed into the thread through the outbox
@@ -64,6 +67,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   deliver,
   files,
   skip,
+  bubble,
 }: {
   hostId: string;
   agent: Agent;
@@ -74,6 +78,8 @@ export const ReplyEntry = memo(function ReplyEntry({
   files?: string[];
   /** Messages that aren't you speaking (a lead's event lines). */
   skip?: Skip;
+  /** Draw what it said in a reply's bubble (the reader's; S105). */
+  bubble?: boolean;
 }) {
   const card = useMemo(() => readCard(e.text), [e.text]);
   const key = threadKey(hostId, agent.id);
@@ -83,11 +89,12 @@ export const ReplyEntry = memo(function ReplyEntry({
   const unsent = useUnsent(held.id);
   const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
   const chips = files?.length ? <FileChips hostId={hostId} paths={files} thread={agent.id} /> : null;
+  const said = (body: ReactNode) => (bubble ? <ReplyBubble>{body}</ReplyBubble> : body);
   if (!isCard(card))
     return (
       <View style={{ gap: 8 }}>
         {thought}
-        <Markdown text={e.text} />
+        {said(<Markdown text={e.text} />)}
         {chips}
       </View>
     );
@@ -96,6 +103,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   return (
     <View style={{ gap: 8 }}>
       {thought}
+      {said(
       <ReplyCard
         card={card}
         picks={answered ?? (live && taps?.n === e.n ? taps.picks : {})}
@@ -111,7 +119,8 @@ export const ReplyEntry = memo(function ReplyEntry({
           onUndo: () => undoSoon(held),
         }}
         onQuick={(text) => quick(hostId, agent, e.n, text, deliver)}
-      />
+      />,
+      )}
       {chips}
     </View>
   );

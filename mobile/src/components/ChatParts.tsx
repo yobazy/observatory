@@ -3,7 +3,9 @@
 // tint (its face beside the first of a run), a question it passes on to you
 // with Answer, the app's [observatory] lines as small centred lines, a task
 // it started on four steps, and an ask with Yes and No. S82: a task reaching
-// Merged while you watch gets a burst of sparks and a buzz, once.
+// Merged while you watch gets a burst of sparks and a buzz, once. S105: the
+// bubbles are Bubble.tsx's, yours in the project's tint, the lead's in its
+// pet's (the user kept that on 2026-12-14).
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -18,6 +20,7 @@ import { haptic } from "@/lib/haptics";
 import { justMerged } from "@/lib/joy";
 import { celebrate } from "@/lib/motion";
 import { Burst } from "./Motion";
+import { ReplyBubble, YouBubble } from "./Bubble";
 import { C, MONO, R, T } from "@/theme";
 
 const FACE = 30;
@@ -25,19 +28,15 @@ const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
 
 export const tintOf = (lead: LeadEntry) => petTint(lead.pet);
 
-/** Something you said: on the right. `note` under it says it hasn't gone
- *  yet; `footer`, a message on its way, where it is (S84). */
-export function Mine({ text, note, footer, dim }: { text: string; note?: string; footer?: React.ReactNode; dim?: boolean }) {
+/** Something you said: on the right, in the project's tint (S105; the
+ *  plain colour in a chat with no project). `note` under it says it hasn't
+ *  gone yet; `footer`, a message on its way, where it is (S84). */
+export function Mine({ text, note, footer, dim, tint }: { text: string; note?: string; footer?: React.ReactNode; dim?: boolean; tint?: string }) {
   return (
-    <View style={styles.mineWrap}>
-      <View style={[styles.mine, note || dim ? { opacity: 0.7 } : null]}>
-        <Text style={styles.mineText} selectable>
-          {text}
-        </Text>
-      </View>
+    <YouBubble text={text} tint={tint} dim={!!note || dim}>
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {footer}
-    </View>
+    </YouBubble>
   );
 }
 
@@ -52,7 +51,7 @@ export function Said({ lead, first, children }: { lead: LeadEntry; first: boolea
   return (
     <View style={[styles.saidRow, !first && { marginTop: -6 }]}>
       <Side lead={lead} first={first} />
-      <View style={[styles.said, { backgroundColor: mix(t, C.raised, 0.14), borderColor: mix(t, C.panel, 0.28) }, first && { borderTopLeftRadius: 4 }]}>{children}</View>
+      <ReplyBubble style={[styles.said, { backgroundColor: mix(t, C.raised, 0.14), borderColor: mix(t, C.panel, 0.28), borderWidth: 1 }]}>{children}</ReplyBubble>
     </View>
   );
 }
@@ -97,10 +96,6 @@ export function EventLine({ hostId, text, thread }: { hostId: string; text: stri
       <Text style={[styles.event, { textDecorationLine: "underline" }]}>{text}</Text>
     </Pressable>
   );
-}
-
-export function DayLine({ text }: { text: string }) {
-  return <Text style={styles.day}>{text}</Text>;
 }
 
 const TONE = { running: C.running, done: C.done, bad: C.error, quiet: C.faint } as const;
@@ -204,18 +199,14 @@ export function Typing({ lead, first }: { lead: LeadEntry; first: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  mineWrap: { alignSelf: "flex-end", maxWidth: "82%", alignItems: "flex-end", gap: 3 },
-  mine: { backgroundColor: mix(C.running, C.raised, 0.18), borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: 13, paddingVertical: 9 },
-  mineText: { color: C.text, fontSize: 16, lineHeight: 22 },
   note: { color: C.faint, fontSize: 12 },
   saidRow: { flexDirection: "row", alignItems: "flex-start", gap: 8, maxWidth: "92%" },
-  said: { flexShrink: 1, borderWidth: 1, borderRadius: 16, paddingHorizontal: 13, paddingVertical: 9, gap: 6 },
+  said: { flexShrink: 1, maxWidth: "100%", gap: 8 },
   qLabel: { color: C.waiting, fontSize: 12, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
   small: { alignSelf: "flex-start", borderRadius: R.pill, paddingHorizontal: 14, paddingVertical: 6 },
   smallText: { fontSize: 14, fontWeight: "700" },
   event: { color: C.faint, fontSize: 13, textAlign: "center" },
   eventLink: { alignSelf: "center", maxWidth: "86%" },
-  day: { color: C.faint, fontSize: 12, fontWeight: "600", textAlign: "center", marginTop: 6 },
   task: { marginLeft: FACE + 8, gap: 8, padding: 11, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, backgroundColor: C.night },
   taskLine: { flexDirection: "row", alignItems: "baseline", gap: 6 },
   taskWord: { color: C.muted, fontSize: 14 },
