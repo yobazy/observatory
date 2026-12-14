@@ -5,12 +5,13 @@
 // (useExit.ts), taking no input.
 import { useRef, type ReactNode } from "react";
 import { getState } from "../nebula/store";
+import { pageLeavesCopy } from "../nebula/exitShelf";
 import { useExit, type ExitSpec } from "./useExit";
 
 const VIEW_EXIT: ExitSpec = {
   parts: [{ sel: ":scope > *", to: { opacity: 0, transform: "translateX(6px)" } }],
   // A page replacing it is opaque from its first frame: a copy wouldn't show.
-  skip: () => getState().view !== "sessions",
+  skip: () => !pageLeavesCopy(getState().view),
   same: (el, copy) => el.dataset.view === copy.dataset.view,
   // Under the page that's up, if one is.
   before: (parent) => (parent as Element).querySelector(":scope > .view-stage:not([data-ghost])"),

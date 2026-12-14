@@ -125,6 +125,10 @@
   --shade-hover: color-mix(in srgb, var(--text) 5.5%, transparent);
   --shade-selected: color-mix(in srgb, var(--text) 9%, transparent);
   --shade-cursor: color-mix(in srgb, var(--text) 13%, transparent);
+  /* The text colors dimmed toward the night, for a window behind another. */
+  --text-dim: color-mix(in srgb, var(--text) 80%, var(--night));
+  --muted-dim: color-mix(in srgb, var(--muted) 80%, var(--night));
+  --faint-dim: color-mix(in srgb, var(--faint) 80%, var(--night));
   /* A row held down: a shade deeper than the cursor's. */
   --shade-press: color-mix(in srgb, var(--text) 18%, transparent);
   --ring-cursor: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
@@ -332,10 +336,14 @@ p {
 .fold.is-settled > .fold-inner {
   overflow: visible;
 }
+/* Reduce motion: it opens and shuts at once, its contents fading. */
 @media (prefers-reduced-motion: reduce) {
-  .fold,
-  .fold-inner {
+  .fold {
     transition: none;
+  }
+  .fold-inner {
+    transform: none;
+    transition: opacity var(--t-micro) var(--ease-smooth);
   }
 }
 /* A column sliding shut or open (startSlide in Resizer.tsx): the grid takes
@@ -347,6 +355,9 @@ p {
 }
 .app.is-sliding .column-sessions > :first-child {
   min-width: var(--w-sessions-full);
+}
+.app.is-sliding > .column-terminal {
+  min-width: var(--w-slide-keep, 0);
 }
 .column-terminal {
   grid-area: 1 / 4;
@@ -747,6 +758,12 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .has-slide {
   position: relative;
   isolation: isolate;
+}
+/* A list with ListMotion and no fill, or a row copy leaving one (useFlip.ts):
+   positioned, for the copy and for rows' places to be measured in it. */
+.has-list,
+.has-leaving {
+  position: relative;
 }
 .slide-hl {
   position: absolute;
@@ -1620,15 +1637,17 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
    overlay views put their title and actions in it the same way. */
 /* The window behind another: its chrome (the rail and the title bands)
    recedes a little, as a Mac window's does, and comes back with the focus
-   (windowFocus.ts). Its words and glyphs dim; what says a state (status
-   pills, plates, count badges) keeps its strength. A filter, so it never
-   fights an element's own opacity. */
-.top-band :is(h1, h2, .band-where, .usage-sub) {
-  transition: filter var(--t-micro) var(--ease-smooth);
+   (windowFocus.ts). Its text colors step 20% toward the night, so its words
+   and glyphs dim (they draw in currentColor); what says a state (status
+   pills, plates, count badges) has colors of its own and keeps them. Only
+   colors change: no layers, nothing repositioned. */
+:root[data-blurred] :is(.app-rail, .top-band) {
+  --text: var(--text-dim);
+  --muted: var(--muted-dim);
+  --faint: var(--faint-dim);
 }
-:root[data-blurred] .app-rail .rail-btn > svg,
-:root[data-blurred] .top-band :is(h1, h2, .band-where, .usage-sub, .band-tab, .btn, .icon-btn) {
-  filter: opacity(0.8);
+.top-band :is(h1, h2, .band-where, .usage-sub) {
+  transition: color var(--t-micro) var(--ease-smooth);
 }
 .top-band {
   container: band / inline-size;
@@ -1737,8 +1756,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   font-weight: 550;
   transition:
     color var(--dur-quick) var(--ease-quick),
-    background var(--dur-quick) var(--ease-quick),
-    filter var(--t-micro) var(--ease-smooth);
+    background var(--dur-quick) var(--ease-quick);
 }
 /* Only where there's a pointer: a tap leaves :hover stuck on a phone. */
 @media (hover: hover) {
@@ -2052,8 +2070,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     scale var(--t-micro) var(--ease-smooth),
     background-color var(--t-micro) var(--ease-smooth),
     border-color var(--t-micro) var(--ease-smooth),
-    color var(--t-micro) var(--ease-smooth),
-    filter var(--t-micro) var(--ease-smooth);
+    color var(--t-micro) var(--ease-smooth);
 }
 .btn:active:not(:disabled) {
   scale: var(--scale-press);
@@ -2071,9 +2088,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   transition-duration: 0s;
 }
 .rail-btn > svg {
-  transition:
-    scale var(--t-micro) var(--ease-smooth),
-    filter var(--t-micro) var(--ease-smooth);
+  transition: scale var(--t-micro) var(--ease-smooth);
 }
 .rail-btn:active:not(:disabled) > svg {
   scale: calc(1 - (1 - var(--scale-press)) * 2);
@@ -2187,6 +2202,11 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+/* The first 120ms: the space, nothing in it yet. */
+.skeleton.is-blank {
+  visibility: hidden;
 }
 .skeleton-row {
   display: flex;
@@ -2217,13 +2237,9 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
     fade var(--t-micro) var(--ease-smooth),
     status-spin 0.9s linear infinite;
 }
-.loaded-in {
-  display: contents;
-}
-.loaded-in > *,
 .settings-pane.is-loaded > *,
 .feed.is-loaded > :not(.feed-head),
-.inbox.is-loaded .inbox-body > :not([aria-busy]) {
+.inbox.is-loaded .inbox-body > * {
   animation: fade var(--t-micro) var(--ease-smooth);
 }
 
@@ -4852,8 +4868,7 @@ td.task-last {
     opacity var(--dur-quick) var(--ease-quick),
     scale var(--t-micro) var(--ease-smooth),
     background-color var(--t-micro) var(--ease-smooth),
-    color var(--t-micro) var(--ease-smooth),
-    filter var(--t-micro) var(--ease-smooth);
+    color var(--t-micro) var(--ease-smooth);
 }
 .band:hover .band-actions .icon-btn,
 .band:focus-within .band-actions .icon-btn {

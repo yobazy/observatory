@@ -1,70 +1,51 @@
-// A list or pane loading: its skeleton at the content's size at once, a
-// spinner over it only if it takes past 300ms (and then for 300ms at
-// least), then the content crossfading in (loading.ts has the timings).
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { loadPhase, nextPhaseAt } from "../nebula/loading";
+// A list or pane loading (loading.ts has the timings): nothing for 120ms,
+// then its skeleton at the content's size, a spinner on it only if it takes
+// past 300ms (and then for 300ms at least), then the content crossfading
+// in. The region that stays carries aria-busy; the bars are hidden from
+// screen readers, and the spinner says "Loading".
+import { useEffect, useRef, useState } from "react";
+import { loadPhase, nextPhaseAt, type LoadPhase } from "../nebula/loading";
 
-/** What to show while `loading`: "skeleton", "spinner" or "content". */
-export function useLoadPhase(loading: boolean) {
-  const start = useRef<number | null>(loading ? Date.now() : null);
-  const done = useRef<number | null>(null);
-  // Content that was never waited for comes in without a fade.
-  const waited = useRef(loading);
-  if (loading && start.current === null) {
-    start.current = Date.now();
-    done.current = null;
-    waited.current = true;
-  }
-  if (!loading && start.current !== null && done.current === null) done.current = Date.now();
+/** How long after loading the content counts as fresh: what fades it in. */
+const FRESH_MS = 400;
+
+/** What to show while `loading`, and whether the content has only just
+ *  come after a wait (`fresh`, for its fade, so a later tab switch or
+ *  filter doesn't fade it again). A second load starts it over. */
+export function useLoadPhase(loading: boolean): { phase: LoadPhase; fresh: boolean } {
+  const t = useRef<{ start: number | null; done: number | null; shown: number | null }>({ start: loading ? Date.now() : null, done: null, shown: null });
+  const now = Date.now();
+  if (loading && (t.current.start === null || t.current.done !== null)) t.current = { start: now, done: null, shown: null };
+  if (!loading && t.current.start !== null && t.current.done === null) t.current.done = now;
+  const { start, done } = t.current;
+  const phase = start === null ? "content" : loadPhase(start, now, done);
+  if (phase === "content" && start !== null && t.current.shown === null) t.current.shown = now;
+  const fresh = t.current.shown !== null && now - t.current.shown < FRESH_MS;
   const [, tick] = useState(0);
-  const phase = start.current === null ? "content" : loadPhase(start.current, Date.now(), done.current);
   useEffect(() => {
-    if (start.current === null) return;
-    const at = nextPhaseAt(start.current, Date.now(), done.current);
+    const at = start === null ? null : phase === "content" ? (fresh ? t.current.shown! + FRESH_MS : null) : nextPhaseAt(start, Date.now(), done);
     if (at === null) return;
-    const t = window.setTimeout(() => tick((n) => n + 1), at - Date.now());
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => tick((n) => n + 1), Math.max(0, at - Date.now()));
+    return () => window.clearTimeout(timer);
   });
-  return { phase, waited: waited.current };
+  return { phase, fresh };
 }
 
-/** A list's place while it loads, for `phase` from useLoadPhase: its
- *  skeleton, with a spinner on it after 300ms. */
-export function Pending({ phase, rows, lines }: { phase: string; rows: number; lines?: number }) {
+/** A list's place while it loads, for `phase` from useLoadPhase: blank,
+ *  then its skeleton, then a spinner on it. */
+export function Pending({ phase, rows, lines = 2 }: { phase: LoadPhase; rows: number; lines?: number }) {
   return (
-    <div className="skeleton" aria-busy="true">
-      <SkeletonRows rows={rows} lines={lines} />
+    <div className={`skeleton${phase === "blank" ? " is-blank" : ""}`}>
+      <div aria-hidden>
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="skeleton-row">
+            {Array.from({ length: lines }, (_, j) => (
+              <span key={j} className="skeleton-line" style={{ width: `${j ? 55 + ((i * 17) % 30) : 70 + ((i * 11) % 25)}%` }} />
+            ))}
+          </div>
+        ))}
+      </div>
       {phase === "spinner" && <span className="skeleton-spin" role="status" aria-label="Loading" />}
     </div>
-  );
-}
-
-/** `children` once loaded; until then `skeleton`, with a spinner on it
- *  after 300ms. */
-export function Loaded({ loading, skeleton, children }: { loading: boolean; skeleton: ReactNode; children: ReactNode }) {
-  const { phase, waited } = useLoadPhase(loading);
-  if (phase !== "content")
-    return (
-      <div className="skeleton" aria-busy="true">
-        {skeleton}
-        {phase === "spinner" && <span className="skeleton-spin" role="status" aria-label="Loading" />}
-      </div>
-    );
-
-  return waited ? <div className="loaded-in">{children}</div> : <>{children}</>;
-}
-
-/** Grey bars where `rows` rows of a list will be, `lines` lines each. */
-export function SkeletonRows({ rows, lines = 2 }: { rows: number; lines?: number }) {
-  return (
-    <>
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="skeleton-row">
-          {Array.from({ length: lines }, (_, j) => (
-            <span key={j} className="skeleton-line" style={{ width: `${j ? 55 + ((i * 17) % 30) : 70 + ((i * 11) % 25)}%` }} />
-          ))}
-        </div>
-      ))}
-    </>
   );
 }

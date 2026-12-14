@@ -234,7 +234,7 @@ export function InboxView() {
   const inPane = [...list, ...putOff].filter((w) => keyOf(w) === focus || leaving.some((l) => keyOf(l.w) === keyOf(w)));
 
   return (
-    <section className={`usage inbox${load.waited ? " is-loaded" : ""}`} aria-labelledby="inbox-title">
+    <section className={`usage inbox${load.fresh ? " is-loaded" : ""}`} aria-labelledby="inbox-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
           <h1 id="inbox-title">Decisions</h1>
@@ -253,8 +253,8 @@ export function InboxView() {
           </button>
         </div>
       </header>
-      <div className="usage-body inbox-body">
-        {load.phase !== "content" && <nav className="inbox-rail" aria-busy="true"><Pending phase={load.phase} rows={5} /></nav>}
+      <div className="usage-body inbox-body" aria-busy={load.phase !== "content" || undefined}>
+        {load.phase !== "content" && <div className="inbox-rail"><Pending phase={load.phase} rows={5} /></div>}
         {live.length > 0 && load.phase === "content" && (
           <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
             <ListMotion attr="key" />

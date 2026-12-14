@@ -3,7 +3,8 @@
 // down; digits that stayed hold still. Tabular figures, so nothing shifts
 // sideways. With `fade` (and under Reduce motion) it crossfades in place
 // instead (styles.css). Once a change has played it's plain digits again.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { T } from "../nebula/motion";
 
 /** `value` shown as `text` (default its digits, "99+" say). */
 export function RollingNumber({ value, text = String(value), fade, className }: { value: number; text?: string; fade?: boolean; className?: string }) {
@@ -15,6 +16,13 @@ export function RollingNumber({ value, text = String(value), fade, className }: 
   // The change that has finished playing.
   const [played, setPlayed] = useState(0);
   const still = n === played;
+  // Out of sight (a hidden rail, a background tab) no animation ends: it
+  // settles by the clock too.
+  useEffect(() => {
+    if (still) return;
+    const t = window.setTimeout(() => setPlayed(n), T.ui + 50);
+    return () => window.clearTimeout(t);
+  }, [n, still]);
   // Digits line up from the right, so a 9 going to 10 rolls only the ones
   // and brings in the tens, and 10 going to 9 rolls the tens away.
   const width = Math.max(text.length, prev.length);

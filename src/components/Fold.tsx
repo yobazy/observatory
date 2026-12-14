@@ -13,20 +13,21 @@ import { ease, reducedMotion } from "../nebula/reducedMotion";
 
 /** How long a fold takes: .fold's --fold-ms in styles.css is --t-layout. */
 const FOLD_MS = T.layout;
-/** Between the rows coming in as it opens, and how many come in turn. */
+/** Between the rows coming in as it opens, and after how many they come together. */
 const STAGGER_MS = 15;
 const STAGGER_MAX = 6;
 
-/** Opening, its first rows come in one after another, each from 4px up. */
+/** Opening, its rows come in one after another, each from 4px up; past
+ *  the sixth they come with the sixth. */
 function stagger(box: HTMLElement | null) {
   const inner = box?.firstElementChild;
   if (!inner || reducedMotion()) return;
   const lis = inner.querySelectorAll<HTMLElement>("li");
-  const rows = [...(lis.length ? lis : inner.children)].slice(0, STAGGER_MAX) as HTMLElement[];
+  const rows = [...(lis.length ? lis : inner.children)] as HTMLElement[];
   rows.forEach((row, i) =>
     row.animate(
       { opacity: [0, 1], transform: ["translateY(-4px)", "none"] },
-      { duration: T.ui, delay: i * STAGGER_MS, easing: ease("snappy"), fill: "backwards" },
+      { duration: T.ui, delay: Math.min(i, STAGGER_MAX) * STAGGER_MS, easing: ease("snappy"), fill: "backwards" },
     ),
   );
 }

@@ -269,7 +269,7 @@ export function Sidebar({
       </div>
 
       <PreviewArea className="sidebar-scroll">
-        <ListMotion attr="agent" />
+        <ListMotion attr="agent" scope={inbox ? "inbox" : "threads"} />
         <ParkNotice />
         {inbox ? (
           <InboxFeed />

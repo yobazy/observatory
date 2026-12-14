@@ -121,7 +121,7 @@ export function InboxFeed() {
   const away = rows.some((r) => r.kind === "finished");
   const load = useLoadPhase(!state.loaded);
   return (
-    <section className={`feed${load.waited ? " is-loaded" : ""}`} aria-label="Inbox">
+    <section className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
       <header className="feed-head">
         <h2 title="Everything waiting on you, finished while you were away, or flagged to follow up, in every project. Waiting comes first, then the newest.">
           Inbox <span className="projects-count">{rows.length}</span>

@@ -1,22 +1,112 @@
 // A list's motion, dropped in as the first child of the scrolling list it
 // moves: rows glide to new places, fade in as they join and out as they go
-// (useFlip.ts), and the open row's fill slides between rows
-// (SlidingHighlight.tsx). `attr` names the data attribute rows carry their
-// key in.
+// (useFlip.ts), and the open row's fill, one shape under the rows, slides
+// from the row you were on to the one you picked (Apple's row selection)
+// instead of one row going dark as another lights. `attr` names the data
+// attribute rows carry their key in; `scope` names which list it is, so
+// swapping one list for another in the same place (Threads, Inbox) cuts.
+//
+// One pass after each render, reads before writes: the rows first, then the
+// fill, which rides along with its row's glide. Picks closer than 100ms
+// (held arrow keys) move the fill at once so it never trails the cursor. A
+// list resizing on its own (a fold settling, a row growing) is measured
+// again without moving anything.
+import { useLayoutEffect, useRef } from "react";
 import { useAppState } from "../nebula/store";
-import { useRef } from "react";
-import { useFlip } from "./useFlip";
-import { SlidingHighlight } from "./SlidingHighlight";
+import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
+import { FlipList, placeIn, type Place } from "./useFlip";
 
-export function ListMotion({ attr, exit = true, highlight = true }: { attr: string; exit?: boolean; highlight?: boolean }) {
+/** Rows that can be the open one, in any of the lists. */
+const SELECTED = ":is(.row, .side-row, .feed-row).is-selected, .inbox-row.is-on";
+const REPEAT_MS = 100;
+
+export function ListMotion({ attr, scope, exit = true, highlight = true }: { attr: string; scope?: string; exit?: boolean; highlight?: boolean }) {
   // Each change to the app may move a row.
   useAppState();
   const mark = useRef<HTMLSpanElement>(null);
-  useFlip(() => mark.current?.parentElement ?? null, { attr, enter: true, exit });
+  const hl = useRef<HTMLDivElement>(null);
+  const list = useRef<FlipList | null>(null);
+  list.current ??= new FlipList(attr, { enter: true, exit });
+  const fill = useRef<{ row: Element | null; at: number; place: Place | null; scope: string | undefined }>({ row: null, at: 0, place: null, scope });
+  const watch = useRef<ResizeObserver | null>(null);
+  // For the resize watcher, which outlives renders.
+  const now = useRef(scope);
+  now.current = scope;
+
+  const run = (resized: boolean) => {
+    const box = mark.current?.parentElement;
+    if (!box) return;
+    // Rows added since the last look are watched too.
+    for (const child of box.children) watch.current?.observe(child);
+    if (resized) list.current!.record(box, now.current);
+    const glides = resized ? null : list.current!.pass(box, now.current);
+    if (highlight) place(box, glides, resized);
+  };
+
+  const place = (box: HTMLElement, glides: Map<string, number> | null, resized: boolean) => {
+    const el = hl.current;
+    if (!el) return;
+    const row = ([...box.querySelectorAll<HTMLElement>(SELECTED)].find((r) => r.offsetParent && !r.closest("[data-ghost]")) ?? null) as HTMLElement | null;
+    const f = fill.current;
+    const swapped = f.scope !== now.current;
+    f.scope = now.current;
+    if (!row) {
+      el.style.opacity = "0";
+      f.row = null;
+      f.place = null;
+      return;
+    }
+    const to = placeIn(row, box);
+    const at = performance.now();
+    const picked = row !== f.row;
+    const same = !picked && f.place && to.top === f.place.top && to.left === f.place.left && to.width === f.place.width && to.height === f.place.height;
+    // Its row hasn't moved: whatever it's doing carries on.
+    if (same) return;
+    // Where it shows now, a slide under way included, before anything moves.
+    const shown = picked && f.row && !swapped && !resized ? el.getBoundingClientRect() : null;
+    const b = shown ? box.getBoundingClientRect() : null;
+    const slide = shown && b && at - f.at > REPEAT_MS && !reducedMotion();
+    if (picked) f.at = at;
+    f.row = row;
+    f.place = to;
+    if (picked) for (const a of el.getAnimations()) a.cancel();
+    el.style.opacity = "1";
+    el.style.width = `${to.width}px`;
+    el.style.height = `${to.height}px`;
+    el.style.transform = `translate(${to.left}px, ${to.top}px)`;
+    if (slide) {
+      // A WAAPI slide on transform alone, to wherever its row is (the end
+      // is left to the style, so a row moving mid-slide takes it along):
+      // it runs on the compositor, and starts when the frame after the
+      // pick is drawn, so a pick that sets off heavy work still gets it all.
+      const from = `translate(${shown.left - b.left + box.scrollLeft}px, ${shown.top - b.top + box.scrollTop}px) scale(${shown.width / to.width}, ${shown.height / to.height})`;
+      el.animate([{ offset: 0, transform: from }], { duration: dur("micro"), easing: ease("smooth") });
+      return;
+    }
+    // Its row gliding to a new place (a re-sort): it glides with it.
+    const dy = glides?.get(row.getAttribute(`data-${attr}`) ?? "");
+    if (dy) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }], { duration: dur("ui"), easing: ease("snappy"), composite: "add" });
+  };
+
+  useLayoutEffect(() => run(false));
+  useLayoutEffect(() => {
+    const box = mark.current?.parentElement;
+    if (!box) return;
+    const cls = highlight ? "has-slide" : "has-list";
+    box.classList.add(cls);
+    watch.current = new ResizeObserver(() => run(true));
+    for (const child of box.children) watch.current.observe(child);
+    return () => {
+      watch.current?.disconnect();
+      watch.current = null;
+      box.classList.remove(cls);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <>
       <span ref={mark} hidden />
-      {highlight && <SlidingHighlight />}
+      {highlight && <div ref={hl} className="slide-hl" aria-hidden />}
     </>
   );
 }

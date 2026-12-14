@@ -12,6 +12,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { T } from "../nebula/motion";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
+import { Shelf } from "../nebula/exitShelf";
 
 /** One part of the exit: `sel` picks it inside the element (unset is the
  *  element itself), `to` is where it goes. Reduce motion keeps only the
@@ -39,7 +40,7 @@ export type ExitSpec = {
   same?: (el: HTMLElement, copy: HTMLElement) => boolean;
 };
 
-const copies = new Map<string, HTMLElement>();
+const copies = new Shelf<HTMLElement>();
 
 /** Plays `spec` on a copy of `ref`'s element when it unmounts. `key` names
  *  it: one copy per key, and what a reopen comes back from. */
@@ -58,11 +59,11 @@ export function useExit(ref: RefObject<HTMLElement | null>, key: string, spec: E
     // copy of one that closed in the same commit has been made.
     queueMicrotask(() => {
       const { key, spec } = latest.current;
-      const copy = copies.get(key);
-      if (!copy || !el.isConnected) return;
-      copies.delete(key);
+      if (!el.isConnected) return;
+      const copy = copies.take(key);
+      if (!copy) return;
       if ((spec.same ?? samePlace)(el, copy)) comeBack(el, copy, spec);
-      else copies.set(key, copy);
+      else copies.put(key, copy);
     });
   });
   useLayoutEffect(
@@ -147,8 +148,7 @@ function leave(copy: HTMLElement, from: (Style | null)[], key: string, parent: N
       n.scrollLeft = left;
     }
   }
-  copies.get(key)?.remove();
-  copies.set(key, copy);
+  copies.put(key, copy);
   const wait = spec.prelude?.(copy) ?? 0;
   const parts = spec.partsAt?.(parent) ?? spec.parts;
   const ms = dur(spec.ms ?? "exit");
@@ -160,10 +160,7 @@ function leave(copy: HTMLElement, from: (Style | null)[], key: string, parent: N
     const start = from[i] ?? styleOf(node, Object.keys(to));
     node.animate([pick(start, Object.keys(to)), to], { duration: ms, delay: wait, easing: ease("smooth"), fill: "both" });
   }
-  setTimeout(() => {
-    copy.remove();
-    if (copies.get(key) === copy) copies.delete(key);
-  }, wait + ms + 20);
+  setTimeout(() => copies.done(key, copy), wait + ms + 20);
 }
 
 /** `el` opening while its copy is still leaving: take the copy away and

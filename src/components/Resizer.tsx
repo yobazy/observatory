@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
-import { ease, reducedMotion } from "../nebula/reducedMotion";
+import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { T } from "../nebula/motion";
 
 /** A column width the user drags, remembered across launches. */
@@ -184,36 +184,53 @@ export function isSliding(): boolean {
  *  them move over. Afterwards terminals hear "observatory:slid" and fit,
  *  once, to where things landed. */
 export function startSlide(app: HTMLElement | null) {
-  if (!app || reducedMotion()) return;
+  if (!app) return;
+  const still = reducedMotion();
   const cols = [...app.querySelectorAll<HTMLElement>(":scope > .column")];
+  // Where each stands on screen now, a slide under way included, and how
+  // far its contents have slid within it.
   const before = cols.map((c) => c.getBoundingClientRect());
-  slidingUntil = Date.now() + SLIDE_MS + 40;
+  const slid = cols.map((c) => (c.firstElementChild ? new DOMMatrixReadOnly(getComputedStyle(c.firstElementChild).transform).m41 : 0));
+  const ms = dur("ui");
+  slidingUntil = Date.now() + ms + 40;
   app.classList.add("is-sliding");
+  // The last column keeps its width while the others make room, laid out
+  // past the window's edge, so no bare strip opens at the right; it takes
+  // its new width once, at the end.
+  const term = cols.findIndex((c) => c.classList.contains("column-terminal"));
+  if (term >= 0) app.style.setProperty("--w-slide-keep", `${before[term].width}px`);
   // After the change has laid out, before it paints.
   requestAnimationFrame(() => {
     const easing = ease("snappy");
     cols.forEach((col, i) => {
       const was = before[i];
-      const now = col.getBoundingClientRect();
       const content = col.firstElementChild as HTMLElement | null;
-      // A slide still under way (shut, then opened again) gives way.
-      for (const anim of [...col.getAnimations(), ...(content?.getAnimations() ?? [])]) anim.cancel();
-      if (was.width > 1 && now.width <= 1 && content) {
+      // A slide still under way (shut, then opened again) gives way, from
+      // where it had got to.
+      for (const anim of [...col.getAnimations(), ...(content?.getAnimations() ?? [])]) if (!(anim instanceof CSSAnimation)) anim.cancel();
+      const now = col.getBoundingClientRect();
+      if (still) {
+        // Reduce motion: no slide; what changed fades in where it lands.
+        if (Math.abs(was.width - now.width) >= 1 || Math.abs(was.left - now.left) >= 1)
+          col.animate({ opacity: [0, 1] }, { duration: ms, easing });
+      } else if (was.width > 1 && now.width <= 1 && content) {
         // Going: its contents slide away, the column already gone.
-        content.animate([{ transform: "none" }, { transform: `translateX(${-was.width}px)` }], { duration: SLIDE_MS, easing, fill: "forwards" });
+        content.animate([{ transform: `translateX(${slid[i]}px)` }, { transform: `translateX(${-was.width}px)` }], { duration: ms, easing, fill: "forwards" });
       } else if (was.width <= 1 && now.width > 1 && content) {
-        content.animate([{ transform: `translateX(${-now.width}px)` }, { transform: "none" }], { duration: SLIDE_MS, easing });
+        // Coming: from behind the rail, or from where it was going back to.
+        content.animate([{ transform: `translateX(${slid[i] || -now.width}px)` }, { transform: "none" }], { duration: ms, easing });
       } else if (Math.abs(was.left - now.left) >= 1) {
-        col.animate([{ transform: `translateX(${was.left - now.left}px)` }, { transform: "none" }], { duration: SLIDE_MS, easing });
+        col.animate([{ transform: `translateX(${was.left - now.left}px)` }, { transform: "none" }], { duration: ms, easing });
       }
     });
   });
   window.clearTimeout(slideTimer);
   slideTimer = window.setTimeout(() => {
     app.classList.remove("is-sliding");
+    app.style.removeProperty("--w-slide-keep");
     slidingUntil = 0;
     window.dispatchEvent(new Event("observatory:slid"));
-  }, SLIDE_MS + 40);
+  }, ms + 40);
 }
 
 /** Whether a hidden column still has its contents: for as long as it

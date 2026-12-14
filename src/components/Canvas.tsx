@@ -14,7 +14,7 @@ import { cardsOf, dropZone, layout, px, resizeSplit, clampRatio, VIEW_LABEL, typ
 import { ContextMenu, type MenuItem } from "./Menu";
 import { onViewDrop, useViewDrag, type ViewDrag } from "./cardDrag";
 import { T } from "../nebula/motion";
-import { ease, modalOpen, reducedMotion } from "../nebula/reducedMotion";
+import { dur, ease, modalOpen, reducedMotion } from "../nebula/reducedMotion";
 import "./canvas.css";
 
 export const GAP = 6;
@@ -124,7 +124,7 @@ export function Canvas(p: CanvasProps) {
     return () => onViewDrop(null);
   }, [!!p.onDrop]);
 
-  useCardMotion(root, p.scope, lone);
+  useCardMotion(root, p.scope, lone, !!live);
 
   const overlayBox = p.overlay ? visible.find((v) => v.card.id === (p.overlay!.card ?? p.overlay!.under))?.box ?? visible[0].box : null;
   const overlayOn = !!p.overlay?.card && visible.some((v) => v.card.id === p.overlay!.card);
@@ -314,42 +314,69 @@ function useDropTarget(root: React.RefObject<HTMLDivElement | null>, drag: ViewD
 
 /** The part of the card a drop would fill: half of it at an edge, all of it in the middle. */
 /** A card that's new grows in from the edge it came from (the side it was
- *  split or dropped toward, the one it shares with the canvas), and the
- *  cards beside it move over to their new places on transforms (FLIP).
- *  Sizes take their new values at once: a terminal reflows only once. */
-function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: string | undefined, lone: boolean) {
-  const was = useRef<{ scope: string | undefined; rects: Map<string, DOMRect> }>({ scope, rects: new Map() });
+ *  split or dropped toward, the one it shares with the canvas), a card that
+ *  closes shrinks away toward its own, and the cards beside them move over
+ *  to their new places on transforms (FLIP). Only when the set of cards
+ *  changes: dragging a divider or resizing the window moves nothing extra.
+ *  Sizes take their new values at once, so a terminal reflows only once.
+ *  Under Reduce motion cards fade in and out in place. */
+function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: string | undefined, lone: boolean, dragging: boolean) {
+  const was = useRef<{ scope: string | undefined; set: string; cards: Map<string, { rect: DOMRect; el: HTMLElement }> }>({ scope, set: "", cards: new Map() });
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const rects = new Map<string, DOMRect>();
-    for (const card of el.querySelectorAll<HTMLElement>(":scope > [data-card]")) rects.set(card.dataset.card!, card.getBoundingClientRect());
+    const els = [...el.querySelectorAll<HTMLElement>(":scope > [data-card]")];
+    const set = els.map((c) => c.dataset.card).sort().join(" ");
     const before = was.current;
-    was.current = { scope, rects };
-    if (before.scope !== scope || !before.rects.size || lone || reducedMotion()) return;
+    // Reads first: every card's place, and the canvas's.
+    const cards = new Map(els.map((c) => [c.dataset.card!, { rect: c.getBoundingClientRect(), el: c }]));
+    was.current = { scope, set, cards };
+    if (before.set === set || before.scope !== scope || !before.cards.size || lone || dragging) return;
     const c = el.getBoundingClientRect();
-    for (const card of el.querySelectorAll<HTMLElement>(":scope > [data-card]")) {
-      const r = rects.get(card.dataset.card!)!;
-      const old = before.rects.get(card.dataset.card!);
+    const still = reducedMotion();
+    const edge = (r: DOMRect) => {
+      const near = (a: number, b: number) => Math.abs(a - b) < 8;
+      return near(r.right, c.right) && !near(r.left, c.left) ? (["100%", "50%", 24, 0] as const)
+        : near(r.left, c.left) && !near(r.right, c.right) ? (["0%", "50%", -24, 0] as const)
+        : near(r.bottom, c.bottom) && !near(r.top, c.top) ? (["50%", "100%", 0, 24] as const)
+        : (["50%", "0%", 0, -24] as const);
+    };
+    for (const [id, { rect: r, el: card }] of cards) {
+      const old = before.cards.get(id);
       if (old) {
-        const dx = old.left - r.left;
-        const dy = old.top - r.top;
-        if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)
-          card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: T.ui, easing: ease("snappy"), composite: "add" });
+        const dx = old.rect.left - r.left;
+        const dy = old.rect.top - r.top;
+        if (!still && (Math.abs(dx) >= 1 || Math.abs(dy) >= 1))
+          card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: dur("ui"), easing: ease("snappy"), composite: "add" });
         continue;
       }
       // Out of the edge it shares with the canvas alone.
-      const near = (a: number, b: number) => Math.abs(a - b) < 8;
-      const [ox, oy, tx, ty] =
-        near(r.right, c.right) && !near(r.left, c.left) ? ["100%", "50%", 24, 0]
-        : near(r.left, c.left) && !near(r.right, c.right) ? ["0%", "50%", -24, 0]
-        : near(r.bottom, c.bottom) && !near(r.top, c.top) ? ["50%", "100%", 0, 24]
-        : ["50%", "0%", 0, -24];
+      const [ox, oy, tx, ty] = edge(r);
       card.style.transformOrigin = `${ox} ${oy}`;
-      card.animate(
-        [{ opacity: 0, transform: `translate(${tx}px, ${ty}px) scale(0.96)` }, { opacity: 1, transform: "none" }],
-        { duration: T.view, easing: ease("smooth") },
+      const grow = card.animate(
+        [{ opacity: 0, transform: still ? "none" : `translate(${tx}px, ${ty}px) scale(0.96)` }, { opacity: 1, transform: "none" }],
+        { duration: dur("view"), easing: ease("smooth") },
       );
+      const clear = () => (card.style.transformOrigin = "");
+      grow.finished.then(clear, clear);
+    }
+    // Closed: a copy where it stood shrinks away toward its outer edge.
+    for (const [id, { rect: r, el: gone }] of before.cards) {
+      if (cards.has(id) || gone.isConnected) continue;
+      const copy = gone.cloneNode(true) as HTMLElement;
+      copy.dataset.ghost = "";
+      copy.setAttribute("inert", "");
+      copy.setAttribute("aria-hidden", "true");
+      const [ox, oy, tx, ty] = edge(r);
+      Object.assign(copy.style, { left: `${r.left - c.left}px`, top: `${r.top - c.top}px`, width: `${r.width}px`, height: `${r.height}px`, transformOrigin: `${ox} ${oy}`, zIndex: "1" });
+      el.appendChild(copy);
+      const shrink = copy.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: still ? "none" : `translate(${tx}px, ${ty}px) scale(0.96)` }], {
+        duration: dur("exit"),
+        easing: ease("smooth"),
+        fill: "forwards",
+      });
+      const drop = () => copy.remove();
+      shrink.finished.then(drop, drop);
     }
   });
 }
