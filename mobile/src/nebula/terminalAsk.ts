@@ -70,16 +70,24 @@ export function readAsk(lines: string[]): TerminalAsk | null {
 
 /** A picker's own footer: how to move and tick in it. */
 const NAV = /↑\s*\/\s*↓|\bto navigate\b|\bspace to toggle\b/i;
-/** A row's tick box, before its label. */
-const TICK = /^(?:([☐◯○])|([☒◉●✔✓])|\[([ xX✔✓])\])\s+(.+)$/;
+/** A row's tick box, before its label: ☐ ☒ or [ ] [x]. (◯ ○ ◉ ● are a
+ *  radio list's marks, picked with Enter, not ticked: not read here.) */
+const TICK = /^(?:(☐)|([☒✔✓])|\[([ xX✔✓])\])\s+(.+)$/;
 const MARK = /^[❯›▶]\s*/;
+/** A form's tabs, one per question: "←  ☐ Tabs  ✔ Submit  →". */
+const TABS = /^←.*→$/;
+/** A row that opens a line for your own answer. */
+const OWN = /^(?:other\b|type something)/i;
 
 /** A list with no numbers above a footer that says ↑/↓ moves through it:
- *  one row marked as the current one, every row's label starting in the
- *  same column, a box before each that can be ticked. A row with a box is
- *  ticked with space and the question stays up; one without (Next,
- *  Submit) is picked with Enter. Each is reached by arrow keys from the
- *  mark. Null for anything less sure, which leaves the Keys. */
+ *  rows with a box to tick, then maybe a row or two without (Next,
+ *  Submit), one of them marked as the current one, every row's label in
+ *  the same column. A row with a box is ticked with space and the question
+ *  stays up; one without is picked with Enter, and stays up too when it's
+ *  Next or there are tabs (another question follows). Each is reached by
+ *  arrow keys from the mark. Anything less sure (a line in the rows'
+ *  column that has no box above the last box, radio marks, no mark) is
+ *  null, which leaves the Keys. */
 export function listed(lines: string[]): Question | null {
   const raw = lines.map((l) =>
     l
@@ -93,34 +101,45 @@ export function listed(lines: string[]): Question | null {
   for (let i = end; i >= 0 && end - i < 3; i--) if (NAV.test(raw[i])) foot = i;
   if (foot < 0) return null;
   const col = (l: string) => l.search(/[^\s❯›▶]/);
-  const rows: { text: string; marked: boolean }[] = [];
-  let at = -1;
+  const boxed = (t: string) => TICK.test(t.replace(MARK, ""));
+  const rows: { text: string; marked: boolean; col: number }[] = [];
   let i = foot - 1;
+  // Up from the footer: rows without a box (Next) only until the first
+  // box; from there, only boxes, with no gap, up to the first that isn't.
+  let inBoxes = false;
   for (let blanks = 0; i >= 0; i--) {
     const l = raw[i];
-    if (!l.trim()) {
+    const t = l.trim();
+    if (!t) {
+      if (inBoxes) break;
       if (rows.length && ++blanks > 1) break;
       continue;
     }
-    if (rows.length && col(l) !== at) break;
-    at = col(l);
+    const box = boxed(t);
+    if (inBoxes && !box) break;
+    if (box) inBoxes = true;
     blanks = 0;
-    rows.unshift({ text: l.trim(), marked: MARK.test(l.trim()) });
+    rows.unshift({ text: t, marked: MARK.test(t), col: col(l) });
   }
-  if (rows.length < 2 || rows.filter((r) => r.marked).length !== 1 || at < 1) return null;
-  if (!rows.some((r) => TICK.test(r.text.replace(MARK, "")))) return null;
+  if (!inBoxes || rows.length < 2 || rows.filter((r) => r.marked).length !== 1) return null;
+  if (rows[0].col < 1 || rows.some((r) => r.col !== rows[0].col)) return null;
+  // Tabs above: another question (or the review step) follows this one.
+  const form = raw.slice(Math.max(0, i - 12), i + 1).some((l) => TABS.test(l.trim()));
   const mark = rows.findIndex((r) => r.marked);
   const choices: Choice[] = rows.map((r, n) => {
     const t = r.text.replace(MARK, "");
     const box = t.match(TICK);
     const step = n > mark ? "\x1b[B" : "\x1b[A";
     const moves = Array<string>(Math.abs(n - mark)).fill(step);
+    const label = box ? box[4] : t;
     return {
       key: String(n + 1),
-      label: box ? box[4] : t,
+      label,
       selected: n === mark,
       keys: [...moves, box ? " " : "\r"],
-      ...(box ? { checked: !box[1] && box[3] !== " ", stays: true } : {}),
+      ...(box ? { checked: !!box[2] || (box[3] !== undefined && box[3] !== " ") } : {}),
+      ...(box || form || /^next\b/i.test(label) ? { stays: true } : {}),
+      ...(box && OWN.test(label) ? { typed: true } : {}),
     };
   });
   // The question: the paragraph above the list.
@@ -134,6 +153,18 @@ export function listed(lines: string[]): Question | null {
     above.unshift(t);
   }
   return { prompt: above.join(" "), choices };
+}
+
+/** Key hints a CLI draws under its prompt ("↑/↓ to navigate · Esc to
+ *  cancel"): a key's name, then "to". The buttons say all that. Not a
+ *  prompt's own words ("Type DELETE to confirm"). */
+const HINT = /(?:\besc|\benter|⏎|\btab|\bspace|[↑↓←→]|\bctrl\S*)\s+to\b/i;
+
+/** A prompt's last rows for its box: without key hints, and on a card
+ *  only the last three. */
+export function shownTail(tail: string[], compact: boolean): string {
+  const rows = tail.filter((l) => !HINT.test(l));
+  return (compact ? rows.filter((l) => l.trim()).slice(-3) : rows).join("\n").trim();
 }
 
 /** The narrowest rule that's a CLI's frame rather than an agent's own line. */

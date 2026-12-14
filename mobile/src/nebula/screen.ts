@@ -6,10 +6,10 @@
 import "./navigatorShim";
 import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
-import type { Choice, Question } from "@shared/nebula/question";
+import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
-import { guessSize, readAsk } from "./terminalAsk";
+import { guessSize, listed } from "./terminalAsk";
 import { sizeFor } from "./termSize";
 import { track } from "@/metrics/track";
 
@@ -45,12 +45,34 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
  *  agent may have moved on, or you answered it on the Mac. */
 export async function answer(hostId: string, agent: Agent, q: Question, choice: Choice): Promise<void> {
   const lines = await readScreen(hostId, agent);
-  const ask = lines && readAsk(lines);
-  const now = ask?.kind === "question" ? ask.q : null;
+  const known = lines && findQuestion(lines);
+  const now = known ?? (lines && listed(lines));
   const same = now && now.prompt === q.prompt && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
   if (!same) throw new Error(`${agent.name} isn't asking that any more`);
-  await sendChoice(hostId, { Agent: agent.id }, same);
+  if (known || !same.keys || same.keys.length < 2) return sendChoice(hostId, { Agent: agent.id }, same);
+  await moveThenPick(hostId, agent, same);
 }
+
+/** A list the phone reads itself (terminalAsk's `listed`): the arrows,
+ *  then a look at where the mark landed, and space or Enter only on the
+ *  row you tapped. Anywhere else (a row added, a key lost), it throws and
+ *  presses nothing more. */
+async function moveThenPick(hostId: string, agent: Agent, choice: Choice): Promise<void> {
+  const ref = { Agent: agent.id };
+  const keys = choice.keys!;
+  await sendChoice(hostId, ref, { ...choice, keys: keys.slice(0, -1) });
+  for (let tries = 0; tries < LANDED_TRIES; tries++) {
+    await new Promise((r) => setTimeout(r, LANDED_WAIT_MS));
+    const lines = await readScreen(hostId, agent);
+    const on = lines && listed(lines)?.choices.find((c) => c.selected);
+    if (on?.label === choice.label) return conn(hostId).sendInput(ref, keys[keys.length - 1]);
+  }
+  throw new Error(`Couldn't reach "${choice.label}" in ${agent.name}'s list: open its terminal`);
+}
+
+/** How often, and how many times, a list is read again for where its mark landed. */
+const LANDED_WAIT_MS = 150;
+const LANDED_TRIES = 4;
 
 /** Its key, or its arrow keys then Enter one at a time, so the CLI reads
  *  each as its own press. */

@@ -12,7 +12,7 @@ vi.mock("@/nebula/client", () => ({
 }));
 
 import { readScreen } from "@/nebula/screen";
-import { guessSize, readAsk, shownScreen } from "@/nebula/terminalAsk";
+import { guessSize, readAsk, shownScreen, shownTail } from "@/nebula/terminalAsk";
 import { decodeBase64 } from "@/lib/base64";
 import { agent } from "./fixtures";
 import * as screens from "./screens";
@@ -67,21 +67,55 @@ describe("what a terminal asks, read off its screen", () => {
     ]);
   });
 
-  it("a list with boxes and no numbers, moved through with ↑/↓, comes up as its rows: ticked with space, Next with Enter", () => {
+  it("a list with boxes and no numbers, moved through with ↑/↓, comes up as its rows: ticked with space, Next with Enter, all keeping the form up", () => {
     const a = question(readAsk(screens.tickList));
     expect(a.prompt).toBe("Which tabs should the phone keep in its bar? The rest move under More.");
-    expect(a.choices.map((c) => [c.label, c.checked, c.keys, !!c.stays])).toEqual([
-      ["Chat", false, [" "], true],
-      ["Tasks", true, ["\x1b[B", " "], true],
-      ["Other", false, ["\x1b[B", "\x1b[B", " "], true],
-      ["Next", undefined, ["\x1b[B", "\x1b[B", "\x1b[B", "\r"], false],
+    expect(a.choices.map((c) => [c.label, c.checked, c.keys, !!c.stays, !!c.typed])).toEqual([
+      ["Chat", false, [" "], true, false],
+      ["Tasks", true, ["\x1b[B", " "], true, false],
+      ["Other", false, ["\x1b[B", "\x1b[B", " "], true, true],
+      ["Next", undefined, ["\x1b[B", "\x1b[B", "\x1b[B", "\r"], true, false],
     ]);
     // The mark further down: the rows above are reached with ↑.
     const lower = question(readAsk(screens.tickList.map((l) => (l === "❯ ☐ Chat" ? "  ☐ Chat" : l === "  ☐ Other" ? "❯ ☐ Other" : l))));
     expect(lower.choices.map((c) => c.keys)).toEqual([["\x1b[A", "\x1b[A", " "], ["\x1b[A", " "], [" "], ["\x1b[B", "\r"]]);
-    // No mark on screen, or rows without boxes: not sure enough, so the keys.
+  });
+
+  it("a lone question's Submit ends it; with tabs above, it keeps the form up", () => {
+    const lone = ["Which tabs?", "", "❯ ☐ Chat", "  ☐ Tasks", "", "  Submit", "↑/↓ to navigate · space to toggle · esc to cancel"];
+    expect(question(readAsk(lone)).choices.map((c) => [c.label, !!c.stays])).toEqual([
+      ["Chat", true],
+      ["Tasks", true],
+      ["Submit", false],
+    ]);
+    expect(question(readAsk(["←  ☐ Tabs  ☐ Theme  ✔ Submit  →", "", ...lone])).choices[2].stays).toBe(true);
+  });
+
+  it("a line in the rows' column above the boxes is the question, never a row, so the arrows count only boxes", () => {
+    const q = question(readAsk(["  Which tabs should stay?", "  ❯ ☐ Chat", "    ☐ Tasks", "    Next", "↑/↓ to navigate · space to toggle"].map((l) => l)));
+    expect(q.choices.map((c) => [c.label, c.keys])).toEqual([
+      ["Chat", [" "]],
+      ["Tasks", ["\x1b[B", " "]],
+      ["Next", ["\x1b[B", "\x1b[B", "\r"]],
+    ]);
+    expect(q.prompt).toBe("Which tabs should stay?");
+  });
+
+  it("a description line among the rows, radio marks, no mark, or rows without boxes leave the Keys", () => {
+    // A note under a row: the rows can't be counted for sure.
+    expect(readAsk(["Which tabs?", "", "❯ ☐ Chat", "    Where you text the assistant", "  ☐ Tasks", "  Next", "↑/↓ to navigate · space to toggle"])?.kind).toBe("text");
+    expect(readAsk(["Which tabs?", "", "  ☐ Chat", "    where you text", "❯ ☐ Tasks", "    what runs", "  Next", "↑/↓ to navigate · space to toggle"])?.kind).toBe("text");
+    // A radio list: Enter picks, nothing is ticked.
+    expect(readAsk(["Which theme?", "", "❯ ◉ Dark", "  ◯ Light", "↑/↓ to navigate · esc to cancel"])?.kind).toBe("text");
     expect(readAsk(screens.tickList.map((l) => l.replace("❯", " ")))?.kind).toBe("text");
     expect(readAsk(["Pick one:", "", "❯ Chat", "  Tasks", "↑/↓ to navigate · esc to cancel"])?.kind).toBe("text");
+  });
+
+  it("a prompt's box leaves out the CLI's key hints, never the prompt's own words", () => {
+    expect(shownTail(["Delete the branch fix-a?", "Type DELETE to confirm", "Esc to cancel · Enter to submit", "↑/↓ to navigate · space to toggle"], false)).toBe(
+      "Delete the branch fix-a?\nType DELETE to confirm",
+    );
+    expect(shownTail(["one", "", "two", "three", "four", "Press enter to confirm or esc to cancel"], true)).toBe("two\nthree\nfour");
   });
 
   it("a y/n prompt comes up as Yes and No, answered with the letter or the word it asks for", () => {

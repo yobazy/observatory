@@ -23,7 +23,7 @@ import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
 import { leavingProject, type Choice, type Question } from "@shared/nebula/question";
 import { answer, readScreen } from "@/nebula/screen";
-import { readAsk, type TerminalAsk } from "@/nebula/terminalAsk";
+import { readAsk, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
 import { toast } from "@/nebula/toast";
@@ -65,13 +65,16 @@ export function AskPanel({
   // The keys and the line to type on: open for a prompt only a typed line
   // answers (not on a card, where Keys opens them), or once you ask for
   // them, or once a choice opens a line.
-  const [typing, setTyping] = useState(ask.kind === "text" && !compact);
+  // A menu only the keys answer: open on a card too.
+  const [typing, setTyping] = useState((ask.kind === "text" && !compact) || ask.kind === "menu");
   const [ownAnswer, setOwnAnswer] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const keyboard = useKeyboardUp();
   useEffect(() => {
-    if (ask.kind === "text" && !compact) setTyping(true);
+    if ((ask.kind === "text" && !compact) || ask.kind === "menu") setTyping(true);
   }, [ask.kind, compact]);
+  // A prompt a typed line answers says so on its button.
+  const reply = ask.kind === "text";
 
   // S84: the tapped choice says Sending… at once, and a second tap before
   // the first is through does nothing.
@@ -189,10 +192,10 @@ export function AskPanel({
           style={({ pressed }) => [styles.keysBtn, typing && styles.keysOn, pressed && { opacity: 0.7 }]}
           accessibilityRole="button"
           accessibilityState={{ expanded: typing }}
-          accessibilityLabel={typing ? "Hide the keys" : "Keys: type into its terminal, or press Esc, Tab, arrows"}
+          accessibilityLabel={typing ? "Hide the keys" : reply ? "Type a reply into its terminal" : "Keys: type into its terminal, or press Esc, Tab, arrows"}
         >
           <View style={styles.keyCap} />
-          <Text style={styles.keysText}>Keys</Text>
+          <Text style={styles.keysText}>{reply && !typing ? "Type a reply" : "Keys"}</Text>
         </Pressable>
         {compact ? null : (
           <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={SLOP} accessibilityRole="button" style={{ marginLeft: "auto" }}>
@@ -202,16 +205,6 @@ export function AskPanel({
       </View>
     </View>
   );
-}
-
-/** Key hints a CLI draws under its prompt ("↑/↓ to navigate · Esc to
- *  cancel"): the buttons say all that. */
-const HINT = /(?:\bto (?:navigate|select|cancel|toggle|switch|confirm|submit|interrupt)\b|\besc to\b)/i;
-
-/** The prompt's last rows, for its box: without key hints, the last few on a card. */
-function shownTail(tail: string[], compact: boolean): string {
-  const rows = tail.filter((l) => !HINT.test(l));
-  return (compact ? rows.filter((l) => l.trim()).slice(-3) : rows).join("\n").trim();
 }
 
 /** A box a list's row is ticked in. */
