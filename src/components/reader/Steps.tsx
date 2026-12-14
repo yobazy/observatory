@@ -121,7 +121,7 @@ export const Steps = memo(function Steps({
   // The plan as this run left it, under its last step that set or read it.
   const plan = planned?.run ?? null;
   const rows = subs.length > 0 && (
-    <div className={`rd-subs${fresh ? " is-new" : ""}`}>
+    <div className={`rd-subs${fresh ? " is-new" : ""}`} data-n={others.length ? undefined : entry.n}>
       {subs.map((sub, i) => (
         <SubagentRow key={sub.call ?? i} sub={sub} onOpen={sub.call ? onOpenAgent : undefined} />
       ))}
@@ -130,7 +130,7 @@ export const Steps = memo(function Steps({
   if (!others.length) return rows || null;
   return (
     <>
-      <details className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
+      <details data-n={entry.n} className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}>
         <summary aria-live="polite">
           <span className={`rd-steps-say${running ? " is-live" : ""}`}>{stepsSentence(others, running)}</span>
           {failed > 0 && <span className="rd-steps-failed"> · {failed} failed</span>}

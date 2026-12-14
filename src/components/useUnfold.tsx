@@ -1,10 +1,12 @@
-import { useLayoutEffect, useRef, useState, type MutableRefObject, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 /** The Read view's "N earlier turns" fold. Opening it adds the earlier turns
  *  above you, and WebKit doesn't anchor the scroll, so this keeps where you
  *  were: you scroll up into them instead of landing at the thread's start.
- *  `setUnfolded` opens it without that, for callers that scroll themselves. */
-export function useUnfold(scroller: RefObject<HTMLDivElement | null>, stick: MutableRefObject<boolean>, lastTop: MutableRefObject<number>) {
+ *  `setTop` is the Read view's own scroll, so keeping your place isn't read
+ *  as you scrolling. `setUnfolded` opens it without that, for callers that
+ *  scroll themselves. */
+export function useUnfold(scroller: RefObject<HTMLDivElement | null>, setTop: (top: number) => void) {
   const [unfolded, setUnfolded] = useState(false);
   const from = useRef<number | null>(null);
   const unfold = () => {
@@ -15,11 +17,8 @@ export function useUnfold(scroller: RefObject<HTMLDivElement | null>, stick: Mut
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!unfolded || !el || from.current === null) return;
-    el.scrollTop = el.scrollHeight - from.current;
-    lastTop.current = el.scrollTop;
+    setTop(el.scrollHeight - from.current);
     from.current = null;
-    // Left above the bottom, so growing pictures don't pull you down to it.
-    if (el.scrollHeight - el.scrollTop - el.clientHeight >= 40) stick.current = false;
   }, [unfolded]);
   return [unfolded, unfold, setUnfolded] as const;
 }

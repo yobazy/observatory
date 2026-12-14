@@ -14,13 +14,13 @@ const EASE = springCss(SPRING.omega);
 // springSettle is in seconds.
 const SETTLE = springSettle(SPRING.omega) * 1000;
 
-/** Plays the chat's glide in `scroller`'s first child, while `on`. `stick`
- *  says the chat is pinned to the bottom (it's kept there as rows come).
+/** Plays the chat's glide in `scroller`'s first child, while `on`. `pin`
+ *  keeps the chat at the bottom if it's following it, as rows come.
  *  `thread` starts it over, so another thread doesn't glide from this one's
  *  places. `version` lists what decides the rows (the entries, what's
  *  folded, what's on its way): it measures after a render that changed one.
  *  Returns `morphFrom`, to call with the reply box as you send. */
-export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObject<boolean>, on: boolean, thread: string, version: unknown[]) {
+export function useGlide(scroller: RefObject<HTMLElement | null>, pin: () => void, on: boolean, thread: string, version: unknown[]) {
   const was = useRef<Snapshot<Key> | null>(null);
   // Glides under way on each row, and how far each started from its place.
   const live = useRef(new Map<Key, { anim: Animation; from: number }[]>());
@@ -37,7 +37,7 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObje
       was.current = null;
       return;
     }
-    if (stick.current) el.scrollTop = el.scrollHeight;
+    pin();
     // Screen pixels per CSS pixel of the column (Read view text size zooms it).
     const k = col.offsetHeight ? col.getBoundingClientRect().height / col.offsetHeight : 1;
     const base = col.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
@@ -52,6 +52,11 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObje
       els.set(key, row);
     }
     const now: Snapshot<Key> = { rows, scroll: el.scrollTop };
+    // A finished turn's work folding away moves the rows under it itself.
+    if (col.querySelector(":scope > .rd-leave")) {
+      was.current = now;
+      return;
+    }
     // How far each row still is from its place, in the glides under way.
     const running = new Map<Key, number>();
     for (const [key, gs] of live.current) {

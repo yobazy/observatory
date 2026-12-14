@@ -82,7 +82,9 @@ wait on you is a warning, a turn finishing is a success (`useStatusHaptics`, one
 ## Known exceptions
 
 Still animating layout, each kept short on `--t-layout`: a fold's `grid-template-rows` and a
-project's margin as it opens, and the add-project progress width. Card sizes in a split change at
+project's margin as it opens, the add-project progress width, and a finished turn's work closing
+behind "Worked for" (`.rd-leave`: it fades on exit first, then its rows and the gap above close;
+under Reduce motion it goes at once). Card sizes in a split change at
 once (only their places slide). Under Reduce motion a column, a split card and a fold crossfade
 rather than move.
 

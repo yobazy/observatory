@@ -62,6 +62,23 @@ Adapted elsewhere:
 - `src/nebula/readerView.ts`: the Read view's loading, error, empty and ready states, keeping what's
   on screen through a retryable error
   (`src/renderer/src/components/native-chat/session/status/native-chat-view-state.ts`).
+- `src/nebula/follow.ts` and `src/components/reader/useReaderScroll.ts`: following the end of a
+  thread, left only by an upward scroll of the reader's, the app's own scrolls marked with where
+  they land, and the input read before its scroll
+  (`src/renderer/src/components/native-chat/viewport/scroll/native-chat-autoscroll.ts`,
+  `native-chat-reader-scroll-input.ts`, `use-native-chat-transcript-scroll.ts`,
+  `src/renderer/src/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks.ts`).
+- `src/nebula/readingPosition.ts`: a thread's reading place, by its row and how far into it
+  (`src/renderer/src/components/native-chat/viewport/navigation/use-native-chat-reading-position.ts`).
+- `src/components/reader/useDockInset.ts`: the scroller reaching on behind the reply box
+  (`src/renderer/src/components/native-chat/viewport/scroll/use-native-chat-viewport-inset.ts`,
+  `src/renderer/src/components/native-chat/appearance/native-chat-appearance.css`).
+- `src/components/reader/useNewRows.ts` and `src/nebula/readmark.ts`: the New line above rows that
+  came or grew while the reader was away
+  (`src/renderer/src/components/native-chat/viewport/new-rows/`).
+- `src/components/reader/useTurnLeave.ts`: a finished turn's rows fading, then closing
+  (`src/renderer/src/components/native-chat/conversation/turns/use-native-chat-quiet-turn-leave.ts`,
+  `src/renderer/src/assets/main.css`).
 - `src/nebula/drafts.ts`: saving reply-box drafts a moment after typing stops and again as the
   window goes, with removals written at once so a sent draft can't come back
   (`src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts`,
