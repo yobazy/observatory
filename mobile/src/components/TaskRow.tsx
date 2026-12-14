@@ -1,10 +1,12 @@
 // A row on the Tasks tab (S96): a thread as a task, with its project's mark,
 // its name, the machine when its project is on more than one, how long it's
-// been where it is, and one line of where it stands (taskView.ts); a word
-// for why where the section alone doesn't say it. And Up next's idea, with
-// its score, its project and Start.
+// been where it is, and one muted line of where it stands (taskView.ts).
+// Calm-down round 1: a mark says why it's there (to decide, a prompt,
+// unread, working, a limit; icons/), not a red word; one line, never red;
+// no project line, since the project's mark says it. And Up next's idea,
+// with its score, its project and Start.
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
 import { round1 } from "@shared/nebula/rice";
 import type { NextIdea, Task } from "@shared/nebula/taskStates";
@@ -12,17 +14,10 @@ import { statusWord } from "@/nebula/home";
 import { taskLine, WHY_WORD, type LineParts } from "@/nebula/taskView";
 import { useThreadHealth } from "@/nebula/health";
 import { useSendMark } from "@/nebula/outbox";
-import { StatusDot } from "./StatusDot";
+import { TaskGlyph } from "./icons";
 import { RowMeter } from "./Health";
 import { Press } from "./Motion";
 import { C, LH, R, T, TAP } from "@/theme";
-
-/** The line's colour: what needs you is loud, a limit amber, the rest muted. */
-function lineColor(t: Task): string {
-  if (t.why === "decide" || t.why === "prompt") return C.waiting;
-  if (t.why === "limit") return C.amber;
-  return C.muted;
-}
 
 export const TaskRow = memo(function TaskRow({
   task,
@@ -46,11 +41,17 @@ export const TaskRow = memo(function TaskRow({
 }) {
   const { agent } = task;
   const sending = useSendMark(task.hostId, agent.id);
+  // Large text: a second line, so the preview says something before it's cut.
+  const big = useWindowDimensions().fontScale >= 1.35;
   // A usage limit's card (S85) says when it goes on.
   const limit = useThreadHealth(task.hostId, task.why === "limit" ? agent.id : undefined)?.continue;
   const line = taskLine(task, { ...parts, limit, now });
-  const word = WHY_WORD[task.why];
+  // A prompt in its terminal draws as one, whether or not Decisions lists it.
+  const why = task.why === "decide" && parts.waiting?.prompt ? "prompt" : task.why;
+  // VoiceOver says what the mark shows.
+  const word = WHY_WORD[why];
   const project = task.project?.name;
+  const glyph = <TaskGlyph why={why} status={agent.status} />;
   return (
     <Pressable
       onPress={onPress}
@@ -60,10 +61,10 @@ export const TaskRow = memo(function TaskRow({
       accessibilityLabel={`${agent.name}${project ? `, ${project}` : ""}${machine ? ` on ${machine}` : ""}, ${word ?? statusWord(agent.status)}: ${line}. ${relativeTime(task.since, now)}`}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
-      <View style={styles.lead}>{mark ?? <StatusDot status={agent.status} />}</View>
+      <View style={styles.lead}>{mark ?? glyph}</View>
       <View style={styles.body}>
         <View style={styles.top}>
-          {mark ? <StatusDot status={agent.status} size={6} /> : null}
+          {mark ? glyph : null}
           <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={1}>
             {agent.name}
           </Text>
@@ -76,15 +77,9 @@ export const TaskRow = memo(function TaskRow({
           <RowMeter hostId={task.hostId} agentId={agent.id} />
           <Text style={styles.age}>{relativeTime(task.since, now)}</Text>
         </View>
-        <Text style={styles.line} numberOfLines={2}>
-          {word && task.state !== "working" ? <Text style={[styles.word, { color: lineColor(task) === C.muted ? C.faint : lineColor(task) }]}>{word} · </Text> : null}
-          <Text style={{ color: lineColor(task) }}>{line}</Text>
+        <Text style={styles.line} numberOfLines={big ? 2 : 1}>
+          {line}
         </Text>
-        {project ? (
-          <Text style={styles.where} numberOfLines={1}>
-            {[project, task.worktree && !task.worktree.is_main ? task.worktree.branch : null].filter(Boolean).join(" · ")}
-          </Text>
-        ) : null}
       </View>
     </Pressable>
   );
@@ -124,9 +119,9 @@ export const IdeaRow = memo(function IdeaRow({ next, mark, machine, onStart }: {
 });
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", paddingVertical: 11, paddingRight: 14, paddingLeft: 10, minHeight: 60, gap: 2 },
-  lead: { width: 34, alignItems: "center", alignSelf: "flex-start", paddingTop: 2 },
-  body: { flex: 1, gap: 3 },
+  row: { flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingRight: 14, paddingLeft: 10, minHeight: 60, gap: 4 },
+  lead: { width: 34, alignItems: "center", alignSelf: "flex-start", paddingTop: 1 },
+  body: { flex: 1, gap: 2 },
   top: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { color: C.text, fontSize: T.body, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
   unseen: { fontWeight: "700" },
@@ -140,11 +135,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
     maxWidth: 110,
+    flexShrink: 0,
   },
   sending: { color: C.accent, fontSize: T.caption, fontWeight: "600" },
   age: { color: C.faint, fontSize: T.note, fontVariant: ["tabular-nums"] },
   line: { fontSize: T.small, lineHeight: LH.small, color: C.muted },
-  word: { fontWeight: "700" },
   where: { color: C.faint, fontSize: T.note, flexShrink: 1 },
   score: { color: C.accent, fontSize: T.label, fontWeight: "700", fontVariant: ["tabular-nums"] },
   idea: { color: C.text, fontSize: T.body, lineHeight: LH.body },

@@ -58,7 +58,9 @@ export default function ProjectSettings() {
   const v = (id: string) => (m ? projectValue(id, m, repo) : null);
   const set = (id: string, value: string) => void changeProject(at.hostId, repo, id, value);
   const choicesOf = (r: PageRow): Choice[] =>
-    r.id === "project-base" ? [{ id: "default", label: `Default (${v(r.id)?.from === "default" ? v(r.id)?.shown : "Settings' base, else origin's default"})` }, ...branches.map((b) => ({ id: b, label: b }))] : (r.choices ?? []);
+    r.id === "project-base"
+      ? [{ id: "default", label: `Default (${v(r.id)?.from === "default" ? v(r.id)?.shown : "Settings' base, else origin's default"})` }, ...branches.map((b) => ({ id: b, label: b }))]
+      : (r.choices ?? []);
 
   return (
     <ScrollView
@@ -83,7 +85,6 @@ export default function ProjectSettings() {
       {hosts.length > 1 ? (
         <View style={{ gap: 6 }}>
           <Segments label="Machine" choices={hosts.map((l) => ({ id: l.hostId, label: l.hostName }))} current={at.hostId} onPick={setHostId} />
-          <Text style={rowStyles.lead}>Each machine keeps its own settings for this project.</Text>
         </View>
       ) : null}
       {!reached ? <Text style={styles.warn}>{at.hostName} isn't reached. Its settings show once it is.</Text> : !m ? <Text style={rowStyles.lead}>Reading {at.hostName}'s settings…</Text> : null}

@@ -11,8 +11,11 @@
 // (its version, what it's running, Check for updates, and the workflow
 // metrics, S79; Celebrations, S82). A machine on an older Observatory says
 // so on its row, with how to update it (olderServer.ts). (The edit sheet waits for the menu's to
-// close: iOS shows one modal at a time.)
-import { useState } from "react";
+// close: iOS shows one modal at a time.) Calm-down round 1: rows as iOS
+// Settings draws them, each with a small coloured tile (icons/), what
+// they're set to on the right, and no sentence under each: a machine's
+// address is in its sheet, what a switch does behind its (i).
+import { useState, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
@@ -30,6 +33,8 @@ import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
 import { AssistantSetting } from "@/components/AssistantSetting";
 import { haptic } from "@/lib/haptics";
+import { IconLine, IconRow, Toggle } from "@/components/SettingRows";
+import { TINT } from "@/components/icons";
 import { disablePush, enablePush, turnOffPush } from "@/push/push";
 import { testApns } from "@/api/api";
 import { errText } from "@/nebula/client";
@@ -39,7 +44,7 @@ import { olderServer, olderWords, useRefusals } from "@/nebula/olderServer";
 import { machineShellProject } from "@/nebula/shell";
 import { openShellAt } from "@/nebula/shellNav";
 import type { SheetAction } from "@/components/Sheet";
-import { C, R, T } from "@/theme";
+import { C, LH, R, T, TAP } from "@/theme";
 
 export default function Hosts() {
   const hosts = useApp((s) => s.hosts);
@@ -66,143 +71,114 @@ export default function Hosts() {
   return (
     <ScrollView style={{ paddingTop: insets.top }} contentContainerStyle={[styles.wrap, { paddingBottom: TAB_BAR_HEIGHT + 90 }]}>
       <TabHeader title="Settings" />
-      <Text style={styles.section}>Machines</Text>
-      <View style={styles.group}>
+      <Section title="Machines">
         {hosts.map((h, i) => {
           const l = live[h.id];
           const st = l?.socket;
-          const state =
-            st === "revoked"
-              ? "Removed this phone · pair again"
-              : st !== "up"
-                ? st === "connecting"
-                  ? "Connecting"
-                  : "Can't reach it"
-                : l?.world.link.state === "connected"
-                  ? "Connected"
-                  : "nebula isn't answering";
-          const dot = st === "up" && l?.world.link.state === "connected" ? C.done : st === "connecting" || st === "up" ? C.amber : C.error;
+          const up = st === "up" && l?.world.link.state === "connected";
+          const state = st === "revoked" ? "Pair again" : st !== "up" ? (st === "connecting" ? "Connecting" : "Can't reach") : up ? "Online" : "nebula isn't answering";
+          const dot = up ? C.done : st === "connecting" || st === "up" ? C.amber : C.error;
+          const older = olderServer(h.id, l?.hello) ? olderWords(h.name) : null;
           return (
             <View key={h.id}>
-              {i > 0 && <View style={styles.line} />}
-              <View style={styles.row}>
-                <Pressable
-                  style={styles.main}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${h.name}, ${state}`}
-                  onPress={() => {
-                    haptic.tap();
-                    if (st === "revoked") router.push("/pair");
-                    else setMenu(h);
-                  }}
-                >
-                  <View style={[styles.dot, { backgroundColor: dot }]} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.name}>{h.name}</Text>
-                    <Text style={styles.addr} numberOfLines={1}>
-                      {state} · {h.sameOrigin ? "same origin (dev only)" : h.address}
+              {i > 0 && <IconLine />}
+              <IconRow
+                icon="machine"
+                tint={up ? TINT.blue : TINT.grey}
+                label={h.name}
+                sub={older ? older.title : null}
+                a11y={`${h.name}, ${state}${older ? `. ${older.title}. ${older.how}` : ""}`}
+                onPress={() => (st === "revoked" ? router.push("/pair") : setMenu(h))}
+                right={
+                  <View style={styles.state}>
+                    <View style={[styles.dot, { backgroundColor: dot }]} />
+                    <Text style={styles.stateText} numberOfLines={1}>
+                      {state}
                     </Text>
-                    {olderServer(h.id, l?.hello) ? (
-                      <View style={styles.older} accessible accessibilityLabel={`${olderWords(h.name).title}. ${olderWords(h.name).how}`}>
-                        <Text style={styles.olderTitle}>{olderWords(h.name).title}</Text>
-                        <Text style={styles.olderHow}>{olderWords(h.name).how}</Text>
-                      </View>
-                    ) : null}
+                    <Text style={styles.chevron}>›</Text>
                   </View>
-                </Pressable>
-                <Pressable hitSlop={8} onPress={() => setMenu(h)} accessibilityLabel={`${h.name}: actions`} style={styles.more}>
-                  <Text style={styles.moreText}>⋯</Text>
-                </Pressable>
-              </View>
+                }
+              />
             </View>
           );
         })}
-      </View>
-      <Pressable style={({ pressed }) => [styles.group, styles.add, pressed && { backgroundColor: C.press }]} onPress={() => router.push("/pair")} accessibilityRole="button">
-        <Text style={styles.addText}>Pair another machine</Text>
-      </Pressable>
+        <IconLine />
+        <IconRow icon="plus" tint={TINT.green} label="Pair a machine" tone={C.accent} onPress={() => router.push("/pair")} right={<></>} />
+      </Section>
 
-      <Text style={styles.section}>Notifications</Text>
-      <View style={styles.group}>
+      <Section title="Notifications">
         {hosts.map((h, i) => (
           <View key={h.id}>
-            {i > 0 && <View style={styles.line} />}
-            <View style={[styles.row, styles.setting]}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{h.name}</Text>
-                <Text style={styles.addr}>{!h.token ? "Not for this machine (dev only)" : h.push ? "Buzzes this phone when a thread needs you" : "Off"}</Text>
-              </View>
-              {h.token && h.push ? (
-                <Pressable onPress={() => void testApns(h).then(() => toast("Sent. It should buzz now."), (e) => toast(errText(e)))} hitSlop={6} accessibilityRole="button" style={styles.pill}>
-                  <Text style={styles.pillText}>Test</Text>
-                </Pressable>
-              ) : null}
-              {h.token ? (
-                <Pressable
-                  onPress={() => {
-                    haptic.tap();
-                    void (h.push ? turnOffPush(h) : enablePush(h)).then(toast, (e) => toast(errText(e)));
-                  }}
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: !!h.push }}
-                  accessibilityLabel={`Notifications from ${h.name}`}
-                  style={[styles.switch, h.push && styles.switchOn]}
-                >
-                  <View style={[styles.knob, h.push && styles.knobOn]} />
-                </Pressable>
-              ) : null}
-            </View>
+            {i > 0 && <IconLine />}
+            <IconRow
+              icon="notify"
+              tint={TINT.red}
+              label={h.name}
+              value={!h.token ? "Not on the web build" : null}
+              right={
+                h.token ? (
+                  <View style={styles.state}>
+                    {h.push ? (
+                      <Pressable
+                        onPress={() =>
+                          void testApns(h).then(
+                            () => toast("Sent. It should buzz now."),
+                            (e) => toast(errText(e)),
+                          )
+                        }
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Test a notification from ${h.name}`}
+                        style={styles.pill}
+                      >
+                        <Text style={styles.pillText}>Test</Text>
+                      </Pressable>
+                    ) : null}
+                    <Toggle on={!!h.push} label={`Notifications from ${h.name}`} onChange={() => void (h.push ? turnOffPush(h) : enablePush(h)).then(toast, (e) => toast(errText(e)))} />
+                  </View>
+                ) : (
+                  <></>
+                )
+              }
+            />
           </View>
         ))}
-      </View>
-
-      {/* S98: when each machine pushes: quiet hours, check-ins, the brief. */}
-      <Pressable style={({ pressed }) => [styles.group, styles.main, styles.nav, pressed && { backgroundColor: C.press }]} accessibilityRole="button" onPress={() => router.push("/notifications")}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>Quiet hours and check-ins</Text>
-          <Text style={styles.addr}>What pushes at once, check-ins and the morning brief</Text>
-        </View>
-        <Text style={styles.chevron}>›</Text>
-      </Pressable>
+        <IconLine />
+        {/* S98: when each machine pushes: quiet hours, check-ins, the brief. */}
+        <IconRow icon="moon" tint={TINT.indigo} label="Quiet hours and check-ins" onPress={() => router.push("/notifications")} />
+      </Section>
 
       {/* S97: the machine the assistant lives on, or off. */}
-      <Text style={styles.section}>Assistant</Text>
-      <AssistantSetting />
+      <Section title="Assistant">
+        <AssistantSetting />
+      </Section>
 
       {/* S95: what every thread gets on each machine, and each project's own. */}
-      <Text style={styles.section}>Threads and projects</Text>
-      <View style={styles.group}>
-        {[
-          { label: "Every thread", sub: "Permissions, care, compaction, closing and parking", href: "/every" as const },
-          { label: "Projects", sub: "Each project's own: permissions, checks, where tasks run", href: "/projects-settings" as const },
-        ].map((r, i) => (
-          <View key={r.href}>
-            {i > 0 && <View style={styles.line} />}
-            <Pressable style={({ pressed }) => [styles.main, styles.nav, pressed && { backgroundColor: C.press }]} accessibilityRole="button" onPress={() => router.push(r.href)}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{r.label}</Text>
-                <Text style={styles.addr}>{r.sub}</Text>
-              </View>
-              <Text style={styles.chevron}>›</Text>
-            </Pressable>
-          </View>
-        ))}
-      </View>
+      <Section title="Threads and projects">
+        <IconRow icon="list" tint={TINT.purple} label="Every thread" onPress={() => router.push("/every")} />
+        <IconLine />
+        <IconRow icon="stack" tint={TINT.teal} label="Projects" onPress={() => router.push("/projects-settings")} />
+      </Section>
 
-      <Text style={styles.section}>Usage</Text>
-      <UsageRow />
+      <Section title="Usage">
+        <UsageRow />
+      </Section>
 
-      <Text style={styles.section}>Sessions</Text>
-      <SessionsSetting />
+      <Section title="Sessions">
+        <SessionsSetting />
+      </Section>
 
-      <Text style={styles.section}>App</Text>
-      <AppUpdate />
-      <MetricsSetting />
-      <CelebrationsSetting />
+      <Section title="App">
+        <AppUpdate />
+        <IconLine />
+        <MetricsSetting />
+        <IconLine />
+        <CelebrationsSetting />
+      </Section>
 
       <Sheet
         open={!!menu}
-        title={menu?.name}
+        title={menu ? `${menu.name} · ${menu.sameOrigin ? "same origin (dev only)" : menu.address}` : undefined}
         onClose={() => setMenu(null)}
         groups={
           menu
@@ -213,15 +189,38 @@ export default function Hosts() {
                   {
                     label: "Remove from this phone",
                     destructive: true,
-                    onPress: () => void disablePush(menu).then(() => removeHost(menu.id)).then((h) => hostsChanged(h)),
+                    onPress: () =>
+                      void disablePush(menu)
+                        .then(() => removeHost(menu.id))
+                        .then((h) => hostsChanged(h)),
                   },
                 ],
               ]
             : []
         }
-      />
+      >
+        {/* On an older Observatory: how to update it, which the row only names. */}
+        {menu && olderServer(menu.id, live[menu.id]?.hello) ? (
+          <View style={styles.older} accessible accessibilityLabel={`${olderWords(menu.name).title}. ${olderWords(menu.name).how}`}>
+            <Text style={styles.olderTitle}>{olderWords(menu.name).title}</Text>
+            <Text style={styles.olderHow}>{olderWords(menu.name).how}</Text>
+          </View>
+        ) : null}
+      </Sheet>
       {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
     </ScrollView>
+  );
+}
+
+/** A heading and its card of rows. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <>
+      <Text style={styles.section} accessibilityRole="header">
+        {title}
+      </Text>
+      <View style={styles.group}>{children}</View>
+    </>
   );
 }
 
@@ -267,33 +266,21 @@ function EditHost({ host, onClose }: { host: Host; onClose(): void }) {
 }
 
 const styles = StyleSheet.create({
-  section: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4, marginTop: 6, marginBottom: -6 },
-  setting: { paddingHorizontal: 16, paddingVertical: 10, gap: 10, minHeight: 60 },
+  section: { color: C.muted, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6, paddingHorizontal: 4, marginTop: 14, marginBottom: -6 },
   pill: { backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 6 },
-  pillText: { color: C.accent, fontSize: 14, fontWeight: "600" },
-  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
-  switchOn: { backgroundColor: C.done },
-  knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },
-  knobOn: { alignSelf: "flex-end" },
+  pillText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   wrap: { padding: 16, gap: 14 },
   group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
-  row: { flexDirection: "row", alignItems: "center" },
-  main: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 16, paddingVertical: 12, minHeight: 60 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  name: { color: C.text, fontSize: 17, fontWeight: "600" },
-  addr: { color: C.faint, fontSize: 13, marginTop: 2 },
-  older: { marginTop: 6, gap: 2 },
-  olderTitle: { color: C.amber, fontSize: 13, fontWeight: "700" },
-  olderHow: { color: C.muted, fontSize: 13, lineHeight: 18 },
-  more: { paddingHorizontal: 16, paddingVertical: 14 },
-  nav: { paddingRight: 16 },
-  chevron: { color: C.faint, fontSize: T.chevron },
-  moreText: { color: C.muted, fontSize: 22 },
+  state: { flexDirection: "row", alignItems: "center", gap: 7, flexShrink: 1 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  stateText: { color: C.muted, fontSize: T.label, flexShrink: 1 },
+  chevron: { color: C.faint, fontSize: T.chevron, marginLeft: 3 },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: C.line, marginLeft: 16 },
-  add: { minHeight: 52, justifyContent: "center", paddingHorizontal: 16 },
-  addText: { color: C.accent, fontSize: 17 },
-  input: { color: C.text, fontSize: 17, paddingHorizontal: 16, minHeight: 50 },
-  hint: { color: C.faint, fontSize: 13, marginVertical: 10, paddingHorizontal: 4 },
-  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: 50, marginBottom: 6 },
-  saveText: { color: C.accentInk, fontSize: 17, fontWeight: "700" },
+  input: { color: C.text, fontSize: T.title, paddingHorizontal: 16, minHeight: TAP + 6 },
+  older: { backgroundColor: C.raised, borderRadius: R.card, padding: 14, gap: 4, marginBottom: 10 },
+  olderTitle: { color: C.amber, fontSize: T.small, fontWeight: "700" },
+  olderHow: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
+  hint: { color: C.faint, fontSize: T.note, marginVertical: 10, paddingHorizontal: 4 },
+  save: { backgroundColor: C.accent, borderRadius: R.pill, alignItems: "center", justifyContent: "center", minHeight: TAP + 6, marginBottom: 6 },
+  saveText: { color: C.accentInk, fontSize: T.title, fontWeight: "700" },
 });

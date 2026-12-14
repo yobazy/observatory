@@ -1,27 +1,56 @@
-// Settings › App (S72, S75): the app's version, then Update ready · Restart
-// when an update has downloaded, else Check for updates and how the last
-// look went; under it, what's running (the update's id and date, or the
-// installed build) and the build's runtime version. Builds without updates
-// show the version alone.
-import { Pressable, StyleSheet, Text, View } from "react-native";
+// Settings › App (S72, S75): the app's version, then Check for updates with
+// where it got to beside it ("Looking…", "Up to date"), or Restart to
+// update once one has downloaded. Calm-down round 1: what's running (the
+// update's id and date, or the installed build), the runtime version and
+// the whole of the last look are under Version, a tap away. Builds without
+// updates show the version alone. Rows for the App group's card.
+import { useState } from "react";
+import { StyleSheet, Text } from "react-native";
 import { useUpdates } from "expo-updates";
 import * as Application from "expo-application";
-import { describeProgress, describeRunning } from "@/lib/appUpdate";
+import { describeProgress, describeRunning, progressWord } from "@/lib/appUpdate";
 import { checkForUpdate, restartIntoUpdate, updatesOn } from "@/lib/updater";
 import { haptic } from "@/lib/haptics";
-import { C, R } from "@/theme";
+import { IconLine, IconRow } from "./SettingRows";
+import { TINT } from "./icons";
+import { C, LH, T } from "@/theme";
 
 export function AppUpdate() {
   const version = Application.nativeApplicationVersion;
   const build = Application.nativeBuildVersion;
+  const [open, setOpen] = useState(false);
+  const words = version ? `${version}${build ? ` (${build})` : ""}` : "Development build";
   return (
-    <View style={{ gap: 10 }}>
-      <View style={[styles.group, styles.row, styles.split]}>
-        <Text style={styles.plain}>Version</Text>
-        <Text style={styles.value}>{version ? `${version}${build ? ` (${build})` : ""}` : "Development build"}</Text>
-      </View>
-      {updatesOn ? <UpdateRow /> : null}
-    </View>
+    <>
+      <IconRow
+        icon="phone"
+        tint={TINT.grey}
+        label="Version"
+        value={words}
+        onPress={updatesOn ? () => setOpen((o) => !o) : undefined}
+        right={updatesOn ? <Text style={styles.chev}>{open ? "⌃" : "⌄"}</Text> : undefined}
+        a11y={`Version ${words}. ${open ? "Hide" : "Show"} what's running`}
+      />
+      {updatesOn && open ? <Running /> : null}
+      {updatesOn ? (
+        <>
+          <IconLine />
+          <UpdateRow />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** What's running and the whole of the last look, under Version. */
+function Running() {
+  const u = useUpdates();
+  const progress = describeProgress(u);
+  return (
+    <Text style={styles.detail} selectable>
+      {describeRunning(u.currentlyRunning)}
+      {progress ? `\n${progress}` : ""}
+    </Text>
   );
 }
 
@@ -29,33 +58,24 @@ function UpdateRow() {
   const u = useUpdates();
   const ready = u.isUpdatePending;
   const busy = u.isChecking || u.isDownloading || u.isRestarting;
-  const progress = describeProgress(u);
   return (
-    <View>
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={() => {
-          haptic.press();
-          void (ready ? restartIntoUpdate() : checkForUpdate(true));
-        }}
-        style={({ pressed }) => [styles.group, styles.row, pressed && { backgroundColor: C.press }]}
-      >
-        <Text style={[styles.label, ready && styles.ready, busy && { opacity: 0.5 }]}>{ready ? "Update ready · Restart" : "Check for updates"}</Text>
-      </Pressable>
-      {!ready && progress ? <Text style={styles.hint}>{progress}</Text> : null}
-      <Text style={styles.hint}>{describeRunning(u.currentlyRunning)}</Text>
-    </View>
+    <IconRow
+      icon="update"
+      tint={TINT.blue}
+      label={ready ? "Restart to update" : "Check for updates"}
+      tone={C.accent}
+      value={progressWord(u) || null}
+      disabled={busy}
+      onPress={() => {
+        haptic.press();
+        void (ready ? restartIntoUpdate() : checkForUpdate(true));
+      }}
+      right={<></>}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  group: { backgroundColor: C.panel, borderRadius: R.card, overflow: "hidden" },
-  row: { minHeight: 52, justifyContent: "center", paddingHorizontal: 16 },
-  label: { color: C.accent, fontSize: 17 },
-  split: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  plain: { color: C.text, fontSize: 17 },
-  value: { color: C.muted, fontSize: 15 },
-  ready: { fontWeight: "700" },
-  hint: { color: C.faint, fontSize: 13, marginTop: 8, paddingHorizontal: 4 },
+  chev: { color: C.faint, fontSize: T.label, width: 14, textAlign: "center" },
+  detail: { color: C.faint, fontSize: T.note, lineHeight: LH.note, paddingLeft: 57, paddingRight: 16, paddingBottom: 12, marginTop: -2 },
 });

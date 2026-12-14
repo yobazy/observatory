@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeProgress, describeRunning, readyCard, shouldCheck } from "@/lib/appUpdate";
+import { describeProgress, describeRunning, progressWord, readyCard, shouldCheck } from "@/lib/appUpdate";
 import { updatesBase } from "../scripts/updates-url.cjs";
 
 const runtime = "8a2506fba62b2495415deda710624aa87f3ffcc9";
@@ -19,9 +19,7 @@ describe("what the Machines screen says about the app's code", () => {
   it("says when it's running the build installed from Xcode, or fell back to it", () => {
     const embedded = { updateId: "aa", createdAt: new Date(2026, 0, 5, 9, 7), isEmbeddedLaunch: true, runtimeVersion: runtime };
     expect(describeRunning(embedded)).toBe("The installed build from Jan 5, 09:07 · runtime 8a2506fb");
-    expect(describeRunning({ ...embedded, isEmergencyLaunch: true })).toBe(
-      "The installed build, after an update failed to start · runtime 8a2506fb",
-    );
+    expect(describeRunning({ ...embedded, isEmergencyLaunch: true })).toBe("The installed build, after an update failed to start · runtime 8a2506fb");
   });
 
   it("says where looking for an update got to, a ready update first", () => {
@@ -30,12 +28,18 @@ describe("what the Machines screen says about the app's code", () => {
     expect(describeProgress({ ...idle, lastCheckForUpdateTimeSinceRestart: new Date(2026, 11, 12, 8, 30) })).toBe("Up to date · looked at 08:30");
     expect(describeProgress({ ...idle, isChecking: true })).toBe("Looking for an update…");
     expect(describeProgress({ ...idle, isDownloading: true })).toBe("Downloading an update…");
-    expect(describeProgress({ ...idle, checkError: new Error("The network connection was lost.") })).toBe(
-      "Couldn't look for an update: The network connection was lost.",
-    );
-    expect(describeProgress({ ...idle, isUpdatePending: true, checkError: new Error("later") })).toBe(
-      "Downloaded. It starts when you restart the app, or next time it opens.",
-    );
+    expect(describeProgress({ ...idle, checkError: new Error("The network connection was lost.") })).toBe("Couldn't look for an update: The network connection was lost.");
+    expect(describeProgress({ ...idle, isUpdatePending: true, checkError: new Error("later") })).toBe("Downloaded. It starts when you restart the app, or next time it opens.");
+  });
+
+  it("says it in a word or two beside Check for updates, a ready update first", () => {
+    const idle = { isUpdatePending: false, isDownloading: false, isChecking: false };
+    expect(progressWord(idle)).toBe("");
+    expect(progressWord({ ...idle, lastCheckForUpdateTimeSinceRestart: new Date(2026, 11, 12, 8, 30) })).toBe("Up to date");
+    expect(progressWord({ ...idle, isChecking: true })).toBe("Looking…");
+    expect(progressWord({ ...idle, isDownloading: true })).toBe("Downloading…");
+    expect(progressWord({ ...idle, downloadError: new Error("gone") })).toBe("Couldn't look");
+    expect(progressWord({ ...idle, isUpdatePending: true, checkError: new Error("later") })).toBe("Ready");
   });
 });
 

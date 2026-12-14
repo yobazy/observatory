@@ -2,7 +2,8 @@
 // machine, when that needs saying) and what it was last asked, how long it's
 // been as it is, and why it needs you when it does. S84: a small mark while
 // a message you sent it is on its way, or didn't go. S85: a short bar once
-// its context is 80% used.
+// its context is 80% used. Calm-down round 1: why it needs you is one
+// muted line in place of what it was last asked (its dot is the loud part).
 import { memo, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
@@ -37,7 +38,7 @@ export const ThreadRow = memo(function ThreadRow({
 }) {
   const { agent, project, worktree } = row;
   const sending = useSendMark(hostId, agent.id);
-  const last = agent.recent_prompts[agent.recent_prompts.length - 1]?.text.replace(/\s+/g, " ").trim();
+  const last = why ? null : agent.recent_prompts[agent.recent_prompts.length - 1]?.text.replace(/\s+/g, " ").trim();
   const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? worktree.branch : null].filter(Boolean).join(" · ");
   return (
     <Pressable
@@ -70,7 +71,7 @@ export const ThreadRow = memo(function ThreadRow({
           <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
         </View>
         {why ? (
-          <Text style={styles.why} numberOfLines={2}>
+          <Text style={styles.why} numberOfLines={1}>
             {why}
           </Text>
         ) : null}
@@ -105,11 +106,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
     maxWidth: 110,
+    flexShrink: 0,
   },
   unseen: { fontWeight: "700" },
   sending: { color: C.accent, fontSize: 12, fontWeight: "600" },
   age: { color: C.faint, fontSize: 13, fontVariant: ["tabular-nums"] },
-  why: { color: C.waiting, fontSize: 14, lineHeight: 19 },
+  why: { color: C.muted, fontSize: T.small, lineHeight: 19 },
   subRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   sub: { color: C.muted, fontSize: 14, flexShrink: 1 },
   where: { color: C.faint },

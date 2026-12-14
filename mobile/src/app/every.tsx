@@ -13,7 +13,7 @@ import { across, rowById, type PageRow } from "@shared/nebula/settingsPages";
 import { changeEvery, loadMachines, useMachineSettings } from "@/nebula/machineSettings";
 import { useApp } from "@/nebula/store";
 import { isOnline } from "@shared/hub/fleet";
-import { ChoiceSheet, OpenRow, RowGroup, RowLine, rowStyles, SwitchRow } from "@/components/SettingRows";
+import { ChoiceSheet, OpenRow, PageNote, RowGroup, RowLine, rowStyles, SwitchRow } from "@/components/SettingRows";
 import { C } from "@/theme";
 
 const GROUPS: { title: string; ids: string[]; note?: string }[] = [
@@ -22,6 +22,18 @@ const GROUPS: { title: string; ids: string[]; note?: string }[] = [
   { title: "Sessions", ids: ["idle-compaction", "auto-continue"] },
   { title: "Finished and idle threads", ids: ["auto-close", "park-on", "park-days"] },
 ];
+
+/** A group's (i): what each of its rows does, then the group's own note. */
+const groupNote = (g: (typeof GROUPS)[number]) =>
+  [
+    ...g.ids.map((id) => {
+      const r = rowById(id)!;
+      return r.hint ? `${r.label}: ${r.hint}` : null;
+    }),
+    g.note,
+  ]
+    .filter(Boolean)
+    .join("\n\n") || undefined;
 
 export default function EveryThread() {
   const hosts = useApp((s) => s.hosts);
@@ -62,14 +74,17 @@ export default function EveryThread() {
         />
       }
     >
-      <Text style={rowStyles.lead}>Each machine keeps its own. A change here goes to every machine that's reached.</Text>
-      {away.length && away.length < hosts.length ? (
+      <PageNote title="Goes to every machine" text="Each machine keeps its own. A change here goes to every machine that's reached." />
+      {/* Not reached: said once, here, not on every row. */}
+      {away.length ? (
         <Text style={[rowStyles.lead, { color: C.amber }]}>
-          {away.join(" and ")} {away.length === 1 ? "isn't" : "aren't"} reached now: a change here won't reach {away.length === 1 ? "it" : "them"}, so {away.length === 1 ? "it stays" : "they stay"} out of step until changed there.
+          {away.length === hosts.length
+            ? `Not reached: ${away.join(" and ")}. These show once ${away.length === 1 ? "it is" : "they are"}.`
+            : `${away.join(" and ")} ${away.length === 1 ? "isn't" : "aren't"} reached: a change here won't reach ${away.length === 1 ? "it" : "them"} until changed there.`}
         </Text>
       ) : null}
       {GROUPS.map((g) => (
-        <RowGroup key={g.title} title={g.title} note={g.note}>
+        <RowGroup key={g.title} title={g.title} note={groupNote(g)}>
           {g.ids.map((id, i) => {
             const r = rowById(id)!;
             const a = at(id);
@@ -80,14 +95,14 @@ export default function EveryThread() {
                 {r.kind === "switch" ? (
                   <SwitchRow
                     label={r.label}
-                    value={none ? "Not reached" : a.value ? r.hint : a.text}
+                    value={none || a.value ? null : a.text}
                     note={missingNote(a.missing)}
                     on={a.value === "on"}
                     disabled={none}
                     onChange={(on) => void changeEvery(id, on ? "on" : "off")}
                   />
                 ) : (
-                  <OpenRow label={r.label} value={a.text} note={missingNote(a.missing)} disabled={none} onPress={() => setPicking(r)} />
+                  <OpenRow label={r.label} value={none ? null : a.text} note={missingNote(a.missing)} disabled={none} onPress={() => setPicking(r)} />
                 )}
               </View>
             );
