@@ -8,7 +8,8 @@
 // bar says each state's size at a glance, and its pills narrow the list to
 // a state (StateBar.tsx); the button by the title narrows it to a project
 // or a machine (WhereFilter.tsx). Progress is here when you want it, so
-// nothing has to tell you about it. A tap opens the thread.
+// nothing has to tell you about it. A tap opens the thread. S107: the
+// search button by the title is Go to (components/GoTo.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
@@ -37,6 +38,7 @@ import { Empty } from "@/components/Empty";
 import { RollingCount, Skeleton } from "@/components/Motion";
 import { StateBar } from "@/components/StateBar";
 import { WhereFilter } from "@/components/WhereFilter";
+import { GoToButton } from "@/components/GoTo";
 import { TaskGlyph } from "@/components/icons";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
@@ -200,7 +202,15 @@ export default function TasksTab() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader title="Tasks" right={<WhereFilter machines={machines} projects={projects} live={f} onPick={choose} />} />
+            <TabHeader
+              title="Tasks"
+              right={
+                <View style={styles.tools}>
+                  <WhereFilter machines={machines} projects={projects} live={f} onPick={choose} />
+                  <GoToButton from="tasks" />
+                </View>
+              }
+            />
             {/* S98: the morning brief, here when there's no Chat to show it. */}
             {brief.brief && home ? <BriefCard brief={brief.brief} homeId={home.hostId} onPutAway={brief.putAway} /> : null}
             {tasks.loaded ? (
@@ -309,6 +319,7 @@ function SectionHead({ section, open, onToggle }: { section: Section; open: bool
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 2, gap: 14 },
+  tools: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   calm: { paddingVertical: 20, gap: 8, alignItems: "center" },
   calmTitle: { color: C.muted, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4, minHeight: TAP },
