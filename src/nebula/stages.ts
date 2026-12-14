@@ -7,7 +7,7 @@
 // From Orca's workspace views grouped by PR state (MIT, Copyright (c) 2026
 // Lovecast Inc.): src/shared/workspace-view/workspace-pr-groups.ts.
 import type { AgentStatus } from "./types";
-import type { PullRequest } from "./prs";
+import type { PullRequest } from "./prFold.ts";
 
 export type Stage = "working" | "needs" | "review" | "ready" | "merged" | "quiet";
 

@@ -1,0 +1,55 @@
+// Settings › Projects (S95): every project across the machines, each opening
+// its settings page (project-settings.tsx), as the Projects tab's ⋯ › Settings
+// does.
+import { ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useProjectGroups } from "@/nebula/fleet";
+import { projectSettingsHref } from "@/nebula/routes";
+import { ProjectMark } from "@/components/ProjectMark";
+import { RowGroup, RowLine, rowStyles } from "@/components/SettingRows";
+import { Empty } from "@/components/Empty";
+import { haptic } from "@/lib/haptics";
+import { C, LH, T, TAP } from "@/theme";
+
+export default function ProjectsSettings() {
+  const groups = useProjectGroups();
+  const insets = useSafeAreaInsets();
+  if (!groups.length) return <Empty title="No projects yet" body="Projects on your paired machines show here, each with its settings." />;
+  return (
+    <ScrollView contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}>
+      <Text style={rowStyles.lead}>How each project's tasks run. What a project doesn't set follows Settings › Every thread.</Text>
+      <RowGroup>
+        {groups.map((g, i) => (
+          <View key={g.key}>
+            {i > 0 && <RowLine />}
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                router.push(projectSettingsHref(g));
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${g.name}, on ${g.locations.map((l) => l.hostName).join(" and ")}`}
+              style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
+            >
+              <ProjectMark name={g.name} places={g.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={24} />
+              <View style={styles.text}>
+                <Text style={styles.name}>{g.name}</Text>
+                <Text style={styles.where}>{[...new Set(g.locations.map((l) => l.hostName))].join(" · ")}</Text>
+              </View>
+              <Text style={styles.chevron}>›</Text>
+            </Pressable>
+          </View>
+        ))}
+      </RowGroup>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { minHeight: TAP + 12, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  text: { flex: 1 },
+  name: { color: C.text, fontSize: T.title, lineHeight: LH.title, fontWeight: "600" },
+  where: { color: C.faint, fontSize: T.note, lineHeight: LH.note },
+  chevron: { color: C.faint, fontSize: T.chevron },
+});

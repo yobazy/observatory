@@ -373,6 +373,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "sync_undo_move" => {
             res(crate::sync::sync_undo_move(arg(a, "repo")?, arg(a, "matched")?).await)
         }
+        // The assistant (S97, assistant/).
+        "assistant_status" => ok(crate::assistant::status()),
+        "assistant_note_machines" => {
+            crate::assistant::note_machines(arg(a, "machines")?);
+            ok(true)
+        }
         // Scheduled tasks (S93, schedules/).
         "schedules_list" => ok(crate::schedules::schedules_list()),
         "schedules_save" => res(crate::schedules::schedules_save(arg(a, "task")?)),

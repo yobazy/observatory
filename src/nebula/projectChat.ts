@@ -67,6 +67,9 @@ export interface ChatInput {
   /** Why an ask is overtaken by what's happened since ("#12 is merged",
    *  "That thread is archived"), or null while it still stands. */
   settled?: (ask: AskAction) => string | null;
+  /** Its first message is yours, not a starting prompt: the assistant
+   *  (S97) starts with none. */
+  noOpening?: boolean;
 }
 
 type ChatEntry = Pick<Entry, "n" | "kind" | "text" | "at">;
@@ -214,7 +217,7 @@ const OLD_RULES_END = "Treat it as work I asked for: START it as usual.";
 const ended = (line: string) => line.trim().endsWith(RULES_END) || line.trim().endsWith(OLD_RULES_END);
 
 export function chatItems(entries: readonly ChatEntry[], input: ChatInput): ChatItem[] {
-  const { leadId, tasks = [], outcomes = [], answered = () => false, name, settled = () => null } = input;
+  const { leadId, tasks = [], outcomes = [], answered = () => false, name, settled = () => null, noOpening = false } = input;
   const sorted = [...entries].sort((a, b) => a.n - b.n);
   const carded = new Set(tasks.map((t) => t.branch));
   // Which reply each task goes under: its own, else the last before it.
@@ -254,7 +257,7 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
   for (const e of sorted) {
     if (e.kind === "you") {
       // The lead's starting prompt.
-      if (e.n === 0) continue;
+      if (e.n === 0 && !noOpening) continue;
       const text = e.text.trim();
       if (!text) continue;
       if (text.startsWith(LINE_PREFIX)) {

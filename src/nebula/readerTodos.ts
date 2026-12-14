@@ -182,15 +182,21 @@ export function runPlan(e: Entry, plans: Plans): { at: number; list: Todo[] } | 
   return null;
 }
 
-/** The latest turn's todo list, while any of it is left to do: what docks
- *  over the reply box. A list from a turn before your last message has had
- *  its day, done or not. */
-export function openTodos(entries: Entry[], plans: Plans = replayPlans(entries)): Todo[] | null {
+/** The latest turn's todo list, done or not: the phone's Progress strip
+ *  (S96). A list from a turn before your last message has had its day. */
+export function latestTodos(entries: Entry[], plans: Plans = replayPlans(entries)): Todo[] | null {
   for (let i = entries.length - 1; i >= 0 && entries[i].kind !== "you"; i--) {
     const run = runPlan(entries[i], plans);
-    if (run) return run.list.some((t) => t.status !== "completed") ? run.list : null;
+    if (run) return run.list;
   }
   return null;
+}
+
+/** The latest turn's todo list, while any of it is left to do: what docks
+ *  over the reply box. */
+export function openTodos(entries: Entry[], plans: Plans = replayPlans(entries)): Todo[] | null {
+  const list = latestTodos(entries, plans);
+  return list && list.some((t) => t.status !== "completed") ? list : null;
 }
 
 /** "2/5": how many are done. */

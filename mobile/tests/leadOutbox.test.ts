@@ -21,6 +21,23 @@ describe("talking to a busy lead", () => {
     ]);
   });
 
+  it("a fresh thread past its boot, as the assistant waits for its first text (S97), gets a message at once; one just started waits", async () => {
+    const m = machines("pc");
+    // The fake machines' clock reads 1,000,000 ms.
+    const booted = agent("lead", "w1", { status: "fresh", status_changed_at: 1_000_000 - 60_000 });
+    await m.up("pc", [booted]);
+    expect(await sendToLead("pc", booted, "what's waiting on me?")).toBe("sent");
+    await m.answer("pc");
+    expect(m.typed("pc")).toEqual([
+      ["lead", "what's waiting on me?"],
+      ["lead", "\r"],
+    ]);
+    const m2 = machines("mac");
+    const booting = agent("lead2", "w1", { status: "fresh", status_changed_at: 1_000_000 - 5_000 });
+    await m2.up("mac", [booting]);
+    expect(await sendToLead("mac", booting, "hello")).toBe("queued");
+  });
+
   it("while it works, messages wait, and go as one when its turn ends", async () => {
     const m = machines("pc");
     const a = lead("running");

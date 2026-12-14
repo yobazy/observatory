@@ -1,12 +1,12 @@
 // The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
-// four tabs (Home, Decisions, Projects, Settings; S83 put Decisions where
-// Usage was) with drawn glyphs (no icon library: lucide needs
+// five tabs (Chat, Tasks, Decisions, Projects, Settings; S83 put Decisions
+// where Usage was, S96 put Tasks second, S97 made Home the assistant's Chat) with drawn glyphs (no icon library: lucide needs
 // react-native-svg, a native module), outlined when idle and filled when
 // on, Decisions badged with the open decisions and Settings with the
 // machines not reached and an update ready; and the tab's one creating
-// action floating above it, ＋: New task, Add project or a terminal on Home
-// and Projects, Pair on Settings, none on Decisions (its cards' Sends are
-// at the foot).
+// action floating above it, ＋: New task, Add project or a terminal on
+// Tasks and Projects, Pair on Settings, none on Decisions (its cards' Sends are
+// at the foot) or Chat (its reply box is).
 // Both step aside while the keyboard is up. S82: a tab's icon springs as it's
 // chosen, and ＋ gives under the finger.
 import { useEffect, useRef, useState } from "react";
@@ -24,8 +24,8 @@ import { useUpdateReady } from "@/lib/updater";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, T, TAP } from "@/theme";
 
-type TabId = "index" | "decisions" | "projects" | "settings";
-const LABEL: Record<TabId, string> = { index: "Home", decisions: "Decisions", projects: "Projects", settings: "Settings" };
+type TabId = "index" | "tasks" | "decisions" | "projects" | "settings";
+const LABEL: Record<TabId, string> = { index: "Chat", tasks: "Tasks", decisions: "Decisions", projects: "Projects", settings: "Settings" };
 export const TAB_BAR_HEIGHT = 52;
 /** The tab bar's height over the screen's foot, its safe area included. */
 export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(insetBottom, 12);
@@ -64,7 +64,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       onPress: () => (live[h.id]?.socket === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
     })),
   ];
-  const fab = !hosts.length ? null : active === "settings" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "decisions" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
+  const fab = !hosts.length ? null : active === "settings" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "decisions" || active === "index" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
 
   if (keyboard) return null;
   return (
@@ -150,10 +150,11 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
   const line = { borderColor: color, borderWidth: 1.6 };
   const fill = on ? { backgroundColor: color } : null;
   if (id === "index")
+    // A speech bubble, its tail at the lower left: the assistant's chat.
     return (
-      <View style={{ alignItems: "center", width: 24, height: 24, justifyContent: "flex-end" }}>
-        <View style={[styles.roof, { borderColor: color }, on && { backgroundColor: color }]} />
-        <View style={[styles.house, line, fill]} />
+      <View style={{ width: 24, height: 24 }}>
+        <View style={[styles.bubble, line, fill]} />
+        <View style={[styles.tail, { borderColor: color }, on ? { backgroundColor: color } : { backgroundColor: C.night }]} />
       </View>
     );
   if (id === "projects")
@@ -161,6 +162,18 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
       <View style={{ width: 24, height: 24 }}>
         <View style={[styles.cardBack, line]} />
         <View style={[styles.cardFront, line, fill ?? { backgroundColor: C.night }]} />
+      </View>
+    );
+  if (id === "tasks")
+    // A list of three, the first ticked off: things under way.
+    return (
+      <View style={{ width: 24, height: 24, justifyContent: "center", gap: 3.5 }}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 3.5 }}>
+            <View style={[{ width: 5, height: 5, borderRadius: 1.5 }, line, (on || i === 0) && { backgroundColor: color }]} />
+            <View style={{ width: i === 2 ? 9 : 13, height: on ? 2.2 : 1.6, borderRadius: 1, backgroundColor: color }} />
+          </View>
+        ))}
       </View>
     );
   if (id === "decisions")
@@ -216,8 +229,8 @@ const styles = StyleSheet.create({
   fab: { width: FAB, height: FAB, borderRadius: FAB / 2, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   plusH: { position: "absolute", width: 22, height: 2.6, borderRadius: 1.3, backgroundColor: C.accentInk },
   plusV: { position: "absolute", width: 2.6, height: 22, borderRadius: 1.3, backgroundColor: C.accentInk },
-  roof: { width: 13, height: 13, borderTopWidth: 1.6, borderLeftWidth: 1.6, transform: [{ rotate: "45deg" }], marginBottom: -8, borderTopLeftRadius: 2 },
-  house: { width: 16, height: 11, borderTopWidth: 0, borderBottomLeftRadius: 2, borderBottomRightRadius: 2 },
+  bubble: { position: "absolute", left: 1, top: 3, width: 22, height: 15, borderRadius: 7 },
+  tail: { position: "absolute", left: 5, top: 15, width: 6, height: 6, borderLeftWidth: 1.6, borderBottomWidth: 1.6, transform: [{ rotate: "-20deg" }] },
   cardBack: { position: "absolute", left: 5, top: 2, width: 17, height: 14, borderRadius: 3 },
   cardFront: { position: "absolute", left: 1, top: 7, width: 17, height: 14, borderRadius: 3 },
 });

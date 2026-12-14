@@ -5,7 +5,8 @@
 // serve, with the laptop closed too); the phone shows it and passes the
 // switches on. Keyed by machine, as thread ids mean something only on their
 // own. Free of React Native's views, so the shapes stay testable.
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { threadKey } from "@shared/nebula/projectThreads";
 import type { FleetSocket } from "@shared/hub/fleet";
 import { HEALTH_EVENT, withHealth, type HealthSettings, type ThreadHealth } from "@shared/nebula/sessionHealth";
 
@@ -61,19 +62,48 @@ export const useThreadHealth = (hostId: string, agentId: string | undefined): Th
   return agentId ? (all[hostId]?.threads[agentId] ?? null) : null;
 };
 
+/** Threads stopped at a usage limit on every machine, by threadKey: those
+ *  whose auto-continue hasn't gone yet (scheduled, or off). Tasks' Stopped (S96). */
+export function useLimited(): ReadonlySet<string> {
+  const all = useAll();
+  return useMemo(() => {
+    const out = new Set<string>();
+    for (const [hostId, h] of Object.entries(all)) for (const t of Object.values(h.threads)) if (t.continue && t.continue.state !== "sent") out.add(threadKey(hostId, t.agent));
+    return out;
+  }, [all]);
+}
+
 /** Each machine's switches, by host id (null until it says). */
 export function useHealthSettings(): Record<string, HealthSettings | null> {
   const all = useAll();
   return Object.fromEntries(Object.entries(all).map(([id, h]) => [id, h.settings]));
 }
 
-/** "Don't auto-continue" this thread, or let it again. */
+/** "Don't auto-continue" this thread, or let it again; "don't compact" it.
+ *  Shown at once (S95), and put back if the machine refuses. */
 export async function setThreadHealth(hostId: string, agent: string, patch: { noCompact?: boolean; noContinue?: boolean }) {
   const ask = invokers.get(hostId);
   if (!ask) throw new Error("That machine isn't reached.");
-  const h = await ask<ThreadHealth>("set_thread_health", { agent, noCompact: patch.noCompact ?? null, noContinue: patch.noContinue ?? null });
-  put(hostId, { threads: withHealth(of(hostId).threads, h) });
+  const was = of(hostId).threads[agent];
+  const base: ThreadHealth = was ?? { agent, context: null, compactions: [], continue: null, noCompact: false, noContinue: false };
+  const shown = { ...base, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) };
+  put(hostId, { threads: { ...of(hostId).threads, [agent]: shown } });
+  try {
+    const h = await ask<ThreadHealth>("set_thread_health", { agent, noCompact: patch.noCompact ?? null, noContinue: patch.noContinue ?? null });
+    put(hostId, { threads: withHealth(of(hostId).threads, h) });
+  } catch (e) {
+    const threads = { ...of(hostId).threads };
+    if (threads[agent] === shown) {
+      if (was) threads[agent] = was;
+      else delete threads[agent];
+      put(hostId, { threads });
+    }
+    throw e;
+  }
 }
+
+/** One thread's health as this phone knows it (its sheet's switches). */
+export const threadHealthOf = (hostId: string, agent: string): ThreadHealth | null => of(hostId).threads[agent] ?? null;
 
 /** Settings › Sessions: a machine's switches. */
 export async function setHealthSettings(hostId: string, patch: { idleCompaction?: boolean; autoContinue?: boolean }) {

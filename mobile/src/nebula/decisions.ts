@@ -97,6 +97,26 @@ function publish(ready: boolean) {
 
 const reads = new ThreadReads((hostId, agent, from, win) => conn(hostId).readTranscript(agent, from, win));
 
+/** S96: Tasks' rows say each finished thread's last reply from what's read
+ *  here, rather than reading it again; this ticks as reads land. */
+let readTick = 0;
+const readSubs = new Set<() => void>();
+
+/** A thread's last reply as last read here (by threadKey), or null. */
+export function lastReplyOf(key: string): string | null {
+  const e = reads.latest(key) ?? [];
+  for (let i = e.length - 1; i >= 0; i--) if (e[i].kind === "claude") return e[i].text;
+  return null;
+}
+
+export function useReadTick(): number {
+  return useSyncExternalStore(
+    (f) => (readSubs.add(f), () => void readSubs.delete(f)),
+    () => readTick,
+    () => readTick,
+  );
+}
+
 /** The tab is on screen. Off it, only a thread whose status moved is read
  *  (for the badge and Home's count), one at a time. */
 let shown = false;
@@ -128,6 +148,8 @@ function readMachine(hostId: string, rows: HostThread[]): Promise<boolean> {
       found.set(r.key, { at: r.agent.status_changed_at, status: r.agent.status, got });
       reread.delete(r.key);
       keepSoon();
+      readTick++;
+      readSubs.forEach((f) => f());
     }
     publish(firstDone);
   });

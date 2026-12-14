@@ -21,16 +21,11 @@ import { PermissionLog } from "./PermissionLog";
 import { Group, Setting } from "./SettingsKit";
 import { MainSyncDefault } from "./SyncSettings";
 import { ProjectsFolderRow } from "./ProjectsFolderSetting";
+import { PERMISSION_CHOICES, PERMISSION_NOTES } from "../nebula/settingsPages";
 
-const LEVELS: PermissionLevel[] = ["ask", "review", "free"];
-
-/** What each permissions level does, in words. */
-export const PERMISSION_NOTES: Record<PermissionLevel, string> = {
-  ask: "Claude asks before commands and edits, as set in your Claude settings.",
-  review:
-    "When a Claude thread would ask you, Claude Opus 5.5 decides first: it allows reading, edits in the project, builds and tests, and notes written to Claude's memory, your Obsidian vault, Observatory's settings or the scratchpad. It passes you anything destructive, elsewhere outside the project, touching secrets or changing things online. When it's unsure, slow or fails, you're asked as usual. Each call costs about a cent and takes a few seconds.",
-  free: "Claude threads run commands and edit the checkout without asking. Still off limits: ~/Library, your keys and sign-ins, deleting outside the checkout, force-pushing main. Anything else outside the project asks as usual.",
-};
+// The levels and their words are the phone's too (settingsPages.ts, S95).
+const LEVELS: PermissionLevel[] = PERMISSION_CHOICES.map((c) => c.id);
+export { PERMISSION_NOTES };
 
 const careNote = (c: CareDefault) => CARE_DEFAULTS.find((x) => x.id === c)!.note;
 

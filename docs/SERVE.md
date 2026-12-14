@@ -431,6 +431,22 @@ switches, each thread's opt-outs and what was done are in `session-health-<daemo
 `desktop.json`. In the sandbox, `OBSERVATORY_HEALTH_SKEW_S` runs idle compaction's clock ahead (a reply
 just logged reads as an hour old); never set it otherwise.
 
+## The assistant (S97)
+
+The phone's Chat tab texts one Claude thread, the assistant, which the serve on its home machine
+starts and keeps alive (`src-tauri/src/assistant/`). It lives in
+`$XDG_DATA_HOME/observatory/assistant` (else `~/.local/share/observatory/assistant`), which the serve
+adds to nebula as a project called Assistant. The serve writes that folder's `CLAUDE.md` and
+`.claude/settings.json` once and never again, so edit them freely; `context.md` beside them is the
+serve's, refreshed every 10 s with each machine's projects and threads by state (the other machines
+as a phone last told it). The thread is nebula's orchestrator row, so it starts tasks with
+`nebula orchestrator spawn`; the serve keeps it attached so nebula's idle reaper leaves it, and
+restarts it (resumed) if it ends, at most three times in ten minutes.
+
+Whether a machine keeps it is `assistantOn` in its `desktop.json`, which the phone's Settings ›
+Assistant writes (on at the machine picked, off at the rest). Unset, a Linux machine keeps it and a
+Mac doesn't. An `assistant-<daemon>.lock` lease in the config folder keeps it to one serve per daemon.
+
 ## Trying it without tailscale serve
 
 The server needs the `Tailscale-User-Login` header, so a plain browser on the machine gets

@@ -10,8 +10,10 @@ import { Fleet, isOnline, type FleetSocket, type Live } from "@shared/hub/fleet"
 import { HostClient } from "./hostClient";
 import { getApp, liveOf, NO_LIVE, setApp, setLive, subscribe, type HostLive } from "./store";
 import type { Prefs } from "./home";
+import type { Idea } from "@shared/nebula/ideaList";
 import { readRoster, readTopLead } from "./leads";
 import { loadHealth, wireHealth } from "./health";
+import { readAssistantStatus } from "./assistantStatus";
 
 export interface ConnDeps {
   make(host: Host): FleetSocket;
@@ -34,7 +36,8 @@ export interface Conns {
 
 /** The desktop's prefs the phone uses: priorities (so it orders as the Mac
  *  does), quick commands, project icons and colours, where new projects
- *  go (S88), and its leads (S77:
+ *  go (S88), its ideas and their projects' Reach (S96's Up next), and its
+ *  leads (S77:
  *  the top lead from the prefs, the rest from `lead_roster`), so their
  *  threads show as their projects' chats. */
 export function prefsOf(raw: Record<string, unknown> | null, roster: unknown = null): Prefs {
@@ -48,6 +51,8 @@ export function prefsOf(raw: Record<string, unknown> | null, roster: unknown = n
     projectIcons: (raw.projectIcons as Prefs["projectIcons"]) ?? undefined,
     projectColors: (raw.projectColors as Record<string, string>) ?? undefined,
     projectsFolder: typeof raw.projectsFolder === "string" ? raw.projectsFolder : undefined,
+    ideas: Array.isArray(raw.ideas) ? (raw.ideas as Idea[]).filter((i) => !!i && typeof i.id === "string" && typeof i.text === "string") : undefined,
+    projectReach: raw.projectReach && typeof raw.projectReach === "object" ? (raw.projectReach as Record<string, number>) : undefined,
   };
 }
 
@@ -75,7 +80,12 @@ export function createConns(deps: ConnDeps): Conns {
         void Promise.all([
           c.invoke<Record<string, unknown>>("read_desktop_prefs").catch(() => null),
           c.invoke<unknown>("lead_roster").catch(() => null),
-        ]).then(([raw, roster]) => raw && setLive(host.id, { prefs: prefsOf(raw, roster) }));
+        ]).then(([raw, roster]) => raw && setLive(host.id, { prefs: { ...prefsOf(raw, roster), assistant: liveOf(getApp(), host.id).prefs.assistant } }));
+        // S97: what its serve says of the assistant, kept with the prefs.
+        void c
+          .invoke<unknown>("assistant_status")
+          .catch(() => null)
+          .then((st) => getApp().hosts.some((x) => x.id === host.id) && setLive(host.id, { prefs: { ...liveOf(getApp(), host.id).prefs, assistant: readAssistantStatus(st) } }));
       });
       const offUp = s.onState((st) => {
         if (st !== "up") return;

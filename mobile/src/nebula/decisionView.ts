@@ -150,6 +150,9 @@ export interface Filter {
 
 export const NO_FILTER: Filter = { project: null, hostId: null };
 
+/** What the chips read of a row: its machine. Tasks (S96) use them too. */
+type OnMachine = { hostId: string; hostName: string };
+
 export interface Facet {
   key: string;
   label: string;
@@ -159,7 +162,7 @@ export interface Facet {
 /** The chips over the list: each project and each machine with how many
  *  wait there, most first; none of a kind when there's only one. `nameOf`
  *  is a decision's project name as the app groups projects. */
-export function facetsOf(list: readonly Decision[], nameOf: (d: Decision) => string | null): { projects: Facet[]; machines: Facet[] } {
+export function facetsOf<T extends OnMachine>(list: readonly T[], nameOf: (d: T) => string | null): { projects: Facet[]; machines: Facet[] } {
   const count = (pairs: [string, string][]) => {
     const m = new Map<string, Facet>();
     for (const [key, label] of pairs) {
@@ -177,13 +180,13 @@ export function facetsOf(list: readonly Decision[], nameOf: (d: Decision) => str
 }
 
 /** The decisions a filter keeps. */
-export const filtered = (list: readonly Decision[], f: Filter, nameOf: (d: Decision) => string | null) =>
+export const filtered = <T extends OnMachine>(list: readonly T[], f: Filter, nameOf: (d: T) => string | null) =>
   list.filter((d) => (!f.project || nameOf(d) === f.project) && (!f.hostId || d.hostId === f.hostId));
 
 /** The chips over the list and what they show: the machines from the whole
  *  list, the projects from the machine chosen (so a project chip never
  *  leads to nothing), and a choice whose chip has gone let go. */
-export function facetsFor(list: readonly Decision[], f: Filter, nameOf: (d: Decision) => string | null): { machines: Facet[]; projects: Facet[]; live: Filter; shown: Decision[] } {
+export function facetsFor<T extends OnMachine>(list: readonly T[], f: Filter, nameOf: (d: T) => string | null): { machines: Facet[]; projects: Facet[]; live: Filter; shown: T[] } {
   const { machines } = facetsOf(list, nameOf);
   const hostId = f.hostId && machines.some((m) => m.key === f.hostId) ? f.hostId : null;
   const { projects } = facetsOf(filtered(list, { project: null, hostId }, nameOf), nameOf);

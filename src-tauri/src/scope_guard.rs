@@ -312,7 +312,7 @@ pub(crate) fn subcommand(args: &[String]) -> Option<&str> {
 
 /// A command line as the shell splits it: one list of words per simple
 /// command (`a && b; c | d` is four), quotes kept together and taken off.
-fn segments(command: &str) -> Vec<Vec<String>> {
+pub(crate) fn segments(command: &str) -> Vec<Vec<String>> {
     let mut out = Vec::new();
     let mut seg: Vec<String> = Vec::new();
     let mut word = String::new();

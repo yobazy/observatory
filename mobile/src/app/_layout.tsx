@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { boot } from "@/nebula/boot";
 import { Toast } from "@/components/Toast";
+import { ThreadSettings } from "@/components/ThreadSettings";
 import { useMetricsNav } from "@/metrics/phone";
 import { C } from "@/theme";
 
@@ -44,6 +45,11 @@ export default function Layout() {
             <Stack.Screen name="h/[host]/file" options={{ title: "" }} />
             <Stack.Screen name="h/[host]/preview" options={{ title: "" }} />
             <Stack.Screen name="usage" options={{ title: "Usage" }} />
+            {/* S95: the settings for every thread, a project's, and the list of projects. */}
+            <Stack.Screen name="every" options={{ title: "Every thread" }} />
+            <Stack.Screen name="projects-settings" options={{ title: "Projects" }} />
+            <Stack.Screen name="project-settings" options={{ title: "" }} />
+            <Stack.Screen name="channel" options={{ title: "" }} />
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
             <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal" }} />
@@ -52,6 +58,7 @@ export default function Layout() {
                 that could start the same task again. */}
             <Stack.Screen name="new" dangerouslySingular options={{ title: "New task", presentation: "modal" }} />
           </Stack>
+          <ThreadSettings />
           <Toast />
         </View>
       </ThemeProvider>
