@@ -43,6 +43,7 @@ const WINDOW_ONLY: &[&str] = &[
     "mockup_pins",
     "save_moment",
     "annotate_moment",
+    "moment_screenshot",
     "moments_dir",
     "save_markup",
     "open_in_editor",
