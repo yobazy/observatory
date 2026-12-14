@@ -21,6 +21,7 @@ import { saveMoment } from "../../nebula/moments";
 import { stepOf } from "../../nebula/command";
 import { endRun } from "../../nebula/shellruns";
 import { picturesIn } from "../../nebula/drafts";
+import { withPastes } from "../../nebula/pastes";
 import { leavingProject } from "../../nebula/question";
 import { arrivalMotion, arrivalPhase } from "../../nebula/arrival";
 import { waitingDots } from "../../nebula/glide";
@@ -47,7 +48,12 @@ import { RowList } from "./RowList";
 import { useAway, useNewRows } from "./useNewRows";
 import { useTurnLeave } from "./useTurnLeave";
 import { useDockInset } from "./useDockInset";
-import { CatchUp, Composer, NextChips, QueueRows, useDraft, useSuggestions, type Pointed } from "./Composer";
+import { Composer, useDraft, type Pointed } from "./Composer";
+import { CatchUp } from "./CatchUp";
+import { NextChips, useSuggestions } from "./NextChips";
+import { QueueList } from "./Queue";
+import { useReply } from "./useReply";
+import { useSelected } from "./useSelected";
 import { useTranscriptRead } from "./useTranscript";
 import { useReaderScroll } from "./useReaderScroll";
 import { useReaderKeys } from "./useReaderKeys";
@@ -135,6 +141,8 @@ export function Reader({
   const box = useRef<HTMLTextAreaElement>(null);
   const d = useDraft(agent, box);
   const { draft, setDraft } = d;
+  // Its pastes, history, steering and permission prompts (useReply.ts).
+  const reply = useReply({ agent, thread, entries, d, box, question, onPick, atPrompt, queue });
   const waiting = agent.status === "needs_feedback";
   const dec = useDecisions(entries, thread, draft, setDraft, queue);
   const { latest, latestCard } = dec;
@@ -244,25 +252,10 @@ export function Reader({
   // showed, sent along with whatever you say about it.
   const [pointed, setPointed] = useState<Pointed | null>(null);
   // Text selected in a reply, offered as "Reply about this" beside it.
-  const [selected, setSelected] = useState<{ entry: number; text: string; x: number; y: number } | null>(null);
-  const readSelection = () => {
-    const sel = window.getSelection();
-    const text = sel?.toString().trim() ?? "";
-    const reply = sel?.anchorNode?.parentElement?.closest<HTMLElement>(".rd-reply[data-n]");
-    const reader = scroller.current?.parentElement;
-    if (!text || !reply || !sel?.rangeCount || !reader || !reply.contains(sel.focusNode)) return setSelected(null);
-    const at = sel.getRangeAt(0).getBoundingClientRect();
-    const frame = reader.getBoundingClientRect();
-    setSelected({ entry: Number(reply.dataset.n), text, x: at.left - frame.left + at.width / 2, y: at.top - frame.top });
-  };
-  useEffect(() => {
-    const clear = () => !window.getSelection()?.toString().trim() && setSelected(null);
-    document.addEventListener("selectionchange", clear);
-    return () => document.removeEventListener("selectionchange", clear);
-  }, []);
+  const { selected, setSelected, readSelection } = useSelected(scroller);
   const [pointing, setPointing] = useState<number | null>(null);
   const ghost = !draft && !answerText(dec.picks, "") && !pointed && !dec.showQueued ? answerText(dec.recommended, "") : "";
-  const said = answerText(dec.picks, draft);
+  const said = withPastes(answerText(dec.picks, draft), reply.pastes.list);
   const outgoing = pointed && said ? (pointed.passage ? passageText(pointed.quote, said) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
   const point = async (e: Entry) => {
     if (pointing !== null) return;
@@ -270,13 +263,13 @@ export function Reader({
     const saved = await saveMoment().catch(() => null);
     setPointing(null);
     if (saved?.noScreenshot) flash(saved.noScreenshot, 6000);
-    setPointed({ entry: e.n, quote: replyQuote(e.text), shot: saved && !saved.noScreenshot ? `${saved.dir}/screenshot.png` : null });
+    setPointed({ entry: e.n, quote: reply.clean(replyQuote(e.text)), shot: saved && !saved.noScreenshot ? `${saved.dir}/screenshot.png` : null });
     box.current?.focus();
   };
   // Sending, and Send & next (useSend.ts); the glide takes your message
   // from the box as it goes.
   const glideRef = useRef<ReturnType<typeof useGlide> | null>(null);
-  const { outbox, landedN, nextUp, goNext, send, sendNow } = useSend({
+  const { outbox, landedN, nextUp, goNext, send, sendNow, sendAll } = useSend({
     agent,
     entries,
     turnEndedAt,
@@ -287,6 +280,8 @@ export function Reader({
     pointed,
     setPointed,
     box,
+    pastes: reply.pastes,
+    queue,
     follow: scroll.follow,
     morphFrom: (el) => glideRef.current?.morphFrom(el),
     showReply,
@@ -346,6 +341,7 @@ export function Reader({
       divider: timeDividers.get(e.n) ?? null,
       files: turnFiles.get(e.n) ?? null,
       prs: turnPrs.get(e.n) ?? null,
+      answered: reply.answeredAt.get(e.n) ?? null,
     };
     if (e.kind === "you") {
       const w = work.get(e.n);
@@ -451,15 +447,17 @@ export function Reader({
                         <Pictures paths={picturesIn(outbox.text).map((p) => p.path)} from={agent.id} />
                       </Sending>
                     )}
-                    <QueueRows
+                    <QueueList
                       agent={agent}
                       queue={queue ?? []}
                       atPrompt={atPrompt}
-                      onSendNow={(q) => void sendNow(q)}
-                      onEdit={(q) => {
-                        setDraft(draft.trim() ? `${q.text}\n\n${draft}` : q.text);
-                        box.current?.focus();
-                      }}
+                      working={reply.working}
+                      interrupts={reply.interrupts}
+                      root={root}
+                      lit={reply.lit}
+                      onSendNow={(q, how) => void sendNow(q, how)}
+                      onSendAll={(how) => void sendAll(how)}
+                      onEditAway={(text) => setDraft(draft.trim() ? `${text}\n\n${draft}` : text)}
                     />
                     {next && !run && !draft && !(outbox && !landed) && !queue?.length && (
                       <NextChips
@@ -500,7 +498,7 @@ export function Reader({
                   style={{ left: selected.x, top: selected.y }}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
-                    setPointed({ entry: selected.entry, quote: selected.text, shot: null, passage: true });
+                    setPointed({ entry: selected.entry, quote: reply.clean(selected.text), shot: null, passage: true });
                     setSelected(null);
                     window.getSelection()?.removeAllRanges();
                     box.current?.focus();
@@ -555,7 +553,8 @@ export function Reader({
                 d={d}
                 question={question}
                 leaving={leaving}
-                onChoice={onPick}
+                onChoice={reply.onChoice}
+                onDecline={reply.onDecline}
                 onTerminal={onTerminal}
                 waiting={waiting}
                 nextName={nextUp?.agent.name ?? null}
@@ -570,8 +569,15 @@ export function Reader({
                 canSend={canSend}
                 atPrompt={atPrompt}
                 messageTo={bubbles ? (s.home?.name ?? agent.name) : null}
-                send={(thenNext) => void send(thenNext)}
+                send={(thenNext, how) => void send(thenNext, how)}
                 context={t?.context}
+                history={reply.history}
+                pastes={reply.pastes}
+                working={reply.working}
+                interrupts={reply.interrupts}
+                head={queue?.[0] ?? null}
+                sendHead={(how) => queue?.[0] && void sendNow(queue[0], how)}
+                onLit={reply.setLit}
               />
             </div>
           </div>

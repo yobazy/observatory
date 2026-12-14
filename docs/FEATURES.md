@@ -232,8 +232,39 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   top band instead.
 - **Your reply shows at once** as a bubble at the end of the thread, with **Sending…**, or
   **Waking…** while a sleeping thread starts up to take it.
-- **Queue next** holds a message until the agent's turn ends. You can edit it or take it back
-  before it goes.
+- **Queue or steer**: mid-turn, `↵` queues your reply until the agent's turn ends. `⌥↵` steers
+  instead: it's typed in now and Claude Code reads it at its next step, while it keeps working. An
+  agent that can't take a message mid-turn (any but Claude Code) is stopped first: **Interrupt &
+  send**. `⇧⌥↵` sends the first queued message now, whatever's in the box, and so does `⌥↵` from an
+  empty box. Hold `⌥` and Send says what `⌥↵` would do (**Steer**, **Interrupt & send**, **Steer
+  queued**); its tooltip spells it out too. A held chord doesn't repeat. `⌘↵` stays Send & next.
+- **Queued messages** wait at the end of the thread. Each has **Steer** (mid-turn), **Interrupt &
+  send**, or **Send** once the agent is idle; **Edit** opens the reply box in its place, pickers
+  and all, and **Save** puts it back (it isn't sent while it's open); **Take back**. Drag one by its
+  grip, or focus the grip and press `↑` or `↓`, to change the order; one being sent can't move. Two
+  or more get a header that folds them, with **Send all** to send them as one message. A long one
+  shows its first lines until **Show full message**.
+- **Long pastes become a file**: a paste over 2,000 characters or 40 lines (or 256 KB) is saved
+  on the machine the thread runs on and shows in the box as a "Pasted text · 500 lines" chip;
+  click it to read the text. The reply carries it as `@<path>`, which Claude Code reads in. A paste
+  whose file has gone says "This paste wasn't saved. Paste it again or remove it." and the reply
+  waits. It works the same from the phone.
+- **Hidden characters**: zero-width characters, text direction controls, Unicode tags and stray
+  control characters come out of what you paste or quote, with a small note saying how many and
+  what kind. What draws as part of an emoji, a flag or right-to-left text stays.
+- **`↑` brings back what you sent before**, from an empty box, as a shell does: read off the
+  thread's log, so it has what you typed in the terminal too, and it's there after a restart.
+  `↓` goes the other way, and past the newest empties the box. They only step from the first or
+  last line, and editing what came back ends it. What the CLI put in as if you'd said it is left
+  out.
+- **Esc** shuts an open picker first, then a pasted text's preview, then drops what you quoted,
+  pointed at or tapped, and only then stops the turn, as `⌃C` does. A double-click on Send that
+  turns it into Stop doesn't stop.
+- **Turn a permission prompt down in your own words**: type in "Or tell Claude what to do
+  instead…" under its choices, and only **Deny and send** stays (on a plan, **Send and keep
+  planning**). It picks the prompt's "No" (or an MCP server's Decline) and, once the prompt has
+  gone, sends your words. Each prompt answered here stays in the thread as one quiet line: "✓ You
+  allowed Bash `npm test`", "✕ You denied Edit cart.ts", with your words under it.
 - **How full the context is**: a small ring beside the reply box fills as the thread's context
   does, from its last response's size against the model's window (200k, or 1M for a 1M-context
   model). It turns amber past 80% and red past 92%; hover it for the numbers. When the model isn't
@@ -252,7 +283,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   them, the project's own first, then the ones for every project (`1`–`9` or `↵` sends one), and
   `⌘K` has each as "Quick: <name>". A prompt sent mid-turn is queued until the turn ends; one
   starting with `!` runs as a shell command in a Claude Code thread. Terminal text is typed in,
-  with Enter pressed or not; left unsent, it waits in the reply box when the Read view is up. A
+  with Enter pressed or not; left unsent, it waits in the reply box when the Read view is up
+  (unless the terminal's line holds a folded paste or picture, "[Pasted text #1 +40 lines]" or
+  "[Image #1]", which the box can't hold: then it stays in the terminal, with a note). A
   plain shell is offered only terminal text. Add, edit, reorder and delete them in Settings ›
   Quick commands, for every project or one. It starts with two examples you can delete.
 

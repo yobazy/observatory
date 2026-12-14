@@ -178,6 +178,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             res(crate::thread_edits::thread_edits(arg(a, "sessions")?, &shared.edits).await)
         }
         "reader_files" => res(reader_extras::reader_files(arg(a, "root")?).await),
+        // A long paste in the phone's reply box, saved here as a file (pastes.rs).
+        "paste_save" => res(crate::pastes::paste_save(
+            arg(a, "thread")?,
+            arg(a, "text")?,
+        )),
+        "paste_read" => res(crate::pastes::paste_read(arg(a, "path")?, arg(a, "max")?)),
         "reader_skills" => res(reader_extras::reader_skills(arg(a, "root")?).await),
         "link_preview" => ok(link_preview::link_preview(arg(a, "url")?).await),
         "resolve_paths" => ok(preview::resolve_paths(

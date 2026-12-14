@@ -1,0 +1,297 @@
+/* The reply box's extras: long pastes as chips, the note on hidden
+   characters, Send while ⌥ is held, turning a prompt down in your own
+   words, answered prompts as one line, and the queue's header, grips and
+   editor. */
+
+/* A long paste, as a chip over the box: it opens to show the text. */
+.rd-paste {
+  font-family: var(--ui);
+}
+.rd-paste-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.rd-paste-icon {
+  color: var(--muted);
+  font-size: 12px;
+}
+.rd-paste.is-saving {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--muted);
+}
+.rd-paste.is-missing {
+  background: color-mix(in srgb, var(--st-error) 16%, transparent);
+  white-space: normal;
+}
+/* Its text, over the box, as the picker sits. */
+.rd-paste-peek {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: calc(100% - 6px);
+  z-index: 5;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: min(22rem, 50vh);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  transform-origin: bottom center;
+  animation: pop var(--t-ui) var(--ease-snappy);
+}
+.rd-paste-peek-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.rd-paste-peek pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+/* What came out of a paste or a quote that you couldn't see. */
+.rd-hidden-note {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+.rd-hidden-note > span {
+  flex: 1;
+}
+
+/* Send while ⌥ is held: what ⌥↵ does instead. */
+.rd-compose > .rd-steer-preview {
+  animation: fade var(--t-micro) var(--ease-smooth);
+}
+
+/* A prompt turned down in your own words. */
+.rd-deny-words {
+  width: 100%;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--t-micro) var(--ease-smooth);
+}
+.rd-deny-words:focus {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.rd-ask .ask-choices:has(.rd-deny) {
+  align-items: center;
+}
+
+/* A permission prompt you answered here, as one quiet line. */
+.rd-answered {
+  align-self: stretch;
+  margin: 2px 0;
+  color: var(--faint);
+  font-size: 12.5px;
+}
+.rd-answered p {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+.rd-answered-mark {
+  width: 1em;
+  text-align: center;
+}
+.rd-answered.is-allowed .rd-answered-mark {
+  color: var(--st-done);
+}
+.rd-answered.is-denied .rd-answered-mark {
+  color: var(--st-error);
+}
+.rd-answered-tool {
+  color: var(--muted);
+}
+.rd-answered code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.rd-answered blockquote {
+  margin: 4px 0 0 1.6em;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+/* The queue: a header once there are two, then the messages. */
+.rd-queue {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  width: 100%;
+}
+.rd-queue-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.rd-queue-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.rd-queue-chev {
+  display: inline-block;
+  transition: transform var(--t-micro) var(--ease-smooth);
+}
+.rd-queue-fold[aria-expanded="true"] .rd-queue-chev {
+  transform: rotate(90deg);
+}
+.rd-queue-list {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rd-queue-list > .rd-you.is-queued {
+  position: relative;
+  min-width: 0;
+}
+/* What ⇧⌥↵ (or ⌥↵ from an empty box) would send. */
+.rd-queue-list > .rd-you.is-lit {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+}
+/* Its grip, to the left: shown on hover and focus, always on touch. */
+.rd-queued-grip {
+  position: absolute;
+  top: 8px;
+  left: -26px;
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 24px;
+  cursor: grab;
+  opacity: 0;
+  touch-action: none;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.rd-you.is-queued:hover > .rd-queued-grip,
+.rd-queued-grip:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .rd-queued-grip {
+    opacity: 1;
+    left: -24px;
+  }
+}
+/* A long one shows its first lines until opened. */
+.rd-queued-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rd-queued-text.is-open {
+  display: block;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.rd-queued-more {
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+/* Open to edit: the reply box in its place. */
+.rd-queue-list > .rd-you.is-editing {
+  width: 100%;
+  max-width: 100%;
+  border-style: solid;
+}
+.rd-queued-edit {
+  position: relative;
+  display: grid;
+  gap: 6px;
+}
+.rd-queued-edit textarea {
+  resize: none;
+  min-height: 48px;
+  max-height: 30vh;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  outline: none;
+  field-sizing: content;
+}
+.rd-queued-edit textarea:focus {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.rd-queued-edit .rd-picker {
+  left: 0;
+  right: 0;
+}
+.rd-queued-edit .rd-queued-bar {
+  align-items: center;
+}
+.rd-queued-edit .btn-primary {
+  padding: 3px 12px;
+  border-radius: 9px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-paste-peek,
+  .rd-hidden-note,
+  .rd-compose > .rd-steer-preview {
+    animation-duration: var(--t-micro);
+  }
+}

@@ -1,15 +1,20 @@
 // Sending from the Read view: your reply goes (or waits in the queue behind
-// the turn), shows in the thread as it's on its way, and comes back to the
-// box if it couldn't go. Send & next then opens the next thread waiting on
-// you.
+// the turn, or is steered in mid-turn), shows in the thread as it's on its
+// way, and comes back to the box if it couldn't go. Send & next then opens
+// the next thread waiting on you. Queued messages go now from here too, one
+// or all of them as one.
 import { useMemo, useRef, useState, type RefObject } from "react";
-import { flash, setState } from "../../nebula/store";
-import { enqueue, sendQueued, type Queued } from "../../nebula/queue";
+import { flash, getState, setState } from "../../nebula/store";
+import { enqueue, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
+import { MISSING, pastesBlock } from "../../nebula/pastes";
+import { sendAllText, type SendHow } from "../../nebula/steer";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
 import type { Entry } from "../../nebula/transcript";
 import type { Agent } from "../../nebula/types";
-import type { Draft, Pointed } from "./Composer";
+import type { Draft, Pointed } from "./useDraft";
+import type { PasteBox } from "./Pastes";
+import type { CardHow } from "./Queue";
 import { NO_TAPS, type useDecisions } from "./useDecisions";
 
 /** Send & next: the thread it opens starts in its reply box, for the next Tab. */
@@ -44,6 +49,9 @@ export function useSend(o: {
   pointed: Pointed | null;
   setPointed: (p: Pointed | null) => void;
   box: RefObject<HTMLTextAreaElement | null>;
+  /** The long pastes the reply carries (Pastes.tsx). */
+  pastes: PasteBox;
+  queue: Queued[] | undefined;
   /** Follows the end again: what you send goes there. */
   follow: () => void;
   /** Your message leaves the box as a shape (useGlide). */
@@ -76,7 +84,7 @@ export function useSend(o: {
     const a = nextUp.agent;
     setState((st) => ({ selectedProject: st.worktrees[a.worktree_id]?.project_id ?? st.selectedProject, selectedSession: { Agent: a.id } }));
   };
-  const send = async (thenNext = false) => {
+  const send = async (thenNext = false, how?: SendHow) => {
     const text = o.outgoing;
     if (sending.current) return;
     const { stale, latest } = dec;
@@ -103,8 +111,15 @@ export function useSend(o: {
     // Nothing to send skips to the next, unless you'd pointed at something.
     if (thenNext && !text) return o.pointed ? undefined : goNext();
     if (!text || o.waiting) return;
+    // A paste still saving, or lost since: not yet.
+    const held = pastesBlock(o.pastes.list);
+    if (held) return void flash(held, 4000);
     sending.current = true;
-    const was = { draft: o.d.draft, tapped: dec.tapped, pointed: o.pointed };
+    if (o.pastes.list.length && !(await o.pastes.check())) {
+      sending.current = false;
+      return void flash(MISSING, 6000);
+    }
+    const was = { draft: o.d.draft, tapped: dec.tapped, pointed: o.pointed, pastes: o.pastes.take() };
     o.d.setDraft("");
     dec.setTapped(NO_TAPS);
     o.setPointed(null);
@@ -114,11 +129,13 @@ export function useSend(o: {
     const at = Date.now();
     setOutbox({ text, after, at, sent: false });
     try {
-      const how = await enqueue(agent, text, { turnEndedAt, by: "reader" });
-      dec.setQueued({ entry: latest, picks: dec.picks, text, how });
+      // Steered in mid-turn, or the turn stopped first; else as it always goes.
+      const went = how === "steer" || how === "interrupt" ? (await typeNow(agent, text, how), "sent" as const) : await enqueue(agent, text, { turnEndedAt, by: "reader" });
+      dec.setQueued({ entry: latest, picks: dec.picks, text, how: went });
       // A queued one shows in the queue instead, a command on the working line.
-      setOutbox(how === "queued" || commandOf(text) !== null ? null : { text, after, at, sent: true });
-      if (how === "queued") flash(`Queued for ${agent.name}: sent when its turn ends`);
+      setOutbox(went === "queued" || commandOf(text) !== null ? null : { text, after, at, sent: true });
+      if (went === "queued") flash(`Queued for ${agent.name}: sent when its turn ends`);
+      else if (how === "steer") flash(`Steered ${agent.name}: it reads it at its next step`);
       justSent.set(agent.id, agent.status_changed_at);
       sending.current = false;
       // Once it's gone, not before: a send that fails puts your reply back here.
@@ -130,19 +147,21 @@ export function useSend(o: {
       o.d.setDraft(was.draft);
       dec.setTapped(was.tapped);
       o.setPointed(was.pointed);
+      o.pastes.put(was.pastes);
       flash(`Couldn't send to ${agent.name}. Your reply is still in the box.`, 6000);
     }
   };
   // A prompt queued before the turn ended would otherwise wait out the agents,
   // or, on a thread that's done, whatever held it back.
-  const sendNow = async (q: Queued) => {
+  // Mid-turn it's steered in, or the turn is stopped first (steer.ts).
+  const sendNow = async (q: Queued, how: CardHow = "send") => {
     o.follow();
     const after = lastEntry();
     const at = Date.now();
     setOutbox({ text: q.text, after, at, sent: false });
     dec.setQueued((was) => (was.text === q.text ? { ...was, how: "sent" } : was));
     try {
-      await sendQueued(agent, q.id, turnEndedAt);
+      await sendQueued(agent, q.id, turnEndedAt, how);
       setOutbox({ text: q.text, after, at, sent: true });
     } catch {
       setOutbox(null);
@@ -150,5 +169,28 @@ export function useSend(o: {
       flash(`Couldn't send to ${agent.name}. It's still queued.`, 6000);
     }
   };
-  return { outbox, landedN, nextUp, goNext, send, sendNow };
+  // The whole queue as one message, in its order.
+  const sendAll = async (how: CardHow) => {
+    const items = o.queue ?? [];
+    if (!items.length || sending.current) return;
+    const text = sendAllText(items);
+    sending.current = true;
+    items.forEach((q) => unqueue(agent.id, q.id));
+    o.follow();
+    const after = lastEntry();
+    const at = Date.now();
+    setOutbox({ text, after, at, sent: false });
+    try {
+      const went = how === "send" ? await enqueue(agent, text, { turnEndedAt, by: "reader" }) : (await typeNow(agent, text, how), "sent");
+      setOutbox(went === "queued" ? null : { text, after, at, sent: true });
+    } catch {
+      setOutbox(null);
+      // Back as they were, in front of anything queued since.
+      setQueue(agent.id, [...items, ...(getState().queue[agent.id] ?? [])]);
+      flash(`Couldn't send to ${agent.name}. They're still queued.`, 6000);
+    } finally {
+      sending.current = false;
+    }
+  };
+  return { outbox, landedN, nextUp, goNext, send, sendNow, sendAll };
 }

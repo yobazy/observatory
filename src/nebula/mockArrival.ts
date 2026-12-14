@@ -3,6 +3,7 @@
 // Read view's Seen, pill and landing can be watched and shot. mock.ts hands
 // it what's typed and asks it for the thread's entries.
 import type { Entry, TStep } from "./transcript";
+import { mockPasteRead } from "./mockPastes";
 
 /** When each part shows, in ms after Enter: your message in the log, a file
  *  read, an edit, the tests, a pause to think, then the reply and the turn's
@@ -50,6 +51,9 @@ export function withArrival(id: string, entries: Entry[], now = Date.now()): Ent
     ...step("Bash", "npm test -- cart", ARRIVAL_MS.test, ARRIVAL_MS.think),
   ];
   if (steps.length) add("steps", "", steps, ARRIVAL_MS.read);
-  if (ms >= ARRIVAL_MS.reply) add("claude", REPLY, [], ARRIVAL_MS.reply);
+  if (ms >= ARRIVAL_MS.reply) {
+    const read = mockPasteRead(s.text);
+    add("claude", read ? `${read}\n\n${REPLY}` : REPLY, [], ARRIVAL_MS.reply);
+  }
   return out;
 }

@@ -31,6 +31,7 @@ mod mockup;
 mod moments;
 mod nebula_setup;
 mod notes;
+mod pastes;
 mod permission_claude;
 mod permission_hooks;
 mod permission_judge;
@@ -350,6 +351,8 @@ pub fn run() {
             moments::annotate_moment,
             moments::moment_screenshot,
             moments::moments_dir,
+            pastes::paste_save,
+            pastes::paste_read,
             control::control_reply,
             notes::save_note,
             serving::local_ports_open,

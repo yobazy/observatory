@@ -1,7 +1,8 @@
 // The Read view's keys while you're in it: ⌘F finds in the thread; ⌘↑/⌘↓ go
 // from one of your messages to the one before or after, ⇧⌘↑/⇧⌘↓ to either
 // end; ⌘↵ sends and opens the next thread; ⌃C stops the turn, as in its
-// terminal.
+// terminal. The reply box's own keys (↑ history, ⌥↵ steering, the Esc
+// ladder) are in Composer.tsx.
 import { useEffect, useRef, type RefObject } from "react";
 import { stopOnCtrlC } from "../../nebula/actions";
 import type { Agent } from "../../nebula/types";
