@@ -143,6 +143,8 @@
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
+- S112: an idea started through Dispatch (`startedAs: "dispatch"`) doesn't follow the thread Dispatch starts for it, so it's on neither In motion nor Landed; record the agent id once Dispatch starts it.
+- S112: a started idea whose thread was deleted (not archived) leaves the Matrix without landing; offer Mark done for it too once every machine's threads are in.
 - S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
 - S113: the launcher's copy of nebula's shared `harnesses` (in `config.local.json`) is refreshed by pc's serve every few seconds, but by the desktop app only when a project's level changes or the app starts.
 - S113: the launcher starts `claude` (or the Claude program you set in nebula) directly, so a `claude` alias or shell function in your rc files, which nebula's own start honours, doesn't apply to Run free threads.

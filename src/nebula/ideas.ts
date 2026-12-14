@@ -6,7 +6,8 @@ import { useSyncExternalStore } from "react";
 import { flash, getState, setState } from "./store";
 import { savePrefs } from "./theme";
 import { patched, type Idea } from "./ideaList";
-import { accepted, withField, type Field } from "./rice";
+import { accepted, withField, type Field, type Rice } from "./rice";
+import { acceptThreads, withMotionField, withThreadField } from "./riceMotion";
 
 async function save(change: (ideas: Idea[]) => Idea[]): Promise<boolean> {
   const prefs = getState().prefs;
@@ -60,6 +61,12 @@ export function setScore(id: string, field: Field, value: number | undefined) {
   return save((all) => patched(all, [id], (i) => ({ rice: withField(i.rice, field, value) })));
 }
 
+/** One field of a started idea in motion (S112): Effort goes to `left`,
+ *  its estimate kept for if it's ever reopened. */
+export function setMotionIdeaScore(id: string, field: Field, value: number | undefined) {
+  return save((all) => patched(all, [id], (i) => ({ rice: withMotionField(i.rice, field, value) })));
+}
+
 /** Suggested scores kept as they are, yours now. */
 export function acceptScores(ids: string[]) {
   return save((all) => patched(all, ids, (i) => ({ rice: accepted(i.rice) })));
@@ -68,6 +75,32 @@ export function acceptScores(ids: string[]) {
 /** Lay a change over every idea at once (Suggest scores' merge). */
 export function changeIdeas(change: (ideas: Idea[]) => Idea[]) {
   return save(change);
+}
+
+/** A thread's own score (S112, riceMotion.ts), kept by agent id. prune.ts drops
+ *  an archived thread's once every machine's threads are in. */
+async function saveThreadRice(change: (rec: Record<string, Rice> | undefined) => Record<string, Rice>) {
+  const prefs = getState().prefs;
+  try {
+    await savePrefs({ ...prefs, threadRice: change(prefs.threadRice) });
+  } catch (e) {
+    flash(`Couldn't save the thread's score: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/** One RICE field of a thread in motion set by hand; undefined clears it. */
+export function setThreadScore(id: string, field: Field, value: number | undefined) {
+  return saveThreadRice((rec) => withThreadField(rec, id, field, value));
+}
+
+/** Threads' suggested scores kept as they are. */
+export function acceptThreadScores(ids: string[]) {
+  return saveThreadRice((rec) => acceptThreads(rec, ids));
+}
+
+/** Lay a change over every thread's score at once (Suggest scores' merge). */
+export function changeThreadRice(change: (rec: Record<string, Rice> | undefined) => Record<string, Rice>) {
+  return saveThreadRice(change);
 }
 
 /** A project's Reach, which its ideas inherit; undefined clears it. */

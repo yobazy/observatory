@@ -1,9 +1,10 @@
 // The Matrix's lists (S86): Do next, the scored open ideas by score, and
-// under it the unscored ones with Suggest scores. The row with the cursor
+// under it the unscored ones with Suggest scores; In motion goes above and
+// Landed below (MatrixMotion.tsx, S112). The row with the cursor
 // (↑/↓, or a dot clicked) opens to its four fields as chip pickers; the
 // others show them in one short line.
 import { setState } from "../nebula/store";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { due, dueLabel, type Idea } from "../nebula/ideaList";
 import { acceptScores, setDone, setScore } from "../nebula/ideas";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant, type Score } from "../nebula/rice";
@@ -31,13 +32,23 @@ interface Shared {
   /** A project's name and hue (null: Unsorted, no color). */
   projectOf: (repo: string | null) => { name: string; hue: number | null };
   onStart: (idea: Idea) => void;
+  /** "3 already moving on plantwise", when its project has that many in motion (S112). */
+  wipOf: (repo: string | null) => string | null;
 }
 
-export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined }) {
+export function DoNext({
+  rows,
+  unscored,
+  focus,
+  before,
+  after,
+  ...shared
+}: Shared & { rows: Row[]; unscored: Row[]; focus: string | undefined; before?: ReactNode; after?: ReactNode }) {
   const suggesting = useSuggesting();
   const suggested = rows.filter((r) => r.score?.suggested).map((r) => r.idea.id);
   return (
     <div className="mx-lists">
+      {before}
       <section className="mx-list" aria-labelledby="mx-next">
         <header className="mx-list-head">
           <h2 id="mx-next">Do next</h2>
@@ -91,17 +102,19 @@ export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Ro
           </ul>
         </section>
       )}
+      {after}
     </div>
   );
 }
 
-function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart }: Shared & { row: Row }) {
+function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectReach, today, projectOf, onStart, wipOf }: Shared & { row: Row }) {
   const { idea, score, quadrant, rank } = row;
   const on = cursor === idea.id;
   const li = useRef<HTMLLIElement>(null);
   const { values, soft } = fieldsOf(idea, projectReach);
   const project = projectOf(idea.project);
   const when = due(idea, today);
+  const wip = wipOf(idea.project);
   useEffect(() => {
     if (on) li.current?.scrollIntoView({ block: "nearest" });
   }, [on]);
@@ -138,6 +151,11 @@ function MatrixRow({ row, cursor, onCursor, ticked, onTick, keyField, projectRea
           )}
           {idea.deadline && <span className={`mx-due${when ? ` is-${when}` : ""}`}>{dueLabel(idea.deadline, today)}</span>}
           {score?.suggested && <span className="mx-suggested">suggested</span>}
+          {wip && (
+            <span className="mx-wip" title="Threads in motion on this project already: finishing one may be worth more than starting this">
+              {wip}
+            </span>
+          )}
           {!on && <RiceSummary values={values} soft={soft} />}
         </div>
         {on && (
