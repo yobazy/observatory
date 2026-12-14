@@ -12,7 +12,11 @@
 // it's read again (`fresh`): another question may be up by now. Decisions
 // round 1: `compact` on a Decisions card: what it's about in a few lines,
 // only the prompt's own last lines, Type into terminal as a quiet link
-// (Terminal is in the card's ⋯).
+// (Terminal is in the card's ⋯). Calm-down round 1: no sentence saying
+// what the panel is; the key row and the line to type on sit behind Keys
+// (open at once only where typing is the answer, in the reader); a list
+// ticked with space stays up after a tick; key hints are left out of the
+// rows shown.
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
@@ -25,7 +29,7 @@ import { terminalHref } from "@/nebula/routes";
 import { toast } from "@/nebula/toast";
 import { haptic } from "@/lib/haptics";
 import { useKeyboardUp } from "@/lib/keyboard";
-import { C, MONO, R, SLOP, T, TAP } from "@/theme";
+import { C, LH, MONO, R, SLOP, T, TAP } from "@/theme";
 import { KeyRow, TypeIn } from "./TypeIn";
 
 /** y or n, after checking the same prompt is still up. */
@@ -39,18 +43,35 @@ async function answerYesNo(hostId: string, agent: Agent, prompt: string, word: s
 /** `bottom`: the safe area under it, when it sits at the foot of the screen
  *  (dropped while the keyboard is up: it sits on the keyboard then).
  *  `fresh`: `ask` was read since its screen came back in front (useScreen). */
-export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0, compact = false }: { hostId: string; agent: Agent; ask: TerminalAsk; fresh: boolean; onAnswered?: () => void; bottom?: number; compact?: boolean }) {
+export function AskPanel({
+  hostId,
+  agent,
+  ask,
+  fresh,
+  onAnswered,
+  bottom = 0,
+  compact = false,
+}: {
+  hostId: string;
+  agent: Agent;
+  ask: TerminalAsk;
+  fresh: boolean;
+  onAnswered?: () => void;
+  bottom?: number;
+  compact?: boolean;
+}) {
   const [sending, setSending] = useState(false);
   const busy = sending || !fresh;
-  // The line to type on: open for a prompt only a typed line answers, or
-  // once you ask for it, or once a choice opens one.
-  const [typing, setTyping] = useState(ask.kind === "text");
+  // The keys and the line to type on: open for a prompt only a typed line
+  // answers (not on a card, where Keys opens them), or once you ask for
+  // them, or once a choice opens a line.
+  const [typing, setTyping] = useState(ask.kind === "text" && !compact);
   const [ownAnswer, setOwnAnswer] = useState(false);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const keyboard = useKeyboardUp();
   useEffect(() => {
-    if (ask.kind === "text") setTyping(true);
-  }, [ask.kind]);
+    if (ask.kind === "text" && !compact) setTyping(true);
+  }, [ask.kind, compact]);
 
   // S84: the tapped choice says Sending… at once, and a second tap before
   // the first is through does nothing.
@@ -80,14 +101,19 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0, co
   };
 
   const pick = (q: Question, c: Choice) =>
-    run(c.label, () => answer(hostId, agent, q, c), () => {
-      // Its own answer goes on a line it opened: type it here.
-      if (c.typed) {
-        setOwnAnswer(true);
-        setTyping(true);
-        setTimeout(() => input.current?.focus(), 100);
-      } else onAnswered?.();
-    });
+    run(
+      c.label,
+      () => answer(hostId, agent, q, c),
+      () => {
+        // Its own answer goes on a line it opened: type it here.
+        if (c.typed) {
+          setOwnAnswer(true);
+          setTyping(true);
+          setTimeout(() => input.current?.focus(), 100);
+          // A tick, or another step of the same form: it's still asking.
+        } else if (!c.stays) onAnswered?.();
+      },
+    );
 
   const leaving = ask.kind === "question" ? leavingProject(ask.q) : null;
   return (
@@ -109,9 +135,15 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0, co
                 onPress={() => void pick(ask.q, c)}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: busy, checked: c.checked }}
-                style={({ pressed }) => [styles.choice, compact && styles.choiceSmall, c.selected && styles.current, pressed && { backgroundColor: C.press }, busy && going !== c.label && { opacity: 0.5 }]}
+                style={({ pressed }) => [
+                  styles.choice,
+                  compact && styles.choiceSmall,
+                  c.selected && styles.current,
+                  pressed && { backgroundColor: C.press },
+                  busy && going !== c.label && { opacity: 0.5 },
+                ]}
               >
-                <Text style={styles.key}>{c.checked === undefined ? (c.keys ? "" : c.key) : c.checked ? "☑" : "☐"}</Text>
+                {c.checked === undefined ? <Text style={styles.key}>{c.keys ? "" : c.key}</Text> : <Tick on={c.checked} />}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>{c.label}</Text>
                   {going === c.label ? <Text style={styles.note}>Sending…</Text> : c.note ? <Text style={styles.note}>{c.note}</Text> : null}
@@ -122,33 +154,46 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0, co
         </ScrollView>
       ) : (
         <>
-          <Text style={styles.tail}>{(compact ? ask.tail.filter((l) => l.trim()).slice(-2) : ask.tail).join("\n")}</Text>
+          {shownTail(ask.tail, compact) ? <Text style={styles.tail}>{shownTail(ask.tail, compact)}</Text> : null}
           {ask.kind === "yesno" ? (
             <View style={styles.row}>
-              <Pressable disabled={busy} onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), onAnswered)} accessibilityRole="button" style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}>
+              <Pressable
+                disabled={busy}
+                onPress={() => void run("Yes", () => answerYesNo(hostId, agent, ask.prompt, ask.yes), onAnswered)}
+                accessibilityRole="button"
+                style={[styles.btn, styles.yes, busy && { opacity: 0.5 }]}
+              >
                 <Text style={[styles.btnText, { color: C.accentInk }]}>{going === "Yes" ? "Sending…" : "Yes"}</Text>
               </Pressable>
-              <Pressable disabled={busy} onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), onAnswered)} accessibilityRole="button" style={[styles.btn, busy && { opacity: 0.5 }]}>
+              <Pressable
+                disabled={busy}
+                onPress={() => void run("No", () => answerYesNo(hostId, agent, ask.prompt, ask.no), onAnswered)}
+                accessibilityRole="button"
+                style={[styles.btn, busy && { opacity: 0.5 }]}
+              >
                 <Text style={styles.btnText}>{going === "No" ? "Sending…" : "No"}</Text>
               </Pressable>
             </View>
-          ) : ask.kind === "menu" ? (
-            <Text style={styles.muted}>A menu: move with ↑ ↓, pick with ⏎.</Text>
-          ) : (
-            <Text style={styles.muted}>It's waiting on this in its terminal.</Text>
-          )}
+          ) : null}
         </>
       )}
-      {typing || ask.kind === "menu" ? <KeyRow hostId={hostId} agent={agent} /> : null}
-      {typing ? (
-        <TypeIn ref={input} hostId={hostId} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => (setOwnAnswer(false), onAnswered?.())} />
-      ) : null}
+      {typing ? <KeyRow hostId={hostId} agent={agent} /> : null}
+      {typing ? <TypeIn ref={input} hostId={hostId} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => (setOwnAnswer(false), onAnswered?.())} /> : null}
       <View style={styles.foot}>
-        {!typing ? (
-          <Pressable onPress={() => setTyping(true)} hitSlop={SLOP} accessibilityRole="button">
-            <Text style={[styles.link, compact && styles.linkSmall]}>Type into terminal</Text>
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={() => {
+            haptic.tap();
+            setTyping((t) => !t);
+          }}
+          hitSlop={SLOP}
+          style={({ pressed }) => [styles.keysBtn, typing && styles.keysOn, pressed && { opacity: 0.7 }]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: typing }}
+          accessibilityLabel={typing ? "Hide the keys" : "Keys: type into its terminal, or press Esc, Tab, arrows"}
+        >
+          <View style={styles.keyCap} />
+          <Text style={styles.keysText}>Keys</Text>
+        </Pressable>
         {compact ? null : (
           <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={SLOP} accessibilityRole="button" style={{ marginLeft: "auto" }}>
             <Text style={styles.link}>Terminal</Text>
@@ -159,14 +204,29 @@ export function AskPanel({ hostId, agent, ask, fresh, onAnswered, bottom = 0, co
   );
 }
 
+/** Key hints a CLI draws under its prompt ("↑/↓ to navigate · Esc to
+ *  cancel"): the buttons say all that. */
+const HINT = /(?:\bto (?:navigate|select|cancel|toggle|switch|confirm|submit|interrupt)\b|\besc to\b)/i;
+
+/** The prompt's last rows, for its box: without key hints, the last few on a card. */
+function shownTail(tail: string[], compact: boolean): string {
+  const rows = tail.filter((l) => !HINT.test(l));
+  return (compact ? rows.filter((l) => l.trim()).slice(-3) : rows).join("\n").trim();
+}
+
+/** A box a list's row is ticked in. */
+function Tick({ on }: { on: boolean }) {
+  return <View style={[styles.tick, on && styles.tickOn]}>{on ? <Text style={styles.tickMark}>✓</Text> : null}</View>;
+}
+
 const styles = StyleSheet.create({
   panel: { gap: 10, padding: 14, backgroundColor: C.panel, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   // A long question scrolls; the key row and the line under it stay put.
   scroll: { maxHeight: 440, flexGrow: 0 },
   scrolled: { gap: 10 },
-  leaving: { color: C.waiting, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
+  leaving: { color: C.amber, fontSize: T.note, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.5 },
   detail: { fontFamily: MONO, fontSize: T.note, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
-  prompt: { color: C.waiting, fontSize: T.body, fontWeight: "600" },
+  prompt: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
   choices: { gap: 8 },
   choice: {
     flexDirection: "row",
@@ -185,15 +245,20 @@ const styles = StyleSheet.create({
   label: { color: C.text, fontSize: T.body },
   note: { color: C.faint, fontSize: T.note, marginTop: 2 },
   tail: { fontFamily: MONO, fontSize: T.caption, color: C.text, backgroundColor: C.term, borderRadius: R.row, padding: 10, overflow: "hidden" },
-  muted: { color: C.muted, fontSize: T.small },
   row: { flexDirection: "row", gap: 8 },
   btn: { borderRadius: R.pill, paddingHorizontal: 22, minHeight: TAP, justifyContent: "center", backgroundColor: C.raised },
   yes: { backgroundColor: C.accent },
   btnText: { color: C.text, fontSize: T.body, fontWeight: "700" },
-  foot: { flexDirection: "row", alignItems: "center" },
+  foot: { flexDirection: "row", alignItems: "center", minHeight: 32 },
+  keysBtn: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: R.pill, borderWidth: 1, borderColor: C.line },
+  keysOn: { backgroundColor: C.raised, borderColor: C.raised },
+  keyCap: { width: 12, height: 9, borderRadius: 2, borderWidth: 1.4, borderColor: C.muted, borderBottomWidth: 2.4 },
+  keysText: { color: C.muted, fontSize: T.note, fontWeight: "600" },
+  tick: { width: 18, height: 18, borderRadius: 5, borderWidth: 1.6, borderColor: C.muted, alignItems: "center", justifyContent: "center" },
+  tickOn: { backgroundColor: C.accent, borderColor: C.accent },
+  tickMark: { color: C.accentInk, fontSize: 12, lineHeight: 14, fontWeight: "800" },
   link: { color: C.accent, fontSize: T.label },
   compact: { gap: 8, paddingVertical: 12 },
   promptSmall: { fontSize: T.label },
   choiceSmall: { minHeight: TAP, paddingVertical: 8 },
-  linkSmall: { fontSize: T.small, color: C.muted },
 });

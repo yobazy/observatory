@@ -4,10 +4,12 @@
 // AskUserQuestion, an MCP server's row, the folder trust prompt), a y/n
 // prompt, a menu it can't read, or anything else it waits on, with its last
 // rows. And the grid its output was drawn for, since replaying it at another
-// width garbles the very rows a question is read from. Pure, so its tests
-// run under Node.
+// width garbles the very rows a question is read from. Calm-down round 1:
+// a list a newer Claude Code draws with no numbers, moved through with
+// ↑/↓ and ticked with space, is read here too (`listed`), so it comes up
+// as buttons instead of its raw rows. Pure, so its tests run under Node.
 import type { AgentStatus } from "@shared/nebula/types";
-import { findQuestion, lastRows, looksLikePicker, type Question } from "@shared/nebula/question";
+import { findQuestion, lastRows, looksLikePicker, type Choice, type Question } from "@shared/nebula/question";
 
 /** While a thread waits on you its screen is read this often, for the
  *  question's buttons. */
@@ -54,7 +56,7 @@ const YESNO = /(?:\[\s*(y)(?:es)?\s*\/\s*(n)(?:o)?\s*\]|\(\s*(y)(?:es)?\s*\/\s*(
 export function readAsk(lines: string[]): TerminalAsk | null {
   const tail = lastRows(lines, 6);
   if (!tail.length) return null;
-  const q = findQuestion(lines);
+  const q = findQuestion(lines) ?? listed(lines);
   if (q) return { kind: "question", q };
   if (looksLikePicker(lines)) return { kind: "menu", tail };
   const last = tail[tail.length - 1].trim();
@@ -64,6 +66,74 @@ export function readAsk(lines: string[]): TerminalAsk | null {
     return { kind: "yesno", prompt: last, tail, yes: full ? "yes" : "y", no: full ? "no" : "n" };
   }
   return { kind: "text", tail };
+}
+
+/** A picker's own footer: how to move and tick in it. */
+const NAV = /↑\s*\/\s*↓|\bto navigate\b|\bspace to toggle\b/i;
+/** A row's tick box, before its label. */
+const TICK = /^(?:([☐◯○])|([☒◉●✔✓])|\[([ xX✔✓])\])\s+(.+)$/;
+const MARK = /^[❯›▶]\s*/;
+
+/** A list with no numbers above a footer that says ↑/↓ moves through it:
+ *  one row marked as the current one, every row's label starting in the
+ *  same column, a box before each that can be ticked. A row with a box is
+ *  ticked with space and the question stays up; one without (Next,
+ *  Submit) is picked with Enter. Each is reached by arrow keys from the
+ *  mark. Null for anything less sure, which leaves the Keys. */
+export function listed(lines: string[]): Question | null {
+  const raw = lines.map((l) =>
+    l
+      .replace(/^[│┃|]/, "")
+      .replace(/[│┃|]\s*$/, "")
+      .trimEnd(),
+  );
+  let end = raw.length - 1;
+  while (end >= 0 && !raw[end].trim()) end--;
+  let foot = -1;
+  for (let i = end; i >= 0 && end - i < 3; i--) if (NAV.test(raw[i])) foot = i;
+  if (foot < 0) return null;
+  const col = (l: string) => l.search(/[^\s❯›▶]/);
+  const rows: { text: string; marked: boolean }[] = [];
+  let at = -1;
+  let i = foot - 1;
+  for (let blanks = 0; i >= 0; i--) {
+    const l = raw[i];
+    if (!l.trim()) {
+      if (rows.length && ++blanks > 1) break;
+      continue;
+    }
+    if (rows.length && col(l) !== at) break;
+    at = col(l);
+    blanks = 0;
+    rows.unshift({ text: l.trim(), marked: MARK.test(l.trim()) });
+  }
+  if (rows.length < 2 || rows.filter((r) => r.marked).length !== 1 || at < 1) return null;
+  if (!rows.some((r) => TICK.test(r.text.replace(MARK, "")))) return null;
+  const mark = rows.findIndex((r) => r.marked);
+  const choices: Choice[] = rows.map((r, n) => {
+    const t = r.text.replace(MARK, "");
+    const box = t.match(TICK);
+    const step = n > mark ? "\x1b[B" : "\x1b[A";
+    const moves = Array<string>(Math.abs(n - mark)).fill(step);
+    return {
+      key: String(n + 1),
+      label: box ? box[4] : t,
+      selected: n === mark,
+      keys: [...moves, box ? " " : "\r"],
+      ...(box ? { checked: !box[1] && box[3] !== " ", stays: true } : {}),
+    };
+  });
+  // The question: the paragraph above the list.
+  const above: string[] = [];
+  for (; i >= 0 && above.length < 4; i--) {
+    const t = raw[i].trim();
+    if (!t) {
+      if (above.length) break;
+      continue;
+    }
+    above.unshift(t);
+  }
+  return { prompt: above.join(" "), choices };
 }
 
 /** The narrowest rule that's a CLI's frame rather than an agent's own line. */

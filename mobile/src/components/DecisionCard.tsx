@@ -10,7 +10,10 @@
 // under Reduce Motion: it just goes. Round 2: the question leads; where it
 // is (project · machine · thread · how long) is one muted line above it; a
 // flick acts only once it has gone half the way; VoiceOver has Send and Put
-// away as actions on the card's head, since it can't swipe.
+// away as actions on the card's head, since it can't swipe. Calm-down
+// round 1: the head is the project's mark, the thread's name and how long,
+// the machine a small tag after the name; a prompt's card says what it was
+// doing, muted, then the prompt, with no "In its terminal" word.
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -69,7 +72,10 @@ export const DecisionCard = memo(function DecisionCard({
     going.current = true;
     const done = how === "answered" ? onAnswered : onPutAway;
     if (still) return done();
-    const run = how === "answered" ? Animated.timing(out, { toValue: 1, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native }) : Animated.timing(x, { toValue: -480, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native });
+    const run =
+      how === "answered"
+        ? Animated.timing(out, { toValue: 1, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native })
+        : Animated.timing(x, { toValue: -480, duration: DUR.base, easing: Easing.in(Easing.quad), useNativeDriver: native });
     run.start(() => done());
   };
   // The swipe, made once, reaches this render's.
@@ -130,7 +136,7 @@ export const DecisionCard = memo(function DecisionCard({
   );
 
   const { agent } = d;
-  const where = [d.project?.name, machine, agent.name].filter(Boolean).join(" · ");
+  const where = [agent.name, d.project?.name, machine ? `on ${machine}` : null].filter(Boolean).join(", ");
   const age = relativeTime(agent.status_changed_at, now);
   // VoiceOver can't swipe: the same two as actions on the card's head.
   const sendAct = swipeSend(d, taps?.n === d.w.n ? taps.picks : {});
@@ -168,9 +174,14 @@ export const DecisionCard = memo(function DecisionCard({
           >
             <View style={styles.whereRow}>
               {mark}
-              <Text style={styles.where} numberOfLines={1}>
-                {where}
+              <Text style={styles.name} numberOfLines={1}>
+                {agent.name}
               </Text>
+              {machine ? (
+                <Text style={styles.machine} numberOfLines={1}>
+                  {machine}
+                </Text>
+              ) : null}
               <Text style={styles.age}>{age}</Text>
             </View>
           </Pressable>
@@ -191,13 +202,18 @@ function PromptBody({ d, onAnswered }: { d: Decision; onAnswered(): void }) {
   const every = screenEvery(d.agent, WAITING_EVERY_MS);
   const { screen, fresh } = useScreen(d.hostId, d.agent, every !== null, every ?? undefined);
   const ask = useMemo(() => (screen ? readAsk(screen) : null), [screen]);
-  const said = d.w.said.trim().split(/\n\s*\n/).pop()?.trim();
+  const said = d.w.said
+    .trim()
+    .split(/\n\s*\n/)
+    .pop()
+    ?.trim();
   return (
     <View style={styles.body}>
-      <Text style={styles.said} numberOfLines={2}>
-        <Text style={styles.kind}>In its terminal{said ? " · " : ""}</Text>
-        {said ? said.replace(/\*\*|__|`/g, "") : null}
-      </Text>
+      {said ? (
+        <Text style={styles.said} numberOfLines={2}>
+          {said.replace(/\*\*|__|`/g, "")}
+        </Text>
+      ) : null}
       {screen === undefined ? (
         <Skeleton rows={1} label="Reading its terminal" />
       ) : ask ? (
@@ -221,13 +237,24 @@ const styles = StyleSheet.create({
   card: { backgroundColor: C.panel, borderRadius: R.card, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: "hidden" },
   head: { flexDirection: "row", alignItems: "flex-start" },
   headMain: { flex: 1, paddingLeft: 14, paddingTop: 12, paddingBottom: 8, minHeight: 40, justifyContent: "center" },
-  whereRow: { flexDirection: "row", alignItems: "center", gap: 7 },
-  where: { color: C.muted, fontSize: T.note, fontWeight: "600", flexShrink: 1 },
-  age: { color: C.faint, fontSize: T.note, marginLeft: "auto", fontVariant: ["tabular-nums"] },
+  whereRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600", flexShrink: 1 },
+  machine: {
+    color: C.muted,
+    fontSize: T.tiny,
+    fontWeight: "600",
+    backgroundColor: C.raised,
+    borderRadius: 6,
+    overflow: "hidden",
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    maxWidth: 90,
+    flexShrink: 0,
+  },
+  age: { color: C.faint, fontSize: T.note, marginLeft: "auto", paddingLeft: 4, fontVariant: ["tabular-nums"] },
   more: { paddingHorizontal: 14, paddingTop: 9, paddingBottom: 4 },
   moreText: { color: C.muted, fontSize: T.heading, lineHeight: LH.heading },
   body: { paddingHorizontal: 14, paddingBottom: 12, gap: 8 },
-  kind: { color: C.waiting, fontWeight: "700" },
   said: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   // The panel draws its own band; inside a card it sits flush.
   panel: { marginHorizontal: -14, marginBottom: -12 },

@@ -6,10 +6,10 @@
 import "./navigatorShim";
 import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
-import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
+import type { Choice, Question } from "@shared/nebula/question";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
-import { guessSize } from "./terminalAsk";
+import { guessSize, readAsk } from "./terminalAsk";
 import { sizeFor } from "./termSize";
 import { track } from "@/metrics/track";
 
@@ -45,7 +45,8 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
  *  agent may have moved on, or you answered it on the Mac. */
 export async function answer(hostId: string, agent: Agent, q: Question, choice: Choice): Promise<void> {
   const lines = await readScreen(hostId, agent);
-  const now = lines && findQuestion(lines);
+  const ask = lines && readAsk(lines);
+  const now = ask?.kind === "question" ? ask.q : null;
   const same = now && now.prompt === q.prompt && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
   if (!same) throw new Error(`${agent.name} isn't asking that any more`);
   await sendChoice(hostId, { Agent: agent.id }, same);

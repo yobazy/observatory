@@ -67,6 +67,23 @@ describe("what a terminal asks, read off its screen", () => {
     ]);
   });
 
+  it("a list with boxes and no numbers, moved through with ↑/↓, comes up as its rows: ticked with space, Next with Enter", () => {
+    const a = question(readAsk(screens.tickList));
+    expect(a.prompt).toBe("Which tabs should the phone keep in its bar? The rest move under More.");
+    expect(a.choices.map((c) => [c.label, c.checked, c.keys, !!c.stays])).toEqual([
+      ["Chat", false, [" "], true],
+      ["Tasks", true, ["\x1b[B", " "], true],
+      ["Other", false, ["\x1b[B", "\x1b[B", " "], true],
+      ["Next", undefined, ["\x1b[B", "\x1b[B", "\x1b[B", "\r"], false],
+    ]);
+    // The mark further down: the rows above are reached with ↑.
+    const lower = question(readAsk(screens.tickList.map((l) => (l === "❯ ☐ Chat" ? "  ☐ Chat" : l === "  ☐ Other" ? "❯ ☐ Other" : l))));
+    expect(lower.choices.map((c) => c.keys)).toEqual([["\x1b[A", "\x1b[A", " "], ["\x1b[A", " "], [" "], ["\x1b[B", "\r"]]);
+    // No mark on screen, or rows without boxes: not sure enough, so the keys.
+    expect(readAsk(screens.tickList.map((l) => l.replace("❯", " ")))?.kind).toBe("text");
+    expect(readAsk(["Pick one:", "", "❯ Chat", "  Tasks", "↑/↓ to navigate · esc to cancel"])?.kind).toBe("text");
+  });
+
   it("a y/n prompt comes up as Yes and No, answered with the letter or the word it asks for", () => {
     expect(readAsk(screens.yesNo)).toEqual({ kind: "yesno", prompt: "Continue? [y/N]", tail: screens.yesNo.map((l) => l.trimEnd()), yes: "y", no: "n" });
     expect(readAsk(["Overwrite config.json? (yes/no)"])).toMatchObject({ kind: "yesno", yes: "yes", no: "no" });
@@ -126,7 +143,10 @@ describe("what a terminal asks, read off its screen", () => {
     const data = bytes(`⏺ Update(src/cart.ts)\r\n${box}\x1b[6A\x1b[J${box}`);
     expect(guessSize(data)).toEqual({ cols: 140, rows: null });
     const q = question(await read(data));
-    expect([q.prompt, q.choices.map((c) => c.label)]).toEqual(["Do you want to make this edit to cart.ts?", ["Yes", "Yes, and don't ask again this session", "No, and tell Claude what to do differently (esc)"]]);
+    expect([q.prompt, q.choices.map((c) => c.label)]).toEqual([
+      "Do you want to make this edit to cart.ts?",
+      ["Yes", "Yes, and don't ask again this session", "No, and tell Claude what to do differently (esc)"],
+    ]);
   });
 
   it("a full-screen program's height comes from its cursor moves since its last clear, and short rules say nothing", () => {

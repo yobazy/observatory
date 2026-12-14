@@ -10,7 +10,8 @@
 // shows each option whole, clamped, with Decline and what was sent. Round
 // 3: at large Dynamic Type a question has four lines, not two, and when the
 // lead and its why don't fit, the sentence that asks is what shows
-// (`askFit`).
+// (`askFit`). Calm-down round 1: each question is one compact line pair,
+// regular weight, its number in a small disc, so the chips under it lead.
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { DECLINE, type Ask, type Card } from "@shared/nebula/replycard";
@@ -46,13 +47,19 @@ export const DecisionChips = memo(function DecisionChips({
   // Large text: more lines, so the question isn't cut after its lead.
   const lines = fontScale >= 1.35 ? 4 : 2;
   // The card's margins and padding, and the number's column.
-  const chars = lineChars(width - 52 - (asks.length > 1 ? 19 : 0), fontScale, lines, T.body);
+  const chars = lineChars(width - 52 - (asks.length > 1 ? 26 : 0), fontScale, lines, T.label);
   return (
     <View style={styles.asks}>
       {asks.map((a) => (
         <View key={a.n} style={styles.ask}>
           <View style={styles.qRow}>
-            {asks.length > 1 ? <Text style={styles.num}>{a.n}</Text> : null}
+            {asks.length > 1 ? (
+              <View style={styles.numDisc}>
+                <Text style={styles.num} allowFontScaling={false}>
+                  {a.n}
+                </Text>
+              </View>
+            ) : null}
             <Inline text={askFit(a.text, chars)} style={styles.q} lines={lines} />
           </View>
           <Options ask={a} pick={picks[a.n]} star={starred[a.n]} short onPick={onPick} canTap={canTap} />
@@ -90,7 +97,13 @@ export function Options({
   // Large text: a third line before an option is cut.
   const chipLines = useWindowDimensions().fontScale >= 1.35 ? 3 : 2;
   const texts = useMemo<ChipText[]>(
-    () => (short ? chipTexts(ask.options.map((o) => o.label)) : ask.options.map((o) => { const t = optionText(o.label); return { short: t, cut: t.length > CHIP_BREAK }; })),
+    () =>
+      short
+        ? chipTexts(ask.options.map((o) => o.label))
+        : ask.options.map((o) => {
+            const t = optionText(o.label);
+            return { short: t, cut: t.length > CHIP_BREAK };
+          }),
     [ask.options, short],
   );
   if (!ask.options.length) return null;
@@ -142,7 +155,14 @@ export function Options({
           );
         })}
         {decline && canTap ? (
-          <Press onPress={() => tap(DECLINE)} pop={pick === DECLINE} style={[styles.decline, pick === DECLINE && styles.declineOn]} accessibilityRole="button" accessibilityState={{ selected: pick === DECLINE }} accessibilityLabel={`${ask.n}: decline`}>
+          <Press
+            onPress={() => tap(DECLINE)}
+            pop={pick === DECLINE}
+            style={[styles.decline, pick === DECLINE && styles.declineOn]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: pick === DECLINE }}
+            accessibilityLabel={`${ask.n}: decline`}
+          >
             <Text style={[styles.declineText, pick === DECLINE && { color: C.text }]}>Decline</Text>
           </Press>
         ) : null}
@@ -172,10 +192,11 @@ export function Options({
 const styles = StyleSheet.create({
   asks: { gap: 14 },
   ask: { gap: 8 },
-  qRow: { flexDirection: "row", gap: 7 },
-  num: { color: C.muted, fontSize: T.body, lineHeight: LH.body, fontWeight: "600", fontVariant: ["tabular-nums"], minWidth: 12 },
-  // The question is what you read first: the card's most prominent line.
-  q: { flex: 1, color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
+  qRow: { flexDirection: "row", gap: 8 },
+  numDisc: { width: 18, height: 18, borderRadius: 9, backgroundColor: C.raised, alignItems: "center", justifyContent: "center", marginTop: 2 },
+  num: { color: C.muted, fontSize: T.tiny, lineHeight: 14, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  // The question: what you read first, compact, so its chips lead.
+  q: { flex: 1, color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "500" },
   optsBox: { gap: 7 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {

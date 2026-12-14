@@ -10,8 +10,12 @@
 // it back); the note is the card's own, never the thread's reply box.
 // Round 3: Undo of a chip's answer puts back what was picked before the
 // tap (`chipPick`); an answer held when the app was closed comes back as
-// its picks, with a line saying it wasn't sent.
+// its picks, with a line saying it wasn't sent. Calm-down round 1: Reply
+// (a bubble) opens the whole card with Decline and a note; asks left open
+// earlier are one quiet "+2 earlier" that opens the thread.
 import { useMemo } from "react";
+import { router } from "expo-router";
+import { threadHref } from "@/nebula/routes";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Decision } from "@/nebula/decisions";
 import { sendQuick, useSent, useTaps } from "@/nebula/cardPicks";
@@ -29,6 +33,7 @@ import { going, HeldRow, MainButton } from "./CardSend";
 import { OutNote, outWords, StuckActs } from "./Outgoing";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
+import { Glyph } from "./icons";
 import { haptic } from "@/lib/haptics";
 import { layoutNext } from "@/lib/motion";
 import { C, LH, R, SLOP, T, TAP } from "@/theme";
@@ -69,6 +74,7 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
   // moment with Undo (the same chip again takes it back).
   const onPick = (n: number, letter: string) => void chipPick(d, n, letter, !open && single);
   const unsent = useUnsent(d.id) && !out && !later;
+  const earlier = d.w.earlier.reduce((k, e) => k + e.asks.length, 0);
   const toggle = () => {
     haptic.tap();
     layoutNext();
@@ -130,11 +136,6 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
       ) : (
         <DecisionChips card={card} picks={shown} starred={rec.picks} canTap={!out} onPick={onPick} />
       )}
-      {d.w.earlier.length ? (
-        <Text style={styles.earlier} numberOfLines={1}>
-          Also {d.w.earlier.reduce((k, e) => k + e.asks.length, 0)} left open earlier: open the thread for {d.w.earlier.length === 1 ? "it" : "them"}.
-        </Text>
-      ) : null}
       {unsent ? <Text style={styles.unsent}>Not sent while the app was away.</Text> : null}
       {status ?? (
         <>
@@ -150,9 +151,28 @@ export function DecisionReply({ d, open, onOpen, onAnswered }: { d: Decision; op
             />
           ) : null}
           <View style={styles.actRow}>
-            <Pressable onPress={toggle} hitSlop={SLOP} style={styles.more} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={open ? "Fold the card" : "The whole card, Decline and a note"}>
-              <Text style={styles.moreText}>{open ? "Fold" : "Whole card · note"}</Text>
+            <Pressable
+              onPress={toggle}
+              hitSlop={SLOP}
+              style={({ pressed }) => [styles.more, open && styles.moreOn, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              accessibilityLabel={open ? "Fold the card" : "Reply: the whole card, Decline and a note"}
+            >
+              <Glyph id="bubble" color={C.muted} size={14} bg={open ? C.raised : C.panel} />
+              <Text style={styles.moreText}>{open ? "Fold" : "Reply"}</Text>
             </Pressable>
+            {earlier ? (
+              <Pressable
+                onPress={() => (haptic.tap(), router.push(threadHref(d.hostId, d.agent.id)))}
+                hitSlop={SLOP}
+                style={styles.earlier}
+                accessibilityRole="link"
+                accessibilityLabel={`${earlier} more left open earlier. Open the thread`}
+              >
+                <Text style={styles.earlierText}>+{earlier} earlier</Text>
+              </Pressable>
+            ) : null}
             {main ? <MainButton main={main} onPress={onMain} /> : null}
           </View>
         </>
@@ -166,17 +186,30 @@ const styles = StyleSheet.create({
   headline: { color: C.muted, fontSize: T.small, lineHeight: LH.small },
   headlineOpen: { color: C.text, fontSize: T.label, lineHeight: LH.label, fontWeight: "600" },
   q: { color: C.text, fontSize: T.body, lineHeight: LH.body, fontWeight: "600" },
-  earlier: { color: C.faint, fontSize: T.note },
+  earlier: { paddingVertical: 8, paddingHorizontal: 4 },
+  earlierText: { color: C.faint, fontSize: T.note, fontWeight: "600" },
   quickRow: { flexDirection: "row", gap: 8 },
   quick: { minHeight: TAP, minWidth: 104, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },
   quickNo: { backgroundColor: C.raised },
   quickText: { color: C.accentInk, fontSize: T.label, fontWeight: "700" },
   // Wraps at large text, the button then on a line of its own.
-  actRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10, minHeight: TAP },
-  more: { paddingVertical: 8, paddingRight: 8 },
+  actRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, minHeight: TAP },
+  more: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 7, paddingHorizontal: 12, borderRadius: R.pill, borderWidth: 1, borderColor: C.line },
+  moreOn: { backgroundColor: C.raised, borderColor: C.raised },
   moreText: { color: C.muted, fontSize: T.small, fontWeight: "600" },
   // Several lines: a row's corners, not a pill's.
-  note: { minHeight: 42, maxHeight: 120, color: C.text, fontSize: T.label, lineHeight: LH.label, backgroundColor: C.raised, borderRadius: R.row, paddingHorizontal: 14, paddingTop: 11, paddingBottom: 10 },
+  note: {
+    minHeight: 42,
+    maxHeight: 120,
+    color: C.text,
+    fontSize: T.label,
+    lineHeight: LH.label,
+    backgroundColor: C.raised,
+    borderRadius: R.row,
+    paddingHorizontal: 14,
+    paddingTop: 11,
+    paddingBottom: 10,
+  },
   unsent: { color: C.amber, fontSize: T.small, lineHeight: LH.small },
   goingRow: { gap: 6, minHeight: TAP, justifyContent: "center" },
 });
