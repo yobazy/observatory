@@ -1,9 +1,11 @@
 // One entry of a thread's conversation: what you said, what the agent said
 // (markdown), and its tool calls folded into one line that opens on a tap.
+// S105: what you said is a bubble in the project's tint (`tint`).
 import { memo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { failedSteps, stepsSentence, stepTook, thoughtLine, type Entry, type TStep } from "@shared/nebula/transcript";
 import { Markdown } from "./Markdown";
+import { YouBubble } from "./Bubble";
 import { C, MONO, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
 
@@ -44,15 +46,8 @@ function Steps({ steps, live }: { steps: TStep[]; live: boolean }) {
   );
 }
 
-export const EntryView = memo(function EntryView({ e, last }: { e: Entry; last: boolean }) {
-  if (e.kind === "you")
-    return (
-      <View style={styles.you}>
-        <Text style={styles.youText} selectable>
-          {e.text}
-        </Text>
-      </View>
-    );
+export const EntryView = memo(function EntryView({ e, last, tint }: { e: Entry; last: boolean; tint?: string }) {
+  if (e.kind === "you") return <YouBubble text={e.text} tint={tint} />;
   if (e.kind === "stopped") return <Text style={styles.note}>Stopped</Text>;
   if (e.kind === "summary") return <Text style={styles.note}>Earlier conversation summarized</Text>;
   return (
@@ -64,16 +59,6 @@ export const EntryView = memo(function EntryView({ e, last }: { e: Entry; last: 
 });
 
 const styles = StyleSheet.create({
-  you: {
-    alignSelf: "flex-end",
-    maxWidth: "88%",
-    backgroundColor: C.raised,
-    borderRadius: 18,
-    borderBottomRightRadius: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  youText: { color: C.text, fontSize: 16, lineHeight: 22 },
   note: { color: C.faint, fontSize: 13, fontStyle: "italic" },
   steps: { borderRadius: R.row, backgroundColor: C.panel, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line, overflow: "hidden" },
   stepsHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, minHeight: 40 },

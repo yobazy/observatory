@@ -107,12 +107,13 @@ export function OutNote({ item }: { item: OutItem }) {
   );
 }
 
-/** The reader's bubble for a message on its way: yours, dimmed until it's sent. */
-export function OutBubble({ item }: { item: OutItem }) {
+/** The reader's bubble for a message on its way: yours, in the project's
+ *  `tint` (S105), dimmed until it's sent. */
+export function OutBubble({ item, tint }: { item: OutItem; tint?: string }) {
   return (
     <Appear style={styles.wrap}>
       <View style={[styles.full, item.state !== "sent" && styles.dim]}>
-        <EntryView e={{ n: -1, kind: "you", text: item.text, at: 0, steps: [] }} last={false} />
+        <EntryView e={{ n: -1, kind: "you", text: item.text, at: 0, steps: [] }} last={false} tint={tint} />
       </View>
       <OutNote item={item} />
     </Appear>

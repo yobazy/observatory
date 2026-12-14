@@ -137,3 +137,4 @@
 - Phone calm-down r1: on the web build, a thread's long name in the header runs under the back arrow (app/h/[host]/thread/[id].tsx `title` maxWidth); check on the iPhone.
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
+- iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
