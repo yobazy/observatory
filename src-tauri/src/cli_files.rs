@@ -28,7 +28,7 @@ fn lock_for(path: &Path) -> Option<PathBuf> {
 
 /// A temporary file beside `path`, named for this process and moment, so
 /// two writers never share one.
-fn unique_tmp(path: &Path) -> PathBuf {
+pub(crate) fn unique_tmp(path: &Path) -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     let name = path

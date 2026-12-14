@@ -162,23 +162,6 @@ pub(super) fn whatsapp_no(p: &Path) -> Call {
     ))
 }
 
-/// `words` splits `Group Containers` (quoted, or `Group\ Containers`) in two:
-/// put it back together so the path reads as one.
-pub(super) fn rejoin_group_containers(words: Vec<String>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::with_capacity(words.len());
-    for w in words {
-        if let Some(last) = out.last_mut() {
-            let head = last.strip_suffix('\\').unwrap_or(last);
-            if head.ends_with("/Group") && w.starts_with("Containers") {
-                *last = format!("{head} {w}");
-                continue;
-            }
-        }
-        out.push(w);
-    }
-    out
-}
-
 /// Whether a `sqlite3` call only reads: `-readonly`, or nothing but queries,
 /// and either way no dot-command that writes files. `db` picks out the
 /// database argument.

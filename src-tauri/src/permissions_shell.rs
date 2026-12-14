@@ -1,22 +1,32 @@
-//! Reading a shell command for Run free (permissions.rs). Each simple command
-//! is read as the shell would run it: its program after `VAR=x` and wrappers
-//! (`env -u X`, `timeout -s KILL 5`, `xargs -I{}`, `find -exec`), commands
-//! inside `$(…)` and backticks (in double quotes too), `sh -c '…'` and
-//! `eval`, and the folder each word means, following `cd` and `pushd`. Then:
-//! the programs it never runs, deleting outside the checkout, force-pushing
-//! or deleting main, `git config --global`, and any word that names a
-//! refused or guarded place, relative, quoted, `~` or `$HOME` alike.
+//! Reading a shell command for Run free (permissions.rs), as the shell runs
+//! it (permissions_lex.rs splits it). For each simple command it finds the
+//! program past `VAR=x`, keywords (`{ ! if then do coproc …`) and wrappers
+//! (`env -u X`, `timeout -s KILL 5`, `xargs -I{}`, `script`, `setsid`,
+//! `flock`), looks into what runs other code (`$(…)`, `sh -c`, `eval`,
+//! `find -exec`, an alias, text piped or written by a heredoc into a shell),
+//! and works out what each word names: relative ones from where `cd`,
+//! `pushd` and `popd` left it, `~`, `$HOME`, `$PWD`, `$(pwd)` and variables
+//! set earlier in the line expanded, links followed, including ones `ln -s`
+//! made a moment before. Then: the programs it never runs, deleting outside
+//! the checkout, writing over or moving a folder above a guarded file,
+//! force-pushing or deleting main, `git config --global`, a nested `claude`
+//! told to skip its permissions, and any word naming a refused or guarded
+//! place. What it can't work out where it matters asks.
 //!
 //! It's a check against mistakes, not a sandbox: an interpreter, `base64`
-//! or a script it writes first can still get past a list like this.
+//! or anything computed at runtime can still get past a list like this.
 
-use super::whatsapp::rejoin_group_containers;
-use super::{Call, Check, Place};
-use crate::scope_guard::{segments, subcommand};
-use std::path::{Path, PathBuf};
+use super::lex::{lex, Cmd, Word};
 
-/// Programs Run free refuses outright, and why: acting as another user,
-/// your keychain, and stopping the machine every thread runs on.
+#[path = "permissions_shell_ops.rs"]
+mod ops;
+#[path = "permissions_shell_words.rs"]
+mod words;
+use super::{follow, Call, Check};
+use crate::scope_guard::subcommand;
+use std::path::PathBuf;
+
+/// Programs Run free refuses outright, and why.
 const REFUSED: &[(&str, &str)] = &[
     ("sudo", "it runs commands as root"),
     ("su", "it runs commands as another user"),
@@ -30,22 +40,43 @@ const REFUSED: &[(&str, &str)] = &[
 ];
 /// `systemctl`'s and `launchctl`'s ways of stopping or restarting it.
 const STOPS: &[&str] = &["reboot", "poweroff", "halt", "kexec", "soft-reboot"];
-/// Programs that wipe or repartition disks.
-const WIPES: &[&str] = &["diskutil", "dd", "mkfs", "fdisk", "newfs_apfs", "wipefs"];
+/// Programs that wipe or repartition disks (`dd` only onto a device).
+const WIPES: &[&str] = &[
+    "diskutil",
+    "mkfs",
+    "fdisk",
+    "newfs_apfs",
+    "wipefs",
+    "sfdisk",
+    "parted",
+];
+/// Words that start a compound command or negate one, before its program.
+const KEYWORDS: &[&str] = &[
+    "{", "}", "!", "if", "then", "elif", "else", "fi", "do", "done", "while", "until", "coproc",
+    "time",
+];
 /// Programs that run the command after them, with their options that take a
-/// value as a separate word: `env -u X sudo` is `sudo`.
-const WRAPPERS: &[(&str, &[&str])] = &[
-    ("env", &["-u", "--unset", "-C", "--chdir"]),
-    ("nohup", &[]),
-    ("time", &["-f", "--format", "-o", "--output"]),
-    ("exec", &["-a"]),
-    ("command", &[]),
-    ("builtin", &[]),
-    ("nice", &["-n", "--adjustment"]),
-    ("ionice", &["-c", "-n", "-p"]),
-    ("timeout", &["-s", "--signal", "-k", "--kill-after"]),
-    ("stdbuf", &["-i", "-o", "-e"]),
-    ("caffeinate", &["-t", "-w"]),
+/// value as a separate word, and how many plain words come before the
+/// command (`timeout 5`, `flock /tmp/l`).
+const WRAPPERS: &[(&str, &[&str], usize)] = &[
+    ("env", &["-u", "--unset", "-C", "--chdir"], 0),
+    ("nohup", &[], 0),
+    ("exec", &["-a"], 0),
+    ("builtin", &[], 0),
+    ("nice", &["-n", "--adjustment"], 0),
+    ("ionice", &["-c", "-n", "-p"], 0),
+    ("timeout", &["-s", "--signal", "-k", "--kill-after"], 1),
+    ("stdbuf", &["-i", "-o", "-e"], 0),
+    ("caffeinate", &["-t", "-w"], 0),
+    ("setsid", &[], 0),
+    (
+        "flock",
+        &["-w", "--timeout", "-E", "--conflict-exit-code"],
+        1,
+    ),
+    ("script", &["-T", "-t", "-I", "-O", "-B", "-E", "-F"], 1),
+    ("chrt", &[], 1),
+    ("taskset", &[], 1),
     (
         "xargs",
         &[
@@ -66,390 +97,441 @@ const WRAPPERS: &[(&str, &[&str])] = &[
             "--eof",
             "--replace",
         ],
+        0,
     ),
-    ("watch", &["-n", "--interval", "-d"]),
+    ("watch", &["-n", "--interval"], 0),
 ];
-/// Shells whose `-c` runs a command line.
-const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "fish", "ksh"];
-/// `find`'s actions that run a command, up to `;` or `+`.
-const FIND_RUNS: &[&str] = &["-exec", "-execdir", "-ok", "-okdir"];
+/// Shells whose `-c` runs a command line, and stdin too.
+const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish"];
+/// Interpreters that run code from stdin (with `-`, or no script named).
+const INTERPRETERS: &[&str] = &[
+    "python", "python3", "node", "perl", "ruby", "php", "deno", "bun",
+];
 
 fn base(w: &str) -> &str {
     w.rsplit('/').next().unwrap_or(w)
 }
 
 /// A shell assignment (`X=1`), not an argument with `=` in it.
-fn assignment(w: &str) -> bool {
-    w.split_once('=').is_some_and(|(k, _)| {
-        !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-    })
+fn assignment(w: &str) -> Option<(&str, &str)> {
+    let (k, v) = w.split_once('=')?;
+    (!k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then_some((k, v))
 }
 
-/// Where a simple command's program is: past `VAR=x`, and past each wrapper
-/// with its options and their values (and `timeout`'s duration). None for
-/// a line of assignments only.
-pub(super) fn command_at(seg: &[String]) -> Option<usize> {
-    let mut i = 0;
-    while seg.get(i).is_some_and(|w| assignment(w)) {
-        i += 1;
-    }
-    while let Some((_, valued)) = seg
-        .get(i)
-        .and_then(|w| WRAPPERS.iter().find(|(n, _)| *n == base(w)))
-    {
-        let wrapper = base(&seg[i]);
-        i += 1;
-        while let Some(w) = seg.get(i) {
-            if valued.contains(&w.as_str()) {
-                i += 2;
-            } else if w.starts_with('-') || (wrapper == "env" && assignment(w)) {
-                i += 1;
-            } else {
-                break;
-            }
-        }
-        if wrapper == "timeout"
-            && seg
-                .get(i)
-                .is_some_and(|w| w.starts_with(|c: char| c.is_ascii_digit()))
-        {
-            i += 1;
-        }
-    }
-    (i < seg.len()).then_some(i)
+/// What a word can stand for once expanded.
+#[derive(Debug, Clone, PartialEq)]
+enum Cand {
+    Exact(PathBuf),
+    /// A glob (or brace list) once its known parts are filled in.
+    Pattern(PathBuf),
+    /// Holds a part that can't be told (`$X`, a substitution); the text after
+    /// it, which can still name a refused place.
+    Unknown(String),
 }
 
-/// The commands inside `$(…)` and backticks, outside single quotes (a
-/// double-quoted `"$(sudo id)"` still runs).
-pub(super) fn substitutions(command: &str) -> Vec<String> {
-    let chars: Vec<char> = command.chars().collect();
-    let mut out = Vec::new();
-    let mut single = false;
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c == '\\' && !single {
-            i += 2;
-            continue;
-        }
-        if c == '\'' && !single_quoted_by_double(&chars, i) {
-            single = !single;
-        } else if !single && c == '$' && chars.get(i + 1) == Some(&'(') {
-            let mut depth = 0;
-            let start = i + 2;
-            let mut j = i + 1;
-            while j < chars.len() {
-                match chars[j] {
-                    '(' => depth += 1,
-                    ')' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-                j += 1;
-            }
-            out.push(chars[start..j.min(chars.len())].iter().collect());
-            i = j;
-        } else if !single && c == '`' {
-            let end = chars[i + 1..]
-                .iter()
-                .position(|&c| c == '`')
-                .map_or(chars.len(), |p| i + 1 + p);
-            out.push(chars[i + 1..end].iter().collect());
-            i = end;
-        }
-        i += 1;
-    }
-    out
+/// How a path is used: named, written to, or deleted.
+#[derive(Clone, Copy, PartialEq)]
+enum Use {
+    Named,
+    Written,
 }
 
-/// Whether the `'` at `at` sits inside double quotes, where it's a plain
-/// character.
-fn single_quoted_by_double(chars: &[char], at: usize) -> bool {
-    let mut double = false;
-    let mut single = false;
-    let mut i = 0;
-    while i < at {
-        match chars[i] {
-            '\\' if !single => i += 1,
-            '"' if !single => double = !double,
-            '\'' if !double => single = !single,
-            _ => {}
-        }
-        i += 1;
-    }
-    double
-}
+type Step = Result<(), String>;
 
-/// Whether one simple command is `git config …` setting something in your
-/// own or the system's config, not a read like `--get` or `--list`.
-pub(super) fn git_config_writes(seg: &[String]) -> bool {
-    let Some(at) = command_at(seg) else {
-        return false;
-    };
-    let rest = &seg[at + 1..];
-    let has = |fs: &[&str]| rest.iter().any(|w| fs.contains(&w.as_str()));
-    base(&seg[at]) == "git"
-        && subcommand(rest) == Some("config")
-        && has(&["--global", "--system"])
-        && !has(&[
-            "--get",
-            "--get-all",
-            "--get-regexp",
-            "--get-urlmatch",
-            "--list",
-            "-l",
-            "--show-origin",
-            "--show-scope",
-        ])
-}
-
-/// A word that names a place: not a flag, a URL or empty. `--out=x` and
-/// `X=x` name `x`.
-fn path_word(w: &str) -> Option<&str> {
-    let w = if w.starts_with('-') || assignment(w) {
-        w.split_once('=')?.1
-    } else {
-        w
-    };
-    (!w.is_empty() && !w.contains("://") && !w.starts_with('-')).then_some(w)
-}
-
-/// Where `cd` or `pushd` goes, or None when it can't be told (`cd -`,
-/// `cd "$X"`).
-fn cd_target(check: &Check, cwd: &Path, args: &[String]) -> Option<PathBuf> {
-    let to = args.iter().find(|a| !a.starts_with('-') || *a == "-");
-    match to.map(String::as_str) {
-        None => Some(check.home.clone()),
-        Some("-") => None,
-        Some(t) if t.contains('`') || t.contains("$(") => None,
-        Some(t) if t.contains('$') && !(t.starts_with("$HOME") || t.starts_with("${HOME}")) => None,
-        Some(t) => Some(check.resolve_in(cwd, t)),
-    }
+/// One command line being read, with what earlier commands in it changed.
+#[derive(Clone)]
+struct Walk<'a> {
+    check: &'a Check,
+    /// The folders a command may run in (more than one once a `cd` can't be told).
+    cwds: Vec<PathBuf>,
+    /// What `~` and `$HOME` may mean.
+    homes: Vec<PathBuf>,
+    vars: Vec<(String, String)>,
+    /// Links made earlier in the line (`ln -s`), link → target.
+    links: Vec<(PathBuf, PathBuf)>,
+    /// Where folders from outside the checkout were moved to.
+    moved: Vec<PathBuf>,
+    /// `pushd`'s stack, while it can be told.
+    stack: Option<Vec<Vec<PathBuf>>>,
+    /// Why it should ask, when it should.
+    ask: Option<String>,
+    /// The paths the previous command in a pipeline named, and the text it
+    /// printed when that's plain (`echo`, `printf`).
+    piped_paths: Vec<PathBuf>,
+    piped_text: Option<String>,
+    depth: u8,
 }
 
 impl Check {
     pub(super) fn shell(&self, command: &str) -> Call {
-        self.shell_in(command, std::slice::from_ref(&self.cwd), 0)
+        let mut walk = Walk {
+            check: self,
+            cwds: vec![self.cwd.clone()],
+            homes: vec![self.home.clone()],
+            vars: Vec::new(),
+            links: Vec::new(),
+            moved: Vec::new(),
+            stack: Some(Vec::new()),
+            ask: None,
+            piped_paths: Vec::new(),
+            piped_text: None,
+            depth: 0,
+        };
+        match walk.line(command) {
+            Err(why) => Call::Deny(why),
+            Ok(()) => walk.ask.map_or(Call::Allow, Call::Ask),
+        }
+    }
+}
+
+impl Walk<'_> {
+    fn line(&mut self, src: &str) -> Step {
+        if self.depth > 6 {
+            return Err("Run free doesn't read commands nested this deep.".into());
+        }
+        if let Some(Call::Deny(why)) = self.check.whatsapp_writes(src) {
+            return Err(why);
+        }
+        for cmd in lex(src) {
+            if self.check.late() {
+                return Err(
+                    "Run free took too long to read this command, so it refuses it.".into(),
+                );
+            }
+            for sub in &cmd.subs {
+                self.nested(sub)?;
+            }
+            self.cmd(&cmd)?;
+        }
+        Ok(())
     }
 
-    /// `command` run in one of `cwds` (more than one once a `cd` can't be
-    /// told: the thread's folder and your home both stand in for it).
-    fn shell_in(&self, command: &str, cwds: &[PathBuf], depth: u8) -> Call {
-        if depth > 4 {
-            return Call::Deny("Run free doesn't read commands nested this deep.".into());
+    /// A command line that runs in a subshell of this one.
+    fn nested(&mut self, src: &str) -> Step {
+        let mut inner = self.clone();
+        inner.depth += 1;
+        inner.piped_text = None;
+        inner.line(src)?;
+        if self.ask.is_none() {
+            self.ask = inner.ask;
         }
-        if let Some(no) = self.whatsapp_writes(command) {
-            return no;
-        }
-        for sub in substitutions(command) {
-            if let no @ Call::Deny(_) = self.shell_in(&sub, cwds, depth + 1) {
-                return no;
-            }
-        }
-        let mut cwds = cwds.to_vec();
-        for seg in segments(command) {
-            let seg = rejoin_group_containers(seg);
-            if let Some(no) = self.simple(&seg, &mut cwds, depth) {
-                return no;
-            }
-        }
-        Call::Allow
+        Ok(())
     }
 
-    /// One simple command; `cwds` moves with `cd`.
-    fn simple(&self, seg: &[String], cwds: &mut Vec<PathBuf>, depth: u8) -> Option<Call> {
-        // `x>>~/.zshrc` names `~/.zshrc`: redirections split a word.
-        let pieces = seg.iter().flat_map(|w| w.split(['<', '>']));
-        for w in pieces.filter_map(path_word) {
-            for cwd in cwds.iter() {
-                if let Some(no) = self.names(cwd, w) {
-                    return Some(no);
+    fn asks(&mut self, why: impl Into<String>) {
+        self.ask.get_or_insert_with(|| why.into());
+    }
+
+    fn unknown_cwd(&mut self) {
+        let mut all = self.cwds.clone();
+        all.push(self.check.cwd.clone());
+        all.extend(self.homes.iter().cloned());
+        all.dedup();
+        self.cwds = all;
+        self.stack = None;
+    }
+
+    fn var(&self, name: &str) -> Option<String> {
+        self.vars
+            .iter()
+            .rev()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    }
+
+    fn cmd(&mut self, cmd: &Cmd) -> Step {
+        let piped_text = std::mem::take(&mut self.piped_text);
+        let piped_paths = std::mem::take(&mut self.piped_paths);
+        for r in &cmd.redirects {
+            self.path(&r.target, if r.write { Use::Written } else { Use::Named })?;
+        }
+        let words = &cmd.words;
+        let mut paths = Vec::new();
+        for w in Self::named(words) {
+            paths.extend(self.path(&w, Use::Named)?);
+        }
+        let found = self.program(words)?;
+        let Some(at) = found.at else {
+            self.assign(words);
+            return Ok(());
+        };
+        // `CDPATH=~ cd x`, `HOME=/ cmd`: kept for the rest of the line too.
+        for (k, v) in &found.env {
+            if matches!(k.as_str(), "CDPATH" | "HOME") {
+                self.set(k, v);
+            }
+        }
+        let prog = &words[at];
+        let mut name = base(&prog.text).to_string();
+        if prog.var {
+            match self.fill(&prog.text, &self.check.cwd.clone()).as_slice() {
+                [one] if !one.contains('$') => name = base(one).to_string(),
+                _ => {
+                    self.asks(format!(
+                        "`{}` runs a program a variable names, so Run free asks.",
+                        prog.text
+                    ));
+                    return Ok(());
                 }
             }
         }
-        let at = command_at(seg)?;
-        let name = base(&seg[at]);
-        let rest = &seg[at + 1..];
-        if let Some((_, why)) = REFUSED.iter().find(|(p, _)| *p == name) {
-            return Some(Call::Deny(format!("Run free never runs `{name}`: {why}.")));
-        }
-        if WIPES.contains(&name) {
-            return Some(Call::Deny(format!("Run free never runs `{name}`.")));
-        }
-        if (name == "systemctl" || name == "launchctl")
-            && subcommand(rest).is_some_and(|s| STOPS.contains(&s))
+        let rest: Vec<String> = words[at + 1..].iter().map(|w| w.text.clone()).collect();
+        let rest_words = &words[at + 1..];
+        self.piped_paths = paths;
+        if matches!(name.as_str(), "echo" | "printf")
+            && cmd.subs.is_empty()
+            && !rest_words.iter().any(|w| w.var)
         {
-            return Some(Call::Deny(format!(
-                "Run free never runs `{name} {}`: it stops or restarts the machine.",
-                subcommand(rest).unwrap_or_default()
-            )));
+            self.piped_text = Some(rest.join(" "));
         }
-        if name == "crontab" && !rest.iter().any(|a| a == "-l") {
-            return Some(Call::Deny(
-                "Run free doesn't change your crontab: a job there runs later, outside these checks.".into(),
-            ));
-        }
-        if git_config_writes(seg) {
-            return Some(Call::Deny(
-                "`git config --global` changes ~/.gitconfig, which runs code, so Run free doesn't."
-                    .into(),
-            ));
-        }
-        if name == "git" && subcommand(rest) == Some("push") {
-            if let Some(no) = self.pushes(rest) {
-                return Some(no);
+        let input = cmd
+            .input
+            .clone()
+            .or(if cmd.piped { piped_text } else { None });
+        let stdin_code = cmd.input.is_some() || cmd.piped;
+        self.program_rules(
+            &name,
+            &rest,
+            rest_words,
+            &found,
+            stdin_code,
+            input,
+            &piped_paths,
+        )
+    }
+
+    /// Where the program is, past assignments, keywords and wrappers; None
+    /// for a line that only sets variables, or asks what a name is.
+    fn program(&mut self, words: &[Word]) -> Result<Found, String> {
+        let mut i = 0;
+        let mut found = Found::default();
+        while let Some(w) = words.get(i) {
+            let t = w.text.as_str();
+            if let Some((k, v)) = assignment(t) {
+                found.env.push((k.to_string(), v.to_string()));
+                i += 1;
+                continue;
             }
-        }
-        if name == "rm" {
-            for cwd in cwds.iter() {
-                if let Some(no) = self.removes(cwd, rest) {
-                    return Some(no);
+            if KEYWORDS.contains(&t) {
+                i += 1;
+                continue;
+            }
+            match t {
+                "for" | "select" | "case" | "function" => return Ok(found),
+                "command" | "type" | "which" | "hash" | "whereis"
+                    if t != "command"
+                        || words
+                            .get(i + 1)
+                            .is_some_and(|w| w.text == "-v" || w.text == "-V") =>
+                {
+                    return Ok(found)
+                }
+                "command" => {
+                    i += 1;
+                    while words.get(i).is_some_and(|w| w.text.starts_with('-')) {
+                        i += 1;
+                    }
+                    continue;
+                }
+                "alias" => {
+                    for w in &words[i + 1..] {
+                        if let Some((_, v)) = w.text.split_once('=') {
+                            self.nested(v)?;
+                        }
+                    }
+                    return Ok(found);
+                }
+                _ => {}
+            }
+            let Some((wrapper, valued, plain)) = WRAPPERS.iter().find(|(n, ..)| *n == base(t))
+            else {
+                break;
+            };
+            found.wrapped.push(wrapper.to_string());
+            i += 1;
+            let mut plain_left = *plain;
+            while let Some(w) = words.get(i) {
+                let t = w.text.as_str();
+                if (*wrapper == "script" && t == "-c")
+                    || (*wrapper == "flock" && (t == "-c" || t == "--command"))
+                    || (*wrapper == "env" && (t == "-S" || t == "--split-string"))
+                {
+                    if let Some(line) = words.get(i + 1) {
+                        self.nested(&line.text.clone())?;
+                    }
+                    i += 2;
+                    continue;
+                }
+                if valued.contains(&t) {
+                    i += 2;
+                } else if t.starts_with('-') || (*wrapper == "env" && assignment(t).is_some()) {
+                    if let Some((k, v)) = assignment(t) {
+                        found.env.push((k.to_string(), v.to_string()));
+                    }
+                    i += 1;
+                } else if plain_left > 0 {
+                    plain_left -= 1;
+                    i += 1;
+                } else {
+                    break;
                 }
             }
         }
-        if name == "cd" || name == "pushd" {
-            let known: Vec<Option<PathBuf>> =
-                cwds.iter().map(|c| cd_target(self, c, rest)).collect();
-            *cwds = if known.iter().all(Option::is_some) {
-                known.into_iter().flatten().collect()
-            } else {
-                vec![self.cwd.clone(), self.home.clone()]
-            };
-            return None;
+        found.at = (i < words.len()).then_some(i);
+        Ok(found)
+    }
+
+    /// `X=1`, `export X=1`, `CDPATH=…`, `HOME=…`: kept for the rest of the line.
+    fn assign(&mut self, words: &[Word]) {
+        for w in words {
+            if let Some((k, v)) = assignment(&w.text) {
+                let v = self
+                    .fill(v, &self.check.cwd.clone())
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default();
+                self.set(k, &v);
+            }
         }
-        if name == "popd" {
-            *cwds = vec![self.cwd.clone(), self.home.clone()];
+    }
+
+    fn set(&mut self, k: &str, v: &str) {
+        match k {
+            "HOME" => self
+                .homes
+                .push(follow(&self.check.cwd.join(v), &self.links)),
+            "CDPATH" | "PWD" | "OLDPWD" => self.unknown_cwd(),
+            _ => {}
         }
-        // Commands that run another: `sh -c`, `eval`, `env -S`, `find -exec`.
-        let mut inner: Vec<String> = Vec::new();
+        self.vars.push((k.to_string(), v.to_string()));
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn program_rules(
+        &mut self,
+        name: &str,
+        rest: &[String],
+        rest_words: &[Word],
+        found: &Found,
+        stdin_code: bool,
+        input: Option<String>,
+        piped_paths: &[PathBuf],
+    ) -> Step {
+        if let Some((_, why)) = REFUSED.iter().find(|(p, _)| *p == name) {
+            return Err(format!("Run free never runs `{name}`: {why}."));
+        }
+        if WIPES.contains(&name) || name.starts_with("mkfs.") {
+            return Err(format!("Run free never runs `{name}`."));
+        }
+        let first = rest
+            .iter()
+            .find(|a| !a.starts_with('-'))
+            .map(String::as_str);
+        match name {
+            "dd" => {
+                for a in rest {
+                    if let Some(of) = a.strip_prefix("of=") {
+                        if of.starts_with("/dev/")
+                            && !matches!(of, "/dev/null" | "/dev/stdout" | "/dev/stderr")
+                        {
+                            return Err("Run free never runs `dd` onto a device.".into());
+                        }
+                        self.path(
+                            &Word {
+                                text: of.into(),
+                                ..Word::default()
+                            },
+                            Use::Written,
+                        )?;
+                    }
+                }
+            }
+            "systemctl" | "launchctl" if subcommand(rest).is_some_and(|s| STOPS.contains(&s)) => {
+                return Err(format!(
+                    "Run free never runs `{name} {}`: it stops or restarts the machine.",
+                    subcommand(rest).unwrap_or_default()
+                ));
+            }
+            "crontab" if !rest.iter().any(|a| a == "-l") => {
+                return Err("Run free doesn't change your crontab: a job there runs later, outside these checks.".into());
+            }
+            "git" => self.git(rest, rest_words)?,
+            "claude" => self.claude(rest, &found.env)?,
+            "eval" => self.nested(&rest.join(" "))?,
+            "cd" | "pushd" | "popd" => self.cd(name, rest_words),
+            "export" | "declare" | "typeset" | "local" | "readonly" => self.assign(rest_words),
+            "rm" | "unlink" | "rmdir" => self.removes(rest_words, found, piped_paths)?,
+            "find" => self.find(rest_words)?,
+            "mv" | "cp" | "rsync" | "install" | "ln" | "tar" | "unzip" | "tee" | "ditto" => {
+                self.copies(name, rest_words)?
+            }
+            _ => {}
+        }
         if SHELLS.contains(&name) {
             if let Some(at) = rest
                 .iter()
                 .position(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c'))
             {
-                inner.extend(rest.get(at + 1).cloned());
-            }
-        }
-        if name == "eval" {
-            inner.push(rest.join(" "));
-        }
-        for (i, w) in seg.iter().enumerate() {
-            if (w == "-S" || w == "--split-string") && seg[..i].iter().any(|b| base(b) == "env") {
-                inner.extend(seg.get(i + 1).cloned());
-            }
-            if name == "find" && FIND_RUNS.contains(&w.as_str()) {
-                let run: Vec<String> = seg[i + 1..]
-                    .iter()
-                    .take_while(|a| *a != ";" && *a != "+")
-                    .map(|a| crate::scope_guard::quote(a))
-                    .collect();
-                inner.push(run.join(" "));
-            }
-        }
-        for line in inner {
-            if let no @ Call::Deny(_) = self.shell_in(&line, cwds, depth + 1) {
-                return Some(no);
-            }
-        }
-        None
-    }
-
-    /// The refusal for a word naming a place from `cwd`: `~/Library`, keys,
-    /// or a file that runs code (any mention, since a command can change a
-    /// file it names in too many ways to tell apart).
-    fn names(&self, cwd: &Path, w: &str) -> Option<Call> {
-        let p = self.resolve_in(cwd, w);
-        let place = self.place(&p);
-        if let Some(no) = self.refused(&p, &place) {
-            return Some(no);
-        }
-        // Writes into it were refused before this, so a mention only reads.
-        if place == Place::WhatsApp {
-            return None;
-        }
-        self.guarded(&p).then(|| {
-            Call::Deny(format!(
-                "{} runs code or sets Claude's own rules, so Run free doesn't run commands that name it. Read it with the Read tool.",
-                p.display()
-            ))
-        })
-    }
-
-    fn removes(&self, cwd: &Path, args: &[String]) -> Option<Call> {
-        let recursive = args.iter().any(|a| {
-            a == "--recursive"
-                || (a.starts_with('-') && !a.starts_with("--") && a.contains(['r', 'R']))
-        });
-        if !recursive {
-            return None;
-        }
-        for a in args.iter().filter(|a| !a.starts_with('-')) {
-            let p = self.resolve_in(cwd, a);
-            let inside = matches!(self.place(&p), Place::Project | Place::Temp);
-            if !inside || self.roots.contains(&p) || self.temp.contains(&p) {
-                return Some(Call::Deny(format!(
-                    "Run free doesn't delete {}: only folders inside the checkout.",
-                    p.display()
-                )));
-            }
-        }
-        None
-    }
-
-    /// `git push`'s refusals: force-pushing main (named, as `HEAD` or `@`
-    /// on it, or the branch you're on when none is named), every branch at
-    /// once with force, or deleting main.
-    fn pushes(&self, args: &[String]) -> Option<Call> {
-        let at = args.iter().position(|a| a == "push")?;
-        let on = self.branch.as_deref().unwrap_or("");
-        let main = |d: &str| {
-            let d = d.strip_prefix("refs/heads/").unwrap_or(d);
-            let d = if d == "HEAD" || d == "@" { on } else { d };
-            d == "main" || d == "master"
-        };
-        let (mut force, mut delete, mut all) = (false, false, false);
-        let mut named = Vec::new();
-        let mut it = args[at + 1..].iter();
-        while let Some(a) = it.next() {
-            match a.as_str() {
-                "-f" | "--force" => force = true,
-                a if a.starts_with("--force-with-lease") => force = true,
-                "-d" | "--delete" => delete = true,
-                "--all" | "--mirror" | "--branches" => all = true,
-                "-o" | "--push-option" | "--repo" | "--receive-pack" | "--exec" => {
-                    it.next();
+                if let Some(line) = rest.get(at + 1) {
+                    self.nested(&line.clone())?;
                 }
-                a if a.starts_with("--") => {}
-                a if a.starts_with('-') => {
-                    force |= a.contains('f');
-                    delete |= a.contains('d');
+            } else if first.is_none() && stdin_code {
+                match &input {
+                    Some(text) => self.nested(text)?,
+                    None => self.asks(format!("`{name}` runs what's piped into it, which Run free can't read, so it asks.")),
                 }
-                _ => named.push(a.clone()),
             }
         }
-        let specs = named.get(1..).unwrap_or_default();
-        let no_main = || Some(Call::Deny("Run free never force-pushes main.".into()));
-        if force && all {
-            return no_main();
-        }
-        if force && specs.is_empty() && main("HEAD") {
-            return no_main();
-        }
-        for spec in specs {
-            let plus = spec.starts_with('+');
-            let s = spec.trim_start_matches('+');
-            let (src, dest) = s.split_once(':').unwrap_or((s, s));
-            if (src.is_empty() || delete) && main(dest) {
-                return Some(Call::Deny("Run free never deletes main.".into()));
+        if INTERPRETERS.contains(&name)
+            && stdin_code
+            && (first.is_none() || first == Some("-"))
+            && !rest.iter().any(|a| a == "-c" || a == "-e")
+        {
+            if let Some(text) = &input {
+                if let Some(why) = self.scan(text) {
+                    return Err(why);
+                }
             }
-            if (force || plus) && main(dest) {
-                return no_main();
+            self.asks(format!(
+                "`{name}` runs code handed to it on stdin, which Run free can't check, so it asks."
+            ));
+        }
+        Ok(())
+    }
+
+    /// Text a program other than a shell runs: refused if it names a refused
+    /// program or place anywhere.
+    fn scan(&self, text: &str) -> Option<String> {
+        for token in text.split(|c: char| !(c.is_alphanumeric() || "._/~-$".contains(c))) {
+            if let Some((p, why)) = REFUSED.iter().find(|(p, _)| *p == token) {
+                return Some(format!(
+                    "The code handed in runs `{p}`, which Run free never runs: {why}."
+                ));
+            }
+            if token.starts_with('/') || token.starts_with('~') || token.starts_with("$HOME") {
+                let mut w = self.clone();
+                if let Err(why) = w.path(
+                    &Word {
+                        text: token.into(),
+                        var: token.contains('$'),
+                        glob: false,
+                    },
+                    Use::Named,
+                ) {
+                    return Some(why);
+                }
             }
         }
         None
     }
+}
+
+/// What a command's program was found behind.
+#[derive(Default)]
+struct Found {
+    at: Option<usize>,
+    /// `X=1` before it (or in `env`).
+    env: Vec<(String, String)>,
+    /// The wrappers it ran under.
+    wrapped: Vec<String>,
 }

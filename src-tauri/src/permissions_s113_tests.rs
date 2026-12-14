@@ -12,6 +12,7 @@ fn check(branch: &str) -> Check {
         cwd: PathBuf::from("/Users/me/code/shop-worktrees/fix"),
         temp: vec![PathBuf::from("/tmp"), PathBuf::from("/private/tmp")],
         branch: Some(branch.into()),
+        ..Check::default()
     }
 }
 

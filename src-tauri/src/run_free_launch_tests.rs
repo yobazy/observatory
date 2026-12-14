@@ -119,6 +119,18 @@ fn an_ask_me_project_inside_a_run_free_folder_and_a_lookalike_name_start_as_befo
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// `with_launcher` without a kept program, as (local, base).
+fn wl(
+    local: Map<String, Value>,
+    shared: &Map<String, Value>,
+    base: Option<&Value>,
+    launcher: Option<&str>,
+) -> Option<(Map<String, Value>, Option<Value>)> {
+    with_launcher(local, shared, base, None, launcher)
+        .unwrap()
+        .map(|l| (l.local, l.base))
+}
+
 #[test]
 fn the_launcher_goes_into_nebulas_local_settings_and_comes_out_leaving_the_rest() {
     let l = "/cfg/observatory/run-free-claude";
@@ -130,9 +142,7 @@ fn the_launcher_goes_into_nebulas_local_settings_and_comes_out_leaving_the_rest(
     let copied = json!({ "codex": { "enabled": false } });
 
     // In: the shared harnesses are carried into the local layer with it.
-    let (with, base) = with_launcher(local.clone(), &shared, None, Some(l))
-        .unwrap()
-        .unwrap();
+    let (with, base) = wl(local.clone(), &shared, None, Some(l)).unwrap();
     assert_eq!(
         Value::Object(with.clone()),
         json!({
@@ -142,44 +152,31 @@ fn the_launcher_goes_into_nebulas_local_settings_and_comes_out_leaving_the_rest(
     );
     assert_eq!(base, Some(copied.clone()));
     // Again: nothing to write.
-    assert_eq!(
-        with_launcher(with.clone(), &shared, base.as_ref(), Some(l)).unwrap(),
-        None
-    );
+    assert_eq!(wl(with.clone(), &shared, base.as_ref(), Some(l)), None);
     // The shared ones change: the copy follows.
     let changed = obj(json!({ "harnesses": { "codex": { "enabled": true } } }));
-    let (fresh, fresh_base) = with_launcher(with.clone(), &changed, base.as_ref(), Some(l))
-        .unwrap()
-        .unwrap();
+    let (fresh, fresh_base) = wl(with.clone(), &changed, base.as_ref(), Some(l)).unwrap();
     assert_eq!(
         fresh["harnesses"],
         json!({ "codex": { "enabled": true }, "claude": { "program": l } })
     );
     assert_eq!(fresh_base, Some(json!({ "codex": { "enabled": true } })));
     // Out: the local layer is as it was.
-    let (out, gone) = with_launcher(with, &shared, base.as_ref(), None)
-        .unwrap()
-        .unwrap();
+    let (out, gone) = wl(with, &shared, base.as_ref(), None).unwrap();
     assert_eq!(out, local);
     assert_eq!(gone, None);
     // Nothing of ours there: nothing to write.
-    assert_eq!(
-        with_launcher(local.clone(), &shared, None, None).unwrap(),
-        None
-    );
+    assert_eq!(wl(local.clone(), &shared, None, None), None);
 
     // A change you made to the copy (in nebula's TUI) is kept, in and out.
     let mut edited = obj(
         json!({ "harnesses": { "codex": { "enabled": false }, "pi": { "enabled": false }, "claude": { "program": l } } }),
     );
-    let (kept, kept_base) = with_launcher(edited.clone(), &changed, Some(&copied), Some(l))
-        .unwrap()
+    let (kept, kept_base) = wl(edited.clone(), &changed, Some(&copied), Some(l))
         .unwrap_or((edited.clone(), Some(copied.clone())));
     assert_eq!(kept["harnesses"]["pi"], json!({ "enabled": false }));
     assert_eq!(kept_base, Some(copied.clone()));
-    let (out, _) = with_launcher(kept, &changed, Some(&copied), None)
-        .unwrap()
-        .unwrap();
+    let (out, _) = wl(kept, &changed, Some(&copied), None).unwrap();
     edited.insert(
         "harnesses".into(),
         json!({ "codex": { "enabled": false }, "pi": { "enabled": false } }),
@@ -188,24 +185,61 @@ fn the_launcher_goes_into_nebulas_local_settings_and_comes_out_leaving_the_rest(
 
     // A local harness setting of your own stays, around the launcher.
     let own = obj(json!({ "harnesses": { "claude": { "model_default": "opus" } } }));
-    let (with, base) = with_launcher(own.clone(), &Map::new(), None, Some(l))
-        .unwrap()
-        .unwrap();
+    let (with, base) = wl(own.clone(), &Map::new(), None, Some(l)).unwrap();
     assert_eq!(with["harnesses"]["claude"]["model_default"], "opus");
     assert_eq!(with["harnesses"]["claude"]["program"], l);
-    assert_eq!(
-        with_launcher(with, &Map::new(), base.as_ref(), None)
-            .unwrap()
-            .unwrap()
-            .0,
-        own
-    );
+    assert_eq!(wl(with, &Map::new(), base.as_ref(), None).unwrap().0, own);
+}
 
-    // A Claude program you set is left alone, in either layer.
-    let yours = obj(json!({ "harnesses": { "claude": { "program": "/opt/my-claude" } } }));
-    assert!(with_launcher(yours.clone(), &Map::new(), None, Some(l)).is_err());
-    assert!(with_launcher(Map::new(), &yours, None, Some(l)).is_err());
-    assert_eq!(with_launcher(yours, &Map::new(), None, None).unwrap(), None);
+#[test]
+fn a_claude_program_you_set_is_wrapped_by_the_launcher_and_put_back() {
+    let l = "/cfg/observatory/run-free-claude";
+    // In the local layer: kept, run by the launcher, and put back after.
+    let yours = obj(
+        json!({ "harnesses": { "claude": { "program": "/opt/my-claude", "model_default": "opus" } } }),
+    );
+    let layer = with_launcher(yours.clone(), &Map::new(), None, None, Some(l))
+        .unwrap()
+        .unwrap();
+    assert_eq!(layer.local["harnesses"]["claude"]["program"], l);
+    assert_eq!(layer.kept.as_deref(), Some("/opt/my-claude"));
+    assert_eq!(
+        inner_program(&Map::new(), layer.kept.as_deref()),
+        "/opt/my-claude"
+    );
+    let back = with_launcher(
+        layer.local,
+        &Map::new(),
+        layer.base.as_ref(),
+        layer.kept.as_deref(),
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(back.local, yours);
+    assert_eq!(back.kept, None);
+    // In the shared layer: left there, and run by the launcher.
+    let shared = obj(json!({ "harnesses": { "claude": { "program": "/opt/team-claude" } } }));
+    let layer = with_launcher(Map::new(), &shared, None, None, Some(l))
+        .unwrap()
+        .unwrap();
+    assert_eq!(layer.local["harnesses"]["claude"]["program"], l);
+    assert_eq!(
+        inner_program(&shared, layer.kept.as_deref()),
+        "/opt/team-claude"
+    );
+    let back = with_launcher(
+        layer.local,
+        &shared,
+        layer.base.as_ref(),
+        layer.kept.as_deref(),
+        None,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(back.local, Map::new());
+    // None set: the PATH's.
+    assert_eq!(inner_program(&Map::new(), None), "claude");
 }
 
 fn files(d: &Path) -> Files {
@@ -254,6 +288,11 @@ fn the_sync_writes_the_launcher_and_its_settings_points_nebula_at_it_then_takes_
     let settings = read(&d.join("obs/run-free-settings.json"));
     assert_eq!(settings["disableAllHooks"], false);
     assert_eq!(settings["skipDangerousModePermissionPrompt"], true);
+    // A check that fails or runs out of time blocks the call.
+    assert_eq!(
+        settings["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"],
+        "block"
+    );
     let hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
         .as_str()
         .unwrap();
@@ -306,7 +345,7 @@ fn the_launcher_needs_observatorys_printed_yes_in_time_and_falls_back_otherwise(
         let launcher = d.join("run-free-claude");
         write_executable(
             &launcher,
-            &script(exe, &d.join("permissions.json"), &settings, 1),
+            &script(exe, &d.join("permissions.json"), &settings, 1, "claude"),
         )
         .unwrap();
         let out = std::process::Command::new(&launcher)

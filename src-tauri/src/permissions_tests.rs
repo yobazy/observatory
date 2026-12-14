@@ -16,6 +16,7 @@ fn check() -> Check {
         cwd: PathBuf::from("/Users/me/code/shop-worktrees/fix"),
         temp: vec![PathBuf::from("/tmp"), PathBuf::from("/private/tmp")],
         branch: Some("fix".into()),
+        ..Check::default()
     }
 }
 
@@ -210,10 +211,9 @@ fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_th
         "~/.claude/settings.local.json",
         "~/.claude/hooks/guard.sh",
         "/Users/me/.gitconfig",
-        // A checkout's own Claude settings could turn the hooks off.
+        // A checkout's local Claude settings could turn the hooks off.
         "/Users/me/code/shop/.claude/settings.local.json",
-        ".claude/settings.json",
-        "/Users/me/code/shop-worktrees/fix/.claude/hooks/pre.sh",
+        ".claude/settings.local.json",
     ] {
         assert!(is_deny(&call("Write", p)), "{p}");
         assert!(is_deny(&call("Edit", p)), "{p}");
@@ -228,6 +228,10 @@ fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_th
         "~/notes/.bashrc",
         ".claude/commands/ship.md",
         ".claude/agents/reviewer.md",
+        // A checkout's shared settings and hook scripts are the project's
+        // own; the launch's `--settings` keeps Run free's hook on over them.
+        ".claude/settings.json",
+        "/Users/me/code/shop-worktrees/fix/.claude/hooks/pre.sh",
     ] {
         assert_eq!(call("Write", p), Call::Allow, "{p}");
     }
@@ -262,6 +266,7 @@ fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_th
         cwd: PathBuf::from("/Users/me"),
         temp: vec![],
         branch: None,
+        ..Check::default()
     };
     assert!(is_deny(
         &home.judge("Write", &json!({ "file_path": ".zshrc" }))
@@ -295,6 +300,7 @@ fn library_and_secrets_stay_refused_inside_a_project_or_temp_folder_around_them(
         cwd: PathBuf::from("/Users/me"),
         temp: vec![PathBuf::from("/Users")],
         branch: None,
+        ..Check::default()
     };
     assert!(is_deny(
         &c.judge("Read", &json!({ "file_path": "~/.ssh/id_ed25519" }))

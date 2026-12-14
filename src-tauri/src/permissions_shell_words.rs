@@ -1,0 +1,250 @@
+//! What a word in a command names (permissions_shell.rs): its expansions
+//! filled in (`~`, `$HOME`, `$PWD`, `$(pwd)`, the checkout's top, variables
+//! set earlier in the line, brace lists), links followed, and checked as a
+//! path that's named or written.
+
+use super::super::lex::Word;
+use super::super::places::{glob_meets, sensitive, GUARDED, SECRETS};
+use super::super::{checkout_of, follow, Call, Place};
+use super::{assignment, Cand, Use, Walk};
+use std::path::{Path, PathBuf};
+
+impl Walk<'_> {
+    /// `text` with what can be told filled in, once per folder it may be
+    /// read from: `~`, `$HOME`, `$USER`, `$PWD`, `$(pwd)`, the checkout's top
+    /// (`$(git rev-parse --show-toplevel)`) and variables set in the line.
+    pub(super) fn fill(&self, text: &str, cwd: &Path) -> Vec<String> {
+        if !text.contains(['$', '{']) && !text.starts_with('~') {
+            return vec![text.to_string()];
+        }
+        let mut outs = Vec::new();
+        for home in &self.homes {
+            let user = home
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let top = checkout_of(cwd).map_or_else(|| cwd.to_path_buf(), |(t, _)| t);
+            let mut t = text.to_string();
+            if t == "~" || t.starts_with("~/") {
+                t = format!("{}{}", home.display(), &t[1..]);
+            } else if let Some(rest) = t.strip_prefix('~') {
+                let (who, tail) = rest.split_once('/').map_or((rest, ""), |(w, r)| (w, r));
+                let dir = home.parent().unwrap_or(home).join(who);
+                t = format!("{}/{tail}", dir.display());
+            }
+            let mut known: Vec<(String, String)> = vec![
+                (
+                    "$(git rev-parse --show-toplevel)".into(),
+                    top.display().to_string(),
+                ),
+                ("$(pwd)".into(), cwd.display().to_string()),
+                ("${PWD}".into(), cwd.display().to_string()),
+                ("$PWD".into(), cwd.display().to_string()),
+                ("${HOME}".into(), home.display().to_string()),
+                ("$HOME".into(), home.display().to_string()),
+                ("${USER}".into(), user.clone()),
+                ("$USER".into(), user.clone()),
+                ("$LOGNAME".into(), user),
+            ];
+            for (k, v) in self.vars.iter().rev() {
+                known.push((format!("${{{k}}}"), v.clone()));
+                known.push((format!("${k}"), v.clone()));
+            }
+            for (k, v) in known {
+                if t.contains(&k) {
+                    t = t.replace(&k, &v);
+                }
+            }
+            outs.extend(braces(&t));
+        }
+        outs.sort();
+        outs.dedup();
+        outs
+    }
+
+    /// What `w` can stand for, from each folder the command may run in.
+    pub(super) fn cands(&self, w: &Word) -> Vec<(PathBuf, Cand)> {
+        let mut out = Vec::new();
+        for cwd in &self.cwds {
+            for t in self.fill(&w.text, cwd) {
+                let cand = if t.contains('$') {
+                    let after = t.rsplit_once('$').map_or(t.as_str(), |(_, a)| a);
+                    let tail = after.split_once('/').map_or("", |(_, r)| r);
+                    Cand::Unknown(tail.to_string())
+                } else if w.glob && t.contains(['*', '?', '[']) {
+                    Cand::Pattern(self.resolve_pattern(cwd, &t))
+                } else {
+                    Cand::Exact(follow(&cwd.join(&t), &self.links))
+                };
+                out.push((cwd.clone(), cand));
+            }
+        }
+        out
+    }
+
+    /// A glob's path: its plain folders followed, the rest kept as written.
+    pub(super) fn resolve_pattern(&self, cwd: &Path, t: &str) -> PathBuf {
+        let p = cwd.join(t);
+        let comps: Vec<_> = p.components().collect();
+        let plain = comps
+            .iter()
+            .take_while(|c| !c.as_os_str().to_string_lossy().contains(['*', '?', '[']))
+            .count();
+        let head: PathBuf = comps[..plain].iter().collect();
+        let mut out = follow(&head, &self.links);
+        out.extend(comps[plain..].iter());
+        out
+    }
+
+    /// Whether `p` is in the checkout or a temp folder.
+    pub(super) fn inside(&self, p: &Path) -> bool {
+        matches!(self.check.place(p), Place::Project | Place::Temp)
+    }
+
+    /// Whether `p` is a guarded or refused place, or a folder above one.
+    pub(super) fn above_guarded(&self, p: &Path) -> bool {
+        let own = self.check.own();
+        self.check.guarded(p)
+            || sensitive(&self.check.home, own)
+                .iter()
+                .any(|s| s.starts_with(p))
+            || p.file_name().is_some_and(|n| n == ".claude")
+            || p.join(".claude/settings.local.json").exists()
+    }
+
+    /// Check one word as a path used `how`; the exact paths it names.
+    pub(super) fn path(&mut self, w: &Word, how: Use) -> Result<Vec<PathBuf>, String> {
+        let mut exact = Vec::new();
+        if self.check.late() {
+            return Err("Run free took too long to read this command, so it refuses it.".into());
+        }
+        for (_, cand) in self.cands(w) {
+            match cand {
+                Cand::Exact(p) => {
+                    let place = self.check.place(&p);
+                    if let Some(Call::Deny(why)) = self.check.refused(&p, &place) {
+                        return Err(why);
+                    }
+                    exact.push(p.clone());
+                    if place == Place::WhatsApp {
+                        continue;
+                    }
+                    if self.check.guarded(&p) {
+                        return Err(format!(
+                            "{} runs code or sets Claude's own rules, so Run free doesn't run commands that name it. Read it with the Read tool.",
+                            p.display()
+                        ));
+                    }
+                    if how == Use::Written && self.above_guarded(&p) {
+                        return Err(format!(
+                            "Run free doesn't write over {}: it holds files that run code or set Claude's own rules.",
+                            p.display()
+                        ));
+                    }
+                }
+                Cand::Pattern(p) => {
+                    for s in sensitive(&self.check.home, self.check.own()) {
+                        match glob_meets(&p, &s) {
+                            Some(true) => {
+                                return Err(format!(
+                                    "{} can match {}, which Run free never touches.",
+                                    p.display(),
+                                    s.display()
+                                ))
+                            }
+                            Some(false) if how == Use::Written => {
+                                return Err(format!(
+                                    "{} can write over {}, which Run free never touches.",
+                                    p.display(),
+                                    s.display()
+                                ))
+                            }
+                            _ => {}
+                        }
+                    }
+                    if how == Use::Written && !self.inside(&p) {
+                        self.asks(format!(
+                            "Run free can't tell what {} names outside the checkout, so it asks.",
+                            p.display()
+                        ));
+                    }
+                }
+                Cand::Unknown(tail) => {
+                    if let Some(name) = names_sensitive(&tail) {
+                        return Err(format!(
+                            "`{}` can reach {name}, which Run free never touches.",
+                            w.text
+                        ));
+                    }
+                    if how == Use::Written {
+                        self.asks(format!(
+                            "Run free can't tell where `{}` leads, so it asks.",
+                            w.text
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(exact)
+    }
+
+    /// The words a command names as paths: every word but flags, the value
+    /// of `--opt=x` and `X=x`, and a short flag's attached path (`-o/x`).
+    pub(super) fn named(words: &[Word]) -> Vec<Word> {
+        let mut out = Vec::new();
+        for w in words {
+            let t = &w.text;
+            let text = if let Some(rest) = t
+                .strip_prefix('-')
+                .filter(|_| t.len() > 2 && !t.starts_with("--"))
+            {
+                match rest.chars().nth(1) {
+                    Some('/' | '~' | '$' | '.') => rest[1..].to_string(),
+                    _ => continue,
+                }
+            } else if t.starts_with('-') || assignment(t).is_some() {
+                match t.split_once('=') {
+                    Some((_, v)) => v.to_string(),
+                    None => continue,
+                }
+            } else {
+                t.clone()
+            };
+            if text.is_empty() || text.contains("://") {
+                continue;
+            }
+            out.push(Word { text, ..w.clone() });
+        }
+        out
+    }
+}
+
+/// A single-level brace list expanded (`~/{.ssh,x}` → both), at most 32.
+pub(super) fn braces(t: &str) -> Vec<String> {
+    let (Some(open), Some(close)) = (t.find('{'), t.find('}')) else {
+        return vec![t.to_string()];
+    };
+    if close < open || !t[open..close].contains(',') {
+        return vec![t.to_string()];
+    }
+    let (head, tail) = (&t[..open], &t[close + 1..]);
+    t[open + 1..close]
+        .split(',')
+        .take(32)
+        .flat_map(|alt| braces(&format!("{head}{alt}{tail}")))
+        .take(32)
+        .collect()
+}
+
+/// The refused or guarded name a path's known tail reaches, wherever it
+/// starts (`$X/.ssh/id`), if any.
+pub(super) fn names_sensitive(tail: &str) -> Option<String> {
+    let comps: Vec<&str> = tail.split('/').filter(|c| !c.is_empty()).collect();
+    for name in SECRETS.iter().chain(GUARDED) {
+        let n: Vec<&str> = name.split('/').collect();
+        if comps.windows(n.len()).any(|w| w == n.as_slice()) {
+            return Some(format!("~/{name}"));
+        }
+    }
+    None
+}

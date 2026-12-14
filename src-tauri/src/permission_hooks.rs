@@ -54,14 +54,15 @@ pub fn hook_command(exe: &str, config: &str) -> String {
 
 /// The settings a Run free thread is launched with (`claude --settings`):
 /// the hook again, so the limits travel with bypass mode even when a
-/// checkout's settings turn hooks off (the same command as in your settings,
-/// which Claude runs once), and bypass mode's warning off for this launch.
+/// checkout's settings turn hooks off (the same entry as in your settings,
+/// which Claude runs once), blocking the call if it fails or times out, and
+/// bypass mode's warning off for this launch.
 pub fn launch_settings(exe: &str, config: &str) -> Value {
     json!({
         "disableAllHooks": false,
         "skipDangerousModePermissionPrompt": true,
         "hooks": { "PreToolUse": [{ MARK: build(), "matcher": "*", "hooks": [
-            { "type": "command", "command": hook_command(exe, config), "timeout": PRE_TIMEOUT }
+            { "type": "command", "command": hook_command(exe, config), "timeout": PRE_TIMEOUT, "onFailure": "block" }
         ] }] }
     })
 }
@@ -85,7 +86,13 @@ pub fn with_hook(
     };
     groups.retain(|g| g.get(MARK).and_then(Value::as_str) != Some(build));
     if let Some(command) = command {
-        groups.push(json!({ MARK: build, "matcher": "*", "hooks": [{ "type": "command", "command": command, "timeout": timeout }] }));
+        let mut hook = json!({ "type": "command", "command": command, "timeout": timeout });
+        // Run free's check blocks the call when it fails or runs out of time
+        // (Claude Code 2.1.295 and later), rather than letting it through.
+        if event == "PreToolUse" {
+            hook["onFailure"] = json!("block");
+        }
+        groups.push(json!({ MARK: build, "matcher": "*", "hooks": [hook] }));
     }
     if groups.is_empty() {
         hooks.remove(event);
@@ -272,6 +279,15 @@ mod tests {
 
         rewrite(&path, "app", Some("free"), Some("judge")).unwrap();
         assert_eq!(events(&path), ["PermissionRequest", "PreToolUse"]);
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        // Run free's check blocks when it fails; the judge's falls back to asking.
+        assert_eq!(
+            v["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"],
+            "block"
+        );
+        assert!(v["hooks"]["PermissionRequest"][0]["hooks"][0]
+            .get("onFailure")
+            .is_none());
 
         rewrite(&path, "app", Some("free"), None).unwrap();
         assert_eq!(events(&path), ["PreToolUse"]);

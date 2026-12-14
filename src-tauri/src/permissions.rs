@@ -58,6 +58,8 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use whatsapp::{whatsapp_no, WHATSAPP};
 
+#[path = "permissions_lex.rs"]
+mod lex;
 #[path = "permissions_places.rs"]
 mod places;
 #[path = "permissions_shell.rs"]
@@ -65,8 +67,10 @@ mod shell;
 #[path = "permissions_whatsapp.rs"]
 mod whatsapp;
 
-pub(crate) use places::{current_branch, on_disk};
-use places::{guarded, is_secret};
+pub(crate) use places::current_branch;
+use places::{follow, guarded_in, is_secret, own_files};
+use std::cell::OnceCell;
+use std::time::{Duration, Instant};
 
 /// The flag that runs the check instead of the app.
 pub const FLAG: &str = "--permissions";
@@ -179,6 +183,10 @@ enum Place {
 /// Tools that ask you a question rather than for permission: left to Claude.
 const ASKS_YOU: &[&str] = &["AskUserQuestion", "ExitPlanMode"];
 
+/// How long one check may take before it refuses: Claude gives the hook
+/// 10 s, and a hook that runs out is blocked only where `onFailure` says so.
+const DEADLINE: Duration = Duration::from_secs(3);
+
 pub struct Check {
     pub roots: Vec<PathBuf>,
     pub home: PathBuf,
@@ -186,6 +194,24 @@ pub struct Check {
     pub temp: Vec<PathBuf>,
     /// The branch the thread's checkout is on, for `git push`.
     pub branch: Option<String>,
+    /// Run free's own files, worked out once per check.
+    pub own: OnceCell<Vec<PathBuf>>,
+    /// When the check gives up and refuses.
+    pub deadline: Instant,
+}
+
+impl Default for Check {
+    fn default() -> Check {
+        Check {
+            roots: Vec::new(),
+            home: PathBuf::from("/"),
+            cwd: PathBuf::from("/"),
+            temp: Vec::new(),
+            branch: None,
+            own: OnceCell::new(),
+            deadline: Instant::now() + DEADLINE,
+        }
+    }
 }
 
 impl Check {
@@ -197,6 +223,7 @@ impl Check {
             cwd: real(cwd),
             temp: temp_dirs(),
             branch: current_branch(cwd),
+            ..Check::default()
         }
     }
 
@@ -219,7 +246,17 @@ impl Check {
         } else {
             cwd.join(raw)
         };
-        on_disk(&lexical(&expanded))
+        follow(&expanded, &[])
+    }
+
+    /// Run free's own files (permissions_places.rs), worked out once.
+    fn own(&self) -> &[PathBuf] {
+        self.own.get_or_init(own_files)
+    }
+
+    /// Whether this check has run past its deadline.
+    fn late(&self) -> bool {
+        Instant::now() > self.deadline
     }
 
     /// Where `p` is. `~/Library` and the secrets come first, so a project
@@ -278,7 +315,10 @@ impl Check {
     }
 
     fn guarded(&self, p: &Path) -> bool {
-        guarded(&self.home, p)
+        let claude = std::env::var_os("CLAUDE_CONFIG_DIR")
+            .map(PathBuf::from)
+            .filter(|d| d.is_absolute());
+        guarded_in(&self.home, claude.as_deref(), self.own(), p)
     }
 
     /// An MCP tool's or unknown tool's arguments: each string that's a path
@@ -297,7 +337,10 @@ impl Check {
         strings(input, &mut all);
         for s in all {
             let s = s.trim().strip_prefix("file://").unwrap_or(s.trim());
-            let pathy = s.starts_with('/')
+            // Relative ones (`../../.ssh/id`) are read from the thread's folder.
+            let relative = s.starts_with('.') && !s.contains(' ');
+            let pathy = relative
+                || s.starts_with('/')
                 || s.starts_with('~')
                 || s.starts_with("$HOME")
                 || s.starts_with("${HOME}");
@@ -476,3 +519,7 @@ mod s113_tests;
 #[cfg(test)]
 #[path = "permissions_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "permissions_review_tests.rs"]
+mod review_tests;
