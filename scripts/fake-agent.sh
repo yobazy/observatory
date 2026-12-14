@@ -7,6 +7,13 @@ hook() { # $1 = hook event name
   echo "{\"session_id\":\"fake-$$\",\"cwd\":\"$PWD\",\"prompt\":\"$2\"}" | bash -c "$cmd" >/dev/null 2>&1
 }
 printf '\e[1;38;5;111mfake agent\e[0m in %s\n' "$PWD"
+# Where its log goes: the sandbox's own CLAUDE_CONFIG_DIR (sandbox.sh), or,
+# for a daemon started before sandbox.sh set it, the same place.
+logdir() {
+  local dir="${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox"
+  mkdir -p "$dir"
+  echo "$dir"
+}
 # A turn whose reply ends on $2, written as Claude Code logs it, into the
 # sandbox's own CLAUDE_CONFIG_DIR (sandbox.sh), so the app reads its verdict.
 verdict() { # $1 = prompt, $2 = the verdict line
@@ -140,14 +147,30 @@ reply() { # $1 = a prompt, typed or given at start
       hook UserPromptSubmit "$line"
       log_prompt "$line"
       echo "  ⎿  API Error: Request timed out." ;;
-    # A turn, then the CLI compacting the conversation: its recap is logged
-    # as your message, which the reader folds away.
+    # A turn, then the CLI compacting the conversation for a while (its
+    # spinner, as Claude Code draws it), then its boundary with the size
+    # before, the recap (logged as your message, which the reader folds
+    # away), and a turn after with the size it left (fake-context.py).
     compact*)
       verdict "$line" "✅ Safe to close"
-      python3 -c 'import json,sys,time
-t=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
-print(json.dumps({"type":"system","subtype":"compact_boundary","content":"Conversation compacted","timestamp":t}))
-print(json.dumps({"type":"user","isCompactSummary":True,"isVisibleInTranscriptOnly":True,"timestamp":t,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\nSummary:\n1. Primary Request and Intent:\n   The user asked to fix the build.\n\n2. Key Technical Concepts:\n   - Tauri, React, Rust"}}))' >>"${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox/fake-$$.jsonl" ;;
+      for i in $(seq 1 "${FAKE_COMPACT_SECONDS:-15}"); do printf '\r\e[K✻ Compacting conversation… (esc to interrupt · %ss)' "$i"; sleep 1; done
+      printf '\r\e[K⎿  Compacted (ctrl+o to see full summary)\n'
+      python3 "$(dirname "$0")/fake-context.py" "$(logdir)/fake-$$.jsonl" compact "$line" ;;
+    # A turn whose request filled "context N" percent of the window; one cut
+    # off by a usage limit ("limit M": it resets in M minutes); one you
+    # stopped mid-command (fake-context.py).
+    context*)
+      hook UserPromptSubmit "$line"
+      python3 "$(dirname "$0")/fake-context.py" "$(logdir)/fake-$$.jsonl" context "$line"
+      echo "done."; hook Stop ;;
+    limit*)
+      hook UserPromptSubmit "$line"
+      python3 "$(dirname "$0")/fake-context.py" "$(logdir)/fake-$$.jsonl" limit "$line"
+      hook Stop ;;
+    halt*)
+      hook UserPromptSubmit "$line"
+      python3 "$(dirname "$0")/fake-context.py" "$(logdir)/fake-$$.jsonl" halt "$line"
+      echo "  ⎿  Interrupted · What should Claude do instead?"; hook Stop ;;
     # Two turns of tool calls (fake-steps.py): one Stop cut short, one with a
     # long output, a failed lint, an MCP call and a PR it opened.
     steps*)
@@ -167,7 +190,7 @@ print(json.dumps({"type":"user","isCompactSummary":True,"isVisibleInTranscriptOn
 # A task it starts on: the prompts above work as tasks too, so scripts/drive
 # can start one without typing into a terminal.
 case "$1" in
-  ask* | menu* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps*) reply "$1" ;;
+  ask* | menu* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do reply "$line"; done
