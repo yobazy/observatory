@@ -10,27 +10,17 @@
   underneath on its own.
 -->
 
-### Threads that read like a conversation
+### The chat moves, instead of jumping
 
-The Read view is now a chat. Your messages are bubbles in the project's colour, so each project feels like its own room, and replies sit in soft grey bubbles. Times show only where time has passed, as a small line like "Yesterday 10:28 PM"; rest on a message for its exact time. The reply box says "Message storefront". Prefer the old look? Turn off **Chat bubbles** in Settings › Reading & previews.
+Sending and replies now flow the way a messaging app does, on the desktop Read view, the phone web view and the iPhone app:
 
-### Watch a reply arrive
+- **The chat glides.** When something appears, everything above it slides up on a soft spring instead of jumping into place.
+- **Your message becomes its bubble.** It leaves the reply box at the box's width and settles into its bubble. **Seen** follows a moment later.
+- **The pill builds itself.** First a dot, then its words, one at a time, with the pill widening to fit.
+- **The reply grows out of a waiting bubble.** A small "• • •" bubble waits where the reply will go. When the answer comes, that bubble widens into the reply and the text sweeps in from the left.
 
-When the agent picks up your message, **Seen** appears under it. A small pill sits where the reply will go and changes its word as the work moves: Getting ready, Reading retry.ts, Running npm test, Thinking · 13s. While it works, Send becomes a round **Stop**. Then the reply lands whole, its answer chips follow, and the pill and Seen fade away. With Reduce motion on, it's all plain fades.
+With Reduce motion on, it's all plain fades. Chat bubbles off keeps the old Read view.
 
-### The phone, the same way
+### A quieter thread view
 
-- **The phone web view** shows a thread as a chat: the project's icon in its colour, a pill reply box with the mic, answer chips in one row you swipe, and Copy or Point at this behind a long press on a reply.
-- **The iPhone app** has the same bubbles and dividers, and replies arrive the same way, with a light tap when one lands on the screen you're watching. A lead's replies keep its pet's colour.
-
-![A reply on its way in the iPhone app: Seen under your message and the pill getting ready](docs/release/phone-arrival.jpg)
-
-### Go to
-
-Search every project and thread from one sheet: the magnifier in the phone's Threads header, or in the iPhone app's Chat and Tasks. With nothing typed it lists what needs you first, then what's new, then recent, with labels like "Needs you · pc". In a thread, **Next needing you** (or "2 ›" in the iPhone app) opens the next one waiting on you.
-
-### Quiet hours on a strip of the day
-
-In the iPhone app's Settings › Notifications, your quiet hours, check-ins and morning brief are drawn across the day: a night band with a moon, a sun for each check-in, a sunrise for the brief. Drag either edge of the night to change quiet hours, in 15-minute steps.
-
-![Quiet hours, check-ins and the morning brief on a strip of the day](docs/release/quiet-strip.jpg)
+The summary line over each thread ("Working · 18m · Ran 2 commands") is gone; it stacked up and took room for little. Review changes is still in the band, the sidebar and the row menus.
