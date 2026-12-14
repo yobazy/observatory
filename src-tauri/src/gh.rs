@@ -103,21 +103,25 @@ pub enum PrLookup {
     Unavailable { reason: String },
 }
 
-fn lookup(dir: &Path) -> PrLookup {
-    match gh(
-        dir,
-        &[
-            "pr",
-            "view",
-            "--json",
-            "number,url,title,state,isDraft,mergeable,statusCheckRollup,reviewDecision,headRefName,headRefOid,baseRefName,autoMergeRequest",
-        ],
-    ) {
+/// What `gh pr view` is asked for.
+const FIELDS: &str = "number,url,title,state,isDraft,mergeable,statusCheckRollup,reviewDecision,headRefName,headRefOid,baseRefName,autoMergeRequest,additions,deletions";
+
+/// The branch's pull request, or the one at `url` (a PR a thread opened,
+/// for its row in the Read view: no review threads or rebase check, which
+/// only the branch's own PR line uses).
+fn lookup(dir: &Path, url: Option<&str>) -> PrLookup {
+    let mut args = vec!["pr", "view"];
+    args.extend(url);
+    args.extend(["--json", FIELDS]);
+    match gh(dir, &args) {
         Ok(out) => match serde_json::from_str(&out) {
+            Ok(pr) if url.is_some() => PrLookup::Found { pr },
             Ok(pr) => PrLookup::Found {
                 pr: with_review(dir, with_rebased_head(dir, pr)),
             },
-            Err(e) => PrLookup::Unavailable { reason: e.to_string() },
+            Err(e) => PrLookup::Unavailable {
+                reason: e.to_string(),
+            },
         },
         Err(e) if e.contains("no pull requests found") => PrLookup::None,
         Err(reason) => PrLookup::Unavailable { reason },
@@ -149,9 +153,20 @@ fn with_review(dir: &Path, mut pr: serde_json::Value) -> serde_json::Value {
     pr
 }
 
+/// A PR's web address, the only thing besides the branch `gh_pr` asks about:
+/// never a flag.
+fn pr_address(url: &str) -> bool {
+    url.starts_with("https://") && url.contains("/pull/") && !url.contains(char::is_whitespace)
+}
+
 #[tauri::command]
-pub async fn gh_pr(path: PathBuf) -> PrLookup {
-    tauri::async_runtime::spawn_blocking(move || lookup(&path))
+pub async fn gh_pr(path: PathBuf, pr: Option<String>) -> PrLookup {
+    if let Some(url) = pr.as_deref().filter(|u| !pr_address(u)) {
+        return PrLookup::Unavailable {
+            reason: format!("{url} isn't a pull request's address"),
+        };
+    }
+    tauri::async_runtime::spawn_blocking(move || lookup(&path, pr.as_deref()))
         .await
         .unwrap_or_else(|e| PrLookup::Unavailable {
             reason: e.to_string(),

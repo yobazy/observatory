@@ -150,6 +150,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &shared.transcript,
         )
         .await),
+        "step_output" => res(crate::step_output::step_output(
+            arg(a, "session")?,
+            arg(a, "kind")?,
+            arg(a, "id")?,
+            arg(a, "call")?,
+            arg(a, "agent")?,
+        )
+        .await),
         "subagent_transcript" => res(crate::transcript::subagent_transcript(
             arg(a, "session")?,
             arg(a, "call")?,
@@ -202,7 +210,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             res(git::delete_branch(arg(a, "repo")?, arg(a, "branch")?, arg(a, "force")?).await)
         }
         "git_push_ff" => res(git::git_push_ff(arg(a, "path")?, arg(a, "main")?).await),
-        "gh_pr" => ok(gh::gh_pr(arg(a, "path")?).await),
+        "gh_pr" => ok(gh::gh_pr(arg(a, "path")?, arg(a, "pr")?).await),
         "gh_pr_states" => res(gh::gh_pr_states(arg(a, "path")?, arg(a, "numbers")?).await),
         "gh_pr_create" => res(gh::gh_pr_create(
             arg(a, "path")?,

@@ -59,6 +59,7 @@ mod stale;
 mod start_points;
 mod state_commands;
 mod status_hooks;
+mod step_output;
 mod sync;
 mod thread_edits;
 mod title;
@@ -363,6 +364,7 @@ pub fn run() {
             state_commands::thread_transcript,
             state_commands::thread_log_path,
             state_commands::subagent_transcript,
+            step_output::step_output,
             reader_extras::reader_files,
             reader_extras::reader_skills,
             link_preview::link_preview,
