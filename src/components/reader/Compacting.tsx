@@ -3,7 +3,7 @@
 // says nothing until it's done (then its recap lands, with the sizes), so
 // the terminal says it: the end of its output is read when it has grown.
 import { useEffect, useState } from "react";
-import { tailOutput } from "../../nebula/client";
+import { isPreview, tailOutput } from "../../nebula/client";
 import { compactingIn } from "../../nebula/contextGauge";
 import type { Agent } from "../../nebula/types";
 
@@ -49,7 +49,16 @@ export function useCompacting(agent: Agent, known: number): boolean {
     const t = window.setInterval(look, LOOK_MS);
     return () => window.clearInterval(t);
   }, [agent.id, live]);
-  return on;
+  return on || previewCompacting(agent.id);
+}
+
+/** The browser preview has no terminal: its "compacting" thread (mockContext.ts) says so. */
+function previewCompacting(id: string): boolean {
+  try {
+    return isPreview() && id === "a5" && localStorage.getItem("mock.reader") === "compacting";
+  } catch {
+    return false;
+  }
 }
 
 /** The row, while it's compacting. */
