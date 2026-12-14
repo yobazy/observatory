@@ -80,11 +80,16 @@
   flex-direction: column;
   gap: 6px;
 }
+/* An empty column: a dashed slot where a card would sit; what the column
+   holds is on hover, here and over its name. */
 .st-none {
-  padding: 10px 6px;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  border: 1px dashed color-mix(in srgb, var(--line) 80%, transparent);
+  border-radius: var(--r-md);
   color: var(--faint);
   font-size: 11.5px;
-  line-height: 1.45;
 }
 
 .st-card {

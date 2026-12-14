@@ -212,7 +212,7 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
           <h1 id="board-title" tabIndex={-1}>
             Dispatch board
           </h1>
-          <p className="usage-sub">{rows.length ? summary : "Every task you dispatch shows up here until you clear it."}</p>
+          <p className="usage-sub" title="Every task you dispatch shows up here until you clear it.">{rows.length ? summary : "Nothing dispatched"}</p>
         </div>
         <div className="usage-controls" ref={controls}>
           <button className="btn btn-sm" onClick={onOpenList}>

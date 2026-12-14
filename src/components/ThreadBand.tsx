@@ -94,7 +94,8 @@ export function ThreadBand({
   };
   // An archived thread keeps its turn summary, so it keeps the way to show it.
   const summaryOff = canRead && summaryHidden;
-  // The branch's note is always here; the rest is what a narrow band drops.
+  // The branch's note is always here, with Restart, which the band leaves
+  // to this menu; the rest is what a narrow band drops.
   const more: MenuItem[] = [
     ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), run: () => setNoting(true) }] : []),
     ...(summaryOff ? [{ label: "Show the turn summary", run: () => setTurnLineHidden(false), separated: !!wt }] : []),
@@ -117,6 +118,7 @@ export function ThreadBand({
         <RenameableTitle
           key={session.id}
           name={session.name}
+          about={about}
           onRename={(name) =>
             agent ? request("RenameAgent", { id: agent.id, name }) : request("RenameTerminal", { id: tab!.id, name })
           }
@@ -224,9 +226,6 @@ export function ThreadBand({
               title={isIdle(agent) ? "Send a follow-up prompt" : "Queue a prompt to send when this turn ends"}
             >
               {isIdle(agent) ? "Follow up" : "Queue next"}
-            </button>
-            <button className="btn btn-sm btn-rare band-wide" onClick={restart}>
-              Restart
             </button>
             <button className="btn btn-sm btn-rare band-wide" onClick={archive}>
               Archive

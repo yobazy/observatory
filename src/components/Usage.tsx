@@ -53,11 +53,13 @@ export function UsageView() {
     <section className="usage" aria-labelledby="usage-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="usage-title">Agent usage</h1>
-          <p className="usage-sub">
-            Token usage across local agents, with recorded costs or standard API estimates.
-            Subscription charges and plan limits are separate.
-          </p>
+          <h1
+            id="usage-title"
+            title="Token usage across local agents, with recorded costs or standard API estimates. Subscription charges and plan limits are separate."
+          >
+            Agent usage
+          </h1>
+          <p className="usage-sub">Tokens and estimated cost, by agent</p>
         </div>
         <div className="usage-controls" ref={controls}>
           <select

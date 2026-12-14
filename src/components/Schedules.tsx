@@ -46,8 +46,14 @@ export function ScheduledTasks({ editing, setEditing }: { editing: ScheduleForm 
         <span className="usage-note">{listing?.runner ? RUNNER[listing.runner] : tasks.length ? "Nothing is starting runs here yet: the app or a serve takes over within a minute." : ""}</span>
       </div>
       {!tasks.length && (
-        <p className="usage-empty">
-          A prompt that runs in a project on a schedule, as a thread that lands in your Inbox: a nightly triage, a weekly dependency bump.{" "}
+        <p
+          className="usage-empty sched-empty"
+          title="A prompt that runs in a project on a schedule, as a thread that lands in your Inbox: a nightly triage, a weekly dependency bump."
+        >
+          <span className="empty-glyph" aria-hidden>
+            ◷
+          </span>
+          None scheduled.{" "}
           <button className="link-btn" onClick={() => setEditing("new")}>
             New automation
           </button>

@@ -75,11 +75,13 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
     <section className="usage ideas" aria-labelledby="ideas-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="ideas-title">Ideas</h1>
+          <h1 id="ideas-title" title="Write ideas here, or save them from quick capture or a thread.">
+            Ideas
+          </h1>
           <p className="usage-sub">
             {open.length
               ? [`${open.length} to start`, late && `${late} overdue`, soon && `${soon} due soon`].filter(Boolean).join(" · ")
-              : "Nothing waiting to start. Write ideas here, or save them from quick capture or a thread."}
+              : "Nothing waiting to start"}
           </p>
         </div>
         <div className="usage-controls" ref={controls}>

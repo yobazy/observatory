@@ -10,6 +10,7 @@ import { setState, sortedProjects, type State } from "../nebula/store";
 import { ProjectPage, type ProjectTarget } from "./ProjectPage";
 import { ProjectDefaults } from "./ProjectPageRows";
 import { ProjectIcon } from "./ProjectIcon";
+import { SectionGlyph } from "./SettingsGlyphs";
 
 /** Every page Projects has: each project, then Home when it's a plain folder. */
 export function projectTargets(app: State, cards: Cards): ProjectTarget[] {
@@ -83,7 +84,15 @@ export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onT
   };
   return (
     <>
-      {entry(DEFAULTS_PAGE, "Defaults", "What every project follows unless it sets its own", p.changed.defaults)}
+      {entry(
+        DEFAULTS_PAGE,
+        <>
+          <SectionGlyph tab="Defaults" />
+          Defaults
+        </>,
+        "What every project follows unless it sets its own",
+        p.changed.defaults,
+      )}
       {p.list.map((t) =>
         entry(
           t.key,
