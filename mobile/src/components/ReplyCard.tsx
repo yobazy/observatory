@@ -26,7 +26,8 @@ import { layoutNext } from "@/lib/motion";
 import { Markdown } from "./Markdown";
 import { Press } from "./Motion";
 import { Options } from "./DecisionChips";
-import { ARRIVE, Land } from "./Arrival";
+import { Land } from "./Arrival";
+import { chipDelay } from "@/lib/glide";
 import { HeldRow, MainButton, type Main } from "./CardSend";
 import { C, LH, MONO, R, T, TAP } from "@/theme";
 
@@ -80,7 +81,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
       {!compact && card.chips.length > 0 && (
         <View style={styles.chips}>
           {card.chips.map((c, i) => (
-            <Land key={i} on={!!p.land} delay={ARRIVE.chipStep * (i + 1)}>
+            <Land key={i} on={!!p.land} delay={chipDelay(i)}>
               <View style={[styles.chip, { backgroundColor: alpha(TONE_COLOR[c.tone], 0.12) }]}>
                 <View style={[styles.dot, { backgroundColor: TONE_COLOR[c.tone] }]} />
                 <Text style={styles.chipText}>{c.text}</Text>
@@ -91,7 +92,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
       )}
       {!compact && card.body ? <Markdown text={card.body} /> : null}
       {needs && (
-        <Land on={!!p.land} delay={ARRIVE.chipStep * (card.chips.length + 1)}>
+        <Land on={!!p.land} delay={chipDelay(card.chips.length)}>
         <View style={[styles.needs, compact && styles.needsCompact]} accessibilityLabel="Needs you">
           {!compact && <Text style={styles.needsTitle}>Needs you</Text>}
           {card.asks.map((a) => (

@@ -4,8 +4,9 @@
 // once and is the outbox's from then on (outbox.ts), so typing on, leaving
 // the thread or losing the connection never changes or loses what went.
 // S106: while the turn runs, Send gives way to a round Stop, fading in
-// where it stood, and comes back as the turn ends.
-import { useEffect, useRef } from "react";
+// where it stood, and comes back as the turn ends. S111: the box's frame at
+// the tap is kept, so the message's bubble starts there (lib/morph).
+import { useEffect, useRef, type ComponentRef } from "react";
 import { draftKey, useDraft } from "@/nebula/drafts";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
@@ -21,6 +22,7 @@ import { Press } from "./Motion";
 import { typeInto } from "./ReplyEntry";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { Fade } from "./Arrival";
+import { frameOf, keepFrom } from "@/lib/morph";
 
 /** `after`: the transcript's last entry on screen, so its copy of this message is found after it. */
 export function Composer({ hostId, agent, bottom, after }: { hostId: string; agent: Agent; bottom: number; after: number }) {
@@ -32,13 +34,17 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   const keyboard = useKeyboardUp();
   // The button drawn at first is simply there; one swapped in fades in.
   const opened = useRef(false);
+  const box = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => void (opened.current = true), []);
   const stopping = running && !text.trim();
 
   const send = () => {
     if (agent.archived) return;
     // What's in the box now, not what this render saw: a second tap in the same frame finds it empty.
-    if (!sendFromBox(hostId, agent.id, typeInto(hostId, agent), { after })) return;
+    const frame = frameOf(box.current);
+    const item = sendFromBox(hostId, agent.id, typeInto(hostId, agent), { after });
+    if (!item) return;
+    if (frame) keepFrom(item.id, frame);
     haptic.press();
   };
 
@@ -55,6 +61,7 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   return (
     <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
       <TextInput
+        ref={box}
         value={text}
         onChangeText={setText}
         placeholder={agent.archived ? "Archived" : running ? "Queue a follow-up…" : "Reply…"}
