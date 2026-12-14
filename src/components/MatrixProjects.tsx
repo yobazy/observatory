@@ -128,7 +128,7 @@ export function MatrixProjects({
               <span className="mx-proj-value" title={r.scored ? `The sum of its ${Math.min(3, r.scored)} best scores, of ${r.scored} scored` : "No scored ideas yet"}>
                 <b>{r.scored ? round1(r.value) : "–"}</b>
                 <span className="mx-bar" aria-hidden>
-                  <span style={{ width: `${(r.value / top) * 100}%` }} />
+                  <span style={{ transform: `scaleX(${r.value / top})` }} />
                 </span>
               </span>
               <span className="mx-live">

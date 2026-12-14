@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
+import { reducedMotion } from "../nebula/reducedMotion";
+import { T } from "../nebula/motion";
 
 /** A column width the user drags, remembered across launches. */
 export interface ColumnSpec {
@@ -164,8 +166,8 @@ export function useHidden(key: string): [boolean, (v: boolean | ((v: boolean) =>
 // ---- sliding a column shut or open ----
 
 /** How long a column takes to slide, ms; `.app.is-sliding` in the CSS
- *  matches it (`--dur-enter`). */
-export const SLIDE_MS = 240;
+ *  matches it (`--dur-enter`, which is --t-ui). */
+export const SLIDE_MS = T.ui;
 let slidingUntil = 0;
 let slideTimer: number | undefined;
 
@@ -179,7 +181,7 @@ export function isSliding(): boolean {
  *  before hiding or showing a column. Afterwards terminals hear
  *  "observatory:slid" and fit to where things landed. */
 export function startSlide(app: HTMLElement | null) {
-  if (!app || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!app || reducedMotion()) return;
   slidingUntil = Date.now() + SLIDE_MS + 40;
   app.classList.add("is-sliding");
   window.clearTimeout(slideTimer);

@@ -6,10 +6,10 @@
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .app.is-phone > .column,
-.app.is-phone > .usage,
-.app.is-phone > .activity,
-.app.is-phone > .settings,
-.app.is-phone > .review {
+.app.is-phone > .view-stage > .usage,
+.app.is-phone > .view-stage > .activity,
+.app.is-phone > .view-stage > .settings,
+.app.is-phone > .view-stage > .review {
   grid-area: 1 / 1;
 }
 .app.is-phone .resizer {

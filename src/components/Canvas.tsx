@@ -13,6 +13,8 @@ import { getState, flash } from "../nebula/store";
 import { cardsOf, dropZone, layout, px, resizeSplit, clampRatio, VIEW_LABEL, type Arrangement, type Box, type Card, type CardView, type Dir, type Edge } from "../nebula/splits";
 import { ContextMenu, type MenuItem } from "./Menu";
 import { onViewDrop, useViewDrag, type ViewDrag } from "./cardDrag";
+import { T } from "../nebula/motion";
+import { ease, reducedMotion } from "../nebula/reducedMotion";
 import "./canvas.css";
 
 export const GAP = 6;
@@ -196,7 +198,7 @@ export function Canvas(p: CanvasProps) {
           }}
         />
       ))}
-      {drag && target && <div className="card-drop" style={dropBox(target, target.zone)} aria-hidden />}
+      {drag && target && <DropBox box={dropBox(target, target.zone)} />}
       {drag && (
         <div className="card-ghost" style={{ left: drag.x + 12, top: drag.y + 10 }} aria-hidden>
           {drag.label}
@@ -309,7 +311,35 @@ function useDropTarget(root: React.RefObject<HTMLDivElement | null>, drag: ViewD
 }
 
 /** The part of the card a drop would fill: half of it at an edge, all of it in the middle. */
-function dropBox(t: DropTarget, zone: Edge | "center"): React.CSSProperties {
+/** Where a dragged view would land. It moves between places on transforms
+ *  (FLIP): the box takes its new place at once, and a transform from where
+ *  it stood on screen plays back to none, so a quick sweep across the zones
+ *  follows the pointer without laying the page out every frame. */
+function DropBox({ box }: { box: { left: number; top: number; width: number; height: number } }) {
+  const el = useRef<HTMLDivElement>(null);
+  const key = `${box.left} ${box.top} ${box.width} ${box.height}`;
+  const last = useRef(key);
+  const from = useRef<DOMRect | null>(null);
+  // Where it stands on screen before it moves, any move under way included.
+  if (last.current !== key) {
+    last.current = key;
+    from.current = el.current?.getBoundingClientRect() ?? null;
+  }
+  useLayoutEffect(() => {
+    const node = el.current;
+    const f = from.current;
+    from.current = null;
+    if (!node || !f || reducedMotion()) return;
+    for (const a of node.getAnimations()) a.cancel();
+    const to = node.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+    const t = `translate(${f.left - to.left}px, ${f.top - to.top}px) scale(${f.width / to.width}, ${f.height / to.height})`;
+    node.animate([{ transform: t }, { transform: "none" }], { duration: T.micro, easing: ease("smooth") });
+  }, [key]);
+  return <div ref={el} className="card-drop" style={box} aria-hidden />;
+}
+
+function dropBox(t: DropTarget, zone: Edge | "center"): { left: number; top: number; width: number; height: number } {
   const x = t.rect.left - t.canvas.left;
   const y = t.rect.top - t.canvas.top;
   const w = t.rect.width;

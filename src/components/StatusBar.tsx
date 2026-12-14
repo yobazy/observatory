@@ -33,6 +33,7 @@ import { UsageItem } from "./StatusLimits";
 import { useLimitsPolling } from "../nebula/limitsLoad";
 import { MachinesItem } from "./StatusMachines";
 import type { Agent } from "../nebula/types";
+import { RollingNumber } from "./RollingNumber";
 
 export function StatusBar() {
   const state = useAppState();
@@ -128,9 +129,9 @@ function ThreadsItem({ state }: { state: State }) {
       title="Threads working, and waiting on you"
       label={
         <>
-          <span className={`status-count${working ? "" : " is-zero"}`}>{working}</span> working
+          <RollingNumber className={`status-count${working ? "" : " is-zero"}`} value={working} /> working
           <span className="status-sep">·</span>
-          <span className={`status-count${waiting ? " is-waiting" : " is-zero"}`}>{waiting}</span> need you
+          <RollingNumber className={`status-count${waiting ? " is-waiting" : " is-zero"}`} value={waiting} /> need you
         </>
       }
     >
@@ -256,7 +257,7 @@ function servers(s: State): { url: string; who: string }[] {
 function ServersItem({ state }: { state: State }) {
   const list = servers(state);
   return (
-    <Item icon={<ServerGlyph />} tone={list.length ? undefined : "zero"} title="Dev servers your threads and run terminals are serving" label={<><span className="status-count">{list.length}</span> {list.length === 1 ? "server" : "servers"}</>}>
+    <Item icon={<ServerGlyph />} tone={list.length ? undefined : "zero"} title="Dev servers your threads and run terminals are serving" label={<><RollingNumber className="status-count" value={list.length} /> {list.length === 1 ? "server" : "servers"}</>}>
       <PopHead>Dev servers</PopHead>
       {list.length === 0 ? (
         <p className="status-note">Nothing serving. Addresses a thread prints show up here while they answer.</p>

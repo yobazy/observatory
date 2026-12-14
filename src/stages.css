@@ -86,7 +86,7 @@
   border-left: 3px solid var(--tone);
   border-radius: var(--r-md);
   background: var(--panel);
-  transition: border-color 120ms ease;
+  transition: border-color var(--dur-quick) var(--ease-quick);
 }
 .st-card:hover {
   border-color: color-mix(in srgb, var(--accent) 60%, var(--line));

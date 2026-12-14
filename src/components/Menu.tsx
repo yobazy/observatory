@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useIsPhone } from "../web/phone";
 import { MenuSheet } from "../web/Sheet";
+import { useExit, type ExitSpec } from "./useExit";
 
 export interface MenuItem {
   label: string;
@@ -24,9 +25,31 @@ export function ContextMenu(p: MenuProps) {
   return useIsPhone() ? <MenuSheet items={p.items} label={p.label} onClose={p.onClose} /> : <PopoverMenu {...p} />;
 }
 
+/** A menu's exit: the item picked blinks once, then the menu fades
+ *  (useExit.ts). Opened again at the same spot as it fades, it comes back
+ *  from where it had got to. */
+export const MENU_EXIT: ExitSpec = {
+  parts: [{ to: { opacity: 0 } }],
+  before: (copy) => {
+    const item = copy.querySelector<HTMLElement>("[data-picked]");
+    if (!item) return 0;
+    for (const other of copy.querySelectorAll(".is-hover")) other.classList.remove("is-hover");
+    item.classList.add("is-hover");
+    // Its highlight off for a beat and back on, as a Mac menu does.
+    item.animate({ backgroundColor: ["transparent", "transparent"], color: ["inherit", "inherit"] }, { duration: BLINK_MS / 2 });
+    return BLINK_MS;
+  },
+};
+const BLINK_MS = 80;
+
+/** Marks the item `menu` is about to close on, for its exit's blink. */
+export function markPicked(menu: HTMLElement | null, i: number) {
+  menu?.querySelectorAll<HTMLElement>(".menu-item")[i]?.setAttribute("data-picked", "");
+}
+
 /** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
  *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
- *  inside the window near its edges. */
+ *  inside the window near its edges, and grows from the click. */
 function PopoverMenu({
   items,
   x,
@@ -37,6 +60,7 @@ function PopoverMenu({
   const menu = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: x, top: y });
   const [hover, setHover] = useState(0);
+  useExit(menu, "menu", MENU_EXIT);
 
   useLayoutEffect(() => {
     const el = menu.current;
@@ -69,6 +93,7 @@ function PopoverMenu({
   }, [onClose]);
 
   const pick = (i: number) => {
+    markPicked(menu.current, i);
     onClose();
     items[i].run();
   };
@@ -81,7 +106,7 @@ function PopoverMenu({
       role="menu"
       aria-label={label}
       tabIndex={-1}
-      style={{ left: at.left, top: at.top }}
+      style={{ left: at.left, top: at.top, transformOrigin: `${x - at.left}px ${y - at.top}px` }}
       onKeyDown={(e) => {
         if (e.key === "ArrowDown") setHover((h) => (h + 1) % items.length);
         else if (e.key === "ArrowUp") setHover((h) => (h - 1 + items.length) % items.length);

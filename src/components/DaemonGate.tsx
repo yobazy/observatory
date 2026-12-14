@@ -16,6 +16,7 @@ import { Telescope } from "./Welcome";
 import { IS_WEB } from "../web/platform";
 import { retryNow, socketUp } from "../web/socket";
 import { hubName } from "../web/OfflineBar";
+import { reducedMotion } from "../nebula/reducedMotion";
 
 const RELEASES = "https://github.com/yobazy/observatory/releases";
 
@@ -60,7 +61,7 @@ export function DaemonGate() {
   const [wasDown, setWasDown] = useState(down);
   if (down !== wasDown) {
     setWasDown(down);
-    setFound(!down && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    setFound(!down && !reducedMotion());
   }
   useEffect(() => {
     if (!found) return;

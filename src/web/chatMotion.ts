@@ -15,6 +15,7 @@ import { useEffect } from "react";
 import { springCss } from "../nebula/motion";
 import { glideOffsets, landPlan, morphPlan, pillBuild, seenWait, settleMs, type Box } from "./chatMotionPlan";
 import "./motion.css";
+import { reducedMotion } from "../nebula/reducedMotion";
 
 const COL = ".app.is-phone .reader.is-bubbles .rd-scroll > .rd-col";
 /** A send this long before your bubble shows still morphs into it. */
@@ -30,7 +31,7 @@ const SETTLE = settleMs();
 /** The last send from the reply box: where its text box stood. */
 let lastSend: { box: Box; pad: { left: number; top: number }; at: number; used: boolean } | null = null;
 
-const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduced = reducedMotion;
 const boxOf = (el: Element): Box => {
   const r = el.getBoundingClientRect();
   return { left: r.left, top: r.top, width: r.width, height: r.height };

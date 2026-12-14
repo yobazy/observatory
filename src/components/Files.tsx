@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { POP_EXIT, useExit } from "./useExit";
 import { baseName, dirName, hideCard, hoverPath, leavePath, openPreview, showPreviewFile } from "../nebula/preview";
 import { clearShelf, pinOnShelf, removeFromShelf, type ShelfItem } from "../nebula/shelf";
 import { byRecent, bySource, lastTouched, pickRange, togglePick } from "../nebula/shelfList";
@@ -209,6 +210,7 @@ function FilesPanel({
   const state = useAppState();
   const turn = useTurn(agent);
   const panel = useRef<HTMLDivElement>(null);
+  useExit(panel, "files-panel", POP_EXIT);
   const [query, setQuery] = useState("");
   const [menu, setMenu] = useState<{ row: Row; x: number; y: number } | null>(null);
   // Files picked to open together as tabs, and the one a Shift-click runs from.

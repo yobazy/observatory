@@ -7,7 +7,7 @@ import { flash } from "../nebula/store";
 import { stopTurn } from "../nebula/actions";
 import { clock, type Act } from "../nebula/transcript";
 import type { Agent } from "../nebula/types";
-import { MORPH_MS, SEEN_DELAY_MS, SPRING, WORD_STEP_MS, springCss, springSettle } from "../nebula/motion";
+import { MORPH_MS, SEEN_DELAY_MS, SPRING, T, WORD_STEP_MS, springCss, springSettle } from "../nebula/motion";
 import { WorkCat } from "./Pet";
 import "./arrival.css";
 
@@ -15,17 +15,9 @@ const EASE = springCss(SPRING.omega);
 // springSettle is in seconds.
 const SETTLE = springSettle(SPRING.omega) * 1000;
 
-/** The system's Reduce motion, kept up to date. */
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
-  useEffect(() => {
-    const q = matchMedia("(prefers-reduced-motion: reduce)");
-    const on = () => setReduced(q.matches);
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
-  }, []);
-  return reduced;
-}
+/** The system's Reduce motion, kept up to date (one hook for the app). */
+export { reducedMotion, useReducedMotion } from "../nebula/reducedMotion";
+import { useReducedMotion } from "../nebula/reducedMotion";
 
 /** The phone web view (S103), which moves its chat itself (S110,
  *  src/web/chatMotion.ts): the desktop's motion stands down there. */
@@ -88,7 +80,7 @@ function BuiltWords({ text, still }: { text: string; still: boolean }) {
   }, [shown, cur.k]);
   useEffect(() => {
     if (!old) return;
-    const done = window.setTimeout(() => setOld(null), 180);
+    const done = window.setTimeout(() => setOld(null), T.micro);
     return () => window.clearTimeout(done);
   }, [old]);
   // As wide as the words in so far.
@@ -191,7 +183,7 @@ export function Working(props: {
   const [gone, setGone] = useState(!show);
   useEffect(() => {
     if (show) return setGone(false);
-    const done = window.setTimeout(() => setGone(true), 200);
+    const done = window.setTimeout(() => setGone(true), T.micro);
     return () => window.clearTimeout(done);
   }, [show]);
   const now = useNow();

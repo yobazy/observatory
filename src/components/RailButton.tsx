@@ -2,6 +2,7 @@
 // the one showing, with its name and shortcut on hover. A count says how many
 // need you; a dot says something there wants a look.
 import type { ReactNode } from "react";
+import { RollingNumber } from "./RollingNumber";
 
 export type RailDot = "hot" | "warn" | "bad";
 
@@ -42,7 +43,7 @@ export function RailButton({
       {children}
       {!!count && (
         <span className="rail-count" aria-hidden>
-          {count > 99 ? "99+" : count}
+          <RollingNumber value={count} text={count > 99 ? "99+" : String(count)} />
         </span>
       )}
       {!count && dot && <span className={`rail-dot is-${dot}`} aria-hidden />}

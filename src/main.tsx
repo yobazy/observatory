@@ -35,6 +35,7 @@ import { startLinks } from "./nebula/links";
 import { MiniBoard } from "./components/MiniBoard";
 import { QuickEntry } from "./components/QuickEntry";
 import { startAnimationClock } from "./nebula/animationClock";
+import { watchWindowFocus } from "./nebula/windowFocus";
 import { IS_WEB } from "./web/platform";
 import { OfflineBar } from "./web/OfflineBar";
 import { registerServiceWorker } from "./web/sw";
@@ -50,6 +51,7 @@ const quick = view === "quick";
 startAnimationClock();
 
 if (!board && !quick) {
+  watchWindowFocus();
   registerServiceWorker();
   startUseLog();
   startMetrics();

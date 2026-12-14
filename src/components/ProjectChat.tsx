@@ -20,6 +20,7 @@ import { avatarStatusLabel, LeadAvatar, tintVars, type AvatarStatus } from "./Le
 import { Md, Reply, useReveal, useTranscript, Where } from "./Reader";
 import { LevelPicker } from "./LeadCard";
 import { openLeadSettings } from "./LeadDialog";
+import { reducedMotion } from "../nebula/reducedMotion";
 
 // Chat with a project (S29): the project's lead is a pet, and the face of
 // the project. Its thread shows here as a chat, not in the Read view or the
@@ -31,7 +32,6 @@ import { openLeadSettings } from "./LeadDialog";
 
 const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
 
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The tint a lead's row and chat are drawn in, as the `--t` they read. */
 const tintStyle = (lead: LeadEntry) => tintVars(lead.pet);

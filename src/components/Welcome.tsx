@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { reducedMotion } from "../nebula/reducedMotion";
 
 // The first launch's hello: a little telescope on a tripod sweeps the sky,
 // hunting, while the app gets going, then settles on a star that lights up
@@ -111,7 +112,7 @@ function shouldPlay(): boolean {
   } catch {
     return false;
   }
-  return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return !reducedMotion();
 }
 
 export function Welcome() {

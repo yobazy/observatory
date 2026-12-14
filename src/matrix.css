@@ -95,7 +95,7 @@
   fill: var(--pc-ink);
   stroke: var(--night);
   stroke-width: 1.5;
-  transition: stroke var(--dur-quick);
+  transition: stroke var(--dur-quick) var(--ease-quick);
 }
 .mx-dot.is-unsorted circle {
   fill: var(--muted);
@@ -508,7 +508,7 @@
   align-items: center;
   gap: 4px;
   opacity: 0;
-  transition: opacity var(--dur-quick);
+  transition: opacity var(--dur-quick) var(--ease-quick);
 }
 .mx-row:hover .mx-row-actions,
 .mx-row:focus-within .mx-row-actions,
@@ -647,7 +647,10 @@
   height: 100%;
   border-radius: inherit;
   background: color-mix(in srgb, var(--st-done) 75%, var(--text));
-  transition: width var(--dur-enter) var(--ease-enter);
+  /* Its length is a scaleX from the left (MatrixProjects.tsx), so it moves
+     without laying the row out. */
+  transform-origin: left;
+  transition: transform var(--t-ui) var(--ease-snappy);
 }
 .mx-live {
   display: flex;

@@ -8,9 +8,11 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+import { T } from "../nebula/motion";
+import { reducedMotion } from "../nebula/reducedMotion";
 
-/** How long a fold takes; matches .fold in styles.css. */
-const FOLD_MS = 240;
+/** How long a fold takes: .fold's --fold-ms in styles.css is --t-ui. */
+const FOLD_MS = T.ui;
 
 export function Fold({
   open,
@@ -44,7 +46,7 @@ export function Fold({
     void box.current?.offsetHeight;
     setShown(true);
     // Without motion there's no transition to end.
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (reducedMotion())
       setSettled(true);
   }, [open, mounted, shown]);
   if (!mounted) return null;

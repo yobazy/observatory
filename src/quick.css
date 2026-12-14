@@ -18,7 +18,7 @@
   z-index: 12;
   opacity: 0.55;
   background: var(--raised);
-  transition: opacity var(--dur-quick) ease-out;
+  transition: opacity var(--dur-quick) var(--ease-quick);
 }
 .quick-btn-term:hover,
 .quick-btn-term:focus-visible,
