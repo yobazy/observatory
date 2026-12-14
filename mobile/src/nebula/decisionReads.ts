@@ -140,6 +140,11 @@ export class ThreadReads {
     return null;
   }
 
+  /** A thread's messages as last read, oldest first (Tasks' rows, S96). */
+  latest(key: string): readonly Entry[] | undefined {
+    return this.held.get(key)?.entries;
+  }
+
   /** Drop what's held for threads no longer around (by threadKey). */
   keepOnly(keys: ReadonlySet<string>) {
     for (const k of [...this.held.keys()]) if (!keys.has(k)) this.held.delete(k);
