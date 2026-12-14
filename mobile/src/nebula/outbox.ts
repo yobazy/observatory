@@ -28,6 +28,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt, type Entry } from "@shared/nebula/transcript";
+import { BOOTING_MS } from "@shared/nebula/queuegate";
 import { conn } from "./conns";
 import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
@@ -176,10 +177,13 @@ function remove(id: string) {
 /** Whether a message typed now would land as a new turn: not while it works
  *  on one, starts up, or sits on a prompt that typing would answer. A turn
  *  its log says has ended counts as rest though nebula still says running
- *  (its subagents are out), as the desktop's queue has it. */
+ *  (its subagents are out), as the desktop's queue has it. A fresh thread
+ *  past its boot (BOOTING_MS, queuegate.ts) never had a turn and waits for
+ *  its first, as the desktop's queue takes it: the assistant (S97) starts
+ *  with no prompt and stays fresh until you text it. */
 export const atRest = (hostId: string, a: Pick<Agent, "id" | "status" | "archived" | "status_changed_at">) =>
   !a.archived &&
-  a.status !== "fresh" &&
+  (a.status !== "fresh" || timing.now() - a.status_changed_at >= BOOTING_MS) &&
   a.status !== "needs_feedback" &&
   (a.status !== "running" || heldAtPrompt(a, ended.get(keyOf(hostId, a.id)), typedAt.get(keyOf(hostId, a.id)) ?? 0, timing.now()));
 

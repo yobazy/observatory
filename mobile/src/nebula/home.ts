@@ -7,6 +7,7 @@ import { byPriority, rank } from "@shared/nebula/priority";
 import type { World } from "./reducer";
 import type { RosterLead, TopLeadPref } from "./leads";
 import type { Idea } from "@shared/nebula/ideaList";
+import type { AssistantStatus } from "./assistantStatus";
 
 /** The desktop's own ordering prefs (read_desktop_prefs): priorities set on
  *  the Mac apply here too. */
@@ -29,6 +30,8 @@ export interface Prefs {
   /** Its Ideas and each project's Reach (S86), for Tasks' Up next (S96). */
   ideas?: Idea[];
   projectReach?: Record<string, number>;
+  /** What its serve says of the assistant (S97); null from an older one. */
+  assistant?: AssistantStatus | null;
 }
 
 export interface ThreadRow {

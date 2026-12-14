@@ -115,3 +115,10 @@
 - S96: a row's live line is read off the terminal for the first 4 working threads only (each read is up to 48 KB and a parse); the rest say their last reply or what you asked. Have the serve send each working thread's live line with its status if more should show.
 - S96: nebula has no error status, so Stopped is ended, cut off, or at a usage limit; a thread whose CLI crashed reads as ended. The assistant (S97) is left out of Tasks by its folder (`…/observatory/assistant`); S97 should name its thread the same way or give `tasksAcross` its key.
 - S96: the metrics don't count `tasks` as a reader screen (`READER_SCREENS`), so a terminal opened from a task's long-press sheet isn't a fallback from Tasks.
+- S97: the assistant starts tasks only on its own machine (nebula's orchestrator spawn is local). Starting one on another paired machine needs the serve to reach its peers (pair pc with the Mac, or route through the phone).
+- S97: the context file hears about the other machines only while a phone has Chat open; have each serve push its own summary to the assistant's home once machines pair with each other.
+- S97: the phone finds the assistant's tasks by its `Started <branch> in <project>.` line; if a real Claude words it differently the card is missing (the task still runs and shows in Tasks). Reading its `nebula orchestrator spawn` tool calls too would be sturdier.
+- S97: turning the assistant off leaves its thread (and the serve keeps it attached, so nebula's reaper doesn't take it until the serve restarts); detach it, or archive it, when it's turned off.
+- S97: the assistant's project shows in New task's project picker on the phone and the desktop's sidebar; hide it there as Projects does.
+- S97: the desktop keeps its own top lead; pointing the desktop's top lead at pc's assistant is still to do.
+- S97: the phone's system rows say only the latest state of each task (finished, or needs you), not each time it happened.

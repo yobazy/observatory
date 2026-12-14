@@ -13,6 +13,7 @@ import type { Prefs } from "./home";
 import type { Idea } from "@shared/nebula/ideaList";
 import { readRoster, readTopLead } from "./leads";
 import { loadHealth, wireHealth } from "./health";
+import { readAssistantStatus } from "./assistantStatus";
 
 export interface ConnDeps {
   make(host: Host): FleetSocket;
@@ -79,7 +80,12 @@ export function createConns(deps: ConnDeps): Conns {
         void Promise.all([
           c.invoke<Record<string, unknown>>("read_desktop_prefs").catch(() => null),
           c.invoke<unknown>("lead_roster").catch(() => null),
-        ]).then(([raw, roster]) => raw && setLive(host.id, { prefs: prefsOf(raw, roster) }));
+        ]).then(([raw, roster]) => raw && setLive(host.id, { prefs: { ...prefsOf(raw, roster), assistant: liveOf(getApp(), host.id).prefs.assistant } }));
+        // S97: what its serve says of the assistant, kept with the prefs.
+        void c
+          .invoke<unknown>("assistant_status")
+          .catch(() => null)
+          .then((st) => getApp().hosts.some((x) => x.id === host.id) && setLive(host.id, { prefs: { ...liveOf(getApp(), host.id).prefs, assistant: readAssistantStatus(st) } }));
       });
       const offUp = s.onState((st) => {
         if (st !== "up") return;

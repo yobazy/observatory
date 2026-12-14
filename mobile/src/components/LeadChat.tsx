@@ -6,6 +6,9 @@
 // started and its asks with Yes and No, and a reply box. A message sent
 // while it's busy waits on the phone and goes when its turn ends. Terminal,
 // in the top bar, is its raw session. S82: its face breathes while it works.
+// S97: the assistant's chat too (the Chat tab, `bare` there: its own header
+// row in place of the top bar's), with the tasks its replies name under
+// them and a compact row when one finishes or needs you.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
@@ -13,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
 import { chatItems, leadActivity, runStarts, splitAsks, type ChatItem } from "@shared/nebula/projectChat";
+import { assistantTasks, systemRows, withSystemRows } from "@shared/nebula/assistant";
 import { liveOf, useApp } from "@/nebula/store";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
@@ -48,8 +52,10 @@ import { AnswerBar } from "./AnswerBar";
 
 type Row = { key: string; view: () => React.ReactNode };
 
-export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEntry; agent: Agent }) {
+export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: string; lead: LeadEntry; agent: Agent; assistant?: boolean; bare?: "tab" | "embedded" }) {
   const agents = useApp((s) => liveOf(s, hostId).world.agents);
+  const projects = useApp((s) => liveOf(s, hostId).world.projects);
+  const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
   const up = useApp((s) => liveOf(s, hostId).socket === "up");
   const insets = useSafeAreaInsets();
   // The reply bar drops the home indicator's room while it sits on the keyboard.
@@ -72,7 +78,15 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
   }, [hostId, agent.id, agent.unseen, up]);
 
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
-  const items = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, ...feed, name: (id) => agents[id]?.name }), [entries, feed, agent.id, agents]);
+  // S97: the assistant's tasks are the ones its replies name.
+  const started = useMemo(() => (assistant ? assistantTasks(entries ?? [], { projects, worktrees, agents }, Date.now()) : []), [assistant, entries, projects, worktrees, agents]);
+  const items = useMemo(
+    () =>
+      assistant
+        ? withSystemRows(chatItems(entries ?? [], { leadId: agent.id, tasks: started.map((x) => x.task), name: (id) => agents[id]?.name, noOpening: true }), systemRows(started))
+        : chatItems(entries ?? [], { leadId: agent.id, ...feed, name: (id) => agents[id]?.name }),
+    [assistant, entries, feed, started, agent.id, agents],
+  );
   const reply = useMemo(() => lastReply(entries), [entries]);
   const cards = useThreadCards(hostId, agent.id, entries, eventLines); // S80
   const toLead = useMemo(() => leadDeliver(hostId, agent), [hostId, agent]);
@@ -216,47 +230,54 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
 
   const tint = tintOf(lead);
   const asking = !!ask;
-  const placeholder = answering && openAsk ? `Your answer: ${answering}` : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
+  const placeholder = answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
+  const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
+  const headerTitle = () => (
+    <View style={styles.title} accessibilityRole="header" accessibilityLabel={`${assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}>
+      <Breathe on={working}>
+        <LeadFace pet={lead.pet} size={32} frame={frame} status={status} />
+      </Breathe>
+      <View style={{ flexShrink: 1 }}>
+        <Text style={[styles.name, { color: mix(tint, C.text, 0.5) }]} numberOfLines={1}>
+          {assistant ? "Chat" : lead.name}
+        </Text>
+        <Text style={styles.meta} numberOfLines={1}>
+          {role}
+          {lead.model ? ` · ${lead.model}` : ""}
+        </Text>
+      </View>
+    </View>
+  );
+  const headerRight = () => (
+    <View style={styles.right}>
+      <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open its terminal, the raw session">
+        <Text style={styles.link}>Terminal</Text>
+      </Pressable>
+      <Pressable
+        hitSlop={10}
+        onPress={() => {
+          haptic.tap();
+          setMenu(true);
+        }}
+        accessibilityLabel={`${lead.title}: actions`}
+      >
+        <Text style={styles.more}>⋯</Text>
+      </Pressable>
+    </View>
+  );
+  // On a tab, the tab bar holds the foot's safe area.
+  const foot = bare === "tab" ? 0 : insets.bottom;
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
-      <Stack.Screen
-        options={{
-          headerTitle: () => (
-            <View style={styles.title} accessibilityRole="header" accessibilityLabel={`${top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}>
-              <Breathe on={working}>
-                <LeadFace pet={lead.pet} size={32} frame={frame} status={status} />
-              </Breathe>
-              <View style={{ flexShrink: 1 }}>
-                <Text style={[styles.name, { color: mix(tint, C.text, 0.5) }]} numberOfLines={1}>
-                  {lead.name}
-                </Text>
-                <Text style={styles.meta} numberOfLines={1}>
-                  {top ? "Top lead" : "Lead"}
-                  {lead.model ? ` · ${lead.model}` : ""}
-                </Text>
-              </View>
-            </View>
-          ),
-          headerRight: () => (
-            <View style={styles.right}>
-              <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open its terminal, the raw session">
-                <Text style={styles.link}>Terminal</Text>
-              </Pressable>
-              <Pressable
-                hitSlop={10}
-                onPress={() => {
-                  haptic.tap();
-                  setMenu(true);
-                }}
-                accessibilityLabel={`${lead.title}: actions`}
-              >
-                <Text style={styles.more}>⋯</Text>
-              </Pressable>
-            </View>
-          ),
-        }}
-      />
+      {bare ? (
+        <View style={[styles.bareHead, { paddingTop: bare === "tab" ? insets.top + 6 : 4 }]}>
+          {headerTitle()}
+          {headerRight()}
+        </View>
+      ) : (
+        <Stack.Screen options={{ headerTitle, headerRight }} />
+      )}
       <OfflineBar />
       <FlatList
         inverted
@@ -267,11 +288,19 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
         keyboardDismissMode="interactive"
         ListEmptyComponent={
-          <Text style={styles.empty}>{t === undefined ? "Reading the lead's thread…" : t === null ? "Its conversation shows here once it writes some." : "Nothing said yet. Say hello, or give it a task."}</Text>
+          <Text style={styles.empty}>
+            {t === undefined
+              ? `Reading ${assistant ? "the assistant's" : "the lead's"} thread…`
+              : t === null
+                ? "Its conversation shows here once it writes some."
+                : assistant
+                  ? "Text it like a person: a question gets the answer up top, and longer work becomes a task."
+                  : "Nothing said yet. Say hello, or give it a task."}
+          </Text>
         }
       />
       {ask ? (
-        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={insets.bottom} />
+        <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={fresh} bottom={foot} />
       ) : activity === "prompt" ? (
         <View style={styles.prompt} accessibilityRole="alert">
           <Text style={styles.promptText}>{early ? `${lead.title} is waiting on this in its terminal before it starts.` : `${lead.title} is waiting on a prompt in its terminal.`}</Text>
@@ -286,7 +315,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
           hostId={hostId}
           agent={agent}
           at={{ n: cards.live, card: cards.card }}
-          bottom={insets.bottom}
+          bottom={foot}
           deliver={toLead}
           skip={eventLines}
           placeholder={placeholder}
@@ -294,7 +323,7 @@ export function LeadChat({ hostId, lead, agent }: { hostId: string; lead: LeadEn
         />
       ) : null}
       {!asking && !cards.card && (
-        <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : insets.bottom) + 8 }]}>
+        <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : foot) + 8 }]}>
           <TextInput
             ref={input}
             value={text}
@@ -337,7 +366,8 @@ function dayLabels(items: ChatItem[], now = new Date()): Map<string, string> {
 }
 
 const styles = StyleSheet.create({
-  title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230 },
+  title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230, flexShrink: 1 },
+  bareHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   name: { fontSize: 16, fontWeight: "700" },
   meta: { color: C.faint, fontSize: 12 },
   right: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 4 },

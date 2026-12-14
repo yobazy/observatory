@@ -13,6 +13,7 @@ import type { Agent, Project } from "./types";
 import { rowOf, type HostThread, type ThreadMachine } from "./projectThreads.ts";
 import { rank, type Score } from "./rice.ts";
 import type { Idea } from "./ideaList.ts";
+import { isAssistant } from "./assistant.ts";
 
 export type TaskState = "working" | "ready" | "stopped" | "next" | "resolved";
 
@@ -53,11 +54,9 @@ export interface TaskInput {
 /** How long an archived thread stays under Resolved. */
 export const ARCHIVED_SHOWN_MS = 24 * 3600_000;
 
-/** The assistant's folder (S97): `~/.local/share/observatory/assistant/`. */
-const ASSISTANT = /\/observatory\/assistant\/?$/;
-
-/** The assistant's thread is the chat, not a task. */
-export const isAssistant = (project: Pick<Project, "repo_path"> | null) => !!project && ASSISTANT.test(project.repo_path);
+/** The assistant's thread is the chat, not a task (S97: by its folder,
+ *  `~/.local/share/observatory/assistant/`, as assistant.ts knows it). */
+export { isAssistant };
 
 /** Where a thread stands; null when it isn't a task (archived over a day ago). */
 export function stateOf(a: Agent, key: string, i: Pick<TaskInput, "limited" | "now"> & { decisions: ReadonlySet<string> }): { state: Task["state"]; why: Why; since: number } | null {

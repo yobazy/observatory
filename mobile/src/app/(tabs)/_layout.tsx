@@ -1,4 +1,4 @@
-// The tabs (S75), as Orca's mobile Home has them: Home, Tasks (S96),
+// The tabs (S75), as Orca's mobile Home has them: Chat (S97, Home before), Tasks (S96),
 // Decisions (S83), Projects, Settings (Usage opens from Settings since
 // S83), with our own bar
 // (components/TabBar.tsx). Each tab mounts on its first visit and is kept;
@@ -13,7 +13,7 @@ export default function TabsLayout() {
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false, lazy: true, sceneStyle: { backgroundColor: C.night } }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home" }} />
+      <Tabs.Screen name="index" options={{ title: "Chat" }} />
       <Tabs.Screen name="tasks" options={{ title: "Tasks" }} />
       <Tabs.Screen name="decisions" options={{ title: "Decisions" }} />
       <Tabs.Screen name="projects" options={{ title: "Projects" }} />
