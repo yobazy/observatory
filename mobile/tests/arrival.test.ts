@@ -4,15 +4,26 @@
 // reply landing, and the light tap once. React Native doesn't load under
 // Node, so its parts are stood in for: Views and Texts as plain elements, a
 // FlatList that draws its rows, and an Animated that runs each timing to its
-// end at once and keeps what it was asked to move, to read back.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// end at once and keeps what it was asked to move, to read back. S111: the
+// same steps on the shared numbers (@shared/nebula/motion): Seen a moment
+// after the send, the pill's words one at a time with its width springing,
+// and the waiting bubble widening into the reply as its text sweeps in.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MORPH_MS, SEEN_DELAY_MS, SWEEP_MS, WIDEN_MS, WORD_STEP_MS } from "@shared/nebula/motion";
 import { createElement } from "react";
 import { act, create, type ReactTestRenderer, type ReactTestRendererJSON } from "react-test-renderer";
 import type { Entry, TStep } from "@shared/nebula/transcript";
 import type { OutItem } from "@/nebula/outbox";
 import { agent as agentOf } from "./fixtures";
 
-const m = vi.hoisted(() => ({ still: false, taps: 0, loops: 0, app: "active" }));
+const m = vi.hoisted(() => ({
+  still: false,
+  taps: 0,
+  loops: 0,
+  app: "active",
+  timings: [] as { duration?: number; delay?: number; toValue: number }[],
+  springs: [] as { toValue: number; stiffness?: number; damping?: number; mass?: number }[],
+}));
 
 vi.mock("react-native", async () => {
   const React = await import("react");
@@ -26,6 +37,7 @@ vi.mock("react-native", async () => {
     interpolate(config: { inputRange: number[]; outputRange: (number | string)[] }) {
       return { interpolated: config };
     }
+    stopAnimation() {}
   }
   const run = (v: Value, to: number) => ({
     start(done?: (r: { finished: boolean }) => void) {
@@ -51,7 +63,22 @@ vi.mock("react-native", async () => {
       View: host("Animated.View"),
       Text: host("Animated.Text"),
       Value,
-      timing: (v: Value, c: { toValue: number }) => run(v, c.toValue),
+      timing: (v: Value, c: { toValue: number; duration?: number; delay?: number }) => {
+        m.timings.push(c);
+        return run(v, c.toValue);
+      },
+      spring: (v: Value, c: { toValue: number }) => {
+        m.springs.push(c);
+        return run(v, c.toValue);
+      },
+      parallel: (all: { start(done?: (r: { finished: boolean }) => void): void }[]) => ({
+        start(done?: (r: { finished: boolean }) => void) {
+          all.forEach((a) => a.start());
+          done?.({ finished: true });
+        },
+        stop() {},
+      }),
+      delay: () => ({ start() {}, stop() {} }),
       sequence: () => ({ start() {}, stop() {} }),
       loop: () => ({
         start() {
@@ -61,6 +88,7 @@ vi.mock("react-native", async () => {
       }),
     },
     Easing: { bezier: () => ease, out: () => ease, in: () => ease, inOut: () => ease, quad: ease, sin: ease, cubic: ease },
+    Dimensions: { get: () => ({ width: 390, height: 844 }) },
     StyleSheet: { create: <T>(s: T) => s, hairlineWidth: 0.5, flatten: (s: unknown) => s },
     Platform: { OS: "ios", select: (o: Record<string, unknown>) => o.ios ?? o.default },
     AppState: {
@@ -89,7 +117,12 @@ vi.mock("@/components/Outgoing", async () => {
 });
 vi.mock("@/components/ReplyEntry", async () => {
   const { createElement: h } = await import("react");
-  return { ReplyEntry: ({ e }: { e: Entry }) => h("Text", null, e.text), typeInto: () => () => {} };
+  // The reader's bubble as ReplyEntry draws it: growing out of the dots when it's just in.
+  const { GrowBubble } = await import("@/components/Waiting");
+  return {
+    ReplyEntry: ({ e, grow }: { e: Entry; grow?: { width: number; height: number } }) => (grow ? h(GrowBubble, { from: grow, children: h("Text", null, e.text) }) : h("Text", null, e.text)),
+    typeInto: () => () => {},
+  };
 });
 
 const { ThreadChat } = await import("@/components/ThreadChat");
@@ -117,7 +150,8 @@ const outItem = (state: OutItem["state"]): OutItem => ({
   typed: state === "sent",
   unsure: null,
   error: null,
-  at: Date.now(),
+  // Sent a second ago, so Seen is due (S111 holds it SEEN_DELAY_MS).
+  at: Date.now() - 1_000,
   since: Date.now(),
   checked: 0,
   sentAt: state === "sent" ? Date.now() : null,
@@ -172,22 +206,30 @@ function walk(n: Node | Node[] | null, f: (n: ReactTestRendererJSON) => void) {
   kids(n).forEach((k) => walk(k, f));
 }
 const textOf = (n: Node): string => (typeof n === "string" ? n : kids(n).map(textOf).join(""));
-/** Every line of text on screen, in order. */
+/** Every line of text on screen, in order (not what's fading out, hidden from VoiceOver). */
 function lines(r: ReactTestRenderer): string[] {
   const out: string[] = [];
   walk(r.toJSON(), (n) => {
-    if (/Text$/.test(n.type) && kids(n).every((k) => typeof k === "string")) out.push(textOf(n));
+    if (/Text$/.test(n.type) && !n.props.accessibilityElementsHidden && kids(n).every((k) => typeof k === "string")) out.push(textOf(n));
   });
   return out;
 }
-/** The pill's words on screen (none when it isn't there). */
+/** The pill's label on screen, its words joined (none when it isn't
+ *  there; a label fading out as the next comes isn't counted). */
 function pill(r: ReactTestRenderer): string[] {
   const out: string[] = [];
   walk(r.toJSON(), (n) => {
-    if (n.props.testID === "arrival-pill") walk(kids(n), (w) => void (w.type === "Animated.Text" && out.push(textOf(w))));
+    if (n.props.testID !== "arrival-pill") return;
+    walk(kids(n), (g) => {
+      if (g.props.testID !== "pill-words") return;
+      const words: string[] = [];
+      walk(kids(g), (w) => void (w.type === "Animated.Text" && words.push(textOf(w))));
+      out.push(words.join(" "));
+    });
   });
   return out;
 }
+const has = (r: ReactTestRenderer, id: string) => r.root.findAll((n) => n.props.testID === id && typeof n.type === "string").length > 0;
 /** What was asked to move up or down, by how far. */
 function rises(r: ReactTestRenderer): (number | string)[][] {
   const out: (number | string)[][] = [];
@@ -204,7 +246,10 @@ beforeEach(() => {
   m.taps = 0;
   m.loops = 0;
   m.app = "active";
+  m.timings = [];
+  m.springs = [];
 });
+afterEach(() => vi.useRealTimers());
 
 describe("S106: a sequence of thread states", () => {
   it("shows Seen, then the pill's words in order, then the reply, with the haptic called once", () => {
@@ -230,8 +275,28 @@ describe("S106: a sequence of thread states", () => {
     expect(lines(end)).toContain("Fixed: the retry waited on the wall clock.");
     expect(pill(end)).toEqual([]);
     expect(m.taps).toBe(1);
-    // The reply rose 8px as it came in.
-    expect(rises(end)).toContainEqual([8, 0]);
+  });
+
+  it("waits in a bubble of dots past Getting ready, which widens into the reply as its text sweeps in", () => {
+    let r: ReactTestRenderer | null = null;
+    const dots: boolean[] = [];
+    sequence.slice(0, 6).forEach((s, i) => {
+      r = draw(r, s, 1_000 + i);
+      dots.push(has(r, "waiting-bubble"));
+    });
+    // Reading retry.ts and Thinking: the dots; Getting ready and landed: none.
+    expect(dots).toEqual([false, false, false, true, true, false]);
+    // The reply's bubble starts as the dots' and, once laid out, widens to its own size.
+    m.timings = [];
+    const grow = r!.root.find((n) => n.props.testID === "reply-grow" && typeof n.type === "string");
+    const shape = grow.findAll((n) => typeof n.props.onLayout === "function")[0];
+    act(() => shape.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 260, height: 70 } } }));
+    const runs = m.timings.map((t) => [t.toValue, t.duration]);
+    expect(runs).toContainEqual([260, WIDEN_MS]);
+    expect(runs).toContainEqual([70, WIDEN_MS]);
+    // The dots fade as it widens; the cover sweeps off left to right.
+    expect(runs).toContainEqual([0, WIDEN_MS]);
+    expect(runs).toContainEqual([1, SWEEP_MS]);
   });
 
   it("taps for none when the app isn't in front", () => {
@@ -250,6 +315,44 @@ describe("S106: a sequence of thread states", () => {
   });
 });
 
+describe("S111: the shared timings", () => {
+  it("holds Seen until SEEN_DELAY_MS after the send", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const just = { ...outItem("sent"), at: Date.now() };
+    let r = draw(null, { status: "running", entries: [...before, you(2, "Fix the flaky retry test")], out: [just] }, 1_000);
+    expect(lines(r)).not.toContain("Seen");
+    act(() => void vi.advanceTimersByTime(SEEN_DELAY_MS - 50));
+    r = draw(r, { status: "running", entries: [...before, you(2, "Fix the flaky retry test")], out: [just] }, 1_000);
+    expect(lines(r)).not.toContain("Seen");
+    act(() => void vi.advanceTimersByTime(60));
+    expect(lines(r)).toContain("Seen");
+  });
+
+  it("brings the pill's words in WORD_STEP_MS apart, its width springing to each on the shared spring", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const r = draw(null, sequence[3], 1_000);
+    expect(pill(r)).toEqual(["Reading retry.ts"]);
+    const words = r.root.findAll((n) => (n.type as unknown) === "Animated.Text" && typeof n.props.onLayout === "function");
+    expect(words.map((w) => textOf(w.props.children))).toEqual(["Reading", "retry.ts"]);
+    // Each word fades in on the step after the one before.
+    const delays = m.timings.filter((t) => t.toValue === 1 && t.duration === MORPH_MS && t.delay !== undefined).map((t) => t.delay);
+    expect(delays).toEqual(expect.arrayContaining([0, WORD_STEP_MS]));
+    // Laid out: the capsule springs to fit "Reading", then, a step on,
+    // "retry.ts" with the time after it (the words sit 8 from the dot).
+    m.springs = [];
+    const tail = r.root.find((n) => n.props.testID === "pill-words" && typeof n.type !== "string").findAll((n) => (n.type as unknown) === "View" && typeof n.props.onLayout === "function")[0];
+    act(() => {
+      words[0].props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 56, height: 17 } } });
+      words[1].props.onLayout({ nativeEvent: { layout: { x: 60, y: 0, width: 50, height: 17 } } });
+      tail.props.onLayout({ nativeEvent: { layout: { x: 114, y: 0, width: 40, height: 17 } } });
+    });
+    expect(m.springs.map((c) => c.toValue)).toEqual([8 + 56]);
+    act(() => void vi.advanceTimersByTime(WORD_STEP_MS));
+    expect(m.springs.map((c) => c.toValue)).toEqual([8 + 56, 8 + 154]);
+    for (const c of m.springs) expect(c).toMatchObject({ stiffness: 256, damping: 32, mass: 1 });
+  });
+});
+
 describe("S106: Reduce motion", () => {
   it("runs no translate animation and no pulse", () => {
     m.still = true;
@@ -264,6 +367,9 @@ describe("S106: Reduce motion", () => {
     expect(m.taps).toBe(1);
     expect(moved).toEqual([]);
     expect(m.loops).toBe(0);
+    // S111: the words come at once, and nothing glides.
+    expect(m.timings.filter((t) => t.delay === WORD_STEP_MS)).toEqual([]);
+    expect(m.springs).toEqual([]);
   });
 
   it("moves and pulses with it off", () => {

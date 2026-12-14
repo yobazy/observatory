@@ -11,6 +11,8 @@
 // reader, what it said sits in a grey bubble (`bubble`), its thinking line
 // above and its files under; a lead's chat has its own bubble around it.
 // S106: a reply just in (`land`) has its chips follow it in, 60 ms apart.
+// S111: in the reader, a reply just in grows out of the waiting bubble
+// (`grow`, its size) with its text swept in, and its chips follow that.
 import { memo, useMemo, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
@@ -32,7 +34,9 @@ import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
 import { ReplyBubble } from "./Bubble";
-import { ARRIVE, Land } from "./Arrival";
+import { Land } from "./Arrival";
+import { GrowBubble, type Size } from "./Waiting";
+import { chipDelay } from "@/lib/glide";
 import { C, LH, T } from "@/theme";
 
 /** The reader's Deliver: a reply typed into the thread through the outbox
@@ -71,6 +75,7 @@ export const ReplyEntry = memo(function ReplyEntry({
   skip,
   bubble,
   land,
+  grow,
 }: {
   hostId: string;
   agent: Agent;
@@ -85,6 +90,8 @@ export const ReplyEntry = memo(function ReplyEntry({
   bubble?: boolean;
   /** Just in (S106): its card's chips and its files follow it, one after another. */
   land?: boolean;
+  /** Just in, in the reader (S111): grow out of the waiting bubble, this size. */
+  grow?: Size;
 }) {
   const card = useMemo(() => readCard(e.text), [e.text]);
   const key = threadKey(hostId, agent.id);
@@ -96,11 +103,11 @@ export const ReplyEntry = memo(function ReplyEntry({
   // After the card's own chips and its Needs you, when it has them.
   const before = isCard(card) ? card.chips.length + (card.asks.length || card.asksNote ? 1 : 0) : 0;
   const chips = files?.length ? (
-    <Land on={!!land} delay={ARRIVE.chipStep * (before + 1)}>
+    <Land on={!!land} delay={chipDelay(before)}>
       <FileChips hostId={hostId} paths={files} thread={agent.id} />
     </Land>
   ) : null;
-  const said = (body: ReactNode) => (bubble ? <ReplyBubble>{body}</ReplyBubble> : body);
+  const said = (body: ReactNode) => (!bubble ? body : grow ? <GrowBubble from={grow}>{body}</GrowBubble> : <ReplyBubble>{body}</ReplyBubble>);
   if (!isCard(card))
     return (
       <View style={{ gap: 8 }}>
