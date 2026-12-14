@@ -138,8 +138,7 @@
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
-- Motion r1: SidebarParts.tsx keeps its own useFlip and Inbox.tsx its matchMedia read (both in #343's files); switch them to components/useFlip.ts (`{ enter: true, deps: [order] }`) and reducedMotion() in round 2.
-- Motion r1: `.app.is-sliding` still animates grid-template-columns (columns sliding shut); moving it to transforms means clipping each column, left for its own change.
 - Motion r1: the phone web view (src/web/*.css) keeps its own timings (sheet's iOS curve, S110 chat); put them on the --t-* tokens once the phone gets its own motion pass.
-- Motion r1: the hover card (HoverPreview.tsx) still vanishes at once; it renders null before its element, so it needs its card split out before useExit can give it an exit.
 - Motion r1: animationClock's STATUS_LOOPS still names "beckon", which no longer loops (waiting wiggles once now); its test asserts the name, so drop both together.
+- Motion r2: under Reduce motion a column hiding or showing still snaps (startSlide skips); it could crossfade the column instead.
+- Motion r2: a split's neighbour cards take their new size at once and only slide to their new place; growing them would mean scaling a terminal mid-reflow.

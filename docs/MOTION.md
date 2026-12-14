@@ -34,10 +34,13 @@ as about 180ms.
 | `--t-gesture` | snappy 0.4 | 510ms `--ease-snappy` | drag let go |
 | `--t-exit` | ~0.6 of coming | 170ms `--ease-smooth` | anything leaving |
 | `--t-key` | — | 100ms | the palette: opacity only |
+| `--t-layout` | — | 240ms | what still lays out per frame: a fold's height |
+| `--t-chat` | smooth, ω 16 | 530ms | the chat's glide and a reply landing (Duet's spring) |
 | `--ease-bouncy` | bouncy 0.3 | with `--t-ui` or `--t-view` | the once-off "it happened" |
 
-The older role names (`--dur-quick`, `--dur-enter`, `--dur-panel`, `--dur-fold`, `--fold-ms`
-and their `--ease-*`) are aliases of these. Prefer the `--t-*` names in new code. In script,
+Under Reduce motion they become 100–180ms (`T_REDUCED`); timers waiting on CSS read them with
+`dur()`. The older role names (`--dur-quick`, `--dur-enter`, `--dur-panel`, `--dur-fold` for
+chevrons, `--fold-ms` for a fold's body, and their `--ease-*`) are aliases of these. Prefer the `--t-*` names in new code. In script,
 use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotion()` or
 `useReducedMotion()` rather than `matchMedia`.
 
@@ -49,14 +52,26 @@ use `T` from `motion.ts` and `ease()` from `reducedMotion.ts`, and `reducedMotio
 | Dialog | backdrop fades; panel 0.96→1 + opacity on view; out on exit | `Scrim.tsx`, `@keyframes grow` |
 | Menu, popover | 0.95→1 from the click (`transform-origin`), ui; picked item blinks 80ms; fades out | `Menu.tsx`, `@keyframes pop` |
 | Palette | opacity only, `--t-key` both ways | `.palette` |
-| Page switch | crossfade + 12px slide on view; back slides out | `ViewStage.tsx` |
+| Page switch | the page is there at once; its content fades in with a 6px slide on ui; back to the threads, a copy slides out | `ViewStage.tsx` |
 | Toasts | rise from the edge; older step back (0.95, −8px a step, 3 max); hover holds | `Notice.tsx`, `toasts.ts` |
 | Overlay panel | transitions + `@starting-style`, `data-state="closing"` | `usePresence.ts` |
 | Unmounted outright | an inert copy plays the exit; a reopen comes back from it | `useExit.ts` |
-| List reorder | FLIP on WAAPI, `composite: "add"`, ui | `useFlip.ts`, `useGlide.ts` |
-| Status | color moves on micro; done drops and bounces once; waiting wiggles once; working loops | `StatusDot.tsx` |
-| Counts | digits roll, up or down by sign; tabular figures | `RollingNumber.tsx` |
-| Window behind | the rail and title bands dim to 0.6 | `windowFocus.ts` |
+| List rows | FLIP on WAAPI, `composite: "add"`, ui; joining fades in from −4px (20ms apart, 6 at most); leaving fades to 0.98 on exit; more than 8 at once cuts | `useFlip.ts`, `ListMotion.tsx` |
+| Selection | one fill slides between rows on micro; picks under 100ms apart move it at once | `SlidingHighlight.tsx` |
+| Fold | body on `--t-layout`, first rows 15ms apart, chevron on micro | `Fold.tsx` |
+| Column hide/show | grid changes once; columns slide on transforms; terminal refits once at the end | `startSlide` in `Resizer.tsx` |
+| Hover card | grows from its row (0.96), fades out | `HoverPreview.tsx` |
+| Loading | skeleton at size; spinner after 300ms, kept 300ms; content fades in | `Loaded.tsx`, `loading.ts` |
+| Cards | a new one grows from its outer edge; neighbours slide over | `useCardMotion` in `Canvas.tsx` |
+| Status | color moves on micro; done drops and bounces once; waiting wiggles once; working loops; never in the first second or for more than 3 at once | `StatusDot.tsx` |
+| Counts | the rail badge rolls its digits, up or down by sign; the status bar crossfades (one event, one motion) | `RollingNumber.tsx` |
+| Window behind | words and glyphs on the rail and title bands dim to 0.8; pills, plates and badges don't | `windowFocus.ts` |
+
+## Known exceptions
+
+Still animating layout, each kept short on `--t-layout`: a fold's `grid-template-rows` and a
+project's margin as it opens, and the add-project progress width. Card sizes in a split change at once (only their places
+slide).
 
 ## Don't
 

@@ -124,6 +124,8 @@ export function Canvas(p: CanvasProps) {
     return () => onViewDrop(null);
   }, [!!p.onDrop]);
 
+  useCardMotion(root, p.scope, lone);
+
   const overlayBox = p.overlay ? visible.find((v) => v.card.id === (p.overlay!.card ?? p.overlay!.under))?.box ?? visible[0].box : null;
   const overlayOn = !!p.overlay?.card && visible.some((v) => v.card.id === p.overlay!.card);
 
@@ -311,6 +313,47 @@ function useDropTarget(root: React.RefObject<HTMLDivElement | null>, drag: ViewD
 }
 
 /** The part of the card a drop would fill: half of it at an edge, all of it in the middle. */
+/** A card that's new grows in from the edge it came from (the side it was
+ *  split or dropped toward, the one it shares with the canvas), and the
+ *  cards beside it move over to their new places on transforms (FLIP).
+ *  Sizes take their new values at once: a terminal reflows only once. */
+function useCardMotion(root: React.RefObject<HTMLDivElement | null>, scope: string | undefined, lone: boolean) {
+  const was = useRef<{ scope: string | undefined; rects: Map<string, DOMRect> }>({ scope, rects: new Map() });
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const rects = new Map<string, DOMRect>();
+    for (const card of el.querySelectorAll<HTMLElement>(":scope > [data-card]")) rects.set(card.dataset.card!, card.getBoundingClientRect());
+    const before = was.current;
+    was.current = { scope, rects };
+    if (before.scope !== scope || !before.rects.size || lone || reducedMotion()) return;
+    const c = el.getBoundingClientRect();
+    for (const card of el.querySelectorAll<HTMLElement>(":scope > [data-card]")) {
+      const r = rects.get(card.dataset.card!)!;
+      const old = before.rects.get(card.dataset.card!);
+      if (old) {
+        const dx = old.left - r.left;
+        const dy = old.top - r.top;
+        if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)
+          card.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: T.ui, easing: ease("snappy"), composite: "add" });
+        continue;
+      }
+      // Out of the edge it shares with the canvas alone.
+      const near = (a: number, b: number) => Math.abs(a - b) < 8;
+      const [ox, oy, tx, ty] =
+        near(r.right, c.right) && !near(r.left, c.left) ? ["100%", "50%", 24, 0]
+        : near(r.left, c.left) && !near(r.right, c.right) ? ["0%", "50%", -24, 0]
+        : near(r.bottom, c.bottom) && !near(r.top, c.top) ? ["50%", "100%", 0, 24]
+        : ["50%", "0%", 0, -24];
+      card.style.transformOrigin = `${ox} ${oy}`;
+      card.animate(
+        [{ opacity: 0, transform: `translate(${tx}px, ${ty}px) scale(0.96)` }, { opacity: 1, transform: "none" }],
+        { duration: T.view, easing: ease("smooth") },
+      );
+    }
+  });
+}
+
 /** Where a dragged view would land. It moves between places on transforms
  *  (FLIP): the box takes its new place at once, and a transform from where
  *  it stood on screen plays back to none, so a quick sweep across the zones

@@ -30,6 +30,7 @@ import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec 
 import { reorderKey, useReorder } from "./useReorder";
 import { LeadMark, LinkDot, TopLeadRow } from "./SidebarLead";
 import { Fold } from "./Fold";
+import { ListMotion } from "./ListMotion";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { PreviewArea } from "./HoverPreview";
@@ -268,6 +269,7 @@ export function Sidebar({
       </div>
 
       <PreviewArea className="sidebar-scroll">
+        <ListMotion attr="agent" />
         <ParkNotice />
         {inbox ? (
           <InboxFeed />

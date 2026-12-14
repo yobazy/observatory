@@ -157,6 +157,7 @@
     --scale-pop: 1;
     --scale-dialog: 1;
     --scale-press: 1;
+    --scale-leave: 1;
   }
 }
 
@@ -337,26 +338,15 @@ p {
     transition: none;
   }
 }
-/* A column sliding shut or open (startSlide in Resizer.tsx): the columns
-   animate, and the moving one keeps its full width inside, clipped, so it
-   slides rather than squeezes. */
-.app.is-sliding {
-  transition: grid-template-columns var(--t-layout) var(--ease-snappy);
-}
-.app.is-sliding .column-sidebar,
-.app.is-sliding .column-sessions {
-  overflow: hidden;
-}
+/* A column sliding shut or open (startSlide in Resizer.tsx): the grid takes
+   its new widths at once and the columns move on transforms. The one going
+   is no width already but keeps its contents at full width, shown, for
+   them to slide away; the rail stays over them. */
 .app.is-sliding .column-sidebar > :first-child {
   min-width: var(--w-sidebar-full);
 }
 .app.is-sliding .column-sessions > :first-child {
   min-width: var(--w-sessions-full);
-}
-@media (prefers-reduced-motion: reduce) {
-  .app.is-sliding {
-    transition: none;
-  }
 }
 .column-terminal {
   grid-area: 1 / 4;
@@ -752,6 +742,34 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .side-row.is-selected {
   background: var(--shade-selected);
 }
+/* The open row's fill, one shape sliding between rows (SlidingHighlight.tsx):
+   under the rows in its list, which then leave their own fill off. */
+.has-slide {
+  position: relative;
+  isolation: isolate;
+}
+.slide-hl {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--r-md);
+  background: var(--shade-selected);
+  pointer-events: none;
+  opacity: 0;
+  /* Slides on a WAAPI transform from its old place (SlidingHighlight.tsx). */
+  transform-origin: 0 0;
+  transition: opacity var(--t-micro) var(--ease-smooth);
+}
+.has-slide :is(:is(.row, .side-row, .feed-row).is-selected, .inbox-row.is-on):not(:focus-visible) {
+  background: transparent;
+  box-shadow: none;
+}
+/* The Decisions rail's open row is tinted and edged in the accent. */
+.inbox-rail > .slide-hl {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
 .side-row:focus-visible {
   outline: none;
   background: var(--shade-cursor);
@@ -918,7 +936,8 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   line-height: 1;
   text-align: center;
   color: inherit;
-  transition: transform var(--fold-ms) var(--fold-ease);
+  /* It turns on micro: it says folded or open at once, as the body grows. */
+  transition: transform var(--dur-fold) var(--ease-fold);
 }
 .folder-chev {
   color: var(--faint);
@@ -2159,6 +2178,53 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .roll {
     --roll: 0%;
   }
+}
+
+/* Loading to content (Loaded.tsx): grey bars where the rows will be, a
+   spinner over them only for a wait past 300ms, then the content fades in. */
+.skeleton {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.skeleton-row {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+}
+.skeleton-line {
+  display: block;
+  height: 9px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.skeleton-line:first-child {
+  height: 11px;
+}
+.skeleton-spin {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 25%, transparent);
+  border-top-color: var(--muted);
+  border-radius: 50%;
+  animation:
+    fade var(--t-micro) var(--ease-smooth),
+    status-spin 0.9s linear infinite;
+}
+.loaded-in {
+  display: contents;
+}
+.loaded-in > *,
+.settings-pane.is-loaded > *,
+.feed.is-loaded > :not(.feed-head),
+.inbox.is-loaded .inbox-body > :not([aria-busy]) {
+  animation: fade var(--t-micro) var(--ease-smooth);
 }
 
 /* ---------- dialog ---------- */
@@ -8611,7 +8677,8 @@ button.attempt-status:hover span:nth-child(2) {
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-pop);
   pointer-events: none;
-  animation: fade var(--dur-panel) var(--ease-panel);
+  /* Out of its row (HoverPreview.tsx sets the transform-origin there). */
+  animation: grow var(--t-ui) var(--ease-snappy);
   font-size: 12px;
 }
 .preview-head {
@@ -11907,32 +11974,17 @@ button.board-main:hover .board-title {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
-/* Answered: slides off to the right, then the gap it leaves closes. The
-   list's 16px gap goes with it. */
+/* Answered: it fades where it stands, then the card under it moves up. */
 .inbox-item.is-leaving {
-  /* overflow: hidden would otherwise let the scrolling list shrink it. */
-  flex-shrink: 0;
-  overflow: hidden;
   pointer-events: none;
-  animation: inbox-leave 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: list-leave var(--t-exit) var(--ease-exit) forwards;
 }
-@keyframes inbox-leave {
-  0% {
-    height: var(--h);
-    opacity: 1;
-    transform: none;
-  }
-  45% {
-    height: var(--h);
+/* A row or card going: it fades and shrinks a touch where it stands, then
+   the ones under it close up (useFlip.ts glides them). */
+@keyframes list-leave {
+  to {
     opacity: 0;
-    transform: translateX(32px);
-    margin-bottom: 0;
-  }
-  100% {
-    height: 0;
-    opacity: 0;
-    transform: translateX(32px);
-    margin-bottom: -16px;
+    transform: scale(var(--scale-leave, 0.98));
   }
 }
 .inbox-head {

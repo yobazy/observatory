@@ -9,7 +9,7 @@
 // Parents keep writing `{open && <Dialog/>}`: the component holding the
 // element calls useExit. For something whose parent keeps it mounted with
 // an `open` flag, usePresence.ts does the same with CSS transitions.
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { T } from "../nebula/motion";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 
@@ -44,21 +44,33 @@ const copies = new Map<string, HTMLElement>();
 /** Plays `spec` on a copy of `ref`'s element when it unmounts. `key` names
  *  it: one copy per key, and what a reopen comes back from. */
 export function useExit(ref: RefObject<HTMLElement | null>, key: string, spec: ExitSpec) {
+  // The element as last rendered: it may come after the first render (a
+  // card that waits for its data), and it's what leaves when this unmounts.
+  const attached = useRef<HTMLElement | null>(null);
+  const latest = useRef({ key, spec });
+  latest.current = { key, spec };
   useLayoutEffect(() => {
     const el = ref.current;
+    if (el === attached.current) return;
+    attached.current = el;
     if (!el) return;
     // After this commit's other effects: its place is set by then, and a
     // copy of one that closed in the same commit has been made.
     queueMicrotask(() => {
+      const { key, spec } = latest.current;
       const copy = copies.get(key);
       if (!copy || !el.isConnected) return;
       copies.delete(key);
       if ((spec.same ?? samePlace)(el, copy)) comeBack(el, copy, spec);
       else copies.set(key, copy);
     });
-    return () => {
-      const parent = el.parentNode;
-      if (!parent || spec.skip?.()) return;
+  });
+  useLayoutEffect(
+    () => () => {
+      const el = attached.current;
+      const { key, spec } = latest.current;
+      const parent = el?.parentNode;
+      if (!el || !parent || spec.skip?.()) return;
       const next = el.nextSibling;
       const copy = el.cloneNode(true) as HTMLElement;
       // Where it stands now, mid-entrance perhaps: the exit goes on from there.
@@ -72,8 +84,9 @@ export function useExit(ref: RefObject<HTMLElement | null>, key: string, spec: E
       queueMicrotask(() => {
         if (!el.isConnected && parent.isConnected) leave(copy, from, key, parent, next, spec);
       });
-    };
-  }, [ref, key]);
+    },
+    [],
+  );
 }
 
 const samePlace = (el: HTMLElement, copy: HTMLElement) => el.style.left === copy.style.left && el.style.top === copy.style.top;

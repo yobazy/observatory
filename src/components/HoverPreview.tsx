@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { POP_EXIT, useExit } from "./useExit";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { agentSpec, relativeTime, statusLabel } from "../nebula/status";
 import { AgentDot } from "./StatusDot";
@@ -115,6 +116,8 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   // so a row low in the window doesn't push its end off the bottom.
   const card = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(HEIGHT);
+  // It fades where it stood when the pointer moves on (useExit.ts).
+  useExit(card, "preview", POP_EXIT);
   useLayoutEffect(() => {
     const h = card.current?.offsetHeight;
     if (h && h !== height) setHeight(h);
@@ -133,11 +136,14 @@ function Preview({ id, rect }: { id: string; rect: DOMRect }) {
   const note = noteOf(state.prefs, wt?.path);
 
   // Beside the row, on whichever side has room, kept inside the window.
-  const left = rect.right + 10 + WIDTH < window.innerWidth ? rect.right + 10 : Math.max(8, rect.left - WIDTH - 10);
+  const right = rect.right + 10 + WIDTH < window.innerWidth;
+  const left = right ? rect.right + 10 : Math.max(8, rect.left - WIDTH - 10);
   const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - height - 8));
+  // It grows out of the row it's about: from its edge nearest the row, level with it.
+  const transformOrigin = `${right ? 0 : WIDTH}px ${rect.top + rect.height / 2 - top}px`;
 
   return createPortal(
-    <div className="preview" ref={card} style={{ left, top, width: WIDTH }} role="tooltip">
+    <div className="preview" ref={card} style={{ left, top, width: WIDTH, transformOrigin }} role="tooltip">
       <header className="preview-head">
         <AgentDot agent={agent} />
         <span className="preview-name">{agent.name}</span>

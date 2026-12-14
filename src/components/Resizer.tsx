@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
-import { reducedMotion } from "../nebula/reducedMotion";
+import { ease, reducedMotion } from "../nebula/reducedMotion";
 import { T } from "../nebula/motion";
 
 /** A column width the user drags, remembered across launches. */
@@ -165,9 +165,8 @@ export function useHidden(key: string): [boolean, (v: boolean | ((v: boolean) =>
 
 // ---- sliding a column shut or open ----
 
-/** How long a column takes to slide, ms; `.app.is-sliding` in the CSS
- *  matches it (--t-layout). */
-export const SLIDE_MS = T.layout;
+/** How long a column takes to slide, ms: --t-ui. */
+export const SLIDE_MS = T.ui;
 let slidingUntil = 0;
 let slideTimer: number | undefined;
 
@@ -177,13 +176,38 @@ export function isSliding(): boolean {
   return Date.now() < slidingUntil;
 }
 
-/** Let the next change to `app`'s column widths animate: call it just
- *  before hiding or showing a column. Afterwards terminals hear
- *  "observatory:slid" and fit to where things landed. */
+/** Let the next change to `app`'s column widths slide: call it just before
+ *  hiding or showing a column. The grid takes its new widths at once, in
+ *  one layout; then each column plays from where it stood back to where it
+ *  is, on transforms (FLIP): the one going slides its contents away behind
+ *  the rail, the one coming slides out from there, and the ones beside
+ *  them move over. Afterwards terminals hear "observatory:slid" and fit,
+ *  once, to where things landed. */
 export function startSlide(app: HTMLElement | null) {
   if (!app || reducedMotion()) return;
+  const cols = [...app.querySelectorAll<HTMLElement>(":scope > .column")];
+  const before = cols.map((c) => c.getBoundingClientRect());
   slidingUntil = Date.now() + SLIDE_MS + 40;
   app.classList.add("is-sliding");
+  // After the change has laid out, before it paints.
+  requestAnimationFrame(() => {
+    const easing = ease("snappy");
+    cols.forEach((col, i) => {
+      const was = before[i];
+      const now = col.getBoundingClientRect();
+      const content = col.firstElementChild as HTMLElement | null;
+      // A slide still under way (shut, then opened again) gives way.
+      for (const anim of [...col.getAnimations(), ...(content?.getAnimations() ?? [])]) anim.cancel();
+      if (was.width > 1 && now.width <= 1 && content) {
+        // Going: its contents slide away, the column already gone.
+        content.animate([{ transform: "none" }, { transform: `translateX(${-was.width}px)` }], { duration: SLIDE_MS, easing, fill: "forwards" });
+      } else if (was.width <= 1 && now.width > 1 && content) {
+        content.animate([{ transform: `translateX(${-now.width}px)` }, { transform: "none" }], { duration: SLIDE_MS, easing });
+      } else if (Math.abs(was.left - now.left) >= 1) {
+        col.animate([{ transform: `translateX(${was.left - now.left}px)` }, { transform: "none" }], { duration: SLIDE_MS, easing });
+      }
+    });
+  });
   window.clearTimeout(slideTimer);
   slideTimer = window.setTimeout(() => {
     app.classList.remove("is-sliding");
