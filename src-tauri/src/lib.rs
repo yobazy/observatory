@@ -41,6 +41,7 @@ mod preview;
 mod project_add;
 mod quick_entry;
 mod reader_extras;
+mod relaunch;
 mod relocate;
 mod review;
 mod router;
@@ -89,7 +90,19 @@ fn main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .clone();
     let handle = app.clone();
     let opener = app.clone();
-    tauri::WebviewWindowBuilder::from_config(app, &config)?
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?;
+    // After an update's relaunch, the window opens where it was and as it
+    // was: behind the app in front, or still closed to the menu bar.
+    if let Some(p) = relaunch::window_place() {
+        builder = builder
+            .position(p.x, p.y)
+            .inner_size(p.width, p.height)
+            .maximized(p.maximized)
+            .fullscreen(p.fullscreen)
+            .visible(p.visible)
+            .focused(p.focused);
+    }
+    builder
         // A link the page didn't catch would take the whole window to the
         // web, with nothing to come back by: the browser gets it instead.
         .on_navigation(move |to| {
@@ -325,6 +338,9 @@ pub fn run() {
             settings::write_project_setting,
             settings::read_desktop_prefs,
             settings::write_desktop_prefs,
+            relaunch::save_relaunch_checkpoint,
+            relaunch::take_relaunch_checkpoint,
+            relaunch::drop_relaunch_checkpoint,
             settings::open_worktree,
             spawns::spawn_log_tail,
             nebula_setup::nebula_status,

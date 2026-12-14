@@ -1,14 +1,22 @@
 // Updates: the app checks GitHub's latest release (tauri.conf.json,
 // plugins.updater) soon after launch and every few hours, downloads a newer
-// version in the background, and installs it over this one. Restarting is
-// left to you, from the sidebar or Settings: agents run in the daemon, so a
-// restart costs nothing but a second, yet it shouldn't happen mid-keystroke.
+// version in the background, and installs it over this one. Then, unless
+// Settings says to ask first, it relaunches into it by itself at a quiet
+// moment (S115: quietUpdate.ts decides when), after saving a checkpoint so it
+// opens where you were, and says what's new. Agents run in the daemon, so a
+// relaunch costs only a second. Restart now, in the sidebar or Settings,
+// does the same at once.
 import { useEffect, useSyncExternalStore } from "react";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { getVersion } from "@tauri-apps/api/app";
 import { flushMetrics, track } from "./metricsDesktop";
 import { isPreview } from "./client";
-import { flash } from "./store";
+import { flash, getState, openSettings } from "./store";
+import { IS_WEB } from "../web/platform";
+import { installMode, updatedTo, type Installed } from "./quietUpdate";
+import { captureCheckpoint, dropCheckpoint, restoreCheckpoint, saveCheckpoint, takeCheckpoint } from "./checkpoint";
+import { quietNow, watchQuietMoment } from "./quietUpdateRunner";
 
 export type UpdateState =
   | { kind: "idle" }
@@ -20,23 +28,39 @@ export type UpdateState =
 
 const FIRST_CHECK_MS = 15_000;
 const CHECK_EVERY_MS = 6 * 60 * 60_000;
+/** The version installed and its notes, until a launch shows it running:
+ *  quitting by hand gets the toast too (quietUpdate.ts updatedTo). */
+const INSTALLED_KEY = "observatory.update.installed";
 
 let state: UpdateState = { kind: "idle" };
+/** The update this launch started on, for Settings' What's new. */
+let applied: Installed | null = null;
 const listeners = new Set<() => void>();
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
 
 function set(next: UpdateState) {
   state = next;
+  if (next.kind === "ready") {
+    try {
+      localStorage.setItem(INSTALLED_KEY, JSON.stringify({ version: next.version, notes: next.notes }));
+    } catch {
+      // The toast after a quit is a nicety; a relaunch's checkpoint has it too.
+    }
+  }
   listeners.forEach((l) => l());
 }
 
 export function useUpdateState(): UpdateState {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => state,
-  );
+  return useSyncExternalStore(subscribe, () => state);
+}
+
+/** The version this launch updated to, and what's new in it; null on any
+ *  other launch. */
+export function useUpdated(): Installed | null {
+  return useSyncExternalStore(subscribe, () => applied);
 }
 
 /** Look for a newer release and, if there is one, download and install it.
@@ -88,32 +112,85 @@ export function noteLines(body: string | undefined): string[] {
     .filter((l) => l && !/^Observatory \d+\.\d+/.test(l));
 }
 
-export async function restartToUpdate(): Promise<void> {
+/** Relaunch into the installed update, saving a checkpoint first so it opens
+ *  where you were. `quiet` is the automatic one (quietUpdateRunner.ts): it
+ *  relaunches only once the checkpoint is saved, and only if the moment is
+ *  still quiet after. False when it failed. */
+export async function restartToUpdate(quiet = false): Promise<boolean> {
+  const ready = state.kind === "ready" ? state : null;
+  const saved = !!ready && (await saveCheckpoint(captureCheckpoint(ready.version, ready.notes)));
+  if (quiet && !saved) return false;
+  if (quiet && !(await quietNow())) {
+    await dropCheckpoint();
+    return true;
+  }
   try {
-    track("action", "update.apply");
+    track("action", quiet ? "update.apply.quiet" : "update.apply");
     await flushMetrics();
+    if (isPreview()) {
+      // The demo's relaunch: the page again, without ?update=ready.
+      location.replace(location.pathname);
+      return true;
+    }
     await relaunch();
+    return true;
   } catch (e) {
-    flash(`Couldn't restart: ${e instanceof Error ? e.message : String(e)}. Quit and reopen Observatory to finish updating.`);
+    if (saved) await dropCheckpoint();
+    if (!quiet) flash(`Couldn't restart: ${e instanceof Error ? e.message : String(e)}. Quit and reopen Observatory to finish updating.`);
+    return false;
   }
 }
 
-/** Mount once: checks shortly after launch, then every few hours. */
+/** At launch: put back the checkpoint a relaunch saved, and say which
+ *  version this is now when an update brought it. */
+async function afterLaunch() {
+  // Read before anything waits: an update found this run writes it anew.
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(INSTALLED_KEY);
+    localStorage.removeItem(INSTALLED_KEY);
+  } catch {
+    // Without storage, only a relaunch's checkpoint says.
+  }
+  const cp = await takeCheckpoint();
+  if (cp) void restoreCheckpoint(cp);
+  const current = isPreview() ? null : await getVersion().catch(() => null);
+  const done = updatedTo(raw, current) ?? (cp && (current === null || cp.version === current) ? { version: cp.version, notes: cp.notes } : null);
+  if (!done) return;
+  applied = done;
+  listeners.forEach((l) => l());
+  const whatsNew = { label: "What's new", run: () => openSettings({ tab: "Updates", row: "updates" }) };
+  flash(done.notes.length ? `Updated to ${done.version} ·` : `Updated to ${done.version}`, 10_000, done.notes.length ? whatsNew : null);
+}
+
+/** Mount once: checks shortly after launch, then every few hours, and
+ *  applies an installed update at a quiet moment. Not in the web build: the
+ *  hub updates by rebuilding. */
 export function useUpdateCheck() {
   useEffect(() => {
-    // `?update=ready` in the browser preview: an update waiting to restart.
+    if (IS_WEB) return;
+    void afterLaunch();
+    const quietly = () =>
+      watchQuietMoment(
+        () => state.kind === "ready" && installMode(getState().prefs) === "quiet",
+        () => restartToUpdate(true),
+      );
+    // `?update=ready` in the browser preview: an update waiting to restart,
+    // which applies itself at a quiet moment as the app's would.
     if (isPreview() && new URLSearchParams(location.search).get("update") === "ready") {
       set({
         kind: "ready",
         version: "0.5.2",
         notes: noteLines("- Comment on a mockup, and the agent fixes it\n- A shelf of the files each task has shown\n- Release notes when an update is ready"),
       });
-      return;
+      return quietly();
     }
     if (isPreview() || import.meta.env.DEV) return;
+    const stopQuiet = quietly();
     const first = setTimeout(() => void checkForUpdates(), FIRST_CHECK_MS);
     const every = setInterval(() => void checkForUpdates(), CHECK_EVERY_MS);
     return () => {
+      stopQuiet();
       clearTimeout(first);
       clearInterval(every);
     };

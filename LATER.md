@@ -138,3 +138,6 @@
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
+- S115: remember the window's size and place across every launch, not only after an update's relaunch (relaunch.rs has the code).
+- S115: a draft left in any thread holds an automatic update until it's sent or cleared; since the checkpoint keeps drafts, consider letting drafts in threads not on screen through.
+- S115: the in-app browser's open page isn't in the relaunch checkpoint, so it closes across an update.

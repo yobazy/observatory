@@ -22,6 +22,17 @@ export function addToDraft(agentId: string, text: string) {
   listeners.forEach((l) => l(agentId));
 }
 
+/** Every unsent draft, by agent: what a relaunch saves (checkpoint.ts). */
+export function allDrafts(): Record<string, string> {
+  return Object.fromEntries(drafts);
+}
+
+/** Put a saved draft back after a relaunch; a box already showing it takes it up. */
+export function restoreDraft(agentId: string, text: string) {
+  keepDraft(agentId, text);
+  listeners.forEach((l) => l(agentId));
+}
+
 /** Called with the agent whose draft changed from outside the box. */
 export function onDraftAdded(fn: (agentId: string) => void): () => void {
   listeners.add(fn);

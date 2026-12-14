@@ -1,0 +1,172 @@
+//! The checkpoint an update saves just before it relaunches the app
+//! (quietUpdate.ts, checkpoint.ts): what the page showed, and where the
+//! window was, so the new version opens where you were. One file beside
+//! desktop.json, read by the next launch and then removed. Written here
+//! rather than in the page's storage so it is on disk before the relaunch.
+
+use nebula_core::settings;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{AppHandle, Manager};
+
+/// Older than this, a checkpoint is left from a relaunch that never came;
+/// quietUpdate.ts's CHECKPOINT_MS.
+const FRESH_MS: u64 = 10 * 60_000;
+
+/// The main window's place and state, in logical pixels.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Place {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub maximized: bool,
+    pub fullscreen: bool,
+    /// False when it was closed to the menu bar: it opens closed again.
+    pub visible: bool,
+    /// False when another app was in front: it opens without taking focus.
+    pub focused: bool,
+}
+
+fn path() -> Result<PathBuf, String> {
+    crate::app_dirs::config_dir().map(|d| d.join("relaunch.json"))
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// `cp` when it was saved within FRESH_MS of `now` (and not ahead of it by
+/// more than a clock's wobble).
+fn fresh(cp: Option<Map<String, Value>>, now: u64) -> Option<Map<String, Value>> {
+    let cp = cp?;
+    let at = cp.get("at")?.as_f64()? as u64;
+    (now.saturating_sub(at) <= FRESH_MS && at <= now + 60_000).then_some(cp)
+}
+
+fn place_of(window: &tauri::WebviewWindow) -> Option<Place> {
+    let scale = window.scale_factor().ok()?;
+    let at = window.outer_position().ok()?.to_logical::<f64>(scale);
+    let size = window.inner_size().ok()?.to_logical::<f64>(scale);
+    Some(Place {
+        x: at.x,
+        y: at.y,
+        width: size.width,
+        height: size.height,
+        maximized: window.is_maximized().unwrap_or(false),
+        fullscreen: window.is_fullscreen().unwrap_or(false),
+        visible: window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false),
+        focused: window.is_focused().unwrap_or(true),
+    })
+}
+
+/// Write `cp` to `path` and read it back: a checkpoint that didn't land
+/// must not be relaunched over.
+fn write_checked(path: &Path, cp: Map<String, Value>) -> Result<(), String> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let cp = Value::Object(cp);
+    settings::write_json(path, &cp).map_err(|e| e.to_string())?;
+    match settings::read_object(path)? {
+        Some(back) if cp.as_object() == Some(&back) => Ok(()),
+        _ => Err("the checkpoint didn't read back as written".into()),
+    }
+}
+
+/// Save the page's checkpoint, with the main window's place added.
+#[tauri::command]
+pub fn save_relaunch_checkpoint(app: AppHandle, checkpoint: Value) -> Result<(), String> {
+    let Value::Object(mut cp) = checkpoint else {
+        return Err("the checkpoint must be a JSON object".into());
+    };
+    if let Some(place) = app.get_webview_window("main").and_then(|w| place_of(&w)) {
+        cp.insert(
+            "window".into(),
+            serde_json::to_value(place).map_err(|e| e.to_string())?,
+        );
+    }
+    write_checked(&path()?, cp)
+}
+
+/// The checkpoint the last run saved, if it's fresh; read once, then gone.
+#[tauri::command]
+pub fn take_relaunch_checkpoint() -> Option<Value> {
+    let path = path().ok()?;
+    let cp = settings::read_object(&path).ok().flatten();
+    let _ = std::fs::remove_file(&path);
+    fresh(cp, now_ms()).map(Value::Object)
+}
+
+/// A relaunch that didn't happen: its checkpoint goes, so a later launch
+/// doesn't land on it.
+#[tauri::command]
+pub fn drop_relaunch_checkpoint() {
+    if let Ok(path) = path() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// Where the main window opens after a relaunch: where it was. None on any
+/// other launch.
+pub fn window_place() -> Option<Place> {
+    let cp = fresh(
+        settings::read_object(&path().ok()?).ok().flatten(),
+        now_ms(),
+    )?;
+    serde_json::from_value(cp.get("window")?.clone()).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn obj(v: Value) -> Map<String, Value> {
+        match v {
+            Value::Object(m) => m,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_checkpoint_counts_for_ten_minutes() {
+        let at = 1_000_000_000u64;
+        let cp = || Some(obj(json!({"v": 1, "at": at, "view": "settings"})));
+        assert!(fresh(cp(), at + 9 * 60_000).is_some());
+        assert!(fresh(cp(), at + FRESH_MS).is_some());
+        assert!(fresh(cp(), at + FRESH_MS + 1).is_none());
+        // Saved by a clock far ahead of this one: not trusted.
+        assert!(fresh(cp(), at - 2 * 60_000).is_none());
+        assert!(fresh(Some(obj(json!({"v": 1}))), at).is_none());
+        assert!(fresh(None, at).is_none());
+    }
+
+    #[test]
+    fn a_saved_checkpoint_reads_back_with_its_window_place() {
+        let dir = std::env::temp_dir().join(format!("obs-relaunch-{}", std::process::id()));
+        let path = dir.join("nested").join("relaunch.json");
+        let place = Place {
+            x: 120.0,
+            y: 64.5,
+            width: 1280.0,
+            height: 800.0,
+            maximized: false,
+            fullscreen: false,
+            visible: false,
+            focused: false,
+        };
+        let cp = obj(json!({"v": 1, "at": 5, "drafts": {"a1": "half a thought"}, "window": place}));
+        write_checked(&path, cp.clone()).unwrap();
+        let back = settings::read_object(&path).unwrap().unwrap();
+        assert_eq!(back, cp);
+        let read: Place = serde_json::from_value(back["window"].clone()).unwrap();
+        assert_eq!(read, place);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
