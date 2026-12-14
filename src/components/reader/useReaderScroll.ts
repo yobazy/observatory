@@ -23,14 +23,21 @@ const HOLD_MS = 1500;
 const rowsOf = (el: HTMLElement) => el.querySelectorAll<HTMLElement>(".rd-col > [data-n]");
 const contentTop = (el: HTMLElement, row: HTMLElement) => row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
 
-/** The first row reaching below the view's top, and how far into it. */
+/** The first row reaching below the view's top, and how far into it. The
+ *  rows go down the page in order, so it halves its way there: a long
+ *  thread is a few measures, not hundreds. */
 function placeOf(el: HTMLElement): ReadingAt | null {
   const top = el.getBoundingClientRect().top;
-  for (const row of rowsOf(el)) {
-    const r = row.getBoundingClientRect();
-    if (r.bottom > top) return { n: Number(row.dataset.n), offset: top - r.top };
+  const rows = rowsOf(el);
+  let lo = 0;
+  let hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (rows[mid].getBoundingClientRect().bottom > top) hi = mid;
+    else lo = mid + 1;
   }
-  return null;
+  const row = rows[lo];
+  return row ? { n: Number(row.dataset.n), offset: top - row.getBoundingClientRect().top } : null;
 }
 
 /** Nested scroll areas (a long code block, a picker) keep a gesture until
@@ -68,7 +75,7 @@ export function useReaderScroll(o: {
   const lastN = useRef<number | null>(null);
   // A glide down to the latest is under way; pins leave it be.
   const gliding = useRef(false);
-  // The scrollbar or a finger is down: pins wait, and up is leaving.
+  // The scrollbar or a finger is down: any move up is leaving.
   const held = useRef(false);
   // A restored place, kept through late layout until you move.
   const hold = useRef<{ at: ReadingAt; until: number } | null>(null);
@@ -92,10 +99,10 @@ export function useReaderScroll(o: {
     el.scrollTop = top;
     if (el.scrollTop !== was) marks.mark(el.scrollTop);
   };
-  /** Keep to the end while following, unless you hold the scroll. */
+  /** Keep to the end while following. */
   const pin = () => {
     const el = scroller.current;
-    if (el && stick.current && !held.current && !gliding.current) setTop(el.scrollHeight);
+    if (el && stick.current && !gliding.current) setTop(el.scrollHeight);
   };
   const leaveEnd = () => {
     const el = scroller.current;
@@ -198,10 +205,13 @@ export function useReaderScroll(o: {
       if (el) place.current = stick.current ? null : placeOf(el);
     });
   };
-  useEffect(
+  // A layout cleanup, so the rows are still on the page to read.
+  useLayoutEffect(
     () => () => {
       cancelAnimationFrame(keeping.current);
-      if (lastN.current !== null) setReadingAt(thread, stick.current ? null : place.current);
+      const el = scroller.current;
+      if (lastN.current === null) return;
+      setReadingAt(thread, stick.current ? null : ((el?.isConnected && placeOf(el)) || place.current));
     },
     [],
   );
@@ -216,15 +226,15 @@ export function useReaderScroll(o: {
   };
   useEffect(() => {
     const up = () => (held.current = false);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-    window.addEventListener("touchend", up);
-    window.addEventListener("touchcancel", up);
+    // A drag let go outside the window may send no pointerup: the next
+    // move with no button down says so.
+    const moved = (e: globalThis.PointerEvent) => held.current && !e.buttons && e.pointerType === "mouse" && up();
+    const ends = ["pointerup", "pointercancel", "touchend", "touchcancel", "blur"] as const;
+    for (const k of ends) window.addEventListener(k, up);
+    window.addEventListener("pointermove", moved, { passive: true });
     return () => {
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-      window.removeEventListener("touchend", up);
-      window.removeEventListener("touchcancel", up);
+      for (const k of ends) window.removeEventListener(k, up);
+      window.removeEventListener("pointermove", moved);
     };
   }, []);
   const inputs = {
