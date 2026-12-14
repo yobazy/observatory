@@ -51,6 +51,7 @@ import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
 import { PhonePushes, QuietHours, Sounds } from "./SettingsNotify";
 import { Empty } from "./Marks";
+import { ReadView } from "./SettingsReadView";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -278,17 +279,6 @@ const PLACEMENTS = [
   { id: "beside", label: "Beside it" },
 ] as const;
 
-const READER_TEXT = [
-  { id: "small", label: "Small" },
-  { id: undefined, label: "Medium" },
-  { id: "large", label: "Large" },
-] as const;
-
-const READER_WIDTH = [
-  { id: undefined, label: "Reading width" },
-  { id: "wide", label: "Full width" },
-] as const;
-
 /** Finished threads that said they're safe to close (autocloseRunner.ts). */
 function ClosingThreads() {
   const { prefs } = useAppState();
@@ -309,88 +299,6 @@ function ClosingThreads() {
           on={prefs.autoCloseSafe !== false}
           onChange={(on) => void savePrefs({ ...prefs, autoCloseSafe: on ? undefined : false })}
         />
-      </Setting>
-    </Group>
-  );
-}
-
-/** How the Read view (Reader.tsx) sets a thread: its text size and width. */
-function ReadView() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="Read view">
-      <Setting id="reader-text-size">
-        <div className="setting-text">
-          <span className="setting-label" id="reader-text-label">
-            Text size
-          </span>
-          <span className="setting-hint">How large replies read when a thread is shown as Read.</span>
-        </div>
-        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="reader-text-label">
-          {READER_TEXT.map((o) => (
-            <button
-              key={o.label}
-              role="radio"
-              aria-checked={prefs.readerText === o.id}
-              className={prefs.readerText === o.id ? "is-on" : ""}
-              onClick={() => void savePrefs({ ...prefs, readerText: o.id })}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting id="reader-width">
-        <div className="setting-text">
-          <span className="setting-label" id="reader-width-label">
-            Width
-          </span>
-          <span className="setting-hint">A column kept to a comfortable line length, or the whole pane.</span>
-        </div>
-        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="reader-width-label">
-          {READER_WIDTH.map((o) => (
-            <button
-              key={o.label}
-              role="radio"
-              aria-checked={prefs.readerWidth === o.id}
-              className={prefs.readerWidth === o.id ? "is-on" : ""}
-              onClick={() => void savePrefs({ ...prefs, readerWidth: o.id })}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting id="notes-folder">
-        <div className="setting-text">
-          <span className="setting-label">Notes folder</span>
-          <span className="setting-hint is-shown">
-            {prefs.notesFolder ? (
-              <>
-                Save as note writes a reply to <code>{prefs.notesFolder}</code>.
-              </>
-            ) : (
-              "Where Save as note on a reply writes it, as Markdown: an Obsidian vault, or any folder."
-            )}
-          </span>
-        </div>
-        <div className="setting-inline">
-          {prefs.notesFolder && (
-            <button className="btn" onClick={() => void savePrefs({ ...prefs, notesFolder: undefined })}>
-              Clear
-            </button>
-          )}
-          <button
-            className="btn"
-            onClick={() =>
-              void pickFolder(prefs.notesFolder, "Choose where notes go").then((dir) => {
-                if (dir) void savePrefs({ ...getState().prefs, notesFolder: dir });
-              })
-            }
-          >
-            {prefs.notesFolder ? "Change…" : "Choose…"}
-          </button>
-        </div>
       </Setting>
     </Group>
   );

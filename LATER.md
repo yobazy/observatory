@@ -135,3 +135,4 @@
 - Phone calm-down r1: the boxes-and-arrows AskUserQuestion reader (`listed` in mobile/src/nebula/terminalAsk.ts) is built from the iPhone screenshot's footer, not a capture; take a real one from the Mac's Claude Code and add it to mobile/tests/captures.ts, and move the reader into src/nebula/question.ts if the desktop wants it too.
 - Phone calm-down r1: Decisions still has its row of project and machine chips while Tasks moved them behind one "Everywhere ▾" button; pick one for both.
 - Phone calm-down r1: on the web build, a thread's long name in the header runs under the back arrow (app/h/[host]/thread/[id].tsx `title` maxWidth); check on the iPhone.
+- iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
