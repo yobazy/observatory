@@ -8,22 +8,39 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { workShows, type TurnWork } from "../../nebula/readerTurns";
 import { dur, reducedMotion } from "../../nebula/reducedMotion";
+import type { Entry } from "../../nebula/transcript";
 
 const NONE: ReadonlySet<number> = new Set();
 
-/** The entries of turns folding away now, drawn a moment longer. */
-export function useTurnLeave(work: Map<number, TurnWork>, turnOpen: Record<number, boolean>, unread: number | null): ReadonlySet<number> {
+/** The entries of a turn folding away now, drawn a moment longer. `live`
+ *  says the last turn is under way. */
+export function useTurnLeave(
+  entries: Entry[],
+  live: boolean,
+  work: Map<number, TurnWork>,
+  turnOpen: Record<number, boolean>,
+  unread: number | null,
+): ReadonlySet<number> {
   const [leaving, setLeaving] = useState(NONE);
-  // The turns last seen still under way.
-  const live = useRef<Set<number> | null>(null);
+  // The prompt of the turn last seen under way, until it ends.
+  const watched = useRef<number | null>(null);
   // Before paint, so the frame the turn ends in still draws its work.
   useLayoutEffect(() => {
-    const was = live.current;
-    live.current = new Set([...work.values()].filter((w) => !w.ended).map((w) => w.prompt));
-    if (!was || reducedMotion()) return;
-    const going = [...work.values()].filter((w) => was.has(w.prompt) && w.ended && turnOpen[w.prompt] === undefined && !workShows(w, unread));
-    if (going.length) setLeaving((l) => new Set([...l, ...going.flatMap((w) => w.work)]));
-  }, [work]);
+    const key = watched.current;
+    const w = key === null ? undefined : work.get(key);
+    // Its last reply can land after the thread says it stopped.
+    if (key !== null && w?.ended) {
+      watched.current = null;
+      if (!reducedMotion() && turnOpen[key] === undefined && !workShows(w, unread)) setLeaving((l) => new Set([...l, ...w.work]));
+    }
+    if (live) {
+      for (let i = entries.length - 1; i >= 0; i--)
+        if (entries[i].kind === "you") {
+          watched.current = entries[i].n;
+          break;
+        }
+    }
+  }, [work, live]);
   // Once the last has faded and closed, they all go.
   useEffect(() => {
     if (!leaving.size) return;

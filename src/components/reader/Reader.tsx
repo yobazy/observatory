@@ -211,7 +211,7 @@ export function Reader({
     return out;
   }, [work, turnOpen, unread, finding]);
   // A turn's work folding away as you watch is drawn a moment longer.
-  const going = useTurnLeave(work, turnOpen, unread);
+  const going = useTurnLeave(entries, lastLive, work, turnOpen, unread);
   const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && (!folded.has(e.n) || going.has(e.n))), [entries, foldTo, folded, going]);
   // The New line, over the first row shown from where it starts.
   const mark = useNewRows(t?.entries, unread, away, readerEl);
