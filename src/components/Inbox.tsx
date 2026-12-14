@@ -12,7 +12,7 @@ import { CardReply, Md, Where, toHtml } from "./Reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
-import { InboxKeys } from "./InboxKeys";
+import { InboxEmpty, InboxKeys } from "./InboxKeys";
 
 const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
 
@@ -342,7 +342,7 @@ export function InboxView() {
               />
             );
           })}
-          {found !== null && !live.length && <p className="inbox-empty">Nothing waits on you. Threads you answer here show above as they move on.</p>}
+          {found !== null && !live.length && <InboxEmpty />}
         </div>
       </div>
     </section>

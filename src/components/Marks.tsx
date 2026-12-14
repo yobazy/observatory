@@ -1,16 +1,23 @@
 // The app's small state marks, drawn one way: ✓ worked, ✕ failed, a dot
-// for a question waiting on you, a clock for something scheduled. Each is a
+// for a question waiting on you, a small one for still running, a clock for
+// something scheduled. Each is a
 // 10px SVG in its tone's color (styles.css .mark), so a line's words keep the
 // text's color and the mark carries the state. Empty is an empty state built
 // from one: a mark, one short line, and the next step as one link.
 import type { ReactNode } from "react";
 
-export type MarkKind = "good" | "bad" | "ask" | "clock" | "none";
+/** New task from anywhere, for an empty state's next step: App opens the
+ *  box, as ⌘N does. */
+export const NEW_TASK = "observatory:new-task";
+export const newTask = () => window.dispatchEvent(new Event(NEW_TASK));
+
+export type MarkKind = "good" | "bad" | "ask" | "pending" | "clock" | "none";
 
 const PATHS: Record<Exclude<MarkKind, "none">, ReactNode> = {
   good: <path d="M2 5.4 4.1 7.5 8.2 2.8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />,
   bad: <path d="m2.6 2.6 4.8 4.8m0-4.8L2.6 7.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />,
   ask: <circle cx="5" cy="5" r="2.6" fill="currentColor" />,
+  pending: <circle cx="5" cy="5" r="1.7" fill="currentColor" />,
   clock: (
     <>
       <circle cx="5" cy="5" r="4.1" fill="none" stroke="currentColor" strokeWidth="1.1" />

@@ -61,7 +61,7 @@ export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Ro
         ) : (
           <Empty
             line={unscored.length ? "Nothing scored yet" : "No open ideas"}
-            title="Pick a row below and give it an impact, a confidence and an effort, or Suggest scores."
+            title={unscored.length ? "Pick a row below and give it an impact, a confidence and an effort, or Suggest scores." : undefined}
             action={unscored.length ? undefined : { label: "Open Ideas", keys: "⇧⌘I", run: () => setState({ view: "ideas" }) }}
           />
         )}

@@ -128,9 +128,9 @@ function ThreadsItem({ state }: { state: State }) {
       title="Threads working, and waiting on you"
       label={
         <>
-          <span className="status-count">{working}</span> working
+          <span className={`status-count${working ? "" : " is-zero"}`}>{working}</span> working
           <span className="status-sep">·</span>
-          <span className={`status-count${waiting ? " is-waiting" : ""}`}>{waiting}</span> need you
+          <span className={`status-count${waiting ? " is-waiting" : " is-zero"}`}>{waiting}</span> need you
         </>
       }
     >

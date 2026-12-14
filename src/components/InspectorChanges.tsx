@@ -106,7 +106,7 @@ export function InspectorChanges({ worktree, agent }: { worktree: Worktree; agen
             className="insp-empty"
             mark="good"
             line={scope === "uncommitted" ? "Nothing uncommitted" : `No changes since ${base}`}
-            title={scope === "uncommitted" && base ? "Branch shows what's been committed." : undefined}
+            action={scope === "uncommitted" && base ? { label: "Show branch", run: () => setScope("branch") } : undefined}
           />
         ) : (
           <ul className="insp-files" aria-label="Changed files">

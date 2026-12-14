@@ -22,19 +22,22 @@ export function Setting({ id, stack, search, children }: { id: string; stack?: b
   const [hintOpen, setHintOpen] = useState(false);
   const hintId = useId();
   const row = useRef<HTMLDivElement>(null);
-  // A hand-written row's hint, tied to its controls for screen readers, as
-  // the data rows (SettingRow) tie theirs: an id on the hint, and each
-  // control outside the row's text described by it.
+  // A hand-written row's hint, tied to its control for screen readers, as
+  // the data rows (SettingRow) tie theirs: an id on the hint, and the row's
+  // first control outside its text described by it, once. A stacked row or
+  // one holding a list (leads, machines, devices) is left alone, so its
+  // hint isn't read again on every item.
   useEffect(() => {
     const el = row.current;
-    const hint = el?.querySelector<HTMLElement>(":scope > .setting-text > .setting-hint");
-    if (!el || !hint) return;
+    if (!el || stack || el.querySelector("ul, ol, table")) return;
+    const hint = el.querySelector<HTMLElement>(":scope > .setting-text > .setting-hint");
+    if (!hint) return;
     if (!hint.id) hint.id = hintId;
-    for (const c of el.querySelectorAll<HTMLElement>("input, select, textarea, button")) {
-      if (c.closest(".setting-text") || c.classList.contains("setting-reset") || c.hasAttribute("aria-describedby")) continue;
-      c.setAttribute("aria-describedby", hint.id);
-    }
-  });
+    const control = [...el.querySelectorAll<HTMLElement>("input, select, textarea, button")].find(
+      (c) => !c.closest(".setting-text") && !c.classList.contains("setting-reset"),
+    );
+    if (control && !control.hasAttribute("aria-describedby")) control.setAttribute("aria-describedby", hint.id);
+  }, [stack, hintId]);
   return (
     <div
       ref={row}

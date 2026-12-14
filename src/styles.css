@@ -3108,6 +3108,12 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .feed .empty {
   padding: 6px 10px;
 }
+.empty:is(.map-side-empty, .map-traffic-empty) {
+  padding: 0;
+}
+.empty.inbox-empty {
+  justify-content: center;
+}
 
 .tiles {
   display: grid;
@@ -3815,10 +3821,10 @@ td.task-last {
    and shows, as a small card, when the pointer rests on the row's text or its
    control has the keyboard. It stays in the page for screen readers (tied to
    its control, SettingsKit.tsx) and search, and shows in place while
-   searching (the pane's is-filtering), so a match in it is seen. In place
-   too: a stacked row's (its control sits right under it), one holding a link
-   or a button, one marked is-shown (state or a warning), and one whose ⓘ
-   is on. */
+   searching (the pane's is-filtering), so a match in it is seen. A stacked
+   row's card opens above its text, since its control sits right under it.
+   In place: one holding a link or a button, one marked is-shown (state or a
+   warning), and one whose ⓘ is on. */
 .setting-text:has(> .setting-info) {
   flex-flow: row wrap;
   align-items: center;
@@ -3865,17 +3871,23 @@ td.task-last {
   color: var(--text);
   background: var(--shade-hover);
 }
+@media (hover: none) {
+  /* No hover, no card: every hint is in place already. */
+  .setting-info {
+    display: none;
+  }
+}
 .setting-info:focus-visible {
   outline: none;
   box-shadow: var(--ring-cursor);
   color: var(--text);
 }
 @media (hover: hover) {
-  .settings-pane:not(.is-filtering) .setting:not(.setting-stack, .is-hint-open) > .setting-text:has(> .setting-hint) {
+  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open) > .setting-text:has(> .setting-hint) {
     position: relative;
   }
   .settings-pane:not(.is-filtering)
-    .setting:not(.setting-stack, .is-hint-open)
+    .setting:not(.is-hint-open)
     > .setting-text
     > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
     position: absolute;
@@ -3898,15 +3910,23 @@ td.task-last {
       opacity var(--dur-quick) ease,
       transform var(--dur-quick) ease;
   }
-  .settings-pane:not(.is-filtering) .setting:not(.setting-stack) > .setting-text:hover > .setting-hint,
-  .settings-pane:not(.is-filtering) .setting:not(.setting-stack):focus-within > .setting-text > .setting-hint {
+  .settings-pane:not(.is-filtering)
+    .setting.setting-stack:not(.is-hint-open)
+    > .setting-text
+    > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
+  /* As specific as the card's own rule, so it wins by coming after it. */
+  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open) > .setting-text:hover > .setting-hint,
+  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open):focus-within > .setting-text > .setting-hint {
     opacity: 1;
     transform: none;
     transition-delay: var(--delay-hint);
   }
   /* The label says there's more to read under it. */
   .settings-pane:not(.is-filtering)
-    .setting:not(.setting-stack, .is-hint-open)
+    .setting:not(.is-hint-open)
     > .setting-text:hover:has(> .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)))
     > .setting-label {
     text-decoration: underline dotted var(--faint);
@@ -5445,19 +5465,10 @@ td.task-last {
   color: var(--text);
 }
 .ts-mark {
+  display: inline-grid;
+  place-items: center;
   width: 12px;
   flex: none;
-  text-align: center;
-  font-size: 11px;
-}
-.ts-mark.is-ok {
-  color: var(--st-done);
-}
-.ts-mark.is-bad {
-  color: var(--st-error);
-}
-.ts-mark.is-pending {
-  color: var(--faint);
 }
 /* The commands a turn ran: one line until you go looking for them. */
 .ts-fold {
@@ -7950,9 +7961,8 @@ body.is-reordering * {
   color: var(--accent);
 }
 .mark-safe {
-  color: var(--st-done);
-  font-size: 11px;
-  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
 }
 
 .task-color {
@@ -15938,12 +15948,10 @@ button.status-row:focus-visible {
   color: var(--accent);
 }
 
-/* A status bar count at zero steps back: nothing there to look at. */
-.status-bar :is(.status-item.is-zero, .side-stat.is-zero:not(.is-on)) {
-  opacity: 0.5;
-}
-.status-bar :is(.status-item.is-zero, .side-stat.is-zero):hover {
-  opacity: 1;
+/* A count at zero steps back to the faint text color (still 4.5:1 on the
+   bar in every mode): nothing there to look at. Its label stays as it is. */
+.status-bar :is(.status-item.is-zero .status-count, .status-count.is-zero, .side-stat.is-zero .side-stat-value) {
+  color: var(--faint);
 }
 /* Uncommitted, Ideas and Decisions in the status bar, as plain counts. */
 .status-stats {

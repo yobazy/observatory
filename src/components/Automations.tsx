@@ -9,6 +9,7 @@ import { fixJob, fixProject, logForPreview, readStatus, refreshAutomations, runJ
 import { baseName, openPreview } from "../nebula/preview";
 import type { ScheduleForm } from "../nebula/schedules";
 import { ScheduledTasks } from "./Schedules";
+import { Empty } from "./Marks";
 
 /** The rows as of this minute; null until the first read lands. */
 function useJobs() {
@@ -176,13 +177,10 @@ export function AutomationsView() {
           </p>
         )}
         {list && !jobs.length && (
-          <p className="usage-empty">
-            No launchd agents match the label prefixes in{" "}
-            <button className="link-btn" onClick={() => openSettings({ tab: "Dispatch & automations", row: "automation-labels" })}>
-              Settings › Dispatch & automations
-            </button>
-            .
-          </p>
+          <Empty
+            line="No background jobs match your label prefixes"
+            action={{ label: "Set prefixes", run: () => openSettings({ tab: "Dispatch & automations", row: "automation-labels" }) }}
+          />
         )}
         {jobs.length > 0 && (
           <ul className="auto-list">

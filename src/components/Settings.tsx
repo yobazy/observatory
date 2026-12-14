@@ -50,6 +50,7 @@ import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
 import { PhonePushes, QuietHours, Sounds } from "./SettingsNotify";
+import { Empty } from "./Marks";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -254,11 +255,9 @@ export function SettingsView() {
                   </section>
                 ))}
                 {nothing && (
-                  <p className="usage-empty">
-                    {find.searching
-                      ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”.`
-                      : `Every setting ${scope ? `in ${scope} ` : ""}is at its default.`}
-                  </p>
+                  <Empty mark={find.searching ? "none" : "good"} line={find.searching
+                    ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”`
+                    : `Every setting ${scope ? `in ${scope} ` : ""}is at its default`} />
                 )}
               </>
             ) : (

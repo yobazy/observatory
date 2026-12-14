@@ -7,6 +7,7 @@ import { getState, setState, useAppState } from "../nebula/store";
 import { relativeTime, statusLabel } from "../nebula/status";
 import { AgentDot } from "./StatusDot";
 import { commitPrompt, dirtyWorktrees, loadUncommitted, type BranchWork } from "../nebula/uncommitted";
+import { Empty } from "./Marks";
 
 /** Every uncommitted file across the checkouts, under the thread that left
  *  it, so nothing a thread finished gets lost. */
@@ -66,7 +67,7 @@ export function UncommittedView() {
       ) : !work ? (
         <p className="usage-empty">Reading the changes…</p>
       ) : work.length === 0 ? (
-        <p className="usage-empty">Everything is committed.</p>
+        <Empty mark="good" line="Everything is committed" />
       ) : (
         <div className="usage-body">
           {work.map(({ worktree, project, groups, error: failed }) => (

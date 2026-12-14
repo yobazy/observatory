@@ -1,6 +1,8 @@
 // Decisions' keys as one quiet chip in its band; the whole list opens under
 // it on hover or focus (styles.css .inbox-keys-wrap), and describes the chip
-// for screen readers.
+// for screen readers. InboxEmpty is its pane with nothing waiting.
+import { Empty } from "./Marks";
+
 export function InboxKeys() {
   return (
     <div className="inbox-keys-wrap">
@@ -13,4 +15,9 @@ export function InboxKeys() {
       </p>
     </div>
   );
+}
+
+/** Decisions with nothing waiting: a ✓ and one line, the why on hover. */
+export function InboxEmpty() {
+  return <Empty className="inbox-empty" mark="good" line="Nothing waits on you" title="Threads you answer here show above as they move on." />;
 }

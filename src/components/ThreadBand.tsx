@@ -131,7 +131,7 @@ export function ThreadBand({
           )}
           {!agent && <span>Shell</span>}
           <MachineTag id={session.id} />
-          {agent && harnessLabel(agent) !== usualHarness(Object.values(state.agents)) && (
+          {agent && harnessLabel(agent) !== usualHarness(state.agents) && (
             <span className="band-wide">{harnessLabel(agent)}</span>
           )}
           {agent && <CareButton agent={agent} />}

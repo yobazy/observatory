@@ -248,7 +248,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
                   <label className="setting-label" htmlFor="proj-scope">
                     Keep threads to this project
                   </label>
-                  <span className="setting-hint is-shown">
+                  <span className="setting-hint">
                     {card.scopeOff !== true
                       ? "Threads work freely in their own worktree, and ask before they edit elsewhere in the project or read, edit or start threads outside it."
                       : "Threads here may reach other projects and folders. Who started each thread is still recorded."}
@@ -286,7 +286,7 @@ function WhereRow({ card, canIsolate, patch }: { card: ProjectCard; canIsolate: 
         <span className="setting-label" id="proj-where">
           Where tasks run
         </span>
-        <span className="setting-hint is-shown">
+        <span className="setting-hint">
           {card.policy === "isolated"
             ? "Each task gets its own worktree, so tasks never step on each other."
             : canIsolate
@@ -349,10 +349,12 @@ function ChecksRow({ card, sources, patch }: { card: ProjectCard; sources: CardS
         <label className="setting-label" htmlFor="proj-checks">
           Checks
         </label>
-        <span className="setting-hint is-shown">
+        <span className="setting-hint">
           Check finished work before it shows as done. These run in the checkout, one per line, then a read-only reviewer reads the result.
-          {on && prefs.reviewOn !== true && " Check before done is off in Settings, so only Careful threads are checked."}
         </span>
+        {on && prefs.reviewOn !== true && (
+          <span className="setting-hint is-shown">Check before done is off in Settings, so only Careful threads are checked.</span>
+        )}
       </div>
       <span className="project-inline">
         <Switch id="proj-checks" on={on} onChange={(v) => patch({ reviewOff: v ? undefined : true })} />
@@ -419,10 +421,8 @@ function HomeRows({ target, card, patch }: { target: ProjectTarget; card: Projec
           <label className="setting-label" htmlFor="proj-home">
             Use as Home
           </label>
-          <span className="setting-hint is-shown">
-            Errands and scheduling run here.
-            {!card.isHome && elsewhere && ` Home moves here from ${elsewhere}.`}
-          </span>
+          <span className="setting-hint">Errands and scheduling run here.</span>
+          {!card.isHome && elsewhere && <span className="setting-hint is-shown">Home moves here from {elsewhere}.</span>}
         </div>
         {folderHome ? (
           <button

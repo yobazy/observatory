@@ -102,17 +102,9 @@ export function useTurn(agent: Agent): Turn | null {
 const harness = (agent: Agent) => (agent.kind === "codex" ? "Codex" : "Claude");
 
 function Mark({ ok }: { ok: boolean | null }) {
-  return ok === null ? (
-    <span className="ts-mark is-pending" aria-label="Running">
-      …
-    </span>
-  ) : ok ? (
-    <span className="ts-mark is-ok" aria-label="Worked">
-      ✓
-    </span>
-  ) : (
-    <span className="ts-mark is-bad" aria-label="Failed">
-      ✕
+  return (
+    <span className="ts-mark" role="img" aria-label={ok === null ? "Running" : ok ? "Worked" : "Failed"}>
+      <ToneMark tone={ok === null ? "pending" : ok ? "good" : "bad"} />
     </span>
   );
 }

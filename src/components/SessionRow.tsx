@@ -8,7 +8,7 @@ import { flash, setState, useAppState } from "../nebula/store";
 import { send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
-import { harnessLabel, relativeTime, statusLabel, statusLine } from "../nebula/status";
+import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
 import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
@@ -22,6 +22,7 @@ import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } fro
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { MachineTag } from "./MachineTag";
+import { ToneMark } from "./Marks";
 import { useStackedOn } from "../nebula/stacks";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
@@ -32,19 +33,6 @@ export type Picks = { ids: Set<string>; click: (e: React.MouseEvent, id: string)
 export const PicksContext = createContext<Picks | null>(null);
 
 export type OpenMenu = ReturnType<typeof useRowMenu>["openFor"];
-
-/** The agent most open threads use, worked out once per change to the
- *  threads (the store replaces the record on each), not once per row. A tie
- *  goes to the name first in the alphabet, so it doesn't flicker. */
-const usual = new WeakMap<object, string | null>();
-function usualOf(agents: Record<string, Agent>): string | null {
-  if (usual.has(agents)) return usual.get(agents)!;
-  const counts = new Map<string, number>();
-  for (const a of Object.values(agents)) if (!a.archived) counts.set(harnessLabel(a), (counts.get(harnessLabel(a)) ?? 0) + 1);
-  const best = [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0]?.[0] ?? null;
-  usual.set(agents, best);
-  return best;
-}
 
 export function AgentRow({
   agent,
@@ -71,7 +59,7 @@ export function AgentRow({
   const safe = useVerdict(agent)?.tone === "done";
   const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
   const harness = harnessLabel(agent);
-  const odd = harness !== usualOf(state.agents);
+  const odd = harness !== usualHarness(state.agents);
   return (
     <>
       <button
@@ -115,7 +103,7 @@ export function AgentRow({
               <ThreadMarks agent={agent} />
               {safe && (
                 <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
-                  ✓
+                  <ToneMark tone="good" />
                 </span>
               )}
               {flagged && (

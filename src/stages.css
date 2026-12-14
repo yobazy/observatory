@@ -211,7 +211,8 @@
   font-variant-numeric: tabular-nums;
 }
 .st-checks {
-  font-weight: 700;
+  display: inline-grid;
+  place-items: center;
 }
 
 .st-act {
@@ -224,4 +225,7 @@
   color: var(--faint);
   font-size: 11px;
   line-height: 1.4;
+}
+.st-checks .mark {
+  color: inherit;
 }
