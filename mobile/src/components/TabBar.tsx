@@ -99,7 +99,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
                 </Pop>
                 <Badge count={n} />
               </View>
-              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+              {/* Capped, as iOS's own tab bar is, so a label or a badge is never cut off. */}
+              <Text style={[styles.label, { color: tint }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
                 {label}
               </Text>
             </Pressable>
@@ -123,7 +124,9 @@ function Badge({ count }: { count: number }) {
   if (!shown && !last) return null;
   return (
     <Animated.View style={[styles.badgeAt, { opacity: fade }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Text style={styles.badge}>{shown ? count : last}</Text>
+      <Text style={styles.badge} maxFontSizeMultiplier={1.3}>
+        {shown ? count : last}
+      </Text>
     </Animated.View>
   );
 }

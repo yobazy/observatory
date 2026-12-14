@@ -115,13 +115,21 @@ export default function NewTask() {
     if (!at?.online || settingsBy[at.hostId]) return;
     const id = at.hostId;
     void conn(id)
-      .invoke<Settings>("read_settings").then((s) => setSettingsBy((m) => ({ ...m, [id]: s ?? {} })), () => {});
+      .invoke<Settings>("read_settings")
+      .then(
+        (s) => setSettingsBy((m) => ({ ...m, [id]: s ?? {} })),
+        () => {},
+      );
   }, [at?.hostId, at?.online, settingsBy]);
   useEffect(() => {
     if (!at?.online) return;
     const key = atKey;
     void conn(at.hostId)
-      .invoke<string[]>("local_branches", { repo: at.path }).then((b) => setLocalBy((m) => ({ ...m, [key]: b ?? [] })), () => {});
+      .invoke<string[]>("local_branches", { repo: at.path })
+      .then(
+        (b) => setLocalBy((m) => ({ ...m, [key]: b ?? [] })),
+        () => {},
+      );
   }, [atKey, at?.online]);
   // Typed or picked here: from then on what's shown stays put (the project,
   // its machine, the place) rather than moving as projects, origins and the
@@ -365,16 +373,17 @@ export default function NewTask() {
   const goneNote = gone ? `${group.name} is gone from ${at.hostName}. Pick another project to start in.` : "";
   const problem = error || goneNote;
   // Said on the bar over the keyboard, so what Start does is in view.
-  const summary = [group.name, hosts.length > 1 ? at.hostName : null, checkout ? (checkout.is_main ? "main checkout" : checkout.branch) : "new worktree", chosen === "terminal" ? "terminal" : agentLabel]
+  const summary = [
+    group.name,
+    hosts.length > 1 ? at.hostName : null,
+    checkout ? (checkout.is_main ? "main checkout" : checkout.branch) : "new worktree",
+    chosen === "terminal" ? "terminal" : agentLabel,
+  ]
     .filter(Boolean)
     .join(" · ");
 
   return (
-    <ScrollView
-      contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-    >
+    <ScrollView contentContainerStyle={[styles.wrap, { paddingBottom: insets.bottom + 20 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Stack.Screen options={{ headerRight: () => startButton }} />
       <PickGroup>
         <PickRow
@@ -382,7 +391,9 @@ export default function NewTask() {
           label="Project"
           value={group.name}
           icon={<ProjectMark name={group.name} places={group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={22} />}
-          open={open === "project"} onPress={!busy && groups.length > 1 ? () => toggle("project") : undefined}>
+          open={open === "project"}
+          onPress={!busy && groups.length > 1 ? () => toggle("project") : undefined}
+        >
           {groups.map((g) => (
             <Option
               key={g.key}
@@ -397,14 +408,16 @@ export default function NewTask() {
       </PickGroup>
 
       {chosen === "terminal" ? (
-        <Text style={styles.muted}>Opens a shell in {checkout ? checkout.branch : `the new worktree ${branch}`} on {at.hostName}.</Text>
+        <Text style={styles.muted}>
+          Opens a shell in {checkout ? checkout.branch : `the new worktree ${branch}`} on {at.hostName}.
+        </Text>
       ) : (
         <View>
           <TextInput
             value={task}
             onChangeText={typeTask}
             editable={!busy}
-            placeholder="What should it do? Leave it empty to start it idle."
+            placeholder="What should it do?"
             placeholderTextColor={C.faint}
             multiline
             autoFocus
@@ -437,11 +450,7 @@ export default function NewTask() {
               onPress={() => moveTo(group, l)}
             />
           ))}
-          {group.source
-            ? others.map((h) => (
-                <Option key={h.id} accent label={`Set up on ${h.name}`} detail={`Clone ${group.source}`} onPress={() => setUpOn(h.id)} />
-              ))
-            : null}
+          {group.source ? others.map((h) => <Option key={h.id} accent label={`Set up on ${h.name}`} detail={`Clone ${group.source}`} onPress={() => setUpOn(h.id)} />) : null}
         </PickRow>
         <PickRow
           label="Where"

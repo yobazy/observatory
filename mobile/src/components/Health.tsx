@@ -150,9 +150,9 @@ export function SessionsSetting() {
             <IconRow
               icon="compress"
               tint={TINT.orange}
-              label="Compact idle threads"
+              label="Compact while idle"
               info="/compact before a big Claude thread's hour-long cache runs out, only at its prompt."
-              right={<Toggle on={s.idleCompaction} label={`Compact idle Claude threads${named}`} onChange={(v) => set(h.id, { idleCompaction: v })} />}
+              right={<Toggle on={s.idleCompaction} label={`Compact while idle${named}`} onChange={(v) => set(h.id, { idleCompaction: v })} />}
             />
             <IconLine />
             <IconRow
@@ -160,7 +160,7 @@ export function SessionsSetting() {
               tint={TINT.teal}
               label="Continue after a limit"
               info="A minute after a usage limit resets, once. Each thread's card has Don't."
-              right={<Toggle on={s.autoContinue} label={`Continue after a usage limit${named}`} onChange={(v) => set(h.id, { autoContinue: v })} />}
+              right={<Toggle on={s.autoContinue} label={`Continue after a limit${named}`} onChange={(v) => set(h.id, { autoContinue: v })} />}
             />
           </View>
         );

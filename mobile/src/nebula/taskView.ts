@@ -33,10 +33,10 @@ export function ideaHref(n: NextIdea) {
 export const WHY_WORD: Partial<Record<Why, string>> = {
   decide: "Decide",
   prompt: "Prompt",
-  unread: "Unread",
+  unread: "New",
   limit: "Usage limit",
   ended: "Ended",
-  "cut off": "Cut off",
+  "cut off": "Lost connection",
   starting: "Starting",
   archived: "Archived",
 };
