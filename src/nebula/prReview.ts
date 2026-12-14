@@ -87,7 +87,8 @@ export function threadPlace(t: ReviewThread): string {
 const MAX_THREADS = 25;
 const MAX_COMMENT = 2000;
 
-const quote = (text: string) => {
+/** A comment quoted as data for a prompt, cut at MAX_COMMENT. */
+export const quote = (text: string) => {
   const body = text.trim().length > MAX_COMMENT ? `${text.trim().slice(0, MAX_COMMENT)}…` : text.trim();
   return (body || "(no text)")
     .split("\n")

@@ -51,7 +51,7 @@ export function machineOfPath(path: string, index: RouteIndex): string | null {
 /** Fields of a daemon request (`{"ArchiveAgent": {id}}`) that name a thing by id. */
 const ID_FIELDS = ["id", "worktree", "worktree_id", "project", "project_id", "agent", "agent_id"];
 /** Arguments that are a path, or a list of them. */
-const PATH_ARGS = ["path", "root", "repo", "cwd", "folder", "paths", "roots"];
+const PATH_ARGS = ["path", "root", "repo", "cwd", "folder", "paths", "roots", "repos"];
 
 /** Commands that need this Mac's window, Finder, an editor or its own files:
  *  serve/commands.rs `WINDOW_ONLY`, and Tauri's plugins (`plugin:…`). */

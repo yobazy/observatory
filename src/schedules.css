@@ -1,0 +1,82 @@
+/* Scheduled tasks (Schedules.tsx, S93): a section atop the Automations
+   page, its rows laid out as the background jobs' are, with their buttons
+   under them; and the New automation form. */
+.sched {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.sched-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.sched h2,
+.sched-jobs-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sched-jobs-title {
+  margin-bottom: 8px;
+}
+.sched-head .usage-note {
+  margin: 0;
+}
+.sched .usage-empty {
+  margin: 0;
+}
+.sched-row:hover {
+  background: none;
+}
+.sched-task.is-paused .auto-title,
+.sched-task.is-paused .auto-cell {
+  color: var(--muted);
+}
+.sched-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 10px 33px;
+}
+.sched-actions .link-btn {
+  margin-right: 4px;
+}
+
+.sched-dialog {
+  width: min(600px, calc(100vw - 48px));
+}
+.sched-when {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sched-when-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.sched-when-row select,
+.sched-when-row input {
+  background: var(--night);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: 5px 8px;
+  color: var(--text);
+  outline: none;
+}
+.sched-when-row input:focus,
+.sched-when-row select:focus {
+  border-color: var(--accent);
+}
+.sched-num {
+  width: 64px;
+}
+.sched-time {
+  width: 110px;
+}

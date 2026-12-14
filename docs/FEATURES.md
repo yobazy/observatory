@@ -53,8 +53,17 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Projects sidebar** (the rail's Threads): filter it with `⌥⌘P` and jump with `⌘1`–`⌘9`. Each project shows one bar
   segment per session, a spinner with the number of tasks in progress, and badges for tasks waiting
   on you and finished ones you haven't read. Your last few projects sit above the list under
-  **Recent**. `⌘O` adds a project from a folder, with the TUI's checks (already a project, missing
-  folder, not a git repo).
+  **Recent**.
+- **Add a project** (`⌘O`, the sidebar's ＋, the palette): **Browse folder** picks a folder, with
+  the TUI's checks (already a project opens it; a missing folder or one outside git offers to
+  create it or run git init); a folder that holds repos instead lists them (three levels down, up
+  to 100, build and package folders skipped) to tick and **Import separately** or **Import as
+  folder** in the sidebar. **Clone from URL** takes an https or ssh URL or GitHub's `owner/repo`,
+  shows "Clones into ~/Programming/repo" as you type, offers `repo-owner` (then `repo-2`) when that
+  folder's taken, and shows git's progress with Cancel. **Create new project** makes a folder with
+  `git init` and an empty first commit. Both go in Settings › Projects' **Where new projects go**
+  (`~/Programming` when there's one, else home), and with machines paired, **On** picks where. The
+  ＋'s menu opens each way directly. The new project opens, with "Added <name>".
 - **Waiting on you**: every session blocked on a permission prompt or a question, across all
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without
@@ -98,7 +107,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Review…** opens the full review to comment on lines, and **Commit & push** is there too.
   **Files** is the checkout's file tree. **PR** shows the branch's pull request: its number, title,
   state, checks (naming the failing ones) and review, **Open in browser**, and the band's own
-  actions (Mark ready, Merge when ready, Address review). **Servers** has the run command with
+  actions (Mark ready, Merge when ready, Address review). Under them, each unresolved review
+  thread with the last lines of the diff it was left on and its comments in order (bots marked),
+  with **Reply** and **Resolve**; and each failing check with the last 80 lines of its failed log
+  (no timestamps or colour codes), folded until you open it. Tick what the agent should work on
+  (everything but bots' threads starts ticked) and **Send N to the agent** hands it just those, as
+  one prompt with each comment quoted with its file and line and each check's log tail. Clicking
+  "N unresolved" on the PR line opens it. **Servers** has the run command with
   **Start** and **Stop**, and the dev servers the thread started. Drag its left edge to resize it
   (240px up to half the window; the conversation always keeps 360px). Each window remembers
   whether it's open, its width and its tab. Closed, it doesn't pop open when a turn changes files:
@@ -147,6 +162,14 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   title, body and last few comments, quoted as data rather than instructions, suggests a branch
   (`123-short-title`) on a new worktree, and links the thread to it: **Open issue** in its menu, and
   a drafted pull request ends with "Closes #123". Through `gh` in the project's checkout.
+- **Start from the right branch**: a new worktree starts from the project's base (its page's
+  **Start new work from**: Default, which is Settings' base or else origin's default branch, or a
+  branch picked from the list), and so do Dispatch's and a lead's tasks. New task's **From**, beside
+  the branch name, picks another: the base, any branch on origin, an agent's branch (the new branch
+  is cut from its tip, unpushed commits too, and the thread's row says "on top of" it), or an open
+  pull request, which starts the thread on the pull request's own branch rather than a new one (a
+  fork's fetched from `pull/N/head`). Typing in From filters it; a pull request linked from the task
+  box is picked there too.
 - **`⌘K`** opens a palette of every action, task and project, with your recent threads first.
   `⌘[` goes back to the thread you had open before this one.
 - **Search conversations**: in `⌘K`, type `?` first (or press `Tab`) to search everything your
@@ -240,6 +263,19 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   **Add to merge queue**. Once a PR has merged the commit checked out, nothing is uncommitted, and
   every thread there has stopped for a minute, the worktree, its threads and its branch go on
   their own (a pinned thread keeps them).
+- **Each project's main branch keeps up with origin on its own.** 30 s after the app or `observatory
+  serve` starts, then every 15 minutes, on window focus (at most every 5 minutes a project), right
+  after a PR the app watches merges, and before New task makes a worktree (waited on for 10 s at
+  most), it fetches origin's default branch and fast-forwards the local one: with `update-ref` when
+  no checkout has it, else `merge --ff-only` in its checkout with hooks off. Only when that's safe:
+  never with uncommitted changes to tracked files, commits origin lacks, the branch checked out in
+  two places, a rebase, merge, cherry-pick or bisect under way, or a shallow clone; untracked files
+  don't stop it. A project it skipped shows a small ↓N on its sidebar row with why on hover, and
+  its menu offers **Sync now**, **Stop syncing this project**, and, for a main with commits of its
+  own, **Move my commits to a branch and match origin** (kept on `observatory/backup-main-…`, with
+  **Undo**). Otherwise the only sign is the row's hover: "main synced 4 min ago". pc's serve does
+  the same for pc's projects with the lid closed. Settings › Projects › Defaults › **Keep main up to
+  date** (on), and Default · On · Off on each project's page.
 - **Review** on a band's "N files changed" line opens the inspector on **Changes** for a thread on
   that branch. **Review changes** opens a branch's diff, or the uncommitted work a turn left, as a
   full page (from a thread's menu, the turn summary, ⌘K or the inspector's **Review…**). Comment on lines
@@ -262,11 +298,26 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Automations** (on the rail) lists your launchd jobs with their last run, schedule,
   and whether they're stale or failing. Run one now or open its log. A job that starts failing
   puts up a banner; in quiet hours it waits until they end, and skips it if the job has recovered.
+- **Scheduled tasks**, at the top of Automations: **New automation** saves a prompt that runs in a
+  project every day, on weekdays, every few hours or weekly, as an ordinary thread named
+  "Nightly triage · Dec 13", tagged `automation`, that lands in your Inbox when it's done. Pick
+  the agent, where it works (the main checkout, a new worktree each run, or one worktree it comes
+  back to) and an optional **Only if** command that runs first; a non-zero exit skips the run.
+  Each shows its next run, its last run and its thread, with Run now, Edit and Pause. The machine
+  runs them, so on pc they go on with the Mac closed; a run missed while nothing was running
+  starts once if it's under 12 hours late.
 
 ## Organizing
 
 - **Folders, names and tags for projects**, from a project's right-click menu. Folders fold away
   and still show what inside needs you. Tags filter the list, and so does typing `#tag`.
+- **Hide a project** you're not working on, from its right-click menu: it leaves the list and
+  `⌘1`–`⌘9` without being removed, and waits under **Hidden (N)** at the list's foot, where
+  **Unhide** brings it back. Its threads still reach the Inbox, Decisions and notifications, and
+  while one waits on you the project shows under Hidden (N), folded or not, with its badge.
+- **A note on a branch** ("blocked on the API key; next: migrations"), from a thread's or a
+  branch's right-click menu or the thread's top band `…`: one muted line under the branch, which
+  you click to edit, and a line on its threads' hover cards. It goes when the worktree does.
 - **Priority** (urgent, high, low) on threads and projects moves them up or down their list. On a
   selected thread, `P` steps through them. Within a priority, a branch's threads go newest prompt
   first; a thread finishing, waiting on you or being read doesn't move it.
@@ -419,7 +470,7 @@ narrow window, or on the phone, the list becomes a menu above the settings.
 
 **Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
 folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
-commands, where tasks run, push after every turn, worktree scripts, Permissions (ask me, reviewer
+commands, where tasks run and the branch new work starts from, push after every turn, shared files, worktree scripts, Permissions (ask me, reviewer
 approves, run free), Care, keeping threads to the project, its checks, a daily budget, its lead and
 its level, and Home. Each saves as you change it; a project without settings yet shows the ones drafted
 from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
@@ -428,6 +479,15 @@ pickers start with **Use global (Ask me)** and say **Global default: Ask me** un
 there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
 in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
 whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
+
+**Shared files** on a project's page lists what git doesn't carry that each new worktree needs from
+the main checkout, such as `.env` or `node_modules`, each **Copy** (the worktree's own, a copy-on-write
+clone where the disk allows) or **Link** (pointing at the main checkout's, so one install serves every
+worktree). They're put in before the task's agent starts and before the setup script runs. A missing
+one is skipped and a file the worktree already has is kept, and the top of `.observatory/setup.log`
+says which. A path must stay inside the repo: one with `..`, an absolute one, or one through a link is
+refused when added and again when used. **Suggest** offers the main checkout's ignored `.env` files
+and its `node_modules` as one-click adds.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
 **↺** beside it (on hover, or when you're on it) puts it back. Each section counts its changed

@@ -1,43 +1,15 @@
 //! The phone's Clone from URL (S68): a repository by its GitHub `owner/repo`
 //! or a git URL, cloned into a folder on this machine, named for the repo.
-//! Never prompts (no terminal to answer it): a refusal, such as a private
-//! repo without credentials, comes back as git's own message. Only the owner
+//! The clone itself is the app's (project_add/clone.rs, S88). Only the owner
 //! gets this far (auth.rs). And the other way (S69): where a checkout was
 //! cloned from, so the phone can tell the same project on two machines.
 
+use crate::project_add::clone::{clone_source, clone_waiting, repo_folder};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// A big repository over a slow link takes a while, but not forever.
 const CLONE_TIMEOUT: Duration = Duration::from_secs(600);
-
-/// What to hand `git clone`: a GitHub `owner/repo` becomes its https URL;
-/// anything else (a URL, `git@host:path`, a local path) goes as it is.
-pub fn clone_source(input: &str) -> String {
-    let s = input.trim();
-    let shorthand = s.split('/').count() == 2
-        && !s.contains(':')
-        && !s.starts_with(['.', '/', '~'])
-        && s.split('/').all(|p| {
-            !p.is_empty()
-                && p.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
-        });
-    if shorthand {
-        format!("https://github.com/{}.git", s.trim_end_matches(".git"))
-    } else {
-        s.to_string()
-    }
-}
-
-/// The folder a clone of `source` goes into: the repo's name, as `git clone`
-/// would pick it (the last part of the path, without `.git`).
-pub fn repo_folder(source: &str) -> Option<String> {
-    let s = source.trim().trim_end_matches('/');
-    let last = s.rsplit(['/', ':']).next()?;
-    let name = last.strip_suffix(".git").unwrap_or(last);
-    (!name.is_empty() && name != "." && name != "..").then(|| name.to_string())
-}
 
 /// Clone `input` into `parent/<repo>` and return the checkout's path.
 /// An existing folder of that name is refused, untouched.
@@ -63,15 +35,7 @@ fn clone_into(input: &str, parent: &Path) -> Result<PathBuf, String> {
     if target.exists() {
         return Err(format!("{} already exists.", target.display()));
     }
-    // No password or passphrase prompt: there's no one at a terminal to answer.
-    let ssh = std::env::var("GIT_SSH_COMMAND").unwrap_or_else(|_| "ssh -o BatchMode=yes".into());
-    crate::git::run_git(
-        parent,
-        &["clone", "--", &source, &name],
-        CLONE_TIMEOUT,
-        &[("GIT_TERMINAL_PROMPT", "0"), ("GIT_SSH_COMMAND", &ssh)],
-    )?;
-    std::fs::canonicalize(&target).map_err(|e| format!("{}: {e}", target.display()))
+    clone_waiting(&source, parent, &name, CLONE_TIMEOUT)
 }
 
 /// The URL a checkout's `origin` is set to, as written in its config (not
@@ -109,45 +73,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
-    }
-
-    #[test]
-    fn the_target_folder_is_the_repos_name_however_its_given() {
-        let cases = [
-            ("yobazy/observatory", "observatory"),
-            ("https://github.com/yobazy/observatory", "observatory"),
-            ("https://github.com/yobazy/observatory.git", "observatory"),
-            ("https://github.com/yobazy/observatory/", "observatory"),
-            ("git@github.com:yobazy/observatory.git", "observatory"),
-            ("ssh://git@pc/srv/git/tools.git", "tools"),
-            ("/data/repos/shop.git", "shop"),
-        ];
-        for (input, want) in cases {
-            assert_eq!(
-                repo_folder(&clone_source(input)).as_deref(),
-                Some(want),
-                "{input}"
-            );
-        }
-        assert_eq!(repo_folder(""), None);
-    }
-
-    #[test]
-    fn a_github_shorthand_clones_over_https_and_a_url_goes_as_it_is() {
-        assert_eq!(
-            clone_source(" yobazy/observatory "),
-            "https://github.com/yobazy/observatory.git"
-        );
-        assert_eq!(
-            clone_source("yobazy/observatory.git"),
-            "https://github.com/yobazy/observatory.git"
-        );
-        assert_eq!(
-            clone_source("git@github.com:yobazy/observatory.git"),
-            "git@github.com:yobazy/observatory.git"
-        );
-        assert_eq!(clone_source("./repos/shop"), "./repos/shop");
-        assert_eq!(clone_source("/srv/shop.git"), "/srv/shop.git");
     }
 
     #[test]

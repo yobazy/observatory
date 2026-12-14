@@ -1660,18 +1660,12 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--text);
 }
 
-/* Short of room, the band drops what's said elsewhere, then folds its rare
-   actions into "…". */
-.band-narrow {
-  display: none;
-}
+/* Short of room, the band drops what's said elsewhere; its rare actions
+   are in its "…" either way. */
 @container band (max-width: 860px) {
   .band-where,
   .band-wide {
     display: none;
-  }
-  .band-narrow {
-    display: contents;
   }
   /* With its where-line gone, a thread's name gives way (to an ellipsis)
      rather than its status chip being cut mid-word. */
@@ -1948,6 +1942,42 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
+}
+/* New task's From (StartFrom.tsx): the list drops under its box. */
+.from-pick {
+  position: relative;
+  min-width: 0;
+}
+.from-pick input {
+  width: 100%;
+}
+.from-list {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin-top: 0;
+  max-height: 260px;
+}
+.from-heading {
+  margin: 6px 8px 2px;
+  color: var(--faint);
+  font-size: 11px;
+}
+.from-list .is-picked .issue-title {
+  color: var(--accent);
+}
+.from-note {
+  margin-top: -6px;
+  padding-left: 102px;
+}
+.row-stack {
+  display: inline-flex;
+  gap: 5px;
+  flex: none;
+  color: var(--faint);
+  white-space: nowrap;
 }
 .issue-results .palette-empty {
   padding: 8px 10px;
@@ -7285,6 +7315,36 @@ button.rd-sub:focus-visible .rd-sub-open {
   align-items: center;
   gap: 10px 12px;
   min-width: 0;
+}
+/* A project's Shared files (SharedFilesRow.tsx). */
+.shared-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shared-files li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.shared-files code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+.project-inline > .shared-files-input {
+  flex: 1;
+  min-width: 160px;
+}
+.shared-files-error {
+  color: var(--st-waiting);
 }
 .project-page .setting-stack > .setting-input {
   box-sizing: border-box;

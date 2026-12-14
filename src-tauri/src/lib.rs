@@ -37,18 +37,23 @@ mod permissions;
 mod phone_serve;
 mod pick_shot;
 mod preview;
+mod project_add;
 mod reader_extras;
 mod relocate;
 mod review;
 mod router;
+mod schedules;
 mod scope_guard;
 mod serve;
 mod serving;
 mod settings;
+mod shared_files;
 mod spawns;
 mod stale;
+mod start_points;
 mod state_commands;
 mod status_hooks;
+mod sync;
 mod thread_edits;
 mod title;
 mod traffic;
@@ -158,6 +163,13 @@ pub fn run() {
             // auto-continue.
             health::global().subscribe(std::sync::Arc::new(app.handle().clone()));
             tauri::async_runtime::spawn(health::watch::run(health::lease::Role::App));
+            // Each project's main branch, kept up to date (sync/).
+            sync::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(sync::watch::run());
+            // Scheduled tasks (schedules/): their runs, unless a serve runs
+            // for this daemon, and the page hears when they change.
+            schedules::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(schedules::watch::run(health::lease::Role::App));
             // The phone's server, when it runs an older build than this app.
             phone_serve::take_over_on_start();
             Ok(())
@@ -208,6 +220,9 @@ pub fn run() {
             metrics::metrics_summary,
             metrics::metrics_off,
             workspace_hooks::workspace_hook,
+            shared_files::shared_file_check,
+            shared_files::shared_files_suggest,
+            shared_files::shared_files_apply,
             daemon::connect,
             daemon::send,
             daemon::send_input,
@@ -218,6 +233,11 @@ pub fn run() {
             daemon::read_presets,
             daemon::debug_log,
             daemon::inspect_folder,
+            project_add::clone_start,
+            project_add::clone_poll,
+            project_add::clone_cancel,
+            project_add::create_project,
+            project_add::scan_repos,
             cards::read_card_sources,
             router::route_list,
             router::tag_threads,
@@ -243,9 +263,14 @@ pub fn run() {
             gh::review::gh_pr_cancel_merge,
             gh::review::gh_pr_enqueue,
             gh::review::gh_pr_resolve_threads,
+            gh::panel::gh_pr_threads,
+            gh::panel::gh_pr_reply,
+            gh::panel::gh_run_log,
             gh::issues::gh_issue_find,
             gh::issues::gh_issue_detail,
             gh::issues::gh_repo_slug,
+            start_points::origin_branches,
+            start_points::gh_open_prs,
             state_commands::usage_report,
             state_commands::usage_since,
             state_commands::plan_limits,
@@ -255,6 +280,16 @@ pub fn run() {
             health::session_health_settings,
             health::set_session_health,
             health::set_thread_health,
+            sync::sync_project,
+            sync::sync_status,
+            sync::set_main_sync,
+            sync::sync_move_commits,
+            sync::sync_undo_move,
+            schedules::schedules_list,
+            schedules::schedules_save,
+            schedules::schedules_pause,
+            schedules::schedules_run_now,
+            schedules::schedules_delete,
             uselog::append_use_log,
             uselog::use_log_path,
             uselog::clear_use_log,

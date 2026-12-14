@@ -61,7 +61,7 @@ export default function AddProject() {
       (l) => {
         if (!live) return;
         setHome(l);
-        setParent((p) => p ?? defaultParent(l));
+        setParent((p) => p ?? defaultParent(l, liveOf(getApp(), hostId).prefs.projectsFolder));
       },
       (e) => live && setError(errText(e)),
     );

@@ -915,7 +915,7 @@ export function mockPr(worktreeId: string) {
           reviewDecision: "CHANGES_REQUESTED",
           statusCheckRollup: [
             { name: "build", status: "COMPLETED", conclusion: "SUCCESS" },
-            { name: "e2e", status: "COMPLETED", conclusion: "FAILURE" },
+            { name: "e2e", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/acme/storefront/actions/runs/9876/job/54321" },
           ],
         }),
       };

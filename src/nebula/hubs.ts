@@ -221,10 +221,11 @@ function viaMachine<T>(machine: string | null, fn: () => Promise<T>): Promise<T>
 }
 
 /** Add the folder at `path` on `machine` as a project there (nebula's own
- *  AddProject, over that machine's connection). Resolves with its id. */
-export async function addProjectOn(machine: string | null, path: string): Promise<string> {
+ *  AddProject, over that machine's connection). Resolves with its id.
+ *  `createMissing` makes the folder and runs git init, when it needs them. */
+export async function addProjectOn(machine: string | null, path: string, createMissing = false): Promise<string> {
   if (isPreview() && machine) return (await import("./mockRemote")).addMockProject(machine, path);
-  const created = await viaMachine(machine, () => request("AddProject", { path, name: null, create_missing: false }));
+  const created = await viaMachine(machine, () => request("AddProject", { path, name: null, create_missing: createMissing }));
   if (!created || !("Project" in created)) throw new Error(`${machine ?? "This Mac"} didn't say which project it added.`);
   return created.Project;
 }
@@ -234,6 +235,11 @@ export async function addProjectOn(machine: string | null, path: string): Promis
 export async function portsReachOn(machine: string, ports: number[]): Promise<PortReach[]> {
   if (isPreview()) return (await import("./mockRemote")).mockPortsReach(ports);
   return viaMachine(machine, () => invoke<PortReach[]>("ports_reach", { ports }));
+}
+
+/** An app command run on `machine` (null: here), over its serve. */
+export function invokeOn<T>(machine: string | null, cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+  return viaMachine(machine, () => invoke<T>(cmd, args));
 }
 
 /** `machine`'s home folder, or null when it can't be asked. */

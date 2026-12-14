@@ -125,12 +125,16 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'top-lead',
     'lead-answers',
     'ask-line',
+    // Keeping main up to date (S87): kept by the machine (sync/store.rs).
+    'main-sync-default',
     // Drafted from the project's files, or picked by whether it's a git repo:
     // there's no one default to compare with.
     'project-description',
     'project-skills',
     'project-task-kinds',
     'project-where',
+    // S87, by the machine, as above.
+    'project-main-sync',
     'project-lead',
     'project-scheduling',
     // This Mac's phone server (S74) and pairing: the system's state, not a pref.
@@ -157,6 +161,9 @@ test("a project's Permissions and Care are changed only when it sets its own, an
   assert.equal(changed('project-push', { card: { ...card, pushAfterTurn: true } }), true);
   assert.equal(changed('project-scripts', { card: { ...card, useOrcaYaml: true } }), true);
   assert.equal(changed('project-scripts', { card: { ...card, setupCommand: '' } }), false);
+  assert.equal(changed('project-shared-files', { card }), false);
+  assert.equal(changed('project-shared-files', { card: { ...card, sharedFiles: [{ path: '.env', mode: 'copy' }] } }), true);
+  assert.deepEqual(resetFor(D, 'project-shared-files', ctx({ card: { ...card, sharedFiles: [{ path: '.env', mode: 'copy' }] } })), { kind: 'card', patch: { sharedFiles: undefined } });
   // Home's plain folder is Home as long as it has a card: nothing to put back.
   assert.equal(changed('project-home', { card: { ...card, isHome: true } }), true);
   assert.equal(changed('project-home', { card: { ...card, isHome: true }, folderHome: true }), false);

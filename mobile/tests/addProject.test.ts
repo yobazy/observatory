@@ -46,4 +46,10 @@ describe("adding a project from the phone", () => {
     expect(defaultParent(bare)).toBe("/home/me");
     expect(shortcuts(bare)).toEqual([{ label: "Home", path: "/home/me" }]);
   });
+
+  it("the desktop's Where new projects go comes first when it's set", () => {
+    const home = { path: "/home/me", parent: "/home", folders: ["Programming"], repo: false };
+    expect(defaultParent(home, "/data/code")).toBe("/data/code");
+    expect(defaultParent(home, undefined)).toBe("/home/me/Programming");
+  });
 });

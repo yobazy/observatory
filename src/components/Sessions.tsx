@@ -22,9 +22,6 @@ import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useHoverPreview } from "./HoverPreview";
-import { fanOutOf, openCompare } from "../nebula/fanout";
-import { useSessionCosts } from "../nebula/budget";
-import { money, sessionKey } from "../nebula/usage";
 import { EditorButton } from "./Editor";
 import { showChanges } from "./Inspector";
 import { setArchived, useRowMenu, type Seed } from "./RowMenu";
@@ -41,7 +38,8 @@ import { reorderKey, useReorder } from "./useReorder";
 import { Plate } from "./Plate";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BranchGlyph, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
+import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
+import { BranchNoteLine } from "./BranchNote";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -454,6 +452,7 @@ function Band({
           </button>
         </span>
       </header>
+      <BranchNoteLine worktree={worktree} />
       {git && <GitLine git={git} worktree={worktree} />}
       {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
       <BandRunLine worktree={worktree} />
@@ -586,35 +585,6 @@ function PickBar({ agents, onClear }: { agents: Agent[]; onClear: () => void }) 
 function rank(ids: string[], id: string): number {
   const i = ids.indexOf(id);
   return i < 0 ? ids.length : i;
-}
-
-/** What this branch's tasks have cost (30 days), from local agent logs. */
-function BandCost({ worktreeId }: { worktreeId: string }) {
-  const state = useAppState();
-  const costs = useSessionCosts();
-  let total = 0;
-  for (const a of Object.values(state.agents)) {
-    if (a.worktree_id === worktreeId && a.session_id) total += costs.get(sessionKey(a.kind, a.session_id)) ?? 0;
-  }
-  if (total < 0.01) return null;
-  return (
-    <span className="band-cost" title="Known estimated cost for this branch’s tasks over the last 30 days">
-      {money(total)}
-    </span>
-  );
-}
-
-/** A fanned-out attempt links to the comparison of its group. */
-function CompareLink({ worktreeId }: { worktreeId: string }) {
-  const state = useAppState();
-  const group = fanOutOf(state, worktreeId);
-  if (!group) return null;
-  const n = group.worktrees.filter((id) => state.worktrees[id]).length;
-  return (
-    <button className="band-compare" onClick={() => openCompare(group.id)} title={`One of ${n} attempts at: ${group.prompt}`}>
-      1 of {n} · Compare
-    </button>
-  );
 }
 
 /** A checkout whose folder was deleted outside nebula: git can't say

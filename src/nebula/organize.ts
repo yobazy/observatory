@@ -14,6 +14,8 @@ import { savePrefs, type DesktopPrefs } from "./theme";
 import { nextPriority, priorityLabel, type Priority } from "./priority";
 import { careLabel, withCare, type CareLevel } from "./care";
 import { withContinued } from "./continuation";
+import { withHidden } from "./hiddenProjects";
+import { withNote } from "./branchNotes";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -47,12 +49,12 @@ export function moveProject(repo: string, to: number, group?: string[]) {
 
 const folders = (prefs: DesktopPrefs) => prefs.projectFolders ?? [];
 
-/** A new folder, at the end, with `repo` in it when given. */
-export function createFolder(name: string, repo?: string) {
+/** A new folder, at the end, with `repos` in it when given. */
+export function createFolder(name: string, repos?: string | string[]) {
   const folder: ProjectFolder = { id: `f${Date.now().toString(36)}`, name, projects: [] };
   return save((prefs) => {
     const all = [...folders(prefs), folder];
-    return { ...prefs, projectFolders: repo ? placeIn(all, repo, folder.id) : all };
+    return { ...prefs, projectFolders: [repos ?? []].flat().reduce((fs, repo) => placeIn(fs, repo, folder.id), all) };
   });
 }
 
@@ -116,6 +118,17 @@ export function setProjectTags(repo: string, tags: string[]) {
     else delete projectTags[repo];
     return { ...prefs, projectTags };
   });
+}
+
+/** Hide a project from the list, or show it again (hiddenProjects.ts), and say which. */
+export async function setProjectHidden(repo: string, name: string, hidden: boolean) {
+  if (!(await save((prefs) => withHidden(prefs, repo, hidden, Date.now())))) return;
+  flash(hidden ? `Hid ${name}. It's under Hidden at the foot of the list.` : `${name} is back in the list`);
+}
+
+/** The note on the branch checked out at `path` (branchNotes.ts); empty takes it away. */
+export function setBranchNote(path: string, text: string) {
+  return save((prefs) => withNote(prefs, path, text));
 }
 
 /** Put a task at `to` in its branch. Everything above where it lands is

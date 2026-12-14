@@ -43,7 +43,7 @@ const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Pr
 export const DEFAULTS_PAGE = "defaults";
 
 /** The rows on that page; every other Projects row is on a project's page. */
-export const PROJECT_DEFAULT_ROWS = ["permissions-default", "care-default"];
+export const PROJECT_DEFAULT_ROWS = ["projects-folder", "permissions-default", "care-default", "main-sync-default"];
 
 /** The rows Home's plain folder page has (ProjectPage.tsx): no commands,
  *  worktrees, care, scope, checks, budget or lead, since it isn't a project. */
@@ -183,8 +183,10 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "ask-line", label: "Ask a lead first", hint: "Dispatch's tasks and Start task get this line when a lead is running." },
   ]),
   ...rows("Projects", "Defaults for every project", [
+    { id: "projects-folder", label: "Where new projects go", hint: "The folder Add a project clones into and creates new projects in.", keywords: ["projects folder", "clone", "create", "programming", "parent"] },
     { id: "permissions-default", label: "Permissions", hint: "How threads get their tool calls approved in a project that doesn't set its own.", keywords: ["run free", "reviewer approves", "ask me", "global"] },
     { id: "care-default", label: "Care", hint: "The care a thread gets when neither it nor its project picks one.", keywords: ["quick", "standard", "careful", "global"] },
+    { id: "main-sync-default", label: "Keep main up to date", hint: "Fetch each project's main branch and fast-forward it when that's safe.", keywords: ["sync", "pull", "fetch", "fast-forward", "origin", "git"] },
   ]),
   ...rows("Projects", "What lives here", [
     { id: "project-description", label: "Description", hint: "What lives in the project, so Dispatch knows which tasks belong.", keywords: ["card", "router"] },
@@ -197,7 +199,10 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Projects", "How tasks run", [
     { id: "project-where", label: "Where tasks run", hint: "Each task in its own worktree, or side by side in the main checkout.", keywords: ["policy", "worktree", "shared", "isolated", "concurrency"] },
+    { id: "project-base", label: "Start new work from", hint: "The branch new worktrees are cut from: New task, Dispatch and the lead.", keywords: ["base", "branch", "worktree", "develop"] },
     { id: "project-push", label: "Push after every turn", hint: "Push the branch each time a thread's turn ends. Fast-forward only.", keywords: ["git"] },
+    { id: "project-main-sync", label: "Keep main up to date", hint: "Fast-forward this project's main branch to origin's on its own: Default, On or Off.", keywords: ["sync", "pull", "fetch", "origin", "git"] },
+    { id: "project-shared-files", label: "Shared files", hint: "Files each new worktree gets from the main checkout, copied or linked, such as .env.", keywords: ["env", "node_modules", "symlink", "link", "copy", "worktree"] },
     { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
   ]),
   ...rows("Projects", "Permissions and checks", [

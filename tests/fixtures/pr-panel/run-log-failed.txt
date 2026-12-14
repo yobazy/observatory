@@ -1,0 +1,119 @@
+e2e	Install	2026-12-12T10:41:02.1180000Z ﻿##[group]Run npm ci
+e2e	Install	2026-12-12T10:41:02.1190000Z npm ci
+e2e	Install	2026-12-12T10:41:02.1200000Z ##[endgroup]
+e2e	Install	2026-12-12T10:41:09.5530000Z added 412 packages in 7s
+e2e	Run tests	﻿2026-12-12T10:41:10.0010000Z ##[group]Run npx playwright test
+e2e	Run tests	2026-12-12T10:41:10.0020000Z npx playwright test
+e2e	Run tests	2026-12-12T10:41:10.0030000Z shell: /usr/bin/bash -e {0}
+e2e	Run tests	2026-12-12T10:41:10.0040000Z ##[endgroup]
+e2e	Run tests	2026-12-12T10:41:11.2000000Z Downloading browsers 10%Downloading browsers 55%Downloading browsers 100%
+e2e	Run tests	2026-12-12T10:41:12.0010000Z   [32m✓[39m  1 [chromium] › cart.spec.ts:3:5 › cart case 1 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0020000Z   [32m✓[39m  2 [chromium] › cart.spec.ts:6:5 › cart case 2 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0030000Z   [32m✓[39m  3 [chromium] › cart.spec.ts:9:5 › cart case 3 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0040000Z   [32m✓[39m  4 [chromium] › cart.spec.ts:12:5 › cart case 4 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0050000Z   [32m✓[39m  5 [chromium] › cart.spec.ts:15:5 › cart case 5 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0060000Z   [32m✓[39m  6 [chromium] › cart.spec.ts:18:5 › cart case 6 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0070000Z   [32m✓[39m  7 [chromium] › cart.spec.ts:21:5 › cart case 7 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0080000Z   [32m✓[39m  8 [chromium] › cart.spec.ts:24:5 › cart case 8 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:12.0090000Z   [32m✓[39m  9 [chromium] › cart.spec.ts:27:5 › cart case 9 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0100000Z   [32m✓[39m  10 [chromium] › cart.spec.ts:30:5 › cart case 10 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0110000Z   [32m✓[39m  11 [chromium] › cart.spec.ts:33:5 › cart case 11 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0120000Z   [32m✓[39m  12 [chromium] › cart.spec.ts:36:5 › cart case 12 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0130000Z   [32m✓[39m  13 [chromium] › cart.spec.ts:39:5 › cart case 13 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0140000Z   [32m✓[39m  14 [chromium] › cart.spec.ts:42:5 › cart case 14 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0150000Z   [32m✓[39m  15 [chromium] › cart.spec.ts:45:5 › cart case 15 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0160000Z   [32m✓[39m  16 [chromium] › cart.spec.ts:48:5 › cart case 16 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0170000Z   [32m✓[39m  17 [chromium] › cart.spec.ts:51:5 › cart case 17 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0180000Z   [32m✓[39m  18 [chromium] › cart.spec.ts:54:5 › cart case 18 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:13.0190000Z   [32m✓[39m  19 [chromium] › cart.spec.ts:57:5 › cart case 19 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0200000Z   [32m✓[39m  20 [chromium] › cart.spec.ts:60:5 › cart case 20 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0210000Z   [32m✓[39m  21 [chromium] › cart.spec.ts:63:5 › cart case 21 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0220000Z   [32m✓[39m  22 [chromium] › cart.spec.ts:66:5 › cart case 22 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0230000Z   [32m✓[39m  23 [chromium] › cart.spec.ts:69:5 › cart case 23 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0240000Z   [32m✓[39m  24 [chromium] › cart.spec.ts:72:5 › cart case 24 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0250000Z   [32m✓[39m  25 [chromium] › cart.spec.ts:75:5 › cart case 25 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0260000Z   [32m✓[39m  26 [chromium] › cart.spec.ts:78:5 › cart case 26 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0270000Z   [32m✓[39m  27 [chromium] › cart.spec.ts:81:5 › cart case 27 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0280000Z   [32m✓[39m  28 [chromium] › cart.spec.ts:84:5 › cart case 28 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:14.0290000Z   [32m✓[39m  29 [chromium] › cart.spec.ts:87:5 › cart case 29 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0300000Z   [32m✓[39m  30 [chromium] › cart.spec.ts:90:5 › cart case 30 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0310000Z   [32m✓[39m  31 [chromium] › cart.spec.ts:93:5 › cart case 31 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0320000Z   [32m✓[39m  32 [chromium] › cart.spec.ts:96:5 › cart case 32 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0330000Z   [32m✓[39m  33 [chromium] › cart.spec.ts:99:5 › cart case 33 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0340000Z   [32m✓[39m  34 [chromium] › cart.spec.ts:102:5 › cart case 34 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0350000Z   [32m✓[39m  35 [chromium] › cart.spec.ts:105:5 › cart case 35 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0360000Z   [32m✓[39m  36 [chromium] › cart.spec.ts:108:5 › cart case 36 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0370000Z   [32m✓[39m  37 [chromium] › cart.spec.ts:111:5 › cart case 37 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0380000Z   [32m✓[39m  38 [chromium] › cart.spec.ts:114:5 › cart case 38 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:15.0390000Z   [32m✓[39m  39 [chromium] › cart.spec.ts:117:5 › cart case 39 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0400000Z   [32m✓[39m  40 [chromium] › cart.spec.ts:120:5 › cart case 40 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0410000Z   [32m✓[39m  41 [chromium] › cart.spec.ts:123:5 › cart case 41 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0420000Z   [32m✓[39m  42 [chromium] › cart.spec.ts:126:5 › cart case 42 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0430000Z   [32m✓[39m  43 [chromium] › cart.spec.ts:129:5 › cart case 43 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0440000Z   [32m✓[39m  44 [chromium] › cart.spec.ts:132:5 › cart case 44 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0450000Z   [32m✓[39m  45 [chromium] › cart.spec.ts:135:5 › cart case 45 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0460000Z   [32m✓[39m  46 [chromium] › cart.spec.ts:138:5 › cart case 46 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0470000Z   [32m✓[39m  47 [chromium] › cart.spec.ts:141:5 › cart case 47 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0480000Z   [32m✓[39m  48 [chromium] › cart.spec.ts:144:5 › cart case 48 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:16.0490000Z   [32m✓[39m  49 [chromium] › cart.spec.ts:147:5 › cart case 49 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0500000Z   [32m✓[39m  50 [chromium] › cart.spec.ts:150:5 › cart case 50 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0510000Z   [32m✓[39m  51 [chromium] › cart.spec.ts:153:5 › cart case 51 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0520000Z   [32m✓[39m  52 [chromium] › cart.spec.ts:156:5 › cart case 52 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0530000Z   [32m✓[39m  53 [chromium] › cart.spec.ts:159:5 › cart case 53 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0540000Z   [32m✓[39m  54 [chromium] › cart.spec.ts:162:5 › cart case 54 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0550000Z   [32m✓[39m  55 [chromium] › cart.spec.ts:165:5 › cart case 55 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0560000Z   [32m✓[39m  56 [chromium] › cart.spec.ts:168:5 › cart case 56 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0570000Z   [32m✓[39m  57 [chromium] › cart.spec.ts:171:5 › cart case 57 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0580000Z   [32m✓[39m  58 [chromium] › cart.spec.ts:174:5 › cart case 58 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:17.0590000Z   [32m✓[39m  59 [chromium] › cart.spec.ts:177:5 › cart case 59 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0600000Z   [32m✓[39m  60 [chromium] › cart.spec.ts:180:5 › cart case 60 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0610000Z   [32m✓[39m  61 [chromium] › cart.spec.ts:183:5 › cart case 61 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0620000Z   [32m✓[39m  62 [chromium] › cart.spec.ts:186:5 › cart case 62 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0630000Z   [32m✓[39m  63 [chromium] › cart.spec.ts:189:5 › cart case 63 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0640000Z   [32m✓[39m  64 [chromium] › cart.spec.ts:192:5 › cart case 64 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0650000Z   [32m✓[39m  65 [chromium] › cart.spec.ts:195:5 › cart case 65 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0660000Z   [32m✓[39m  66 [chromium] › cart.spec.ts:198:5 › cart case 66 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0670000Z   [32m✓[39m  67 [chromium] › cart.spec.ts:201:5 › cart case 67 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0680000Z   [32m✓[39m  68 [chromium] › cart.spec.ts:204:5 › cart case 68 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:18.0690000Z   [32m✓[39m  69 [chromium] › cart.spec.ts:207:5 › cart case 69 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0700000Z   [32m✓[39m  70 [chromium] › cart.spec.ts:210:5 › cart case 70 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0710000Z   [32m✓[39m  71 [chromium] › cart.spec.ts:213:5 › cart case 71 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0720000Z   [32m✓[39m  72 [chromium] › cart.spec.ts:216:5 › cart case 72 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0730000Z   [32m✓[39m  73 [chromium] › cart.spec.ts:219:5 › cart case 73 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0740000Z   [32m✓[39m  74 [chromium] › cart.spec.ts:222:5 › cart case 74 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0750000Z   [32m✓[39m  75 [chromium] › cart.spec.ts:225:5 › cart case 75 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0760000Z   [32m✓[39m  76 [chromium] › cart.spec.ts:228:5 › cart case 76 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0770000Z   [32m✓[39m  77 [chromium] › cart.spec.ts:231:5 › cart case 77 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0780000Z   [32m✓[39m  78 [chromium] › cart.spec.ts:234:5 › cart case 78 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:19.0790000Z   [32m✓[39m  79 [chromium] › cart.spec.ts:237:5 › cart case 79 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0800000Z   [32m✓[39m  80 [chromium] › cart.spec.ts:240:5 › cart case 80 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0810000Z   [32m✓[39m  81 [chromium] › cart.spec.ts:243:5 › cart case 81 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0820000Z   [32m✓[39m  82 [chromium] › cart.spec.ts:246:5 › cart case 82 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0830000Z   [32m✓[39m  83 [chromium] › cart.spec.ts:249:5 › cart case 83 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0840000Z   [32m✓[39m  84 [chromium] › cart.spec.ts:252:5 › cart case 84 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0850000Z   [32m✓[39m  85 [chromium] › cart.spec.ts:255:5 › cart case 85 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0860000Z   [32m✓[39m  86 [chromium] › cart.spec.ts:258:5 › cart case 86 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0870000Z   [31m✘[39m  87 [chromium] › cart.spec.ts:261:5 › cart case 87 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0880000Z   [32m✓[39m  88 [chromium] › cart.spec.ts:264:5 › cart case 88 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:20.0890000Z   [32m✓[39m  89 [chromium] › cart.spec.ts:267:5 › cart case 89 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0900000Z   [32m✓[39m  90 [chromium] › cart.spec.ts:270:5 › cart case 90 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0910000Z   [32m✓[39m  91 [chromium] › cart.spec.ts:273:5 › cart case 91 [2m(1.1s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0920000Z   [32m✓[39m  92 [chromium] › cart.spec.ts:276:5 › cart case 92 [2m(1.2s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0930000Z   [32m✓[39m  93 [chromium] › cart.spec.ts:279:5 › cart case 93 [2m(1.3s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0940000Z   [32m✓[39m  94 [chromium] › cart.spec.ts:282:5 › cart case 94 [2m(1.4s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0950000Z   [32m✓[39m  95 [chromium] › cart.spec.ts:285:5 › cart case 95 [2m(1.5s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0960000Z   [32m✓[39m  96 [chromium] › cart.spec.ts:288:5 › cart case 96 [2m(1.6s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0970000Z   [32m✓[39m  97 [chromium] › cart.spec.ts:291:5 › cart case 97 [2m(1.7s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0980000Z   [32m✓[39m  98 [chromium] › cart.spec.ts:294:5 › cart case 98 [2m(1.8s)[22m
+e2e	Run tests	2026-12-12T10:41:21.0990000Z   [32m✓[39m  99 [chromium] › cart.spec.ts:297:5 › cart case 99 [2m(1.9s)[22m
+e2e	Run tests	2026-12-12T10:41:22.1000000Z   [32m✓[39m  100 [chromium] › cart.spec.ts:300:5 › cart case 100 [2m(1.0s)[22m
+e2e	Run tests	2026-12-12T10:41:30.0000000Z 
+e2e	Run tests	2026-12-12T10:41:30.0010000Z   1) [chromium] › cart.spec.ts:261:5 › [1mtwo updates in one tick[22m
+e2e	Run tests	2026-12-12T10:41:30.0020000Z     Error: expect(received).toBe(expected)
+e2e	Run tests	2026-12-12T10:41:30.0030000Z     Expected: [32m2[39m
+e2e	Run tests	2026-12-12T10:41:30.0040000Z     Received: [31m1[39m
+e2e	Run tests	2026-12-12T10:41:30.0050000Z 
+e2e	Run tests	2026-12-12T10:41:30.0060000Z   [31m1 failed[39m
+e2e	Run tests	2026-12-12T10:41:30.0070000Z   [32m99 passed[39m (18.2s)
+e2e	Run tests	2026-12-12T10:41:30.1000000Z ##[error]Process completed with exit code 1.
+

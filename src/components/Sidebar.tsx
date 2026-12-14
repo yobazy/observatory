@@ -13,16 +13,21 @@ import { LoadMeter } from "./Activity";
 import { Pet } from "./Pet";
 import { LooseRows } from "./LooseSand";
 import { ProjectIcon, useProjectColorStyle, useProjectMenu } from "./ProjectIcon";
+import { SyncMark, useSyncLine } from "./SyncMark";
 import { PriorityMark } from "./Organize";
 import { ParkNotice } from "./Park";
 import { InboxFeed } from "./InboxFeed";
-import { createFolder, deleteFolder, moveFolder, moveInFolder, moveProject, moveToFolder, renameFolder, shiftFolder, toggleFolder } from "../nebula/organize";
-import { allTags, cleanTag, layout, matches, type ProjectFolder } from "../nebula/folders";
+import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shiftFolder } from "../nebula/organize";
+import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
+import { sidebarList } from "../nebula/hiddenProjects";
+import { HiddenProjects } from "./HiddenProjects";
+import { FolderGroup, fileInto, LOOSE } from "./SidebarFolder";
 import { carriedTags } from "../nebula/threadtags";
 import { FolderGlyph } from "./ProjectOrganize";
 import { ContextMenu, type MenuItem } from "./Menu";
+import type { AddWay } from "./AddProjectDialog";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
-import { reorderKey, useReorder, type DropInto } from "./useReorder";
+import { reorderKey, useReorder } from "./useReorder";
 import { LeadMark, LinkDot, TopLeadRow } from "./SidebarLead";
 import { Fold } from "./Fold";
 import { RiverActions } from "./SidebarRiver";
@@ -32,16 +37,6 @@ import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebul
 import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
 import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
-
-/** The drop group (useReorder's `data-drop-into`) of the projects in no
- *  folder; a folder's is its id. */
-const LOOSE = "";
-
-/** A project held over a folder goes into it; over the list, out of its folder. */
-const fileInto = (own: string): DropInto => ({
-  own,
-  onDrop: (repo, into) => void moveToFolder(repo, into === LOOSE ? null : into),
-});
 
 import { selectAgent } from "./selectAgent";
 export { selectAgent };
@@ -53,7 +48,7 @@ export function Sidebar({
   onHide,
   onNewTask,
 }: {
-  onAddProject: () => void;
+  onAddProject: (way?: AddWay) => void;
   onHide: () => void;
   onNewTask: (worktree?: string) => void;
 }) {
@@ -68,10 +63,12 @@ export function Sidebar({
   const projectMenu = useProjectMenu();
   // Dragging reorders the whole list, so not while it's filtered.
   const filtered = !!query || needsOnly || !!chip;
-  const projects = useMemo(() => sortedProjects(state), [state]);
+  // Hidden projects (S94) wait under Hidden at the foot, out of the rest.
+  const list = useMemo(() => sidebarList(sortedProjects(state), state.prefs), [state]);
+  const projects = list.shown;
   const chips = useChipProjects(projects, chip);
   // Unfiltered, the list is folders first, then the projects in none.
-  const grouped = useMemo(() => layout(projects, state.prefs), [projects, state.prefs]);
+  const grouped = list.grouped;
   const looseRepos = grouped.loose.map((p) => p.repo_path);
   const reorder = useReorder((repo, to) => void moveProject(repo, to, looseRepos), !filtered, fileInto(LOOSE));
   const folderOrder = useReorder((id, to) => void moveFolder(id, to), !filtered);
@@ -110,7 +107,7 @@ export function Sidebar({
   }, [projects, chips.shown, query, needsOnly, state, threadTags]);
   const hiddenCount = (chips.shown ?? projects).length - shown.length;
   // The order on screen, which ⌘1–9 count in: a folded folder's projects aren't.
-  const onScreen = filtered ? shown : [...grouped.folders.flatMap((g) => (g.folder.collapsed ? [] : g.projects)), ...grouped.loose];
+  const onScreen = filtered ? shown : list.keyed;
   const keyOf = (p: Project) => (filtered ? null : onScreen.indexOf(p));
 
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
@@ -146,6 +143,7 @@ export function Sidebar({
     );
   };
 
+  const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
   const [folderMenu, setFolderMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
   const [folderDialog, setFolderDialog] = useState<TextDialogSpec | ConfirmDialogSpec | null>(null);
   const openFolderMenu = (e: React.MouseEvent, folder: ProjectFolder) => {
@@ -268,7 +266,16 @@ export function Sidebar({
           >
             <FolderGlyph plus />
           </button>
-          <button className="icon-btn" onClick={onAddProject} title="Add a project: a git folder for nebula to run agents in (⌘O)" aria-label="Add project">
+          <button
+            className="icon-btn"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setAddMenu({ x: r.left, y: r.bottom + 4 });
+            }}
+            title="Add a project: browse to a folder, clone one, or create one (⌘O for the dialog)"
+            aria-label="Add project"
+            aria-haspopup="menu"
+          >
             +
           </button>
         </div>
@@ -373,8 +380,8 @@ export function Sidebar({
                 `No project matches “${query}”.`
               ) : (
                 <>
-                  <p>No projects yet.</p>
-                  <button className="btn" onClick={onAddProject}>
+                  <p>{list.hidden.length ? "Every project is hidden. Unhide one below." : "No projects yet."}</p>
+                  <button className="btn" onClick={() => onAddProject()}>
                     Add a project <kbd>⌘O</kbd>
                   </button>
                 </>
@@ -382,79 +389,30 @@ export function Sidebar({
             </li>
           )}
         </ul>
+        {list.hidden.length > 0 && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
           </>
         )}
       </PreviewArea>
 
       {projectMenu.element}
       {folderMenu && <ContextMenu {...folderMenu} onClose={() => setFolderMenu(null)} />}
+      {addMenu && (
+        <ContextMenu
+          {...addMenu}
+          label="Add a project"
+          items={[
+            { label: "Browse folder…", run: () => onAddProject("browse") },
+            { label: "Clone from URL…", run: () => onAddProject("clone") },
+            { label: "Create new project…", run: () => onAddProject("create") },
+          ]}
+          onClose={() => setAddMenu(null)}
+        />
+      )}
       {folderDialog?.kind === "text" && <TextDialog d={folderDialog} onClose={() => setFolderDialog(null)} />}
       {folderDialog?.kind === "confirm" && <ConfirmDialog d={folderDialog} onClose={() => setFolderDialog(null)} />}
       <Pet on={state.prefs.pet !== false} />
       <UpdateReady />
     </nav>
-  );
-}
-
-/** A folder of projects: its header folds it away, keeping what's inside
- *  waiting, working or unread in sight, and drags it among the folders. Its
- *  projects drag among themselves, onto another folder, or out to the list;
- *  a project dragged onto it goes in. */
-function FolderGroup({
-  folder,
-  projects,
-  row,
-  onMenu,
-  onHeadDown,
-  onHeadKey,
-}: {
-  folder: ProjectFolder;
-  projects: Project[];
-  row: (p: Project, i: number, count: number, move: (to: number) => void) => React.ReactNode;
-  onMenu: (e: React.MouseEvent, folder: ProjectFolder) => void;
-  onHeadDown: (e: React.PointerEvent<HTMLElement>) => void;
-  onHeadKey: (e: React.KeyboardEvent) => void;
-}) {
-  const state = useAppState();
-  const reorder = useReorder((repo, to) => void moveInFolder(folder.id, repo, to), true, fileInto(folder.id));
-  const agents = projects.flatMap((p) => projectAgents(state, p.id));
-  const needs = agents.filter((a) => a.status === "needs_feedback").length;
-  const running = agents.filter((a) => a.status === "running").length;
-  const unseen = agents.filter((a) => a.status === "finished" && a.unseen).length;
-  const open = !folder.collapsed;
-  return (
-    <section className={`folder${open ? " is-open" : ""}`} aria-label={`${folder.name} folder`} data-drop-into={folder.id}>
-      <button
-        className="folder-head"
-        onClick={() => void toggleFolder(folder.id)}
-        onContextMenu={(e) => onMenu(e, folder)}
-        onPointerDown={onHeadDown}
-        onKeyDown={onHeadKey}
-        aria-expanded={open}
-        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        title={`${folder.name}: ${projects.length} ${projects.length === 1 ? "project" : "projects"}. Click to ${open ? "fold it away" : "open it"}; drag to move it; right-click to rename or delete it. Drag a project onto it to put it in.`}
-      >
-        <span className="folder-chev" aria-hidden>▸</span>
-        <FolderGlyph open={open} />
-        <span className="folder-name">{folder.name}</span>
-        <span className="folder-count">{projects.length}</span>
-        {!open && (
-          <span className="project-meta">
-            <StatusPips needs={needs} running={running} unseen={unseen} />
-          </span>
-        )}
-      </button>
-      <Fold open={open}>
-        <ul className="project-list in-folder" ref={reorder.list}>
-          {projects.map((p, i) => (
-            <li key={p.id} {...reorder.item(p.repo_path)}>
-              {row(p, i, projects.length, (to) => void moveInFolder(folder.id, p.repo_path, to))}
-            </li>
-          ))}
-          {projects.length === 0 && <li className="folder-empty">Empty. Drag a project here, or right-click one and pick Move to folder.</li>}
-        </ul>
-      </Fold>
-    </section>
   );
 }
 
@@ -496,6 +454,7 @@ function ProjectRow({
   const { missingProjects, prefs } = useAppState();
   const missing = !!missingProjects[project.id];
   const tags = prefs.projectTags?.[project.repo_path] ?? [];
+  const synced = useSyncLine(project.repo_path);
 
   return (
     <button
@@ -510,7 +469,7 @@ function ProjectRow({
       title={
         missing
           ? `Folder not found: ${project.repo_path}`
-          : `${project.name}\n${project.repo_path}${summary ? `\n${summary}` : ""}\nRight-click for folders, a name of your own, tags, icon and color.`
+          : `${project.name}\n${project.repo_path}${summary ? `\n${summary}` : ""}${synced ? `\n${synced}` : ""}\nRight-click for folders, a name of your own, tags, icon and color.`
       }
     >
       <span className="project-line">
@@ -527,6 +486,7 @@ function ProjectRow({
               !
             </span>
           )}
+          <SyncMark repo={project.repo_path} />
           <StatusPips needs={needs} running={running} unseen={unseen} />
           {running + needs + unseen === 0 && index !== null && index < 9 && (
             <kbd className="project-key">⌘{index + 1}</kbd>
