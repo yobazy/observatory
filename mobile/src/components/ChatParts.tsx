@@ -1,10 +1,11 @@
 // The pieces of a lead's chat (S77), as the desktop's ProjectChat.tsx draws
-// them: your messages on the right, the lead's replies on the left (its
-// face beside the first of a run), a question it passes on to you
+// them: your messages on the right, the lead's replies on the left in its
+// tint (its face beside the first of a run), a question it passes on to you
 // with Answer, the app's [observatory] lines as small centred lines, a task
 // it started on four steps, and an ask with Yes and No. S82: a task reaching
 // Merged while you watch gets a burst of sparks and a buzz, once. S105: the
-// bubbles are Bubble.tsx's, yours in the project's tint, replies grey.
+// bubbles are Bubble.tsx's, yours in the project's tint, the lead's in its
+// pet's (the user kept that on 2026-12-14).
 import { useEffect, useRef, useState } from "react";
 import { Animated, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
@@ -44,13 +45,13 @@ function Side({ lead, first }: { lead: LeadEntry; first: boolean }) {
   return first ? <LeadFace pet={lead.pet} size={FACE} /> : <View style={{ width: FACE }} />;
 }
 
-/** A reply, or part of one: on the left, on neutral grey as every reply is
- *  (S105); the lead's face beside it says whose. */
+/** A reply, or part of one: on the left, in the lead's tint. */
 export function Said({ lead, first, children }: { lead: LeadEntry; first: boolean; children: React.ReactNode }) {
+  const t = tintOf(lead);
   return (
     <View style={[styles.saidRow, !first && { marginTop: -6 }]}>
       <Side lead={lead} first={first} />
-      <ReplyBubble style={styles.said}>{children}</ReplyBubble>
+      <ReplyBubble style={[styles.said, { backgroundColor: mix(t, C.raised, 0.14), borderColor: mix(t, C.panel, 0.28), borderWidth: 1 }]}>{children}</ReplyBubble>
     </View>
   );
 }
