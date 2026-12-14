@@ -217,6 +217,11 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   so a round of answers is Tab, `⌘↵`, Tab, `⌘↵`.
 - **Select part of a reply** and choose **Reply about this** to quote it. A file named in a reply
   opens in the preview, a PR number links to the PR, and an edit step shows its diff.
+- **Diffs** are colored by language with the words that changed marked, and numbered only where
+  the log says where the change landed. A new, deleted or moved file shows as one (a move as
+  ~~old~~ → new). After a turn, its changed files list each file's type (or Deleted), its path in
+  the checkout and **Open**, counting what its subagents changed; opening a file shows every
+  change to it.
 - **Run** beside a shell command in a reply sends it to the thread as `! <command>`, so it runs
   there and its output lands in the thread. A permission prompt shows the command it's asking
   about above its choices.
