@@ -123,16 +123,21 @@
 }
 .goto-next {
   height: 30px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--st-waiting) 55%, transparent);
   border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--st-waiting) 14%, transparent);
   color: var(--st-waiting);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
 }
+/* The name keeps what room is left; its status chip goes, as the dot on
+   its plate says the same. */
 .app.is-phone .column-terminal:has(.goto-next) .thread-band .pane-title {
-  padding-right: 200px;
+  padding-right: 184px;
+}
+.app.is-phone .column-terminal:has(.goto-next) .thread-band .pane-meta {
+  display: none;
 }
