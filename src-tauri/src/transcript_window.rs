@@ -26,6 +26,7 @@ impl Reading {
             dropped: self.dropped,
             turn_ended_at: self.turn_ended_at,
             last,
+            meter: self.meter.said(self.dropped),
         }
     }
 }

@@ -1,0 +1,246 @@
+/* The Read view's context parts: the gauge beside the reply box
+   (ContextGauge.tsx), a compaction's sizes and the running row
+   (HealthParts.tsx), the usage-limit card and the Continue chip over the box
+   (LimitCard.tsx). */
+
+/* The gauge: a 16px ring beside the box, before Stop when there is one. */
+.rd-compose > .rd-gauge-at {
+  position: relative;
+  align-self: flex-end;
+  display: grid;
+  place-items: center;
+  height: 48px;
+}
+.rd-gauge {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--faint);
+  cursor: default;
+  transition: background-color var(--t-micro) var(--ease-smooth), color var(--t-micro) var(--ease-smooth);
+}
+.rd-gauge:hover,
+.rd-gauge[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.rd-gauge:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 1px;
+}
+.rd-gauge-track {
+  fill: none;
+  stroke: currentColor;
+  opacity: 0.3;
+}
+.rd-gauge.is-unknown .rd-gauge-track {
+  stroke-dasharray: 2 2.4;
+  opacity: 0.6;
+}
+.rd-gauge-fill {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.rd-gauge.is-ok {
+  color: var(--muted);
+}
+.rd-gauge.is-warn {
+  color: var(--amber);
+}
+.rd-gauge.is-fail {
+  color: var(--st-error);
+}
+/* Its card, over the ring at the box's right: grows from the ring, fades out. */
+.rd-gauge-card {
+  position: absolute;
+  right: -4px;
+  bottom: calc(100% + 2px);
+  z-index: 6;
+  display: grid;
+  gap: 8px;
+  width: 232px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  transform-origin: calc(100% - 18px) 100%;
+  opacity: 0;
+  transform: scale(var(--scale-pop, 0.95));
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity var(--t-exit) var(--ease-smooth),
+    transform var(--t-exit) var(--ease-smooth),
+    visibility 0s linear var(--t-exit);
+}
+.rd-gauge-card[data-open] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition:
+    opacity var(--t-ui) var(--ease-snappy),
+    transform var(--t-ui) var(--ease-snappy),
+    visibility 0s;
+}
+.rd-gauge-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+}
+.rd-gauge-nums {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.rd-gauge-bar {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.rd-gauge-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--muted);
+  transform-origin: left;
+}
+.rd-gauge-bar.is-warn > span {
+  background: var(--amber);
+}
+.rd-gauge-bar.is-fail > span {
+  background: var(--st-error);
+}
+.rd-gauge-note {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+/* Send sits inside the box at its corner (styles.css): beside the ring now. */
+.rd-compose:has(> .rd-gauge-at) > .btn-primary {
+  right: 72px;
+}
+@media (max-width: 560px) {
+  /* On a narrow pane the card keeps inside it. */
+  .rd-gauge-card {
+    width: min(232px, calc(100vw - 32px));
+  }
+}
+/* A compaction's recap: its sizes after the fold's line. */
+.rd-compact-sizes {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+/* Compacting now: a quiet line with a breathing dot, an ongoing state. */
+.rd-compacting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  animation: fade var(--t-ui) var(--ease-snappy);
+}
+.rd-compacting-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: breathe 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-compacting-dot {
+    animation: none;
+  }
+}
+
+/* The usage-limit card, over the reply box. It comes in with the dock's
+   other cards and leaves as a fade (useExit). */
+.rd-limit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  max-width: calc(var(--rd-measure) - 56px);
+  width: calc(100% - 56px);
+  margin: 0 auto 4px;
+  padding: 9px 10px 9px 14px;
+  border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--amber) 8%, var(--term));
+  font-size: 12.5px;
+  animation: pop var(--t-ui) var(--ease-snappy);
+  transform-origin: 50% 100%;
+}
+.rd-limit-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+.rd-limit-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-left: auto;
+}
+.rd-limit-when {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.rd-limit-go:disabled {
+  opacity: 0.55;
+}
+/* Continue after a turn you stopped: a quiet chip at the box's left. */
+.rd-continue-chip {
+  align-self: flex-start;
+  margin: 0 0 4px max(28px, calc((100% - var(--rd-measure)) / 2 + 28px));
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  animation: fade var(--t-ui) var(--ease-snappy);
+  transition: color var(--t-micro) var(--ease-smooth), border-color var(--t-micro) var(--ease-smooth);
+}
+.rd-continue-chip:hover,
+.rd-continue-chip:focus-visible {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+.rd-continue-chip:active {
+  transform: scale(0.97);
+}
+.app.is-phone .rd-limit {
+  width: calc(100% - 24px);
+}
+.app.is-phone .rd-continue-chip {
+  margin-left: 12px;
+}
+
+/* The phone's pill holds +, the text, the mic and Send (web/chat.css): the
+   ring goes in it too, before the mic. */
+.app.is-phone .rd-compose > .rd-gauge-at {
+  position: absolute;
+  right: 88px;
+  bottom: calc(var(--pill-b) + 6px);
+  height: 32px;
+}
+.app.is-phone .rd-compose:has(> .rd-gauge-at) textarea {
+  padding-right: 116px;
+}

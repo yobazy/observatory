@@ -59,6 +59,15 @@ Adapted in the Read view:
 
 Adapted elsewhere:
 
+- `src/components/reader/ContextGauge.tsx` and `src/nebula/contextGauge.ts`: the reply box's
+  context ring, its label and hover card, opening and closing on a delay, not taking focus
+  (`src/renderer/src/components/native-chat/usage/NativeChatContextUsageRing.tsx`,
+  `native-chat-context-usage-answer.ts`).
+- `src/components/reader/LimitCard.tsx` and `src/nebula/limitCard.ts`: the usage-limit card's
+  words, Continue once the limit resets, and Continue after a stopped turn
+  (`src/renderer/src/components/native-chat/usage/NativeChatUsageLimitCard.tsx`,
+  `native-chat-usage-limit-row-words.ts`, `native-chat-usage-limit-dock-state.ts`,
+  `NativeChatInterruptedContinue.tsx`).
 - `src/nebula/readerView.ts`: the Read view's loading, error, empty and ready states, keeping what's
   on screen through a retryable error
   (`src/renderer/src/components/native-chat/session/status/native-chat-view-state.ts`).

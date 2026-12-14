@@ -10,6 +10,8 @@ import { draftFor, keepDraft, onDraftAdded, withoutToken } from "../../nebula/dr
 import { rubOut, unsentLine } from "../../nebula/typed";
 import { choose, tokenAt, type Pick } from "../../nebula/pickers";
 import { enqueue, isIdle, queuedSentAt, unqueue, type Queued } from "../../nebula/queue";
+import { due } from "../../nebula/queuegate";
+import { when } from "../../nebula/limitCard";
 import { flash, getState } from "../../nebula/store";
 import { CATCH_UP } from "../../nebula/replycard";
 import type { Entry } from "../../nebula/transcript";
@@ -20,6 +22,8 @@ import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
 import { PickerMenu, usePicks } from "./Pickers";
+import { ContextGauge } from "./ContextGauge";
+import type { TContext } from "../../nebula/contextGauge";
 
 export interface Draft {
   draft: string;
@@ -114,6 +118,8 @@ export function Composer(p: {
   /** Your message is a thread's ("Message storefront"), with chat bubbles. */
   messageTo: string | null;
   send: (thenNext: boolean) => void;
+  /** How full its context is, for the gauge beside the box. */
+  context?: TContext;
 }) {
   const { agent, d, box, waiting, question } = p;
   const { draft } = d;
@@ -246,6 +252,7 @@ export function Composer(p: {
               }
             }}
           />
+          <ContextGauge context={p.context} agent={agent.id} />
           {agent.status === "running" && !p.atPrompt && !p.outgoing ? (
             <StopButton agent={agent} />
           ) : (
@@ -284,18 +291,25 @@ export function QueueRows({
   onEdit: (q: Queued) => void;
 }) {
   const goes = atPrompt || isIdle(agent);
-  return queue.map((q) => (
+  const now = Date.now();
+  // The queue goes in order: what's behind a continue held for a limit's reset waits for it too.
+  const held = queue.findIndex((q) => !due(q, now));
+  return queue.map((q, i) => (
     <div key={q.id} className="rd-you is-queued">
       {q.text}
       <span className="rd-queued-bar">
         <span>
-          {atPrompt && q.afterAgents
-            ? "Queued, sent when its agents finish"
-            : goes
-              ? "Queued. Its turn is over, so it goes in a moment"
-              : "Queued, sent when its turn ends"}
+          {!due(q, now)
+            ? `Queued, sent ${when(q.notBefore!, now)} when the limit resets`
+            : held >= 0 && held < i
+              ? "Queued, sent after the limit resets"
+              : atPrompt && q.afterAgents
+                ? "Queued, sent when its agents finish"
+                : goes
+                  ? "Queued. Its turn is over, so it goes in a moment"
+                  : "Queued, sent when its turn ends"}
         </span>
-        {goes && (
+        {goes && due(q, now) && (
           <button className="link-btn" onClick={() => onSendNow(q)}>
             Send now
           </button>

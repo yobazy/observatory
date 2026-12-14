@@ -1,6 +1,7 @@
 // A thread as a conversation (transcript.rs), for the reader view: the
 // entries, kept in step as the thread grows, and a run of tool calls said
 // in one line. Kept free of the app so its tests run under plain Node.
+import type { TCompaction, TContext, TLimit } from "./contextGauge.ts";
 
 export interface TStep {
   tool: string;
@@ -79,6 +80,11 @@ export interface Transcript {
    *  newest entries (transcript.rs); an older one leaves it out and sends
    *  them all. */
   last?: number;
+  /** How full the context was at the newest request, each compaction's
+   *  size, and a usage limit it stopped at (transcript_meter.rs). */
+  context?: TContext;
+  compactions?: TCompaction[];
+  limit?: TLimit;
 }
 
 /** Its turn is over and only subagents are out: the thread reads what you

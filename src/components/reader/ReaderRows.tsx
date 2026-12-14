@@ -9,6 +9,7 @@ import type { Entry } from "../../nebula/transcript";
 import type { EntryPlan } from "../../nebula/readerTodos";
 import type { ChangedFile } from "../../nebula/readerDiff";
 import type { Subagent } from "../../nebula/subagents";
+import type { TCompaction } from "../../nebula/contextGauge";
 import { fullTime } from "../../nebula/readerTurns";
 import { picturesIn } from "../../nebula/drafts";
 import { Stamp, TimeDivider, WorkedFor } from "../ReaderTime";
@@ -112,11 +113,14 @@ export interface RowProps {
   thisTurn?: boolean;
   /** Its subagents open in a sheet (not Codex's: their logs aren't kept). */
   opens?: boolean;
+  // A compaction's recap.
+  /** Its sizes before and after, from the log. */
+  compaction?: TCompaction | null;
 }
 
 /** Props compared by what they say, not by identity: small objects made
  *  again on every poll (your answers, a plan, a check-in's state). */
-const BY_VALUE = new Set(["picks", "marks", "changed", "plan", "worked", "checkIn", "prs"]);
+const BY_VALUE = new Set(["picks", "marks", "changed", "plan", "worked", "checkIn", "prs", "compaction"]);
 
 function sameRow(a: RowProps, b: RowProps): boolean {
   const keys = Object.keys(a) as (keyof RowProps)[];
@@ -159,7 +163,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
       ) : e.kind === "steps" ? (
         <StepsRow {...p} />
       ) : e.kind === "summary" ? (
-        <Compacted entry={e} agent={p.plain ? undefined : p.agentId}>
+        <Compacted entry={e} agent={p.plain ? undefined : p.agentId} compaction={p.compaction}>
           <Md text={e.text} />
         </Compacted>
       ) : (

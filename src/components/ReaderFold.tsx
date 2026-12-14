@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
  *  conversation.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/messages/reasoning/NativeChatReasoningRow.tsx */
-export function Fold({ line, children }: { line: string; children: ReactNode }) {
+export function Fold({ line, children }: { line: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rd-thought">
