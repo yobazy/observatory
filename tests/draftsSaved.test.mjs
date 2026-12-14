@@ -96,6 +96,10 @@ test('a draft left a month on a thread you never went back to is let go', async 
   const app = await launch();
   assert.equal(app.draftFor('old'), '');
   assert.equal(app.draftFor('recent'), 'from last week');
+  // It leaves storage with the next write, so old drafts don't pile up there.
+  app.keepDraft('new', 'from today');
+  app.saveDrafts();
+  assert.deepEqual(Object.keys(saved()).sort(), ['new', 'recent']);
 });
 
 test('a draft added from outside the box is saved and survives a restart too', async (t) => {

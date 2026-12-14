@@ -77,6 +77,9 @@ export function saveDrafts() {
   const s = storage();
   if (!s || !dirty.size) return;
   const out = stored();
+  // A draft past its time goes from storage too, not only from what's loaded.
+  const since = Date.now() - KEEP_MS;
+  for (const [id, d] of Object.entries(out)) if (!(typeof d?.at === "number" && d.at > since)) delete out[id];
   for (const id of dirty) {
     const d = all().get(id);
     if (d) out[id] = d;
