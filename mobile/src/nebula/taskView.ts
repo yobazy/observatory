@@ -86,7 +86,8 @@ export function taskLine(t: Task, p: LineParts): string {
   if (t.why === "limit") return continueLine(p.limit, p.now) ?? FALLBACK.limit;
   if (t.why === "decide" && p.waiting) {
     const ask = p.waiting.card?.asks.find((a) => !a.superseded) ?? p.waiting.earlier[0]?.asks[0];
-    const q = ask ? firstLine(ask.text) : null;
+    // A yes/no card's question is its Needs you note, not a numbered ask.
+    const q = ask ? firstLine(ask.text) : p.waiting.card?.asksNote ? firstLine(p.waiting.card.asksNote) : null;
     if (q) return q;
     if (p.waiting.prompt) return p.waiting.said ? (firstLine(p.waiting.said) ?? FALLBACK.prompt) : FALLBACK.prompt;
   }
