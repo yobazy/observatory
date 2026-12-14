@@ -1,78 +1,88 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rank, matchScore, goToLabel } from '../src/nebula/goTo.ts';
+import { rank, goToLabel, nextWaiting } from '../src/nebula/goTo.ts';
+
+const item = (name, o = {}) => ({ name, kind: 'thread', needsYou: false, isNew: false, machine: null, recentAt: 0, extra: [], ...o });
 
 // Threads waiting, new and idle on two machines, and two projects.
-const items = [
-  { id: 'p:garden', kind: 'project', name: 'garden', recentAt: 500 },
-  { id: 'mac/idle', kind: 'thread', name: 'Tidy the README', machine: 'mac', recentAt: 900 },
-  { id: 'pc/new', kind: 'thread', name: 'Fix the login redirect', isNew: true, machine: 'pc', recentAt: 300 },
-  { id: 'mac/wait', kind: 'thread', name: 'Sync the config', needsYou: true, machine: 'mac', recentAt: 100 },
-  { id: 'pc/wait', kind: 'thread', name: 'Ship the release', needsYou: true, machine: 'pc', recentAt: 200 },
-  { id: 'p:tools', kind: 'project', name: 'tools', recentAt: 700 },
+const fleet = [
+  item('Idle docs pass', { machine: 'pc', recentAt: 90 }),
+  item('Garden', { kind: 'project', machine: 'pc', recentAt: 50 }),
+  item('Sync config', { machine: 'mac', needsYou: true, recentAt: 10 }),
+  item('Fix login redirect', { machine: 'pc', isNew: true, recentAt: 40 }),
+  item('Tools', { kind: 'project', machine: 'mac', recentAt: 70 }),
+  item('Health check', { machine: 'pc', needsYou: true, recentAt: 30 }),
+  item('Cart sync retry', { machine: 'mac', isNew: true, recentAt: 60 }),
 ];
-const ids = (xs) => xs.map((x) => x.id);
 
-test('with no text, what needs you comes first, then what is new, then the most recent', () => {
-  assert.deepEqual(ids(rank('', items)), ['pc/wait', 'mac/wait', 'pc/new', 'mac/idle', 'p:tools', 'p:garden']);
-  assert.deepEqual(ids(rank('   ', items)), ids(rank('', items)));
+test('rank("") lists what needs you, then what is new, then the most recent, across machines', () => {
+  assert.deepEqual(
+    rank('', fleet).map((i) => i.name),
+    ['Health check', 'Sync config', 'Cart sync retry', 'Fix login redirect', 'Idle docs pass', 'Tools', 'Garden'],
+  );
 });
 
-test('a word that starts with the query beats one that only holds it', () => {
-  const seo = [
-    { id: 'inside', kind: 'thread', name: 'Museo pages', recentAt: 900 },
-    { id: 'start', kind: 'thread', name: 'Fix the SEO audit', recentAt: 1 },
-    { id: 'prefix', kind: 'project', name: 'seo-site', recentAt: 2 },
-    { id: 'none', kind: 'thread', name: 'Ship it', recentAt: 3 },
+test('rank("seo") puts word-start matches first, then matches inside a word, then letters in order', () => {
+  const items = [
+    item('Session overview'), // s…e…o in order only
+    item('Museo landing page'), // inside a word
+    item('Fix the SEO meta tags'), // a word starts with it
+    item('seoAudit runner'), // the name starts with it
+    item('Pricing page'), // no match
+    item('Local seo pages', { recentAt: 5 }), // a word starts with it, more recent
   ];
-  assert.deepEqual(ids(rank('seo', seo)), ['prefix', 'start', 'inside']);
+  assert.deepEqual(
+    rank('seo', items).map((i) => i.name),
+    ['seoAudit runner', 'Local seo pages', 'Fix the SEO meta tags', 'Museo landing page', 'Session overview'],
+  );
 });
 
-test('word starts count inside names in camelCase, kebab-case and after digits', () => {
-  assert.equal(matchScore('desk', { name: 'nebulaDesktop' }) < matchScore('desk', { name: 'nebuladesktop' }), true);
-  assert.deepEqual(ids(rank('desktop', [{ id: 'a', kind: 'project', name: 'nebula-desktop' }, { id: 'b', kind: 'project', name: 'other' }])), ['a']);
-  assert.notEqual(matchScore('v2', { name: 'api v2 rollout' }), null);
+test('rank() takes a capital inside a name as a word start', () => {
+  assert.deepEqual(
+    rank('sheet', [item('Bottomsheet polish'), item('GoToSheet')]).map((i) => i.name),
+    ['GoToSheet', 'Bottomsheet polish'],
+  );
 });
 
-test('the name beats the extra text, and the extra text still finds it', () => {
-  const xs = [
-    { id: 'branch', kind: 'thread', name: 'Polish', extra: ['login-fix', 'garden'] },
-    { id: 'name', kind: 'thread', name: 'Login page' },
+test('rank() matches the extra text (a branch, the latest prompt) below the name', () => {
+  const items = [
+    item('Checkout', { extra: ['yobazy/redirect-fix', 'fix the login redirect after signup'] }),
+    item('Redirect cleanup'),
+    item('Docs', { extra: ['main'] }),
   ];
-  assert.deepEqual(ids(rank('login', xs)), ['name', 'branch']);
-  assert.deepEqual(ids(rank('garden', xs)), ['branch']);
+  assert.deepEqual(rank('redirect', items).map((i) => i.name), ['Redirect cleanup', 'Checkout']);
+  assert.deepEqual(rank('signup', items).map((i) => i.name), ['Checkout']);
 });
 
-test('every word of the query has to match, in any order, case and accents aside', () => {
-  const xs = [
-    { id: 'a', kind: 'thread', name: 'Café menu redesign' },
-    { id: 'b', kind: 'thread', name: 'Menu fonts' },
-  ];
-  assert.deepEqual(ids(rank('REDESIGN cafe', xs)), ['a']);
-  assert.deepEqual(ids(rank('menu', xs)), ['b', 'a']);
+test('rank() needs every word of a query, in any order', () => {
+  const items = [item('Cart sync retry'), item('Cart total'), item('Retry the upload', { extra: ['cart'] })];
+  assert.deepEqual(rank('retry cart', items).map((i) => i.name), ['Cart sync retry', 'Retry the upload']);
 });
 
-test('a fuzzy match takes letters at word starts, after every closer match', () => {
-  const xs = [
-    { id: 'fuzzy', kind: 'thread', name: 'Fix login redirect' },
-    { id: 'plain', kind: 'thread', name: 'flr notes' },
-    { id: 'scattered', kind: 'thread', name: 'falafel' },
-  ];
-  assert.deepEqual(ids(rank('flr', xs)), ['plain', 'fuzzy']);
+test('rank() orders equal matches by needs you, then new, then recent', () => {
+  const items = [item('Login a', { recentAt: 9 }), item('Login b', { isNew: true }), item('Login c', { needsYou: true })];
+  assert.deepEqual(rank('login', items).map((i) => i.name), ['Login c', 'Login b', 'Login a']);
 });
 
-test('equal matches go needs you, then new, then recent', () => {
-  const xs = [
-    { id: 'old', kind: 'thread', name: 'Deploy docs', recentAt: 1 },
-    { id: 'recent', kind: 'thread', name: 'Deploy app', recentAt: 9 },
-    { id: 'waits', kind: 'thread', name: 'Deploy api', needsYou: true, recentAt: 0 },
-  ];
-  assert.deepEqual(ids(rank('deploy', xs)), ['waits', 'recent', 'old']);
+test('rank() leaves out what does not match and ignores case and spaces around the query', () => {
+  assert.deepEqual(rank('  GARDEN ', fleet).map((i) => i.name), ['Garden']);
+  assert.deepEqual(rank('zzz', fleet), []);
 });
 
-test('the label says needs you or new, and the machine when there is one', () => {
-  assert.equal(goToLabel({ needsYou: true, isNew: true, machine: 'pc' }), 'Needs you · pc');
-  assert.equal(goToLabel({ isNew: true }), 'New');
-  assert.equal(goToLabel({ machine: 'mac' }), 'mac');
-  assert.equal(goToLabel({ machine: null }), '');
+test('goToLabel() says Needs you or New, and the machine only when there is more than one', () => {
+  assert.equal(goToLabel(item('a', { needsYou: true, isNew: true, machine: 'pc' }), true), 'Needs you · pc');
+  assert.equal(goToLabel(item('a', { isNew: true, machine: 'mac' }), true), 'New · mac');
+  assert.equal(goToLabel(item('a', { machine: 'pc' }), true), 'pc');
+  assert.equal(goToLabel(item('a', { needsYou: true, machine: 'pc' }), false), 'Needs you');
+  assert.equal(goToLabel(item('a'), true), '');
+});
+
+test('nextWaiting() goes to the waiting thread after this one, round to the first, never this one', () => {
+  const w = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  assert.equal(nextWaiting(w, 'a')?.id, 'b');
+  assert.equal(nextWaiting(w, 'c')?.id, 'a');
+  assert.equal(nextWaiting(w, 'x')?.id, 'a');
+  assert.equal(nextWaiting(w, null)?.id, 'a');
+  assert.equal(nextWaiting([{ id: 'a' }], 'a'), null);
+  assert.equal(nextWaiting([], 'a'), null);
 });

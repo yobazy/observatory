@@ -1,135 +1,130 @@
-// Go to (S104 on the phone web view, S107 in the iPhone app), as Claude
-// Duet's palette: one search over projects and threads. With no text, what
-// needs you comes first, then what's new since you last looked, then the
-// most recent. With text, a fuzzy match where a word that starts with what
-// you typed beats one that only contains it, and a name beats the extra
-// text (a branch, the latest prompt). Pure and framework-free, so the
-// desktop, the web view and the phone share it.
+// Go to (S104): one search over projects and threads, for the phone web
+// view's sheet and the iPhone app's (S107). With nothing typed it lists what
+// needs you, then what's new, then the most recent; typed, it matches names
+// first at a word's start, then inside a word, then the letters in order,
+// and the same in the extra text (a branch, the latest prompt's first line).
+// No imports, so the iPhone app can take it as it is.
 
 export type GoToKind = "project" | "thread";
 
 export interface GoToItem {
-  /** Unique in the list. */
-  id: string;
-  kind: GoToKind;
   name: string;
-  /** Waits on you: a decision, a prompt. */
-  needsYou?: boolean;
-  /** Something came since you last opened it. */
-  isNew?: boolean;
-  /** The machine it's on, to label it with; null or unset when that needs no saying. */
-  machine?: string | null;
-  /** When it last did something, ms. */
-  recentAt?: number;
-  /** More it's found by: a branch, a project's name, the latest prompt's first line. */
-  extra?: readonly string[];
+  kind: GoToKind;
+  /** Waiting on you: a question, a permission, a choice. */
+  needsYou: boolean;
+  /** Something new since you last opened it. */
+  isNew: boolean;
+  /** The machine it's on, or null when that goes without saying. */
+  machine: string | null;
+  /** When it last changed or was used, in any unit, larger is later. */
+  recentAt: number;
+  /** More text to match on, after the name: a branch, a prompt's first line. */
+  extra?: string[];
 }
 
-/** How well one word of the query matches, lower is better; null for no match. */
-const TIER = {
-  namePrefix: 0,
-  nameWord: 1,
-  nameInside: 2,
-  extraWord: 3,
-  extraInside: 4,
-  nameFuzzy: 5,
-} as const;
+/** How a query matched, best first. Lower is better. */
+const Tier = { NameStart: 0, NameWord: 1, ExtraWord: 2, NameInside: 3, ExtraInside: 4, NameLetters: 5, ExtraLetters: 6 } as const;
+type Tier = (typeof Tier)[keyof typeof Tier];
 
-/** Lowercased, accents off, so "Café" is found by "cafe"; one character
- *  for each, so a position found in the original holds in it. */
-const fold = (s: string) =>
-  s
-    .split("")
-    .map((c) => {
-      const low = (c.normalize("NFD")[0] ?? c).toLowerCase();
-      return low.length === 1 ? low : c;
-    })
-    .join("");
-
-/** Where each word starts: after a space or punctuation, at a lower-to-upper
- *  change ("goToView"), and at a letter after a digit or a digit after a letter. */
-function wordStarts(raw: string): number[] {
+/** Where each word in `text` starts: after a space or punctuation, or at a
+ *  capital after a small letter ("goToSheet"). */
+function wordStarts(text: string): number[] {
   const out: number[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const c = raw[i];
-    if (!/[\p{L}\p{N}]/u.test(c)) continue;
-    const p = i ? raw[i - 1] : "";
-    if (!p || !/[\p{L}\p{N}]/u.test(p) || (/\p{Ll}/u.test(p) && /\p{Lu}/u.test(c)) || (/\p{N}/u.test(p) !== /\p{N}/u.test(c))) out.push(i);
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    const prev = i > 0 ? text[i - 1] : "";
+    const alnum = /[\p{L}\p{N}]/u.test(c);
+    if (!alnum) continue;
+    if (!prev || !/[\p{L}\p{N}]/u.test(prev) || (/\p{Lu}/u.test(c) && /\p{Ll}/u.test(prev))) out.push(i);
   }
   return out;
 }
 
-/** The letters of `q` in order in `t`, each at a word start or right after the last. */
-function fuzzy(q: string, t: string, starts: ReadonlySet<number>): boolean {
+/** Whether `q`'s letters appear in `text` in order. */
+function letters(q: string, text: string): boolean {
   let at = 0;
-  let prev = -2;
   for (const ch of q) {
-    let found = -1;
-    for (let i = at; i < t.length; i++) {
-      if (t[i] === ch && (starts.has(i) || i === prev + 1)) {
-        found = i;
-        break;
-      }
-    }
-    if (found < 0) return false;
-    prev = found;
-    at = found + 1;
+    if (ch === " ") continue;
+    at = text.indexOf(ch, at);
+    if (at < 0) return false;
+    at++;
   }
   return true;
 }
 
-function tierIn(word: string, name: string, extra: readonly string[]): number | null {
-  const n = fold(name);
-  if (n.startsWith(word)) return TIER.namePrefix;
-  const starts = wordStarts(name);
-  if (starts.some((i) => n.startsWith(word, i))) return TIER.nameWord;
-  if (n.includes(word)) return TIER.nameInside;
-  let best: number | null = null;
-  for (const e of extra) {
-    const x = fold(e);
-    if (wordStarts(e).some((i) => x.startsWith(word, i))) return TIER.extraWord;
-    if (x.includes(word)) best = TIER.extraInside;
+/** How one word of the query matches one text: at the text's start, at a
+ *  word's start, inside a word, or not. */
+function wordTier(word: string, text: string): "start" | "word" | "inside" | null {
+  const low = text.toLowerCase();
+  if (low.startsWith(word)) return "start";
+  if (wordStarts(text).some((i) => low.startsWith(word, i))) return "word";
+  return low.includes(word) ? "inside" : null;
+}
+
+/** How `q` (already lowercased, trimmed) matches an item, or null. */
+function tierOf(q: string, item: GoToItem): Tier | null {
+  const extra = (item.extra ?? []).filter(Boolean);
+  const words = q.split(/\s+/).filter(Boolean);
+  // Each word of the query on its own, anywhere; the item is as good as its
+  // worst word.
+  let worst: Tier = Tier.NameStart;
+  let all = true;
+  for (const [i, w] of words.entries()) {
+    const inName = wordTier(w, item.name);
+    const inExtra = extra.map((e) => wordTier(w, e));
+    let t: Tier | null = null;
+    if (inName === "start" && i === 0) t = Tier.NameStart;
+    else if (inName === "start" || inName === "word") t = Tier.NameWord;
+    else if (inExtra.some((x) => x === "start" || x === "word")) t = Tier.ExtraWord;
+    else if (inName === "inside") t = Tier.NameInside;
+    else if (inExtra.includes("inside")) t = Tier.ExtraInside;
+    if (t === null) {
+      all = false;
+      break;
+    }
+    worst = Math.max(worst, t) as Tier;
   }
-  if (best !== null) return best;
-  return fuzzy(word, n, new Set(starts)) ? TIER.nameFuzzy : null;
+  if (all) return worst;
+  if (letters(q, item.name.toLowerCase())) return Tier.NameLetters;
+  if (extra.some((e) => letters(q, e.toLowerCase()))) return Tier.ExtraLetters;
+  return null;
 }
 
-/** How well `query` matches an item, lower is better; null when it doesn't.
- *  Every word of the query has to match; the worst word decides. */
-export function matchScore(query: string, item: Pick<GoToItem, "name" | "extra">): number | null {
-  const words = fold(query).split(/\s+/).filter(Boolean);
-  if (!words.length) return 0;
-  let worst = 0;
-  let sum = 0;
-  for (const w of words) {
-    const t = tierIn(w, item.name, item.extra ?? []);
-    if (t === null) return null;
-    worst = Math.max(worst, t);
-    sum += t;
-  }
-  // The worst word first, then the rest, then a shorter name (a closer fit).
-  return worst * 1000 + sum * 10 + Math.min(item.name.length, 9) / 10;
-}
+/** Needs you, then new, then the rest. */
+const urgency = (i: GoToItem) => (i.needsYou ? 0 : i.isNew ? 1 : 2);
 
-/** Needs you, then new, then the most recent. */
-function byStanding(a: GoToItem, b: GoToItem): number {
-  return Number(!!b.needsYou) - Number(!!a.needsYou) || Number(!!b.isNew) - Number(!!a.isNew) || (b.recentAt ?? 0) - (a.recentAt ?? 0);
-}
+const byUrgency = (a: GoToItem, b: GoToItem) => urgency(a) - urgency(b) || b.recentAt - a.recentAt || a.name.localeCompare(b.name);
 
-/** The items for `query`, best first; those that don't match are left out.
- *  With no text, every item, needs you → new → recent. Ties keep the order given. */
+/** `items` in the order Go to lists them, without those that don't match.
+ *  With no query: needs you, new, then the most recent. With one: the best
+ *  match first (a name starting with it, then a word in the name, then a
+ *  word in the extra text, then inside a word, then its letters in order),
+ *  and within one kind of match, needs you, new, then recent. */
 export function rank<T extends GoToItem>(query: string, items: readonly T[]): T[] {
-  if (!query.trim()) return items.map((it, i) => ({ it, i })).sort((a, b) => byStanding(a.it, b.it) || a.i - b.i).map((x) => x.it);
-  const scored: { it: T; s: number; i: number }[] = [];
-  items.forEach((it, i) => {
-    const s = matchScore(query, it);
-    if (s !== null) scored.push({ it, s, i });
-  });
-  return scored.sort((a, b) => a.s - b.s || byStanding(a.it, b.it) || a.i - b.i).map((x) => x.it);
+  const q = query.trim().toLowerCase();
+  if (!q) return [...items].sort(byUrgency);
+  const scored: { item: T; tier: Tier }[] = [];
+  for (const item of items) {
+    const tier = tierOf(q, item);
+    if (tier !== null) scored.push({ item, tier });
+  }
+  return scored.sort((a, b) => a.tier - b.tier || byUrgency(a.item, b.item)).map((s) => s.item);
 }
 
-/** The label at a row's right: "Needs you", "New", and the machine, joined
- *  with " · " ("Needs you · pc"); "" for none. */
-export function goToLabel(item: Pick<GoToItem, "needsYou" | "isNew" | "machine">): string {
-  return [item.needsYou ? "Needs you" : item.isNew ? "New" : null, item.machine || null].filter(Boolean).join(" · ");
+/** The words at a row's right: "Needs you", "New", and the machine's name
+ *  when there's more than one machine ("Needs you · pc"). Empty when
+ *  there's nothing to say. */
+export function goToLabel(item: GoToItem, manyMachines: boolean): string {
+  const state = item.needsYou ? "Needs you" : item.isNew ? "New" : null;
+  return [state, manyMachines ? item.machine : null].filter(Boolean).join(" · ");
+}
+
+/** The thread to go to from `current` when another waits on you: the one
+ *  after it in `waiting`'s order, going round, else the first. Null when no
+ *  other thread waits. */
+export function nextWaiting<T extends { id: string }>(waiting: readonly T[], current: string | null): T | null {
+  const others = waiting.filter((w) => w.id !== current);
+  if (!others.length) return null;
+  const at = waiting.findIndex((w) => w.id === current);
+  return at < 0 ? others[0] : waiting[(at + 1) % waiting.length];
 }

@@ -3,7 +3,7 @@
 // shared Go to ranks them (`@shared/nebula/goTo`), in the sheet's sections;
 // and, in a thread, the next thread that waits on you. Pure, so the tests
 // run it over fixtures; the sheet and the thread's header draw it.
-import { rank, type GoToItem } from "@shared/nebula/goTo";
+import { nextWaiting, rank, type GoToItem } from "@shared/nebula/goTo";
 import { isAssistant } from "@shared/nebula/assistant";
 import { byState, type Task } from "@shared/nebula/taskStates";
 import { lastPromptedAt } from "@shared/nebula/threadOrder";
@@ -11,6 +11,8 @@ import type { ProjectGroup } from "@shared/nebula/projectGroups";
 import type { AgentStatus } from "@shared/nebula/types";
 
 export interface GoToRow extends GoToItem {
+  /** Unique in the list: a thread's threadKey, `channel:` and a project group's key. */
+  id: string;
   /** The line under its name: where a thread is (project · branch), a channel's repo. */
   detail: string;
   /** A thread's status, for its dot. */
@@ -37,9 +39,9 @@ export const needsYou = (t: Pick<Task, "state" | "why">) => t.state === "ready" 
 
 const firstLine = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, 140);
 
-/** Every channel and thread as a Go to row. The machine says itself only
- *  when more than one is paired, and for a channel only when it's on one. */
-export function goToRows(tasks: readonly Task[], groups: readonly ProjectGroup[], machines: number): GoToRow[] {
+/** Every channel and thread as a Go to row. A channel names its machine
+ *  only when it's on one; goToLabel says it only when more than one is paired. */
+export function goToRows(tasks: readonly Task[], groups: readonly ProjectGroup[]): GoToRow[] {
   const groupOf = new Map<string, ProjectGroup>();
   for (const g of groups) for (const l of g.locations) groupOf.set(`${l.hostId}\n${l.projectId}`, g);
   const latest = new Map<string, number>();
@@ -58,7 +60,7 @@ export function goToRows(tasks: readonly Task[], groups: readonly ProjectGroup[]
       name: t.agent.name,
       needsYou: needsYou(t),
       isNew: t.why === "unread",
-      machine: machines > 1 ? t.hostName : null,
+      machine: t.hostName,
       recentAt,
       extra: [project, branch, prompt ? firstLine(prompt) : null].filter((x): x is string => !!x),
       detail: [project, branch].filter(Boolean).join(" · "),
@@ -73,10 +75,13 @@ export function goToRows(tasks: readonly Task[], groups: readonly ProjectGroup[]
       id: `channel:${g.key}`,
       kind: "project",
       name: g.name,
-      machine: machines > 1 && g.locations.length === 1 ? g.locations[0].hostName : null,
+      needsYou: false,
+      isNew: false,
+      machine: g.locations.length === 1 ? g.locations[0].hostName : null,
       recentAt: latest.get(g.key) ?? 0,
       extra: [g.detail],
-      detail: g.detail,
+      // A folder path says nothing a row can fit: only a repo's name shows.
+      detail: g.key.startsWith("local:") ? "" : g.detail,
       group: g,
     }));
   return [...channels, ...threads];
@@ -114,11 +119,12 @@ export const newRun = () => passed.clear();
 export const hopped = (): ReadonlySet<string> => passed;
 
 /** In thread `current`: the threads still to go that wait on you, in Ready
- *  for you's order starting after this one, and the next of them. */
+ *  for you's order going round from this one (the shared nextWaiting), and
+ *  the next of them. */
 export function nextNeeding(tasks: readonly Task[], current: string, past: ReadonlySet<string> = passed): { count: number; next: Task | null } {
-  const queue = byState(tasks).ready.filter(needsYou);
-  const at = queue.findIndex((t) => t.key === current);
-  const around = at < 0 ? queue : [...queue.slice(at + 1), ...queue.slice(0, at)];
-  const left = around.filter((t) => t.key !== current && !past.has(t.key));
-  return { count: left.length, next: left[0] ?? null };
+  const queue = byState(tasks)
+    .ready.filter(needsYou)
+    .filter((t) => t.key === current || !past.has(t.key))
+    .map((t) => ({ id: t.key, t }));
+  return { count: queue.filter((q) => q.id !== current).length, next: nextWaiting(queue, current)?.t ?? null };
 }

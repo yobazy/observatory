@@ -70,7 +70,7 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
   const tasks = useTasks(now);
   const groups = useProjectGroups();
   const machines = useApp((s) => s.hosts.length);
-  const rows = useMemo(() => goToRows(tasks.all, groups, machines), [tasks.all, groups, machines]);
+  const rows = useMemo(() => goToRows(tasks.all, groups), [tasks.all, groups]);
   const sections = useMemo(() => goToSections(query, rows), [query, rows]);
   const { height } = useWindowDimensions();
   const keyboard = useKeyboardHeight();
@@ -127,7 +127,7 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
               </Text>
               <View style={styles.group}>
                 {s.rows.map((r, i) => (
-                  <GoToRowView key={r.id} row={r} first={i === 0} onPress={() => go(r)} />
+                  <GoToRowView key={r.id} row={r} many={machines > 1} first={i === 0} onPress={() => go(r)} />
                 ))}
               </View>
             </View>
@@ -138,8 +138,8 @@ function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {
   );
 }
 
-function GoToRowView({ row, first, onPress }: { row: GoToRow; first: boolean; onPress(): void }) {
-  const label = goToLabel(row);
+function GoToRowView({ row, many, first, onPress }: { row: GoToRow; many: boolean; first: boolean; onPress(): void }) {
+  const label = goToLabel(row, many);
   const loud = row.needsYou ? C.waiting : row.isNew ? C.accent : C.faint;
   return (
     <Pressable

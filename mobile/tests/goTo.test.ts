@@ -39,9 +39,9 @@ const origins = { [originKey("pc", "g")]: { url: null, slug: "me/garden" }, [ori
 function fleet(decisions: string[] = []) {
   const machines = [pc, mac];
   const tasks = tasksAcross({ machines, decisions, now: 1_000 });
-  return { tasks, rows: goToRows(tasks, groupProjects(machines, origins), machines.length) };
+  return { tasks, rows: goToRows(tasks, groupProjects(machines, origins)) };
 }
-const show = (s: ReturnType<typeof goToSections>) => s.map((x) => [x.title, x.rows.map((r) => [r.name, goToLabel(r)])]);
+const show = (s: ReturnType<typeof goToSections>) => s.map((x) => [x.title, x.rows.map((r) => [r.name, goToLabel(r, true)])]);
 
 describe("Go to in the iPhone app", () => {
   it("with no text, lists the threads waiting on two machines first, each with · its machine, then new, channels and recent", () => {
@@ -90,14 +90,14 @@ describe("Go to in the iPhone app", () => {
 
   it("says no machine when only one is paired", () => {
     const tasks = tasksAcross({ machines: [pc], decisions: [], now: 1_000 });
-    const rows = goToRows(tasks, groupProjects([pc], {}), 1);
-    expect(rows.map(goToLabel)).toEqual(["", "", "Needs you", "New", ""]);
+    const rows = goToRows(tasks, groupProjects([pc], {}));
+    expect(rows.map((r) => goToLabel(r, false))).toEqual(["", "", "Needs you", "New", ""]);
   });
 
   it("leaves the assistant's channel out", () => {
     const helper = machine("pc", [["a", "Assistant"]], []);
     helper.world.projects.a = { ...helper.world.projects.a, repo_path: "/home/me/.local/share/observatory/assistant" };
-    expect(goToRows([], groupProjects([helper], {}), 1)).toEqual([]);
+    expect(goToRows([], groupProjects([helper], {}))).toEqual([]);
   });
 });
 
