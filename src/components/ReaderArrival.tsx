@@ -1,14 +1,18 @@
 // How a reply arrives in the Read view (S102): the working line, which with
 // chat bubbles on is a pill whose word changes in place, and the round Stop
 // that stands in for Send while the turn runs. arrival.ts says which phase.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { pillTime, type Arrival } from "../nebula/arrival";
 import { flash } from "../nebula/store";
 import { stopTurn } from "../nebula/actions";
 import { clock, type Act } from "../nebula/transcript";
 import type { Agent } from "../nebula/types";
+import { MORPH_MS, SEEN_DELAY_MS, SPRING, WORD_STEP_MS, springCss, springSettle } from "../nebula/motion";
 import { WorkCat } from "./Pet";
 import "./arrival.css";
+
+const EASE = springCss(SPRING.omega);
+const SETTLE = springSettle(SPRING.omega);
 
 /** The system's Reduce motion, kept up to date. */
 export function useReducedMotion(): boolean {
@@ -39,34 +43,101 @@ function Elapsed({ since }: { since: number }) {
   return <span className="rd-elapsed">{clock((now - since) / 1000)}</span>;
 }
 
-/** The pill's word, which changes in place: the old one rises out as the
- *  new one rises in, and the pill eases to the new word's width. */
-function PillWord({ text }: { text: string }) {
-  const [words, setWords] = useState([{ text, k: 0, out: false }]);
-  const [width, setWidth] = useState<number | undefined>(undefined);
-  const fresh = useRef<HTMLSpanElement>(null);
+/** The pill's words. They build in one at a time, WORD_STEP_MS apart, and
+ *  the capsule's width springs to fit each; a new label fades the old one
+ *  out where it stood and builds again. Under Reduce motion they're all
+ *  there at once and the width doesn't move. */
+function PillWords({ text, still }: { text: string; still: boolean }) {
+  const [cur, setCur] = useState({ text, k: 0 });
+  const [old, setOld] = useState<{ text: string; k: number } | null>(null);
+  const words = cur.text.split(" ");
+  const [shown, setShown] = useState(still ? words.length : 0);
+  const [width, setWidth] = useState(0);
+  const line = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    setWords((was) => {
-      const last = was[was.length - 1];
-      return last.text === text ? was : [{ ...last, out: true }, { text, k: last.k + 1, out: false }];
-    });
+    if (text === cur.text) return;
+    setOld(cur);
+    setCur({ text, k: cur.k + 1 });
+    setShown(still ? text.split(" ").length : 0);
   }, [text]);
   useEffect(() => {
-    if (words.length < 2) return;
-    const done = window.setTimeout(() => setWords((was) => was.filter((w) => !w.out)), 200);
+    if (shown >= words.length) return;
+    const next = window.setTimeout(() => setShown((n) => n + 1), WORD_STEP_MS);
+    return () => window.clearTimeout(next);
+  }, [shown, cur.k]);
+  useEffect(() => {
+    if (!old) return;
+    const done = window.setTimeout(() => setOld(null), 180);
     return () => window.clearTimeout(done);
-  }, [words]);
+  }, [old]);
+  // As wide as the words in so far.
   useLayoutEffect(() => {
-    if (fresh.current) setWidth(fresh.current.offsetWidth);
-  }, [words]);
+    const last = line.current?.children[shown - 1] as HTMLElement | undefined;
+    setWidth(last ? last.offsetLeft + last.offsetWidth : 0);
+  }, [shown, cur.k]);
   return (
-    <span className="rd-pill-words" style={{ width }}>
-      {words.map((w) => (
-        <span key={w.k} ref={w.out ? undefined : fresh} className={`rd-pill-word${w.out ? " is-out" : ""}`} aria-hidden={w.out || undefined}>
-          {w.text}
+    <span className="rd-pill-words" style={{ width, transition: still ? "none" : `width ${SETTLE}ms ${EASE}` }}>
+      <span key={cur.k} ref={line} className="rd-pill-line">
+        {words.map((w, i) => (
+          <span key={i} className={`rd-pill-word${i < shown ? " is-on" : ""}`}>
+            {i ? ` ${w}` : w}
+          </span>
+        ))}
+      </span>
+      {old && (
+        <span key={old.k} className="rd-pill-line is-out" aria-hidden>
+          {old.text}
         </span>
-      ))}
+      )}
     </span>
+  );
+}
+
+/** "Seen" under your message: in SEEN_DELAY_MS after you sent it, and when
+ *  the reply comes or you send again, fading out where it stood over
+ *  MORPH_MS, taking no room, so the chat glides past it. */
+export function Seen({ show, since }: { show: boolean; since: number | null }) {
+  const wait = show && since ? since + SEEN_DELAY_MS - Date.now() : 0;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const due = window.setTimeout(() => tick((n) => n + 1), wait);
+    return () => window.clearTimeout(due);
+  }, [wait > 0, since]);
+  const on = show && wait <= 0;
+  const [gone, setGone] = useState(!on);
+  useEffect(() => {
+    if (on) return setGone(false);
+    const done = window.setTimeout(() => setGone(true), MORPH_MS);
+    return () => window.clearTimeout(done);
+  }, [on]);
+  if (!on && gone) return null;
+  return <p className={`rd-seen${on ? "" : " is-out"}`}>Seen</p>;
+}
+
+/** The "• • •" bubble where the reply will go, its dots in a wave, while
+ *  the agent works. The reply grows out of it (useGlide). */
+export function WaitingBubble() {
+  return (
+    <div className="rd-waiting" data-glide="waiting" role="img" aria-label="Writing a reply">
+      <span />
+      <span />
+      <span />
+    </div>
+  );
+}
+
+/** Your message on its way, until the thread's own copy of it shows up. */
+export function Sending(props: { glide: string; text: string; sent: boolean; agent: Agent; children: ReactNode }) {
+  const { agent } = props;
+  return (
+    <div className="rd-you is-sending" data-glide={props.glide}>
+      {props.text}
+      {props.children}
+      <span className="rd-queued-bar" role="status">
+        <span>{!props.sent ? (agent.alive ? "Sending…" : `Waking ${agent.name} to send it…`) : `Sent. ${agent.name} is picking it up`}</span>
+      </span>
+    </div>
   );
 }
 
@@ -100,6 +171,7 @@ export function Working(props: {
     return () => window.clearTimeout(done);
   }, [show]);
   const now = useNow();
+  const still = useReducedMotion();
   if (!show && (gone || !bubbles)) return null;
   const leaving = !show;
   const p = show ? props : last.current;
@@ -122,7 +194,7 @@ export function Working(props: {
       {cat}
       <span className="rd-pill" title={p.title}>
         <span className="rd-pill-dot" aria-hidden />
-        <PillWord text={word} />
+        <PillWords text={word} still={still} />
         {time && <span className="rd-pill-time" aria-hidden>· {time}</span>}
       </span>
     </div>

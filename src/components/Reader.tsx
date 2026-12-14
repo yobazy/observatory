@@ -65,8 +65,10 @@ import { AutoContinueCard, Compacted } from "./HealthParts";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind, useLanding } from "./ReaderFind";
 import { MachineTag } from "./MachineTag";
-import { StopButton, Working, useReducedMotion } from "./ReaderArrival";
+import { Seen as SeenNote, Sending, StopButton, WaitingBubble, Working, useReducedMotion } from "./ReaderArrival";
+import { useGlide } from "./useGlide";
 import { arrivalMotion, arrivalPhase } from "../nebula/arrival";
+import { waitingDots } from "../nebula/glide";
 import { AskRow, AskText, SupersededAsk } from "./CardAsks";
 import { EarlierTurns, useUnfold } from "./useUnfold";
 import { QuickButton } from "./QuickMenu";
@@ -2253,13 +2255,15 @@ export function Reader({
     watch.observe(col);
     return () => watch.disconnect();
   }, [!t]);
+  // With chat bubbles, rows glide to their places on a spring (S109).
+  const glide = useGlide(scroller, stick, bubbles && !still, agent.id);
 
   const toBottom = (how: ScrollBehavior) => {
     const el = scroller.current;
     if (!el) return;
     stick.current = true;
     setBehind(false);
-    const smooth = how === "smooth" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const smooth = how === "smooth" && !bubbles && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     gliding.current = smooth;
     // WebKit has no scrollend; reaching the bottom ends the glide, or this.
     if (smooth) window.setTimeout(() => (gliding.current = false), 700);
@@ -2319,6 +2323,7 @@ export function Reader({
     setTapped(NO_TAPS);
     setPointed(null);
     stick.current = true;
+    glide.morphFrom(box.current);
     const after = t?.entries.length ? t.entries[t.entries.length - 1].n : -1;
     const at = Date.now();
     setOutbox({ text, after, at, sent: false });
@@ -2432,12 +2437,12 @@ export function Reader({
                   ...(e.thought && e.kind !== "you" ? [<Thought key={`thought-${e.n}`} thought={e.thought} />] : []),
                   e.kind === "you" ? (
                     <Fragment key={e.n}>
-                      <div data-n={e.n} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
+                      <div data-n={e.n} data-glide={e.n === landedN ? `sent-${outbox!.at}` : undefined} className={`rd-you${fresh(e) && e.n !== landedN ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
                         {e.text}
                         <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agent.id} />
                       </div>
                       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}
-                      {bubbles && arrival.seen && e.n === arrival.message && <p className="rd-seen">Seen</p>}
+                      {bubbles && <SeenNote show={arrival.seen && e.n === arrival.message} since={arrival.since} />}
                       {work.get(e.n)?.ended && (
                         <WorkedFor
                           line={workedLine(work.get(e.n)!)}
@@ -2523,19 +2528,9 @@ export function Reader({
                 ])}
                 <AutoContinueCard agent={agent.id} />
                 {outbox && !landed && (
-                  <div className="rd-you is-sending">
-                    {outbox.text}
+                  <Sending glide={`sent-${outbox.at}`} text={outbox.text} sent={outbox.sent} agent={agent}>
                     <Pictures paths={picturesIn(outbox.text).map((p) => p.path)} from={agent.id} />
-                    <span className="rd-queued-bar" role="status">
-                      <span>
-                        {!outbox.sent
-                          ? agent.alive
-                            ? "Sending…"
-                            : `Waking ${agent.name} to send it…`
-                          : `Sent. ${agent.name} is picking it up`}
-                      </span>
-                    </span>
-                  </div>
+                  </Sending>
                 )}
                 {(state.queue[agent.id] ?? []).map((q) => (
                   <div key={q.id} className="rd-you is-queued">
@@ -2590,6 +2585,7 @@ export function Reader({
                     ))}
                   </div>
                 )}
+                {bubbles && waitingDots(arrival, t.entries) && <WaitingBubble />}
                 <Working show={agent.status === "running" || !!run} bubbles={bubbles} pet={state.prefs.pet !== false} arrival={arrival} since={run?.at ?? agent.status_changed_at}
                   act={act ?? (runStep && actOf(runStep))} what={doing ?? run?.command ?? ""} failed={failed} title={run?.command}
                   text={atPrompt && !run ? "Agents are working in the background. You can keep talking." : (doing ?? (runStep ? doingLine(runStep) : null))}
