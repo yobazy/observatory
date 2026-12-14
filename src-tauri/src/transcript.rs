@@ -29,6 +29,9 @@ mod meter;
 
 #[path = "transcript_subagents.rs"]
 mod subagents;
+
+#[path = "transcript_queued.rs"]
+mod queued;
 pub(crate) use subagents::own_log;
 pub use subagents::{subagent_transcript, SubagentState};
 
@@ -338,6 +341,9 @@ struct Attachment {
     #[serde(rename = "type")]
     kind: Option<String>,
     prompt: Option<serde_json::Value>,
+    /// "prompt" for what you typed in, "task-notification" for the CLI's own.
+    #[serde(rename = "commandMode")]
+    command_mode: Option<String>,
 }
 
 fn clip_to(s: &str, max: usize) -> String {
@@ -490,24 +496,9 @@ impl Reading {
         }
         let ended = l.timestamp.as_deref().and_then(parse_ms).unwrap_or(0);
         self.meter.read(&l, ended);
-        // The CLI's note that something in the background stopped, logged as
-        // it's queued and again as it's handed to Claude mid-turn. Neither
-        // line is a message; one that lands between turns is (see `user`).
-        let queued = match l.kind.as_deref() {
-            Some("queue-operation") if l.operation.as_deref() == Some("enqueue") => {
-                l.content.as_ref()
-            }
-            Some("attachment") => l
-                .attachment
-                .as_ref()
-                .filter(|a| a.kind.as_deref() == Some("queued_command"))
-                .and_then(|a| a.prompt.as_ref()),
-            _ => None,
-        };
-        if let Some(text) = queued.and_then(|q| q.as_str()) {
-            for note in text.split("<task-notification>").skip(1) {
-                self.notified(note, ended);
-            }
+        // What the CLI queued while Claude worked: its own notes, or what you
+        // typed in for it to read at its next step (transcript_queued.rs).
+        if self.queued(&l, ended) {
             return;
         }
         let since = self.last_ms;
