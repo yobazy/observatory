@@ -1260,6 +1260,23 @@ Acceptance criteria:
 - Given text and a target, then Enter sends to the right place and Esc keeps the draft for next time (root unit tests for the pure parts: `@project` parsing, targets).
 - A screenshot of the window in the sandbox app under Xvfb.
 
+## Run free by default, decided when a project is added (S100)
+
+### S100: Run free works outside the project, a project's level is picked when it's added, and pc's threads follow it too
+As a user, I want my projects to run free, including work outside the project's folder, and to choose a new project's level when I add it, so that agents don't stop to ask me and I decide once, up front.
+Notes: today Run free (`src-tauri/src/permissions.rs`) allows calls inside the checkout and temp but passes (so Claude Code asks) for reads, writes and shell paths elsewhere in your home. The user asked that it "runs free and can leave the project", that the level be decided when a project is imported, and that all their current projects run free. Leads keep their own guard (`scope_guard.rs`), and Reviewer approves (`permission_judge.rs`) is unchanged.
+- **Leaving the project:** under Run free, reading and writing under your home outside the project are allowed: Read, Edit, Write, NotebookEdit, Glob and Grep paths, and paths in shell commands. What stays refused: `~/Library`, keys and sign-ins, deleting a folder outside the checkout (or the checkout itself), force-pushing main, and wiping disks. What stays with the usual rules: `sudo` and the other system programs, writes outside your home, force pushes to other branches, and unknown tools. Update the Run free note (`PERMISSION_NOTES`), the module docs and docs/FEATURES.md to match.
+- **Picked when added:** the Add project dialog (Browse folder, Clone from URL, Create new project, and importing a folder of repos) gets a Permissions pick (Ask me, Reviewer approves, Run free) with each level's one-line note. It is preselected to the app's default, and the choice is saved on each new project's card as its own level.
+- **Switching the ones already set:** in Settings › Projects › Defaults, choosing Run free opens the confirm dialog as now. When some projects set Ask me or Reviewer approves on their own, the dialog names them and offers a tick, "Switch these to Run free too", which clears their own level so they follow the default.
+- **pc's threads:** pc's serve has no desktop brain, so Run free never applies to pc's threads (LATER.md, S95). The serve applies permissions from pc's own state: each project's `permissions` in pc's nebula settings (`projects[<repo>]`, which the phone writes, `projectFields.ts`), else the `permissionsDefault` in pc's desktop prefs. It runs the same sync as `permissions_sync`, which puts the hooks into pc's `~/.claude/settings.json` and takes them out. It runs at start and when either file changes. It holds the health lease, so only one process per machine applies it, and the Mac app's own sync is unchanged.
+Acceptance criteria:
+- Given a Run free project, then `Write ~/notes/x.md`, `Read ~/other-repo/README.md` and `cp a ~/Desktop/` are allowed. `~/Library/...`, `~/.ssh/...`, `rm -rf ~/other-repo`, `git push -f origin main` and `sudo ...` are refused or passed as before (Rust unit tests in permissions.rs).
+- Given the Add project dialog with the default at Ask me and Run free picked, then the new project's card says `permissions: "free"`, and the project's page shows "Run free · this project" (root tests on the pure part; a sandbox screenshot of the dialog and of the page).
+- Given two projects set to Ask me on their own and the default changed to Run free with the tick on, then both follow the default and read Run free. With the tick off they keep Ask me (root tests; sandbox screenshot of the dialog).
+- Given pc's nebula settings with a project at `permissions: free`, or desktop prefs with `permissionsDefault: free`, then the serve writes the Run free config and hooks for those projects, and takes them out when the setting goes back (Rust tests against temp files, never the real `~/.claude`).
+
+Status:
+
 ## Long sessions (S22 to S24)
 
 Problem: the Nov 2026 usage audit (vault `Tech/Claude Ultra Usage Review 2026-11.md`) found that sessions running past 24h are 65% of Mac spend. Some sit near the 1M context limit after 500h or more, and coming back to one rewrites about 900k tokens into the cache. Nothing in the app tells me a thread has grown that big, and starting over by hand loses the thread's state. "Catch me up" (49 asks in 30 days) has the same cost, because it asks the big thread itself.
