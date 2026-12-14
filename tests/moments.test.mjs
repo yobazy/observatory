@@ -111,3 +111,19 @@ test('a moment task goes to the last project picked, else the one you are in', (
   assert.equal(momentProject({ projects: {}, selectedProject: null }), null);
   globalThis.localStorage.getItem = () => null;
 });
+
+test('boxes drawn on a moment keep whole screenshot pixels, whichever way they were dragged', () => {
+  const box = (from, to) => ({ kind: 'box', color: '#f0603c', from, to });
+  assert.deepEqual(mod.marksOf([box({ x: 300.4, y: 80.6 }, { x: 10.2, y: 20 }), box({ x: 0, y: 0 }, { x: 5, y: 5 })]), [
+    { x: 10, y: 20, w: 290, h: 61 },
+    { x: 0, y: 0, w: 5, h: 5 },
+  ]);
+});
+
+test("a boxed moment's task looks at marked.png first", () => {
+  const plain = mod.momentPrompt('/m/x', '');
+  assert.ok(plain.includes('look at screenshot.png') && !plain.includes('marked.png'));
+  const p = mod.momentPrompt('/m/x', '', true);
+  assert.ok(p.startsWith('Look into what I boxed'));
+  assert.ok(p.includes('look at marked.png, where I boxed what I mean'));
+});

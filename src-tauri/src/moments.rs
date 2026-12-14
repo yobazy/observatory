@@ -5,7 +5,9 @@
 //! was open `thread.json` (its last few entries, so `scripts/drive replay`
 //! can show it again in the sandbox) and, when macOS allows it,
 //! `screenshot.png` of the window. Its path goes on the
-//! clipboard. Nothing leaves this Mac.
+//! clipboard. Boxes drawn on the screenshot afterwards go into
+//! `moment.json`'s `marks`, and the screenshot with them drawn in into
+//! `marked.png`. Nothing leaves this Mac.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -193,23 +195,65 @@ pub async fn save_moment(
     .map_err(|e| e.to_string())?
 }
 
-/// Add what you noticed to a saved moment's `moment.json`.
-#[tauri::command]
-pub fn annotate_moment(dir: PathBuf, note: String) -> Result<(), String> {
+/// `dir` if it's a saved moment's folder, and not anywhere else the webview
+/// might point.
+fn saved(dir: &Path) -> Result<PathBuf, String> {
     let root = fs::canonicalize(root()?).map_err(|e| e.to_string())?;
-    let dir = fs::canonicalize(&dir).map_err(|e| e.to_string())?;
+    let dir = fs::canonicalize(dir).map_err(|e| e.to_string())?;
     if dir.parent() != Some(root.as_path()) {
         return Err("not a saved moment".into());
     }
+    Ok(dir)
+}
+
+/// The note and boxes, into a moment as `moment.json` keeps it. A missing
+/// one leaves what's there.
+fn annotated(moment: &mut Value, note: Option<String>, marks: Option<Value>) {
+    let Some(m) = moment.as_object_mut() else {
+        return;
+    };
+    if let Some(note) = note.filter(|n| !n.trim().is_empty()) {
+        m.insert("note".into(), Value::String(note));
+    }
+    if let Some(marks) = marks.filter(|v| v.as_array().is_some_and(|a| !a.is_empty())) {
+        m.insert("marks".into(), marks);
+        m.insert("marked".into(), Value::String("marked.png".into()));
+    }
+}
+
+/// Add what you noticed to a saved moment's `moment.json`, and the boxes
+/// you drew: `marks` in the screenshot's pixels, `marked` the screenshot
+/// with them drawn in (a PNG data URL), saved as `marked.png`.
+#[tauri::command]
+pub fn annotate_moment(
+    dir: PathBuf,
+    note: Option<String>,
+    marks: Option<Value>,
+    marked: Option<String>,
+) -> Result<(), String> {
+    let dir = saved(&dir)?;
+    let marks = match (marks, marked) {
+        (Some(marks), Some(png)) => {
+            fs::write(dir.join("marked.png"), crate::markup::png_bytes(&png)?)
+                .map_err(|e| e.to_string())?;
+            Some(marks)
+        }
+        _ => None,
+    };
     let path = dir.join("moment.json");
     let mut moment: Value =
         serde_json::from_str(&fs::read_to_string(&path).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    if let Some(m) = moment.as_object_mut() {
-        m.insert("note".into(), Value::String(note));
-    }
+    annotated(&mut moment, note, marks);
     let text = serde_json::to_string_pretty(&moment).map_err(|e| e.to_string())?;
     fs::write(&path, text).map_err(|e| e.to_string())
+}
+
+/// A saved moment's screenshot, to draw boxes on.
+#[tauri::command]
+pub fn moment_screenshot(dir: PathBuf) -> Result<tauri::ipc::Response, String> {
+    let png = fs::read(saved(&dir)?.join("screenshot.png")).map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(png))
 }
 
 /// Where moments are saved, for Show in Finder; made if it isn't there yet.
@@ -233,6 +277,18 @@ mod tests {
         // No dots or slashes survive, so it never leaves `moments/`.
         assert_eq!(folder_name("../../etc").as_deref(), Some("----etc"));
         assert_eq!(folder_name("/"), None);
+    }
+
+    #[test]
+    fn a_note_and_boxes_go_in_and_nothing_blank_overwrites() {
+        let mut m = serde_json::json!({ "note": "first", "events": [] });
+        annotated(&mut m, Some("  ".into()), Some(serde_json::json!([])));
+        assert_eq!(m, serde_json::json!({ "note": "first", "events": [] }));
+        let boxes = serde_json::json!([{ "x": 10, "y": 20, "w": 300, "h": 40 }]);
+        annotated(&mut m, Some("the reply box".into()), Some(boxes.clone()));
+        assert_eq!(m["note"], "the reply box");
+        assert_eq!(m["marks"], boxes);
+        assert_eq!(m["marked"], "marked.png");
     }
 
     #[test]

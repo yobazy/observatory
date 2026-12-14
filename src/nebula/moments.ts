@@ -1,7 +1,8 @@
 // Marked moments: ⇧⌘M when you notice something saves what the app was doing
 // (the last minute of the usage log's events, the state on screen, and a
 // screenshot) to a folder on this Mac (moments.rs) and copies its path, so
-// you can paste it to whoever looks into it instead of describing it.
+// you can paste it to whoever looks into it instead of describing it. The
+// screenshot then fills the window to box what you mean on (MomentMarks.tsx).
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, type State } from "./store.ts";
@@ -9,6 +10,7 @@ import { recentEvents, type UseEvent } from "./uselog.ts";
 import { shownMode } from "./pane.ts";
 import type { Transcript } from "./transcript.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
+import { boxOf, type Shape } from "./markup.ts";
 
 export interface Moment {
   t: string;
@@ -112,12 +114,51 @@ export async function markMoment() {
   }
 }
 
-/** Add what you noticed to the moment just saved, then put it away. */
-export async function noteMoment(note: string) {
+export type MomentBox = Extract<Shape, { kind: "box" }>;
+
+/** The boxes you drew on a moment's screenshot, and the copy of it with
+ *  them drawn in (a PNG data URL), for marked.png. */
+export interface MomentMarks {
+  boxes: MomentBox[];
+  png: string | null;
+}
+
+/** Boxes as moment.json keeps them: whole pixels of the screenshot. */
+export function marksOf(boxes: MomentBox[]): { x: number; y: number; w: number; h: number }[] {
+  return boxes.map((b) => {
+    const r = boxOf(b.from, b.to);
+    return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) };
+  });
+}
+
+const drew = (marks?: MomentMarks) => !!marks?.png && marks.boxes.length > 0;
+
+/** Write the note and the boxes into the saved moment, when there are any. */
+async function annotate(dir: string, note: string, marks?: MomentMarks) {
+  if ((!note.trim() && !drew(marks)) || !inApp()) return;
+  await invoke("annotate_moment", {
+    dir,
+    note: note.trim() || null,
+    marks: drew(marks) ? marksOf(marks!.boxes) : null,
+    marked: drew(marks) ? marks!.png : null,
+  });
+}
+
+/** Add what you noticed, and what you boxed, to the moment just saved,
+ *  then put it away. */
+export async function noteMoment(note: string, marks?: MomentMarks) {
   const m = mark;
   setMark({ kind: "idle" });
-  if (m.kind !== "saved" || !note.trim() || !inApp()) return;
-  await invoke("annotate_moment", { dir: m.dir, note: note.trim() });
+  if (m.kind !== "saved") return;
+  await annotate(m.dir, note, marks).catch((e) => flash(`Couldn't add that to the moment: ${e instanceof Error ? e.message : String(e)}`, 6000));
+}
+
+/** The moment's screenshot, as a URL an <img> can load; null without one.
+ *  The browser preview has none. */
+export async function momentShot(dir: string): Promise<string | null> {
+  if (!inApp()) return null;
+  const png = await invoke<ArrayBuffer>("moment_screenshot", { dir }).catch(() => null);
+  return png ? URL.createObjectURL(new Blob([png], { type: "image/png" })) : null;
 }
 
 /** The branch a moment's task works on, named after the moment's folder so
@@ -136,11 +177,14 @@ export function momentBranch(dir: string): string {
  *  moments' tasks may be running beside it, so it checks for a PR already
  *  covering the same thing, and the reviewer brings the PR up to date with
  *  whatever merged first. */
-export function momentPrompt(dir: string, note: string): string {
+export function momentPrompt(dir: string, note: string, boxed = false): string {
   const branch = momentBranch(dir);
+  const look = boxed
+    ? "look at marked.png, where I boxed what I mean (screenshot.png is the same without the boxes; moment.json's marks has them in its pixels),"
+    : "look at screenshot.png";
   return [
-    note.trim() || "Look into what I marked in Observatory.",
-    `I marked this moment in Observatory: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen, and my note) and look at screenshot.png before you start.`,
+    note.trim() || (boxed ? "Look into what I boxed in Observatory." : "Look into what I marked in Observatory."),
+    `I marked this moment in Observatory: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen, and my note) and ${look} before you start.`,
     "Other agents may be working on other moments at the same time, in this project. If it needs a change, take it all the way:\n" +
       "1. Check `gh pr list` first. If an open PR already covers this, add what you found to it as a comment and stop there.\n" +
       `2. Before you edit anything, run \`git fetch origin\` and then \`nebula worktree ${branch} --base origin/<default branch>\` to move into your own worktree. Use that exact name, since it's unique to this moment. Other sessions share this checkout, so don't switch its branch.\n` +
@@ -170,7 +214,7 @@ export function momentProject(s: State): string | null {
 
 /** Start a task on the moment just saved, in `projectId`'s main checkout,
  *  without leaving what you're looking at: the notice says it started. */
-export async function taskMoment(projectId: string, note: string) {
+export async function taskMoment(projectId: string, note: string, marks?: MomentMarks) {
   const m = mark;
   if (m.kind !== "saved") return;
   setMark({ kind: "idle" });
@@ -187,7 +231,7 @@ export async function taskMoment(projectId: string, note: string) {
     return;
   }
   try {
-    if (note.trim() && inApp()) await invoke("annotate_moment", { dir: m.dir, note: note.trim() });
+    await annotate(m.dir, note, marks);
     // Imported here so the tests, which load this file in node, don't need the daemon client.
     const { createAgent, defaultKind } = await import("./actions.ts");
     const { readSettings } = await import("./client.ts");
@@ -195,7 +239,7 @@ export async function taskMoment(projectId: string, note: string) {
     const { withAskLine } = await import("./leadAsk.ts");
     const { byYou } = await import("./lineage.ts");
     const settings = await readSettings();
-    const prompt = withAskLine(momentPrompt(m.dir, note), askLineNow(projectId));
+    const prompt = withAskLine(momentPrompt(m.dir, note, drew(marks)), askLineNow(projectId));
     const id = await createAgent({ worktree: main.id, kind: defaultKind(settings), settings, prompt, select: false, origin: byYou() });
     if (!id) throw new Error("the daemon didn't start it");
     flash(`Started a task in ${project.name}`, 3000);

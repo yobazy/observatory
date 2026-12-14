@@ -349,6 +349,7 @@ pub fn run() {
             uselog::clear_use_log,
             moments::save_moment,
             moments::annotate_moment,
+            moments::moment_screenshot,
             moments::moments_dir,
             pastes::paste_save,
             pastes::paste_read,
