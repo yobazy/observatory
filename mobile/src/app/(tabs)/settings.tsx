@@ -5,7 +5,8 @@
 // address; the pairing stays) or removes it from this phone; ＋ pairs
 // another), Notifications (each machine's on or off, and a test buzz), Usage
 // (S83: the plan limits' line, opening the meters that were a tab), Threads
-// and projects (S95: Every thread and each project's page), and App
+// and projects (S95: Every thread and each project's page), Assistant (S97:
+// the machine it lives on, or off), and App
 // (its version, what it's running, Check for updates, and the workflow
 // metrics, S79; Celebrations, S82). A machine on an older Observatory says
 // so on its row, with how to update it (olderServer.ts). (The edit sheet waits for the menu's to
@@ -26,6 +27,7 @@ import { MetricsSetting } from "@/components/MetricsSetting";
 import { CelebrationsSetting } from "@/components/CelebrationsSetting";
 import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
+import { AssistantSetting } from "@/components/AssistantSetting";
 import { haptic } from "@/lib/haptics";
 import { disablePush, enablePush, turnOffPush } from "@/push/push";
 import { testApns } from "@/api/api";
@@ -152,6 +154,10 @@ export default function Hosts() {
           </View>
         ))}
       </View>
+
+      {/* S97: the machine the assistant lives on, or off. */}
+      <Text style={styles.section}>Assistant</Text>
+      <AssistantSetting />
 
       {/* S95: what every thread gets on each machine, and each project's own. */}
       <Text style={styles.section}>Threads and projects</Text>

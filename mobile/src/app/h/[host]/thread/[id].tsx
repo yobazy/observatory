@@ -30,6 +30,8 @@ import { setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
 import { LeadChat } from "@/components/LeadChat";
 import { useLeadOf } from "@/nebula/useLeads";
+import { isAssistant } from "@shared/nebula/assistant";
+import { assistantLead } from "@/nebula/assistant";
 // S80: replies read as cards, their decisions answered with taps.
 import { ReplyEntry, typeInto } from "@/components/ReplyEntry";
 import { AnswerBar } from "@/components/AnswerBar";
@@ -66,6 +68,9 @@ export default function ThreadScreen() {
   // New task opens on this project next (round 1).
   const projectId = agent ? worktrees[agent.worktree_id]?.project_id : undefined;
   useReadIn(projectId ? { hostId, projectId } : null);
+  // S97: the assistant's thread is its chat too (a notification opens it here).
+  const { projects } = useLive(hostId).world;
+  if (agent && projectId && isAssistant(projects[projectId])) return <LeadChat key={`${hostId}/${id}`} hostId={hostId} lead={assistantLead(agent)} agent={agent} assistant />;
   return lead && agent ? <LeadChat key={`${hostId}/${id}`} hostId={hostId} lead={lead} agent={agent} /> : <Thread key={`${hostId}/${id}`} hostId={hostId} id={id} />;
 }
 

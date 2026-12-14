@@ -11,8 +11,10 @@
 // that line (kept on the phone, collapse.ts); an open one shows its first
 // threads and "Show N more"; the header's ⋯ folds or opens them all; a
 // search opens every match for as long as it lasts. S82: a fold, and Show N
-// more, ease open and shut.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// more, ease open and shut. S97: a project opens as a channel (its chat,
+// tasks and notes) from its header; the chevron folds it. The assistant's
+// own project isn't one: it's the Chat tab.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
 import { TabHeader } from "./TabHeader";
@@ -26,7 +28,8 @@ import { conn, errText, refreshHost } from "@/nebula/client";
 import { forgetOrigins, useMachines, useProjectGroups } from "@/nebula/fleet";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { matches, needsYou } from "@/nebula/home";
-import { projectSettingsHref, threadHref } from "@/nebula/routes";
+import { channelHref, projectSettingsHref, threadHref } from "@/nebula/routes";
+import { isAssistant } from "@shared/nebula/assistant";
 import { threadActions } from "@/nebula/threadActions";
 import { openShellAt } from "@/nebula/shellNav";
 import { toast } from "@/nebula/toast";
@@ -57,8 +60,9 @@ type Open = { kind: "menu"; group: ProjectGroup } | { kind: "where"; group: Proj
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 
-export function ProjectList({ title, bottom }: { title: string; bottom: number }) {
-  const groups = useProjectGroups();
+export function ProjectList({ title, bottom, head }: { title: string; bottom: number; head?: ReactNode }) {
+  const all = useProjectGroups();
+  const groups = useMemo(() => all.filter((g) => !g.locations.some((l) => isAssistant({ repo_path: l.path }))), [all]);
   const machines = useMachines();
   const hosts = useApp((s) => s.hosts);
   const focus = useApp((s) => s.focus);
@@ -212,6 +216,7 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
                 ) : null
               }
             />
+            {head}
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -233,15 +238,25 @@ export function ProjectList({ title, bottom }: { title: string; bottom: number }
             <Pressable
               onPress={() => {
                 haptic.tap();
-                fold(setCollapsed(folded, section.group, !section.folded));
+                router.push(channelHref(section.group.key));
               }}
-              disabled={!!query.trim()}
               accessibilityRole="button"
-              accessibilityState={{ expanded: !section.folded }}
-              accessibilityLabel={`${section.group.name}, ${section.total} ${section.total === 1 ? "thread" : "threads"}${section.waiting ? `, ${section.waiting} waiting` : ""}. ${section.folded ? "Expand" : "Collapse"}`}
+              accessibilityLabel={`${section.group.name}, ${section.total} ${section.total === 1 ? "thread" : "threads"}${section.waiting ? `, ${section.waiting} waiting` : ""}. Open its chat, tasks and notes`}
               style={styles.sectionHead}
             >
-              <Text style={styles.chev}>{section.folded ? "›" : "⌄"}</Text>
+              <Pressable
+                onPress={() => {
+                  haptic.tap();
+                  fold(setCollapsed(folded, section.group, !section.folded));
+                }}
+                disabled={!!query.trim()}
+                hitSlop={{ top: 14, bottom: 14, left: 16, right: 8 }}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !section.folded }}
+                accessibilityLabel={`${section.folded ? "Expand" : "Collapse"} ${section.group.name}`}
+              >
+                <Text style={styles.chev}>{section.folded ? "›" : "⌄"}</Text>
+              </Pressable>
               <ProjectMark name={section.group.name} places={section.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={30} />
               <View style={styles.titleCol}>
                 <View style={styles.titleRow}>

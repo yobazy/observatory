@@ -18,6 +18,9 @@ export function projectSettingsHref(g: { key: string; locations: { hostId: strin
   return { pathname: "/project-settings", params: { key: g.key, host: at?.hostId ?? "" } } as const;
 }
 
+/** A project as a channel (S97): its chat, tasks and notes, by its group's key. */
+export const channelHref = (key: string, tab?: "chat" | "tasks" | "notes") => ({ pathname: "/channel", params: tab ? { key, tab } : { key } }) as const;
+
 /** The machine the screen is for, from its route. */
 export function useHostId(): string {
   const { host } = useLocalSearchParams<{ host?: string }>();

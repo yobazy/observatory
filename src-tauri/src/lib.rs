@@ -1,6 +1,7 @@
 mod activity;
 mod agent_cli;
 mod app_dirs;
+mod assistant;
 mod automations;
 mod awake;
 mod board;

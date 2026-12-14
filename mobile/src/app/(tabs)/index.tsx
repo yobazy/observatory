@@ -1,92 +1,50 @@
-// Home (S60, S75, S83): the overview across machines. The usage line, a
-// "N decisions waiting" row that opens the Decisions tab (where they're
-// answered; S83 moved Needs you and its cards there), then Working (threads
-// at work now) and Recent (the rest active in the last day, newest first).
-// Rows say their machine when there's more than one. A machine that removed
-// this phone says so here. Pull down for fresh worlds. The first tab (S75);
-// ＋ is the tab bar's. Each machine's top lead is an "All projects" chat at
-// the top; leads' own threads aren't listed (S77). S82: rows coming and
-// going move rather than jump, the count rolls, and a newly paired machine
-// is welcomed.
-import { useCallback, useMemo, useState } from "react";
-import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+// Chat (S97), the first tab, as Claude Duet opens: one assistant to text,
+// on the machine set as its home (pc by default), kept by that machine's
+// serve. Its conversation is the lead chat (S77) with reply cards and chips
+// (S80); the tasks its replies name sit under them, and a compact row says
+// when one finishes or needs you, opening it. Until it's there: why
+// (starting, off, an older serve). What Home showed is at the top of
+// Projects now. While it's open, the phone tells the assistant's machine
+// what the other machines have, for its context file.
+import { useEffect, useMemo, useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { recentThreads, type HostThread } from "@shared/nebula/projectThreads";
+import { tasksAcross } from "@shared/nebula/taskStates";
 import { useApp } from "@/nebula/store";
-import { refreshHost } from "@/nebula/client";
-import { useMachines, useProjectGroups } from "@/nebula/fleet";
-import { ProjectMark, type MarkPlace } from "@/components/ProjectMark";
-import { LeadChatLink } from "@/components/LeadChatLink";
+import { useMachines } from "@/nebula/fleet";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
-import { threadActions } from "@/nebula/threadActions";
-import { threadHref } from "@/nebula/routes";
-import { ThreadRow } from "@/components/ThreadRow";
+import { assistantLead, setAssistantHome, useAssistant, useNoteMachines } from "@/nebula/assistant";
+import { toast } from "@/nebula/toast";
+import { LeadChat } from "@/components/LeadChat";
 import { OfflineBar } from "@/components/OfflineBar";
-import { Sheet } from "@/components/Sheet";
 import { TabHeader } from "@/components/TabHeader";
-import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { Empty, Unpaired } from "@/components/Empty";
-import { PushOffer } from "@/components/HomeHead";
-import { UpdateCard } from "@/components/UpdateCard";
-import { UsageLine } from "@/components/UsageLine";
-import { listStyles } from "@/components/ProjectList";
-import { C } from "@/theme";
-import { haptic } from "@/lib/haptics";
-import { useNow } from "@/lib/useNow";
-import { HomeMoments } from "@/components/Moments";
-import { RollingCount, Skeleton } from "@/components/Motion";
-import { useLayoutOnChange } from "@/lib/motion";
-// S83: what waits on you is the Decisions tab's; Home links to it.
-import { useWaitingNow } from "@/nebula/decisions";
-import { track } from "@/metrics/track";
+import { Skeleton } from "@/components/Motion";
+import { C, LH, T } from "@/theme";
 
-type Section = { key: "working" | "recent"; title: string; data: HostThread[] };
+/** How often the other machines' summary is worked out again. */
+const SUMMARY_MS = 60_000;
 
-/** Threads at work: running, or starting up. */
-const working = (r: HostThread) => r.agent.status === "running" || r.agent.status === "fresh";
-
-export default function Home() {
+export default function Chat() {
   const hosts = useApp((s) => s.hosts);
   const live = useApp((s) => s.live);
   const booted = useApp((s) => s.booted);
-  const machines = useMachines();
   const insets = useSafeAreaInsets();
-  const now = useNow(null);
-  const [pulling, setPulling] = useState(false);
-  const [held, setHeld] = useState<HostThread | null>(null);
-  const many = hosts.length > 1;
+  const focused = useIsFocused();
+  const { at, home, statuses } = useAssistant();
 
-  const groups = useProjectGroups();
-  /** Where each machine's project lives, for its icon (a pick on another machine counts). */
-  const placesOf = useMemo(() => {
-    const m = new Map<string, { name: string; places: MarkPlace[] }>();
-    for (const g of groups) {
-      const v = { name: g.name, places: g.locations.map((l) => ({ hostId: l.hostId, path: l.path })) };
-      for (const l of g.locations) m.set(`${l.hostId}\n${l.projectId}`, v);
-    }
-    return m;
-  }, [groups]);
+  // The other machines' projects and threads, for the assistant's context.
+  const machines = useMachines();
   const leads = useLeadsAcross();
-  const hide = useMemo(() => leadKeys(leads), [leads]);
-  const tops = hosts.flatMap((h) => (leads[h.id] ?? []).filter((l) => l.projectId === null).map((l) => ({ host: h, lead: l })));
-  const decisions = useWaitingNow(); // Waiting now only (Decisions round 2)
-  const recent = useMemo(() => recentThreads(machines, now).filter((r) => !hide.has(r.key)), [machines, now, hide]);
-  const sections: Section[] = useMemo(() => {
-    const busy = recent.filter(working);
-    const rest = recent.filter((r) => !working(r));
-    return [...(busy.length ? [{ key: "working" as const, title: "Working", data: busy }] : []), ...(rest.length ? [{ key: "recent" as const, title: "Recent", data: rest }] : [])];
-  }, [recent]);
-  const revoked = hosts.filter((h) => live[h.id]?.socket === "revoked");
-  const loaded = machines.some((m) => m.world.loaded);
-  useLayoutOnChange(sections.map((x) => x.data.map((r) => r.key).join(",")).join("\n"));
-
-  const onRefresh = useCallback(async () => {
-    setPulling(true);
-    haptic.press();
-    await Promise.all(hosts.map((h) => refreshHost(h.id).catch(() => {})));
-    setTimeout(() => setPulling(false), 400);
-  }, [hosts]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!focused) return;
+    const t = setInterval(() => setNow(Date.now()), SUMMARY_MS);
+    return () => clearInterval(t);
+  }, [focused]);
+  const tasks = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: [], hide: leadKeys(leads), now }), [machines, leads, now]);
+  useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, now);
 
   if (booted && !hosts.length)
     return (
@@ -94,118 +52,46 @@ export default function Home() {
         <Empty title="Pair a machine" body="Run `observatory pair` on the machine that runs your agents, then open its link here or type its code." action="Pair" onAction={() => router.push("/pair")} />
       </View>
     );
-  if (hosts.length && revoked.length === hosts.length)
+  if (hosts.length && hosts.every((h) => live[h.id]?.socket === "revoked"))
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
         <Unpaired />
       </View>
     );
+  if (at) return <LeadChat key={`${at.hostId}/${at.agent.id}`} hostId={at.hostId} lead={assistantLead(at.agent)} agent={at.agent} assistant bare="tab" />;
 
+  const known = hosts.filter((h) => statuses[h.id] !== undefined);
+  const newer = hosts.filter((h) => statuses[h.id]);
+  const turnOn = async (hostId: string, name: string) => {
+    const failed = await setAssistantHome(hostId);
+    toast(failed.length ? `Couldn't reach ${failed.join(" and ")}` : `Starting the assistant on ${name}`);
+  };
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
-      <SectionList
-        initialNumToRender={Platform.OS === "web" ? 1000 : undefined}
-        sections={sections}
-        keyExtractor={(r) => r.key}
-        stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingBottom: TAB_BAR_HEIGHT + 90 }}
-        refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
-        ListHeaderComponent={
-          <View style={styles.top}>
-            <TabHeader title="Home" />
-            <UpdateCard />
-            <UsageLine />
-            {revoked.map((h) => (
-              <Pressable key={h.id} onPress={() => router.push("/pair")} style={styles.revoked} accessibilityRole="button">
-                <Text style={styles.revokedText} numberOfLines={2}>
-                  {h.name} removed this phone. <Text style={{ color: C.accent }}>Pair again</Text>
-                </Text>
-              </Pressable>
-            ))}
-            <PushOffer />
-            <HomeMoments />
-            {decisions > 0 ? (
-              <Pressable
-                onPress={() => {
-                  haptic.tap();
-                  track("action", "decisions.open", { from: "home", c: decisions });
-                  router.navigate("/decisions");
-                }}
-                style={({ pressed }) => [styles.decisions, pressed && { backgroundColor: C.press }]}
-                accessibilityRole="button"
-                accessibilityLabel={`${decisions === 1 ? "1 decision" : `${decisions} decisions`} waiting on you. Open Decisions`}
-              >
-                <RollingCount value={decisions} style={styles.decisionsCount} />
-                <Text style={styles.decisionsText}>{decisions === 1 ? "decision waiting" : "decisions waiting"}</Text>
-                <Text style={styles.decisionsGo}>→</Text>
-              </Pressable>
-            ) : null}
-            {tops.map(({ host, lead }) => (
-              <View key={`${host.id}/${lead.agentId}`} style={styles.topChat}>
-                <LeadChatLink hostId={host.id} lead={lead} machine={tops.length > 1 ? host.name : undefined} />
-              </View>
-            ))}
-          </View>
-        }
-        renderSectionHeader={({ section }) => (
-          <View style={styles.sectionHead}>
-            <Text style={[styles.sectionTitle, section.key === "working" && { color: C.running }]}>{section.title}</Text>
-            {section.key === "working" ? <RollingCount value={section.data.length} style={[styles.sectionTitle, styles.count]} /> : null}
-          </View>
-        )}
-        renderItem={({ item, section, index }) => (
-          <View style={[listStyles.card, index === 0 && listStyles.cardTop, index === section.data.length - 1 && listStyles.cardBottom]}>
-            {index > 0 && <View style={listStyles.sep} />}
-            <ThreadRow
-              row={item}
-              hostId={item.hostId}
-              showProject
-              machine={many ? item.hostName : undefined}
-              mark={(() => {
-                const p = item.project && placesOf.get(`${item.hostId}\n${item.project.id}`);
-                return p ? <ProjectMark name={p.name} places={p.places} size={16} /> : undefined;
-              })()}
-              onPress={() => {
-                haptic.tap();
-                router.push(threadHref(item.hostId, item.agent.id));
-              }}
-              onLongPress={() => {
-                haptic.heavy();
-                setHeld(item);
-              }}
-            />
-          </View>
-        )}
-        ListEmptyComponent={
-          loaded ? (
-            <View style={styles.calm}>
-              <Text style={styles.calmTitle}>All quiet</Text>
-              <Text style={listStyles.none}>No thread has done anything in the last day. Projects has them all.</Text>
-            </View>
-          ) : (
-            <Skeleton rows={4} label="Connecting" />
-          )
-        }
-      />
-      <Sheet open={!!held} title={held ? `${held.agent.name} · ${held.hostName}` : undefined} groups={held ? threadActions(held.hostId, held.agent, { here: "list", machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }) : []} onClose={() => setHeld(null)} />
+      <View style={styles.head}>
+        <TabHeader title="Chat" />
+      </View>
+      {!known.length ? (
+        <Skeleton rows={3} label="Connecting" />
+      ) : home ? (
+        <Empty title={`Starting the assistant on ${home.name}`} body={home.status.why && home.status.why !== "Starting." ? home.status.why : "Its thread opens here in a moment. Then text it like a person: the answer comes first, and longer work becomes a task."} />
+      ) : newer.length ? (
+        <Empty
+          title="The assistant is off"
+          body={`Turn it on and it lives on ${newer[0].name}, answers like a text, and starts tasks for longer work. Settings picks another machine.`}
+          action={`Turn it on at ${newer[0].name}`}
+          onAction={() => void turnOn(newer[0].id, newer[0].name)}
+        />
+      ) : (
+        <Empty title="Update Observatory first" body="The assistant needs this version's `observatory serve` on the machine it lives on. Update it there, and Chat opens on it." />
+      )}
+      <Text style={styles.foot}>Projects has every project and thread; Tasks has what's under way.</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { paddingHorizontal: 16, paddingBottom: 6, gap: 10 },
-  sectionHead: { flexDirection: "row", alignItems: "baseline", paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6, gap: 7 },
-  sectionTitle: { color: C.muted, fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.6 },
-  count: { color: C.running, opacity: 0.75, fontVariant: ["tabular-nums"] },
-  decisions: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.panel, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
-  decisionsCount: { color: C.waiting, fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] },
-  decisionsText: { color: C.text, fontSize: 16, fontWeight: "600", flex: 1 },
-  decisionsGo: { color: C.waiting, fontSize: 18, fontWeight: "700" },
-  revoked: { backgroundColor: "#3a2430", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
-  revokedText: { color: C.waiting, fontSize: 14 },
-  calm: { paddingTop: 30, alignItems: "center", gap: 4 },
-  // The header's padding is the row's own margin.
-  topChat: { marginHorizontal: -16 },
-  calmTitle: { color: C.text, fontSize: 18, fontWeight: "600" },
+  head: { paddingHorizontal: 16 },
+  foot: { color: C.faint, fontSize: T.small, lineHeight: LH.small, textAlign: "center", paddingHorizontal: 32, paddingBottom: 24 },
 });

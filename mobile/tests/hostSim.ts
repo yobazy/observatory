@@ -218,7 +218,7 @@ export function machines(...ids: string[]) {
     unanswered(id: string) {
       const ws = sock(id);
       // What each fresh world reads in the background (conns.ts) isn't the test's.
-      const background = ["ping", "connect", "read_desktop_prefs", "lead_roster", "threads_health", "session_health_settings"];
+      const background = ["ping", "connect", "read_desktop_prefs", "lead_roster", "threads_health", "session_health_settings", "assistant_status"];
       return msgs(ws).filter((m) => !done(ws).has(m.id) && !background.includes(m.cmd));
     },
     /** Everything typed into `id`, on every socket it had. */

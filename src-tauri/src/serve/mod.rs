@@ -177,6 +177,9 @@ async fn serve(opts: Options) -> Result<(), String> {
     tokio::spawn(crate::schedules::watch::run(
         crate::health::lease::Role::Serve,
     ));
+    // The assistant (S97): on the machine that's its home, this serve
+    // starts its thread and keeps it alive (assistant/).
+    tokio::spawn(crate::assistant::watch::run());
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),

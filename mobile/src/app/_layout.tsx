@@ -49,6 +49,7 @@ export default function Layout() {
             <Stack.Screen name="every" options={{ title: "Every thread" }} />
             <Stack.Screen name="projects-settings" options={{ title: "Projects" }} />
             <Stack.Screen name="project-settings" options={{ title: "" }} />
+            <Stack.Screen name="channel" options={{ title: "" }} />
             <Stack.Screen name="thread/[id]" options={{ title: "" }} />
             <Stack.Screen name="pair" options={{ title: "Pair a machine", presentation: "modal" }} />
             <Stack.Screen name="add" options={{ title: "Add project", presentation: "modal" }} />

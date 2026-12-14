@@ -1,0 +1,130 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { assistantTasks, contextMachines, findAssistant, startedIn, systemRows, withSystemRows } from '../src/nebula/assistant.ts';
+import { tasksAcross } from '../src/nebula/taskStates.ts';
+import { agent, project, worktree } from './hubFixtures.mjs';
+
+const FOLDER = '/home/me/.local/share/observatory/assistant';
+const S = 1_000_000; // Unix seconds
+
+function world(agents, more = {}) {
+  return {
+    projects: { g: project('g', 'garden'), t: project('t', 'tools'), a: { id: 'a', name: 'Assistant', repo_path: FOLDER, sort_order: 2 } },
+    worktrees: { wg: worktree('wg', 'g'), wf: worktree('wf', 'g', 'fix-login'), wa: worktree('wa', 'a'), ...more },
+    agents: Object.fromEntries(agents.map((a) => [a.id, a])),
+  };
+}
+
+describe('the assistant on the phone', () => {
+  it("is the orchestrator thread in its folder, on the machine whose serve has it on", () => {
+    const pc = world([agent('a1', 'wa', { name: 'Old', status_changed_at: 9 }), agent('a2', 'wa', { name: 'Assistant', role: 'orchestrator', status_changed_at: 1 }), agent('a3', 'wg', { name: 'Assistant', role: 'orchestrator' })]);
+    const mac = world([agent('m1', 'wa', { name: 'Assistant', role: 'orchestrator' })]);
+    const pick = findAssistant([
+      { hostId: 'mac', world: mac, on: false },
+      { hostId: 'pc', world: pc, on: true },
+    ]);
+    assert.deepEqual([pick.hostId, pick.agent.id, pick.project.id], ['pc', 'a2', 'a']);
+    // Archived, it isn't one; none on: whichever has one.
+    pc.agents.a2.archived = true;
+    assert.equal(findAssistant([{ hostId: 'pc', world: pc }]).agent.id, 'a1');
+    assert.equal(findAssistant([{ hostId: 'pc', world: world([]) }]), null);
+  });
+
+  it('reads the tasks a reply says it started, outside code', () => {
+    assert.deepEqual(startedIn('On it.\nStarted `fix-login` in garden.\n```\nStarted nope in x.\n```\n- Started docs-pass in My Site'), [
+      { branch: 'fix-login', project: 'garden' },
+      { branch: 'docs-pass', project: 'My Site' },
+    ]);
+    assert.deepEqual(startedIn('I started looking in garden.'), []);
+  });
+
+  it('puts a named task under its reply with its thread, and says when it finishes or needs you', () => {
+    const entries = [
+      { n: 0, kind: 'you', text: 'fix the login redirect in garden', at: S },
+      { n: 1, kind: 'claude', text: 'On it: a task in garden.\nStarted fix-login in garden.', at: S + 5 },
+      { n: 2, kind: 'claude', text: 'Started later-thing in nowhere.', at: S + 9 },
+    ];
+    const fix = agent('agent-12', 'wf', { name: 'Fix the login redirect', status: 'running', status_changed_at: (S + 6) * 1000 });
+    const w = world([fix]);
+    const now = (S + 60) * 1000;
+    const tasks = assistantTasks(entries, w, now);
+    assert.deepEqual(
+      tasks.map((t) => t.task),
+      [
+        { taskId: 'garden\nfix-login#1', branch: 'fix-login · garden', at: (S + 5) * 1000, n: 1, replyAt: S + 5, label: 'running', checks: null, agentId: 'agent-12' },
+        { taskId: 'nowhere\nlater-thing#2', branch: 'later-thing · nowhere', at: (S + 9) * 1000, n: 2, replyAt: S + 9, label: 'failed', checks: null },
+      ],
+    );
+    // Working: no row yet.
+    assert.deepEqual(systemRows(tasks), []);
+
+    // It waits on you, then it finishes.
+    w.agents['agent-12'] = { ...fix, status: 'needs_feedback', status_changed_at: (S + 30) * 1000 };
+    assert.deepEqual(systemRows(assistantTasks(entries, w, now)), [{ kind: 'event', key: 'sys:agent-12:needs_feedback', text: '● Fix the login redirect needs you · garden', at: S + 30, thread: 'agent-12' }]);
+    w.agents['agent-12'] = { ...fix, status: 'finished', status_changed_at: (S + 40) * 1000 };
+    const rows = systemRows(assistantTasks(entries, w, now));
+    assert.deepEqual(rows, [{ kind: 'event', key: 'sys:agent-12:finished', text: '✓ Fix the login redirect finished · garden', at: S + 40, thread: 'agent-12' }]);
+
+    // In the chat, by time: after the reply before it, before what came later.
+    const items = [
+      { kind: 'me', key: 'm0', text: 'fix it', at: S },
+      { kind: 'pet', key: 'p1', n: 1, text: 'On it', at: S + 5 },
+      { kind: 'me', key: 'm2', text: 'thanks', at: S + 50 },
+    ];
+    assert.deepEqual(
+      withSystemRows(items, rows).map((x) => x.key),
+      ['m0', 'p1', 'sys:agent-12:finished', 'm2'],
+    );
+  });
+
+  it("doesn't say a task finished when its thread finished before it was started", () => {
+    const entries = [{ n: 1, kind: 'claude', text: 'Started fix-login in garden.', at: S + 100 }];
+    const old = agent('agent-3', 'wf', { name: 'Older', status: 'finished', status_changed_at: (S + 50) * 1000 });
+    assert.deepEqual(systemRows(assistantTasks(entries, world([old]), (S + 200) * 1000)), []);
+  });
+
+  it('tells its home every other machine, its projects and threads by state, but not its own folder', () => {
+    const pcW = world([agent('a2', 'wa', { name: 'Assistant', role: 'orchestrator', status: 'running' })]);
+    const macW = world([
+      agent('x1', 'wg', { name: 'Sync config', status: 'needs_feedback' }),
+      agent('x2', 'wf', { name: 'Docs pass', status: 'running' }),
+      agent('x3', 'wg', { name: 'Release notes', status: 'finished', unseen: true }),
+      agent('x4', 'wg', { name: 'Old', status: 'finished', archived: true, archived_at: 99 }),
+    ]);
+    const machines = [
+      { hostId: 'pc', name: 'pc', world: pcW },
+      { hostId: 'mac', name: 'mac', world: macW },
+    ];
+    const tasks = tasksAcross({ machines, decisions: [], now: 1000 });
+    assert.deepEqual(contextMachines(machines, tasks, 'pc', 5), [
+      {
+        name: 'mac',
+        seenAt: 5,
+        projects: [
+          {
+            name: 'garden',
+            path: '/r/garden',
+            threads: [
+              { name: 'Sync config', state: 'waiting', branch: null },
+              { name: 'Docs pass', state: 'working', branch: 'fix-login' },
+              { name: 'Release notes', state: 'ready', branch: null },
+            ],
+          },
+          { name: 'tools', path: '/r/tools', threads: [] },
+        ],
+      },
+    ]);
+  });
+});
+
+describe("the assistant's chat", () => {
+  it('shows your first message, which a lead would have had as its starting prompt', async () => {
+    const { chatItems } = await import('../src/nebula/projectChat.ts');
+    const entries = [
+      { n: 0, kind: 'you', text: "what's waiting on me?", at: S },
+      { n: 1, kind: 'claude', text: 'Sync config: that waits on you.', at: S + 2 },
+    ];
+    assert.deepEqual(chatItems(entries, { leadId: 'a2', noOpening: true }).map((x) => x.kind), ['me', 'pet']);
+    assert.deepEqual(chatItems(entries, { leadId: 'a2' }).map((x) => x.kind), ['pet']);
+  });
+});
