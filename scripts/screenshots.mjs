@@ -90,6 +90,9 @@ async function stills() {
   await light.page.waitForTimeout(800);
   await button(light.page, "Light").click();
   await button(light.page, "Forest").click();
+  // Settings hints open on hover or focus; keep them shut for the picture.
+  await light.page.mouse.move(2, 400);
+  await light.page.evaluate(() => document.activeElement?.blur());
   await light.page.waitForTimeout(1200);
   await still(light.page, "settings");
   await light.context.close();
