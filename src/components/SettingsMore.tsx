@@ -8,7 +8,7 @@ import { previewCleanup } from "../nebula/cleanupRunner";
 import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "../nebula/cleanupPolicy";
 import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
-import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, InfoToggle, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 export { AgentCliUpdates } from "./SettingsAgentCli";
@@ -130,6 +130,7 @@ export function WorktreeCleanup() {
               <span className="setting-label" id="cleanup-keep-label">
                 Keep one that has
               </span>
+              <InfoToggle />
               <span className="setting-hint">Files git ignores are things like a .env; build output and node_modules don't count.</span>
             </div>
             <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="cleanup-keep-label">
@@ -148,7 +149,7 @@ export function WorktreeCleanup() {
               <span className="setting-label">
                 {policy.confirmed ? "Running on its own" : "What it would remove now"}
               </span>
-              <span className="setting-hint">
+              <span className="setting-hint is-shown">
                 {policy.confirmed
                   ? "Due worktrees go every 10 minutes or so. Check what's due now:"
                   : "Nothing goes until you OK this list. Untick nothing here: change the rules above instead."}
@@ -210,17 +211,19 @@ export function StatusHooks() {
           <label className="setting-label" htmlFor="set-status-hooks">
             Hear more from Claude Code
           </label>
-          <span className="setting-hint">
-            On, Observatory writes five hook entries (StopFailure, PostToolUseFailure, Elicitation,
-            ElicitationResult, SessionEnd) into <code>.claude/settings.local.json</code> in every nebula worktree, beside
-            nebula's own and tagged as Observatory's, so a thread shows when its turn ended on an API error (a limit,
-            an overload), when a tool keeps failing, when an MCP server asks you something, and when its session ended.
-            In a nebula session each event adds one line to <code>~/.config/observatory/hook-events.jsonl</code>: the
-            time, the thread's id, the event's name and any error text, tool name, MCP server and its question, end
-            reason, and for a failed turn the start of Claude's last reply, each cut to 300 characters, never a tool's
-            input. Past 512 KB it moves to <code>hook-events.jsonl.1</code>, replacing the one before. Nothing leaves
-            your Mac.
-          </span>
+          <span className="setting-hint">A thread shows when its turn hit an API error, a tool keeps failing, an MCP server asks you something, or its session ended.</span>
+          <details className="setting-more">
+            <summary>What it writes and logs</summary>
+            <p>
+              Five hook entries (StopFailure, PostToolUseFailure, Elicitation, ElicitationResult, SessionEnd) go into{" "}
+              <code>.claude/settings.local.json</code> in every nebula worktree, beside nebula&apos;s own and tagged as
+              Observatory&apos;s. In a nebula session each event adds one line to <code>~/.config/observatory/hook-events.jsonl</code>:
+              the time, the thread&apos;s id, the event&apos;s name and any error text, tool name, MCP server and its question,
+              end reason, and for a failed turn the start of Claude&apos;s last reply, each cut to 300 characters, never a
+              tool&apos;s input. Past 512 KB it moves to <code>hook-events.jsonl.1</code>, replacing the one before. Nothing
+              leaves your Mac.
+            </p>
+          </details>
         </div>
         <Switch id="set-status-hooks" on={on} onChange={(v) => void savePrefs({ ...prefs, statusHooks: v ? undefined : false })} />
       </Setting>
@@ -253,12 +256,16 @@ export function StartingAgents() {
             Trust new worktrees for the agent
           </label>
           <span className="setting-hint">
-            Before an agent starts in a worktree Observatory just made, mark the folder as trusted the way its CLI
-            would, so the task's prompt isn't held up by a "trust this folder?" menu. For Claude Code this writes
-            the folder's <code>hasTrustDialogAccepted</code> into <code>~/.claude.json</code>; for Codex it adds the
-            folder to <code>~/.codex/config.toml</code>; for Cursor it adds a marker under{" "}
-            <code>~/.cursor/projects</code>. Never for your own checkouts or your home folder.
+            A task&apos;s prompt isn&apos;t held up by a &quot;trust this folder?&quot; menu in a worktree Observatory just made.
           </span>
+          <details className="setting-more">
+            <summary>What it writes</summary>
+            <p>
+              For Claude Code, the folder&apos;s <code>hasTrustDialogAccepted</code> in <code>~/.claude.json</code>; for Codex,
+              the folder in <code>~/.codex/config.toml</code>; for Cursor, a marker under <code>~/.cursor/projects</code>. Never
+              for your own checkouts or your home folder.
+            </p>
+          </details>
         </div>
         <Switch
           id="set-trust-preflight"
@@ -274,28 +281,31 @@ export function StartingAgents() {
             wait on nebula ({NEEDS_ARGS}), so a task that stops at its plan is told so in its prompt instead.
           </span>
         </div>
-        <table className="launch-table">
-          <thead>
-            <tr>
-              <th scope="col">Agent</th>
-              <th scope="col">Model</th>
-              <th scope="col">Effort</th>
-              <th scope="col">Plan mode</th>
-              <th scope="col">Trust</th>
-            </tr>
-          </thead>
-          <tbody>
-            {kinds.map((s) => (
-              <tr key={s.kind}>
-                <th scope="row">{KIND_LABEL[s.kind]}</th>
-                <td>{s.modelFlag ? <code>{s.modelFlag}</code> : "none"}</td>
-                <td>{s.effort ? <code>{"flag" in s.effort ? s.effort.flag : `-c ${s.effort.config}`}</code> : "none"}</td>
-                <td>{s.planArgs ? <code>{s.planArgs.join(" ")}</code> : "prompt only"}</td>
-                <td>{s.preflightTrust ? "known" : "asks"}</td>
+        <details className="setting-more">
+          <summary>Show launch flags</summary>
+          <table className="launch-table">
+            <thead>
+              <tr>
+                <th scope="col">Agent</th>
+                <th scope="col">Model</th>
+                <th scope="col">Effort</th>
+                <th scope="col">Plan mode</th>
+                <th scope="col">Trust</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {kinds.map((s) => (
+                <tr key={s.kind}>
+                  <th scope="row">{KIND_LABEL[s.kind]}</th>
+                  <td>{s.modelFlag ? <code>{s.modelFlag}</code> : "none"}</td>
+                  <td>{s.effort ? <code>{"flag" in s.effort ? s.effort.flag : `-c ${s.effort.config}`}</code> : "none"}</td>
+                  <td>{s.planArgs ? <code>{s.planArgs.join(" ")}</code> : "prompt only"}</td>
+                  <td>{s.preflightTrust ? "known" : "asks"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       </Setting>
     </Group>
   );

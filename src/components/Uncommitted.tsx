@@ -170,7 +170,7 @@ export function UncommittedEntry() {
   const files = dirty.reduce((n, d) => n + d.files, 0);
   return (
     <button
-      className={`side-stat${state.view === "uncommitted" ? " is-on" : ""}`}
+      className={`side-stat${state.view === "uncommitted" ? " is-on" : ""}${files ? "" : " is-zero"}`}
       onClick={() => setState((s) => ({ view: s.view === "uncommitted" ? "sessions" : "uncommitted" }))}
       title={`Uncommitted: ${files} ${files === 1 ? "file" : "files"} on ${dirty.length} ${dirty.length === 1 ? "branch" : "branches"}. See them by the thread that left them.`}
     >

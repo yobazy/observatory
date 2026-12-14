@@ -16,6 +16,7 @@ import { FileTree } from "./FileTree";
 import { InspectorChanges } from "./InspectorChanges";
 import { InspectorPr, InspectorServers } from "./InspectorTabs";
 import { selectAgent } from "./Sidebar";
+import { Empty } from "./Marks";
 
 const TAB_LABEL: Record<InspectorTab, string> = { changes: "Changes", files: "Files", pr: "PR", servers: "Servers" };
 
@@ -160,7 +161,7 @@ function Inspector({
         </header>
         <div className="insp-body" role="tabpanel" aria-label={TAB_LABEL[tab]}>
           {!worktree ? (
-            <p className="insp-empty">Open a thread to see its changes, files, pull request and servers here.</p>
+            <Empty className="insp-empty" line="No thread open" title="Open a thread to see its changes, files, pull request and servers here." />
           ) : tab === "changes" ? (
             <InspectorChanges worktree={worktree} agent={agent} />
           ) : tab === "files" ? (

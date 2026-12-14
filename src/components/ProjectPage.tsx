@@ -102,13 +102,13 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
         {project ? <ProjectIcon project={project} size={28} /> : <span className="project-page-home" aria-hidden>⌂</span>}
         <div className="project-page-title">
           <h2>{folderHome ? "Home" : name}</h2>
-          <p className="setting-hint" title={folder}>
+          <p className="setting-hint is-shown" title={folder}>
             {tilde(folder)}
           </p>
         </div>
       </header>
       {!saved && (
-        <p className="setting-hint project-page-draft">
+        <p className="setting-hint project-page-draft is-shown">
           {readError
             ? `Couldn't read the folder: ${readError}.`
             : sources
@@ -248,7 +248,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
                   <label className="setting-label" htmlFor="proj-scope">
                     Keep threads to this project
                   </label>
-                  <span className="setting-hint">
+                  <span className="setting-hint is-shown">
                     {card.scopeOff !== true
                       ? "Threads work freely in their own worktree, and ask before they edit elsewhere in the project or read, edit or start threads outside it."
                       : "Threads here may reach other projects and folders. Who started each thread is still recorded."}
@@ -286,7 +286,7 @@ function WhereRow({ card, canIsolate, patch }: { card: ProjectCard; canIsolate: 
         <span className="setting-label" id="proj-where">
           Where tasks run
         </span>
-        <span className="setting-hint">
+        <span className="setting-hint is-shown">
           {card.policy === "isolated"
             ? "Each task gets its own worktree, so tasks never step on each other."
             : canIsolate
@@ -349,7 +349,7 @@ function ChecksRow({ card, sources, patch }: { card: ProjectCard; sources: CardS
         <label className="setting-label" htmlFor="proj-checks">
           Checks
         </label>
-        <span className="setting-hint">
+        <span className="setting-hint is-shown">
           Check finished work before it shows as done. These run in the checkout, one per line, then a read-only reviewer reads the result.
           {on && prefs.reviewOn !== true && " Check before done is off in Settings, so only Careful threads are checked."}
         </span>
@@ -419,7 +419,7 @@ function HomeRows({ target, card, patch }: { target: ProjectTarget; card: Projec
           <label className="setting-label" htmlFor="proj-home">
             Use as Home
           </label>
-          <span className="setting-hint">
+          <span className="setting-hint is-shown">
             Errands and scheduling run here.
             {!card.isHome && elsewhere && ` Home moves here from ${elsewhere}.`}
           </span>

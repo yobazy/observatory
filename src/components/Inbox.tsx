@@ -797,7 +797,7 @@ export function InboxEntry() {
   const count = useWaiting()?.length ?? null;
   return (
     <button
-      className={`side-stat${count ? " is-hot" : ""}${on ? " is-on" : ""}`}
+      className={`side-stat${count ? " is-hot" : " is-zero"}${on ? " is-on" : ""}`}
       onClick={() => setState({ view: on ? "sessions" : "inbox" })}
       title={`Decisions: ${count === null ? "" : `${count || "none"} waiting. `}Every thread waiting on you to decide something or answer its terminal, to answer from one place (⌥⌘J)`}
     >

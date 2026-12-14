@@ -2,7 +2,7 @@
 // dot and ↺ (settingsChanged.ts), the card a group of rows sits in, and the
 // switch and text field most rows use. Kept apart from Settings.tsx so the
 // rows in SettingsMore.tsx and elsewhere import them without a cycle.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { value, type Row, type Settings } from "../nebula/settings";
 import { settingEntry } from "../nebula/settingsIndex";
 
@@ -19,9 +19,30 @@ export function Setting({ id, stack, search, children }: { id: string; stack?: b
   const { changed, reset } = useContext(ChangedRows);
   const on = changed.has(id);
   const label = settingEntry(id)?.label ?? "this setting";
+  const [hintOpen, setHintOpen] = useState(false);
+  const hintId = useId();
+  const row = useRef<HTMLDivElement>(null);
+  // A hand-written row's hint, tied to its controls for screen readers, as
+  // the data rows (SettingRow) tie theirs: an id on the hint, and each
+  // control outside the row's text described by it.
+  useEffect(() => {
+    const el = row.current;
+    const hint = el?.querySelector<HTMLElement>(":scope > .setting-text > .setting-hint");
+    if (!el || !hint) return;
+    if (!hint.id) hint.id = hintId;
+    for (const c of el.querySelectorAll<HTMLElement>("input, select, textarea, button")) {
+      if (c.closest(".setting-text") || c.classList.contains("setting-reset") || c.hasAttribute("aria-describedby")) continue;
+      c.setAttribute("aria-describedby", hint.id);
+    }
+  });
   return (
-    <div className={`setting${stack ? " setting-stack" : ""}${on ? " is-changed" : ""}`} data-setting={id} data-search={search}>
-      {children}
+    <div
+      ref={row}
+      className={`setting${stack ? " setting-stack" : ""}${on ? " is-changed" : ""}${hintOpen ? " is-hint-open" : ""}`}
+      data-setting={id}
+      data-search={search}
+    >
+      <HintToggle.Provider value={{ open: hintOpen, toggle: () => setHintOpen((o) => !o), label }}>{children}</HintToggle.Provider>
       {on && (
         <button
           type="button"
@@ -41,6 +62,34 @@ export function Setting({ id, stack, search, children }: { id: string; stack?: b
     </div>
   );
 }
+
+/** The row's ⓘ, for a label that can't explain itself: it shows the row's
+ *  hint in place, and hides it again. */
+const HintToggle = createContext<{ open: boolean; toggle: () => void; label: string } | null>(null);
+
+export function InfoToggle() {
+  const at = useContext(HintToggle);
+  if (!at) return null;
+  return (
+    <button
+      type="button"
+      className={`setting-info${at.open ? " is-on" : ""}`}
+      aria-expanded={at.open}
+      aria-label={`About ${at.label}`}
+      title={at.open ? "Hide what it does" : "What it does"}
+      onClick={at.toggle}
+    >
+      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+        <circle cx="6" cy="6" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.1" />
+        <path d="M6 5.25v3.25" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+        <circle cx="6" cy="3.5" r="0.75" fill="currentColor" />
+      </svg>
+    </button>
+  );
+}
+
+/** Rows whose label can't explain itself, by key: they carry an ⓘ. */
+const INFO_ROWS = new Set(["prewarm_agents", "prewarm_sessions", "preset_text", "session_idle_timeout", "show_all_worktrees", "remember_harness"]);
 
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): components/settings/section-layout/SettingsGroup.tsx
 /** A group of rows in a rounded card, its title above it. */
@@ -72,6 +121,7 @@ export function Rows({ rows, settings, save }: { rows: Row[]; settings: Settings
 
 function SettingRow({ row, v, save }: { row: Row; v: unknown; save: (k: string, v: unknown) => void }) {
   const id = `set-${row.key}`;
+  const hint = `${id}-hint`;
   return (
     <Setting id={row.key}>
       <div className="setting-text">
@@ -79,12 +129,15 @@ function SettingRow({ row, v, save }: { row: Row; v: unknown; save: (k: string, 
           {row.label}
           {row.tui && <span className="setting-tag">TUI</span>}
         </label>
-        <span className="setting-hint">{row.hint}</span>
+        {INFO_ROWS.has(row.key) && <InfoToggle />}
+        <span className="setting-hint" id={hint}>
+          {row.hint}
+        </span>
       </div>
       {row.type === "bool" ? (
-        <Switch id={id} on={row.invert ? !v : !!v} onChange={(on) => save(row.key, row.invert ? !on : on)} />
+        <Switch id={id} describedBy={hint} on={row.invert ? !v : !!v} onChange={(on) => save(row.key, row.invert ? !on : on)} />
       ) : row.type === "choice" ? (
-        <select id={id} className="setting-input" value={String(v)} onChange={(e) => save(row.key, e.target.value)}>
+        <select id={id} aria-describedby={hint} className="setting-input" value={String(v)} onChange={(e) => save(row.key, e.target.value)}>
           {/* A value set by hand, or by a newer TUI, still shows as itself. */}
           {!row.options.includes(String(v)) && <option value={String(v)}>{String(v)}</option>}
           {row.options.map((o) => (
@@ -96,6 +149,7 @@ function SettingRow({ row, v, save }: { row: Row; v: unknown; save: (k: string, 
       ) : (
         <TextSetting
           id={id}
+          describedBy={hint}
           value={String(v ?? "")}
           placeholder={row.placeholder}
           suggestions={row.suggestions}
@@ -108,9 +162,17 @@ function SettingRow({ row, v, save }: { row: Row; v: unknown; save: (k: string, 
   );
 }
 
-export function Switch({ id, on, onChange }: { id: string; on: boolean; onChange: (on: boolean) => void }) {
+export function Switch({ id, on, onChange, describedBy }: { id: string; on: boolean; onChange: (on: boolean) => void; describedBy?: string }) {
   return (
-    <button type="button" id={id} role="switch" aria-checked={on} className={`switch${on ? " is-on" : ""}`} onClick={() => onChange(!on)}>
+    <button
+      type="button"
+      id={id}
+      role="switch"
+      aria-checked={on}
+      aria-describedby={describedBy}
+      className={`switch${on ? " is-on" : ""}`}
+      onClick={() => onChange(!on)}
+    >
       <span className="switch-knob" aria-hidden />
     </button>
   );
@@ -122,9 +184,12 @@ export function TextSetting({
   value: initial,
   placeholder,
   suggestions,
+  describedBy,
   onCommit,
 }: {
   id: string;
+  /** The hint's id, for screen readers. */
+  describedBy?: string;
   value: string;
   placeholder?: string;
   suggestions?: string[];
@@ -142,6 +207,7 @@ export function TextSetting({
     <>
       <input
         id={id}
+        aria-describedby={describedBy}
         className="setting-input"
         value={text}
         placeholder={placeholder}

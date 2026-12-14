@@ -78,7 +78,7 @@ export function PermissionsRow({ card, folder, saved, patch }: { card: ProjectCa
         <label className="setting-label" htmlFor="proj-perms">
           Permissions
         </label>
-        <span className="setting-hint">
+        <span className="setting-hint is-shown">
           {from === "global" ? `${PERMISSION_LABELS[level]}, from the default. ` : ""}
           {PERMISSION_NOTES[level]}
         </span>
@@ -106,7 +106,7 @@ export function CareRow({ card, patch }: { card: ProjectCard; patch: (p: Partial
         <label className="setting-label" htmlFor="proj-care">
           Care
         </label>
-        <span className="setting-hint">
+        <span className="setting-hint is-shown">
           For threads that don't pick their own (New task, or a thread's menu). {from === "global" ? `${careDefaultLabel(level)}, from the default: ` : ""}
           {careNote(level)}
         </span>
@@ -188,7 +188,7 @@ export function ProjectDefaults() {
           <label className="setting-label" htmlFor="set-perms-default">
             Permissions
           </label>
-          <span className="setting-hint">{PERMISSION_NOTES[perms]}</span>
+          <span className="setting-hint is-shown">{PERMISSION_NOTES[perms]}</span>
         </div>
         <span className="inherit-pick">
           <select
@@ -211,7 +211,7 @@ export function ProjectDefaults() {
           <label className="setting-label" htmlFor="set-care-default">
             Care
           </label>
-          <span className="setting-hint">
+          <span className="setting-hint is-shown">
             For a thread when neither it nor its project picks one. {careNote(care)}
             {care === "careful" && " A project with its checks turned off keeps them off."}
           </span>
@@ -250,7 +250,7 @@ export function LeadRow({ project }: { project: Project }) {
         <span className="setting-label">
           Lead <LeadStateMark state={leadState(lead, agents)} small />
         </span>
-        <span className="setting-hint">
+        <span className="setting-hint is-shown">
           {lead
             ? "Hears of this project's tasks and answers their questions, up to its level."
             : "One thread that hears of this project's tasks and answers their questions."}

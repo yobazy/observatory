@@ -9,6 +9,7 @@ import { baseBranch, loadDiff, openReview, type Diff, type DiffFile } from "../n
 import { highlightLine, languageOf } from "../nebula/highlight";
 import type { Agent, Worktree } from "../nebula/types";
 import { ShipButton } from "./Sessions";
+import { Empty } from "./Marks";
 
 /** Files longer than this start folded, as in the full review. */
 const FOLD_LINES = 1_200;
@@ -101,13 +102,12 @@ export function InspectorChanges({ worktree, agent }: { worktree: Worktree; agen
         ) : !diff ? (
           <p className="insp-empty">Reading the diff…</p>
         ) : diff.files.length === 0 ? (
-          <p className="insp-empty">
-            {scope === "uncommitted"
-              ? base
-                ? "Nothing uncommitted. Branch shows what's been committed."
-                : "Nothing uncommitted here."
-              : `No changes since this branch left ${base}.`}
-          </p>
+          <Empty
+            className="insp-empty"
+            mark="good"
+            line={scope === "uncommitted" ? "Nothing uncommitted" : `No changes since ${base}`}
+            title={scope === "uncommitted" && base ? "Branch shows what's been committed." : undefined}
+          />
         ) : (
           <ul className="insp-files" aria-label="Changed files">
             {diff.files.map((f) => (

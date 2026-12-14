@@ -41,7 +41,7 @@ export function ProjectMainSync({ repo }: { repo: string }) {
         <span className="setting-label" id="proj-main-sync">
           Keep main up to date
         </span>
-        <span className="setting-hint">
+        <span className="setting-hint is-shown">
           Fast-forward this project's main branch to origin's on its own, when it's safe. Default follows Settings › Projects › Defaults (
           {global ? "on" : "off"}).
         </span>

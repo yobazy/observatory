@@ -20,6 +20,7 @@ import { ProjectIcon } from "./ProjectIcon";
 import { RailButton } from "./RailButton";
 import { AgentDot } from "./StatusDot";
 import "../stages.css";
+import { Empty } from "./Marks";
 
 /** The board's cards from the app's state now. */
 function cardsOf(s: State, now: number): StageCard[] {
@@ -163,6 +164,7 @@ export function StagesView() {
         </div>
       </header>
 
+      {all.length === 0 && <Empty mark="clock" line="No agent branches yet · a task started in a new worktree shows here" />}
       <div className="st-board">
         {STAGES.map((s) => (
           <section key={s.id} className={`st-col is-${s.id}`} aria-label={`${s.label}, ${n(s.id)}`}>
@@ -179,11 +181,7 @@ export function StagesView() {
               {cols[s.id].map((c) => (
                 <Card key={c.worktree} card={c} state={state} now={now} verdict={verdicts.get(c.worktree)} onCleanUp={() => askCleanUp([c])} />
               ))}
-              {n(s.id) === 0 && (
-                <li className="st-none" title={s.hint}>
-                  None
-                </li>
-              )}
+              {n(s.id) === 0 && <Empty as="li" slot line="None" title={s.hint} />}
             </ul>
           </section>
         ))}

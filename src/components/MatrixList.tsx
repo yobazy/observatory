@@ -2,12 +2,14 @@
 // under it the unscored ones with Suggest scores. The row with the cursor
 // (↑/↓, or a dot clicked) opens to its four fields as chip pickers; the
 // others show them in one short line.
+import { setState } from "../nebula/store";
 import { useEffect, useRef } from "react";
 import { due, dueLabel, type Idea } from "../nebula/ideaList";
 import { acceptScores, setDone, setScore } from "../nebula/ideas";
 import { FIELD_LABEL, FIELDS, QUADRANT_HINT, QUADRANT_LABEL, type Field, type Quadrant, type Score } from "../nebula/rice";
 import { suggestScores, useSuggesting } from "../nebula/riceRunner";
 import { FieldChips, fieldsOf, RiceSummary, ScoreChip } from "./RiceFields";
+import { Empty } from "./Marks";
 
 export interface Row {
   idea: Idea;
@@ -57,9 +59,11 @@ export function DoNext({ rows, unscored, focus, ...shared }: Shared & { rows: Ro
             ))}
           </ol>
         ) : (
-          <p className="mx-empty" title="Pick a row below and give it an impact, a confidence and an effort, or Suggest scores.">
-            Nothing scored yet
-          </p>
+          <Empty
+            line={unscored.length ? "Nothing scored yet" : "No open ideas"}
+            title="Pick a row below and give it an impact, a confidence and an effort, or Suggest scores."
+            action={unscored.length ? undefined : { label: "Open Ideas", keys: "⇧⌘I", run: () => setState({ view: "ideas" }) }}
+          />
         )}
       </section>
       {unscored.length > 0 && (

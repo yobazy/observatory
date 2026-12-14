@@ -30,7 +30,7 @@ export function AgentCliUpdates() {
       <Setting id="agent-cli-check-now">
         <div className="setting-text">
           <span className="setting-label">Check agent CLIs now</span>
-          <span className="setting-hint">
+          <span className="setting-hint is-shown">
             {checkedAt
               ? `Last checked at ${new Date(checkedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
               : "Not checked yet since Observatory opened."}
