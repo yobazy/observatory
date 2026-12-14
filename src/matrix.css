@@ -86,7 +86,7 @@
 .mx-dot {
   --pc-ink: hsl(var(--pc) 72% 64%);
   cursor: pointer;
-  transition: transform var(--dur-enter) var(--ease-enter);
+  /* It glides to a new place on WAAPI (MatrixChart.tsx useDotGlide). */
 }
 :root[data-mode="light"] .mx-dot {
   --pc-ink: hsl(var(--pc) 62% 50%);

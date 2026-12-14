@@ -4,6 +4,7 @@
 // (components/TabBar.tsx). Each tab mounts on its first visit and is kept;
 // each draws its own header.
 import { Tabs } from "expo-router/js-tabs";
+import { SPRING } from "@/lib/joy";
 import { TabBar } from "@/components/TabBar";
 import { C } from "@/theme";
 
@@ -11,7 +12,14 @@ export default function TabsLayout() {
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
-      screenOptions={{ headerShown: false, lazy: true, sceneStyle: { backgroundColor: C.night } }}
+      // Switching tabs crossfades on the ui spring (the desktop's page switch).
+      screenOptions={{
+        headerShown: false,
+        lazy: true,
+        sceneStyle: { backgroundColor: C.night },
+        animation: "fade",
+        transitionSpec: { animation: "spring", config: SPRING.ui },
+      }}
     >
       <Tabs.Screen name="index" options={{ title: "Chat" }} />
       <Tabs.Screen name="tasks" options={{ title: "Tasks" }} />

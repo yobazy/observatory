@@ -16,7 +16,8 @@ import { useAppState } from "../nebula/store";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { FlipList, placeIn, type Place } from "./useFlip";
 
-/** Rows that can be the open one, in any of the lists. */
+/** Rows that can be the open one, in any of the lists, and the one that is. */
+const ROWS = ".row, .side-row, .feed-row, .inbox-row";
 const SELECTED = ":is(.row, .side-row, .feed-row).is-selected, .inbox-row.is-on";
 const REPEAT_MS = 100;
 
@@ -43,10 +44,10 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
     if (highlight) place(box, glides, resized);
   };
 
-  const place = (box: HTMLElement, glides: Map<string, number> | null, resized: boolean) => {
+  const place = (box: HTMLElement, glides: Map<string, number> | null, resized: boolean, pressed?: HTMLElement) => {
     const el = hl.current;
     if (!el) return;
-    const row = ([...box.querySelectorAll<HTMLElement>(SELECTED)].find((r) => r.offsetParent && !r.closest("[data-ghost]")) ?? null) as HTMLElement | null;
+    const row = pressed ?? (([...box.querySelectorAll<HTMLElement>(SELECTED)].find((r) => r.offsetParent && !r.closest("[data-ghost]")) ?? null) as HTMLElement | null);
     const f = fill.current;
     const swapped = f.scope !== now.current;
     f.scope = now.current;
@@ -96,7 +97,17 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
     box.classList.add(cls);
     watch.current = new ResizeObserver(() => run(true));
     for (const child of box.children) watch.current.observe(child);
+    // The fill sets off for the row you press on at once, on the press:
+    // opening a thread is heavy work, and the fill needn't wait for it. The
+    // render that opens it finds the fill already on its way.
+    const press = (e: PointerEvent) => {
+      if (!highlight || e.button !== 0) return;
+      const row = (e.target as Element | null)?.closest<HTMLElement>(ROWS);
+      if (row && box.contains(row) && !row.closest("[data-ghost]") && !row.matches(SELECTED)) place(box, null, false, row);
+    };
+    box.addEventListener("pointerdown", press);
     return () => {
+      box.removeEventListener("pointerdown", press);
       watch.current?.disconnect();
       watch.current = null;
       box.classList.remove(cls);

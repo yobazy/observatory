@@ -18,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { isCollapsed, readFolded, setAll, setCollapsed, visibleRows } from "@/nebula/collapse";
 import { TabHeader } from "./TabHeader";
-import { layoutNext } from "@/lib/motion";
+import { layoutNext, useLayoutOnChange } from "@/lib/motion";
 import { Platform, Pressable, RefreshControl, SectionList, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
@@ -108,6 +108,8 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
 
   // A project just added, or opened from elsewhere: scroll to it once it's
   // in the list (once its machine's projects have come), mark it a while.
+  // A project joining or leaving the list: the rows close up or make room.
+  useLayoutOnChange(sections.map((x) => `${x.key}:${x.data?.length ?? 0}`).join(" "));
   const focusAt = focus ? sections.findIndex((x) => x.group.locations.some((l) => l.hostId === focus.hostId && l.projectId === focus.projectId)) : -1;
   const focusKey = focusAt >= 0 ? sections[focusAt].key : null;
   const toFocus = useCallback(() => {
@@ -242,7 +244,8 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
               }}
               accessibilityRole="button"
               accessibilityLabel={`${section.group.name}, ${section.total} ${section.total === 1 ? "thread" : "threads"}${section.waiting ? `, ${section.waiting} waiting` : ""}. Open its chat, tasks and notes`}
-              style={styles.sectionHead}
+              // A row held darkens, as the desktop's rows do.
+              style={({ pressed }) => [styles.sectionHead, pressed && { backgroundColor: C.press }]}
             >
               <Pressable
                 onPress={() => {
