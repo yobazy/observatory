@@ -11,7 +11,9 @@
 // hold; and the same main button (CardSend.tsx): "Send ★ 1 B · 2 A" held a
 // moment with Undo, or "Fill ★ 2 of 3". Round 3: sizes from theme.ts's T
 // and LH, as the Decisions cards'; an answer held when the app was closed
-// says it wasn't sent.
+// says it wasn't sent. Calm-down round 2: a long ask shows two lines with
+// "more"; "Keep open: waiting on 1 to 3" is left out under a Needs you box
+// that already says so.
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { suggested, type Ask, type Card, type Tone } from "@shared/nebula/replycard";
@@ -68,6 +70,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
   const quick = useMemo(() => (live && !answered ? quickReplies(card) : []), [card, live, answered]);
   const canTap = live && !answered && !!p.onPick;
   const main = canTap && p.hold && !Object.keys(picks).length ? mainOf(card, {}, false) : null;
+  const needs = card.asks.length > 0 || !!card.asksNote;
   return (
     <View style={styles.card}>
       {!compact && card.headline ? <Inline text={card.headline} style={styles.head} /> : null}
@@ -82,7 +85,7 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
         </View>
       )}
       {!compact && card.body ? <Markdown text={card.body} /> : null}
-      {(card.asks.length > 0 || card.asksNote) && (
+      {needs && (
         <View style={[styles.needs, compact && styles.needsCompact]} accessibilityLabel="Needs you">
           {!compact && <Text style={styles.needsTitle}>Needs you</Text>}
           {card.asks.map((a) => (
@@ -117,13 +120,16 @@ export const ReplyCard = memo(function ReplyCard(p: CardProps) {
               layoutNext();
               setDetails(!details);
             }}
-            style={styles.fold} accessibilityRole="button" accessibilityState={{ expanded: details }}>
+            style={styles.fold}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: details }}
+          >
             <Text style={styles.foldText}>{details ? "▾" : "▸"} Details</Text>
           </Pressable>
           {details ? <Markdown text={card.details} /> : null}
         </View>
       ) : null}
-      {!compact && card.verdict ? (
+      {!compact && card.verdict && !(needs && card.verdict.tone === "wait") ? (
         <View style={styles.verdict}>
           <View style={[styles.dot, { backgroundColor: TONE_COLOR[card.verdict.tone] }]} />
           <Inline text={card.verdict.text} style={[styles.verdictText, { color: TONE_COLOR[card.verdict.tone] }]} />
@@ -161,12 +167,34 @@ function AskView({
       <View style={styles.askHead}>
         <Text style={styles.num}>{ask.n}.</Text>
         <View style={{ flex: 1 }}>
-          <Markdown text={ask.text} />
+          <AskText text={ask.text} />
           {ask.revised ? <Text style={styles.revised}>revised</Text> : null}
         </View>
       </View>
       <Options ask={ask} pick={pick} star={def} canTap={canTap} answered={answered} decline onPick={onPick} />
     </View>
+  );
+}
+
+/** A long ask's first two lines; "more" shows it all. */
+const LONG = 110;
+function AskText({ text }: { text: string }) {
+  const [all, setAll] = useState(false);
+  const long = text.length > LONG || text.trim().includes("\n");
+  if (!long || all) return <Markdown text={text} />;
+  return (
+    <Pressable
+      onPress={() => {
+        layoutNext();
+        setAll(true);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={`${text.replace(/\*\*|__|`/g, "")}`}
+      accessibilityHint="Shows all of it"
+    >
+      <Inline text={text.replace(/\s*\n\s*/g, " ")} style={styles.askLine} lines={2} />
+      <Text style={styles.more}>more</Text>
+    </Pressable>
   );
 }
 
@@ -187,6 +215,8 @@ const styles = StyleSheet.create({
   // on the question's first line.
   num: { color: C.muted, fontSize: T.body, lineHeight: LH.title, fontWeight: "700", minWidth: 18 },
   askText: { fontSize: T.label, lineHeight: LH.label },
+  askLine: { color: C.text, fontSize: T.body, lineHeight: LH.title },
+  more: { color: C.muted, fontSize: T.small, fontWeight: "600", marginTop: 2 },
   revised: { color: C.amber, fontSize: T.caption, fontWeight: "600" },
   opts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   quick: { minHeight: TAP, minWidth: 96, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, borderRadius: R.pill, backgroundColor: C.accent },

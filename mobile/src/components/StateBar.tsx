@@ -14,13 +14,14 @@ export interface StateCount<K extends string> {
 }
 
 export function StateBar<K extends string>({ states, on, onPick }: { states: StateCount<K>[]; on: K | null; onPick(key: K | null): void }) {
-  const shown = states.filter((s) => s.count > 0);
-  const total = shown.reduce((n, s) => n + s.count, 0);
+  // The picked one stays, even at none, so it can be tapped off.
+  const shown = states.filter((s) => s.count > 0 || s.key === on);
+  const total = states.reduce((n, s) => n + s.count, 0);
   return (
     <View style={styles.wrap}>
       <View style={styles.bar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {total ? (
-          shown.map((s) => <View key={s.key} style={{ flex: s.count, backgroundColor: s.color, opacity: on && on !== s.key ? 0.3 : 1 }} />)
+          shown.filter((s) => s.count > 0).map((s) => <View key={s.key} style={{ flex: s.count, backgroundColor: s.color, opacity: on && on !== s.key ? 0.3 : 1 }} />)
         ) : (
           <View style={{ flex: 1, backgroundColor: C.raised }} />
         )}

@@ -72,6 +72,11 @@ describe("a task's line", () => {
     expect(taskLine(working, { now: NOW, reply: "**Started.** On it." })).toBe("Started. On it.");
     expect(taskLine(working, { now: NOW })).toBe("You: run the tests");
     expect(taskLine(one(agent("e", "wg", { status: "terminated" })), { now: NOW })).toBe("Ended");
+    // Cut off: said first, before what it was doing.
+    const cut = one(agent("c", "wg", { status: "disconnected", recent_prompts: [{ text: "sync the photos", at: 1 }] as never }));
+    expect(cut.why).toBe("cut off");
+    expect(taskLine(cut, { now: NOW, reply: "Synced 40 of 60." })).toBe("Lost connection · Synced 40 of 60.");
+    expect(taskLine(cut, { now: NOW })).toBe("Lost connection · You: sync the photos");
   });
 
   it("says the question Decisions shows, and the usage limit's card", () => {

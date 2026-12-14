@@ -92,5 +92,8 @@ export function taskLine(t: Task, p: LineParts): string {
     if (p.waiting.prompt) return p.waiting.said ? (firstLine(p.waiting.said) ?? FALLBACK.prompt) : FALLBACK.prompt;
   }
   const said = p.reply ? firstLine(p.reply) : null;
-  return said ?? lastAsked(t) ?? FALLBACK[t.why];
+  const line = said ?? lastAsked(t);
+  // A failure leads its line, so a quiet row still says it.
+  if (t.why === "cut off") return line ? `Lost connection · ${line}` : FALLBACK[t.why];
+  return line ?? FALLBACK[t.why];
 }

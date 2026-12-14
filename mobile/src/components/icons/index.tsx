@@ -10,7 +10,7 @@ import type { Why } from "@shared/nebula/taskStates";
 import { StatusDot } from "../StatusDot";
 import { C } from "@/theme";
 
-export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress";
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone";
 
 /** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
  *  (the moon's shadow is cut from it). */
@@ -116,6 +116,15 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
           <View style={{ width: s * 0.8, height: w * 1.2, borderRadius: w, backgroundColor: color }} />
         </View>
       );
+    case "phone":
+      // A phone: tall, rounded, its speaker slot.
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.56, height: s * 0.92, borderRadius: s * 0.14, borderWidth: w, borderColor: color, alignItems: "center", paddingTop: s * 0.1 }}>
+            <View style={{ width: s * 0.18, height: w, borderRadius: w, backgroundColor: color }} />
+          </View>
+        </View>
+      );
     case "info":
       return mark("i", 0.85, "800");
     case "update":
@@ -127,14 +136,14 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
 
 /** A setting's icon as iOS Settings draws them: a white glyph on a small
  *  rounded square of its own colour. */
-export function IconTile({ id, tint, size = 29 }: { id: GlyphId; tint: string; size?: number }) {
+export function IconTile({ id, tint, ink = "#ffffff", size = 29 }: { id: GlyphId; tint: string; /** The glyph's colour: dark on a pale tint. */ ink?: string; size?: number }) {
   return (
     <View
       style={[styles.tile, { width: size, height: size, borderRadius: Math.round(size * 0.24), backgroundColor: tint }]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Glyph id={id} color="#ffffff" size={Math.round(size * 0.6)} bg={tint} />
+      <Glyph id={id} color={ink} size={Math.round(size * 0.6)} bg={tint} />
     </View>
   );
 }
@@ -174,20 +183,14 @@ export function TaskGlyph({ why, status, size = 16 }: { why: Why; status: AgentS
     case "prompt":
       return wrap(disc(C.waiting, ink("›", 0.9), true));
     case "unread":
-      return wrap(disc(C.done, ink("✓", 0.62)));
+      // New, as a mail app's unread dot: not the ✓ of done.
+      return wrap(<View style={{ width: s * 0.6, height: s * 0.6, borderRadius: s, backgroundColor: C.running }} />);
     case "working":
     case "starting":
       return wrap(<StatusDot status={status === "running" ? "running" : "fresh"} size={s * 0.55} />);
     case "limit":
-      return wrap(
-        disc(
-          C.amber,
-          <View style={{ flexDirection: "row", gap: s * 0.12 }}>
-            <View style={{ width: s * 0.14, height: s * 0.42, borderRadius: 1, backgroundColor: C.accentInk }} />
-            <View style={{ width: s * 0.14, height: s * 0.42, borderRadius: 1, backgroundColor: C.accentInk }} />
-          </View>,
-        ),
-      );
+      // Waiting for the limit to reset: a clock.
+      return wrap(<Glyph id="clock" color={C.amber} size={s} bg={C.panel} />);
     case "cut off":
       return wrap(ring(C.amber));
     case "ended":

@@ -6,7 +6,7 @@
 // no project line, since the project's mark says it. And Up next's idea,
 // with its score, its project and Start.
 import { memo, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { relativeTime } from "@shared/nebula/age";
 import { round1 } from "@shared/nebula/rice";
 import type { NextIdea, Task } from "@shared/nebula/taskStates";
@@ -41,13 +41,16 @@ export const TaskRow = memo(function TaskRow({
 }) {
   const { agent } = task;
   const sending = useSendMark(task.hostId, agent.id);
+  // Large text: a second line, so the preview says something before it's cut.
+  const big = useWindowDimensions().fontScale >= 1.35;
   // A usage limit's card (S85) says when it goes on.
   const limit = useThreadHealth(task.hostId, task.why === "limit" ? agent.id : undefined)?.continue;
   const line = taskLine(task, { ...parts, limit, now });
-  const word = WHY_WORD[task.why];
-  const project = task.project?.name;
   // A prompt in its terminal draws as one, whether or not Decisions lists it.
   const why = task.why === "decide" && parts.waiting?.prompt ? "prompt" : task.why;
+  // VoiceOver says what the mark shows.
+  const word = WHY_WORD[why];
+  const project = task.project?.name;
   const glyph = <TaskGlyph why={why} status={agent.status} />;
   return (
     <Pressable
@@ -74,7 +77,7 @@ export const TaskRow = memo(function TaskRow({
           <RowMeter hostId={task.hostId} agentId={agent.id} />
           <Text style={styles.age}>{relativeTime(task.since, now)}</Text>
         </View>
-        <Text style={styles.line} numberOfLines={1}>
+        <Text style={styles.line} numberOfLines={big ? 2 : 1}>
           {line}
         </Text>
       </View>
