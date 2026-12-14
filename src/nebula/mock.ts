@@ -440,7 +440,7 @@ const bold = (t: string) => `\x1b[1m${t}\x1b[0m`;
  *  like switching sessions. The queue agent keeps the hand-written one. */
 function screenFor(session: SessionRef): string {
   const s = getState();
-  if ("Agent" in session && session.Agent === "a2") return DEMO;
+  if ("Agent" in session && session.Agent === "a2" && s.agents.a2?.status === "needs_feedback") return DEMO;
   if ("Agent" in session && FRESH_LEADS[session.Agent] && !trusted.has(session.Agent)) return trustScreen(session.Agent);
   const tab = "Terminal" in session ? s.terminals[session.Terminal] : undefined;
   const agent = "Agent" in session ? s.agents[session.Agent] : undefined;

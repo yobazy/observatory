@@ -176,12 +176,18 @@ function QueuedEditor({ agent, q, root, onAway }: { agent: Agent; q: Queued; roo
   const box = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(q.text);
   const [caret, setCaret] = useState(q.text.length);
+  const mounted = useRef(false);
   useEffect(() => {
+    mounted.current = true;
     const el = box.current;
     el?.focus();
     el?.setSelectionRange(q.text.length, q.text.length);
-    // Closed however it closes (switching threads too): it can go again.
-    return () => void editingQueued(agent.id, q.id, false);
+    // Closed however it closes (switching threads too): it can go again. A
+    // beat later, so a remount on the spot (React's dev checks) isn't one.
+    return () => {
+      mounted.current = false;
+      setTimeout(() => !mounted.current && editingQueued(agent.id, q.id, false), 0);
+    };
   }, []);
   const close = () => editingQueued(agent.id, q.id, false);
   const save = () => {

@@ -92,6 +92,13 @@ test('an answered prompt reads as one line with its mark and what it was about',
   assert.deepEqual([declined.verdict, declined.tool], ['denied', 'MCP server “sandbox db”']);
 });
 
+test("text above a prompt that isn't a tool's panel header isn't taken for the tool", () => {
+  const q = { prompt: 'Do you want to make this edit to sync.ts?', detail: ['✻ Claude Code', 'cwd: ~/code/storefront'], choices: [{ key: '1', label: 'Yes', selected: true }] };
+  assert.equal(answeredOf(q, q.choices[0], 1, 1).tool, 'Edit sync.ts');
+  const other = { ...q, prompt: 'Do you want to proceed?' };
+  assert.deepEqual([answeredOf(other, q.choices[0], 1, 1).tool, answeredOf(other, q.choices[0], 1, 1).detail], ['Do you want to proceed?', undefined]);
+});
+
 test('an answer that is neither yes nor no says what was picked', () => {
   const q = { prompt: 'Which model?', choices: [{ key: '1', label: 'Opus', selected: true }, { key: '2', label: 'Sonnet', selected: false }] };
   const a = answeredOf(q, q.choices[1], 3, 1);

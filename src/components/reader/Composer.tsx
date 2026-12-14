@@ -239,7 +239,7 @@ export function Composer(p: {
                         : p.canSend
                           ? `Reply to ${agent.name}. Its agents keep working`
                           : p.working
-                            ? `Queue a reply for when ${agent.name} is done. ⌥↵ steers it now${agent.status === "running" ? ", Esc stops it" : ""}`
+                            ? `Queue a reply for when ${agent.name} is done, or ⌥↵ to steer it in now`
                             : `Queue a reply for when ${agent.name} is done`
             }
           />

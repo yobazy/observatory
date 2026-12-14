@@ -57,18 +57,20 @@ export interface Answered {
 
 /** What a prompt was asking about, from its panel or its question. */
 export function toolOf(q: Question): { tool: string; detail?: string } {
-  const [head, ...rest] = (q.detail ?? []).map((l) => l.trim());
-  const detail = rest.find((l) => l) ?? undefined;
-  const mcp = head && /^MCP server [“"](.+?)[”"]/.exec(head);
-  if (mcp) return { tool: `MCP server “${mcp[1]}”` };
-  if (head) {
-    const tool = head.replace(/\s+command$/i, "");
-    return detail ? { tool, detail } : { tool };
-  }
   const edit = /make this edit to (.+?)\?$/i.exec(q.prompt);
   if (edit) return { tool: `Edit ${edit[1]}` };
   const make = /(?:want to )?create (.+?)\?$/i.exec(q.prompt);
   if (make) return { tool: `Write ${make[1]}` };
+  const [head, ...rest] = (q.detail ?? []).map((l) => l.trim());
+  const detail = rest.find((l) => l) ?? undefined;
+  const mcp = head && /^MCP server [“"](.+?)[”"]/.exec(head);
+  if (mcp) return { tool: `MCP server “${mcp[1]}”` };
+  // A panel's header names the tool ("Bash command", "Edit file", "Fetch"):
+  // a few words, letters only. Anything else above the prompt isn't one.
+  if (head && /^[A-Za-z][A-Za-z ]{1,38}$/.test(head)) {
+    const tool = head.replace(/\s+command$/i, "");
+    return detail ? { tool, detail } : { tool };
+  }
   const said = q.prompt.trim();
   return { tool: said.length > 80 ? `${said.slice(0, 79).trimEnd()}…` : said || "a request" };
 }

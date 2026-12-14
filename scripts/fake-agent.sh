@@ -37,6 +37,21 @@ log_prompt() { # $1 = prompt
 t=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
 print(json.dumps({"type":"user","timestamp":t,"message":{"content":sys.argv[1]}}))' "$1" >>"$dir/fake-$$.jsonl"
 }
+# A prompt, its reply and the end of its turn, logged as Claude Code logs them.
+log_said() { # $1 = the prompt, $2 = the reply
+  log_prompt "$1"
+  log_turn_end "$2"
+}
+# What a prompt's `@<path>` mentions hold, as Claude Code reads them in: a
+# line per file with how many lines it has, or nothing when there are none.
+mentions() { # $1 = the prompt
+  python3 -c 'import re,sys
+for m in re.finditer(r"@(?:\"([^\"]+)\"|'"'"'([^'"'"']+)'"'"'|(/\S+))", sys.argv[1]):
+    p = next(g for g in m.groups() if g)
+    try: n = sum(1 for _ in open(p, encoding="utf-8", errors="replace"))
+    except OSError: print(f"couldn'"'"'t read {p}"); continue
+    print(f"read {n} lines from {p}")' "$1"
+}
 # A reply and the end of its turn, logged as Claude Code logs them.
 log_turn_end() { # $1 = the reply
   local dir="${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox"
@@ -56,9 +71,49 @@ reply() { # $1 = a prompt, typed or given at start
       hook UserPromptSubmit "$line"
       printf '────────────────────────────────\n Bash command\n\n   gh pr checks 114 --watch\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No, and tell Claude what to do differently\n'
       hook PermissionRequest
-      # Answered: the panel goes, as Claude Code clears it.
-      read -rs -n1 _
+      # Answered: the panel goes, as Claude Code clears it. 2 (or Esc) turns
+      # it down: the turn stops, and what you type next is a new prompt.
+      read -rs -n1 key
+      if [ "$key" = 2 ] || [ "$key" = $'\e' ]; then
+        printf '\r\e[8A\e[J  ⎿  Interrupted · What should Claude do instead?\n'
+        log_said "$line" "I'll wait: you turned down \`gh pr checks 114 --watch\`."
+        hook Stop
+        return
+      fi
       printf '\r\e[8A\e[J  ⎿  Running gh pr checks 114 --watch…\n'; sleep 20; echo "checks passed."; hook Stop ;;
+    # A plan to approve, as Claude Code asks at the end of plan mode. 3 keeps
+    # planning: what you type next is what to change.
+    plan*)
+      hook UserPromptSubmit "$line"
+      printf '────────────────────────────────\n Ready to code?\n\n Here is the plan: move the cart sync into a worker.\n\n Would you like to proceed?\n\n ❯ 1. Yes, and auto-accept edits\n   2. Yes, and manually approve edits\n   3. No, keep planning\n'
+      hook PermissionRequest
+      read -rs -n1 key
+      printf '\r\e[11A\e[J'
+      if [ "$key" = 3 ] || [ "$key" = $'\e' ]; then echo "  ⎿  Kept planning"; else echo "  ⎿  Approved. Building it."; fi
+      log_said "$line" "The plan: move the cart sync into a worker."
+      hook Stop ;;
+    # A long turn that reads what you type while it works, as Claude Code
+    # takes a message mid-turn (steering): each line typed in is noted at
+    # its next step, and logged as your prompt.
+    slow*)
+      hook UserPromptSubmit "$line"
+      log_prompt "$line"
+      for i in $(seq 1 "${FAKE_SLOW_STEPS:-15}"); do
+        printf '✻ Working… step %s\n' "$i"
+        if IFS= read -r -t 2 said; then
+          # Esc first (Interrupt & send): the turn stops, and the rest is a new prompt.
+          if [[ "$said" == $'\e'* ]]; then
+            echo "  ⎿  Interrupted · What should Claude do instead?"; hook Stop
+            said="${said#$'\e'}"
+            [ -n "$said" ] && reply "$said"
+            return
+          fi
+          echo "  ⎿  noted mid-turn: $said"
+          log_prompt "$said"
+        fi
+      done
+      log_turn_end "Done, with what you said along the way."
+      echo "done."; hook Stop ;;
     # Claude Code 2.1.346 asking to run an MCP tool's long SQL, as it drew it
     # in a 220x60 terminal: a PTY bigger than the app last saw.
     sql*)
@@ -184,13 +239,21 @@ reply() { # $1 = a prompt, typed or given at start
     keep*) verdict "$line" "🟠 Keep open: waiting on you" ;;
     # Work still going elsewhere, which the app checks in on (checkinRunner.ts).
     running*) verdict "$line" "🟠 Keep open: round 3 is running on \`pc\`." ;;
-    *) hook UserPromptSubmit "$line"; echo "working on: $line"; sleep 3; echo "done."; hook Stop ;;
+    # Anything else: a short turn, logged, that says what its @ paths held.
+    *)
+      hook UserPromptSubmit "$line"
+      echo "working on: $line"
+      read_in=$(mentions "$line")
+      [ -n "$read_in" ] && echo "$read_in"
+      sleep 3
+      log_said "$line" "${read_in:-Done.}"
+      echo "done."; hook Stop ;;
   esac
 }
 # A task it starts on: the prompts above work as tasks too, so scripts/drive
 # can start one without typing into a terminal.
 case "$1" in
-  ask* | menu* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt*) reply "$1" ;;
+  ask* | menu* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do reply "$line"; done

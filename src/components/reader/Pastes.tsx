@@ -9,13 +9,12 @@ import { isPreview } from "../../nebula/client";
 import { addRemoved, hiddenNote, stripHidden, type Stripped } from "../../nebula/hiddenChars";
 import { MISSING, goesToFile, keepPastes, lineCount, pasteLabel, pastesFor, type Paste } from "../../nebula/pastes";
 import { flash } from "../../nebula/store";
+import { mockPastes as mockFiles } from "../../nebula/mockPastes";
 import type { Draft } from "./useDraft";
 
 /** How much of a paste its preview shows. */
 const PREVIEW_BYTES = 200_000;
 
-/** The browser preview has no machine to save on: pastes live here. */
-const mockFiles = new Map<string, string>();
 
 function save(thread: string, text: string): Promise<string> {
   if (!isPreview()) return invoke<string>("paste_save", { thread, text });
