@@ -135,6 +135,5 @@
 - Phone calm-down r1: the boxes-and-arrows AskUserQuestion reader (`listed` in mobile/src/nebula/terminalAsk.ts) is built from the iPhone screenshot's footer, not a capture; take a real one from the Mac's Claude Code and add it to mobile/tests/captures.ts, and move the reader into src/nebula/question.ts if the desktop wants it too.
 - Phone calm-down r1: Decisions still has its row of project and machine chips while Tasks moved them behind one "Everywhere ▾" button; pick one for both.
 - Phone calm-down r1: on the web build, a thread's long name in the header runs under the back arrow (app/h/[host]/thread/[id].tsx `title` maxWidth); check on the iPhone.
-- S103: S101's bubble tint mixes the project's hue with the page in oklch, which turns the hue (storefront, hue 40, comes out plum at night and cream by day); mixing in srgb, as the phone header's disc does, keeps it.
 - S103: on the phone a long press on a reply shows its action row instead of iOS's text selection, so "Reply about this" on part of a reply isn't reachable there; offer a Select text item in the row if it's missed.
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
