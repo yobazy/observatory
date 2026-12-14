@@ -185,8 +185,9 @@ fn pr_url(line: &str) -> Option<String> {
 
 /// The pull request a command opened: a PR's URL on a line of its own in
 /// what a command that runs `gh pr create` printed. None when the command
-/// also lists or views PRs (their URLs prove nothing), or printed more PRs
-/// than it creates. With two creates, the first one's.
+/// also lists or views PRs (their URLs prove nothing), printed more PRs
+/// than it creates, or gh said the branch's PR already exists. With two
+/// creates, the first one's.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/shared/native-chat/tools/native-chat-opened-pull-requests.ts
 pub(crate) fn opened_pr(command: &str, output: &str) -> Option<String> {
@@ -200,10 +201,16 @@ pub(crate) fn opened_pr(command: &str, output: &str) -> Option<String> {
         return None;
     }
     let mut found: Vec<String> = vec![];
-    for url in output.lines().filter_map(|l| pr_url(l.trim())) {
-        if !found.contains(&url) {
-            found.push(url);
+    // gh's refusal ("a pull request for branch … already exists:") names the
+    // PR the branch had before: that one wasn't opened here.
+    let mut existed = false;
+    for line in output.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if let Some(url) = pr_url(line).filter(|_| !existed) {
+            if !found.contains(&url) {
+                found.push(url);
+            }
         }
+        existed = line.ends_with("already exists:");
     }
     if found.len() > creates {
         return None;
@@ -251,6 +258,14 @@ mod tests {
             ),
             None,
             "more PRs than it creates"
+        );
+        assert_eq!(
+            opened_pr(
+                "gh pr create --fill",
+                &format!("Exit code 1\na pull request for branch \"fix\" into branch \"main\" already exists:\n{URL}\n")
+            ),
+            None,
+            "the branch had it already"
         );
         assert_eq!(
             opened_pr("gh pr create --fill", &format!("see {URL}")),
