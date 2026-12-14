@@ -64,11 +64,24 @@ export function MachineSwitch() {
         const label = stateLabel(state);
         const tip = explain(p.name, h);
         return offersRetry(h) ? (
-          <span key={p.url} className={`machine${isTrouble(state) ? " is-trouble" : ""}`} title={tip} onContextMenu={(e) => onMenu(e, p)}>
+          <span key={p.url} className={`machine${isTrouble(state) ? " is-trouble" : ""}${lit(p.name) ? " is-on" : ""}`} title={tip} onContextMenu={(e) => onMenu(e, p)}>
             <i className={`machine-dot is-${state}`} />
-            <span className="machine-label">
-              {p.name} · {label}
-            </span>
+            {IS_WEB ? (
+              <span className="machine-label">
+                {p.name} · {label}
+              </span>
+            ) : (
+              // Its rows stay, as last seen: it filters the list like any chip.
+              <button
+                type="button"
+                className="machine-label is-filter"
+                aria-pressed={lit(p.name)}
+                title={lit(p.name) ? "Show every machine's threads again" : `${tip} Show only ${p.name}'s threads.`}
+                onClick={() => openMachine(p, true)}
+              >
+                {p.name} · {label}
+              </button>
+            )}
             <button
               type="button"
               className="machine-retry"

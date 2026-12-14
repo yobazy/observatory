@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProjectIdeas } from "./Ideas";
 import {
-  flash,
   getState,
   projectWorktrees,
   setState,
@@ -10,20 +9,13 @@ import {
   worktreeAgents,
   worktreeTerminals,
 } from "../nebula/store";
-import { KIND_LABEL, relativeTime } from "../nebula/status";
-import { commitWith } from "../nebula/drafting";
-import { DraftDialog } from "./DraftDialog";
+import { KIND_LABEL } from "../nebula/status";
 import { request } from "../nebula/client";
-import { changedFiles, neverPushed, shipKind, type GitState, type GitStatus } from "../nebula/git";
-import { pushNote } from "../nebula/autopush";
-import { usePushResult } from "../nebula/pushRunner";
-import { runOnWorktree, SHIP_LABEL, shipPrompt, shipWhat, takerFor } from "../nebula/actions";
+import { shipKind } from "../nebula/git";
 import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
-import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useHoverPreview } from "./HoverPreview";
 import { EditorButton } from "./Editor";
-import { showChanges } from "./Inspector";
 import { setArchived, useRowMenu, type Seed } from "./RowMenu";
 import { PanelGlyph } from "./SidebarParts";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
@@ -35,11 +27,14 @@ import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggle
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
 import { reorderKey, useReorder } from "./useReorder";
-import { Plate } from "./Plate";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, UpGlyph } from "./SessionsParts";
+import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph, ContactSheet } from "./SessionsParts";
 import { BranchNoteLine } from "./BranchNote";
+import { GitLine } from "./GitLine";
+import { ShipButton } from "./ShipButton";
+export { ShipButton };
+import { BranchMore } from "./BranchMore";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -344,6 +339,7 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
             onNewTask={onNewTask}
             onMenu={onMenu}
             onDelete={rowMenu.deleteWorktree}
+            compact={compact}
           />
         ))}
         {on.length > 0 && !firstMatch ? (
@@ -373,12 +369,16 @@ function Band({
   onNewTask,
   onMenu,
   onDelete,
+  compact,
 }: {
   worktree: Worktree;
   filter: Filter;
   onNewTask: NewTask;
   onMenu: OpenMenu;
   onDelete: (worktree: Worktree) => void;
+  /** In the river sidebar: rows in one line, and an empty branch's next
+   *  steps as its head's icons. */
+  compact?: boolean;
 }) {
   const state = useAppState();
   const [showArchived, setShowArchived] = useState(false);
@@ -409,10 +409,18 @@ function Band({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selectedSession]);
   const git = state.git[worktree.id];
+  // Draft, opened from the narrow list's ⋯ rather than a button of its own;
+  // it closes for good when there's no longer anything to commit.
+  const [drafting, setDrafting] = useState(false);
+  const commitable = !!git && !("error" in git) && shipKind(git, worktree) === "commit";
+  useEffect(() => {
+    if (drafting && !commitable) setDrafting(false);
+  }, [drafting, commitable]);
 
   if (searching && !agents.length && !archived.length && !terminals.length) return null;
   // A search or chip shows the archived tasks it finds without being asked.
   const archivedOpen = showArchived || searching;
+  const empty = !searching && agents.length === 0 && terminals.length === 0;
 
   return (
     <section className="band">
@@ -427,34 +435,51 @@ function Band({
           <BandCost worktreeId={worktree.id} />
         </span>
         <span className="band-actions">
-          {git && !("error" in git) && <ShipButton worktree={worktree} git={git} />}
-          {!worktree.is_main && <BandRunButton worktree={worktree} />}
-          <EditorButton worktree={worktree} />
-          <button
-            className="icon-btn"
-            title="New shell in this checkout"
-            aria-label={`New shell in ${worktree.branch}`}
-            onClick={() =>
-              request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
-                if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
-              })
-            }
-          >
-            <ShellGlyph />
-          </button>
-          <button
-            className="icon-btn"
-            title={`New task on ${worktree.branch}`}
-            aria-label={`New task on ${worktree.branch}`}
-            onClick={() => onNewTask(worktree.id)}
-          >
-            +
-          </button>
+          {git && !("error" in git) && (
+            <ShipButton worktree={worktree} git={git} compact={compact} draft={compact ? { open: drafting, set: setDrafting } : undefined} />
+          )}
+          {/* The narrow list keeps Ship; the rest is in ⋯ (BranchMore). */}
+          {!compact && !worktree.is_main && <BandRunButton worktree={worktree} />}
+          {!compact && <EditorButton worktree={worktree} />}
+          {!compact && (
+            <button
+              className="icon-btn"
+              title="New shell in this checkout"
+              aria-label={`New shell in ${worktree.branch}`}
+              onClick={() =>
+                request("CreateTerminal", { worktree: worktree.id, name: null }).then((c) => {
+                  if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
+                })
+              }
+            >
+              <ShellGlyph />
+            </button>
+          )}
+          {!compact && (
+            <button
+              className="icon-btn"
+              title={`New task on ${worktree.branch}`}
+              aria-label={`New task on ${worktree.branch}`}
+              onClick={() => onNewTask(worktree.id)}
+            >
+              +
+            </button>
+          )}
+          {/* With no task to right-click, its menu's Delete worktree is out of reach. */}
+          {!compact && empty && !worktree.is_main && (
+            <button className="icon-btn" title="Delete worktree" aria-label={`Delete worktree ${worktree.branch}`} onClick={() => onDelete(worktree)}>
+              <TrashGlyph />
+            </button>
+          )}
+          {compact && <BranchMore worktree={worktree} git={git} onMenu={onMenu} onNewTask={() => onNewTask(worktree.id)} onDraft={() => setDrafting(true)} />}
         </span>
       </header>
       <BranchNoteLine worktree={worktree} />
-      {git && <GitLine git={git} worktree={worktree} />}
-      {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
+      {/* Where its code and its pull request stand, as one line of chips. */}
+      <div className="branch-stats">
+        {git && <GitLine git={git} worktree={worktree} />}
+        {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
+      </div>
       <BandRunLine worktree={worktree} />
 
       <ul className="rows" ref={reorder.list}>
@@ -462,6 +487,7 @@ function Band({
           <li key={a.id} {...reorder.item(a.id)}>
             <AgentRow
               agent={a}
+              compact={compact}
               onMenu={onMenu}
               onKeyDown={searching ? undefined : (e) => reorderKey(e, i, agents.length, (to) => void moveTask(a, to))}
             />
@@ -472,22 +498,11 @@ function Band({
             <TerminalRow tab={t} onMenu={onMenu} />
           </li>
         ))}
-        {!searching && agents.length === 0 && terminals.length === 0 && (
+        {empty && !compact && (
           <li className="rows-empty">
             <button className="link-btn" onClick={() => onNewTask(worktree.id)}>
               Start a task on this branch
             </button>
-            {/* With no task to right-click, its menu's Delete worktree is out of reach. */}
-            {!worktree.is_main && (
-              <>
-                <span className="git-muted" aria-hidden>
-                  {" · "}
-                </span>
-                <button className="link-btn link-quiet" onClick={() => onDelete(worktree)}>
-                  Delete worktree
-                </button>
-              </>
-            )}
           </li>
         )}
       </ul>
@@ -516,31 +531,6 @@ function Band({
         </>
       )}
     </section>
-  );
-}
-
-/** Archived threads as a sheet of negatives, newest first: each one's last
- *  plate, so you can spot a thread again by the figure its work made. */
-function ContactSheet({ agents, selectedId, onMenu }: { agents: Agent[]; selectedId: string | null; onMenu: OpenMenu }) {
-  const newest = [...agents].sort((a, b) => (b.archived_at || b.status_changed_at) - (a.archived_at || a.status_changed_at));
-  return (
-    <ul className="contact-sheet" aria-label="Archived threads">
-      {newest.map((a) => (
-        <li key={a.id}>
-          <button
-            data-agent={a.id}
-            aria-current={a.id === selectedId ? "true" : undefined}
-            onClick={() => setState({ selectedSession: { Agent: a.id } })}
-            onContextMenu={(e) => onMenu(e, { Agent: a })}
-            title={a.name}
-          >
-            <Plate seed={a.id} work={a.recent_prompts.length} tone="sand" size={56} still />
-            <span className="sheet-name">{a.name}</span>
-            <small>{relativeTime(a.archived_at || a.status_changed_at)}</small>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -585,207 +575,6 @@ function PickBar({ agents, onClear }: { agents: Agent[]; onClear: () => void }) 
 function rank(ids: string[], id: string): number {
   const i = ids.indexOf(id);
   return i < 0 ? ids.length : i;
-}
-
-/** A checkout whose folder was deleted outside nebula: git can't say
- *  anything about it, so offer to take it off the list instead. */
-function MissingLine({ worktree }: { worktree: Worktree }) {
-  const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
-  const remove = () =>
-    setDialog({
-      kind: "confirm",
-      title: `Remove ${worktree.branch} from the list?`,
-      message: `Its folder at ${worktree.path} is already gone. The sessions in it are removed too. The branch stays.`,
-      confirm: "Remove",
-      onConfirm: () => request("DeleteWorktree", { id: worktree.id, force: true }).then(() => {}),
-    });
-  return (
-    <>
-      <p className="git-line" title={worktree.path}>
-        <span className="git-warn">The folder is gone</span>
-        <button className="link-btn" onClick={remove}>
-          Remove from list
-        </button>
-      </p>
-      {dialog && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}
-    </>
-  );
-}
-
-/** Where the branch's code stands, in the order it matters: conflicts, then
- *  uncommitted work, then commits that aren't on the remote yet. */
-function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
-  const pushed = usePushResult(worktree.id);
-  if ("error" in git && git.missing) return <MissingLine worktree={worktree} />;
-  if ("error" in git) {
-    return (
-      <p className="git-line" title={git.error}>
-        <span className="git-muted">git: {git.error.split("\n")[0]}</span>
-      </p>
-    );
-  }
-  const files = changedFiles(git);
-  const commits = (n: number) => `${n} ${n === 1 ? "commit" : "commits"}`;
-  const parts: React.ReactNode[] = [];
-  // After a turn, when the card pushes the branch (autopush.ts).
-  if (pushed)
-    parts.push(
-      <span className={pushed.ok ? "git-muted" : "git-warn"} role="status">
-        {pushNote(pushed)}
-      </span>,
-    );
-  if (!git.branch) parts.push(<span className="git-muted">Detached HEAD</span>);
-  if (git.conflicted > 0) parts.push(<span className="git-warn">{git.conflicted} in conflict</span>);
-  if (files > 0)
-    parts.push(
-      <span title={`${git.staged} staged, ${git.unstaged} modified, ${git.untracked} untracked`}>
-        {files} {files === 1 ? "file" : "files"} changed
-        {(git.insertions > 0 || git.deletions > 0) && (
-          <>
-            {" "}
-            <span className="git-add" aria-hidden>
-              +{git.insertions}
-            </span>{" "}
-            <span className="git-del" aria-hidden>
-              −{git.deletions}
-            </span>
-            <span className="sr-only">
-              , {git.insertions} lines added, {git.deletions} removed
-            </span>
-          </>
-        )}
-      </span>,
-    );
-  if (git.ahead > 0 && !git.upstreamGone)
-    parts.push(
-      <span className="git-push">
-        <span aria-hidden>↑{git.ahead} to push</span>
-        <span className="sr-only">{commits(git.ahead)} to push</span>
-      </span>,
-    );
-  if (neverPushed(git, worktree))
-    parts.push(<span className="git-push">{commits(git.baseAhead ?? 0)}, never pushed</span>);
-  if (git.upstreamGone)
-    parts.push(
-      <span className="git-muted" title={`${git.upstream} no longer exists on the remote`}>
-        Remote branch deleted, merged?
-      </span>,
-    );
-  if (git.behind > 0 && !git.upstreamGone)
-    parts.push(
-      <span title={`${git.upstream} has commits this branch lacks`}>
-        <span aria-hidden>↓{git.behind} behind</span>
-        <span className="sr-only">
-          {commits(git.behind)} behind {git.upstream}
-        </span>
-      </span>,
-    );
-  if (parts.length === 0)
-    parts.push(<span className="git-muted">{git.upstream ? "Clean, pushed" : "Clean"}</span>);
-  const reviewable = files > 0 || (!worktree.is_main && (git.baseAhead ?? 0) > 0);
-  if (reviewable)
-    parts.push(
-      <button
-        className="link-btn git-review"
-        onClick={() => showChanges(worktree.id)}
-        title={files > 0 ? "Show the uncommitted changes in the inspector" : "Show what this branch changed in the inspector"}
-      >
-        Review
-      </button>,
-    );
-
-  return (
-    <p className="git-line">
-      {parts.map((p, i) => (
-        <span key={i} className="git-part">
-          {p}
-        </span>
-      ))}
-      {git.lastCommit && (
-        <span className="git-last" title={git.lastCommit.subject}>
-          {git.lastCommit.subject}
-          <span className="git-age">{relativeTime(git.lastCommit.time * 1000)}</span>
-        </span>
-      )}
-    </p>
-  );
-}
-
-/** One click to get a branch shipped, by an agent on it. */
-export function ShipButton({ worktree, git }: { worktree: Worktree; git: GitStatus }) {
-  const state = useAppState();
-  const [sending, setSending] = useState(false);
-  const [drafting, setDrafting] = useState(false);
-  const kind = shipKind(git, worktree);
-  if (!kind || !git.branch) return null;
-  const branch = git.branch;
-  const taker = takerFor(state, worktree.id);
-  const blocked = taker.kind === "busy" || sending;
-  const why =
-    taker.kind === "busy"
-      ? taker.agent.status === "fresh"
-        ? `${taker.agent.name} is still starting up`
-        : `${taker.agent.name} is still working on this branch`
-      : taker.kind === "agent"
-        ? `Ask ${taker.agent.name} to ${shipWhat(kind, branch)}`
-        : `Start an agent to ${shipWhat(kind, branch)}`;
-
-  return (
-    <>
-      <button
-        className={`btn btn-sm btn-ship${kind === "resolve" ? " is-resolve" : ""}`}
-        aria-disabled={blocked}
-        aria-label={`${SHIP_LABEL[kind]} ${branch}. ${why}`}
-        title={why}
-        onClick={async () => {
-          if (blocked) {
-            flash(why);
-            return;
-          }
-          setSending(true);
-          try {
-            await runOnWorktree(worktree.id, shipPrompt(kind, git), shipWhat(kind, branch));
-          } catch (e) {
-            flash(e instanceof Error ? e.message : String(e));
-          } finally {
-            // The agent takes a moment to report it's running; don't double-send.
-            setTimeout(() => setSending(false), 2500);
-          }
-        }}
-      >
-        <UpGlyph />
-        {sending ? "Sending…" : SHIP_LABEL[kind]}
-      </button>
-      {kind === "commit" && (
-        <button
-          className="btn btn-sm"
-          aria-disabled={blocked}
-          title="Draft the commit message from the diff with your agent CLI, read-only, to edit before committing"
-          onClick={() => (blocked ? flash(why) : setDrafting(true))}
-        >
-          Draft
-        </button>
-      )}
-      {drafting && (
-        <DraftDialog
-          worktree={worktree}
-          kind="commit"
-          onClose={() => setDrafting(false)}
-          onUse={async ({ body }) => {
-            setSending(true);
-            try {
-              await runOnWorktree(worktree.id, commitWith(shipPrompt("commit", git), body), shipWhat("commit", branch));
-            } finally {
-              setTimeout(() => setSending(false), 2500);
-            }
-          }}
-        />
-      )}
-      <span className="sr-only" aria-live="polite">
-        {sending ? `Sending to ${taker.kind === "agent" ? taker.agent.name : "a new agent"}` : ""}
-      </span>
-    </>
-  );
 }
 
 function TerminalRow({ tab, onMenu }: { tab: TerminalTab; onMenu: OpenMenu }) {

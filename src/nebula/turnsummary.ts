@@ -59,18 +59,18 @@ export interface Summary {
 
 const HEADLINE = 4;
 
-const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+export const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const LOOKS = new Set(["Read", "Grep", "Glob", "LS"]);
 const WEB = new Set(["WebFetch", "WebSearch"]);
 const SUBAGENTS = new Set(["Agent", "Task"]);
 
-const TESTS =
+export const TESTS =
   /\b((npm|pnpm|yarn|bun)( run)? test|cargo (nextest|test)|pytest|go test|vitest|jest|rspec|mix test|swift test|deno test|make test|node --test)\b/;
-const LINTS = /\b((npm|pnpm|yarn|bun) run lint|eslint|cargo fmt --check|ruff|golangci-lint|swiftlint|prettier --check)\b/;
-const BUILDS = /\b((npm|pnpm|yarn|bun) run build|cargo (build|clippy|check)|tsc|swift build|go build|xcodebuild)\b/;
+export const LINTS = /\b((npm|pnpm|yarn|bun) run lint|eslint|cargo fmt --check|ruff|golangci-lint|swiftlint|prettier --check)\b/;
+export const BUILDS = /\b((npm|pnpm|yarn|bun) run build|cargo (build|clippy|check)|tsc|swift build|go build|xcodebuild)\b/;
 
 /** What a command did that's worth naming on its own, if anything. */
-function gitAction(cmd: string): string | null {
+export function gitAction(cmd: string): string | null {
   if (/\bgh pr merge\b/.test(cmd)) return "Merged a PR";
   if (/\bgh pr create\b/.test(cmd)) return "Opened a PR";
   if (/\bgit push\b/.test(cmd)) return "Pushed";

@@ -33,7 +33,7 @@ import { Fold } from "./Fold";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
 import { PreviewArea } from "./HoverPreview";
-import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
+import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
@@ -116,10 +116,29 @@ export function Sidebar({
   const row = (p: Project, i: number, count: number, move: (to: number) => void) => {
     // Active shows each project's active threads in place of its tasks.
     const open = river && chip !== "active" && isOpen(side, p.id, state.selectedProject);
+    const fold = (to: boolean) => setSidebarPrefs((s) => setOpen(s, p.id, state.selectedProject, to));
+    const tasksId = `river-tasks-${p.id}`;
     return (
     <div className={river ? `river-item${open ? " is-open" : ""}` : undefined}>
+    {river && chip !== "active" && (
+      // Its own button, beside the row's: folds or opens it without going
+      // there; ⌥-click folds or opens every project (Finder's way).
+      <button
+        className="river-chev-btn"
+        aria-expanded={open}
+        aria-controls={tasksId}
+        aria-label={`${open ? "Fold" : "Open"} ${p.name}`}
+        title={`${open ? "Fold" : "Open"} ${p.name} (⌥-click: every project)`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => (e.altKey ? foldAllProjects(Object.keys(state.projects), !open) : fold(!open))}
+      >
+        <span className="chev" aria-hidden>
+          ▸
+        </span>
+      </button>
+    )}
     <ProjectRow
-      open={river ? open : undefined}
+      open={river && chip !== "active" ? open : undefined}
       onPick={() => {
         if (river) setSidebarPrefs(clickProject(side, p.id, state.selectedProject));
         setState({ selectedProject: p.id });
@@ -132,13 +151,21 @@ export function Sidebar({
       )}
       selected={p.id === state.selectedProject}
       onMenu={projectMenu.openFor}
-      onKeyDown={(e) => !filtered && reorderKey(e, i, count, move)}
+      tasksId={river && chip !== "active" ? tasksId : undefined}
+      onKeyDown={(e) => {
+        // ← folds and → opens, as in a tree; ⌥↑/⌥↓ still move it.
+        const bare = !e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey;
+        if (river && chip !== "active" && bare && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+          e.preventDefault();
+          fold(e.key === "ArrowRight");
+        } else if (!filtered) reorderKey(e, i, count, move);
+      }}
     />
     {river && <RiverActions project={p} onNewTask={onNewTask} />}
     {river && (
       // A press on a task mustn't start dragging the project.
-      <Fold open={open} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
-        <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => setSidebarPrefs({ folded: p.id })} />
+      <Fold open={open} id={tasksId} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
+        <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => fold(false)} />
       </Fold>
     )}
     {chip === "active" && <ActiveThreads projectId={p.id} />}
@@ -203,7 +230,7 @@ export function Sidebar({
         const p = onScreen[Number(e.key) - 1];
         if (p) {
           e.preventDefault();
-          setSidebarPrefs({ folded: null });
+          setSidebarPrefs((s) => openOnPick(s, p.id));
           setState({ selectedProject: p.id });
         }
       }
@@ -427,11 +454,14 @@ function ProjectRow({
   selected,
   live,
   open,
+  tasksId,
   onPick,
   onMenu,
   onKeyDown,
 }: {
   open?: boolean;
+  /** The id of its tasks' fold, in the river. */
+  tasksId?: string;
   onPick: () => void;
   project: Project;
   index: number | null;
@@ -468,7 +498,8 @@ function ProjectRow({
       onContextMenu={(e) => onMenu(e, project)}
       onKeyDown={onKeyDown}
       aria-expanded={open}
-      aria-keyshortcuts={index !== null ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
+      aria-controls={tasksId}
+      aria-keyshortcuts={[open !== undefined && "ArrowLeft ArrowRight", index !== null && "Alt+ArrowUp Alt+ArrowDown"].filter(Boolean).join(" ") || undefined}
       aria-current={selected ? "page" : undefined}
       title={
         missing
@@ -477,7 +508,8 @@ function ProjectRow({
       }
     >
       <span className="project-line">
-        {open !== undefined && <span className="river-chev" aria-hidden>▸</span>}
+        {/* Room for the chevron, which is a button of its own over it. */}
+        {open !== undefined && <span className="river-chev" aria-hidden />}
         <ProjectIcon project={project} />
         <span className="project-name">{project.name}</span><MachineTag id={project.id} />
         <PriorityMark priority={prefs.projectPriorities?.[project.repo_path]} />

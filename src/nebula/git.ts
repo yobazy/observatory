@@ -80,8 +80,8 @@ export function mainBranch(wt: Worktree): string | null {
 export async function fetchStatus(wt: Worktree): Promise<GitState> {
   try {
     if (isPreview()) {
-      const { mockGitStatus } = await import("./mock");
-      return mockGitStatus(wt.id);
+      const { mockGitStatus } = await import("./mockGit");
+      return mockGitStatus(wt.id, wt.branch);
     }
     return await invoke<GitStatus>("git_status", { path: wt.path, base: mainBranch(wt) });
   } catch (e) {

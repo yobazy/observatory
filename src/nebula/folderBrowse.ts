@@ -1,0 +1,81 @@
+// The folder browser's decisions without its screens, for the desktop's
+// picker on another machine (web/folderPicker.ts) and the phone's
+// FolderBrowser: the crumbs a path shows as, the places to jump to, a typed
+// path read with ~, and what "Use this folder" says. Pure, so its tests run
+// under Node and the phone imports it as `@shared/nebula/folderBrowse`.
+
+/** `list_folders` (serve/folders.rs). */
+export interface Listing {
+  path: string;
+  parent: string | null;
+  folders: string[];
+  /** This folder is a git checkout. */
+  repo: boolean;
+  /** Which of `folders` are git checkouts. */
+  checkouts?: string[];
+}
+
+export interface Crumb {
+  label: string;
+  path: string;
+}
+
+const trim = (p: string) => p.replace(/\/+$/, "") || "/";
+
+/** `name` inside `parent`. */
+export const childPath = (parent: string, name: string) => `${trim(parent).replace(/\/$/, "")}/${name}`;
+
+/** The folder `path` is in; null for the root. */
+export function parentPath(path: string): string | null {
+  const p = trim(path);
+  if (p === "/" || !p.startsWith("/")) return null;
+  return p.slice(0, p.lastIndexOf("/")) || "/";
+}
+
+/** The folder's own name: ~ for home, / for the root. */
+export function folderName(path: string, home: string | null): string {
+  const p = trim(path);
+  if (home && p === trim(home)) return "~";
+  return p === "/" ? "/" : p.slice(p.lastIndexOf("/") + 1);
+}
+
+/** `path` as crumbs to tap: from ~ when it's in the home folder, else
+ *  from /. The last one is the folder itself. */
+export function crumbs(path: string, home: string | null): Crumb[] {
+  const p = trim(path);
+  const h = home ? trim(home) : null;
+  const inHome = h && h !== "/" && (p === h || p.startsWith(`${h}/`));
+  const out: Crumb[] = [inHome ? { label: "~", path: h } : { label: "/", path: "/" }];
+  let at = inHome ? h : "";
+  for (const part of p.slice(at.length).split("/").filter(Boolean)) {
+    at = `${at}/${part}`;
+    out.push({ label: part, path: at });
+  }
+  return out;
+}
+
+/** A typed path as the machine reads it: ~ and ~/… under its home folder
+ *  (as typed while that isn't known yet), and a relative one under the
+ *  folder you're in. */
+export function typedPath(typed: string, home: string | null, here: string | null): string {
+  const t = typed.trim();
+  if (!t) return here ?? home ?? "";
+  if (t === "~" || t.startsWith("~/")) return home ? trim(home + t.slice(1)) : trim(t);
+  if (t.startsWith("/") || !here) return trim(t);
+  return trim(childPath(here, t));
+}
+
+/** The places to jump to: home, ~/Programming when there's one, and the
+ *  folder new projects go in when it's somewhere else. Each place once. */
+export function quickPlaces(home: Listing | null, projectsFolder?: string | null): Crumb[] {
+  if (!home) return [];
+  const h = trim(home.path);
+  const out: Crumb[] = [{ label: "Home", path: h }];
+  if (home.folders.includes("Programming")) out.push({ label: "Programming", path: childPath(h, "Programming") });
+  const pf = projectsFolder ? trim(projectsFolder) : null;
+  if (pf && !out.some((p) => p.path === pf)) out.push({ label: folderName(pf, h), path: pf });
+  return out;
+}
+
+/** Which of `listing`'s folders are git checkouts. */
+export const checkoutSet = (listing: Listing | null) => new Set(listing?.checkouts ?? []);

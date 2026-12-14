@@ -198,9 +198,14 @@ html.is-phone select {
   top: 10px;
   right: 10px;
 }
-/* The wordmark clears no window buttons here. */
+/* The wordmark clears no window buttons here, and stays at the left. */
 .app.is-phone .sidebar-top {
+  display: flex;
+  justify-content: space-between;
   padding-left: 16px;
+}
+.app.is-phone .sidebar-top::before {
+  content: none;
 }
 /* A turn's summary on one line, cut short, beside its Review button. */
 .app.is-phone .ts-line {

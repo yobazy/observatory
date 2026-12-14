@@ -19,6 +19,9 @@ export interface MenuItem {
 
 type MenuProps = { items: MenuItem[]; x: number; y: number; label: string; onClose: () => void };
 
+/** What opened the menu up now, for one opened from its items. */
+let lastOpener: Element | null = null;
+
 /** A context menu: at the pointer, or on a phone a sheet from the bottom
  *  (web/Sheet.tsx). */
 export function ContextMenu(p: MenuProps) {
@@ -49,7 +52,9 @@ export function markPicked(menu: HTMLElement | null, i: number) {
 
 /** At the pointer, the way macOS menus behave: arrow keys move, Enter picks,
  *  Esc, a click elsewhere, a scroll or losing the window closes it. Kept
- *  inside the window near its edges, and grows from the click. */
+ *  inside the window near its edges, and grows from the click. The
+ *  highlighted item has the focus, and closing gives it back to what had it
+ *  before (the ⋯ that opened it), unless what was picked moved it on. */
 function PopoverMenu({
   items,
   x,
@@ -61,6 +66,29 @@ function PopoverMenu({
   const [at, setAt] = useState({ left: x, top: y });
   const [hover, setHover] = useState(0);
   useExit(menu, "menu", MENU_EXIT);
+  // What had the focus: a menu opened from another menu's item gives it
+  // back to what opened that one. Its row (band, list item) stands in if it
+  // goes meanwhile.
+  const opener = useRef<{ el: Element | null; row: Element | null } | null>(null);
+  if (!opener.current) {
+    const el = document.activeElement?.closest(".menu") ? lastOpener : document.activeElement;
+    opener.current = { el, row: el?.closest(".band, .river-item, .feed-item, li, section") ?? null };
+  }
+
+  useLayoutEffect(() => {
+    lastOpener = opener.current?.el ?? null;
+    return () => {
+      const now = document.activeElement;
+      if (now && now !== document.body && !menu.current?.contains(now)) return;
+      const { el, row } = opener.current ?? { el: null, row: null };
+      const back = el?.isConnected ? el : row?.isConnected ? row.querySelector("button, [tabindex]") : null;
+      if (back instanceof HTMLElement) back.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    menu.current?.querySelectorAll<HTMLElement>(".menu-item")[hover]?.focus();
+  }, [hover]);
 
   useLayoutEffect(() => {
     const el = menu.current;

@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { projectAgents, setState, useAppState } from "../nebula/store";
 import { setProjectHidden } from "../nebula/organize";
-import { setSidebarPrefs } from "../nebula/sidebarLayout";
+import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import type { Project } from "../nebula/types";
 import { ProjectIcon } from "./ProjectIcon";
 import { StatusPips } from "./SidebarParts";
@@ -42,7 +42,7 @@ export function HiddenProjects({ projects, onMenu }: { projects: Project[]; onMe
               <button
                 className="hidden-open"
                 onClick={() => {
-                  setSidebarPrefs({ folded: null });
+                  setSidebarPrefs((s) => openOnPick(s, p.id));
                   setState({ selectedProject: p.id });
                 }}
                 title={`Open ${p.name}. It stays hidden from the list.`}
