@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { batched, fileHref, fileTarget } from '../src/nebula/fileLinks.ts';
+import { batched, fileHref, fileTarget, keptFileHref } from '../src/nebula/fileLinks.ts';
 
 test('a path in a code span keeps the line and column it points at', () => {
   assert.deepEqual(fileTarget('src/a.ts'), { path: 'src/a.ts' });
@@ -30,6 +30,19 @@ test('a markdown link to a file is read from its address', () => {
   assert.equal(fileHref('mailto:a@b.c'), null);
   assert.equal(fileHref('#heading'), null);
   assert.equal(fileHref('README'), null, 'no folder, no extension');
+  assert.equal(fileHref('mailto:123@b.c'), null, 'a digit after a scheme is no line');
+  assert.equal(fileHref('localhost:3000'), null);
+});
+
+test('a file link keeps an address the sanitizer lets through', () => {
+  assert.equal(keptFileHref('file:///abs/my%20notes/a.ts#L3C1'), '/abs/my%20notes/a.ts#L3C1');
+  assert.deepEqual(fileHref(keptFileHref('file:///abs/my%20notes/a.ts#L3C1')), { path: '/abs/my notes/a.ts', line: 3, col: 1 });
+  assert.equal(keptFileHref('file:///abs/a.ts'), '/abs/a.ts');
+  assert.equal(keptFileHref('Reader.tsx:40:2'), './Reader.tsx:40:2');
+  assert.deepEqual(fileHref(keptFileHref('Reader.tsx:40:2')), { path: './Reader.tsx', line: 40, col: 2 });
+  for (const same of ['src/a.ts:12', './a.ts:3', 'a.ts#L12', 'https://x.dev:8080/a', 'mailto:123@b.c', 'localhost:3000', '#top']) {
+    assert.equal(keptFileHref(same), same);
+  }
 });
 
 test('asks in the same tick go to the app once, each getting its own answers', async () => {

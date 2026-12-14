@@ -2,11 +2,11 @@
 // their own Copy and Run, paths that open in the preview, "#75" as a link
 // to that PR. Shared by the Read view, the Inbox and the project chat.
 import { createContext, memo, useContext, useEffect, useMemo, useRef, type MouseEvent } from "react";
-import { marked } from "marked";
+import { marked, type Token } from "marked";
 import DOMPurify from "dompurify";
 import { flash, getState, subscribe } from "../../nebula/store";
 import { findPrRefs, prLink } from "../../nebula/pathtext";
-import { fileHref, fileTarget, type FileTarget } from "../../nebula/fileLinks";
+import { fileHref, fileTarget, keptFileHref, type FileTarget } from "../../nebula/fileLinks";
 import { breakPath } from "../breakPath";
 import { resolve } from "../../nebula/termpaths";
 import { enqueue } from "../../nebula/queue";
@@ -21,8 +21,12 @@ import { textCache } from "../../nebula/textCache";
 // A line break in a reply is one on screen too, so lines written one under
 // another (a list after a bold label, with no blank line) don't run together.
 // Each text is made into HTML once (textCache): every render asks again.
-const blockHtml = textCache((md) => DOMPurify.sanitize(marked.parse(md, { async: false, breaks: true }) as string));
-const inlineHtml = textCache((md) => DOMPurify.sanitize(marked.parseInline(md, { async: false, breaks: true }) as string));
+// A link to a file keeps an address the sanitizer lets through (fileLinks.ts).
+const walkTokens = (t: Token) => {
+  if (t.type === "link") t.href = keptFileHref(t.href);
+};
+const blockHtml = textCache((md) => DOMPurify.sanitize(marked.parse(md, { async: false, breaks: true, walkTokens }) as string));
+const inlineHtml = textCache((md) => DOMPurify.sanitize(marked.parseInline(md, { async: false, breaks: true, walkTokens }) as string));
 export const toHtml = (md: string, inline = false) => (inline ? inlineHtml : blockHtml)(md);
 
 /** What a reply's paths and "#75"s are read against: the thread they're

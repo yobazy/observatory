@@ -56,7 +56,8 @@ export function fileTarget(text: string): FileTarget | null {
 export function fileHref(href: string): FileTarget | null {
   const t = href.trim();
   if (/^file:\/\//i.test(t)) return fileUrl(t);
-  if (!t || t.startsWith("#") || /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(t)) return null;
+  // A scheme, unless what follows the colon is only a line: "a.ts:12".
+  if (!t || t.startsWith("#") || (/^[a-z][a-z0-9+.-]*:/i.test(t) && !BARE_LINE.test(t))) return null;
   const hashAt = t.indexOf("#");
   let bare = hashAt > 0 ? t.slice(0, hashAt) : t;
   try {
@@ -66,6 +67,26 @@ export function fileHref(href: string): FileTarget | null {
   }
   const got = withLine(bare, hashAt > 0 ? t.slice(hashAt) : "");
   return /\/|\.[A-Za-z][A-Za-z0-9]{0,7}$/.test(got.path) ? got : null;
+}
+
+/** A bare name with a line after it, "Reader.tsx:40:2": no folder, so its
+ *  colon reads as a scheme's. */
+const BARE_LINE = /^[^/:#]+:\d+(?::\d+)?(?:#.*)?$/;
+
+/** A file link's address in a form the reply's sanitizer keeps. It drops an
+ *  address whose scheme it doesn't know, which `file:` is and `a.ts:12`
+ *  looks like: a `file:` URL becomes its path (with `#L12` for its line), a
+ *  bare name with a line gets `./` before it. Any other address is given
+ *  back as it was. */
+export function keptFileHref(href: string): string {
+  const t = href.trim();
+  if (/^file:\/\//i.test(t)) {
+    const f = fileUrl(t);
+    if (!f) return href;
+    const line = f.line ? `#L${f.line}${f.col ? `C${f.col}` : ""}` : "";
+    return f.path.split("/").map(encodeURIComponent).join("/") + line;
+  }
+  return BARE_LINE.test(t) && fileHref(t) ? `./${t}` : href;
 }
 
 function fileUrl(t: string): FileTarget | null {
