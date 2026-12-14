@@ -7565,12 +7565,10 @@ button.rd-sub:focus-visible .rd-sub-open {
     opacity: 0;
   }
 }
+/* No opacity here: filled backwards through its delay, it would hide the
+   work before the fade above had run. That fade holds it at nothing. */
 @keyframes rd-leave-close {
-  from {
-    opacity: 0;
-  }
   to {
-    opacity: 0;
     grid-template-rows: 0fr;
     margin-top: -16px;
   }
