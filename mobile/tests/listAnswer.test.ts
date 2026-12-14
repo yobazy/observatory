@@ -34,7 +34,7 @@ const tasks = () => {
   return { q: ask.q, c: ask.q.choices.find((c) => c.label === "Tasks")! };
 };
 
-describe("ticking a row of a list the phone reads itself", () => {
+describe("picking a row reached by arrow keys", () => {
   beforeEach(() => {
     sent = [];
   });
@@ -50,7 +50,41 @@ describe("ticking a row of a list the phone reads itself", () => {
     const { q, c } = tasks();
     // The arrow was taken, but a row came in above: the mark is on Chat again.
     screens = [list("Chat"), list("Chat")];
-    await expect(answer("pc", a1, q, c)).rejects.toThrow(/Couldn't reach "Tasks"/);
+    await expect(answer("pc", a1, q, c)).rejects.toThrow(/^"Tasks" wasn't ticked\. Try again\.$/);
+    expect(sent).toEqual(["\x1b[B"]);
+  });
+
+  it("the next tab's own list with its mark on the same row doesn't count: the question has to be the same", async () => {
+    const { q, c } = tasks();
+    // The form moved on: another question, its mark on its second row, also "Tasks".
+    screens = [list("Chat"), list("Tasks").map((l) => (l.startsWith("Which tabs") ? "Which tabs should the Mac keep?" : l))];
+    await expect(answer("pc", a1, q, c)).rejects.toThrow("wasn't ticked");
+    expect(sent).toEqual(["\x1b[B"]);
+  });
+
+  it("a row the desktop's reader reads (the folder trust prompt) is guarded the same way", async () => {
+    const trust = (yes: boolean) => [
+      "─".repeat(60),
+      " Accessing workspace:",
+      "",
+      " /Users/me/Programming/pixel-pets",
+      "",
+      " Is this a project you created or one you trust?",
+      "",
+      `${yes ? "  " : " ❯"} No, exit`,
+      `${yes ? " ❯" : "  "} Yes, I trust this folder`,
+      "",
+      " Enter to confirm · Esc to cancel",
+    ];
+    const ask = readAsk(trust(false));
+    if (ask?.kind !== "question") throw new Error("not read");
+    const yes = ask.q.choices[1];
+    screens = [trust(false), trust(true)];
+    await answer("pc", a1, ask.q, yes);
+    expect(sent).toEqual(["\x1b[B", "\r"]);
+    sent = [];
+    screens = [trust(false), trust(false)];
+    await expect(answer("pc", a1, ask.q, yes)).rejects.toThrow(/"Yes, I trust this folder" wasn't ticked/);
     expect(sent).toEqual(["\x1b[B"]);
   });
 });
