@@ -485,23 +485,36 @@ whose project runs free or has a reviewer approving shows it in its top band; cl
 **Run free** lets a project's Claude threads work without ever asking, as Orca's Full access
 does. They start in Claude Code's bypass mode: while some project runs free, nebula starts Claude
 through a small launcher (`run-free-claude`, beside Observatory's config, named as Claude's program
-in nebula's `config.local.json`), which adds `--permission-mode bypassPermissions` when the thread's
-folder is a Run free project's and starts Claude as before anywhere else. That covers every way a
-thread starts: New task, restart and resume, Dispatch and automations, the phone and pc. The
-project's checkouts and worktrees are trusted for Claude, so its folder-trust prompt doesn't show,
-and bypass mode's one-time warning is turned off. A hook still checks every call, and it refuses
-`~/Library` (except reading WhatsApp's folder), your keys and sign-ins (`~/.ssh`, `~/.aws`, …),
-`sudo`, `su`, the keychain (`security`), shutting the machine down or restarting it, deleting a
-folder outside the checkout (or the checkout itself), force-pushing main and wiping disks. It also
-refuses changes to files that run code or set the agent's own rules, which threads can still read:
-shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.profile`, fish's config, …), `~/.gitconfig` (and
-`git config --global`), `~/.claude.json`, Claude's settings and hooks in any `.claude` folder, and
-Observatory's and nebula's config, so a thread can't take Run free's own hook or launcher out; a
-shell command that names one of them is refused too, even to read it. Everything else runs:
-`osascript`, `defaults`, `launchctl`, writes outside your home, other force pushes, MCP tools and
-skills. Codex and Cursor threads never ask in any project: nebula starts them with their own bypass
-flags. A Claude program you set in nebula yourself is left alone; then Run free's threads start
-without bypass mode and only the hook's allowing applies. Choosing Run
+in nebula's `config.local.json`). It asks Observatory, for a few seconds at most, whether the
+thread's folder is a Run free project's; on a yes it starts `claude --permission-mode
+bypassPermissions --settings run-free-settings.json`, and otherwise Claude as before. That covers
+every way a thread starts: New task, restart and resume, Dispatch and automations, the phone and pc.
+The settings file hands the thread Run free's hook again with hooks forced on, so a checkout's own
+settings can't switch it off, and turns bypass mode's one-time warning off for these launches only.
+The project's checkouts and worktrees are trusted for Claude, so its folder-trust prompt doesn't
+show. An Ask me project inside a Run free folder stays Ask me: the innermost project decides.
+
+A hook still checks every call, and it refuses `~/Library` (except reading WhatsApp's folder), your
+keys and sign-ins (`~/.ssh`, `~/.aws`, Claude's and git's credentials, `~/.npmrc`, …), `sudo`, `su`,
+the keychain (`security`), shutting the machine down or restarting it, deleting a folder outside the
+checkout (or the checkout itself), force-pushing or deleting main (named, as `HEAD`, or the branch
+you're on) and wiping disks. It also refuses changes to files that run code or set the agent's own
+rules, which threads can still read: shell startup files (`~/.zshrc`, `~/.bashrc`, `~/.profile`,
+fish's config, …), `~/.gitconfig` (and `git config --global`), `~/.claude.json`, Claude's settings and
+hooks in any `.claude` folder, user systemd units, crontab edits, any `claude` on your PATH, and
+Observatory's and nebula's config and binary, so a thread can't take Run free's hook or launcher out;
+a shell command that names one of them is refused too, even to read it. Commands are read as the
+shell runs them: relative paths from where `cd` left them, quotes taken off, `$(…)` and `sh -c`
+looked into, symlinks followed. Paths handed to an MCP tool are checked the same way. Everything else
+runs: `osascript`, `defaults`, `launchctl`, writes outside your home, other force pushes, MCP tools and
+skills. In bypass mode the hook fails closed: if Observatory can't run or can't read its list, the
+call is refused, and a thread whose project is switched off Run free while it runs is asked again.
+The hook guards against mistakes; it isn't a sandbox against a hostile agent, which could get past
+a list like this with an interpreter, `base64` or a script it writes first.
+
+Codex and Cursor threads never ask in any project: nebula starts them with their own bypass flags. A
+Claude program you set in nebula yourself is left alone; then Run free's threads start without bypass
+mode and only the hook's allowing applies. Choosing Run
 free in **Defaults** asks first; when some projects set Ask me or Reviewer approves on their own, the
 dialog names them, with **Switch these to Run free too** to have them follow the default. On a machine
 running `observatory serve` without the desktop app open (pc), the serve applies the levels too,

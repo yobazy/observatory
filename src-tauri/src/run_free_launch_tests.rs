@@ -16,6 +16,13 @@ fn obj(v: Value) -> Map<String, Value> {
     v.as_object().unwrap().clone()
 }
 
+fn rule(root: &Path, level: &str) -> ProjectRule {
+    ProjectRule {
+        root: root.to_string_lossy().into(),
+        level: level.into(),
+    }
+}
+
 /// A repo at `d/shop` with a worktree at `d/shop-wt/fix`, as git lays them out.
 fn repo_with_worktree(d: &Path) -> (PathBuf, PathBuf) {
     let main = d.join("shop");
@@ -42,16 +49,7 @@ fn a_run_free_projects_claude_threads_start_in_bypass_mode_and_the_rest_as_befor
     let other = d.join("blog");
     std::fs::create_dir_all(other.join(".git")).unwrap();
     let config = Config {
-        projects: vec![
-            ProjectRule {
-                root: main.to_string_lossy().into(),
-                level: "free".into(),
-            },
-            ProjectRule {
-                root: other.to_string_lossy().into(),
-                level: "review".into(),
-            },
-        ],
+        projects: vec![rule(&main, "free"), rule(&other, "review")],
         skip: vec!["lead-1".into()],
     };
     // nebula's launch shapes: fresh, resumed, with a model and guidance.
@@ -66,29 +64,58 @@ fn a_run_free_projects_claude_threads_start_in_bypass_mode_and_the_rest_as_befor
     ]);
     let prompted = args(&["--append-system-prompt", "x", "--", "fix the build"]);
     for a in [&fresh, &resumed, &prompted] {
-        assert!(bypass(&config, &main, "a1", a), "{a:?}");
-        assert!(bypass(&config, &wt, "a1", a), "{a:?}");
-        assert!(bypass(&config, &main.join("src"), "", a), "{a:?}");
+        assert_eq!(bypass(&config, &main, "a1", a), Some(main.clone()), "{a:?}");
+        assert_eq!(bypass(&config, &wt, "a1", a), Some(wt.clone()), "{a:?}");
+        assert_eq!(
+            bypass(&config, &main.join("src"), "", a),
+            Some(main.clone()),
+            "{a:?}"
+        );
     }
     // Another project's level, a lead, and starts that aren't a thread.
-    assert!(!bypass(&config, &other, "a1", &resumed));
-    assert!(!bypass(&config, &d, "a1", &fresh));
-    assert!(!bypass(&config, &main, "lead-1", &resumed));
-    assert!(!bypass(&config, &main, "a1", &args(&["agents", "--json"])));
-    assert!(!bypass(&config, &main, "a1", &args(&["--cloud=fix it"])));
-    assert!(!bypass(
-        &config,
-        &main,
-        "a1",
-        &args(&["--permission-mode", "plan"])
-    ));
+    assert_eq!(bypass(&config, &other, "a1", &resumed), None);
+    assert_eq!(bypass(&config, &d, "a1", &fresh), None);
+    assert_eq!(bypass(&config, &main, "lead-1", &resumed), None);
+    assert_eq!(
+        bypass(&config, &main, "a1", &args(&["agents", "--json"])),
+        None
+    );
+    assert_eq!(
+        bypass(&config, &main, "a1", &args(&["--cloud=fix it"])),
+        None
+    );
+    assert_eq!(
+        bypass(&config, &main, "a1", &args(&["--permission-mode", "plan"])),
+        None
+    );
     // A prompt that reads like a flag is the prompt.
-    assert!(bypass(
-        &config,
-        &main,
-        "a1",
-        &args(&["--", "--cloud is broken"])
-    ));
+    assert!(bypass(&config, &main, "a1", &args(&["--", "--cloud is broken"])).is_some());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn an_ask_me_project_inside_a_run_free_folder_and_a_lookalike_name_start_as_before() {
+    let d = scratch("nested");
+    let blog = d.join("blog");
+    let shop = d.join("shop");
+    let shop2 = d.join("shop2");
+    for r in [&blog, &shop, &shop2] {
+        std::fs::create_dir_all(r.join(".git")).unwrap();
+    }
+    // A Run free folder (Home's) with an Ask me project in it, listed after it.
+    let config = Config {
+        projects: vec![rule(&d, "free"), rule(&blog, "ask")],
+        skip: vec![],
+    };
+    assert_eq!(bypass(&config, &blog, "a1", &[]), None);
+    assert_eq!(bypass(&config, &blog.join("src"), "a1", &[]), None);
+    assert_eq!(bypass(&config, &shop, "a1", &[]), Some(shop.clone()));
+    // `/shop` never covers `/shop2`.
+    let config = Config {
+        projects: vec![rule(&shop, "free")],
+        skip: vec![],
+    };
+    assert_eq!(bypass(&config, &shop2, "a1", &[]), None);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -100,9 +127,10 @@ fn the_launcher_goes_into_nebulas_local_settings_and_comes_out_leaving_the_rest(
         "harnesses": { "codex": { "enabled": false } }
     }));
     let local = obj(json!({ "theme": "dark" }));
+    let copied = json!({ "codex": { "enabled": false } });
 
     // In: the shared harnesses are carried into the local layer with it.
-    let with = with_launcher(local.clone(), &shared, Some(l))
+    let (with, base) = with_launcher(local.clone(), &shared, None, Some(l))
         .unwrap()
         .unwrap();
     assert_eq!(
@@ -112,58 +140,95 @@ fn the_launcher_goes_into_nebulas_local_settings_and_comes_out_leaving_the_rest(
             "harnesses": { "codex": { "enabled": false }, "claude": { "program": l } }
         })
     );
+    assert_eq!(base, Some(copied.clone()));
     // Again: nothing to write.
-    assert_eq!(with_launcher(with.clone(), &shared, Some(l)).unwrap(), None);
+    assert_eq!(
+        with_launcher(with.clone(), &shared, base.as_ref(), Some(l)).unwrap(),
+        None
+    );
+    // The shared ones change: the copy follows.
+    let changed = obj(json!({ "harnesses": { "codex": { "enabled": true } } }));
+    let (fresh, fresh_base) = with_launcher(with.clone(), &changed, base.as_ref(), Some(l))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        fresh["harnesses"],
+        json!({ "codex": { "enabled": true }, "claude": { "program": l } })
+    );
+    assert_eq!(fresh_base, Some(json!({ "codex": { "enabled": true } })));
     // Out: the local layer is as it was.
-    assert_eq!(with_launcher(with, &shared, None).unwrap().unwrap(), local);
+    let (out, gone) = with_launcher(with, &shared, base.as_ref(), None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(out, local);
+    assert_eq!(gone, None);
     // Nothing of ours there: nothing to write.
-    assert_eq!(with_launcher(local.clone(), &shared, None).unwrap(), None);
+    assert_eq!(
+        with_launcher(local.clone(), &shared, None, None).unwrap(),
+        None
+    );
+
+    // A change you made to the copy (in nebula's TUI) is kept, in and out.
+    let mut edited = obj(
+        json!({ "harnesses": { "codex": { "enabled": false }, "pi": { "enabled": false }, "claude": { "program": l } } }),
+    );
+    let (kept, kept_base) = with_launcher(edited.clone(), &changed, Some(&copied), Some(l))
+        .unwrap()
+        .unwrap_or((edited.clone(), Some(copied.clone())));
+    assert_eq!(kept["harnesses"]["pi"], json!({ "enabled": false }));
+    assert_eq!(kept_base, Some(copied.clone()));
+    let (out, _) = with_launcher(kept, &changed, Some(&copied), None)
+        .unwrap()
+        .unwrap();
+    edited.insert(
+        "harnesses".into(),
+        json!({ "codex": { "enabled": false }, "pi": { "enabled": false } }),
+    );
+    assert_eq!(out, edited);
 
     // A local harness setting of your own stays, around the launcher.
     let own = obj(json!({ "harnesses": { "claude": { "model_default": "opus" } } }));
-    let with = with_launcher(own.clone(), &Map::new(), Some(l))
+    let (with, base) = with_launcher(own.clone(), &Map::new(), None, Some(l))
         .unwrap()
         .unwrap();
     assert_eq!(with["harnesses"]["claude"]["model_default"], "opus");
     assert_eq!(with["harnesses"]["claude"]["program"], l);
     assert_eq!(
-        with_launcher(with, &Map::new(), None).unwrap().unwrap(),
+        with_launcher(with, &Map::new(), base.as_ref(), None)
+            .unwrap()
+            .unwrap()
+            .0,
         own
-    );
-
-    // Another build's launcher is taken over, and taken out.
-    let dev = obj(
-        json!({ "harnesses": { "claude": { "program": "/cfg/observatory/dev/run-free-claude" } } }),
-    );
-    let with = with_launcher(dev.clone(), &Map::new(), Some(l))
-        .unwrap()
-        .unwrap();
-    assert_eq!(with["harnesses"]["claude"]["program"], l);
-    assert_eq!(
-        with_launcher(dev, &Map::new(), None).unwrap().unwrap(),
-        Map::new()
     );
 
     // A Claude program you set is left alone, in either layer.
     let yours = obj(json!({ "harnesses": { "claude": { "program": "/opt/my-claude" } } }));
-    assert!(with_launcher(yours.clone(), &Map::new(), Some(l)).is_err());
-    assert!(with_launcher(Map::new(), &yours, Some(l)).is_err());
-    assert_eq!(with_launcher(yours, &Map::new(), None).unwrap(), None);
+    assert!(with_launcher(yours.clone(), &Map::new(), None, Some(l)).is_err());
+    assert!(with_launcher(Map::new(), &yours, None, Some(l)).is_err());
+    assert_eq!(with_launcher(yours, &Map::new(), None, None).unwrap(), None);
 }
 
-#[test]
-fn the_sync_writes_the_launcher_and_points_nebula_at_it_then_takes_it_out() {
-    let d = scratch("sync");
-    let at = Files {
+fn files(d: &Path) -> Files {
+    Files {
         config: d.join("obs/permissions.json"),
         claude: d.join("claude/settings.json"),
         claude_json: d.join("claude/.claude.json"),
         nebula_local: d.join("nebula/config.local.json"),
         nebula_shared: d.join("nebula/config.json"),
         exe: PathBuf::from("/opt/observatory/observatory"),
-    };
+    }
+}
+
+#[test]
+fn the_sync_writes_the_launcher_and_its_settings_points_nebula_at_it_then_takes_it_out() {
+    let d = scratch("sync");
+    let at = files(&d);
     std::fs::create_dir_all(d.join("nebula")).unwrap();
-    std::fs::write(&at.nebula_shared, r#"{ "default_agent": "claude" }"#).unwrap();
+    std::fs::write(
+        &at.nebula_shared,
+        r#"{ "harnesses": { "codex": { "enabled": false } } }"#,
+    )
+    .unwrap();
     std::fs::write(&at.nebula_local, r#"{ "pane_font": 13 }"#).unwrap();
     let read =
         |p: &Path| -> Value { serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap() };
@@ -172,7 +237,7 @@ fn the_sync_writes_the_launcher_and_points_nebula_at_it_then_takes_it_out() {
     let launcher = d.join("obs/run-free-claude");
     assert_eq!(
         read(&at.nebula_local),
-        json!({ "pane_font": 13, "harnesses": { "claude": { "program": launcher.to_string_lossy() } } })
+        json!({ "pane_font": 13, "harnesses": { "codex": { "enabled": false }, "claude": { "program": launcher.to_string_lossy() } } })
     );
     let text = std::fs::read_to_string(&launcher).unwrap();
     assert!(
@@ -185,46 +250,132 @@ fn the_sync_writes_the_launcher_and_points_nebula_at_it_then_takes_it_out() {
         let mode = std::fs::metadata(&launcher).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o755);
     }
+    // The settings Claude is launched with carry the hook and keep hooks on.
+    let settings = read(&d.join("obs/run-free-settings.json"));
+    assert_eq!(settings["disableAllHooks"], false);
+    assert_eq!(settings["skipDangerousModePermissionPrompt"], true);
+    let hook = settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        hook,
+        crate::permission_hooks::hook_command(
+            "/opt/observatory/observatory",
+            &at.config.to_string_lossy()
+        )
+    );
     // The shared layer is never written.
     assert_eq!(
         read(&at.nebula_shared),
-        json!({ "default_agent": "claude" })
+        json!({ "harnesses": { "codex": { "enabled": false } } })
+    );
+
+    // A later sync takes the shared layer's change into the copy.
+    std::fs::write(
+        &at.nebula_shared,
+        r#"{ "harnesses": { "codex": { "enabled": true } } }"#,
+    )
+    .unwrap();
+    sync(&at, true).unwrap();
+    assert_eq!(
+        read(&at.nebula_local)["harnesses"]["codex"],
+        json!({ "enabled": true })
     );
 
     sync(&at, false).unwrap();
     assert_eq!(read(&at.nebula_local), json!({ "pane_font": 13 }));
+    assert!(!d.join("obs/run-free-harnesses.json").exists());
     let _ = std::fs::remove_dir_all(&d);
 }
 
 #[cfg(unix)]
 #[test]
-fn the_launcher_adds_bypass_only_when_observatory_says_so_and_falls_back_without_it() {
+fn the_launcher_needs_observatorys_printed_yes_in_time_and_falls_back_otherwise() {
     let d = scratch("script");
     let bin = d.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    // A `claude` that prints what it was started with.
-    let fake = bin.join("claude");
-    write_executable(&fake, "#!/bin/sh\necho \"$@\"\n").unwrap();
+    // A `claude` that prints what it was started with, and the root it got.
+    write_executable(
+        &bin.join("claude"),
+        "#!/bin/sh\necho \"$@ root=$OBSERVATORY_RUN_FREE_ROOT\"\n",
+    )
+    .unwrap();
+    let settings = d.join("run-free-settings.json");
+    std::fs::write(&settings, "{}").unwrap();
     let run = |exe: &Path| -> String {
         let launcher = d.join("run-free-claude");
-        write_executable(&launcher, &script(exe, &d.join("permissions.json"))).unwrap();
+        write_executable(
+            &launcher,
+            &script(exe, &d.join("permissions.json"), &settings, 1),
+        )
+        .unwrap();
         let out = std::process::Command::new(&launcher)
             .args(["--resume", "sid", "--", "it's fixed"])
             .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env_remove("OBSERVATORY_RUN_FREE_ROOT")
             .output()
             .unwrap();
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     };
-    let yes = d.join("yes");
-    write_executable(&yes, "#!/bin/sh\nexit 0\n").unwrap();
-    let no = d.join("no");
-    write_executable(&no, "#!/bin/sh\nexit 1\n").unwrap();
+    let stub = |name: &str, body: &str| {
+        let p = d.join(name);
+        write_executable(&p, &format!("#!/bin/sh\n{body}\n")).unwrap();
+        p
+    };
+    let yes = stub("yes", &format!("echo '{YES} /code/my shop'"));
+    let silent = stub("silent", "exit 0");
+    let other = stub("other", "echo maybe; exit 0");
+    let slow = stub("slow", &format!("sleep 4; echo '{YES} /code/shop'"));
+    let plain = "--resume sid -- it's fixed root=";
     assert_eq!(
         run(&yes),
-        "--permission-mode bypassPermissions --resume sid -- it's fixed"
+        format!("--permission-mode bypassPermissions --settings {} --resume sid -- it's fixed root=/code/my shop", settings.display())
     );
-    assert_eq!(run(&no), "--resume sid -- it's fixed");
-    assert_eq!(run(&d.join("gone")), "--resume sid -- it's fixed");
+    assert_eq!(run(&silent), plain);
+    assert_eq!(run(&other), plain);
+    let started = std::time::Instant::now();
+    assert_eq!(run(&slow), plain);
+    assert!(started.elapsed() < std::time::Duration::from_secs(4));
+    assert_eq!(run(&d.join("gone")), plain);
+    // No settings to hand over: no bypass either.
+    std::fs::remove_file(&settings).unwrap();
+    assert_eq!(run(&yes), plain);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_hook_refuses_in_bypass_mode_when_observatory_cant_run_and_is_silent_otherwise() {
+    let d = scratch("hookcmd");
+    let command = crate::permission_hooks::hook_command(
+        &d.join("gone").to_string_lossy(),
+        "/x/permissions.json",
+    );
+    let run = |input: &str| {
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", &command])
+            .env("NEBULA_AGENT_ID", "a1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(child.stdin.as_mut().unwrap(), input.as_bytes()).unwrap();
+        let out = child.wait_with_output().unwrap();
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    };
+    let (code, out, err) = run(r#"{"permission_mode":"bypassPermissions","tool_name":"Bash"}"#);
+    assert_eq!(code, Some(2));
+    assert_eq!(out, "");
+    assert!(err.contains("bypass mode refuses this call"), "{err}");
+    assert_eq!(
+        run(r#"{"permission_mode":"default","tool_name":"Bash"}"#),
+        (Some(0), String::new(), String::new())
+    );
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -241,10 +392,6 @@ fn a_run_free_projects_checkouts_are_trusted_keeping_the_rest_of_claudes_config(
     )
     .unwrap();
     assert_eq!(checkouts(&main), vec![main.clone(), wt.clone()]);
-    let rule = |root: &Path, level: &str| ProjectRule {
-        root: root.to_string_lossy().into(),
-        level: level.into(),
-    };
     let config = Config {
         projects: vec![rule(&main, "free"), rule(&home, "free"), rule(&d, "review")],
         skip: vec![],

@@ -9,9 +9,14 @@
 //! binary with `--permissions`, which tells them apart by the event.
 //!
 //! While some project runs free, the same sync also starts its Claude threads
-//! in bypass mode (run_free_launch.rs), turns off the one-time warning bypass
-//! mode shows (`skipDangerousModePermissionPrompt`, which accepting it would
-//! set), and pre-accepts Claude's folder trust for the project's checkouts.
+//! in bypass mode (run_free_launch.rs), handing each the hook again through
+//! `--settings` (with `disableAllHooks: false`, and bypass mode's one-time
+//! warning off for that launch only), and pre-accepts Claude's folder trust
+//! for the project's checkouts.
+//!
+//! In bypass mode a hook that says nothing lets the call through, so there
+//! the hook fails closed: when this binary can't run (moved, deleted,
+//! crashed) the command refuses the call instead of staying silent.
 
 use crate::permissions::{Config, ProjectRule, FLAG, LEVEL_FREE, LEVEL_REVIEW};
 use crate::scope_guard::quote;
@@ -25,9 +30,6 @@ const MARK: &str = "_observatoryPermissions";
 /// Run free's check is quick; the judge gets its own time (permission_judge.rs)
 /// with room to say "ask" before Claude Code gives up on the hook.
 const PRE_TIMEOUT: u64 = 10;
-/// Claude's setting for bypass mode's one-time warning, which a thread's
-/// terminal would otherwise sit on.
-const SKIP_WARNING: &str = "skipDangerousModePermissionPrompt";
 const REQUEST_TIMEOUT: u64 = 90;
 
 fn build() -> &'static str {
@@ -38,14 +40,30 @@ fn build() -> &'static str {
     }
 }
 
-/// The hook's command: inert outside nebula threads, and silent when the app
-/// can't run (moved, deleted), so the usual prompt shows.
+/// The hook's command: inert outside nebula threads. When the app can't run
+/// (moved, deleted, crashed) it's silent, so the usual prompt shows, except
+/// in bypass mode, where silence would allow: there it refuses (exit 2).
 pub fn hook_command(exe: &str, config: &str) -> String {
     format!(
-        "[ -n \"$NEBULA_AGENT_ID\" ] || exit 0; {} {FLAG} --config {} || exit 0",
+        "[ -n \"$NEBULA_AGENT_ID\" ] || exit 0; in=$(cat); printf '%s' \"$in\" | {} {FLAG} --config {} 2>/dev/null && exit 0; case \"$in\" in *'\"bypassPermissions\"'*) echo {} >&2; exit 2;; esac; exit 0",
         quote(exe),
-        quote(config)
+        quote(config),
+        quote("Observatory: the Run free check did not run, so bypass mode refuses this call.")
     )
+}
+
+/// The settings a Run free thread is launched with (`claude --settings`):
+/// the hook again, so the limits travel with bypass mode even when a
+/// checkout's settings turn hooks off (the same command as in your settings,
+/// which Claude runs once), and bypass mode's warning off for this launch.
+pub fn launch_settings(exe: &str, config: &str) -> Value {
+    json!({
+        "disableAllHooks": false,
+        "skipDangerousModePermissionPrompt": true,
+        "hooks": { "PreToolUse": [{ MARK: build(), "matcher": "*", "hooks": [
+            { "type": "command", "command": hook_command(exe, config), "timeout": PRE_TIMEOUT }
+        ] }] }
+    })
 }
 
 /// `settings` with this build's group for `event` taken out, and `command`
@@ -86,57 +104,42 @@ pub fn claude_settings() -> PathBuf {
         .join("settings.json")
 }
 
-/// Write `path` through a temporary file, so a crash never leaves half of it.
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let tmp = path.with_extension("json.observatory-tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+/// Write `path` (Observatory's own) through a temporary file, so a crash
+/// never leaves half of it.
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    crate::cli_files::update_file(
+        path,
+        |now| Ok((now != Some(text)).then(|| text.to_string())),
+    )
+    .map(|_| ())
 }
 
 /// Put the hooks in `path` or take them out, leaving the file alone when that
 /// changes nothing (or it can't be read: your own settings are in it).
 /// `pre` and `request` are the commands for each event, None to take it out.
-/// With Run free's hook in, bypass mode's warning is turned off unless you
-/// set it yourself; it stays off once Run free goes, as accepting it would.
 fn rewrite(
     path: &Path,
     build: &str,
     pre: Option<&str>,
     request: Option<&str>,
 ) -> Result<(), String> {
-    let now = match std::fs::read_to_string(path) {
-        Ok(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(m)) => m,
-            _ => {
-                return Err(format!(
-                    "{} isn't a JSON object, so it was left alone",
-                    path.display()
-                ))
-            }
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            if pre.is_none() && request.is_none() {
-                return Ok(());
-            }
-            Map::new()
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    crate::cli_files::update_file(&path, |text| {
+        let now = match crate::cli_files::json_object(&path, text)? {
+            Some(m) => m,
+            None if pre.is_none() && request.is_none() => return Ok(None),
+            None => Map::new(),
+        };
+        let at = |e: String| format!("{}: {e}", path.display());
+        let next = with_hook(now.clone(), "PreToolUse", build, pre, PRE_TIMEOUT).map_err(at)?;
+        let next =
+            with_hook(next, "PermissionRequest", build, request, REQUEST_TIMEOUT).map_err(at)?;
+        if next == now {
+            return Ok(None);
         }
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    };
-    let at = |e: String| format!("{}: {e}", path.display());
-    let next = with_hook(now.clone(), "PreToolUse", build, pre, PRE_TIMEOUT).map_err(at)?;
-    let mut next =
-        with_hook(next, "PermissionRequest", build, request, REQUEST_TIMEOUT).map_err(at)?;
-    if pre.is_some() {
-        next.entry(SKIP_WARNING).or_insert(Value::Bool(true));
-    }
-    if next == now {
-        return Ok(());
-    }
-    let text = serde_json::to_string_pretty(&Value::Object(next)).map_err(|e| e.to_string())?;
-    write_atomic(path, &(text + "\n"))
+        crate::cli_files::json_text(next).map(Some)
+    })
+    .map(|_| ())
 }
 
 /// Where the hooks read the projects with a level from.
@@ -180,9 +183,7 @@ impl Files {
 /// hook still holds Run free's limits without them.
 pub fn apply(config: &Config, at: &Files) -> Result<(), String> {
     let text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
-    if std::fs::read_to_string(&at.config).ok().as_deref() != Some(text.as_str()) {
-        write_atomic(&at.config, &text)?;
-    }
+    write_atomic(&at.config, &text)?;
     let uses = |level: &str| config.projects.iter().any(|p| p.level == level);
     let command = hook_command(&at.exe.to_string_lossy(), &at.config.to_string_lossy());
     let pick = |level: &str| uses(level).then_some(command.as_str());
@@ -276,11 +277,7 @@ mod tests {
         assert_eq!(events(&path), ["PreToolUse"]);
 
         rewrite(&path, "app", None, None).unwrap();
-        // Bypass mode's warning stays off, as accepting it would leave it.
-        assert_eq!(
-            std::fs::read_to_string(&path).unwrap(),
-            "{\n  \"skipDangerousModePermissionPrompt\": true\n}\n"
-        );
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{}\n");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

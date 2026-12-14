@@ -53,6 +53,15 @@ test('Reviewer approves projects are handed over beside Run free ones, by level'
   ]);
 });
 
+test('an Ask me project inside a Run free folder is handed over as Ask me, and a lookalike name is not inside', () => {
+  const nested = { shop: { repo_path: '/me/work/shop' }, shop2: { repo_path: '/me/work2' }, blog: { repo_path: '/me/blog' } };
+  const cards = { 'folder:/me/work': card({ permissions: 'free', isHome: true }), shop: card({ permissions: 'ask' }), shop2: card({ permissions: 'ask' }), blog: card() };
+  assert.deepEqual(permissionSync(cards, nested, null).projects, [
+    { root: '/me/work', level: 'free' },
+    { root: '/me/work/shop', level: 'ask' },
+  ]);
+});
+
 test('two cards on one folder hand over the stricter level, whichever comes first', () => {
   const both = (a, b) => permissionSync({ p1: card({ permissions: a }), 'folder:/code/shop': card({ permissions: b, isHome: true }) }, projects, null).projects;
   assert.deepEqual(both('free', 'review'), [{ root: '/code/shop', level: 'review' }]);

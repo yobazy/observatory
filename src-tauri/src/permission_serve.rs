@@ -39,23 +39,35 @@ fn level(v: Option<&Value>) -> Option<&str> {
 }
 
 /// The projects on Run free or Reviewer approves: each repo's own level in
-/// nebula's `settings`, else the desktop `prefs`' default, else Ask me.
+/// nebula's `settings`, else the desktop `prefs`' default, else Ask me. An
+/// Ask me project inside one of their folders is named too, so its threads
+/// aren't taken for the outer one's.
 pub fn rules(settings: &Value, prefs: &Value, repos: &[PathBuf]) -> Vec<ProjectRule> {
     let fallback = level(prefs.get("permissionsDefault")).unwrap_or("ask");
-    let mut out: Vec<ProjectRule> = repos
+    let all: Vec<ProjectRule> = repos
         .iter()
-        .filter_map(|repo| {
+        .map(|repo| {
             let root = repo.to_string_lossy().into_owned();
             let own = settings
                 .get("projects")
                 .and_then(|p| p.get(&root))
                 .and_then(|e| level(e.get("permissions")));
-            let l = own.unwrap_or(fallback);
-            (l == LEVEL_FREE || l == LEVEL_REVIEW).then(|| ProjectRule {
+            ProjectRule {
+                level: own.unwrap_or(fallback).to_string(),
                 root,
-                level: l.to_string(),
-            })
+            }
         })
+        .collect();
+    let looser = |r: &ProjectRule| r.level == LEVEL_FREE || r.level == LEVEL_REVIEW;
+    let mut out: Vec<ProjectRule> = all
+        .iter()
+        .filter(|r| {
+            looser(r)
+                || all.iter().any(|o| {
+                    looser(o) && o.root != r.root && Path::new(&r.root).starts_with(&o.root)
+                })
+        })
+        .cloned()
         .collect();
     out.sort_by(|a, b| a.root.cmp(&b.root));
     out.dedup();
@@ -196,6 +208,12 @@ pub async fn run() {
                         let list: Vec<PathBuf> = list.into_values().collect();
                         let next = rules(&daemon::read_settings(), &crate::settings::read_desktop_prefs(), &list);
                         if last.as_ref() == Some(&next) {
+                            // Keep the launcher's copy of nebula's harnesses fresh.
+                            if next.iter().any(|r| r.level == LEVEL_FREE) {
+                                if let Err(e) = crate::run_free_launch::sync(&at, true) {
+                                    eprintln!("permissions: {e}");
+                                }
+                            }
                             continue;
                         }
                         let free = next.iter().filter(|r| r.level == LEVEL_FREE).count();

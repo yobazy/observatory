@@ -1,4 +1,10 @@
 use super::*;
+use places::guarded_in;
+
+/// The verdict outside bypass mode, as before S113.
+fn decide(config: &Config, call: &Value, agent: &str, home: PathBuf) -> Call {
+    verdict(Ok(config), call, agent, &home, None)
+}
 
 fn check() -> Check {
     Check {
@@ -9,6 +15,7 @@ fn check() -> Check {
         home: PathBuf::from("/Users/me"),
         cwd: PathBuf::from("/Users/me/code/shop-worktrees/fix"),
         temp: vec![PathBuf::from("/tmp"), PathBuf::from("/private/tmp")],
+        branch: Some("fix".into()),
     }
 }
 
@@ -254,6 +261,7 @@ fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_th
         home: PathBuf::from("/Users/me"),
         cwd: PathBuf::from("/Users/me"),
         temp: vec![],
+        branch: None,
     };
     assert!(is_deny(
         &home.judge("Write", &json!({ "file_path": ".zshrc" }))
@@ -268,7 +276,7 @@ fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_th
 fn claudes_settings_folder_is_guarded_where_claude_config_dir_puts_it() {
     let home = Path::new("/Users/me");
     let dev = Path::new("/Users/me/work/claude-dev");
-    let at = |p: &str, claude: Option<&Path>| guarded(home, claude, &[], Path::new(p));
+    let at = |p: &str, claude: Option<&Path>| guarded_in(home, claude, &[], Path::new(p));
     assert!(at("/Users/me/work/claude-dev/settings.json", Some(dev)));
     assert!(at("/Users/me/work/claude-dev/hooks/x.sh", Some(dev)));
     assert!(at("/Users/me/work/claude-dev/.claude.json", Some(dev)));
@@ -286,6 +294,7 @@ fn library_and_secrets_stay_refused_inside_a_project_or_temp_folder_around_them(
         home: PathBuf::from("/Users/me"),
         cwd: PathBuf::from("/Users/me"),
         temp: vec![PathBuf::from("/Users")],
+        branch: None,
     };
     assert!(is_deny(
         &c.judge("Read", &json!({ "file_path": "~/.ssh/id_ed25519" }))

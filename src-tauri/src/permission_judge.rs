@@ -19,7 +19,7 @@
 
 use crate::permission_claude::{ask_claude, TIMED_OUT, TIMEOUT};
 use crate::permission_log::append;
-use crate::permissions::{real, temp_dirs, Call, Check, Config, LEVEL_REVIEW};
+use crate::permissions::{Call, Check, Config, LEVEL_REVIEW};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom};
@@ -242,12 +242,7 @@ pub fn review(
         ms: 0,
         cost_usd: None,
     };
-    let check = Check {
-        roots: roots.clone(),
-        home: real(&home),
-        cwd: real(&cwd),
-        temp: temp_dirs(),
-    };
+    let check = Check::new(roots.clone(), &home, &cwd);
     if let Call::Deny(why) = check.judge(tool, &input) {
         entry.reason = why.replace("Run free", "Reviewer approves");
         return Some(entry);
@@ -325,7 +320,7 @@ pub fn run(config: &Config, call: &Value, agent: &str, home: PathBuf, log: Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::permissions::ProjectRule;
+    use crate::permissions::{real, ProjectRule};
     use std::cell::RefCell;
 
     fn scratch(name: &str) -> PathBuf {

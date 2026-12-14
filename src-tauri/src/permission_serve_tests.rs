@@ -58,6 +58,19 @@ fn a_projects_own_level_comes_from_nebulas_settings_else_the_desktop_default() {
 }
 
 #[test]
+fn an_ask_me_project_inside_a_run_free_one_is_named_and_a_lookalike_is_not() {
+    let repos: Vec<PathBuf> = ["/srv/work", "/srv/work/blog", "/srv/work2"]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    let settings = json!({ "projects": { "/srv/work": { "permissions": "free" } } });
+    assert_eq!(
+        rules(&settings, &json!({}), &repos),
+        vec![rule("/srv/work", "free"), rule("/srv/work/blog", "ask")]
+    );
+}
+
+#[test]
 fn the_serve_puts_run_free_in_and_takes_it_out_when_the_setting_goes_back() {
     let d = scratch("sync");
     let at = Files {
@@ -92,7 +105,8 @@ fn the_serve_puts_run_free_in_and_takes_it_out_when_the_setting_goes_back() {
         .unwrap()
         .contains("'/opt/observatory/observatory' --permissions --config"));
     assert!(claude["hooks"].get("PermissionRequest").is_none());
-    assert_eq!(claude["skipDangerousModePermissionPrompt"], true);
+    // Bypass mode's warning is never turned off in your own settings.
+    assert!(claude.get("skipDangerousModePermissionPrompt").is_none());
     // Its threads start through the launcher.
     let launcher = d.join("config/run-free-claude");
     assert_eq!(
@@ -123,10 +137,7 @@ fn the_serve_puts_run_free_in_and_takes_it_out_when_the_setting_goes_back() {
     )
     .unwrap();
     assert_eq!(read(&at.config)["projects"], json!([]));
-    assert_eq!(
-        read(&at.claude),
-        json!({ "model": "opus", "skipDangerousModePermissionPrompt": true })
-    );
+    assert_eq!(read(&at.claude), json!({ "model": "opus" }));
     assert_eq!(read(&at.nebula_local), json!({}));
     let _ = std::fs::remove_dir_all(&d);
 }

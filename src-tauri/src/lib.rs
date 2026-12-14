@@ -8,6 +8,7 @@ mod board;
 mod browser;
 mod cards;
 mod cleanup;
+mod cli_files;
 mod codex_log;
 mod control;
 mod convo_search;

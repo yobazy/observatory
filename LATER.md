@@ -144,6 +144,7 @@
 - S103: the phone header's name now opens the thread's actions, and there was never a touch way to rename a thread (double-click only); add Rename to ThreadSheet.
 - iPhone app: the reply box could read "Message <project>" as the desktop's Read view does since S101 (S105 left the placeholders as they are).
 - S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
-- S113: while Run free is on, `config.local.json` holds a copy of `config.json`'s `harnesses` (nebula lays the layers over each other key by key), so a hand edit to `config.json`'s harnesses meanwhile is hidden until Run free goes off. The TUI's own edits go to the local layer and are kept.
+- S113: the launcher's copy of nebula's shared `harnesses` (in `config.local.json`) is refreshed by pc's serve every few seconds, but by the desktop app only when a project's level changes or the app starts.
 - S113: the launcher starts `claude` from PATH, so a `claude` alias or shell function in your rc files (which nebula's own start honours) doesn't apply to Run free threads.
-- S113: pc's serve keeps the leads the desktop app last named; a lead it doesn't know of in a Run free project would start in bypass mode, and how its guard's "ask" behaves there is untested.
+- S113: Claude gives a hook 10 s; whether a hook that times out lets the call through in bypass mode isn't checked. Run free's check is quick, but a hung disk could make it slow.
+- S113: a `cd` the hook can't follow (`cd "$X"`) is read as the thread's folder or your home; a path relative to somewhere else gets past it. The hook is a guard against mistakes, not a sandbox.
