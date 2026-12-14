@@ -2,15 +2,17 @@
    messages on the right in a deep tint of the project's colour, replies on
    the left in soft grey, and the time only where time has passed. Steps,
    thinking and diffs stay between the bubbles, unboxed. Reader.tsx sets
-   --rd-hue on .reader from the project's colour, else its name's hue. */
+   --rd-hue on .reader from the project's colour, else its name's hue. Mixed
+   in oklab, not oklch: oklch walks the hue wheel from the colour to the
+   navy background, so amber passed through magenta and came out plum. */
 .reader.is-bubbles {
-  --rd-tint: color-mix(in oklch, hsl(var(--rd-hue) 60% 40%) 30%, var(--term));
-  --rd-tint-edge: color-mix(in oklch, hsl(var(--rd-hue) 60% 55%) 40%, transparent);
+  --rd-tint: color-mix(in oklab, hsl(var(--rd-hue) 80% 30%) 45%, var(--term));
+  --rd-tint-edge: color-mix(in oklab, hsl(var(--rd-hue) 60% 55%) 40%, transparent);
 }
 /* By day the tint is a pale wash under ink, not a dark one under ivory. */
 :root[data-mode="light"] .reader.is-bubbles {
-  --rd-tint: color-mix(in oklch, hsl(var(--rd-hue) 60% 60%) 20%, var(--term));
-  --rd-tint-edge: color-mix(in oklch, hsl(var(--rd-hue) 55% 45%) 40%, transparent);
+  --rd-tint: color-mix(in oklab, hsl(var(--rd-hue) 60% 60%) 20%, var(--term));
+  --rd-tint-edge: color-mix(in oklab, hsl(var(--rd-hue) 55% 45%) 40%, transparent);
 }
 
 .reader.is-bubbles .rd-you {
