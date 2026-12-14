@@ -18,6 +18,7 @@ import {
 } from "../nebula/usage";
 
 import type { AgentKind } from "../nebula/types";
+import { Empty } from "./Marks";
 
 const RANGES = [
   { days: 1, label: "Today" },
@@ -53,11 +54,13 @@ export function UsageView() {
     <section className="usage" aria-labelledby="usage-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="usage-title">Agent usage</h1>
-          <p className="usage-sub">
-            Token usage across local agents, with recorded costs or standard API estimates.
-            Subscription charges and plan limits are separate.
-          </p>
+          <h1
+            id="usage-title"
+            title="Token usage across local agents, with recorded costs or standard API estimates. Subscription charges and plan limits are separate."
+          >
+            Agent usage
+          </h1>
+          <p className="usage-sub">Tokens and estimated cost, by agent</p>
         </div>
         <div className="usage-controls" ref={controls}>
           <select
@@ -321,7 +324,7 @@ function ProjectBars({
   selected: string | null;
   onSelect: (key: string) => void;
 }) {
-  if (!rows.length) return <p className="usage-empty">No usage in this range.</p>;
+  if (!rows.length) return <Empty line="No usage in this range" />;
   const tokenMode = total === 0 && rows.some((r) => r.tokens > 0);
   const amount = (r: ProjectRow) => tokenMode ? r.tokens : r.cost;
   const max = Math.max(...rows.map(amount), 1);
@@ -405,7 +408,7 @@ function DailyBars({ daily }: { daily: UsageSummary["daily"] }) {
 
 function TaskTable({ summary }: { summary: UsageSummary }) {
   const rows = summary.tasks.slice(0, 12);
-  if (!rows.length) return <p className="usage-empty">No tasks in this range.</p>;
+  if (!rows.length) return <Empty line="No tasks in this range" />;
   return (
     <table className="task-table">
       <thead>

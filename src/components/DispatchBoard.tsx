@@ -47,6 +47,7 @@ import {
 import type { Agent } from "../nebula/types";
 import type { QueueRow } from "../nebula/triage";
 import { reviewNote, useReviews } from "../nebula/review";
+import { Empty } from "./Marks";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -212,7 +213,7 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
           <h1 id="board-title" tabIndex={-1}>
             Dispatch board
           </h1>
-          <p className="usage-sub">{rows.length ? summary : "Every task you dispatch shows up here until you clear it."}</p>
+          <p className="usage-sub" title="Every task you dispatch shows up here until you clear it.">{rows.length ? summary : "Nothing dispatched"}</p>
         </div>
         <div className="usage-controls" ref={controls}>
           <button className="btn btn-sm" onClick={onOpenList}>
@@ -226,13 +227,7 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
       <div className="usage-body board-body">
         {groups[0]?.key !== "needs" && triage}
         {rows.length === 0 ? (
-          <p className="usage-empty">
-            Nothing dispatched yet.{" "}
-            <button className="link-btn" onClick={onOpenList}>
-              Paste your to-do list
-            </button>{" "}
-            and route it.
-          </p>
+          <Empty line="Nothing dispatched yet" action={{ label: "Paste your to-do list", keys: "⇧⌘N", run: () => onOpenList() }} />
         ) : (
           groups.map((g) => (
             <Fragment key={g.key}>

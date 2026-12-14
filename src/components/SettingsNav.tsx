@@ -5,6 +5,7 @@
 import { Fragment, type ReactNode } from "react";
 import { DEFAULTS_PAGE, SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
 import { setState } from "../nebula/store";
+import { SectionGlyph } from "./SettingsGlyphs";
 
 /** A Projects page's value in the narrow select. */
 const PAGE = "page:";
@@ -97,7 +98,10 @@ export function SettingsNav(p: {
                   title={filtering ? (on ? "Show every section's matches" : `Show only ${t}'s matches`) : undefined}
                   onClick={() => p.onOpen(t)}
                 >
-                  {t}
+                  <span className="settings-tab-name">
+                    <SectionGlyph tab={t} />
+                    {t}
+                  </span>
                   {filtering
                     ? n > 0 && <span className="settings-tab-count">{n}</span>
                     : n > 0 && (

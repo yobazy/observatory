@@ -15,13 +15,14 @@ import { lastPrompt, relativeTime, statusLabel, statusLine } from "../nebula/sta
 import { flash, projectOfWorktree, setState, threadAgents, useAppState, waitingAgents } from "../nebula/store";
 import { summarize } from "../nebula/turnsummary";
 import { sameSession, type Agent } from "../nebula/types";
-import { CheckGlyph, PriorityMark } from "./Organize";
+import { CheckGlyph, FlagGlyph, PriorityMark } from "./Organize";
 import { ThreadPlate } from "./Plate";
 import { QuickAnswer } from "./QuickAnswer";
 import { ProjectDot } from "./SidebarParts";
 import { AgentDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
-import { useTurn } from "./TurnStrip";
+import { topFacts, useTurn } from "./TurnStrip";
+import { Empty, ToneMark } from "./Marks";
 
 /** The feed's rows, from the store: also the rail's count. */
 export function useInboxFeed(): FeedRow[] {
@@ -62,7 +63,11 @@ export function InboxFeed() {
         )}
       </header>
       {rows.length === 0 ? (
-        <p className="feed-empty">{loaded ? "Nothing needs you. Threads waiting on you, finished while you were away, or flagged to follow up show up here." : "Loading…"}</p>
+        <Empty
+          mark={loaded ? "good" : "none"}
+          line={loaded ? "Nothing needs you" : "Loading…"}
+          title={loaded ? "Threads waiting on you, finished while you were away, or flagged to follow up show up here." : undefined}
+        />
       ) : (
         <ul className="feed-list">
           {rows.map((r) => (
@@ -90,7 +95,7 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
     if (selected) setState(afterClosing);
   };
   return (
-    <li className={`feed-item is-${kind}${answering ? " is-answering" : ""}`}>
+    <li className={`feed-item is-${kind}${failed && kind !== "waiting" ? " is-failed" : ""}${answering ? " is-answering" : ""}`}>
       <button
         className={`feed-row${selected ? " is-selected" : ""}${agent.unseen ? " is-unseen" : ""}`}
         data-agent={agent.id}
@@ -104,7 +109,13 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
               <PriorityMark priority={state.prefs.taskPriorities?.[agent.id]} />
               {agent.name}
             </span>
-            <span className={`feed-kind is-${failed && kind !== "waiting" ? "failed" : kind}`}>{label}</span>
+            {/* The kind is in the plate's status mark; only a flag adds one. */}
+            {kind === "followup" && (
+              <span className="feed-kind is-followup" title={label}>
+                <FlagGlyph />
+              </span>
+            )}
+            <span className="sr-only">, {label}</span>
             <span className="feed-age" title={kind === "followup" ? `Flagged ${new Date(row.at).toLocaleString()}` : new Date(row.at).toLocaleString()}>
               {relativeTime(row.at)}
             </span>
@@ -114,7 +125,10 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
           ) : agent.archived ? (
             <span className="feed-text">Archived</span>
           ) : failed ? (
-            <span className="feed-text is-error">Stopped with an error</span>
+            <span className="feed-text">
+              <ToneMark tone="bad" />
+              Stopped with an error
+            </span>
           ) : (
             <DidLine agent={agent} />
           )}
@@ -157,6 +171,11 @@ function FeedItem({ row, answering, onAnswer }: { row: FeedRow; answering: boole
 function DidLine({ agent }: { agent: Agent }) {
   const state = useAppState();
   const turn = useTurn(agent);
-  const did = turn ? summarize(turn, state.worktrees[agent.worktree_id]?.path ?? "").headline.map((p) => p.text).join(" · ") : lastPrompt(agent);
+  // Its two headline facts, as the line above the terminal shows them.
+  const did = turn
+    ? topFacts(summarize(turn, state.worktrees[agent.worktree_id]?.path ?? "").headline)
+        .map((p) => p.text)
+        .join(" · ")
+    : lastPrompt(agent);
   return <span className="feed-text">{did || "Finished"}</span>;
 }

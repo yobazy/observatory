@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useProjectGroups } from "@/nebula/fleet";
 import { projectSettingsHref } from "@/nebula/routes";
 import { ProjectMark } from "@/components/ProjectMark";
-import { RowGroup, RowLine, rowStyles } from "@/components/SettingRows";
+import { PageNote, RowGroup, RowLine, rowStyles } from "@/components/SettingRows";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
 import { C, LH, T, TAP } from "@/theme";
@@ -15,10 +15,10 @@ import { C, LH, T, TAP } from "@/theme";
 export default function ProjectsSettings() {
   const groups = useProjectGroups();
   const insets = useSafeAreaInsets();
-  if (!groups.length) return <Empty title="No projects yet" body="Projects on your paired machines show here, each with its settings." />;
+  if (!groups.length) return <Empty glyph="stack" title="No projects yet" body="Your machines' projects show here." />;
   return (
     <ScrollView contentContainerStyle={[rowStyles.page, { paddingBottom: insets.bottom + 40 }]}>
-      <Text style={rowStyles.lead}>How each project's tasks run. What a project doesn't set follows Settings › Every thread.</Text>
+      <PageNote title="How each project's tasks run" text="How each project's tasks run. What a project doesn't set follows Settings › Every thread." />
       <RowGroup>
         {groups.map((g, i) => (
           <View key={g.key}>

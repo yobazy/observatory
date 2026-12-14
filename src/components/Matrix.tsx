@@ -118,7 +118,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     <section className="usage matrix" aria-labelledby="matrix-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="matrix-title" ref={title} tabIndex={-1}>
+          <h1 id="matrix-title" ref={title} tabIndex={-1} title="Your open ideas by value for your time. Write them down in Ideas (⌘I), then score them here.">
             Matrix
           </h1>
           <p className="usage-sub">
@@ -133,7 +133,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
                   ]
                     .filter(Boolean)
                     .join(" · ")
-                : "No open ideas yet. Write some down in Ideas (⌘I), then score them here."}
+                : "No open ideas"}
           </p>
         </div>
         <div className="usage-controls">
@@ -186,9 +186,18 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
         <div className="usage-body mx-body">
           <div className="mx-left">
             <MatrixChart points={points} split={at} selected={cursorRow?.idea.id ?? null} onSelect={setCursor} />
-            <p className="mx-legend">
-              {at.median ? "Split at the median of what's scored." : "Split at value 5 and an hour or two, until six are scored."} Dashed: suggested, or
-              the project's Reach. Hover a dot for its score.
+            <p
+              className="mx-legend"
+              title={`${at.median ? "Split at the median of what's scored." : "Split at value 5 and an hour or two, until six are scored."} Hover a dot for its score.`}
+            >
+              <span className="mx-key">
+                <span className="mx-swatch" aria-hidden />
+                scored
+              </span>
+              <span className="mx-key">
+                <span className="mx-swatch is-soft" aria-hidden />
+                suggested, or the project&apos;s Reach
+              </span>
             </p>
             {shownRow && (
               <div className="mx-focus" aria-live="polite">

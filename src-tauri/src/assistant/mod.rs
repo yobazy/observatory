@@ -61,6 +61,13 @@ pub fn folder() -> Option<PathBuf> {
     Some(base.join("observatory").join("assistant"))
 }
 
+/// Whether `repo` is the assistant's folder (its project), by the folder's
+/// end, as the phone and Tasks tell it.
+pub fn is_its_folder(repo: &str) -> bool {
+    repo.trim_end_matches('/')
+        .ends_with("/observatory/assistant")
+}
+
 /// Whether this machine's prefs turn the assistant on: `assistantOn`, else
 /// on for Linux (pc, which is always on) and off for a Mac.
 pub fn on_in(prefs: &Value) -> bool {
@@ -68,6 +75,16 @@ pub fn on_in(prefs: &Value) -> bool {
         .get("assistantOn")
         .and_then(Value::as_bool)
         .unwrap_or(cfg!(target_os = "linux"))
+}
+
+/// The machine the prefs say the assistant lives on, if they say.
+pub fn home_in(prefs: &Value) -> Option<String> {
+    prefs
+        .get("assistantHome")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+        .map(String::from)
 }
 
 /// Which of its files the serve wrote just now.
@@ -118,6 +135,9 @@ pub struct Status {
     pub folder: Option<String>,
     /// Why it isn't running, when it isn't: in a line.
     pub why: Option<String>,
+    /// The machine this one's prefs say the assistant lives on
+    /// (`assistantHome`, which the phone writes, S98).
+    pub home: Option<String>,
 }
 
 fn status_cell() -> &'static Mutex<Status> {
@@ -135,7 +155,9 @@ pub(crate) fn set_status(s: Status) {
 /// read from the prefs each time, so a change shows before the next tick.
 pub fn status() -> Status {
     let mut s = status_cell().lock().map(|s| s.clone()).unwrap_or_default();
-    s.on = on_in(&crate::settings::read_desktop_prefs());
+    let prefs = crate::settings::read_desktop_prefs();
+    s.on = on_in(&prefs);
+    s.home = home_in(&prefs);
     if s.folder.is_none() {
         s.folder = folder().map(|f| f.display().to_string());
     }
@@ -150,14 +172,19 @@ fn others_cell() -> &'static Mutex<Vec<context::Machine>> {
 /// `assistant_note_machines`: the other machines as a phone sees them, for
 /// the context file, since this serve has no connection to them. Each is
 /// kept until a phone says it again, with when it was seen.
-pub fn note_machines(machines: Vec<context::Machine>) {
-    if let Ok(mut m) = others_cell().lock() {
-        for mut new in machines.into_iter().filter(|x| !x.here) {
-            new.projects.truncate(context::MAX_PROJECTS);
-            m.retain(|old| old.name != new.name);
-            m.push(new);
-        }
+/// Answers what it knew of them before, so what finished since can go
+/// into a check-in (S98).
+pub fn note_machines(machines: Vec<context::Machine>) -> Vec<context::Machine> {
+    let Ok(mut m) = others_cell().lock() else {
+        return Vec::new();
+    };
+    let before = m.clone();
+    for mut new in machines.into_iter().filter(|x| !x.here) {
+        new.projects.truncate(context::MAX_PROJECTS);
+        m.retain(|old| old.name != new.name);
+        m.push(new);
     }
+    before
 }
 
 pub(crate) fn others() -> Vec<context::Machine> {

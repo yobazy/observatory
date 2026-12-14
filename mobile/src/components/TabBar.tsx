@@ -5,7 +5,7 @@
 // on, Decisions badged with the open decisions and Settings with the
 // machines not reached and an update ready; and the tab's one creating
 // action floating above it, ＋: New task, Add project or a terminal on
-// Tasks and Projects, Pair on Settings, none on Decisions (its cards' Sends are
+// Tasks and Projects, none on Settings (its Machines card pairs) or Decisions (its cards' Sends are
 // at the foot) or Chat (its reply box is).
 // Both step aside while the keyboard is up. S82: a tab's icon springs as it's
 // chosen, and ＋ gives under the finger.
@@ -64,7 +64,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       onPress: () => (live[h.id]?.socket === "up" ? void openShellAt({ hostId: h.id, hostName: h.name, where: "machine" }) : toast(`Can't reach ${h.name} now`)),
     })),
   ];
-  const fab = !hosts.length ? null : active === "settings" ? { label: "Pair a machine", run: () => router.push("/pair") } : active === "decisions" || active === "index" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
+  // None on Settings: its Machines card has Pair a machine (calm-down round 2).
+  const fab = !hosts.length || active === "settings" || active === "decisions" || active === "index" ? null : { label: "New task, project or terminal", run: () => setMenu(true) };
 
   if (keyboard) return null;
   return (
@@ -98,7 +99,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
                 </Pop>
                 <Badge count={n} />
               </View>
-              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+              {/* Capped, as iOS's own tab bar is, so a label or a badge is never cut off. */}
+              <Text style={[styles.label, { color: tint }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>
                 {label}
               </Text>
             </Pressable>
@@ -122,7 +124,9 @@ function Badge({ count }: { count: number }) {
   if (!shown && !last) return null;
   return (
     <Animated.View style={[styles.badgeAt, { opacity: fade }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Text style={styles.badge}>{shown ? count : last}</Text>
+      <Text style={styles.badge} maxFontSizeMultiplier={1.3}>
+        {shown ? count : last}
+      </Text>
     </Animated.View>
   );
 }

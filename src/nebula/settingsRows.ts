@@ -114,6 +114,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Reading & previews", "Read view", [
     { id: "reader-text-size", label: "Text size", hint: "How large replies read when a thread is shown as Read.", keywords: ["font"] },
     { id: "reader-width", label: "Width", hint: "A column kept to a comfortable line length, or the whole pane." },
+    { id: "chat-bubbles", label: "Chat bubbles", hint: "Your messages in the project's colour and replies in soft bubbles, with the time only where time has passed.", keywords: ["messages", "colour", "color", "time"] },
     { id: "notes-folder", label: "Notes folder", hint: "Where Save as note on a reply writes it, as Markdown: an Obsidian vault, or any folder.", keywords: ["obsidian", "vault"] },
   ]),
   ...rows("Reading & previews", "Previews", [
@@ -252,7 +253,15 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Notifications", "Sounds", [
     { id: "sounds", label: "Sounds", hint: "A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it.", keywords: ["volume", "chime", "notification sound"] },
     { id: "sand-sound", label: "Sand when a thread finishes", hint: "A soft hiss of settling sand instead of the chime, only while the app is in the background.", keywords: ["sound"] },
-    { id: "quiet-hours", label: "Quiet hours", hint: "No chimes or banners between these times.", keywords: ["do not disturb", "notifications", "night"] },
+  ]),
+  ...rows("Notifications", "Quiet hours", [
+    { id: "quiet-hours", label: "Quiet hours", hint: "No chimes, banners or pushes to the phone between these times.", keywords: ["do not disturb", "notifications", "night", "push"] },
+    { id: "quiet-days", label: "On these nights", hint: "The day each quiet stretch starts.", keywords: ["weekend", "weekdays", "quiet hours"] },
+  ]),
+  ...rows("Notifications", "Pushes to the phone", [
+    { id: "phone-pushes", label: "Pushed at once", hint: "Waiting on you and stopped with an error, unless the phone turns them off.", keywords: ["push", "phone", "notifications"] },
+    { id: "phone-check-ins", label: "Check-ins", hint: "Finished threads, gathered into a few pushes a day.", keywords: ["push", "phone", "gathered", "finished"] },
+    { id: "phone-brief", label: "Morning brief", hint: "One push in the morning: what finished overnight, what waits on you, the Matrix's top idea.", keywords: ["push", "phone", "morning", "brief"] },
   ]),
   ...rows("Notifications", "Menu bar", [
     { id: "menu-bar", label: "Keep running in the menu bar", hint: "Closing the window hides it. The menu bar icon counts tasks waiting on you.", keywords: ["badge", "count"] },
@@ -268,6 +277,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "moments", label: "Marked moments", hint: "⇧⌘M saves the last minute of this log, what's on screen and a screenshot to a folder." },
   ]),
   ...rows("Shortcuts", "From any app", [
+    { id: "quick-entry", label: "Quick entry", hint: "A message box over any app: text the assistant, or start a task with @project.", keywords: ["shortcut", "global", "hotkey", "assistant", "duet", "control option space"] },
     { id: "quick-capture", label: "Quick capture hotkey", hint: "Starts a new task from any app: pick the project, type, done.", keywords: ["shortcut", "global"] },
   ]),
 ];
@@ -275,6 +285,7 @@ export const HAND_ROWS: SettingEntry[] = [
 /** The desktop app's shortcuts, as the Shortcuts tab lists them. */
 export const SHORTCUTS: [string, string][] = [
   ["⌘K", "Command palette: jump to anything, run any action"],
+  ["⌃⌥Space", "Quick entry, from any app: text the assistant or start a task (set it above)"],
   ["⌘N", "New task in the selected project"],
   ["⌘O", "Add a project"],
   ["⌘P", "Open a file in the selected project, by name"],

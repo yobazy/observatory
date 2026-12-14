@@ -128,3 +128,20 @@ export const freeText = ["fake agent in /r/shop", "› ask to edit", "Allow me t
 
 /** A menu with no numbers or footer to read it by: arrow keys answer it. */
 export const oddMenu = ["Pick a branch to rebase onto:", "  1) main", "  2) release", "> "];
+
+/** A newer Claude Code's AskUserQuestion, as the iPhone showed it: boxes with
+ *  no numbers, Next under them, moved through with ↑/↓ and ticked with space. */
+export const tickList = [
+  "⏺ I found the Craft Anything CLI inside its app bundle.",
+  rule,
+  "←  ☐ Phone tabs  ✔ Submit  →",
+  "",
+  "Which tabs should the phone keep in its bar? The rest move under More.",
+  "",
+  "❯ ☐ Chat",
+  "  ☒ Tasks",
+  "  ☐ Other",
+  "",
+  "  Next",
+  "↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel",
+];

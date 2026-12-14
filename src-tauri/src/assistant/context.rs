@@ -76,6 +76,10 @@ pub struct Machine {
     pub seen_at: Option<i64>,
     #[serde(default)]
     pub projects: Vec<Project>,
+    /// Its best-scored idea on the Matrix, as the phone ranks it (S98), for
+    /// the morning brief.
+    #[serde(default)]
+    pub top: Option<crate::serve::schedule::Top>,
 }
 
 /// Where a thread stands, by nebula's status; none for an archived one.
@@ -135,6 +139,7 @@ pub fn here(w: &World, name: &str, folder: &Path) -> Machine {
         here: true,
         seen_at: None,
         projects,
+        top: None,
     }
 }
 

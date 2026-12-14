@@ -217,8 +217,11 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
           {p.failing.length === 1 ? "1 check failing" : `${p.failing.length} checks failing`}
         </button>,
       );
-    else if (!done && p.checks === "pending") parts.push(<span key="checks">checks running</span>);
-    else if (!done && p.checks === "passing") parts.push(<span key="checks">checks pass</span>);
+    // Every blocker stays on the line, the first of them in color; only
+    // "checks pass" waits on hover over the PR's number.
+    const quiet: string[] = [];
+    if (!done && p.checks === "pending") parts.push(<span key="checks">checks running</span>);
+    else if (!done && p.checks === "passing") quiet.push("checks pass");
     if (!done && p.conflicts) parts.push(<span key="conflicts" className={loud === "conflicts" ? "pr-loud" : undefined}>conflicts with base</span>);
     if (!done && p.review === "changes") parts.push(<span key="changes" className={loud === "changes" ? "pr-loud" : undefined}>changes requested</span>);
     if (!done && p.review === "approved") parts.push(<span key="approved">approved</span>);
@@ -238,10 +241,21 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
     body = (
       <>
         <span className="pr-sentence">
-          <button className="link-btn pr-link" onClick={() => void openLink(p.url)} title={`${p.title}\n${p.url}`}>
+          <button
+            className="link-btn pr-link"
+            onClick={() => void openLink(p.url)}
+            title={`${p.title}\n${[STATE_LABEL[p.state], ...quiet].join(" · ")}\n${p.url}`}
+          >
             #{p.number}
-          </button>{" "}
-          <span className={`pr-state pr-${p.state}`}>{STATE_LABEL[p.state]}</span>
+          </button>
+          {/* Open goes without saying; a draft, merged or closed PR says so. */}
+          {p.state !== "open" && (
+            <>
+              {" "}
+              <span className={`pr-state pr-${p.state}`}>{STATE_LABEL[p.state]}</span>
+            </>
+          )}
+          {p.state === "open" && <span className="sr-only"> open</span>}
           {parts.map((part, i) => (
             <span key={i}>
               <span className="pr-sep" aria-hidden>

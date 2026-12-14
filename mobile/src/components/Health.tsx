@@ -26,6 +26,8 @@ import { useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { errText } from "@/nebula/client";
 import { haptic } from "@/lib/haptics";
+import { IconLine, IconRow } from "./SettingRows";
+import { TINT } from "./icons";
 import { C, R, T } from "@/theme";
 
 const COLOR: Record<ContextLevel, string> = { ok: C.muted, warn: C.amber, high: C.error };
@@ -46,9 +48,7 @@ export function ContextMeter({ hostId, agentId }: { hostId: string; agentId: str
   return (
     <View style={styles.meter} accessible accessibilityLabel={`${contextLabel(c)}, ${contextDetail(c)}`}>
       <Bar c={c} width={22} />
-      <Text style={[styles.meterText, { color: level === "ok" ? C.faint : COLOR[level] }, level === "high" && styles.strong]}>
-        {100 - usedPercent(c)}% left
-      </Text>
+      <Text style={[styles.meterText, { color: level === "ok" ? C.faint : COLOR[level] }, level === "high" && styles.strong]}>{100 - usedPercent(c)}% left</Text>
     </View>
   );
 }
@@ -136,10 +136,10 @@ export function SessionsSetting() {
   const all = useHealthSettings();
   const shown = hosts.filter((h) => all[h.id]);
   if (!shown.length) return <Text style={styles.empty}>No machine says yet. They need this version of Observatory.</Text>;
-  const set = (hostId: string, patch: { idleCompaction?: boolean; autoContinue?: boolean }) =>
-    void setHealthSettings(hostId, patch).catch((e) => toast(errText(e)));
+  // Rows for Settings' Sessions card.
+  const set = (hostId: string, patch: { idleCompaction?: boolean; autoContinue?: boolean }) => void setHealthSettings(hostId, patch).catch((e) => toast(errText(e)));
   return (
-    <View style={styles.group}>
+    <View>
       {shown.map((h, i) => {
         const s = all[h.id]!;
         const named = shown.length > 1 ? ` on ${h.name}` : "";
@@ -147,20 +147,21 @@ export function SessionsSetting() {
           <View key={h.id}>
             {i > 0 && <View style={styles.line} />}
             {shown.length > 1 ? <Text style={styles.machine}>{h.name}</Text> : null}
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.plain}>Compact idle Claude threads</Text>
-                <Text style={styles.sub}>/compact before a big thread's hour-long cache runs out, only at its prompt.</Text>
-              </View>
-              <Toggle on={s.idleCompaction} label={`Compact idle Claude threads${named}`} onChange={(v) => set(h.id, { idleCompaction: v })} />
-            </View>
-            <View style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.plain}>Continue after a usage limit</Text>
-                <Text style={styles.sub}>A minute after the limit resets, once. Each thread's card has Don't.</Text>
-              </View>
-              <Toggle on={s.autoContinue} label={`Continue after a usage limit${named}`} onChange={(v) => set(h.id, { autoContinue: v })} />
-            </View>
+            <IconRow
+              icon="compress"
+              tint={TINT.orange}
+              label="Compact while idle"
+              info="/compact before a big Claude thread's hour-long cache runs out, only at its prompt."
+              right={<Toggle on={s.idleCompaction} label={`Compact while idle${named}`} onChange={(v) => set(h.id, { idleCompaction: v })} />}
+            />
+            <IconLine />
+            <IconRow
+              icon="clock"
+              tint={TINT.teal}
+              label="Continue after a limit"
+              info="A minute after a usage limit resets, once. Each thread's card has Don't."
+              right={<Toggle on={s.autoContinue} label={`Continue after a limit${named}`} onChange={(v) => set(h.id, { autoContinue: v })} />}
+            />
           </View>
         );
       })}
@@ -201,7 +202,7 @@ const styles = StyleSheet.create({
   row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   plain: { color: C.text, fontSize: 17 },
   sub: { color: C.faint, fontSize: 13, marginTop: 2 },
-  empty: { color: C.faint, fontSize: 13, paddingHorizontal: 4 },
+  empty: { color: C.faint, fontSize: T.small, padding: 16 },
   switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: C.raised, padding: 3, justifyContent: "center" },
   switchOn: { backgroundColor: C.done },
   knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: C.text },

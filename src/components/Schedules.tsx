@@ -8,6 +8,7 @@ import { formOf, lastRun, OUTCOME_LABEL, PLACE_LABEL, runText, runTone, schedule
 import { deleteSchedule, pauseSchedule, runScheduleNow, useSchedules } from "../nebula/schedulesLoad";
 import type { AgentKind } from "../nebula/types";
 import "../schedules.css";
+import { Empty } from "./Marks";
 
 const RUNNER: Record<string, string> = {
   serve: "This machine's serve starts the runs, with the laptop closed too.",
@@ -46,12 +47,12 @@ export function ScheduledTasks({ editing, setEditing }: { editing: ScheduleForm 
         <span className="usage-note">{listing?.runner ? RUNNER[listing.runner] : tasks.length ? "Nothing is starting runs here yet: the app or a serve takes over within a minute." : ""}</span>
       </div>
       {!tasks.length && (
-        <p className="usage-empty">
-          A prompt that runs in a project on a schedule, as a thread that lands in your Inbox: a nightly triage, a weekly dependency bump.{" "}
-          <button className="link-btn" onClick={() => setEditing("new")}>
-            New automation
-          </button>
-        </p>
+        <Empty
+          mark="clock"
+          line="None scheduled"
+          action={{ label: "New automation", run: () => setEditing("new") }}
+          title="A prompt that runs in a project on a schedule, as a thread that lands in your Inbox: a nightly triage, a weekly dependency bump."
+        />
       )}
       {tasks.length > 0 && (
         <ul className="auto-list">

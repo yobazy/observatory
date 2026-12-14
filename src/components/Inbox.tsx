@@ -12,6 +12,7 @@ import { CardReply, Md, Where, toHtml } from "./Reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { InboxEmpty, InboxKeys } from "./InboxKeys";
 
 const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
 
@@ -243,12 +244,7 @@ export function InboxView() {
           </p>
         </div>
         <div className="usage-controls" ref={head}>
-          {live.length > 0 && (
-            <p className="inbox-keys" aria-label="Keys">
-              <kbd>j</kbd> <kbd>k</kbd> move · <kbd>1</kbd> <kbd>a</kbd> pick · <kbd>r</kbd> recommended · <kbd>↵</kbd> send · <kbd>⇧↵</kbd> send all · <kbd>e</kbd> reply · <kbd>l</kbd>{" "}
-              later · <kbd>o</kbd> open
-            </p>
-          )}
+          {live.length > 0 && <InboxKeys />}
           <button className="btn" onClick={() => setState({ view: "sessions" })}>
             Done
           </button>
@@ -346,7 +342,7 @@ export function InboxView() {
               />
             );
           })}
-          {found !== null && !live.length && <p className="inbox-empty">Nothing waits on you. Threads you answer here show above as they move on.</p>}
+          {found !== null && !live.length && <InboxEmpty />}
         </div>
       </div>
     </section>
@@ -801,7 +797,7 @@ export function InboxEntry() {
   const count = useWaiting()?.length ?? null;
   return (
     <button
-      className={`side-stat${count ? " is-hot" : ""}${on ? " is-on" : ""}`}
+      className={`side-stat${count ? " is-hot" : " is-zero"}${on ? " is-on" : ""}`}
       onClick={() => setState({ view: on ? "sessions" : "inbox" })}
       title={`Decisions: ${count === null ? "" : `${count || "none"} waiting. `}Every thread waiting on you to decide something or answer its terminal, to answer from one place (⌥⌘J)`}
     >

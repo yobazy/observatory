@@ -28,7 +28,7 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { Empty } from "@/components/Empty";
 import { listStyles } from "@/components/ProjectList";
 import { haptic } from "@/lib/haptics";
-import { C, LH, R, T } from "@/theme";
+import { C, LH, R, T, TAP } from "@/theme";
 
 type View3 = "chat" | "tasks" | "notes";
 const VIEWS: { id: View3; label: string }[] = [
@@ -127,7 +127,6 @@ function Threads({ locations }: { locations: Place[] }) {
       data={rows}
       keyExtractor={(r) => r.key}
       contentContainerStyle={{ paddingTop: 6, paddingBottom: insets.bottom + 40 }}
-      ListHeaderComponent={<Text style={styles.lede}>No lead here: its threads are its chat. Each opens on its own.</Text>}
       renderItem={({ item, index }) => (
         <View style={[listStyles.card, index === 0 && listStyles.cardTop, index === rows.length - 1 && listStyles.cardBottom]}>
           {index > 0 && <View style={listStyles.sep} />}
@@ -164,7 +163,9 @@ function ChannelTasks({ locations, bottom }: { locations: Place[]; bottom: numbe
   const here = useMemo(() => new Set(locations.map((l) => `${l.hostId}\n${l.projectId}`)), [locations]);
   const by = useMemo(() => byState(tasks.all.filter((t) => t.project && here.has(`${t.hostId}\n${t.project.id}`))), [tasks.all, here]);
   const many = new Set(locations.map((l) => l.hostId)).size > 1;
-  const sections = (["ready", "working", "stopped", "resolved"] as const).flatMap((k) => (by[k].length ? [{ k, rows: k === "resolved" ? by[k].slice(0, RESOLVED_SHOWN) : by[k], count: by[k].length }] : []));
+  const sections = (["ready", "working", "stopped", "resolved"] as const).flatMap((k) =>
+    by[k].length ? [{ k, rows: k === "resolved" ? by[k].slice(0, RESOLVED_SHOWN) : by[k], count: by[k].length }] : [],
+  );
   const open = useCallback((t: Task) => {
     haptic.tap();
     router.push(threadHref(t.hostId, t.agent.id));
@@ -241,10 +242,15 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
             {many ? <Text style={styles.noteWhere}>on {a.where}</Text> : null}
           </View>
         ))
-      ) : (
-        <Pressable onPress={() => router.push(projectSettingsHref(group))} style={styles.note} accessibilityRole="button">
-          <Text style={styles.noteFaint}>{loaded ? "Not written yet. Its settings page takes a line or two about it." : "Reading…"}</Text>
+      ) : loaded ? (
+        // Written on its settings page.
+        <Pressable onPress={() => router.push(projectSettingsHref(group))} style={styles.write} accessibilityRole="button" accessibilityLabel="Write what lives here, on its settings page">
+          <Text style={styles.btnText}>＋ Write what lives here</Text>
         </Pressable>
+      ) : (
+        <View style={styles.note}>
+          <Text style={styles.noteFaint}>Reading…</Text>
+        </View>
       )}
       <Text style={styles.label}>Branch notes</Text>
       {notes.length ? (
@@ -259,7 +265,7 @@ function Notes({ group, bottom }: { group: { key: string; name: string; location
         ))
       ) : (
         <View style={styles.note}>
-          <Text style={styles.noteFaint}>{loaded ? "No branch has a note. A branch's note on the Mac (Branch note…) shows here." : "Reading…"}</Text>
+          <Text style={styles.noteFaint}>{loaded ? "No branch notes" : "Reading…"}</Text>
         </View>
       )}
     </ScrollView>
@@ -271,8 +277,8 @@ const styles = StyleSheet.create({
   name: { color: C.text, fontSize: T.body, fontWeight: "700", flexShrink: 1 },
   settings: { color: C.accent, fontSize: T.body, paddingHorizontal: 8 },
   seg: { paddingHorizontal: 16, paddingVertical: 8 },
-  lede: { color: C.faint, fontSize: T.small, lineHeight: LH.small, paddingHorizontal: 20, paddingBottom: 10 },
   none: { color: C.faint, fontSize: T.small, paddingHorizontal: 20, paddingVertical: 8 },
+  write: { alignSelf: "flex-start", minHeight: TAP, justifyContent: "center", backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18 },
   btn: { alignSelf: "flex-start", marginHorizontal: 16, marginTop: 14, backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 18, paddingVertical: 10 },
   btnText: { color: C.accent, fontSize: T.body, fontWeight: "600" },
   calm: { margin: 16, backgroundColor: C.panel, borderRadius: R.card, paddingHorizontal: 16, paddingVertical: 18, gap: 4, alignItems: "center" },

@@ -1,8 +1,9 @@
 // Where a notification's tap goes. The machine sends (apns.rs) `aps` with
 // the category THREAD_NEEDS_YOU when a thread waits on you, and beside it
 // `thread` (the agent id), `link` (`/?thread=<id>`) and `machine` (its
-// `--name`). iOS hands that back as the notification's userInfo. Pure, so
-// its tests run under Node.
+// `--name`); a check-in or the morning brief (S98) has `open` instead. iOS
+// hands that back as the notification's userInfo. Pure, so its tests run
+// under Node.
 
 export const NEEDS_YOU_CATEGORY = "THREAD_NEEDS_YOU";
 export const OPEN_ACTION = "OPEN";
@@ -25,6 +26,16 @@ export function targetOf(...sources: (Record<string, unknown> | null | undefined
     const machine = str(s.machine);
     const thread = str(s.thread) ?? threadInLink(str(s.link));
     if (thread) return { thread, machine };
+  }
+  return null;
+}
+
+/** The tab a note about no one thread opens (S98): a check-in opens
+ *  Tasks, the morning brief Chat. Null for anything else. */
+export function screenOf(...sources: (Record<string, unknown> | null | undefined)[]): "tasks" | "chat" | null {
+  for (const s of sources) {
+    const open = s ? str(s.open) : null;
+    if (open === "tasks" || open === "chat") return open;
   }
   return null;
 }

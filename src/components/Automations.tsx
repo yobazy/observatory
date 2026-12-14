@@ -9,6 +9,7 @@ import { fixJob, fixProject, logForPreview, readStatus, refreshAutomations, runJ
 import { baseName, openPreview } from "../nebula/preview";
 import type { ScheduleForm } from "../nebula/schedules";
 import { ScheduledTasks } from "./Schedules";
+import { Empty } from "./Marks";
 
 /** The rows as of this minute; null until the first read lands. */
 function useJobs() {
@@ -138,11 +139,14 @@ export function AutomationsView() {
     <section className="usage automations" aria-labelledby="automations-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="automations-title">Automations</h1>
+          <h1
+            id="automations-title"
+            title="Scheduled prompts, and the background jobs on this Mac. Last runs are read off each job's log and launchd's run count, so they're approximate."
+          >
+            Automations
+          </h1>
           <p className="usage-sub">
-            {list
-              ? `Background jobs on this Mac: ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}${failing ? `, ${failing} failing` : ""}. Last runs are read off each job's log and launchd's run count, so they're approximate.`
-              : "Reading your launchd agents…"}
+            {list ? [`${jobs.length} ${jobs.length === 1 ? "job" : "jobs"}`, failing && `${failing} failing`].filter(Boolean).join(" · ") : "Reading your launchd agents…"}
           </p>
         </div>
         <div className="usage-controls" ref={controls}>
@@ -173,16 +177,24 @@ export function AutomationsView() {
           </p>
         )}
         {list && !jobs.length && (
-          <p className="usage-empty">
-            No launchd agents match the label prefixes in{" "}
-            <button className="link-btn" onClick={() => openSettings({ tab: "Dispatch & automations", row: "automation-labels" })}>
-              Settings › Dispatch & automations
-            </button>
-            .
-          </p>
+          <Empty
+            line="No background jobs match your label prefixes"
+            action={{ label: "Set prefixes", run: () => openSettings({ tab: "Dispatch & automations", row: "automation-labels" }) }}
+          />
         )}
         {jobs.length > 0 && (
           <ul className="auto-list">
+            {/* The columns' names once, over the rows; each row's own stay
+                for screen readers. */}
+            <li className="auto-cols" aria-hidden>
+              <span />
+              <span />
+              <span>Job</span>
+              <span>Schedule</span>
+              <span>Last run</span>
+              <span>Next run</span>
+              <span>Status</span>
+            </li>
             {jobs.map((j) => {
               const unfolded = open.has(j.label);
               return (
@@ -200,15 +212,15 @@ export function AutomationsView() {
                       {j.name !== j.label && <span className="auto-label">{j.label}</span>}
                     </span>
                     <span className="auto-cell">
-                      <span className="auto-k">Schedule</span>
+                      <span className="auto-k sr-only">Schedule</span>
                       {j.schedule}
                     </span>
                     <span className="auto-cell" title={j.lastRun ? new Date(j.lastRun).toLocaleString() : undefined}>
-                      <span className="auto-k">Last run</span>
+                      <span className="auto-k sr-only">Last run</span>
                       {ago(j.lastRun, now)}
                     </span>
                     <span className="auto-cell" title={j.nextRun ? new Date(j.nextRun).toLocaleString() : undefined}>
-                      <span className="auto-k">Next run</span>
+                      <span className="auto-k sr-only">Next run</span>
                       {until(j.nextRun, now, j.health === "stale")}
                     </span>
                     <span className={`auto-health is-${toneOf(j.health)}`}>

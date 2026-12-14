@@ -29,8 +29,7 @@ import {
 import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/theme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { openLeadChat } from "../nebula/leadCalls";
-import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/quickCapture";
-import { play } from "../nebula/delight";
+import { FromAnyApp } from "./SettingsHotkeys";
 import { chosenEditor, useEditors } from "./Editor";
 import { getVersion } from "@tauri-apps/api/app";
 import { isPreview, pickFolder } from "../nebula/client";
@@ -50,6 +49,9 @@ import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, 
 import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
+import { PhonePushes, QuietHours, Sounds } from "./SettingsNotify";
+import { Empty } from "./Marks";
+import { ReadView } from "./SettingsReadView";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -128,7 +130,7 @@ export function SettingsView() {
       <Appearance settings={settings} save={save} />
     ) : t === "Sessions" ? (
       <>
-        <Group title="Sessions">{rows(SESSIONS)}</Group>
+        <Group>{rows(SESSIONS)}</Group>
         <ClosingThreads />
         <Group title="Worktrees">
           {rows(WORKTREES)}
@@ -176,6 +178,8 @@ export function SettingsView() {
     ) : t === "Notifications" ? (
       <>
         <Sounds />
+        <QuietHours />
+        <PhonePushes />
         <PhoneNotifications or={<MenuBar />} />
         <Group title="Terminal app" note="only the TUI plays these">
           {rows(TUI_SOUNDS)}
@@ -194,10 +198,9 @@ export function SettingsView() {
     <section className="settings" aria-labelledby="settings-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="settings-title">Settings</h1>
-          <p className="usage-sub">
-            Shared with the nebula TUI: a change here shows up there, and the other way round.
-          </p>
+          <h1 id="settings-title" title="Shared with the nebula TUI: a change here shows up there, and the other way round.">
+            Settings
+          </h1>
         </div>
         <div className="usage-controls">
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Close (Esc)">
@@ -229,7 +232,7 @@ export function SettingsView() {
             projectList={projectList}
             page={pageKey ?? DEFAULTS_PAGE}
           />
-          <div className="settings-pane" ref={pane}>
+          <div className={`settings-pane${filtering ? " is-filtering" : ""}`} ref={pane}>
             {!settings ? (
               <p className="usage-empty">Reading settings…</p>
             ) : filtering ? (
@@ -253,11 +256,9 @@ export function SettingsView() {
                   </section>
                 ))}
                 {nothing && (
-                  <p className="usage-empty">
-                    {find.searching
-                      ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”.`
-                      : `Every setting ${scope ? `in ${scope} ` : ""}is at its default.`}
-                  </p>
+                  <Empty mark={find.searching ? "none" : "good"} line={find.searching
+                    ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”`
+                    : `Every setting ${scope ? `in ${scope} ` : ""}is at its default`} />
                 )}
               </>
             ) : (
@@ -276,17 +277,6 @@ export function SettingsView() {
 const PLACEMENTS = [
   { id: "over", label: "Over the terminal" },
   { id: "beside", label: "Beside it" },
-] as const;
-
-const READER_TEXT = [
-  { id: "small", label: "Small" },
-  { id: undefined, label: "Medium" },
-  { id: "large", label: "Large" },
-] as const;
-
-const READER_WIDTH = [
-  { id: undefined, label: "Reading width" },
-  { id: "wide", label: "Full width" },
 ] as const;
 
 /** Finished threads that said they're safe to close (autocloseRunner.ts). */
@@ -309,88 +299,6 @@ function ClosingThreads() {
           on={prefs.autoCloseSafe !== false}
           onChange={(on) => void savePrefs({ ...prefs, autoCloseSafe: on ? undefined : false })}
         />
-      </Setting>
-    </Group>
-  );
-}
-
-/** How the Read view (Reader.tsx) sets a thread: its text size and width. */
-function ReadView() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="Read view">
-      <Setting id="reader-text-size">
-        <div className="setting-text">
-          <span className="setting-label" id="reader-text-label">
-            Text size
-          </span>
-          <span className="setting-hint">How large replies read when a thread is shown as Read.</span>
-        </div>
-        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="reader-text-label">
-          {READER_TEXT.map((o) => (
-            <button
-              key={o.label}
-              role="radio"
-              aria-checked={prefs.readerText === o.id}
-              className={prefs.readerText === o.id ? "is-on" : ""}
-              onClick={() => void savePrefs({ ...prefs, readerText: o.id })}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting id="reader-width">
-        <div className="setting-text">
-          <span className="setting-label" id="reader-width-label">
-            Width
-          </span>
-          <span className="setting-hint">A column kept to a comfortable line length, or the whole pane.</span>
-        </div>
-        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="reader-width-label">
-          {READER_WIDTH.map((o) => (
-            <button
-              key={o.label}
-              role="radio"
-              aria-checked={prefs.readerWidth === o.id}
-              className={prefs.readerWidth === o.id ? "is-on" : ""}
-              onClick={() => void savePrefs({ ...prefs, readerWidth: o.id })}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting id="notes-folder">
-        <div className="setting-text">
-          <span className="setting-label">Notes folder</span>
-          <span className="setting-hint">
-            {prefs.notesFolder ? (
-              <>
-                Save as note writes a reply to <code>{prefs.notesFolder}</code>.
-              </>
-            ) : (
-              "Where Save as note on a reply writes it, as Markdown: an Obsidian vault, or any folder."
-            )}
-          </span>
-        </div>
-        <div className="setting-inline">
-          {prefs.notesFolder && (
-            <button className="btn" onClick={() => void savePrefs({ ...prefs, notesFolder: undefined })}>
-              Clear
-            </button>
-          )}
-          <button
-            className="btn"
-            onClick={() =>
-              void pickFolder(prefs.notesFolder, "Choose where notes go").then((dir) => {
-                if (dir) void savePrefs({ ...getState().prefs, notesFolder: dir });
-              })
-            }
-          >
-            {prefs.notesFolder ? "Change…" : "Choose…"}
-          </button>
-        </div>
       </Setting>
     </Group>
   );
@@ -710,7 +618,7 @@ function LeadsSettings() {
         <Setting id="lead-answers">
           <div className="setting-text">
             <span className="setting-label">Answers</span>
-            <span className="setting-hint">
+            <span className="setting-hint is-shown">
               {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."} Every lead writes one line per answer to{" "}
               <code>answers.log</code> beside its notes.
             </span>
@@ -772,11 +680,11 @@ function Updates() {
               ? `The last check failed: ${update.message}`
               : "Checked soon after launch and every few hours.";
   return (
-    <Group title="Updates">
+    <Group>
       <Setting id="updates">
         <div className="setting-text">
           <span className="setting-label">Observatory {version ?? ""}</span>
-          <span className="setting-hint">{status}</span>
+          <span className="setting-hint is-shown">{status}</span>
           {(update.kind === "ready" || update.kind === "downloading") && update.notes.length > 0 && (
             <ul className="update-notes update-notes-settings">
               {update.notes.map((n) => (
@@ -979,35 +887,6 @@ function MenuBar() {
   );
 }
 
-/** The system-wide hotkey that starts a new task (desktop.ts). */
-function QuickCapture() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="From any app">
-      <Setting id="quick-capture">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-capture">
-            Quick capture hotkey
-          </label>
-          <span className="setting-hint">Starts a new task from any app: pick the project, type, done.</span>
-        </div>
-        <select
-          id="set-capture"
-          className="setting-input"
-          value={prefs.quickCapture ?? QUICK_CAPTURE_DEFAULT}
-          onChange={(e) => void savePrefs({ ...prefs, quickCapture: e.target.value })}
-        >
-          {QUICK_CAPTURE_CHOICES.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-      </Setting>
-    </Group>
-  );
-}
-
 function ColorTheme({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
   const { prefs } = useAppState();
   const theme = themeName(settings.theme);
@@ -1038,87 +917,6 @@ function ColorTheme({ settings, save }: { settings: Settings; save: (k: string, 
   );
 }
 
-/** The desktop app's chimes and quiet hours (delight.ts). */
-function Sounds() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="Sounds">
-      <Setting id="sounds">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-sounds">
-            Sounds
-          </label>
-          <span className="setting-hint">
-            A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it. The TUI plays its
-            own.
-          </span>
-        </div>
-        <div className="setting-inline">
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={prefs.soundVolume ?? 0.5}
-            disabled={prefs.sounds === false}
-            onChange={(e) => void savePrefs({ ...prefs, soundVolume: Number(e.target.value) })}
-            onMouseUp={() => play("done", true)}
-            onKeyUp={() => play("done", true)}
-            aria-label="Volume"
-            className="volume"
-          />
-          <Switch id="set-sounds" on={prefs.sounds !== false} onChange={(on) => void savePrefs({ ...prefs, sounds: on })} />
-        </div>
-      </Setting>
-      <Setting id="sand-sound">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-sand-sound">
-            Sand when a thread finishes
-          </label>
-          <span className="setting-hint">
-            A soft hiss of settling sand instead of the chime, only while the app is in the background.{" "}
-            <button className="link-btn" onClick={() => play("sand", true)} disabled={prefs.sounds === false}>
-              Play it
-            </button>
-          </span>
-        </div>
-        <Switch
-          id="set-sand-sound"
-          on={prefs.sandSound === true}
-          onChange={(on) => void savePrefs({ ...prefs, sandSound: on })}
-        />
-      </Setting>
-      <Setting id="quiet-hours">
-        <div className="setting-text">
-          <span className="setting-label" id="quiet-label">
-            Quiet hours
-          </span>
-          <span className="setting-hint">
-            No chimes or banners between these times. The badge and the menu bar still count what's waiting.
-          </span>
-        </div>
-        <div className="setting-inline" role="group" aria-labelledby="quiet-label">
-          <input
-            type="time"
-            className="setting-input time-input"
-            value={prefs.quietFrom ?? ""}
-            onChange={(e) => void savePrefs({ ...prefs, quietFrom: e.target.value || undefined })}
-            aria-label="From"
-          />
-          <span className="git-muted">to</span>
-          <input
-            type="time"
-            className="setting-input time-input"
-            value={prefs.quietTo ?? ""}
-            onChange={(e) => void savePrefs({ ...prefs, quietTo: e.target.value || undefined })}
-            aria-label="To"
-          />
-        </div>
-      </Setting>
-    </Group>
-  );
-}
-
 /** What a branch's </> button opens its checkout in (Editor.tsx). */
 function CodeEditor() {
   const { prefs } = useAppState();
@@ -1130,7 +928,7 @@ function CodeEditor() {
         <label className="setting-label" htmlFor="set-editor">
           Code editor
         </label>
-        <span className="setting-hint">
+        <span className={`setting-hint${editors.length === 0 ? " is-shown" : ""}`}>
           What a branch's {"</>"} button opens its checkout in.{" "}
           {editors.length === 0 && "No editor this app knows was found in Applications."}
         </span>
@@ -1155,7 +953,7 @@ function CodeEditor() {
 function Shortcuts() {
   return (
     <>
-      <QuickCapture />
+      <FromAnyApp />
       <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
         <dl className="shortcuts">
           {SHORTCUTS.map(([k, what]) => (

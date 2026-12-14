@@ -1,5 +1,6 @@
 // A thread's row in the task list, in two calm lines: its plate, name, marks
-// and age, then its status shape, agent and latest line (or branch).
+// and age, then its status shape, its agent when it isn't the usual one, and
+// its latest line (or branch).
 // Hovering it, or reaching it from the keyboard, turns the plate into the one
 // thing the status asks of you (DotAction).
 import { createContext, useContext } from "react";
@@ -7,7 +8,7 @@ import { flash, setState, useAppState } from "../nebula/store";
 import { send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
-import { harnessLabel, relativeTime, statusLabel, statusLine } from "../nebula/status";
+import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
 import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
@@ -21,6 +22,7 @@ import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } fro
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
 import { MachineTag } from "./MachineTag";
+import { ToneMark } from "./Marks";
 import { useStackedOn } from "../nebula/stacks";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
@@ -56,6 +58,8 @@ export function AgentRow({
   const isPicked = picks?.ids.has(agent.id) ?? false;
   const safe = useVerdict(agent)?.tone === "done";
   const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
+  const harness = harnessLabel(agent);
+  const odd = harness !== usualHarness(state.agents);
   return (
     <>
       <button
@@ -99,7 +103,7 @@ export function AgentRow({
               <ThreadMarks agent={agent} />
               {safe && (
                 <span className="row-mark mark-safe" role="img" title="Its last reply says it's safe to close" aria-label="Safe to close">
-                  ✓
+                  <ToneMark tone="good" />
                 </span>
               )}
               {flagged && (
@@ -117,23 +121,29 @@ export function AgentRow({
           </span>
           <span className="row-detail">
             <AgentDot agent={agent} label={statusLabel(agent)} />
-            <span className="row-agent">{harnessLabel(agent)}</span>
+            {/* The agent only when it isn't the one most threads use. */}
+            {odd && <span className="row-agent">{harness}</span>}
             {stackedOn && (
               <span className="row-stack" title={`Its branch was cut from ${stackedOn}'s tip (New task's From)`}>
-                <span className="row-detail-separator" aria-hidden>
-                  ·
-                </span>
+                {odd && (
+                  <span className="row-detail-separator" aria-hidden>
+                    ·
+                  </span>
+                )}
                 on top of {stackedOn}
               </span>
             )}
             {detail && (
               <>
-                <span className="row-detail-separator" aria-hidden>
-                  ·
-                </span>
+                {(odd || stackedOn) && (
+                  <span className="row-detail-separator" aria-hidden>
+                    ·
+                  </span>
+                )}
                 <span className="row-prompt">{detail}</span>
               </>
             )}
+            {!odd && <span className="sr-only">, {harness}</span>}
           </span>
         </span>
         {active && <span className="sr-only">, marked active</span>}

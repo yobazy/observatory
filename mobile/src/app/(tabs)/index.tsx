@@ -5,20 +5,25 @@
 // when one finishes or needs you, opening it. Until it's there: why
 // (starting, off, an older serve). What Home showed is at the top of
 // Projects now. While it's open, the phone tells the assistant's machine
-// what the other machines have, for its context file.
+// what the other machines have, for its context file. The morning brief
+// (S98) is a card above the conversation on the day it's sent. S107: the
+// search button in its header is Go to (components/GoTo.tsx).
 import { useEffect, useMemo, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tasksAcross } from "@shared/nebula/taskStates";
 import { useApp } from "@/nebula/store";
 import { useMachines } from "@/nebula/fleet";
 import { leadKeys, useLeadsAcross } from "@/nebula/useLeads";
-import { assistantLead, setAssistantHome, useAssistant, useNoteMachines } from "@/nebula/assistant";
+import { assistantLead, setAssistantHome, useAssistant, useHomeKnown, useNoteMachines } from "@/nebula/assistant";
 import { toast } from "@/nebula/toast";
 import { LeadChat } from "@/components/LeadChat";
+import { BriefCard } from "@/components/BriefCard";
+import { useBrief } from "@/nebula/brief";
 import { OfflineBar } from "@/components/OfflineBar";
 import { TabHeader } from "@/components/TabHeader";
+import { GoToButton } from "@/components/GoTo";
 import { Empty, Unpaired } from "@/components/Empty";
 import { Skeleton } from "@/components/Motion";
 import { C, LH, T } from "@/theme";
@@ -45,11 +50,14 @@ export default function Chat() {
   }, [focused]);
   const tasks = useMemo(() => tasksAcross({ machines: machines.filter((m) => m.world.loaded), decisions: [], hide: leadKeys(leads), now }), [machines, leads, now]);
   useNoteMachines(home?.hostId ?? at?.hostId ?? null, tasks, now);
+  useHomeKnown(home, statuses);
+  // S98: the morning brief, at the top while it's today's.
+  const brief = useBrief(at ? (home?.hostId ?? at.hostId) : null, focused);
 
   if (booted && !hosts.length)
     return (
       <View style={{ flex: 1, paddingTop: insets.top }}>
-        <Empty title="Pair a machine" body="Run `observatory pair` on the machine that runs your agents, then open its link here or type its code." action="Pair" onAction={() => router.push("/pair")} />
+        <Empty glyph="machine" title="Pair a machine" body="Run `observatory pair` where your agents run." action="Pair" onAction={() => router.push("/pair")} />
       </View>
     );
   if (hosts.length && hosts.every((h) => live[h.id]?.socket === "revoked"))
@@ -58,7 +66,19 @@ export default function Chat() {
         <Unpaired />
       </View>
     );
-  if (at) return <LeadChat key={`${at.hostId}/${at.agent.id}`} hostId={at.hostId} lead={assistantLead(at.agent)} agent={at.agent} assistant bare="tab" />;
+  if (at)
+    return (
+      <LeadChat
+        key={`${at.hostId}/${at.agent.id}`}
+        hostId={at.hostId}
+        lead={assistantLead(at.agent)}
+        agent={at.agent}
+        assistant
+        bare="tab"
+        tools={<GoToButton from="chat" />}
+        above={brief.brief ? <BriefCard brief={brief.brief} homeId={home?.hostId ?? at.hostId} onPutAway={brief.putAway} /> : null}
+      />
+    );
 
   const known = hosts.filter((h) => statuses[h.id] !== undefined);
   const newer = hosts.filter((h) => statuses[h.id]);
@@ -70,23 +90,23 @@ export default function Chat() {
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
       <View style={styles.head}>
-        <TabHeader title="Chat" />
+        <TabHeader title="Chat" right={<GoToButton from="chat" />} />
       </View>
       {!known.length ? (
         <Skeleton rows={3} label="Connecting" />
       ) : home ? (
-        <Empty title={`Starting the assistant on ${home.name}`} body={home.status.why && home.status.why !== "Starting." ? home.status.why : "Its thread opens here in a moment. Then text it like a person: the answer comes first, and longer work becomes a task."} />
+        <Empty glyph="bubble" title={`Starting on ${home.name}`} body={home.status.why && home.status.why !== "Starting." ? home.status.why : "It opens here in a moment."} />
       ) : newer.length ? (
         <Empty
+          glyph="bubble"
           title="The assistant is off"
-          body={`Turn it on and it lives on ${newer[0].name}, answers like a text, and starts tasks for longer work. Settings picks another machine.`}
+          body="Text it like a person; it starts tasks for longer work."
           action={`Turn it on at ${newer[0].name}`}
           onAction={() => void turnOn(newer[0].id, newer[0].name)}
         />
       ) : (
-        <Empty title="Update Observatory first" body="The assistant needs this version's `observatory serve` on the machine it lives on. Update it there, and Chat opens on it." />
+        <Empty glyph="update" title="Update Observatory first" body="The assistant needs the latest `observatory serve`." />
       )}
-      <Text style={styles.foot}>Projects has every project and thread; Tasks has what's under way.</Text>
     </View>
   );
 }

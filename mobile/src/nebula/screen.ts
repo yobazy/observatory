@@ -9,7 +9,7 @@ import type { Agent, SessionRef } from "@shared/nebula/types";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
-import { guessSize } from "./terminalAsk";
+import { guessSize, listed } from "./terminalAsk";
 import { sizeFor } from "./termSize";
 import { track } from "@/metrics/track";
 
@@ -42,14 +42,39 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
 }
 
 /** Pick a choice, after checking the same question is still on screen: the
- *  agent may have moved on, or you answered it on the Mac. */
+ *  agent may have moved on, or you answered it on the Mac. A choice reached
+ *  by arrow keys (a row of choices, a list without numbers) is guarded:
+ *  the arrows, then a look at where the mark landed, and Enter or space
+ *  only once the same question has its mark on the same row (its place and
+ *  its label). Anywhere else (a row added, a key lost, the next tab's own
+ *  Next), it throws and presses nothing more. */
 export async function answer(hostId: string, agent: Agent, q: Question, choice: Choice): Promise<void> {
   const lines = await readScreen(hostId, agent);
-  const now = lines && findQuestion(lines);
-  const same = now && now.prompt === q.prompt && now.choices.find((c) => c.key === choice.key && c.label === choice.label);
-  if (!same) throw new Error(`${agent.name} isn't asking that any more`);
-  await sendChoice(hostId, { Agent: agent.id }, same);
+  const now = lines && questionOf(lines);
+  const at = now && now.prompt === q.prompt ? now.choices.findIndex((c) => c.key === choice.key && c.label === choice.label) : -1;
+  if (!now || at < 0) throw new Error(`${agent.name} isn't asking that any more`);
+  const same = now.choices[at];
+  const moves = same.keys?.slice(0, -1) ?? [];
+  if (!moves.length || !moves.every((k) => ARROWS.has(k))) return sendChoice(hostId, { Agent: agent.id }, same);
+  const ref = { Agent: agent.id };
+  await sendChoice(hostId, ref, { ...same, keys: moves });
+  const until = Date.now() + LANDED_MS;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, LANDED_EVERY_MS));
+    const again = await readScreen(hostId, agent);
+    const q2 = again && questionOf(again);
+    const on = q2 && q2.prompt === now.prompt ? q2.choices[at] : undefined;
+    if (on?.selected && on.label === same.label) return conn(hostId).sendInput(ref, same.keys![same.keys!.length - 1]);
+  }
+  throw new Error(`"${same.label}" wasn't ticked. Try again.`);
 }
+
+/** The question on a screen: one the desktop reads, else a list the phone does. */
+const questionOf = (lines: string[]) => findQuestion(lines) ?? listed(lines);
+const ARROWS = new Set(["\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D"]);
+/** How long the mark has to land, and how often it's looked for. */
+const LANDED_MS = 1_500;
+const LANDED_EVERY_MS = 120;
 
 /** Its key, or its arrow keys then Enter one at a time, so the CLI reads
  *  each as its own press. */

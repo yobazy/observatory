@@ -1,0 +1,280 @@
+// S106: a reply arrives in steps in the iPhone app's thread. The thread's
+// conversation (ThreadChat, what thread/[id] draws) under react-test-renderer,
+// fed one thread state after another: Seen, the pill's words in order, the
+// reply landing, and the light tap once. React Native doesn't load under
+// Node, so its parts are stood in for: Views and Texts as plain elements, a
+// FlatList that draws its rows, and an Animated that runs each timing to its
+// end at once and keeps what it was asked to move, to read back.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { act, create, type ReactTestRenderer, type ReactTestRendererJSON } from "react-test-renderer";
+import type { Entry, TStep } from "@shared/nebula/transcript";
+import type { OutItem } from "@/nebula/outbox";
+import { agent as agentOf } from "./fixtures";
+
+const m = vi.hoisted(() => ({ still: false, taps: 0, loops: 0, app: "active" }));
+
+vi.mock("react-native", async () => {
+  const React = await import("react");
+  const h = React.createElement;
+  const host = (name: string) => (props: Record<string, unknown>) => h(name, props, props.children as never);
+  class Value {
+    constructor(public v: number) {}
+    setValue(v: number) {
+      this.v = v;
+    }
+    interpolate(config: { inputRange: number[]; outputRange: (number | string)[] }) {
+      return { interpolated: config };
+    }
+  }
+  const run = (v: Value, to: number) => ({
+    start(done?: (r: { finished: boolean }) => void) {
+      v.setValue(to);
+      done?.({ finished: true });
+    },
+    stop() {},
+  });
+  const ease = (x: number) => x;
+  return {
+    View: host("View"),
+    Text: host("Text"),
+    Pressable: host("Pressable"),
+    FlatList: ({ data, renderItem, ListHeaderComponent, ListEmptyComponent }: Record<string, never>) =>
+      h(
+        "FlatList",
+        null,
+        ...(data as unknown[]).map((item, index) => h("Row", { key: index }, (renderItem as (r: unknown) => never)({ item, index }))),
+        (data as unknown[]).length ? null : ListEmptyComponent,
+        ListHeaderComponent,
+      ),
+    Animated: {
+      View: host("Animated.View"),
+      Text: host("Animated.Text"),
+      Value,
+      timing: (v: Value, c: { toValue: number }) => run(v, c.toValue),
+      sequence: () => ({ start() {}, stop() {} }),
+      loop: () => ({
+        start() {
+          m.loops++;
+        },
+        stop() {},
+      }),
+    },
+    Easing: { bezier: () => ease, out: () => ease, in: () => ease, inOut: () => ease, quad: ease, sin: ease, cubic: ease },
+    StyleSheet: { create: <T>(s: T) => s, hairlineWidth: 0.5, flatten: (s: unknown) => s },
+    Platform: { OS: "ios", select: (o: Record<string, unknown>) => o.ios ?? o.default },
+    AppState: {
+      get currentState() {
+        return m.app;
+      },
+    },
+  };
+});
+vi.mock("expo-router", async () => {
+  const { useEffect } = await import("react");
+  return { router: { push: () => {} }, useFocusEffect: (f: () => void | (() => void)) => useEffect(f, [f]), useLocalSearchParams: () => ({}) };
+});
+vi.mock("@/lib/haptics", () => ({ haptic: { tap: () => {}, press: () => m.taps++, heavy: () => {}, ok: () => {}, warn: () => {} } }));
+vi.mock("@/lib/motion", () => ({ native: false, useReduceMotion: () => m.still, layoutNext: () => {} }));
+vi.mock("@/metrics/track", () => ({ track: () => {} }));
+vi.mock("@/components/Health", () => ({ AutoContinueCard: () => null, IdleDivider: () => null }));
+vi.mock("@/components/Motion", () => ({ Skeleton: () => null }));
+vi.mock("@/components/Entry", async () => {
+  const { createElement: h } = await import("react");
+  return { EntryView: ({ e }: { e: Entry }) => h("Text", null, e.kind === "steps" ? "[steps]" : e.text) };
+});
+vi.mock("@/components/Outgoing", async () => {
+  const { createElement: h } = await import("react");
+  return { OutBubble: ({ item }: { item: OutItem }) => h("Text", null, item.text) };
+});
+vi.mock("@/components/ReplyEntry", async () => {
+  const { createElement: h } = await import("react");
+  return { ReplyEntry: ({ e }: { e: Entry }) => h("Text", null, e.text), typeInto: () => () => {} };
+});
+
+const { ThreadChat } = await import("@/components/ThreadChat");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const T0 = 1_765_000_000; // seconds
+const you = (n: number, text: string): Entry => ({ n, kind: "you", text, at: T0 + n, steps: [] });
+const said = (n: number, text: string): Entry => ({ n, kind: "claude", text, at: T0 + n, steps: [] });
+const steps = (n: number, s: TStep[]): Entry => ({ n, kind: "steps", text: "", at: T0 + n, steps: s });
+const read = (ok: boolean | null): TStep => ({ tool: "Read", target: "/r/storefront/src/retry.ts", ok });
+const outItem = (state: OutItem["state"]): OutItem => ({
+  id: "o1",
+  hostId: "pc",
+  agentId: "a1",
+  text: "Fix the flaky retry test",
+  draft: "Fix the flaky retry test",
+  box: null,
+  after: 1,
+  card: null,
+  label: null,
+  policy: "now",
+  state,
+  step: state === "sending" ? "type" : null,
+  typed: state === "sent",
+  unsure: null,
+  error: null,
+  at: Date.now(),
+  since: Date.now(),
+  checked: 0,
+  sentAt: state === "sent" ? Date.now() : null,
+  via: "reader",
+});
+
+interface State {
+  status: "finished" | "running";
+  entries: Entry[];
+  out: OutItem[];
+}
+
+const before = [you(0, "Start on the storefront"), said(1, "Ready.")];
+/** You send; the thread takes it, reads a file, thinks, and replies. */
+const sequence: State[] = [
+  { status: "finished", entries: before, out: [outItem("sending")] },
+  { status: "running", entries: before, out: [outItem("sent")] },
+  { status: "running", entries: [...before, you(2, "Fix the flaky retry test")], out: [] },
+  { status: "running", entries: [...before, you(2, "Fix the flaky retry test"), steps(3, [read(null)])], out: [] },
+  { status: "running", entries: [...before, you(2, "Fix the flaky retry test"), steps(3, [read(true)])], out: [] },
+  { status: "finished", entries: [...before, you(2, "Fix the flaky retry test"), steps(3, [read(true)]), said(4, "Fixed: the retry waited on the wall clock.")], out: [] },
+  // The next poll: nothing new.
+  { status: "finished", entries: [...before, you(2, "Fix the flaky retry test"), steps(3, [read(true)]), said(4, "Fixed: the retry waited on the wall clock.")], out: [] },
+];
+
+function draw(r: ReactTestRenderer | null, s: State, at: number): ReactTestRenderer {
+  const props = {
+    hostId: "pc",
+    agent: agentOf("a1", "w1", { status: s.status, status_changed_at: at }),
+    transcript: { entries: s.entries, dropped: 0, turnEndedAt: null },
+    out: s.out,
+    cards: { live: null, card: null, answered: {}, said: {} } as never,
+    files: { byEntry: {} },
+    tint: "#104247",
+    hue: 176,
+    live: null,
+    onLiveSeen: () => {},
+  };
+  act(() => {
+    if (r) r.update(createElement(ThreadChat, props));
+    else r = create(createElement(ThreadChat, props));
+  });
+  return r!;
+}
+
+type Node = ReactTestRendererJSON | string;
+const kids = (n: ReactTestRendererJSON): Node[] => n.children ?? [];
+function walk(n: Node | Node[] | null, f: (n: ReactTestRendererJSON) => void) {
+  if (!n || typeof n === "string") return;
+  if (Array.isArray(n)) return n.forEach((x) => walk(x, f));
+  f(n);
+  kids(n).forEach((k) => walk(k, f));
+}
+const textOf = (n: Node): string => (typeof n === "string" ? n : kids(n).map(textOf).join(""));
+/** Every line of text on screen, in order. */
+function lines(r: ReactTestRenderer): string[] {
+  const out: string[] = [];
+  walk(r.toJSON(), (n) => {
+    if (/Text$/.test(n.type) && kids(n).every((k) => typeof k === "string")) out.push(textOf(n));
+  });
+  return out;
+}
+/** The pill's words on screen (none when it isn't there). */
+function pill(r: ReactTestRenderer): string[] {
+  const out: string[] = [];
+  walk(r.toJSON(), (n) => {
+    if (n.props.testID === "arrival-pill") walk(kids(n), (w) => void (w.type === "Animated.Text" && out.push(textOf(w))));
+  });
+  return out;
+}
+/** What was asked to move up or down, by how far. */
+function rises(r: ReactTestRenderer): (number | string)[][] {
+  const out: (number | string)[][] = [];
+  const styles = (s: unknown): unknown[] => (Array.isArray(s) ? s.flatMap(styles) : s ? [s] : []);
+  walk(r.toJSON(), (n) => {
+    for (const s of styles(n.props.style) as { transform?: Record<string, { interpolated?: { outputRange: (number | string)[] } }>[] }[])
+      for (const t of s.transform ?? []) if (t.translateY?.interpolated) out.push(t.translateY.interpolated.outputRange);
+  });
+  return out;
+}
+
+beforeEach(() => {
+  m.still = false;
+  m.taps = 0;
+  m.loops = 0;
+  m.app = "active";
+});
+
+describe("S106: a sequence of thread states", () => {
+  it("shows Seen, then the pill's words in order, then the reply, with the haptic called once", () => {
+    let r: ReactTestRenderer | null = null;
+    const words: string[] = [];
+    const seen: boolean[] = [];
+    sequence.forEach((s, i) => {
+      r = draw(r, s, 1_000 + i);
+      const w = pill(r);
+      expect(w.length).toBeLessThanOrEqual(1);
+      if (w[0] && words[words.length - 1] !== w[0]) words.push(w[0]);
+      seen.push(lines(r).includes("Seen"));
+      // Seen sits right under your message, never anywhere else.
+      if (seen[i]) expect(lines(r).slice(lines(r).indexOf("Fix the flaky retry test"))[1]).toBe("Seen");
+      if (i < 5) expect(lines(r)).not.toContain("Fixed: the retry waited on the wall clock.");
+      if (i < 5) expect(m.taps).toBe(0);
+    });
+    // Sending: no Seen and no pill. Then the thread has it and works on it.
+    expect(seen).toEqual([false, false, true, true, true, false, false]);
+    expect(words).toEqual(["Getting ready", "Reading retry.ts", "Thinking"]);
+    // Landed: the reply is there; Seen and the pill are gone; one tap.
+    const end = r!;
+    expect(lines(end)).toContain("Fixed: the retry waited on the wall clock.");
+    expect(pill(end)).toEqual([]);
+    expect(m.taps).toBe(1);
+    // The reply rose 8px as it came in.
+    expect(rises(end)).toContainEqual([8, 0]);
+  });
+
+  it("taps for none when the app isn't in front", () => {
+    m.app = "background";
+    let r: ReactTestRenderer | null = null;
+    sequence.forEach((s, i) => (r = draw(r, s, 1_000 + i)));
+    expect(lines(r!)).toContain("Fixed: the retry waited on the wall clock.");
+    expect(m.taps).toBe(0);
+  });
+
+  it("taps for none when the thread was opened after its reply landed", () => {
+    const r = draw(null, sequence[sequence.length - 1], 1_000);
+    expect(lines(r)).toContain("Fixed: the retry waited on the wall clock.");
+    expect(lines(r)).not.toContain("Seen");
+    expect(m.taps).toBe(0);
+  });
+});
+
+describe("S106: Reduce motion", () => {
+  it("runs no translate animation and no pulse", () => {
+    m.still = true;
+    let r: ReactTestRenderer | null = null;
+    const moved: (number | string)[][] = [];
+    sequence.forEach((s, i) => {
+      r = draw(r, s, 1_000 + i);
+      moved.push(...rises(r));
+    });
+    // The same steps, as plain fades.
+    expect(lines(r!)).toContain("Fixed: the retry waited on the wall clock.");
+    expect(m.taps).toBe(1);
+    expect(moved).toEqual([]);
+    expect(m.loops).toBe(0);
+  });
+
+  it("moves and pulses with it off", () => {
+    let r: ReactTestRenderer | null = null;
+    const moved: (number | string)[][] = [];
+    sequence.slice(0, 4).forEach((s, i) => {
+      r = draw(r, s, 1_000 + i);
+      moved.push(...rises(r));
+    });
+    // The pill's word rose 4px in; its dot breathes.
+    expect(moved).toContainEqual([4, 0]);
+    expect(m.loops).toBeGreaterThan(0);
+  });
+});

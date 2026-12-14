@@ -10,39 +10,27 @@
   underneath on its own.
 -->
 
-### A new layout: rail, Inbox, side panel and split cards
+### Threads that read like a conversation
 
-The app's pages move to a thin icon rail on the left, and Waiting on you, While you were away and Follow up become one Inbox feed, most urgent first, with Answer right in the row. A thread's tabs and actions sit in one slim top bar. ⌥⌘I opens a panel on the right with the thread's changes, files, PR checks and servers beside its conversation. ⌘D and ⇧⌘D split the main pane into up to four cards, so the Read view can sit next to the terminal, the browser or the preview, and each worktree keeps its arrangement.
+The Read view is now a chat. Your messages are bubbles in the project's colour, so each project feels like its own room, and replies sit in soft grey bubbles. Times show only where time has passed, as a small line like "Yesterday 10:28 PM"; rest on a message for its exact time. The reply box says "Message storefront". Prefer the old look? Turn off **Chat bubbles** in Settings › Reading & previews.
 
-### The Mac and pc in one list
+### Watch a reply arrive
 
-pc's projects and threads now show in the Mac app's own sidebar, tagged with where they run, instead of in a second window. New task asks This Mac or pc first, defaulting to where the project last ran, and can set a project up on pc from there. A dev server a pc thread starts shows as running and opens from the Mac. Settings › Machines shows whether pc is connecting, asleep or off, with a Retry, and adds a machine with a form that tests it.
+When the agent picks up your message, **Seen** appears under it. A small pill sits where the reply will go and changes its word as the work moves: Getting ready, Reading retry.ts, Running npm test, Thinking · 13s. While it works, Send becomes a round **Stop**. Then the reply lands whole, its answer chips follow, and the pill and Seen fade away. With Reduce motion on, it's all plain fades.
 
-### Your iPhone, from Settings
+### The phone, the same way
 
-Settings › Machines › This Mac › **Let my phone connect** runs Observatory's server for the iPhone app from the app itself, on your tailnet only, and shows a QR code to pair a phone. A server the old `serve-mac.sh` started is swapped for the app's own the next time the app opens, so your phone keeps its pairing and gets this version. Pair the Mac with another machine's Observatory from the same page.
+- **The phone web view** shows a thread as a chat: the project's icon in its colour, a pill reply box with the mic, answer chips in one row you swipe, and Copy or Point at this behind a long press on a reply.
+- **The iPhone app** has the same bubbles and dividers, and replies arrive the same way, with a light tap when one lands on the screen you're watching. A lead's replies keep its pet's colour.
 
-### Threads that look after themselves
+![A reply on its way in the iPhone app: Seen under your message and the pill getting ready](docs/release/phone-arrival.jpg)
 
-Every thread shows how full its context is. A long idle Claude thread compacts itself before its cache expires, and a thread that hit a usage limit carries on when the limit resets. Both are switches in Settings › Sessions.
+### Go to
 
-### Search everything your threads said
+Search every project and thread from one sheet: the magnifier in the phone's Threads header, or in the iPhone app's Chat and Tasks. With nothing typed it lists what needs you first, then what's new, then recent, with labels like "Needs you · pc". In a thread, **Next needing you** (or "2 ›" in the iPhone app) opens the next one waiting on you.
 
-In ⌘K, type `?` (or press Tab) to search your prompts and the agents' replies across This thread, This project or Everything. A match opens the thread's Read view at the turn that said it.
+### Quiet hours on a strip of the day
 
-### GitHub from the task box and the PR line
+In the iPhone app's Settings › Notifications, your quiet hours, check-ins and morning brief are drawn across the day: a night band with a moon, a sun for each check-in, a sunrise for the brief. Drag either edge of the night to change quiet hours, in 15-minute steps.
 
-- Paste an issue or PR link, or type `#123`, in New task: the task fills with its title, body and recent comments, on a branch named after it, and the PR it ends in closes the issue.
-- Send a PR's open review comments to its agent in one click.
-- Merge when ready now waits for the checks to pass instead of merging on the spot.
-
-### When an agent runs out
-
-A thread that hits a usage limit or gets stuck offers **Continue with…**: pick another agent and it picks up in the same worktree with the recent turns and changed files. A card also tells you when Claude Code, Codex or another agent CLI has an update, and updates it in one click.
-
-### Quick commands and a tidier Settings
-
-- Save prompts and shell commands as quick commands, for every project or one, and send them from ⌘K.
-- Settings is grouped into clear sections, marks what you've changed and resets any of it in one click. Search and links open it at the exact row.
-- Each project gets one settings page, showing where each value comes from.
-- Threads count as stale after a week and park after two, both still set in Settings › Dispatch.
+![Quiet hours, check-ins and the morning brief on a strip of the day](docs/release/quiet-strip.jpg)

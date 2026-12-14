@@ -7,6 +7,7 @@ import { getState, setState, useAppState } from "../nebula/store";
 import { relativeTime, statusLabel } from "../nebula/status";
 import { AgentDot } from "./StatusDot";
 import { commitPrompt, dirtyWorktrees, loadUncommitted, type BranchWork } from "../nebula/uncommitted";
+import { Empty } from "./Marks";
 
 /** Every uncommitted file across the checkouts, under the thread that left
  *  it, so nothing a thread finished gets lost. */
@@ -43,12 +44,14 @@ export function UncommittedView() {
     <section className="usage uncommitted" aria-labelledby="uncommitted-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="uncommitted-title">Uncommitted work</h1>
-          <p className="usage-sub">
-            {work && files > 0
-              ? `${files} ${files === 1 ? "file" : "files"} on ${work.length} ${work.length === 1 ? "branch" : "branches"}, from ${threads} ${threads === 1 ? "thread" : "threads"}. Each file sits under the thread that last changed it.`
-              : "Each uncommitted file, under the thread that last changed it."}
-          </p>
+          <h1 id="uncommitted-title" title="Each uncommitted file, under the thread that last changed it.">
+            Uncommitted work
+          </h1>
+          {work && files > 0 && (
+            <p className="usage-sub">
+              {`${files} ${files === 1 ? "file" : "files"} · ${work.length} ${work.length === 1 ? "branch" : "branches"} · ${threads} ${threads === 1 ? "thread" : "threads"}`}
+            </p>
+          )}
         </div>
         <div className="usage-controls" ref={controls}>
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
@@ -64,7 +67,7 @@ export function UncommittedView() {
       ) : !work ? (
         <p className="usage-empty">Reading the changes…</p>
       ) : work.length === 0 ? (
-        <p className="usage-empty">Everything is committed.</p>
+        <Empty mark="good" line="Everything is committed" />
       ) : (
         <div className="usage-body">
           {work.map(({ worktree, project, groups, error: failed }) => (
@@ -168,7 +171,7 @@ export function UncommittedEntry() {
   const files = dirty.reduce((n, d) => n + d.files, 0);
   return (
     <button
-      className={`side-stat${state.view === "uncommitted" ? " is-on" : ""}`}
+      className={`side-stat${state.view === "uncommitted" ? " is-on" : ""}${files ? "" : " is-zero"}`}
       onClick={() => setState((s) => ({ view: s.view === "uncommitted" ? "sessions" : "uncommitted" }))}
       title={`Uncommitted: ${files} ${files === 1 ? "file" : "files"} on ${dirty.length} ${dirty.length === 1 ? "branch" : "branches"}. See them by the thread that left them.`}
     >

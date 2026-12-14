@@ -8,6 +8,7 @@ import { openReview } from "../nebula/diff";
 import { selectAgent } from "./Sidebar";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { AgentDot } from "./StatusDot";
+import { Empty } from "./Marks";
 
 /** A fanned-out task's attempts side by side: who's done, how much each
  *  changed, and one click to keep the best and drop the rest. */
@@ -30,7 +31,7 @@ export function CompareView() {
             </button>
           </div>
         </header>
-        <p className="usage-empty">This comparison is closed.</p>
+        <Empty line="This comparison is closed" />
       </section>
     );
   }
@@ -91,7 +92,7 @@ export function CompareView() {
         </div>
       </header>
       {attempts.length === 0 ? (
-        <p className="usage-empty">These attempts have all been deleted.</p>
+        <Empty line="These attempts have all been deleted" />
       ) : (
         <div className="compare-grid">
           {attempts.map((wt) => {

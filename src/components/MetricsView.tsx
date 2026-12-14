@@ -8,6 +8,7 @@ import { useOverlayKeys } from "./Overlay";
 import { setState, useAppState } from "../nebula/store";
 import { metricsHub, metricsOn, metricsSummary } from "../nebula/metricsDesktop";
 import { durationText, words, type MetricsSummary } from "../nebula/metricsSchema";
+import { Empty } from "./Marks";
 
 const RANGES = [
   { days: 7, label: "7 days" },
@@ -50,11 +51,10 @@ export function MetricsView() {
     <section className="usage metrics" aria-labelledby="metrics-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="metrics-title">Metrics</h1>
-          <p className="usage-sub">
-            How you use Observatory on the desktop, the web and the phone, to know what to improve.
-            {summary && (summary.source === "hub" && hub ? ` Counted on ${hub.name}.` : " This machine's own.")}
-          </p>
+          <h1 id="metrics-title" title="How you use Observatory on the desktop, the web and the phone, to know what to improve.">
+            Metrics
+          </h1>
+          {summary && <p className="usage-sub">{summary.source === "hub" && hub ? `Counted on ${hub.name}` : "This machine's own"}</p>}
         </div>
         <div className="usage-controls" ref={controls}>
           <select aria-label="Filter by app" value={app} onChange={(e) => setApp(e.target.value)}>
@@ -97,7 +97,7 @@ export function MetricsView() {
               Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own.
             </p>
           )}
-          {summary.events === 0 ? <p className="usage-empty">Nothing noted in these {days} days yet.</p> : <Body s={summary} />}
+          {summary.events === 0 ? <Empty line={`Nothing noted in these ${days} days yet`} /> : <Body s={summary} />}
         </div>
       )}
     </section>

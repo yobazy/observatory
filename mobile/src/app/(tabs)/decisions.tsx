@@ -17,9 +17,11 @@
 // come from one moment the badge and Home share (`recut`: on coming here
 // and on a pull); a card leaves Waiting now only then, and not while your
 // hand is on it, and never moves up on a tap. The header says what waits
-// now big, then the rest muted: "8 now · 16".
+// now big, then the rest muted: "8 now · 16". Calm-down round 2: the chips
+// are one "Everywhere ▾" button by the title, as Tasks' (WhereFilter.tsx),
+// and the count a line under the title.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { useIsFocused } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TOP_PET } from "@shared/nebula/leadChat";
@@ -40,6 +42,8 @@ import { TabHeader } from "@/components/TabHeader";
 import { TAB_BAR_HEIGHT } from "@/components/TabBar";
 import { AllClearMoment } from "@/components/Moments";
 import { RollingCount, Skeleton } from "@/components/Motion";
+import { TaskGlyph } from "@/components/icons";
+import { WhereFilter } from "@/components/WhereFilter";
 import { listStyles } from "@/components/ProjectList";
 import { layoutNext, useLayoutOnChange } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
@@ -109,7 +113,11 @@ export default function Decisions() {
   const { fresh, older } = useMemo(() => triage(shown, cut, (d) => stay.has(d.id)), [shown, cut, stay]);
   const day = useMemo(() => olderThanDay(older, cut), [older, cut]);
   const rows = useMemo<Row[]>(
-    () => [...fresh.map((d) => ({ kind: "card" as const, d })), ...(older.length ? [{ kind: "older" as const, count: older.length, day: day.length }] : []), ...(olderOpen ? older.map((d) => ({ kind: "card" as const, d })) : [])],
+    () => [
+      ...fresh.map((d) => ({ kind: "card" as const, d })),
+      ...(older.length ? [{ kind: "older" as const, count: older.length, day: day.length }] : []),
+      ...(olderOpen ? older.map((d) => ({ kind: "card" as const, d })) : []),
+    ],
     [fresh, older, olderOpen, day.length],
   );
   useLayoutOnChange(rows.map((r) => (r.kind === "card" ? r.d.id : `older:${r.count}`)).join("\n"));
@@ -145,7 +153,6 @@ export default function Decisions() {
   };
 
   const filtering = !!(live.project || live.hostId);
-  const hasFacets = projects.length > 0 || machines.length > 0;
   return (
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
@@ -160,30 +167,17 @@ export default function Decisions() {
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={onRefresh} tintColor={C.muted} />}
         ListHeaderComponent={
           <View style={styles.top}>
-            <TabHeader
-              title="Decisions"
-              right={
-                shown.length ? (
-                  <View style={styles.countRow} accessible accessibilityLabel={`${fresh.length} waiting now${filtering ? `, ${shown.length} shown of ${list.length}` : older.length ? `, ${list.length} in all` : ""}`}>
-                    <RollingCount value={fresh.length} style={[styles.count, !fresh.length && { color: C.muted }]} />
-                    <Text style={styles.countOf}>
-                      now{filtering ? ` · ${shown.length} of ${list.length}` : older.length ? ` · ${list.length}` : ""}
-                    </Text>
-                  </View>
-                ) : undefined
-              }
-            />
-            {hasFacets && list.length ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.facets} style={styles.facetStrip}>
-                <FacetChip label="All" on={!filtering} onPress={() => choose("project", null)} />
-                {machines.map((f) => (
-                  <FacetChip key={`m${f.key}`} label={f.label} count={f.count} on={live.hostId === f.key} onPress={() => choose("machine", f.key)} />
-                ))}
-                {machines.length && projects.length ? <View style={styles.facetGap} /> : null}
-                {projects.map((f) => (
-                  <FacetChip key={`p${f.key}`} label={f.label} count={f.count} on={live.project === f.key} onPress={() => choose("project", f.key)} />
-                ))}
-              </ScrollView>
+            <TabHeader title="Decisions" right={list.length ? <WhereFilter machines={machines} projects={projects} live={live} onPick={choose} /> : undefined} />
+            {/* How many wait now, then the rest muted (round 3), under the title so the filter fits beside it. */}
+            {shown.length ? (
+              <View
+                style={styles.countRow}
+                accessible
+                accessibilityLabel={`${fresh.length} waiting now${filtering ? `, ${shown.length} shown of ${list.length}` : older.length ? `, ${list.length} in all` : ""}`}
+              >
+                <RollingCount value={fresh.length} style={[styles.count, !fresh.length && { color: C.muted }]} />
+                <Text style={styles.countOf}>waiting now{filtering ? ` · ${shown.length} of ${list.length} shown` : older.length ? ` · ${list.length} in all` : ""}</Text>
+              </View>
             ) : null}
             <AllClearMoment needs={list.length} reached={reached} pet={pet} />
             {list.length && !fresh.length && older.length ? <Text style={styles.nothingNew}>Nothing new in the last {OLDER_MS / 3600_000} hours.</Text> : null}
@@ -210,8 +204,9 @@ export default function Decisions() {
             <DecisionCard
               d={d}
               now={now}
-              machine={many ? d.hostName : undefined}
-              mark={p ? <ProjectMark name={p.name} places={p.places} size={16} /> : undefined}
+              // The machine only where its project is on more than one (S75's rule).
+              machine={many && (p ? p.places.length > 1 : true) ? d.hostName : undefined}
+              mark={p ? <ProjectMark name={p.name} places={p.places} size={20} /> : undefined}
               onMore={() => {
                 haptic.tap();
                 setHeld(d);
@@ -231,9 +226,9 @@ export default function Decisions() {
               </Pressable>
             </View>
           ) : ready || !hosts.length ? (
-            <View style={styles.calm}>
+            <View style={styles.calm} accessible accessibilityLabel="Nothing waiting on you">
+              <TaskGlyph why="done" status="finished" size={28} />
               <Text style={styles.calmTitle}>Nothing waiting on you</Text>
-              <Text style={listStyles.none}>When a thread asks you to decide something, or stops on a prompt, it shows here.</Text>
             </View>
           ) : (
             <Skeleton rows={3} label="Reading what's waiting" />
@@ -257,22 +252,17 @@ export default function Decisions() {
   );
 }
 
-function FacetChip({ label, count, on, onPress }: { label: string; count?: number; on: boolean; onPress(): void }) {
-  return (
-    <Pressable onPress={onPress} hitSlop={{ top: 6, bottom: 6 }} style={[styles.facet, on && styles.facetOn]} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={count === undefined ? "Show all" : `${label}, ${count} waiting`}>
-      <Text style={[styles.facetText, on && styles.facetTextOn]} numberOfLines={1}>
-        {label}
-        {count !== undefined ? <Text style={[styles.facetCount, on && styles.facetTextOn]}>  {count}</Text> : null}
-      </Text>
-    </Pressable>
-  );
-}
-
 /** Older: folded, with how many, and Put away older than a day once open. */
 function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; day: number; open: boolean; onToggle(): void; onPutAway(): void }) {
   return (
     <View style={styles.older}>
-      <Pressable onPress={onToggle} style={({ pressed }) => [styles.olderHead, pressed && { backgroundColor: C.press }]} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`Older, ${count}, waiting over ${OLDER_MS / 3600_000} hours`}>
+      <Pressable
+        onPress={onToggle}
+        style={({ pressed }) => [styles.olderHead, pressed && { backgroundColor: C.press }]}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`Older, ${count}, waiting over ${OLDER_MS / 3600_000} hours`}
+      >
         <View style={styles.olderWords}>
           <Text style={styles.olderTitle}>
             Older <Text style={styles.olderCount}>{count}</Text>
@@ -293,22 +283,23 @@ function OlderHead({ count, day, open, onToggle, onPutAway }: { count: number; d
 
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
-  countRow: { flexDirection: "row", alignItems: "baseline", gap: 4, paddingHorizontal: 6 },
-  count: { color: C.waiting, fontSize: T.heading, fontWeight: "700", fontVariant: ["tabular-nums"] },
-  countOf: { color: C.muted, fontSize: T.label, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  facetStrip: { marginHorizontal: -16 },
-  facets: { paddingHorizontal: 16, gap: 6, alignItems: "center" },
-  facetGap: { width: 6 },
-  facet: { minHeight: 32, justifyContent: "center", paddingHorizontal: 12, borderRadius: R.pill, backgroundColor: C.raised },
-  // Chosen is filled accent, as a picked option is.
-  facetOn: { backgroundColor: C.accent },
-  facetText: { color: C.text, fontSize: T.small, fontWeight: "600" },
-  facetCount: { color: C.faint, fontWeight: "600" },
-  facetTextOn: { color: C.accentInk },
+  countRow: { flexDirection: "row", alignItems: "baseline", gap: 6, paddingHorizontal: 4, marginTop: -4 },
+  count: { color: C.waiting, fontSize: T.title, fontWeight: "700", fontVariant: ["tabular-nums"] },
+  countOf: { color: C.muted, fontSize: T.small, fontVariant: ["tabular-nums"] },
   nothingNew: { color: C.muted, fontSize: T.small, paddingHorizontal: 4 },
   older: { marginHorizontal: 12, marginTop: 8, marginBottom: 10, gap: 6 },
   // A quiet row that says it opens, lighter than the cards under it.
-  olderHead: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: TAP, paddingHorizontal: 14, paddingVertical: 8, borderRadius: R.row, borderWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  olderHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: TAP,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: R.row,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: C.line,
+  },
   olderWords: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 8 },
   olderTitle: { color: C.muted, fontSize: T.label, fontWeight: "600" },
   olderCount: { color: C.muted, fontWeight: "600", fontVariant: ["tabular-nums"] },
@@ -317,5 +308,5 @@ const styles = StyleSheet.create({
   dayBtn: { alignSelf: "flex-start", paddingVertical: 6, paddingHorizontal: 14 },
   dayText: { color: C.accent, fontSize: T.small, fontWeight: "600" },
   calm: { paddingTop: 40, alignItems: "center", gap: 6, paddingHorizontal: 24 },
-  calmTitle: { color: C.text, fontSize: T.heading, fontWeight: "600" },
+  calmTitle: { color: C.muted, fontSize: T.label, fontWeight: "600" },
 });

@@ -33,10 +33,10 @@ export function ideaHref(n: NextIdea) {
 export const WHY_WORD: Partial<Record<Why, string>> = {
   decide: "Decide",
   prompt: "Prompt",
-  unread: "Unread",
+  unread: "New",
   limit: "Usage limit",
   ended: "Ended",
-  "cut off": "Cut off",
+  "cut off": "Lost connection",
   starting: "Starting",
   archived: "Archived",
 };
@@ -86,10 +86,14 @@ export function taskLine(t: Task, p: LineParts): string {
   if (t.why === "limit") return continueLine(p.limit, p.now) ?? FALLBACK.limit;
   if (t.why === "decide" && p.waiting) {
     const ask = p.waiting.card?.asks.find((a) => !a.superseded) ?? p.waiting.earlier[0]?.asks[0];
-    const q = ask ? firstLine(ask.text) : null;
+    // A yes/no card's question is its Needs you note, not a numbered ask.
+    const q = ask ? firstLine(ask.text) : p.waiting.card?.asksNote ? firstLine(p.waiting.card.asksNote) : null;
     if (q) return q;
     if (p.waiting.prompt) return p.waiting.said ? (firstLine(p.waiting.said) ?? FALLBACK.prompt) : FALLBACK.prompt;
   }
   const said = p.reply ? firstLine(p.reply) : null;
-  return said ?? lastAsked(t) ?? FALLBACK[t.why];
+  const line = said ?? lastAsked(t);
+  // A failure leads its line, so a quiet row still says it.
+  if (t.why === "cut off") return line ? `Lost connection · ${line}` : FALLBACK[t.why];
+  return line ?? FALLBACK[t.why];
 }

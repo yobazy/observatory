@@ -3,7 +3,7 @@
 // closes it. The app's context menus (Menu.tsx) open as one at phone width,
 // rows 48px tall, anything destructive in red at the bottom; a thread's ⋯
 // (ThreadSheet.tsx) uses one too.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { MenuItem } from "../components/Menu";
 import "./sheet.css";
@@ -26,12 +26,15 @@ function useExit(onClose: () => void): [boolean, () => void] {
 export function Sheet({
   label,
   title,
+  focus,
   onClose,
   children,
 }: {
   label: string;
   /** A line over the rows: what the sheet acts on. */
   title?: ReactNode;
+  /** What takes the focus when it opens (a search field), else the sheet. */
+  focus?: RefObject<HTMLElement | null>;
   onClose: () => void;
   children: (close: () => void) => ReactNode;
 }) {
@@ -40,7 +43,7 @@ export function Sheet({
   const [drag, setDrag] = useState(0);
 
   useEffect(() => {
-    panel.current?.focus();
+    (focus?.current ?? panel.current)?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
@@ -49,7 +52,7 @@ export function Sheet({
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
-  }, [exit]);
+  }, [exit, focus]);
 
   // A swipe down from the grabber, or from the rows when they're scrolled
   // to the top, pulls the sheet down with the finger.

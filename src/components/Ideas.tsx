@@ -24,6 +24,7 @@ import { resumeIdea } from "../nebula/parkRunner";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
 import { RailButton } from "./RailButton";
+import { Empty } from "./Marks";
 
 const UNSORTED = "unsorted";
 
@@ -75,11 +76,13 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
     <section className="usage ideas" aria-labelledby="ideas-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="ideas-title">Ideas</h1>
+          <h1 id="ideas-title" title="Write ideas here, or save them from quick capture or a thread.">
+            Ideas
+          </h1>
           <p className="usage-sub">
             {open.length
               ? [`${open.length} to start`, late && `${late} overdue`, soon && `${soon} due soon`].filter(Boolean).join(" · ")
-              : "Nothing waiting to start. Write ideas here, or save them from quick capture or a thread."}
+              : "Nothing waiting to start"}
           </p>
         </div>
         <div className="usage-controls" ref={controls}>
@@ -186,7 +189,7 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           </section>
         ))}
         {!shown.length && (ideas.length > 0 || show === "done") && (
-          <p className="usage-empty">{query || focus ? "No idea matches." : show === "done" ? "Nothing done yet." : ""}</p>
+          <Empty line={query || focus ? "No idea matches" : show === "done" ? "Nothing done yet" : ""} />
         )}
       </div>
 
@@ -491,7 +494,7 @@ export function IdeasEntry() {
   const on = state.view === "ideas";
   return (
     <button
-      className={`side-stat${on ? " is-on" : ""}`}
+      className={`side-stat${on ? " is-on" : ""}${open.length ? "" : " is-zero"}`}
       onClick={() => (on ? setState({ view: "sessions" }) : openIdeas())}
       title={`Ideas: ${open.length ? `${open.length} to start` : "none yet"}${late ? `, ${late} overdue` : ""}. Things written down to start later, by project, with a priority and a deadline (⇧⌘I)`}
     >

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { badgeCount, hostFor, intentOf, machineWith, targetOf } from "@/push/route";
+import { badgeCount, hostFor, intentOf, machineWith, screenOf, targetOf } from "@/push/route";
 import { agent } from "./fixtures";
 
 // The body apns.rs sends for a thread waiting on you.
@@ -17,6 +17,16 @@ describe("a notification's tap", () => {
 
   it("falls back to the link when there's no thread key", () => {
     expect(targetOf({ link: "/?thread=a%2F7", machine: "mac" })).toEqual({ thread: "a/7", machine: "mac" });
+  });
+
+  it("a check-in opens Tasks and the morning brief Chat; neither names a thread", () => {
+    const checkIn = { aps: { alert: { title: "3 finished: blog, plantwise ×2" } }, machine: "pc", open: "tasks" };
+    const brief = { aps: { alert: { title: "Morning: 1 waits on you" } }, machine: "pc", open: "chat" };
+    expect(targetOf(undefined, checkIn)).toBeNull();
+    expect(screenOf(undefined, checkIn)).toBe("tasks");
+    expect(screenOf({ open: "chat" }, brief)).toBe("chat");
+    expect(screenOf(payload)).toBeNull();
+    expect(screenOf({ open: "settings" })).toBeNull();
   });
 
   it("the test buzz is about no thread", () => {

@@ -40,6 +40,7 @@ mod phone_serve;
 mod pick_shot;
 mod preview;
 mod project_add;
+mod quick_entry;
 mod reader_extras;
 mod relocate;
 mod review;
@@ -155,6 +156,10 @@ pub fn run() {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 board::window_gone(tauri::Manager::app_handle(window), window.label());
             }
+            // Quick entry hides when you click into another app (S99).
+            if quick_entry::hides_on(window.label(), event) {
+                let _ = window.hide();
+            }
         })
         .setup(|app| {
             main_window(app.handle())?;
@@ -210,6 +215,7 @@ pub fn run() {
             mockup::mockup_poll,
             mockup::mockup_pins,
             board::open_board,
+            quick_entry::quick_entry,
             machine_window::machine_check,
             machine_window::open_machine,
             machine_pair::pair_machine,

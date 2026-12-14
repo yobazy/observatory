@@ -9,6 +9,7 @@ import { duration, summarize, type Turn } from "../nebula/turnsummary";
 import { noteTurn } from "../nebula/verdicts";
 import { Resizer, TURN_STRIP, useColumnWidth } from "./Resizer";
 import type { Agent, Worktree } from "../nebula/types";
+import { ToneMark } from "./Marks";
 
 const OPEN_KEY = "observatory.turnStrip.open";
 
@@ -101,19 +102,23 @@ export function useTurn(agent: Agent): Turn | null {
 const harness = (agent: Agent) => (agent.kind === "codex" ? "Codex" : "Claude");
 
 function Mark({ ok }: { ok: boolean | null }) {
-  return ok === null ? (
-    <span className="ts-mark is-pending" aria-label="Running">
-      …
-    </span>
-  ) : ok ? (
-    <span className="ts-mark is-ok" aria-label="Worked">
-      ✓
-    </span>
-  ) : (
-    <span className="ts-mark is-bad" aria-label="Failed">
-      ✕
+  return (
+    <span className="ts-mark" role="img" aria-label={ok === null ? "Running" : ok ? "Worked" : "Failed"}>
+      <ToneMark tone={ok === null ? "pending" : ok ? "good" : "bad"} />
     </span>
   );
+}
+
+/** How many of the headline's facts the line shows. */
+const SHOWN_PARTS = 2;
+
+/** Which facts the line keeps first: a question for you, then a failure,
+ *  then the rest in the summary's order (the sort is stable). */
+const TONE_RANK = (tone: string | null) => (tone === "ask" ? 0 : tone === "bad" ? 1 : 2);
+
+/** The facts a one-line summary keeps, here and in the Inbox. */
+export function topFacts<P extends { tone: string | null }>(headline: P[]): P[] {
+  return [...headline].sort((a, b) => TONE_RANK(a.tone) - TONE_RANK(b.tone)).slice(0, SHOWN_PARTS);
 }
 
 /** One quiet line above the terminal: what the thread did in its latest
@@ -141,18 +146,31 @@ export function TurnStrip({ agent, worktree }: { agent: Agent; worktree: Worktre
   // A finished turn that left changes behind: reviewing them is the next step.
   const reviewable = !working && sum.edited.length > 0 && !!git && !("error" in git) && changedFiles(git) > 0;
 
+  // The two facts that matter most, each after a mark for its tone; the
+  // turn's length and the rest are on hover, and all of it a click away.
+  const shown = topFacts(sum.headline);
+  const facts = [working ? `Working for ${took}` : `Last turn took ${took}`, ...sum.headline.map((p) => p.text)].join("\n");
+
   return (
     <div className={`turn-strip${open ? " is-open" : ""}`}>
       <div className="ts-row">
-        <button className="ts-line" onClick={toggle} aria-expanded={open} title={open ? "Hide this turn" : "Show this turn"}>
-          <span className="ts-lead">{working ? `Working · ${took}` : `Last turn · ${took}`}</span>
+        <button className="ts-line" onClick={toggle} aria-expanded={open} title={`${facts}\n\n${open ? "Hide this turn" : "Show this turn"}`}>
+          {working && <span className="ts-lead">Working · {took}</span>}
           <span className="ts-parts">
-            {sum.headline.map((p, i) => (
+            {shown.map((p) => (
               <span key={p.text} className={`ts-part${p.tone ? ` is-${p.tone}` : ""}`}>
-                {i > 0 && <span className="ts-sep" aria-hidden>·</span>}
+                <ToneMark tone={p.tone} />
                 {p.text}
               </span>
             ))}
+            {sum.headline.length > shown.length && (
+              <span className="ts-more">
+                <span aria-hidden>+{sum.headline.length - shown.length}</span>
+                <span className="sr-only">
+                  , and {sum.headline.filter((p) => !shown.includes(p)).map((p) => p.text).join(", ")}
+                </span>
+              </span>
+            )}
           </span>
           {!working && ago && <span className="ts-ago">{ago === "now" ? "just now" : `${ago} ago`}</span>}
           <span className="ts-chev" aria-hidden>

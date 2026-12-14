@@ -83,6 +83,7 @@ fn waiting_note() -> Note {
         waiting: 2,
         project: Some("p1".into()),
         needs_you: true,
+        open: None,
     }
 }
 
@@ -138,6 +139,7 @@ fn a_finished_note_has_no_category_and_a_test_no_thread() {
     let finished = Note {
         title: "agent-1 finished".into(),
         needs_you: false,
+        open: None,
         ..waiting_note()
     };
     let p = payload(&finished, "pc");
@@ -150,6 +152,7 @@ fn a_finished_note_has_no_category_and_a_test_no_thread() {
         waiting: 0,
         project: None,
         needs_you: false,
+        open: None,
     };
     assert_eq!(
         payload(&test, "pc"),

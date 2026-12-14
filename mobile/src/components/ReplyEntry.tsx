@@ -7,8 +7,11 @@
 // sending only the picks: what's in the reply box stays there), or "Fill ★
 // 2 of 3". Round 3: a tap on an option while its picks are held stops
 // them going and changes them (`tapOption`, as the Decisions card does);
-// held when the app was closed, the card says it wasn't sent.
-import { memo, useMemo } from "react";
+// held when the app was closed, the card says it wasn't sent. S105: in the
+// reader, what it said sits in a grey bubble (`bubble`), its thinking line
+// above and its files under; a lead's chat has its own bubble around it.
+// S106: a reply just in (`land`) has its chips follow it in, 60 ms apart.
+import { memo, useMemo, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { isCard, readCard } from "@shared/nebula/replycard";
 import { thoughtLine, type Entry } from "@shared/nebula/transcript";
@@ -28,6 +31,8 @@ import { haptic } from "@/lib/haptics";
 import { Markdown } from "./Markdown";
 import { ReplyCard } from "./ReplyCard";
 import { FileChips } from "./FileChips";
+import { ReplyBubble } from "./Bubble";
+import { ARRIVE, Land } from "./Arrival";
 import { C, LH, T } from "@/theme";
 
 /** The reader's Deliver: a reply typed into the thread through the outbox
@@ -64,6 +69,8 @@ export const ReplyEntry = memo(function ReplyEntry({
   deliver,
   files,
   skip,
+  bubble,
+  land,
 }: {
   hostId: string;
   agent: Agent;
@@ -74,6 +81,10 @@ export const ReplyEntry = memo(function ReplyEntry({
   files?: string[];
   /** Messages that aren't you speaking (a lead's event lines). */
   skip?: Skip;
+  /** Draw what it said in a reply's bubble (the reader's; S105). */
+  bubble?: boolean;
+  /** Just in (S106): its card's chips and its files follow it, one after another. */
+  land?: boolean;
 }) {
   const card = useMemo(() => readCard(e.text), [e.text]);
   const key = threadKey(hostId, agent.id);
@@ -82,12 +93,19 @@ export const ReplyEntry = memo(function ReplyEntry({
   const later = useLater(held.id);
   const unsent = useUnsent(held.id);
   const thought = e.thought ? <Text style={styles.note}>{thoughtLine(e.thought.secs)}</Text> : null;
-  const chips = files?.length ? <FileChips hostId={hostId} paths={files} thread={agent.id} /> : null;
+  // After the card's own chips and its Needs you, when it has them.
+  const before = isCard(card) ? card.chips.length + (card.asks.length || card.asksNote ? 1 : 0) : 0;
+  const chips = files?.length ? (
+    <Land on={!!land} delay={ARRIVE.chipStep * (before + 1)}>
+      <FileChips hostId={hostId} paths={files} thread={agent.id} />
+    </Land>
+  ) : null;
+  const said = (body: ReactNode) => (bubble ? <ReplyBubble>{body}</ReplyBubble> : body);
   if (!isCard(card))
     return (
       <View style={{ gap: 8 }}>
         {thought}
-        <Markdown text={e.text} />
+        {said(<Markdown text={e.text} />)}
         {chips}
       </View>
     );
@@ -96,12 +114,14 @@ export const ReplyEntry = memo(function ReplyEntry({
   return (
     <View style={{ gap: 8 }}>
       {thought}
+      {said(
       <ReplyCard
         card={card}
         picks={answered ?? (live && taps?.n === e.n ? taps.picks : {})}
         answered={!!answered}
         said={cards.said[e.n]}
         live={live}
+        land={land}
         onPick={(n, letter) => void tapOption(held.id, key, e.n, n, letter)}
         hold={{
           later,
@@ -111,7 +131,8 @@ export const ReplyEntry = memo(function ReplyEntry({
           onUndo: () => undoSoon(held),
         }}
         onQuick={(text) => quick(hostId, agent, e.n, text, deliver)}
-      />
+      />,
+      )}
       {chips}
     </View>
   );

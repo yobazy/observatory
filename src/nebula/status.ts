@@ -58,12 +58,17 @@ export function harnessLabel(a: Agent): string {
   return a.custom_harness ?? KIND_LABEL[a.kind];
 }
 
-/** The harness most tasks use: the one not worth naming on every row. */
-export function usualHarness(agents: Agent[]): string | null {
+/** The harness most open tasks use: the one not worth naming on every row.
+ *  Worked out once per change to the threads (the store replaces the record
+ *  on each), not once per row; archived threads don't count, and a tie goes
+ *  to the name first in the alphabet, so it doesn't flicker. */
+const usual = new WeakMap<object, string | null>();
+export function usualHarness(agents: Record<string, Agent>): string | null {
+  if (usual.has(agents)) return usual.get(agents)!;
   const counts = new Map<string, number>();
-  for (const a of agents) counts.set(harnessLabel(a), (counts.get(harnessLabel(a)) ?? 0) + 1);
-  let best: string | null = null;
-  for (const [h, n] of counts) if (best === null || n > counts.get(best)!) best = h;
+  for (const a of Object.values(agents)) if (!a.archived) counts.set(harnessLabel(a), (counts.get(harnessLabel(a)) ?? 0) + 1);
+  const best = [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]))[0]?.[0] ?? null;
+  usual.set(agents, best);
   return best;
 }
 

@@ -17,7 +17,9 @@ import { DEFAULT_STALE_DAYS } from "./triage.ts";
 import { DEFAULT_TASK_BUDGET } from "./stuck.ts";
 import { DEFAULT_PARK_DAYS } from "./park.ts";
 import { QUICK_CAPTURE_DEFAULT } from "./quickCapture.ts";
+import { QUICK_ENTRY_DEFAULT } from "./quickEntry.ts";
 import { machineList } from "./machines.ts";
+import { BRIEF_AT, CHECK_INS, QUIET_FROM, QUIET_TO, readPushPrefs } from "./pushPrefs.ts";
 
 /** Everything a row's value is read from. */
 export interface ChangeCtx {
@@ -110,6 +112,7 @@ const HAND: Record<string, Default> = {
   // Reading & previews
   "reader-text-size": pref("readerText", "medium"),
   "reader-width": pref("readerWidth", "reading"),
+  "chat-bubbles": pref("chatBubbles", true),
   "notes-folder": pref("notesFolder", ""),
   "preview-placement": pref("previewPlacement", "over"),
   "preview-hover": pref("previewOnHover", true),
@@ -171,9 +174,31 @@ const HAND: Record<string, Default> = {
   },
   "sand-sound": pref("sandSound", false),
   "quiet-hours": {
-    read: (c) => [c.prefs.quietFrom ?? "", c.prefs.quietTo ?? ""],
-    def: ["", ""],
-    reset: () => ({ kind: "prefs", prefs: { quietFrom: undefined, quietTo: undefined } }),
+    read: (c) => {
+      const p = readPushPrefs(c.prefs);
+      return [p.quietOn, p.quietFrom, p.quietTo];
+    },
+    def: [true, QUIET_FROM, QUIET_TO],
+    reset: () => ({ kind: "prefs", prefs: { quietHours: undefined, quietFrom: undefined, quietTo: undefined } }),
+  },
+  "quiet-days": { read: (c) => readPushPrefs(c.prefs).quietDays.every(Boolean), def: true, reset: () => ({ kind: "prefs", prefs: { quietDays: undefined } }) },
+  // Set on the phone (S98); reset here like any other.
+  "phone-pushes": {
+    read: (c) => {
+      const p = readPushPrefs(c.prefs);
+      return [p.pushWaiting, p.pushStopped, p.pushFinished];
+    },
+    def: [true, true, false],
+    reset: () => ({ kind: "prefs", prefs: { pushWaiting: undefined, pushStopped: undefined, pushFinished: undefined } }),
+  },
+  "phone-check-ins": { read: (c) => readPushPrefs(c.prefs).checkIns.join(","), def: CHECK_INS.join(","), reset: () => ({ kind: "prefs", prefs: { checkIns: undefined } }) },
+  "phone-brief": {
+    read: (c) => {
+      const p = readPushPrefs(c.prefs);
+      return [p.briefOn, p.briefAt];
+    },
+    def: [false, BRIEF_AT],
+    reset: () => ({ kind: "prefs", prefs: { briefOn: undefined, briefAt: undefined } }),
   },
   "menu-bar": pref("keepInMenuBar", true),
   // Privacy
@@ -182,6 +207,7 @@ const HAND: Record<string, Default> = {
   "use-log": pref("keepUseLog", false),
   // Shortcuts
   "quick-capture": pref("quickCapture", QUICK_CAPTURE_DEFAULT),
+  "quick-entry": pref("quickEntry", QUICK_ENTRY_DEFAULT),
 };
 
 /** A data row's default: its `def`, read the way its control reads it. */

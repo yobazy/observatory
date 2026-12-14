@@ -3,6 +3,9 @@
 // clears the box in the same moment; the message shows in the thread at
 // once and is the outbox's from then on (outbox.ts), so typing on, leaving
 // the thread or losing the connection never changes or loses what went.
+// S106: while the turn runs, Send gives way to a round Stop, fading in
+// where it stood, and comes back as the turn ends.
+import { useEffect, useRef } from "react";
 import { draftKey, useDraft } from "@/nebula/drafts";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
@@ -17,6 +20,7 @@ import { withHeard } from "@/lib/dictation";
 import { Press } from "./Motion";
 import { typeInto } from "./ReplyEntry";
 import { useKeyboardUp } from "@/lib/keyboard";
+import { Fade } from "./Arrival";
 
 /** `after`: the transcript's last entry on screen, so its copy of this message is found after it. */
 export function Composer({ hostId, agent, bottom, after }: { hostId: string; agent: Agent; bottom: number; after: number }) {
@@ -26,6 +30,10 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   const dictation = useDictation(hostId) && !agent.archived;
   // On the keyboard the home indicator's room isn't there.
   const keyboard = useKeyboardUp();
+  // The button drawn at first is simply there; one swapped in fades in.
+  const opened = useRef(false);
+  useEffect(() => void (opened.current = true), []);
+  const stopping = running && !text.trim();
 
   const send = () => {
     if (agent.archived) return;
@@ -57,8 +65,9 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
         accessibilityLabel={`Reply to ${agent.name}`}
       />
       {dictation && <Mic hostId={hostId} onText={(heard) => setText((t) => withHeard(t, heard))} />}
-      {running && !text.trim() ? (
-        <Press onPress={() => void stop()} hitSlop={4} scaleTo={0.9} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel="Stop">
+      <Fade key={stopping ? "stop" : "send"} on={opened.current}>
+      {stopping ? (
+        <Press onPress={() => void stop()} hitSlop={4} scaleTo={0.9} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel={`Stop ${agent.name}`}>
           <View style={styles.square} />
         </Press>
       ) : (
@@ -74,6 +83,7 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
           <Text style={styles.arrow}>↑</Text>
         </Press>
       )}
+      </Fade>
     </View>
   );
 }
@@ -105,7 +115,7 @@ const styles = StyleSheet.create({
     maxHeight: 140,
   },
   btn: { width: 40, height: 40, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  stop: { backgroundColor: C.raised, borderWidth: 1, borderColor: C.error },
-  square: { width: 13, height: 13, borderRadius: 2, backgroundColor: C.error },
+  stop: { backgroundColor: C.raised, borderWidth: StyleSheet.hairlineWidth, borderColor: C.muted },
+  square: { width: 12, height: 12, borderRadius: 3, backgroundColor: C.text },
   arrow: { color: C.accentInk, fontSize: 21, fontWeight: "800", marginTop: -2 },
 });

@@ -1,7 +1,8 @@
 // Chat with a project (S77): a lead's thread opens as its project's chat,
 // as on the desktop (ProjectChat.tsx), not as the reader or the terminal.
 // Its face in the top bar (blinking, with a dot: idle, working, something
-// for you), its replies on the left in its tint, yours on the right, the
+// for you), its replies on the left, yours on the right (S105: in the
+// project's tint, with times as dividers), the
 // app's [observatory] lines as small event lines, under a reply the tasks it
 // started and its asks with Yes and No, and a reply box. A message sent
 // while it's busy waits on the phone and goes when its turn ends. Terminal,
@@ -9,7 +10,7 @@
 // S97: the assistant's chat too (the Chat tab, `bare` there: its own header
 // row in place of the top bar's), with the tasks its replies name under
 // them and a compact row when one finishes or needs you.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -36,7 +37,7 @@ import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { mix } from "@/lib/colors";
 import { AskPanel } from "./AskPanel";
-import { AskRow, DayLine, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
+import { AskRow, EventLine, Mine, Question, Said, TaskCard, tintOf, Typing } from "./ChatParts";
 import { LeadFace, useBlink, type FaceStatus } from "./LeadFace";
 import { Mic, useDictation } from "./Mic";
 import { Breathe } from "./Motion";
@@ -48,11 +49,32 @@ import { C, R, TAP } from "@/theme";
 import { useThreadCards } from "@/nebula/useCards";
 import { eventLines } from "@/nebula/replyCards";
 import { ReplyEntry } from "./ReplyEntry";
+// S105: your bubbles in the project's tint, times only where time has passed.
+import { chatDividers } from "@/nebula/chatDividers";
+import { mineTint } from "@/lib/bubbles";
+import { useProjectHue } from "@/nebula/useProjectHue";
+import { TimeDivider } from "./Bubble";
 import { AnswerBar } from "./AnswerBar";
 
 type Row = { key: string; view: () => React.ReactNode };
 
-export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: string; lead: LeadEntry; agent: Agent; assistant?: boolean; bare?: "tab" | "embedded" }) {
+export function LeadChat({
+  hostId,
+  lead,
+  agent,
+  assistant,
+  bare,
+  above,
+  tools,
+}: {
+  hostId: string;
+  lead: LeadEntry;
+  agent: Agent;
+  assistant?: boolean;
+  bare?: "tab" | "embedded";
+  /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode;
+  /** First in the header's right: Go to on Chat (S107). */ tools?: ReactNode;
+}) {
   const agents = useApp((s) => liveOf(s, hostId).world.agents);
   const projects = useApp((s) => liveOf(s, hostId).world.projects);
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
@@ -74,7 +96,10 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
     return () => setShownThread(null);
   }, [hostId, agent.id]);
   useEffect(() => {
-    if (agent.unseen && up) void conn(hostId).send("MarkAgentSeen", { id: agent.id }).catch(() => {});
+    if (agent.unseen && up)
+      void conn(hostId)
+        .send("MarkAgentSeen", { id: agent.id })
+        .catch(() => {});
   }, [hostId, agent.id, agent.unseen, up]);
 
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
@@ -143,16 +168,21 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
     setAnswering(null);
   };
 
+  // The project's tint on your bubbles; the assistant's and the top lead's
+  // chats have no project, and keep the plain colour.
+  const hue = useProjectHue(hostId, lead.projectId);
+  const mineColor = mineTint(hue);
+
   const rows = useMemo((): Row[] => {
     const out: Row[] = [];
     const starts = runStarts(items);
-    const days = dayLabels(items);
+    const times = chatDividers(items);
     for (const it of items) {
-      const day = days.get(it.key);
-      if (day) out.push({ key: `d${it.key}`, view: () => <DayLine text={day} /> });
+      const time = times.get(it.key);
+      if (time) out.push({ key: `d${it.key}`, view: () => <TimeDivider label={time} /> });
       out.push(...itemRows(it, starts.has(it.key)));
     }
-    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
+    for (const m of [...failed, ...sent, ...queued]) out.push({ key: m.id, view: () => <Mine text={m.text} tint={mineColor} dim={m.state !== "sent"} footer={<OutNote item={m} />} /> });
     const lastIsPet = items.length > 0 && items[items.length - 1].kind === "pet" && !sent.length && !queued.length;
     if (working) out.push({ key: "typing", view: () => <Typing lead={lead} first={!lastIsPet} /> });
     return out;
@@ -160,7 +190,7 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
     function itemRows(it: ChatItem, first: boolean): Row[] {
       switch (it.kind) {
         case "me":
-          return [{ key: it.key, view: () => <Mine text={it.text} /> }];
+          return [{ key: it.key, view: () => <Mine text={it.text} tint={mineColor} /> }];
         case "event":
           return [{ key: it.key, view: () => <EventLine hostId={hostId} text={it.text} thread={it.thread && agents[it.thread] && !agents[it.thread].archived ? it.thread : undefined} /> }];
         case "task":
@@ -226,14 +256,19 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
         }
       }
     }
-  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead]);
+  }, [items, sent, queued, failed, working, lead, agents, latest, agent, cards, toLead, mineColor]);
 
   const tint = tintOf(lead);
   const asking = !!ask;
-  const placeholder = answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
+  const placeholder =
+    answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
   const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
   const headerTitle = () => (
-    <View style={styles.title} accessibilityRole="header" accessibilityLabel={`${assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}>
+    <View
+      style={styles.title}
+      accessibilityRole="header"
+      accessibilityLabel={`${assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}
+    >
       <Breathe on={working}>
         <LeadFace pet={lead.pet} size={32} frame={frame} status={status} />
       </Breathe>
@@ -250,6 +285,7 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
   );
   const headerRight = () => (
     <View style={styles.right}>
+      {tools}
       <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open its terminal, the raw session">
         <Text style={styles.link}>Terminal</Text>
       </Pressable>
@@ -279,6 +315,7 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
         <Stack.Screen options={{ headerTitle, headerRight }} />
       )}
       <OfflineBar />
+      {above ? <View style={styles.above}>{above}</View> : null}
       <FlatList
         inverted
         data={[...rows].reverse()}
@@ -289,13 +326,7 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
         keyboardDismissMode="interactive"
         ListEmptyComponent={
           <Text style={styles.empty}>
-            {t === undefined
-              ? `Reading ${assistant ? "the assistant's" : "the lead's"} thread…`
-              : t === null
-                ? "Its conversation shows here once it writes some."
-                : assistant
-                  ? "Text it like a person: a question gets the answer up top, and longer work becomes a task."
-                  : "Nothing said yet. Say hello, or give it a task."}
+            {t === undefined ? `Reading ${assistant ? "the assistant's" : "the lead's"} thread…` : t === null ? "Its conversation shows here once it writes some." : "Nothing said yet."}
           </Text>
         }
       />
@@ -348,26 +379,19 @@ export function LeadChat({ hostId, lead, agent, assistant, bare }: { hostId: str
 
 const statusWord = (s: FaceStatus) => (s === "idle" ? "idle" : s === "working" ? "working" : "has something for you");
 
-/** "Today", "Yesterday" or a date before the first item of each day. */
-function dayLabels(items: ChatItem[], now = new Date()): Map<string, string> {
-  const out = new Map<string, string>();
-  const dayOf = (sec: number) => new Date(sec * 1000).toDateString();
-  const today = now.toDateString();
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
-  let last: string | null = null;
-  for (const it of items) {
-    if (!("at" in it)) continue;
-    const d = dayOf(it.at);
-    if (d === last) continue;
-    last = d;
-    out.set(it.key, d === today ? "Today" : d === yesterday ? "Yesterday" : new Date(it.at * 1000).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }));
-  }
-  return out;
-}
-
 const styles = StyleSheet.create({
   title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230, flexShrink: 1 },
-  bareHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  above: { paddingHorizontal: 12, paddingTop: 10 },
+  bareHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: C.line,
+  },
   name: { fontSize: 16, fontWeight: "700" },
   meta: { color: C.faint, fontSize: 12 },
   right: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 4 },

@@ -30,12 +30,15 @@ function WorkflowMetrics() {
           <label className="setting-label" htmlFor="set-metrics">
             Note how I use Observatory
           </label>
-          <span className="setting-hint">
-            The views you open and how long you stay, what you start, answer and try again, where you fall back to the
-            terminal, and errors by kind, from this app, the web app and the phone, for the Metrics view and{" "}
-            <code>observatory metrics</code> on pc. Never what you type or read, file names or project names. Sent only
-            to your own machine. Off stops it at once.
-          </span>
+          <span className="setting-hint">For the Metrics view. Never what you type or read, file or project names; sent only to your own machine.</span>
+          <details className="setting-more">
+            <summary>What it notes</summary>
+            <p>
+              The views you open and how long you stay, what you start, answer and try again, where you fall back to the
+              terminal, and errors by kind, from this app, the web app and the phone, for the Metrics view and{" "}
+              <code>observatory metrics</code> on pc. Off stops it at once.
+            </p>
+          </details>
         </div>
         <Switch id="set-metrics" on={metricsOn(prefs)} onChange={(on) => void savePrefs({ ...prefs, keepMetrics: on })} />
       </Setting>
@@ -44,7 +47,7 @@ function WorkflowMetrics() {
           <label className="setting-label" htmlFor="set-metrics-to">
             Kept on
           </label>
-          <span className="setting-hint">
+          <span className="setting-hint is-shown">
             {IS_WEB
               ? "The machine this page comes from."
               : hub

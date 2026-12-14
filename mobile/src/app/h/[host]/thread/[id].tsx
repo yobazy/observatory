@@ -6,19 +6,20 @@
 // message you send shows at once, marked Sending…, then Sent, until the
 // transcript's own copy takes its place. S96: a Progress strip over the
 // conversation, folded: its todo list, changes, PR and checks, context.
+// S107: "2 ›" by ⋯ opens the next thread waiting on you.
+// S105: your messages in the project's tint, its replies in grey bubbles,
+// and the time only where time has passed. S106: a reply arrives in steps
+// (ThreadChat): Seen, the pill's word, then the reply landing with a tap.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { liveStep, type Entry } from "@shared/nebula/transcript";
 import { useApp, useHost, useLive } from "@/nebula/store";
 import { conn } from "@/nebula/client";
 import { terminalHref, useHostId } from "@/nebula/routes";
 import { useTranscript } from "@/nebula/useTranscript";
 import { useTerminalAsk } from "@/nebula/useTerminalAsk";
 import { threadActions } from "@/nebula/threadActions";
-import { statusWord } from "@/nebula/home";
-import { EntryView } from "@/components/Entry";
 import { AskPanel } from "@/components/AskPanel";
 import { Composer } from "@/components/Composer";
 import { StatusDot } from "@/components/StatusDot";
@@ -33,35 +34,38 @@ import { useLeadOf } from "@/nebula/useLeads";
 import { isAssistant } from "@shared/nebula/assistant";
 import { assistantLead } from "@/nebula/assistant";
 // S80: replies read as cards, their decisions answered with taps.
-import { ReplyEntry, typeInto } from "@/components/ReplyEntry";
+import { typeInto } from "@/components/ReplyEntry";
 import { AnswerBar } from "@/components/AnswerBar";
 import { useThreadCards } from "@/nebula/useCards";
 // S81: what it made, to preview full screen.
 import { useThreadFiles } from "@/nebula/useThreadFiles";
 import { FileChips } from "@/components/FileChips";
-import { Ripple, Skeleton } from "@/components/Motion";
+import { Ripple } from "@/components/Motion";
 import { isStarted, takeStarted } from "@/lib/joy";
 // S84: what you send shows at once, and goes on if you leave.
-import { noteTranscript, useShownOutbox, type OutItem } from "@/nebula/outbox";
-import { OutBubble } from "@/components/Outgoing";
+import { noteTranscript, useShownOutbox } from "@/nebula/outbox";
 import { LiveLine } from "@/components/LiveLine";
 import { readLive } from "@/nebula/liveLine";
 import { useReadIn } from "@/nebula/useTaskMemory";
 import { track } from "@/metrics/track";
 // S85: how full its context is, idle compactions, auto-continue.
-import { AutoContinueCard, ContextMeter, IdleDivider } from "@/components/Health";
+import { ContextMeter } from "@/components/Health";
 // S96: where its work stands, folded over the conversation.
 import { Progress } from "@/components/Progress";
+// S107: the next thread waiting on you, from the header.
+import { NextNeeding, useHopRun } from "@/components/NextNeeding";
 import { foldPr, type PullRequest } from "@shared/nebula/prFold";
 import { C } from "@/theme";
-
-/** A row of the conversation: an entry of its transcript, or a message of yours on its way (S84). */
-type Row = Entry | { out: OutItem };
+import { mineTint } from "@/lib/bubbles";
+import { useProjectHue } from "@/nebula/useProjectHue";
+import { ThreadChat } from "@/components/ThreadChat";
 
 /** A lead's thread is its project's chat (S77), as on the desktop. */
 export default function ThreadScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, via } = useLocalSearchParams<{ id: string; via?: string }>();
   const hostId = useHostId();
+  // S107: Next needing you's run goes on only through Next.
+  useHopRun(via);
   const { agents, worktrees } = useLive(hostId).world;
   const agent = agents[id];
   const lead = useLeadOf(hostId, id);
@@ -125,8 +129,9 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const out = useShownOutbox(hostId, id);
   useEffect(() => noteTranscript(hostId, id, transcript === null ? null : transcript?.entries), [hostId, id, transcript, out]);
   const lastN = transcript?.entries.length ? transcript.entries[transcript.entries.length - 1].n : -1;
-  const entries = useMemo((): Row[] => [...out.map((o): Row => ({ out: o })).reverse(), ...[...(transcript?.entries ?? [])].reverse()], [transcript, out]);
-  const step = agent?.status === "running" ? liveStep(transcript?.entries, false) : null;
+  // S105: the project's tint (S106: its pill's dot too).
+  const hue = useProjectHue(hostId, wt?.project_id);
+  const tint = mineTint(hue);
   // Round 1: what its terminal shows while it works, so there's no need to peek.
   const live = useMemo(() => (agent?.status === "running" && screen ? readLive(screen) : null), [agent?.status, screen]);
   // Its printed line seen once per visit, however often the live line comes
@@ -176,17 +181,20 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
             </View>
           ),
           headerRight: () => (
-            <Pressable
-              hitSlop={10}
-              onPress={() => {
-                haptic.tap();
-                setMenu(true);
-              }}
-              accessibilityLabel={`${agent.name}: actions`}
-              style={styles.more}
-            >
-              <Text style={styles.moreText}>⋯</Text>
-            </Pressable>
+            <View style={styles.right}>
+              <NextNeeding current={`${hostId}/${id}`} />
+              <Pressable
+                hitSlop={10}
+                onPress={() => {
+                  haptic.tap();
+                  setMenu(true);
+                }}
+                accessibilityLabel={`${agent.name}: actions`}
+                style={styles.more}
+              >
+                <Text style={styles.moreText}>⋯</Text>
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -219,41 +227,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         </View>
       ) : null}
       {transcript === null ? null : (
-        <FlatList
-          inverted
-          data={entries}
-          keyExtractor={(e: Row) => ("out" in e ? e.out.id : String(e.n))}
-          extraData={[cards, files]}
-          renderItem={({ item }) =>
-            "out" in item ? (
-              <OutBubble item={item.out} />
-            ) : // S80: a reply written as a card reads as one.
-            item.kind === "claude" ? (
-              <ReplyEntry hostId={hostId} agent={agent} e={item} cards={cards} deliver={typeInto(hostId, agent)} files={files.byEntry[item.n]} />
-            ) : item.kind === "summary" ? (
-              <View>
-                <IdleDivider hostId={hostId} agentId={agent.id} entry={item} />
-                <EntryView e={item} last={item.n === lastN} />
-              </View>
-            ) : (
-              <EntryView e={item} last={item.n === lastN} />
-            )
-          }
-          contentContainerStyle={styles.list}
-          ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
-          keyboardDismissMode="interactive"
-          ListHeaderComponent={
-            <>
-              <AutoContinueCard hostId={hostId} agentId={agent.id} />
-              {agent.status === "running" ? (
-                <LiveLine hostId={hostId} agentId={agent.id} step={step} live={live} onSeen={onLiveSeen} />
-              ) : (
-                <Text style={styles.state}>{statusWord(agent.status)}</Text>
-              )}
-            </>
-          }
-          ListEmptyComponent={transcript === undefined ? <Skeleton rows={4} kind="bubbles" label="Reading" /> : <Text style={styles.state}>Nothing said yet.</Text>}
-        />
+        <ThreadChat hostId={hostId} agent={agent} transcript={transcript} out={out} cards={cards} files={files} tint={tint} hue={hue} live={live} onLiveSeen={onLiveSeen} />
       )}
       {ask ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={askFresh} bottom={insets.bottom} />
@@ -282,14 +256,14 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 }
 
 const styles = StyleSheet.create({
-  title: { alignItems: "center", maxWidth: 240 },
+  title: { alignItems: "center", maxWidth: 210 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   dotAt: { alignItems: "center", justifyContent: "center" },
   name: { color: C.text, fontSize: 16, fontWeight: "600", flexShrink: 1 },
   where: { color: C.faint, fontSize: 12 },
+  right: { flexDirection: "row", alignItems: "center", gap: 8 },
   more: { paddingHorizontal: 6 },
   moreText: { color: C.accent, fontSize: 24, lineHeight: 26 },
-  list: { paddingHorizontal: 16, paddingVertical: 14 },
   strip: { paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
   liveAlone: { paddingHorizontal: 16, paddingBottom: 12 },
   state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },

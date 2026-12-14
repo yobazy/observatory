@@ -15,6 +15,7 @@ import { leadActs, updateLeadActs } from "./leadActions";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
 import { longThread } from "./mockThread";
+import { mockTyped, withArrival } from "./mockArrival";
 import { withMockReview } from "./mockReview";
 
 const now = Date.now();
@@ -168,8 +169,7 @@ const LEADS: Record<string, { project: string | null; said: string[]; chat?: Sai
 /** Leads that haven't started their first turn, by project: no thread yet,
  *  and the folder trust prompt on screen until you pick a row. */
 const FRESH_LEADS: Record<string, string> = { lead6: "p5" };
-/** The row each fresh lead's trust prompt has marked, and whether it's
- *  been answered. */
+/** The row each fresh lead's trust prompt has marked, and whether it's been answered. */
 const trustRow: Record<string, number> = {};
 const trusted = new Set<string>();
 
@@ -616,12 +616,12 @@ export function startMock(handlers: Map<string, PtyHandler>) {
         else if (k === "\r" && cur) setState((s) => ({ agents: { ...s.agents, [id]: { ...cur, status: "finished", alive: false, status_changed_at: Date.now() } } }));
         return null;
       }
-      const picked = cur?.status === "needs_feedback" && /^\d$/.test(String(body.data));
+      const picked = cur?.status === "needs_feedback" && /^\d$/.test(String(body.data)), arrives = mockTyped(id, String(body.data));
       // A lead answers what was typed to it, when its turn ends.
       if (LEADS[id] && body.data !== "\r") typedTo[id] = String(body.data).replace(/\x1b\[20[01]~/g, "");
       if (cur && cur.status !== "running" && (body.data === "\r" || picked)) {
         setState((s) => ({ agents: { ...s.agents, [id]: { ...cur, status: "running", status_changed_at: Date.now() } } }));
-        const ms = 6_000 + Math.random() * 4_000;
+        const ms = arrives ?? 6_000 + Math.random() * 4_000;
         if (LEADS[id] && typedTo[id]) {
           const talk = (leadTalk[id] ??= []);
           const you = typedTo[id];
@@ -1111,7 +1111,7 @@ export function mockTranscript(s: State, agentId: string): Transcript | null {
     "**Cart sync applies one update at a time now, and the two-tab race is gone.**\n\n✅ Tests pass · 🟠 Not committed · ⚪ Dev server on :5173\n\nSync applied every update with `Promise.all`, so they **raced**. Now a worker applies the next update when the current one settles:\n\n```ts\nfor (const update of pending) {\n  await this.apply(update);\n}\n```\n\n**Needs you**\n1. Commit and push this?  A commit & push · B leave it for now\n2. Also cap retries at 30s?  A yes · B no\n\nI'd pick **1A, 2A**.\n\n**Details**\n\n| Pick | # | File · Change | Score | Time | Watch out |\n|---|---|---|---|---|---|\n| 1 | 1260 | `src/cart/sync.ts` · Apply updates one at a time | 4.0 | 12 ms | A slow update now holds up the ones behind it |\n| 2 | 1265 | `src/cart/retry.ts` · Back off between retries | 4.0 | 30 s | Retries past 30s are dropped |\n| 3 | 1259 | `src/cart/sync.test.ts` · Two tabs in order | 3.9 | 8 ms | — |\n\n- Updates apply in order\n- A failure stops the queue instead of being lost\n\n" +
       (agentId === "a3" ? "**🟠 Keep open:** the branch isn't pushed." : "**✅ Safe to close.** Nothing left in this thread."),
   );
-  return { entries, dropped: 0 };
+  return { entries: withArrival(agentId, entries), dropped: 0 };
 }
 
 /** The leads' answers log (leadAsk.ts) as the preview has it: a few of

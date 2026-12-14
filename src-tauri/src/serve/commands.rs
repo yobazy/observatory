@@ -376,9 +376,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         // The assistant (S97, assistant/).
         "assistant_status" => ok(crate::assistant::status()),
         "assistant_note_machines" => {
-            crate::assistant::note_machines(arg(a, "machines")?);
+            let machines: Vec<crate::assistant::context::Machine> = arg(a, "machines")?;
+            let before = crate::assistant::note_machines(machines.clone());
+            // What finished there since goes into the next check-in (S98).
+            super::brief::noted(&before, &machines);
             ok(true)
         }
+        // The morning brief (S98), for the phone's card.
+        "read_brief" => ok(super::brief::read_brief()),
         // Scheduled tasks (S93, schedules/).
         "schedules_list" => ok(crate::schedules::schedules_list()),
         "schedules_save" => res(crate::schedules::schedules_save(arg(a, "task")?)),

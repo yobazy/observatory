@@ -12,6 +12,7 @@ import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
 import { useMoveRequests } from "./nebula/moveThread";
+import { NEW_TASK } from "./components/Marks";
 import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
@@ -52,6 +53,7 @@ import { useHealthWatch } from "./nebula/healthLoad";
 import { useMainSyncWatch } from "./nebula/mainSyncRunner";
 import { useSchedulesWatch } from "./nebula/schedulesLoad";
 import { useMiniBoardBridge } from "./nebula/miniBoardBridge";
+import { useQuickEntryBridge } from "./nebula/quickEntryBridge";
 import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
@@ -133,6 +135,12 @@ export default function App() {
       setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
     }, []),
   );
+  // New task asked for elsewhere: an empty state's next step (Marks.tsx).
+  useEffect(() => {
+    const on = () => openLaunch();
+    window.addEventListener(NEW_TASK, on);
+    return () => window.removeEventListener(NEW_TASK, on);
+  }, [openLaunch]);
   // Dispatch, the day's to-do list; `text` is a list to paste in to begin with.
   const [dispatch, setDispatch] = useState<{ text: string } | null>(null);
   const openDispatch = useCallback((text = "") => {
@@ -233,6 +241,7 @@ export default function App() {
   useMainSyncWatch();
   useSchedulesWatch();
   useMiniBoardBridge();
+  useQuickEntryBridge();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();

@@ -26,7 +26,16 @@ const machine = (hostId: string, raw: Record<string, unknown> | null, agents = [
 describe("Up next on the phone", () => {
   it("shows the top five scored ideas from a machine's desktop prefs, and Start opens New task with the idea", () => {
     const pc = machine("pc", {
-      ideas: [scored("a", 4), scored("b", 0.25), scored("c", 1), scored("d", 2), scored("e", 0.5), scored("f", 0.5, { project: null }), { id: "raw", text: "Not scored", project: null, createdAt: 1 }, "junk"],
+      ideas: [
+        scored("a", 4),
+        scored("b", 0.25),
+        scored("c", 1),
+        scored("d", 2),
+        scored("e", 0.5),
+        scored("f", 0.5, { project: null }),
+        { id: "raw", text: "Not scored", project: null, createdAt: 1 },
+        "junk",
+      ],
       projectReach: { "/r/garden": 2 },
     });
     const next = upNext(ideaMachinesOf([pc, machine("mac", null)]), "2026-12-13");
@@ -63,6 +72,11 @@ describe("a task's line", () => {
     expect(taskLine(working, { now: NOW, reply: "**Started.** On it." })).toBe("Started. On it.");
     expect(taskLine(working, { now: NOW })).toBe("You: run the tests");
     expect(taskLine(one(agent("e", "wg", { status: "terminated" })), { now: NOW })).toBe("Ended");
+    // Cut off: said first, before what it was doing.
+    const cut = one(agent("c", "wg", { status: "disconnected", recent_prompts: [{ text: "sync the photos", at: 1 }] as never }));
+    expect(cut.why).toBe("cut off");
+    expect(taskLine(cut, { now: NOW, reply: "Synced 40 of 60." })).toBe("Lost connection · Synced 40 of 60.");
+    expect(taskLine(cut, { now: NOW })).toBe("Lost connection · You: sync the photos");
   });
 
   it("says the question Decisions shows, and the usage limit's card", () => {
@@ -74,6 +88,15 @@ describe("a task's line", () => {
     const t = tasksAcross({ machines: [machine("pc", null, [a])], decisions: ["pc/ask"], now: NOW })[0];
     expect(t.why).toBe("decide");
     expect(taskLine(t, { now: NOW, waiting: w })).toBe("Ship it today?");
+
+    // A yes/no card's question is its Needs you note, not what you asked.
+    const yn = waitingFrom(a, [
+      { n: 1, kind: "you", text: "blkwtr check" },
+      { n: 2, kind: "claude", text: "**Three sites are behind.**\n\n**Needs you**\nStart the catch-up run? You'd sign in to each site.\n\n🟠 Keep open: waiting on your yes" },
+    ]);
+    expect(taskLine({ ...t, agent: { ...t.agent, recent_prompts: [{ text: "blkwtr check", at: 1 }] as never } }, { now: NOW, waiting: yn })).toBe(
+      "Start the catch-up run? You'd sign in to each site.",
+    );
 
     const limit = one(agent("lim", "wg", { status: "finished" }));
     expect(limit.why).toBe("limit");

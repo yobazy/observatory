@@ -22,6 +22,8 @@ export const C = {
   idle: "#7f879c",
   error: "#e0708f",
   amber: "#f2b84b",
+  /** A reply's bubble in a chat (S105): the desktop's night `--bubble`. */
+  bubble: "#22262f",
   /** A row's pressed state. */
   press: "#182035",
   scrim: "rgba(4, 6, 12, 0.6)",

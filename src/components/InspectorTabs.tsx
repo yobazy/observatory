@@ -11,6 +11,7 @@ import type { Agent, Worktree } from "../nebula/types";
 import { PrLine } from "./Pr";
 import { PrPanel } from "./PrPanel";
 import { openLink, openServer, PlayGlyph, pretty, RunSetupDialog, StopGlyph, useStart } from "./Run";
+import { Empty } from "./Marks";
 
 const STATE_WORD: Record<PullRequest["state"], string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed" };
 
@@ -32,7 +33,7 @@ export function InspectorPr({ worktree }: { worktree: Worktree }) {
   const git = state.git[worktree.id];
   const status = git && !("error" in git) ? git : null;
   const pr = state.prs[worktree.id];
-  if (worktree.is_main) return <p className="insp-empty">The main checkout has no pull request of its own. A thread on its own branch shows its PR here.</p>;
+  if (worktree.is_main) return <Empty className="insp-empty" line="No pull request on the main checkout" title="A thread on its own branch shows its PR here." />;
   if (!status) return <p className="insp-empty">{git && "error" in git ? `git: ${git.error.split("\n")[0]}` : "Reading the branch…"}</p>;
   const branch = status.branch ?? worktree.branch;
   return (
@@ -42,7 +43,7 @@ export function InspectorPr({ worktree }: { worktree: Worktree }) {
       ) : pr.kind === "unavailable" ? (
         <p className="insp-empty">Couldn't ask GitHub: {pr.reason}</p>
       ) : pr.kind === "none" ? (
-        <p className="insp-empty">No pull request for {branch} yet.</p>
+        <Empty className="insp-empty" line="No pull request yet" title={`Nothing open on GitHub for ${branch}.`} />
       ) : (
         <PrCard pr={pr.pr} />
       )}

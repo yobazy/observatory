@@ -51,7 +51,7 @@ export function MachinesSetting() {
 
   return (
     <div id="settings-machines">
-      <Group title="Machines">
+      <Group>
         <Setting id="machine-name">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-machine-name">

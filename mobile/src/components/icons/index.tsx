@@ -1,0 +1,220 @@
+// The phone's icons, in one place (UI calm-down round 1). The build has no
+// SVG, no icon font and no SF Symbols, so each is drawn with Views, or a
+// plain Unicode mark iOS draws as text (never one it draws as an emoji).
+// They don't grow with Dynamic Type: the words beside them do. Each one
+// that stands for words keeps those words for VoiceOver where it's used.
+import type { ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import type { AgentStatus } from "@shared/nebula/types";
+import type { Why } from "@shared/nebula/taskStates";
+import { StatusDot } from "../StatusDot";
+import { C } from "@/theme";
+
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search";
+
+/** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
+ *  (the moon's shadow is cut from it). */
+export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; color: string; size?: number; bg?: string }) {
+  const s = size;
+  const w = Math.max(1.5, s / 10);
+  const box = { width: s, height: s, alignItems: "center" as const, justifyContent: "center" as const };
+  const mark = (t: string, scale = 0.9, weight: "700" | "800" = "800") => (
+    <View style={box}>
+      <Text allowFontScaling={false} style={{ color, fontSize: s * scale, lineHeight: s * 1.05, fontWeight: weight, textAlign: "center" }}>
+        {t}
+      </Text>
+    </View>
+  );
+  switch (id) {
+    case "machine":
+      // A screen on its stand.
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.94, height: s * 0.64, borderRadius: s * 0.12, borderWidth: w, borderColor: color, marginTop: -s * 0.12 }} />
+          <View style={{ position: "absolute", bottom: s * 0.06, width: s * 0.44, height: w, borderRadius: w, backgroundColor: color }} />
+        </View>
+      );
+    case "notify":
+      // iOS's own notifications mark: a card with a dot at its corner.
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.78, height: s * 0.78, borderRadius: s * 0.22, borderWidth: w, borderColor: color, marginTop: s * 0.1, marginRight: s * 0.1 }} />
+          <View style={{ position: "absolute", top: 0, right: 0, width: s * 0.38, height: s * 0.38, borderRadius: s, backgroundColor: color, borderWidth: w * 0.8, borderColor: bg }} />
+        </View>
+      );
+    case "moon":
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.8, height: s * 0.8, borderRadius: s, backgroundColor: color }} />
+          <View style={{ position: "absolute", top: s * 0.02, right: s * 0.02, width: s * 0.62, height: s * 0.62, borderRadius: s, backgroundColor: bg }} />
+        </View>
+      );
+    case "bubble":
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.9, height: s * 0.68, borderRadius: s * 0.3, backgroundColor: color, marginTop: -s * 0.1 }} />
+          <View style={{ position: "absolute", left: s * 0.18, bottom: s * 0.08, width: s * 0.26, height: s * 0.26, backgroundColor: color, transform: [{ rotate: "45deg" }] }} />
+        </View>
+      );
+    case "list":
+      return (
+        <View style={[box, { gap: s * 0.13 }]}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: s * 0.12 }}>
+              <View style={{ width: s * 0.16, height: s * 0.16, borderRadius: s, backgroundColor: color }} />
+              <View style={{ width: s * 0.6, height: w, borderRadius: w, backgroundColor: color }} />
+            </View>
+          ))}
+        </View>
+      );
+    case "stack":
+      return (
+        <View style={box}>
+          <View style={{ position: "absolute", top: s * 0.08, right: s * 0.06, width: s * 0.62, height: s * 0.62, borderRadius: s * 0.16, borderWidth: w, borderColor: color }} />
+          <View style={{ position: "absolute", bottom: s * 0.08, left: s * 0.06, width: s * 0.62, height: s * 0.62, borderRadius: s * 0.16, backgroundColor: color }} />
+        </View>
+      );
+    case "meter":
+      return (
+        <View style={[box, { flexDirection: "row", alignItems: "flex-end", gap: s * 0.1, paddingBottom: s * 0.1 }]}>
+          {[0.35, 0.6, 0.85].map((h) => (
+            <View key={h} style={{ width: s * 0.2, height: s * h, borderRadius: s * 0.06, backgroundColor: color }} />
+          ))}
+        </View>
+      );
+    case "chart":
+      return (
+        <View style={[box, { alignItems: "flex-start", gap: s * 0.12, paddingLeft: s * 0.08 }]}>
+          {[0.8, 0.5, 0.65].map((l, i) => (
+            <View key={i} style={{ width: s * l, height: s * 0.16, borderRadius: s * 0.06, backgroundColor: color }} />
+          ))}
+        </View>
+      );
+    case "clock":
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.86, height: s * 0.86, borderRadius: s, borderWidth: w, borderColor: color }} />
+          <View style={{ position: "absolute", top: s * 0.22, left: s / 2 - w / 2, width: w, height: s * 0.3, borderRadius: w, backgroundColor: color }} />
+          <View style={{ position: "absolute", top: s / 2 - w / 2, left: s / 2 - w / 2, width: s * 0.24, height: w, borderRadius: w, backgroundColor: color }} />
+        </View>
+      );
+    case "plus":
+      return (
+        <View style={box}>
+          <View style={{ position: "absolute", width: s * 0.7, height: w * 1.3, borderRadius: w, backgroundColor: color }} />
+          <View style={{ position: "absolute", width: w * 1.3, height: s * 0.7, borderRadius: w, backgroundColor: color }} />
+        </View>
+      );
+    case "compress":
+      // Two bars pressed together: compaction.
+      return (
+        <View style={[box, { gap: s * 0.12 }]}>
+          <Text allowFontScaling={false} style={{ color, fontSize: s * 0.5, lineHeight: s * 0.42, fontWeight: "800" }}>
+            ⌄
+          </Text>
+          <View style={{ width: s * 0.8, height: w * 1.2, borderRadius: w, backgroundColor: color }} />
+          <View style={{ width: s * 0.8, height: w * 1.2, borderRadius: w, backgroundColor: color }} />
+        </View>
+      );
+    case "phone":
+      // A phone: tall, rounded, its speaker slot.
+      return (
+        <View style={box}>
+          <View style={{ width: s * 0.56, height: s * 0.92, borderRadius: s * 0.14, borderWidth: w, borderColor: color, alignItems: "center", paddingTop: s * 0.1 }}>
+            <View style={{ width: s * 0.18, height: w, borderRadius: w, backgroundColor: color }} />
+          </View>
+        </View>
+      );
+    case "search":
+      // A magnifier: a ring and its handle down to the right.
+      return (
+        <View style={box}>
+          <View style={{ position: "absolute", left: s * 0.1, top: s * 0.1, width: s * 0.62, height: s * 0.62, borderRadius: s, borderWidth: w * 1.2, borderColor: color }} />
+          <View
+            style={{ position: "absolute", left: s * 0.6, top: s * 0.7, width: s * 0.34, height: w * 1.4, borderRadius: w, backgroundColor: color, transform: [{ rotate: "45deg" }] }}
+          />
+        </View>
+      );
+    case "info":
+      return mark("i", 0.85, "800");
+    case "update":
+      return mark("↓", 0.95);
+    case "star":
+      return mark("★", 0.85, "700");
+  }
+}
+
+/** A setting's icon as iOS Settings draws them: a white glyph on a small
+ *  rounded square of its own colour. */
+export function IconTile({ id, tint, ink = "#ffffff", size = 29 }: { id: GlyphId; tint: string; /** The glyph's colour: dark on a pale tint. */ ink?: string; size?: number }) {
+  return (
+    <View
+      style={[styles.tile, { width: size, height: size, borderRadius: Math.round(size * 0.24), backgroundColor: tint }]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Glyph id={id} color={ink} size={Math.round(size * 0.6)} bg={tint} />
+    </View>
+  );
+}
+
+/** The tiles' colours: iOS Settings' own, a shade softer on the night blue. */
+export const TINT = {
+  blue: "#3d7bf0",
+  red: "#e0566a",
+  indigo: "#6461d6",
+  purple: "#9a5ad6",
+  teal: "#2f9fb5",
+  green: "#36a865",
+  orange: "#e8873a",
+  pink: "#d9558f",
+  grey: "#6f7685",
+};
+
+/** Where a task stands, as one mark (the Tasks rows): a question to decide,
+ *  a prompt in its terminal, finished and unread, working (it breathes), a
+ *  usage limit, ended or cut off, done. Colour and shape say it; the row's
+ *  VoiceOver label says it in words. */
+export function TaskGlyph({ why, status, size = 16 }: { why: Why; status: AgentStatus; size?: number }) {
+  const s = size;
+  const disc = (bg: string, child: ReactNode, square = false) => (
+    <View style={{ width: s, height: s, borderRadius: square ? s * 0.28 : s, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>{child}</View>
+  );
+  const ink = (t: string, scale = 0.72) => (
+    <Text allowFontScaling={false} style={{ color: C.accentInk, fontSize: s * scale, lineHeight: s, fontWeight: "800", textAlign: "center" }}>
+      {t}
+    </Text>
+  );
+  const ring = (color: string) => <View style={{ width: s * 0.8, height: s * 0.8, borderRadius: s, borderWidth: 1.6, borderColor: color }} />;
+  const wrap = (child: ReactNode) => <View style={{ width: s + 2, height: s + 2, alignItems: "center", justifyContent: "center" }}>{child}</View>;
+  switch (why) {
+    case "decide":
+      return wrap(disc(C.waiting, ink("?")));
+    case "prompt":
+      return wrap(disc(C.waiting, ink("›", 0.9), true));
+    case "unread":
+      // New, as a mail app's unread dot: not the ✓ of done.
+      return wrap(<View style={{ width: s * 0.6, height: s * 0.6, borderRadius: s, backgroundColor: C.accent }} />);
+    case "working":
+    case "starting":
+      return wrap(<StatusDot status={status === "running" ? "running" : "fresh"} size={s * 0.55} />);
+    case "limit":
+      // Waiting for the limit to reset: a clock.
+      return wrap(<Glyph id="clock" color={C.amber} size={s} bg={C.panel} />);
+    case "cut off":
+      return wrap(ring(C.amber));
+    case "ended":
+    case "archived":
+      return wrap(ring(C.idle));
+    case "done":
+      return wrap(
+        <Text allowFontScaling={false} style={{ color: C.done, fontSize: s * 0.8, lineHeight: s, fontWeight: "800" }}>
+          ✓
+        </Text>,
+      );
+  }
+}
+
+const styles = StyleSheet.create({
+  tile: { alignItems: "center", justifyContent: "center" },
+});

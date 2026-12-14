@@ -20,8 +20,10 @@ import type { CleanupPolicy } from "./cleanupPolicy";
 import type { MachinePrefs } from "./machines";
 import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
+import type { QuickEntryPrefs } from "./quickEntry";
 import type { NotePrefs } from "./branchNotes";
 import type { HiddenPrefs } from "./hiddenProjects";
+import type { PushPrefKeys } from "./pushPrefs";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -61,8 +63,10 @@ export interface DesktopPrefs
     MachinePrefs,
     RunOnPrefs,
     QuickPrefs,
+    QuickEntryPrefs,
     NotePrefs,
-    HiddenPrefs {
+    HiddenPrefs,
+    PushPrefKeys {
   mode?: Mode;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
@@ -79,9 +83,8 @@ export interface DesktopPrefs
   sandSound?: boolean;
   /** 0 to 1; 0.5 when unset. */
   soundVolume?: number;
-  /** Quiet hours, "HH:MM" local: no chimes or banners between them. */
-  quietFrom?: string;
-  quietTo?: string;
+  /** Quiet hours, what pushes at once, check-ins and the morning brief
+   *  live in `PushPrefKeys` (pushPrefs.ts, S98). */
   /** Spend you'd like to stay under, in API-equivalent dollars (budget.ts). */
   dailyBudget?: number;
   weeklyBudget?: number;
@@ -100,6 +103,9 @@ export interface DesktopPrefs
   readerText?: "small" | "large";
   /** The Read view's column: a reading width when unset, or the pane's. */
   readerWidth?: "wide";
+  /** The Read view as a chat (S101): your messages as bubbles in the
+   *  project's colour, times as dividers. On unless off. */
+  chatBubbles?: boolean;
   /** Where Save as note writes a reply (notes.rs), such as an Obsidian vault. */
   notesFolder?: string;
   /** Where Add a project clones and creates new projects (S88); unset, ~/Programming or home. */
