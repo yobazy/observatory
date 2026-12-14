@@ -4,7 +4,9 @@
 // morning brief. Each is a key in that machine's desktop prefs
 // (pushPrefs.ts), which its serve pushes by and its desktop shows under
 // Settings › Notifications. Only the assistant's home sends the check-ins
-// and the brief, for every machine; the page says which that is.
+// and the brief, for every machine; the page says which that is. It opens
+// on the day strip (S108): the quiet hours, check-ins and brief drawn on a
+// day, the quiet hours' edges dragged there.
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -30,6 +32,7 @@ import { useAssistant } from "@/nebula/assistant";
 import { useApp } from "@/nebula/store";
 import { toast } from "@/nebula/toast";
 import { isOnline } from "@shared/hub/fleet";
+import { QuietStrip } from "@/components/QuietStrip";
 import { OpenRow, PageNote, RowGroup, RowLine, rowStyles, Segments, SwitchRow, TextSheet } from "@/components/SettingRows";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, T, TAP } from "@/theme";
@@ -109,6 +112,7 @@ export default function Notifications() {
         </View>
       ) : null}
       {!reached ? <Text style={styles.warn}>{h.name} isn't reached. Its notifications show once it is.</Text> : !m ? <Text style={rowStyles.lead}>Reading {h.name}'s notifications…</Text> : null}
+      <QuietStrip p={p} disabled={!ready} onSave={(key, clock) => set(key, hhmm(clock), key === "quietFrom" ? "Quiet from" : "Quiet until", hhmm(clock))} />
       <PageNote
         title={!home ? "Check-ins are off" : isHome ? `${h.name} sends the check-ins` : `${home.name} sends the check-ins`}
         text={`${homeWords}${hosts.length > 1 ? " Each machine keeps its own settings; its desktop shows them under Settings › Notifications." : ""}`}
