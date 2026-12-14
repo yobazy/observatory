@@ -35,6 +35,8 @@ import { Sessions } from "./Sessions";
 import { PreviewArea } from "./HoverPreview";
 import { clickProject, isOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
+import { useIsPhone } from "../web/phone";
+import { GoToButton } from "../web/GoTo";
 import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
 
@@ -55,6 +57,7 @@ export function Sidebar({
   const state = useAppState();
   const side = useSidebarPrefs();
   const river = side.layout === "river";
+  const phone = useIsPhone();
   const inbox = side.page === "inbox";
   const [query, setQuery] = useState("");
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
@@ -225,6 +228,7 @@ export function Sidebar({
         </span>
         <span className="sidebar-actions">
           <LinkDot />
+          {phone && !inbox && <GoToButton />}
           <button
             className="icon-btn"
             title="Hide the list; the rail stays (⌘B)"

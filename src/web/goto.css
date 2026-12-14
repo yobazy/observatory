@@ -1,0 +1,138 @@
+/* Go to (GoTo.tsx): the search button in the Threads header, its sheet, and
+   "Next needing you ›" in an open thread's header. */
+.goto-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text);
+}
+
+/* The sheet stays one height while the results change under the field. */
+.sheet:has(.goto) {
+  height: calc(100dvh - var(--kb, 0px) - env(safe-area-inset-top) - 32px);
+}
+.sheet:has(.goto) .sheet-title {
+  padding: 4px 12px 8px;
+}
+.goto-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  outline: none;
+}
+.goto-input:focus {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--line));
+}
+.goto-input::placeholder {
+  color: var(--faint);
+}
+
+.goto-group + .goto-group {
+  margin-top: 14px;
+}
+.goto-head {
+  margin: 4px 4px 6px;
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.goto-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+.goto-row:active {
+  background: var(--shade-cursor);
+}
+.goto-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+}
+.goto-text {
+  flex: 1;
+  min-width: 0;
+}
+.goto-name,
+.goto-sub {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.goto-name {
+  font-size: 17px;
+}
+.goto-sub {
+  margin-top: 1px;
+  color: var(--faint);
+  font-size: 14px;
+}
+.goto-label {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.goto-label.is-needs {
+  color: var(--st-waiting);
+  font-weight: 600;
+}
+.goto-label.is-new {
+  color: var(--st-done);
+  font-weight: 600;
+}
+.goto-empty {
+  margin: 24px 8px;
+  color: var(--faint);
+  font-size: 15px;
+  text-align: center;
+}
+
+/* Beside ⋯ in an open thread's header; the name makes room for it. */
+.phone-more:has(.goto-next) {
+  display: flex;
+  align-items: center;
+}
+.goto-next {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--st-waiting) 55%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--st-waiting) 14%, transparent);
+  color: var(--st-waiting);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.app.is-phone .column-terminal:has(.goto-next) .thread-band .pane-title {
+  padding-right: 200px;
+}
