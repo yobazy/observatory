@@ -63,7 +63,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   folder's taken, and shows git's progress with Cancel. **Create new project** makes a folder with
   `git init` and an empty first commit. Both go in Settings › Projects' **Where new projects go**
   (`~/Programming` when there's one, else home), and with machines paired, **On** picks where. The
-  ＋'s menu opens each way directly. The new project opens, with "Added <name>".
+  ＋'s menu opens each way directly. Every way has a **Permissions** pick (Ask me, Reviewer
+  approves, Run free, each with its line), set to the app's default: each project it adds keeps
+  that level as its own, on a paired machine too. The new project opens, with "Added <name>".
 - **Waiting on you**: every session blocked on a permission prompt or a question, across all
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without
@@ -479,6 +481,61 @@ pickers start with **Use global (Ask me)** and say **Global default: Ask me** un
 there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
 in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
 whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
+
+**Run free** lets a project's Claude threads work without ever asking, as Orca's Full access
+does. They start in Claude Code's bypass mode: while some project runs free, nebula starts Claude
+through a small launcher (`run-free-claude`, beside Observatory's config, named as Claude's program
+in nebula's `config.local.json`). It asks Observatory, for a few seconds at most, whether the
+thread's folder is a Run free project's; on a yes it starts `claude --permission-mode
+bypassPermissions --settings run-free-settings.json`, and otherwise Claude as before. That covers
+every way a thread starts: New task, restart and resume, Dispatch and automations, the phone and pc.
+The settings file hands the thread Run free's hook again with hooks forced on, so a checkout's own
+settings can't switch it off, and turns bypass mode's one-time warning off for these launches only.
+The project's checkouts and worktrees are trusted for Claude, so its folder-trust prompt doesn't
+show. An Ask me project inside a Run free folder stays Ask me: the innermost project decides.
+
+A hook still checks every call, and it refuses `~/Library` (except reading WhatsApp's folder), your
+keys and sign-ins (`~/.ssh`, `~/.aws`, Claude's and git's credentials, `~/.npmrc`, keyrings, …), `sudo`,
+`su`, the keychain (`security`), shutting the machine down or restarting it, deleting a folder outside
+the checkout (or the checkout itself, or by a glob, `find -delete` or `xargs rm -r` outside it), moving
+or writing over a folder that holds a guarded file, force-pushing or deleting main (named, by a
+wildcard, `--mirror`, as `HEAD`, or the branch you're on or its upstream, in this checkout or the one
+`git -C` or `cd` names), wiping disks, `crontab` edits, and a nested `claude` told to skip its
+permissions, turn hooks off or use another home. It also refuses changes to files that run code or
+set the agent's own rules, which threads can still read: shell startup files and their plugins
+(`~/.zshrc`, `~/.bashrc`, `~/.bash_aliases`, `~/.oh-my-zsh/custom`, fish's config, …), `~/.gitconfig`
+(and `git config --global`), `~/.claude.json`, Claude's settings, hooks, plugins, agents and skills
+in `~/.claude`, a checkout's `.claude/settings.local.json`, user systemd units and autostart entries,
+Python `.pth` files, Cargo's config, any `claude` on your PATH, and Observatory's and nebula's config
+and binary, so a thread can't take Run free's hook or launcher out; a shell command that names one of
+them is refused too, even to read it. A checkout's own `.claude/settings.json` and `~/.claude/CLAUDE.md`
+stay editable. Commands are read as the shell runs them: comments, heredocs (a quoted one's text is
+data), `$'…'` quoting, keywords and groups (`{ }`, `if`, `for`, functions), wrappers (`env`, `xargs`,
+`timeout`, `script`, `setsid`, `flock`, …), `$(…)`, `sh -c`, `eval`, aliases and text piped into a
+shell; relative paths from where `cd`, `pushd` and `popd` left them; `~`, `$HOME`, `$PWD`, `$(pwd)` and
+variables set earlier in the line filled in; globs and brace lists matched against the guarded places;
+symlinks followed by hand, dangling ones and ones made earlier in the same command too. Paths handed to
+an MCP tool are checked the same way. Code piped into Python, Node, Perl or Ruby, a program named by a
+variable, and a delete or write whose target can't be told asks you. Everything else runs: `osascript`,
+`defaults`, `launchctl`, writes outside your home, other force pushes, MCP tools and skills.
+
+In bypass mode the hook fails closed: it's set to block the call if it fails or runs past its time
+(`onFailure: "block"`, Claude Code 2.1.295 and later), refuses a command it can't finish reading in
+3 s, refuses every call if Observatory can't run or can't read its list, and asks again for a thread
+whose project is switched off Run free while it runs. The hook guards against mistakes and the
+obvious ways round it; it isn't a sandbox against a hostile agent. A denylist can't be made sound:
+an interpreter (`python3 -c`, `node -e`), an encoding (`base64 -d | sh` asks, but a script that
+decodes and runs its own payload doesn't), a script file it writes and then runs, or anything else
+computed at runtime can still get past it.
+
+Codex and Cursor threads never ask in any project: nebula starts them with their own bypass flags. A
+Claude program you set in nebula yourself is wrapped, not replaced: the launcher runs it instead of
+`claude`, and puts it back when Run free goes. Choosing Run
+free in **Defaults** asks first; when some projects set Ask me or Reviewer approves on their own, the
+dialog names them, with **Switch these to Run free too** to have them follow the default. On a machine
+running `observatory serve` without the desktop app open (pc), the serve applies the levels too,
+from each project's level as the phone sets it, else that machine's default, so its threads run free
+as well.
 
 **Shared files** on a project's page lists what git doesn't carry that each new worktree needs from
 the main checkout, such as `.env` or `node_modules`, each **Copy** (the worktree's own, a copy-on-write

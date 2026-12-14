@@ -7,6 +7,16 @@
 //!
 //! Each is there only while some project uses its level, and both run this
 //! binary with `--permissions`, which tells them apart by the event.
+//!
+//! While some project runs free, the same sync also starts its Claude threads
+//! in bypass mode (run_free_launch.rs), handing each the hook again through
+//! `--settings` (with `disableAllHooks: false`, and bypass mode's one-time
+//! warning off for that launch only), and pre-accepts Claude's folder trust
+//! for the project's checkouts.
+//!
+//! In bypass mode a hook that says nothing lets the call through, so there
+//! the hook fails closed: when this binary can't run (moved, deleted,
+//! crashed) the command refuses the call instead of staying silent.
 
 use crate::permissions::{Config, ProjectRule, FLAG, LEVEL_FREE, LEVEL_REVIEW};
 use crate::scope_guard::quote;
@@ -30,14 +40,31 @@ fn build() -> &'static str {
     }
 }
 
-/// The hook's command: inert outside nebula threads, and silent when the app
-/// can't run (moved, deleted), so the usual prompt shows.
+/// The hook's command: inert outside nebula threads. When the app can't run
+/// (moved, deleted, crashed) it's silent, so the usual prompt shows, except
+/// in bypass mode, where silence would allow: there it refuses (exit 2).
 pub fn hook_command(exe: &str, config: &str) -> String {
     format!(
-        "[ -n \"$NEBULA_AGENT_ID\" ] || exit 0; {} {FLAG} --config {} || exit 0",
+        "[ -n \"$NEBULA_AGENT_ID\" ] || exit 0; in=$(cat); printf '%s' \"$in\" | {} {FLAG} --config {} 2>/dev/null && exit 0; case \"$in\" in *'\"bypassPermissions\"'*) echo {} >&2; exit 2;; esac; exit 0",
         quote(exe),
-        quote(config)
+        quote(config),
+        quote("Observatory: the Run free check did not run, so bypass mode refuses this call.")
     )
+}
+
+/// The settings a Run free thread is launched with (`claude --settings`):
+/// the hook again, so the limits travel with bypass mode even when a
+/// checkout's settings turn hooks off (the same entry as in your settings,
+/// which Claude runs once), blocking the call if it fails or times out, and
+/// bypass mode's warning off for this launch.
+pub fn launch_settings(exe: &str, config: &str) -> Value {
+    json!({
+        "disableAllHooks": false,
+        "skipDangerousModePermissionPrompt": true,
+        "hooks": { "PreToolUse": [{ MARK: build(), "matcher": "*", "hooks": [
+            { "type": "command", "command": hook_command(exe, config), "timeout": PRE_TIMEOUT, "onFailure": "block" }
+        ] }] }
+    })
 }
 
 /// `settings` with this build's group for `event` taken out, and `command`
@@ -59,7 +86,13 @@ pub fn with_hook(
     };
     groups.retain(|g| g.get(MARK).and_then(Value::as_str) != Some(build));
     if let Some(command) = command {
-        groups.push(json!({ MARK: build, "matcher": "*", "hooks": [{ "type": "command", "command": command, "timeout": timeout }] }));
+        let mut hook = json!({ "type": "command", "command": command, "timeout": timeout });
+        // Run free's check blocks the call when it fails or runs out of time
+        // (Claude Code 2.1.295 and later), rather than letting it through.
+        if event == "PreToolUse" {
+            hook["onFailure"] = json!("block");
+        }
+        groups.push(json!({ MARK: build, "matcher": "*", "hooks": [hook] }));
     }
     if groups.is_empty() {
         hooks.remove(event);
@@ -71,21 +104,21 @@ pub fn with_hook(
 }
 
 /// Your Claude settings file: `$CLAUDE_CONFIG_DIR/settings.json` when set.
-fn claude_settings() -> PathBuf {
+pub fn claude_settings() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| crate::scope_guard::home().join(".claude"))
         .join("settings.json")
 }
 
-/// Write `path` through a temporary file, so a crash never leaves half of it.
-fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let tmp = path.with_extension("json.observatory-tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+/// Write `path` (Observatory's own) through a temporary file, so a crash
+/// never leaves half of it.
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    crate::cli_files::update_file(
+        path,
+        |now| Ok((now != Some(text)).then(|| text.to_string())),
+    )
+    .map(|_| ())
 }
 
 /// Put the hooks in `path` or take them out, leaving the file alone when that
@@ -97,32 +130,82 @@ fn rewrite(
     pre: Option<&str>,
     request: Option<&str>,
 ) -> Result<(), String> {
-    let now = match std::fs::read_to_string(path) {
-        Ok(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(m)) => m,
-            _ => {
-                return Err(format!(
-                    "{} isn't a JSON object, so it was left alone",
-                    path.display()
-                ))
-            }
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            if pre.is_none() && request.is_none() {
-                return Ok(());
-            }
-            Map::new()
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    crate::cli_files::update_file(&path, |text| {
+        let now = match crate::cli_files::json_object(&path, text)? {
+            Some(m) => m,
+            None if pre.is_none() && request.is_none() => return Ok(None),
+            None => Map::new(),
+        };
+        let at = |e: String| format!("{}: {e}", path.display());
+        let next = with_hook(now.clone(), "PreToolUse", build, pre, PRE_TIMEOUT).map_err(at)?;
+        let next =
+            with_hook(next, "PermissionRequest", build, request, REQUEST_TIMEOUT).map_err(at)?;
+        if next == now {
+            return Ok(None);
         }
-        Err(e) => return Err(format!("{}: {e}", path.display())),
-    };
-    let at = |e: String| format!("{}: {e}", path.display());
-    let next = with_hook(now.clone(), "PreToolUse", build, pre, PRE_TIMEOUT).map_err(at)?;
-    let next = with_hook(next, "PermissionRequest", build, request, REQUEST_TIMEOUT).map_err(at)?;
-    if next == now {
-        return Ok(());
+        crate::cli_files::json_text(next).map(Some)
+    })
+    .map(|_| ())
+}
+
+/// Where the hooks read the projects with a level from.
+pub fn config_path() -> Result<PathBuf, String> {
+    Ok(crate::app_dirs::config_dir()?.join("permissions.json"))
+}
+
+/// The files the sync writes, and the binary its hooks run.
+pub struct Files {
+    /// The hooks' list (permissions.json); the launcher goes beside it.
+    pub config: PathBuf,
+    /// Claude's settings, for the hooks.
+    pub claude: PathBuf,
+    /// Claude's `.claude.json`, for folder trust.
+    pub claude_json: PathBuf,
+    /// nebula's local settings layer, for the launcher.
+    pub nebula_local: PathBuf,
+    /// nebula's shared settings, which the local layer lies over.
+    pub nebula_shared: PathBuf,
+    pub exe: PathBuf,
+}
+
+impl Files {
+    /// This machine's.
+    pub fn here() -> Result<Files, String> {
+        Ok(Files {
+            config: config_path()?,
+            claude: claude_settings(),
+            claude_json: crate::trust::claude_config(),
+            nebula_local: nebula_core::paths::config_local_path(),
+            nebula_shared: nebula_core::paths::config_path(),
+            exe: std::env::current_exe().map_err(|e| e.to_string())?,
+        })
     }
-    let text = serde_json::to_string_pretty(&Value::Object(next)).map_err(|e| e.to_string())?;
-    write_atomic(path, &(text + "\n"))
+}
+
+/// Save `config` for the hooks to read, and put each hook in Claude's
+/// settings while some project uses its level, running `at.exe`; taken out
+/// when none does. While some project runs free its threads start in bypass
+/// mode and its checkouts are trusted. Those two only print a problem: the
+/// hook still holds Run free's limits without them.
+pub fn apply(config: &Config, at: &Files) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
+    write_atomic(&at.config, &text)?;
+    let uses = |level: &str| config.projects.iter().any(|p| p.level == level);
+    let command = hook_command(&at.exe.to_string_lossy(), &at.config.to_string_lossy());
+    let pick = |level: &str| uses(level).then_some(command.as_str());
+    rewrite(&at.claude, build(), pick(LEVEL_FREE), pick(LEVEL_REVIEW))?;
+    let free = uses(LEVEL_FREE);
+    if let Err(e) = crate::run_free_launch::sync(at, free) {
+        eprintln!("permissions: {e}");
+    }
+    if free {
+        let home = crate::scope_guard::home();
+        for e in crate::run_free_launch::trust_free(config, &at.claude_json, &home) {
+            eprintln!("permissions: {e}");
+        }
+    }
+    Ok(())
 }
 
 /// Hand over the projects with a level (and the leads to leave alone): saved
@@ -130,29 +213,7 @@ fn rewrite(
 /// some project uses its level, taken out when none does.
 #[tauri::command]
 pub fn permissions_sync(projects: Vec<ProjectRule>, skip: Vec<String>) -> Result<(), String> {
-    let config_path = crate::app_dirs::config_dir()?.join("permissions.json");
-    let config = Config { projects, skip };
-    let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    if std::fs::read_to_string(&config_path).ok().as_deref() != Some(text.as_str()) {
-        write_atomic(&config_path, &text)?;
-    }
-    let uses = |level: &str| config.projects.iter().any(|p| p.level == level);
-    let command = if uses(LEVEL_FREE) || uses(LEVEL_REVIEW) {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        Some(hook_command(
-            &exe.to_string_lossy(),
-            &config_path.to_string_lossy(),
-        ))
-    } else {
-        None
-    };
-    let pick = |level: &str| command.as_deref().filter(|_| uses(level));
-    rewrite(
-        &claude_settings(),
-        build(),
-        pick(LEVEL_FREE),
-        pick(LEVEL_REVIEW),
-    )
+    apply(&Config { projects, skip }, &Files::here()?)
 }
 
 #[cfg(test)]
@@ -218,6 +279,15 @@ mod tests {
 
         rewrite(&path, "app", Some("free"), Some("judge")).unwrap();
         assert_eq!(events(&path), ["PermissionRequest", "PreToolUse"]);
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        // Run free's check blocks when it fails; the judge's falls back to asking.
+        assert_eq!(
+            v["hooks"]["PreToolUse"][0]["hooks"][0]["onFailure"],
+            "block"
+        );
+        assert!(v["hooks"]["PermissionRequest"][0]["hooks"][0]
+            .get("onFailure")
+            .is_none());
 
         rewrite(&path, "app", Some("free"), None).unwrap();
         assert_eq!(events(&path), ["PreToolUse"]);

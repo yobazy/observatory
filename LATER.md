@@ -122,6 +122,11 @@
 - S97: the assistant's project shows in New task's project picker on the phone and the desktop's sidebar; hide it there as Projects does.
 - S97: the desktop keeps its own top lead; pointing the desktop's top lead at pc's assistant is still to do.
 - S97: the phone's system rows say only the latest state of each task (finished, or needs you), not each time it happened.
+- S100: pc's serve applies permissions from nebula's settings and the desktop default only, so with the desktop app closed it doesn't know Home's plain folder (a `folder:` card) and keeps the leads the app last named in `permissions.json`. Put Home's folder and the leads where the serve can read them if pc should cover them.
+- S100: the serve stands back while a desktop app runs for the same daemon (`permissions-app-<key>.lock`); on a Mac where the app is open the app's cards decide, as before. A Mac whose app is closed and serve open follows nebula's settings, which the app keeps in step with its cards.
+- S100: `scripts/drive type --into` can't name a `<select>` that has only a `<label for>` (no aria-label, placeholder or name): Settings' pickers were driven by clicking their label, then `type` with no `--into`. Match a field by its label's text too.
+- S100: `scripts/drive shot` missed the confirm dialog over Settings while `text` and an X screenshot of the Xvfb screen showed it; the dialog shots were taken with the S88 sandbox's `xshot.sh`.
+- S100: Run free reads only the paths a shell command names, so `cd ~ && echo x >> .zshrc` (a relative path after `cd`) or a script that writes `~/.zshrc` itself isn't seen as touching a guarded file. Following `cd` would catch the first.
 - S98: a push for a thread waiting on a terminal prompt (a `[y/N]`, a permission menu) says the reply's first sentence, not the prompt: the serve reads the turn's log, not the screen (`health/screen.rs` could give it).
 - S98: the other machines' finished threads reach the home's check-ins only through the phone's note while Chat is open; with the phone closed, a Mac's finished work shows in the next check-in after the phone next opens. A serve-to-serve note would fix it.
 - S98: if the assistant's home is down, a machine that knows of it holds its finished pushes with no one to send them; fall back to pushing at once when the home hasn't been heard from (needs a heartbeat between serves).
@@ -145,4 +150,11 @@
 - S115: the in-app browser's open page isn't in the relaunch checkpoint, so it closes across an update.
 - S112: an idea started through Dispatch (`startedAs: "dispatch"`) doesn't follow the thread Dispatch starts for it, so it's on neither In motion nor Landed; record the agent id once Dispatch starts it.
 - S112: a started idea whose thread was deleted (not archived) leaves the Matrix without landing; offer Mark done for it too once every machine's threads are in.
+- S113: nebula's CreateAgent has no launch-flags field, so Run free starts Claude through a launcher named in nebula's `config.local.json`. A per-thread flags or permission-mode field upstream would replace it.
+- S113: the launcher's copy of nebula's shared `harnesses` (in `config.local.json`) is refreshed by pc's serve every few seconds, but by the desktop app only when a project's level changes or the app starts.
+- S113: the launcher starts `claude` (or the Claude program you set in nebula) directly, so a `claude` alias or shell function in your rc files, which nebula's own start honours, doesn't apply to Run free threads.
+- S113: Run free's hook reads shell commands with a denylist, which can't be made sound: interpreters (`python3 -c`, `node -e`), encodings, a script written then run, and anything computed at runtime get past it. It stops mistakes and the obvious escapes, not a hostile agent.
+- S113: research Claude Code's own OS-level sandbox (the `sandbox` settings, with auto-allow for sandboxed Bash; Seatbelt on macOS, bubblewrap on Linux) as the structural replacement for parsing shell commands in Run free: writes outside the checkout and reads of secrets refused by the OS rather than by reading the command.
+- S113: a loop variable (`for f in *.log; do rm "$f"; done`) can't be told, so its delete asks; reading what the loop runs over would let it through when that's inside the checkout.
+- S113: the Claude program you set yourself is run by the launcher but isn't added to the hook's guarded files, as any `claude` on the PATH is.
 - Motion r3: the phone app's motion was checked by tests, the iOS export and the web export (tabs); swipes, sheets and status haptics need a try on a device against the sandbox.

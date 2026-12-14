@@ -3,7 +3,9 @@
 // where new projects go, browsing to a folder, cloning, creating, importing
 // the repos in a folder, then adding through nebula's AddProject and
 // opening what was added.
-import { inspectFolder, isPreview, pickFolder, type FolderInfo } from "./client";
+import { inspectFolder, isPreview, pickFolder, readCardSources, type FolderInfo } from "./client";
+import { cardFor, draftCard, saveCard, type PermissionLevel } from "./cards";
+import { addedCard } from "./permissions";
 import { addProjectOn, homeFolderOn, invokeOn } from "./hubs";
 import { flash, getState, setState, subscribe } from "./store";
 import { track } from "./metricsDesktop";
@@ -104,10 +106,21 @@ export function projectAt(machine: string | null, path: string, exact = false): 
   return undefined;
 }
 
-/** Add `path` as a project on `machine`, select it and say so. */
-export async function addAndOpen(machine: string | null, path: string, kind: string, createMissing = false): Promise<void> {
+/** The permissions level picked in the dialog, as the new project's own:
+ *  on its card, and on another machine in that machine's nebula settings
+ *  too, where its serve reads it (permission_serve.rs). */
+async function keepLevel(machine: string | null, id: string, repo: string, level: PermissionLevel): Promise<void> {
+  const sources = machine ? null : await readCardSources(repo).catch(() => null);
+  saveCard(id, addedCard(cardFor(id), draftCard(sources ?? { files: [], isGitRepo: true }), level));
+  if (machine) await invokeOn(machine, "write_project_setting", { repo, field: "permissions", value: level }).catch(() => {});
+}
+
+/** Add `path` as a project on `machine`, with `level` as its own, select
+ *  it and say so. */
+export async function addAndOpen(machine: string | null, path: string, kind: string, level: PermissionLevel, createMissing = false): Promise<void> {
   try {
     const id = await addProjectOn(machine, path, createMissing);
+    await keepLevel(machine, id, path, level);
     setState({ selectedProject: id, selectedSession: null });
     track("action", "project.add", { ok: true, kind });
     flash(`Added ${baseName(path)}`);
@@ -121,7 +134,7 @@ export async function addAndOpen(machine: string | null, path: string, kind: str
  *  prompt does. A folder that's already a project opens it; a missing one
  *  or one outside git asks first; one that holds repos lists them to
  *  import. */
-export async function browseFolder(machine: string | null, start?: string): Promise<BrowseResult> {
+export async function browseFolder(machine: string | null, level: PermissionLevel, start?: string): Promise<BrowseResult> {
   const picked = await pickFolderOn(machine, start, "Open a folder as a project", {
     action: (name, project) => (project ? `Open ${project}` : `Add ${name}`),
     checkoutsLead: true,
@@ -140,7 +153,7 @@ export async function browseFolder(machine: string | null, start?: string): Prom
     return scan?.repos.length ? { kind: "import", scan } : { kind: "init", path: picked };
   }
   try {
-    await addAndOpen(machine, picked, "folder");
+    await addAndOpen(machine, picked, "folder", level);
     return { kind: "done" };
   } catch (e) {
     return { kind: "error", path: picked, message: errText(e) };
@@ -170,14 +183,17 @@ function arrived(ids: string[], ms = 5000): Promise<void> {
   });
 }
 
-/** Add each of `repos` as a project on `machine`; with `folder`, put them
- *  in a sidebar folder of that name. Resolves with what failed, by path. */
-export async function importRepos(machine: string | null, repos: string[], folder: string | null): Promise<{ added: number; failed: string[] }> {
+/** Add each of `repos` as a project on `machine`, each with `level` as its
+ *  own; with `folder`, put them in a sidebar folder of that name. Resolves
+ *  with what failed, by path. */
+export async function importRepos(machine: string | null, repos: string[], folder: string | null, level: PermissionLevel): Promise<{ added: number; failed: string[] }> {
   const ids: string[] = [];
   const failed: string[] = [];
   for (const repo of repos) {
     try {
-      ids.push(await addProjectOn(machine, repo));
+      const id = await addProjectOn(machine, repo);
+      ids.push(id);
+      await keepLevel(machine, id, repo, level);
     } catch (e) {
       failed.push(`${baseName(repo)}: ${errText(e)}`);
     }

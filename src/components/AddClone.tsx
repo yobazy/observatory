@@ -119,7 +119,7 @@ export function CloneView(p: ViewProps) {
         job.current = null;
         if (s.error || !s.path) throw new Error(s.error ?? "The clone didn't say where it went.");
         setRunning({ id, phase: "Adding the project", percent: 100 });
-        await addAndOpen(p.machine, s.path, "clone");
+        await addAndOpen(p.machine, s.path, "clone", p.level);
         p.setBusy(false);
         return p.onClose();
       }
@@ -188,6 +188,7 @@ export function CloneView(p: ViewProps) {
         )}
       </p>
       {problem && <p className="dialog-error">{problem}</p>}
+      {p.pick(busy)}
       {running && (
         <div className="add-progress" role="status">
           <span className="add-progress-line">{progressLine(running.phase, running.percent)}</span>

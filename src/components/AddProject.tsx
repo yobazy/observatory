@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { addAndOpen } from "../nebula/addProjectOps";
+import type { PermissionLevel } from "../nebula/cards";
 import { Scrim } from "./Scrim";
 
 /** What Browse folder stopped to ask about (AddProjectDialog.tsx), or the
- *  daemon's refusal, on the machine it was browsing. */
+ *  daemon's refusal, on the machine it was browsing, with the permissions
+ *  level picked for it. */
 export type AddStep = (
   | { kind: "create"; path: string }
   | { kind: "init"; path: string }
   | { kind: "error"; path: string; message: string }
-) & { machine: string | null };
+) & { machine: string | null; level: PermissionLevel };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -16,10 +18,10 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  *  create_missing); a refusal comes back as the next step. */
 async function register(step: AddStep): Promise<AddStep | null> {
   try {
-    await addAndOpen(step.machine, step.path, "new", true);
+    await addAndOpen(step.machine, step.path, "new", step.level, true);
     return null;
   } catch (e) {
-    return { kind: "error", path: step.path, message: errText(e), machine: step.machine };
+    return { kind: "error", path: step.path, message: errText(e), machine: step.machine, level: step.level };
   }
 }
 

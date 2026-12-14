@@ -25,6 +25,7 @@
 //! Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 //! src/main/agent-launch/trust/
 
+use crate::cli_files::{json_object, json_text, update_file};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -54,52 +55,6 @@ pub fn trustable(folder: &Path, home: &Path, roots: &[PathBuf]) -> Result<(), St
         return Err("the folder is outside the project's worktrees".into());
     }
     Ok(())
-}
-
-fn stamp(path: &Path) -> Option<(SystemTime, u64)> {
-    let m = std::fs::metadata(path).ok()?;
-    Some((m.modified().ok()?, m.len()))
-}
-
-/// Write `text` over `path` through a temporary file beside it, unless the
-/// file changed since `seen` (its mtime and length when read).
-fn write_if_unchanged(
-    path: &Path,
-    seen: Option<(SystemTime, u64)>,
-    text: &str,
-) -> Result<(), String> {
-    if stamp(path) != seen {
-        return Err(format!(
-            "{} changed while it was being read; try again",
-            path.display()
-        ));
-    }
-    let tmp = path.with_extension("observatory-trust-tmp");
-    // Private from the start: the copy holds everything the CLI's config
-    // does, and mustn't be readable by others even for a moment.
-    let _ = std::fs::remove_file(&tmp);
-    let mut open = std::fs::OpenOptions::new();
-    open.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        open.mode(0o600);
-    }
-    let written = open
-        .open(&tmp)
-        .and_then(|mut f| std::io::Write::write_all(&mut f, text.as_bytes()));
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(e.to_string());
-    }
-    #[cfg(unix)]
-    if let Ok(m) = std::fs::metadata(path) {
-        let _ = std::fs::set_permissions(&tmp, m.permissions());
-    }
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })
 }
 
 /// `config` (Claude Code's `.claude.json`) with each of `keys` trusted.
@@ -142,7 +97,7 @@ fn claude_keys(folder: &str) -> Vec<String> {
     keys
 }
 
-fn claude_config() -> PathBuf {
+pub(crate) fn claude_config() -> PathBuf {
     match std::env::var_os("CLAUDE_CONFIG_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir).join(".claude.json"),
         _ => home().join(".claude.json"),
@@ -150,27 +105,14 @@ fn claude_config() -> PathBuf {
 }
 
 fn trust_claude(config: &Path, folder: &str) -> Result<bool, String> {
-    let seen = stamp(config);
-    let now = match std::fs::read_to_string(config) {
-        Ok(text) => match serde_json::from_str::<Value>(&text) {
-            Ok(Value::Object(m)) => m,
-            _ => {
-                return Err(format!(
-                    "{} isn't a JSON object, so it was left alone",
-                    config.display()
-                ))
-            }
-        },
+    let keys = claude_keys(folder);
+    update_file(config, |text| {
         // No file yet: Claude Code hasn't run, and makes its own.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(format!("{}: {e}", config.display())),
-    };
-    let Some(next) = claude_trusted(now, &claude_keys(folder))? else {
-        return Ok(false);
-    };
-    let text = serde_json::to_string_pretty(&Value::Object(next)).map_err(|e| e.to_string())?;
-    write_if_unchanged(config, seen, &(text + "\n"))?;
-    Ok(true)
+        let Some(now) = json_object(config, text)? else {
+            return Ok(None);
+        };
+        claude_trusted(now, &keys)?.map(json_text).transpose()
+    })
 }
 
 /// A TOML basic string for `s`.
@@ -219,17 +161,9 @@ fn codex_config() -> PathBuf {
 }
 
 fn trust_codex(config: &Path, folder: &str) -> Result<bool, String> {
-    let seen = stamp(config);
-    let now = match std::fs::read_to_string(config) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(format!("{}: {e}", config.display())),
-    };
-    let Some(next) = codex_trusted(&now, folder) else {
-        return Ok(false);
-    };
-    write_if_unchanged(config, seen, &next)?;
-    Ok(true)
+    update_file(config, |text| {
+        Ok(text.and_then(|now| codex_trusted(now, folder)))
+    })
 }
 
 /// Cursor's folder name for a workspace under `~/.cursor/projects`.
@@ -471,14 +405,54 @@ mod tests {
     }
 
     #[test]
-    fn a_file_changed_after_it_was_read_is_not_overwritten() {
+    fn a_write_of_the_clis_between_the_read_and_the_rename_is_kept() {
         let dir = temp("race");
         let path = dir.join("f.json");
         std::fs::write(&path, "{}").unwrap();
-        let seen = stamp(&path);
-        std::fs::write(&path, "{\"theirs\":1}").unwrap();
-        assert!(write_if_unchanged(&path, seen, "{\"mine\":1}").is_err());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\"theirs\":1}");
+        let mut reads = Vec::new();
+        let changed = update_file(&path, |now| {
+            reads.push(now.unwrap_or_default().to_string());
+            if reads.len() == 1 {
+                // The CLI writes while this change is being made.
+                std::fs::write(&path, "{\"theirs\":1}").unwrap();
+            }
+            let mut m = json_object(&path, now)?.unwrap_or_default();
+            m.insert("mine".into(), Value::from(1));
+            json_text(m).map(Some)
+        })
+        .unwrap();
+        assert!(changed);
+        assert_eq!(reads, ["{}", "{\"theirs\":1}"]);
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(v, serde_json::json!({ "theirs": 1, "mine": 1 }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn threads_trusting_folders_at_once_each_keep_theirs() {
+        let dir = temp("together");
+        let config = dir.join(".claude.json");
+        std::fs::write(&config, r#"{ "numStartups": 2 }"#).unwrap();
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let config = config.clone();
+                std::thread::spawn(move || {
+                    apply("claude-json", &config, &format!("/r/wt{i}")).unwrap()
+                })
+            })
+            .collect();
+        for h in handles {
+            assert!(h.join().unwrap());
+        }
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
+        assert_eq!(v["numStartups"], 2);
+        for i in 0..8 {
+            assert_eq!(
+                v["projects"][format!("/r/wt{i}")]["hasTrustDialogAccepted"],
+                true,
+                "wt{i}"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -490,8 +464,6 @@ mod tests {
         let config = dir.join(".claude.json");
         std::fs::write(&config, "{}").unwrap();
         std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
-        // A temporary file left by a crashed write doesn't get in the way.
-        std::fs::write(dir.join(".claude.observatory-trust-tmp"), "stale").unwrap();
         assert!(apply("claude-json", &config, "/r/wt").unwrap());
         let mode = std::fs::metadata(&config).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);

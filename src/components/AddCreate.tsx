@@ -43,7 +43,7 @@ export function CreateView(p: ViewProps) {
     setError(null);
     try {
       const made = await createProjectOn(p.machine, parent, n);
-      await addAndOpen(p.machine, made, "create");
+      await addAndOpen(p.machine, made, "create", p.level);
       p.setBusy(false);
       p.onClose();
     } catch (e) {
@@ -93,6 +93,7 @@ export function CreateView(p: ViewProps) {
         </button>
       </div>
       <p className="dialog-note">It starts with an empty first commit, so tasks can branch from it at once.</p>
+      {p.pick(busy)}
       {why && <p className="dialog-error">{why}</p>}
       {error && <p className="dialog-error">{error}</p>}
       <AddFoot onBack={p.onBack} onClose={p.onClose} busy={busy} hint={busy ? "Creating…" : <><kbd>↵</kbd> to create</>}>
@@ -123,7 +124,7 @@ export function ImportView(p: ViewProps & { scan: RepoScan }) {
     p.setBusy(true);
     setError(null);
     try {
-      const { added, failed } = await importRepos(p.machine, picked, asFolder ? folder.trim() : null);
+      const { added, failed } = await importRepos(p.machine, picked, asFolder ? folder.trim() : null, p.level);
       p.setBusy(false);
       if (!added) throw new Error(failed.join("\n"));
       if (failed.length) flash(`Couldn't add ${failed.length === 1 ? failed[0] : `${failed.length}: ${failed[0]}…`}`, 6000);
@@ -176,6 +177,7 @@ export function ImportView(p: ViewProps & { scan: RepoScan }) {
         <label htmlFor="add-import-folder">Put them in a folder?</label>
         <input id="add-import-folder" value={folder} disabled={busy} spellCheck={false} autoComplete="off" placeholder="Folder name" onChange={(e) => setFolder(e.target.value)} />
       </div>
+      {p.pick(busy)}
       {error && <p className="dialog-error">{error}</p>}
       <AddFoot onBack={p.onBack} onClose={p.onClose} busy={busy} hint={busy ? "Adding…" : null}>
         <button type="button" className="btn" disabled={!ticked.size || busy} onClick={() => void run(false)}>

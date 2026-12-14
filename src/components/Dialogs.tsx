@@ -23,7 +23,9 @@ export type ConfirmDialogSpec = {
   confirm: string;
   /** Not destructive: the confirm button is the primary one. */
   safe?: boolean;
-  onConfirm: () => Promise<boolean | void>;
+  /** A tick box under the message; onConfirm hears whether it's ticked. */
+  tick?: { label: string; on: boolean };
+  onConfirm: (ticked: boolean) => Promise<boolean | void>;
 };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -124,6 +126,7 @@ export function TextDialog({ d, onClose }: { d: TextDialogSpec; onClose: () => v
 
 export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [ticked, setTicked] = useState(d.tick?.on ?? false);
   const [error, setError] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   useEscape(onClose, busy);
@@ -140,6 +143,12 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
         <p id="confirm-body" className="dialog-body">
           {d.message}
         </p>
+        {d.tick && (
+          <label className="field-check">
+            <input type="checkbox" checked={ticked} disabled={busy} onChange={(e) => setTicked(e.target.checked)} />
+            {d.tick.label}
+          </label>
+        )}
         {error && (
           <p className="dialog-error" role="alert">
             {error}
@@ -157,7 +166,7 @@ export function ConfirmDialog({ d, onClose }: { d: ConfirmDialogSpec; onClose: (
             onClick={async () => {
               setBusy(true);
               try {
-                if ((await d.onConfirm()) !== false) return onClose();
+                if ((await d.onConfirm(ticked)) !== false) return onClose();
                 // It put up another question in this same dialog, which
                 // must answer to Cancel and Escape like the first did.
                 setError(null);
