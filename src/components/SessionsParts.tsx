@@ -25,6 +25,15 @@ export function BranchGlyph() {
   );
 }
 
+/** A bin: delete a worktree. */
+export function TrashGlyph() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden>
+      <path d="M2.8 4.2h10.4M6.2 4V2.6h3.6V4M4.2 4.4l.7 9h6.2l.7-9M6.8 6.8v4.4M9.2 6.8v4.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function UpGlyph() {
   return (
     <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden>

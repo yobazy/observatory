@@ -587,17 +587,31 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   min-height: 0;
 }
 
+/* The name centered over the column, its dot and buttons at the right. The
+   two sides share the room evenly, so the name sits in the middle; the left
+   one never gets narrower than the macOS traffic lights of the overlay title
+   bar, which reach past the app rail to its left, so in a narrow column the
+   name moves right of them, then shortens. */
 .sidebar-top {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(var(--lights-clear), 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
-  justify-content: space-between;
-  /* Clear the macOS traffic lights of the overlay title bar, which reach
-     past the app rail to its left. */
-  padding: 14px 16px 10px 44px;
+  column-gap: 8px;
+  --lights-clear: 28px;
+  padding: 14px 16px 10px;
   height: 46px;
+}
+.sidebar-top::before {
+  content: "";
+}
+.sidebar-top > .sidebar-actions {
+  justify-self: end;
 }
 
 .wordmark {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 650;
   font-size: 14px;
   letter-spacing: -0.01em;
@@ -2578,22 +2592,64 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 /* ---------- git state ---------- */
 
+/* Chips and marks that wrap, so a narrow list never cuts one off; Review is
+   a fixed icon at the line's end. */
 .git-line {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 10px;
-  row-gap: 2px;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 3px;
   margin: -4px 0 4px;
   padding: 0 8px 0 26px;
   font-size: 12px;
   color: var(--muted);
   min-width: 0;
-  overflow: hidden;
 }
 .git-part {
   flex: none;
+  display: inline-flex;
+  align-items: center;
   white-space: nowrap;
+}
+.git-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.git-chip > svg,
+.git-chip > span > svg {
+  flex: none;
+  color: var(--faint);
+}
+.git-chip.is-quiet {
+  color: var(--faint);
+}
+.git-chip.is-behind {
+  color: var(--st-running);
+  background: color-mix(in srgb, var(--st-running) 12%, transparent);
+}
+.git-files,
+.git-never {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.git-mark.is-warn {
+  display: inline-grid;
+  color: var(--amber);
+}
+.git-clean {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .git-add,
 .git-del {
@@ -2604,7 +2660,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   color: var(--st-done);
 }
 .git-del {
-  color: var(--muted);
+  color: var(--st-error);
 }
 .git-push {
   color: var(--muted);
@@ -5204,12 +5260,14 @@ td.task-last {
 .pr-refresh:focus-visible {
   opacity: 1;
 }
-.git-review {
-  font-size: 12px;
-  font-weight: 600;
+.git-review.icon-btn {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
   color: var(--muted);
 }
-.git-review:hover {
+.git-review.icon-btn:hover {
   color: var(--accent);
 }
 
@@ -15594,6 +15652,49 @@ button.status-row:focus-visible {
 .sessions.is-compact .thread-chips {
   padding: 2px 10px 6px;
 }
+/* Branches in the narrow list are light rows rather than boxes: no rule
+   between them, a little air, and the last commit's subject (hover-only in
+   the wide column) left out, so it never adds an empty line. */
+.sessions.is-compact .band + .band {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+.sessions.is-compact .band-head {
+  padding: 4px 8px;
+}
+.sessions.is-compact .git-last {
+  display: none;
+}
+/* Its buttons sit over the branch's row on hover: Ship is its arrow alone
+   there (its name is its label and tooltip), so they fit a narrow list. */
+.sessions.is-compact .btn-ship {
+  width: 24px;
+  padding: 0;
+  justify-content: center;
+}
+.sessions.is-compact .btn-ship .ship-label {
+  display: none;
+}
+.sessions.is-compact .band-actions {
+  max-width: calc(100% - 8px);
+}
+/* A thread in one line: its plate carries its status, and its name its
+   weight. A second line, smaller and fainter, only when it's worth reading. */
+.row.is-compact {
+  padding: 5px 10px;
+}
+.row.is-one-line {
+  align-items: center;
+}
+.row.is-compact .row-main {
+  gap: 1px;
+}
+.row.is-compact .row-detail,
+.row.is-compact .row-prompt {
+  color: var(--faint);
+  font-size: 11.5px;
+}
 /* A page of the list turning up (Threads or Inbox picked) eases in, and so
    does a row joining the Inbox. */
 .app.is-river .sidebar-scroll > *,
@@ -15743,9 +15844,9 @@ button.status-row:focus-visible {
   background: var(--st-error);
 }
 /* ---------- the Inbox (InboxFeed.tsx) ----------
-   One feed: a row per thread, its face, then its name, kind and age, what
-   it's asking or did, and where it lives. Actions take the kind and age's
-   place on hover. */
+   One feed under small day headings: a row per thread in two lines, its
+   face, name and age, then where it lives and what it asks or did, as marks.
+   Actions take the flag and age's place on hover. */
 .feed {
   padding: 0 6px 12px;
 }
@@ -15761,10 +15862,6 @@ button.status-row:focus-visible {
   font-size: 12px;
   font-weight: 600;
 }
-.feed-head-note {
-  color: var(--st-waiting);
-  font-size: 11.5px;
-}
 .feed-clear {
   margin-left: auto;
   font-size: 11.5px;
@@ -15775,6 +15872,27 @@ button.status-row:focus-visible {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+.feed-group + .feed-group {
+  margin-top: 8px;
+}
+.feed-day {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 10px 3px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.feed-group.is-waiting > .feed-day {
+  color: var(--st-waiting);
+}
+.feed-day-count {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .feed-item {
   position: relative;
@@ -15809,7 +15927,7 @@ button.status-row:focus-visible {
 .feed-main {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
 }
 .feed-top {
@@ -15855,9 +15973,10 @@ button.status-row:focus-visible {
   padding: 0;
   box-shadow: none;
 }
-/* Each row's kind as a thin bar at its left edge, so a failed thread and
-   one waiting on you differ at a glance; the plate's mark says it too. */
-.feed-item::before {
+/* A thin bar at the left edge only where the row asks something of you:
+   waiting on your answer, or stopped with an error. The rest go without, so
+   the bar stands out where it's drawn. */
+.feed-item.has-edge::before {
   content: "";
   position: absolute;
   left: 1px;
@@ -15865,22 +15984,16 @@ button.status-row:focus-visible {
   bottom: 9px;
   width: 2px;
   border-radius: 2px;
-  background: var(--feed-tone, transparent);
+  background: var(--feed-tone);
 }
-.feed-item.is-waiting {
+.feed-item.is-needs {
   --feed-tone: var(--st-waiting);
-}
-.feed-item.is-finished {
-  --feed-tone: color-mix(in srgb, var(--st-done) 70%, transparent);
-}
-.feed-item.is-followup {
-  --feed-tone: var(--accent);
 }
 .feed-item.is-failed {
   --feed-tone: var(--st-error);
 }
 .feed-text > .mark {
-  margin-right: 5px;
+  margin-right: 4px;
   vertical-align: -1px;
 }
 .feed-age {
@@ -15889,28 +16002,94 @@ button.status-row:focus-visible {
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
+/* Line two: where it lives, then what it asks or did. The project's name
+   gives way first, never its marks. */
+.feed-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+.feed-where {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.feed-where > .picon {
+  opacity: 0.85;
+}
+.feed-where-name {
+  min-width: 2ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.feed-branch {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  max-width: 110px;
+  padding: 0 4px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--muted);
+  font: 10.5px/15px var(--mono);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .feed-text {
+  flex: 1 1 0;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted);
-  font-size: 12.5px;
 }
-.feed-where {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
+.feed-text.is-quiet {
   color: var(--faint);
-  font-size: 11.5px;
 }
-.feed-where > .project-dot {
-  margin-right: 0;
+.feed-text.is-bad {
+  flex: none;
+  color: var(--st-error);
 }
-.feed-where-text {
-  overflow: hidden;
+/* A turn's marks (TurnMarks.tsx): small glyphs and counts, in a line. */
+.tmarks {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+}
+.tmarks-shown {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--faint);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  text-overflow: ellipsis;
+}
+.tmark-glyph {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.tmark.is-bad {
+  color: var(--st-error);
+}
+.tmark.is-git {
+  color: var(--muted);
+}
+.tmark.is-git.is-merged {
+  color: var(--st-merged);
 }
 .feed-actions {
   position: absolute;

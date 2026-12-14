@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { awayAgents, inboxFeed } from '../src/nebula/inboxFeed.ts';
+import { awayAgents, feedGroups, inboxFeed } from '../src/nebula/inboxFeed.ts';
 
 const agent = (id, status, at, more = {}) => ({ id, status, status_changed_at: at, archived: false, unseen: false, ...more });
 const ids = (rows) => rows.map((r) => `${r.kind}:${r.agent.id}`);
@@ -43,4 +43,26 @@ test('away means unseen, finished or failed, since you left, and not archived', 
   ];
   assert.deepEqual(awayAgents(all, 400).map((a) => a.id), ['new', 'failed']);
   assert.deepEqual(awayAgents(all, null), []);
+});
+
+test('the feed groups under days, waiting first, keeping its order', () => {
+  // Noon on Thursday 10 December 2026, this machine's time.
+  const now = new Date(2026, 11, 10, 12, 0).getTime();
+  const on = (day, hour) => new Date(2026, 11, day, hour, 0).getTime();
+  const rows = [
+    { agent: agent('asks', 'needs_feedback', 0), kind: 'waiting', at: on(1, 9) },
+    { agent: agent('a', 'finished', 0), kind: 'finished', at: on(10, 0) },
+    { agent: agent('b', 'finished', 0), kind: 'followup', at: on(9, 23) },
+    { agent: agent('c', 'finished', 0), kind: 'followup', at: on(9, 0) },
+    { agent: agent('d', 'finished', 0), kind: 'followup', at: on(4, 0) },
+    { agent: agent('e', 'finished', 0), kind: 'followup', at: on(3, 23) },
+  ];
+  const groups = feedGroups(rows, now).map((g) => `${g.key}:${g.rows.map((r) => r.agent.id).join(',')}`);
+  assert.deepEqual(groups, ['waiting:asks', 'today:a', 'yesterday:b,c', 'week:d', 'earlier:e']);
+});
+
+test('a feed with nothing waiting starts at its first day', () => {
+  const now = new Date(2026, 11, 10, 12, 0).getTime();
+  const groups = feedGroups([{ agent: agent('x', 'finished', 0), kind: 'finished', at: now - 60_000 }], now);
+  assert.deepEqual(groups.map((g) => g.key), ['today']);
 });

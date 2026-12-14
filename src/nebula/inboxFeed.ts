@@ -40,3 +40,33 @@ export function inboxFeed(waiting: Agent[], away: Agent[], followUps: { agent: A
   ];
   return [...first.sort(newest), ...rest.sort(newest)];
 }
+
+export type FeedGroupKey = "waiting" | "today" | "yesterday" | "week" | "earlier";
+export type FeedGroup = { key: FeedGroupKey; rows: FeedRow[] };
+
+/** The feed under small headings, keeping its order: what's waiting on you
+ *  first, as one group, then the rest by the day of its time, in this
+ *  machine's time zone (`now` and the rows' times in ms). This week is the
+ *  five days before yesterday. Empty groups are left out. */
+export function feedGroups(rows: FeedRow[], now: number): FeedGroup[] {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const daysBack = (n: number) => {
+    const d = new Date(midnight);
+    d.setDate(d.getDate() - n);
+    return d.getTime();
+  };
+  const today = midnight.getTime();
+  const yesterday = daysBack(1);
+  const week = daysBack(6);
+  const keyOf = (r: FeedRow): FeedGroupKey =>
+    r.kind === "waiting" ? "waiting" : r.at >= today ? "today" : r.at >= yesterday ? "yesterday" : r.at >= week ? "week" : "earlier";
+  const groups: FeedGroup[] = [];
+  for (const r of rows) {
+    const key = keyOf(r);
+    const group = groups.find((g) => g.key === key);
+    if (group) group.rows.push(r);
+    else groups.push({ key, rows: [r] });
+  }
+  return groups;
+}

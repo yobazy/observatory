@@ -1,7 +1,6 @@
 // Browser preview (`npm run dev` outside Tauri): demo projects and a canned
 // terminal, so the UI can be styled without a daemon. Never loaded in the app.
 import { byId, fromDaemon, getState, setState } from "./store";
-import type { GitStatus } from "./git";
 import type { UsageBucket, UsageReport } from "./usage";
 import type { AutomationsReport, RawJob } from "./automations";
 import type { Agent, AgentStatus, EntityId, Project, SessionRef, Worktree } from "./types";
@@ -17,6 +16,8 @@ import type { TrafficEntry } from "./traffic";
 import { longThread } from "./mockThread";
 import { mockTyped, withArrival } from "./mockArrival";
 import { withMockReview } from "./mockReview";
+import { mockGitStatus } from "./mockGit";
+import { INBOX_AGENTS, inboxTurn, seedInboxFlags } from "./mockInbox";
 
 const now = Date.now();
 const min = 60_000;
@@ -44,6 +45,7 @@ const worktrees: Worktree[] = [
   { id: "w1", project_id: "p0", path: `${HOME}/storefront-worktrees/cart-sync`, branch: "cart-sync", is_main: false, sort_order: 1 },
   { id: "w2", project_id: "p0", path: `${HOME}/storefront-worktrees/stripe-webhooks`, branch: "stripe-webhooks", is_main: false, sort_order: 2 },
   { id: "w3", project_id: "p0", path: `${HOME}/storefront-worktrees/search-facets`, branch: "search-facets", is_main: false, sort_order: 3 },
+  { id: "w4", project_id: "p0", path: `${HOME}/storefront-worktrees/checkout-motion`, branch: "dev/checkout-motion", is_main: false, sort_order: 4 },
   ...projects.slice(1).map((p, i) => ({
     id: `wm${i}`,
     project_id: p.id,
@@ -88,6 +90,7 @@ function agent(
 }
 
 const agents: Agent[] = [
+  ...INBOX_AGENTS(agent),
   agent("a1", "w0", "Search Synonyms", "running", 1, ["why does search ignore synonyms like tee and t-shirt?"]),
   agent("a2", "w1", "Sequential Cart Sync", "needs_feedback", 4, ["make cart sync apply one update at a time"]),
   agent("a3", "w1", "Sync Retry Backoff", "finished", 12, ["add exponential backoff when a cart sync fails"], { unseen: true }),
@@ -537,6 +540,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
   });
   seedLeads();
   seedLineage();
+  seedInboxFlags();
   // Answer every attach with the canned screen.
   let runSeq = 0;
   return (variant: string, body: Record<string, unknown> | undefined): EntityId | { error: string } | null | void => {
@@ -635,7 +639,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
     if (variant === "DeleteWorktree" && body) {
       const id = String(body.id);
       // Like git, it won't drop uncommitted work without force.
-      const g = mockGitStatus(id);
+      const g = mockGitStatus(id, getState().worktrees[id]?.branch);
       if (!body.force && g.staged + g.unstaged + g.untracked > 0)
         return { error: `'${g.branch}' contains modified or untracked files, use --force to delete it` };
       setState((s) => {
@@ -693,47 +697,6 @@ export function startMock(handlers: Map<string, PtyHandler>) {
       handlers.get(key)?.({ session, replay: true, seq: 0, data: "" }, bytes);
     }, 50);
   };
-}
-
-const clean = {
-  branch: "main",
-  head: "a1b2c3d",
-  upstream: "origin/main",
-  upstreamGone: false,
-  ahead: 0,
-  behind: 0,
-  staged: 0,
-  unstaged: 0,
-  untracked: 0,
-  conflicted: 0,
-  insertions: 0,
-  deletions: 0,
-  baseAhead: null,
-  lastCommit: { subject: "Initial commit", time: Math.round(now / 1000) - 86_400 },
-};
-
-/** A spread of git states: dirty, unpushed, never pushed, behind, clean. */
-export function mockGitStatus(worktreeId: string): GitStatus {
-  const wt = worktrees.find((w) => w.id === worktreeId);
-  const base = { ...clean, branch: wt?.branch ?? "main" };
-  switch (worktreeId) {
-    case "w0":
-      return { ...base, ahead: 2, lastCommit: { subject: "Accept unicode slugs", time: Math.round(now / 1000) - 3_600 } };
-    case "w1":
-      return { ...base, upstream: "origin/cart-sync", unstaged: 3, untracked: 1, insertions: 142, deletions: 37, baseAhead: 4 };
-    case "w2":
-      return { ...base, upstream: null, baseAhead: 3 };
-    case "wm0":
-      return { ...base, behind: 5 };
-    case "w3":
-      return { ...base, upstream: "origin/search-facets", upstreamGone: true, baseAhead: 2, untracked: 1 };
-    case "wm2":
-      return { ...base, upstreamGone: true };
-    case "wm1":
-      return { ...base, staged: 2, unstaged: 2, insertions: 186, deletions: 24 };
-    default:
-      return base;
-  }
 }
 
 /** A month of plausible usage: heavier on the busy projects, a few sessions
@@ -1050,7 +1013,7 @@ export function mockTurn(s: State, agentId: string): Turn | null {
     ],
     said: "The build still fails on the facet type. I'll try another approach.",
   };
-  const t = turns[agentId];
+  const t = turns[agentId] ?? inboxTurn(agentId, root, step);
   return t ? { ...t, number: agentId === "a3" ? 3 : 1, dropped: 0, interrupted: false } : null;
 }
 

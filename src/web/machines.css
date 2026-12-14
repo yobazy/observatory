@@ -46,6 +46,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.machine-label.is-filter {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
 .machine-retry {
   flex: none;
   min-height: 24px;
