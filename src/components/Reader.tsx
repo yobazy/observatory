@@ -11,7 +11,7 @@ import { resolve } from "../nebula/termpaths";
 import { reveal } from "../nebula/reveal";
 import { enqueue, isIdle, sendQueued, unqueue, queuedSentAt, type Queued } from "../nebula/queue";
 import { Fold } from "./ReaderFold";
-import { actOf, clock, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
+import { actOf, doingLine, failedSteps, heldAtPrompt, liveStep, merge, stepExit, stepTook, stepsSentence, thoughtLine, type Entry, type Transcript } from "../nebula/transcript";
 import { fullTime, plainPreview, turnWork, workShows, workedLine } from "../nebula/readerTurns";
 import { dividers } from "../nebula/chatTime";
 import { colorOf, hueOf } from "../nebula/projectIcons";
