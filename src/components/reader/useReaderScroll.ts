@@ -176,10 +176,19 @@ export function useReaderScroll(o: {
     const el = scroller.current;
     const col = el?.firstElementChild;
     if (!el || !col) return;
+    let tall = el.scrollHeight;
     const watch = new ResizeObserver(() => {
       const h = hold.current;
       if (h && performance.now() < h.until && !stick.current) restore(h.at);
       else hold.current = null;
+      // A fold you opened at the end and closed again leaves you back at
+      // the end with no scroll to say so: following takes up again.
+      const g = geometryOf(el);
+      if (!stick.current && g.scrollHeight < tall && nearEnd(g, REARM_PX)) {
+        follow();
+        seenAll();
+      }
+      tall = g.scrollHeight;
       pin();
       sync();
     });
