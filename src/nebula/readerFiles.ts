@@ -67,6 +67,7 @@ export interface FileOp {
 // Anything a shell would expand, join or redirect: those are left alone.
 const SHELLY = /[;&|<>`$(){}*?[\]~\\\n]/;
 const QUOTED = /^(['"])([^'"]*)\1$/;
+const QUIET_FLAGS = new Set(["-f", "-v", "-q", "-fv", "-vf", "--force", "--verbose", "--quiet"]);
 
 /** The files a plain `rm`, `git rm`, `mv` or `git mv` removed or moved,
  *  named as the command wrote them. Anything else (a pipe, a glob, a
@@ -86,10 +87,10 @@ export function fileOps(command: string): FileOp[] {
   const rest = words.slice(at + 1).filter((w) => w !== "--");
   const flags = rest.filter((w) => w.startsWith("-"));
   const paths = rest.filter((w) => !w.startsWith("-") && w);
-  if (verb === "rm") {
-    if (flags.some((f) => f === "--cached" || f === "--recursive" || (/^-[^-]/.test(f) && /[rR]/.test(f)))) return [];
-    return paths.map((path) => ({ kind: "deleted", path }));
-  }
+  // Only flags that change nothing about what's removed or moved: a dry run
+  // (`git rm -n`), a recursive remove or a target folder (`mv -t`) would.
+  if (flags.some((f) => !QUIET_FLAGS.has(f))) return [];
+  if (verb === "rm") return paths.map((path) => ({ kind: "deleted", path }));
   if (verb === "mv" && paths.length === 2) {
     const [from, to] = paths;
     const base = from.slice(from.lastIndexOf("/") + 1);

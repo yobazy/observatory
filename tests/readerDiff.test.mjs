@@ -165,7 +165,7 @@ test('only commands that plainly name their files are read', () => {
   assert.deepEqual(fileOps('mv src/a.ts lib/'), [{ kind: 'renamed', from: 'src/a.ts', path: 'lib/a.ts' }]);
   assert.deepEqual(fileOps('mv src/a.ts lib'), [{ kind: 'renamed', from: 'src/a.ts', path: 'lib/a.ts' }], 'a name with no extension is a folder');
   assert.deepEqual(fileOps('git mv -f a.ts b.ts'), [{ kind: 'renamed', from: 'a.ts', path: 'b.ts' }]);
-  for (const cmd of ['rm -rf dist', 'rm -r a', 'git rm --cached a.ts', 'rm *.log', 'rm $F', 'cd x && rm a.ts', 'rm "a b.ts"', 'mv a b c/', 'rm ~/a.ts', 'npm test'])
+  for (const cmd of ['rm -rf dist', 'rm -r a', 'git rm --cached a.ts', 'git rm -n a.ts', 'mv -t lib a.ts', 'rm *.log', 'rm $F', 'cd x && rm a.ts', 'rm "a b.ts"', 'mv a b c/', 'rm ~/a.ts', 'npm test'])
     assert.deepEqual(fileOps(cmd), [], cmd);
 });
 

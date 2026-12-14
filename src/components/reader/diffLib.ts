@@ -14,10 +14,19 @@ import {
   registerCustomTheme,
   type ChangeTypes,
   type FileDiffMetadata,
+  type SupportedLanguages,
 } from "@pierre/diffs";
 import { WorkerPoolManager } from "@pierre/diffs/worker";
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import { diffPatch, type ChangeKind, type StepDiff } from "../../nebula/readerDiff";
+import { bundledLanguages } from "./diffLangs";
+
+/** The grammar `path` is coloured with: plain text for a language the app
+ *  doesn't ship (diffLangs.ts), so asking for it can't fail. */
+function langOf(path: string): SupportedLanguages {
+  const lang = getFiletypeFromFileName(path);
+  return lang in bundledLanguages ? lang : "text";
+}
 
 const THEME = "observatory";
 
@@ -47,18 +56,23 @@ export interface Drawn {
   numbered: boolean;
 }
 
-const drawn = new WeakMap<StepDiff, Drawn | null>();
+const drawn = new WeakMap<StepDiff, Map<string, Drawn | null>>();
 let nextKey = 0;
 
-/** A step's rows as the library's file model, kept per diff so a redraw
- *  reuses its colouring; null for one with no rows. */
+/** A step's rows as the library's file model, kept per diff and file so a
+ *  redraw reuses its colouring; null for one with no rows. */
 export function fileDiffOf(d: StepDiff, path: string): Drawn | null {
-  if (drawn.has(d)) return drawn.get(d)!;
+  let byPath = drawn.get(d);
+  if (!byPath) drawn.set(d, (byPath = new Map()));
+  if (byPath.has(path)) return byPath.get(path)!;
   const patch = diffPatch(d);
   // Rows in the order the edit gave them, as Copy diff does.
   const parsed = patch && processFile(patch.text, { cacheKey: `rd-diff:${nextKey++}`, disableLineMatching: true });
-  const out = parsed && patch ? { diff: { ...parsed, name: path, prevName: d.from ?? undefined, type: KINDS[d.kind] }, numbered: patch.numbered } : null;
-  drawn.set(d, out);
+  const out =
+    parsed && patch
+      ? { diff: { ...parsed, name: path, prevName: d.from ?? undefined, type: KINDS[d.kind], lang: langOf(path) }, numbered: patch.numbered }
+      : null;
+  byPath.set(path, out);
   return out;
 }
 
@@ -92,8 +106,7 @@ function sharedPool(): Pool {
 
 /** Below ~4,000 characters a worker's round trip costs more than colouring
  *  in place; plain text needs no colouring at all. */
-const offThread = (d: FileDiffMetadata) =>
-  d.additionCharacterCount + d.deletionCharacterCount > 4_000 && [d.name, d.prevName].some((n) => n && getFiletypeFromFileName(n) !== "text");
+const offThread = (d: FileDiffMetadata) => d.additionCharacterCount + d.deletionCharacterCount > 4_000 && d.lang !== "text";
 
 /** The pool a big diff's card colours in, held while the card is open. */
 export function useDiffPool(d: FileDiffMetadata | undefined): WorkerPoolManager | undefined {
@@ -114,7 +127,7 @@ const warmed = new Map<string, Promise<void>>();
 
 /** Load the highlighter, the theme and `path`'s grammar, once a language. */
 export function warm(path: string): Promise<void> {
-  const lang = getFiletypeFromFileName(path);
+  const lang = langOf(path);
   let p = warmed.get(lang);
   if (!p) {
     p = preloadHighlighter({ themes: [THEME], langs: [lang], preferredHighlighter: RENDER.preferredHighlighter });
