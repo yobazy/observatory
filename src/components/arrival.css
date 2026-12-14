@@ -254,6 +254,6 @@
 
 /* Rows gliding or morphing in from below the foot don't stretch what the
    chat can scroll to, so staying pinned to the bottom doesn't jump. */
-.reader.is-bubbles .rd-col {
+:root:not(.is-phone) .reader.is-bubbles .rd-col {
   overflow-y: clip;
 }

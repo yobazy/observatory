@@ -65,7 +65,7 @@ import { AutoContinueCard, Compacted } from "./HealthParts";
 import { Attached, useShowable } from "./ReaderAttach";
 import { ReaderFind, useLanding } from "./ReaderFind";
 import { MachineTag } from "./MachineTag";
-import { Seen as SeenNote, Sending, StopButton, WaitingBubble, Working, useReducedMotion } from "./ReaderArrival";
+import { Seen as SeenNote, Sending, StopButton, WaitingBubble, Working, onPhone, useReducedMotion } from "./ReaderArrival";
 import { useGlide } from "./useGlide";
 import { arrivalMotion, arrivalPhase } from "../nebula/arrival";
 import { waitingDots } from "../nebula/glide";
@@ -2256,14 +2256,14 @@ export function Reader({
     return () => watch.disconnect();
   }, [!t]);
   // With chat bubbles, rows glide to their places on a spring (S109).
-  const glide = useGlide(scroller, stick, bubbles && !still, agent.id);
+  const glide = useGlide(scroller, stick, bubbles && !still && !onPhone(), agent.id);
 
   const toBottom = (how: ScrollBehavior) => {
     const el = scroller.current;
     if (!el) return;
     stick.current = true;
     setBehind(false);
-    const smooth = how === "smooth" && !bubbles && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const smooth = how === "smooth" && !(bubbles && !onPhone()) && !matchMedia("(prefers-reduced-motion: reduce)").matches;
     gliding.current = smooth;
     // WebKit has no scrollend; reaching the bottom ends the glide, or this.
     if (smooth) window.setTimeout(() => (gliding.current = false), 700);

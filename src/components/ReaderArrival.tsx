@@ -12,7 +12,8 @@ import { WorkCat } from "./Pet";
 import "./arrival.css";
 
 const EASE = springCss(SPRING.omega);
-const SETTLE = springSettle(SPRING.omega);
+// springSettle is in seconds.
+const SETTLE = springSettle(SPRING.omega) * 1000;
 
 /** The system's Reduce motion, kept up to date. */
 export function useReducedMotion(): boolean {
@@ -25,6 +26,10 @@ export function useReducedMotion(): boolean {
   }, []);
   return reduced;
 }
+
+/** The phone web view (S103), which moves its chat itself (S110,
+ *  src/web/chatMotion.ts): the desktop's motion stands down there. */
+export const onPhone = () => document.documentElement.classList.contains("is-phone");
 
 /** The time now, ticking each second. */
 function useNow(): number {
@@ -48,6 +53,22 @@ function Elapsed({ since }: { since: number }) {
  *  out where it stood and builds again. Under Reduce motion they're all
  *  there at once and the width doesn't move. */
 function PillWords({ text, still }: { text: string; still: boolean }) {
+  if (onPhone()) return <PhoneWords text={text} />;
+  return <BuiltWords text={text} still={still} />;
+}
+
+/** On the phone, the label whole: the phone builds it (S110). */
+function PhoneWords({ text }: { text: string }) {
+  return (
+    <span className="rd-pill-words">
+      <span key={text} className="rd-pill-word">
+        {text}
+      </span>
+    </span>
+  );
+}
+
+function BuiltWords({ text, still }: { text: string; still: boolean }) {
   const [cur, setCur] = useState({ text, k: 0 });
   const [old, setOld] = useState<{ text: string; k: number } | null>(null);
   const words = cur.text.split(" ");
@@ -97,7 +118,9 @@ function PillWords({ text, still }: { text: string; still: boolean }) {
  *  the reply comes or you send again, fading out where it stood over
  *  MORPH_MS, taking no room, so the chat glides past it. */
 export function Seen({ show, since }: { show: boolean; since: number | null }) {
-  const wait = show && since ? since + SEEN_DELAY_MS - Date.now() : 0;
+  // The phone waits and fades it itself (S110).
+  const phone = onPhone();
+  const wait = show && since && !phone ? since + SEEN_DELAY_MS - Date.now() : 0;
   const [, tick] = useState(0);
   useEffect(() => {
     if (wait <= 0) return;
@@ -111,13 +134,14 @@ export function Seen({ show, since }: { show: boolean; since: number | null }) {
     const done = window.setTimeout(() => setGone(true), MORPH_MS);
     return () => window.clearTimeout(done);
   }, [on]);
-  if (!on && gone) return null;
+  if (!on && (gone || phone)) return null;
   return <p className={`rd-seen${on ? "" : " is-out"}`}>Seen</p>;
 }
 
 /** The "• • •" bubble where the reply will go, its dots in a wave, while
  *  the agent works. The reply grows out of it (useGlide). */
 export function WaitingBubble() {
+  if (onPhone()) return null; // The phone draws its own (S110).
   return (
     <div className="rd-waiting" data-glide="waiting" role="img" aria-label="Writing a reply">
       <span />

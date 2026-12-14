@@ -10,7 +10,8 @@ import { glidePlan, growPlan, type Place, type Snapshot } from "../nebula/glide"
 
 type Key = string | Element;
 const EASE = springCss(SPRING.omega);
-const SETTLE = springSettle(SPRING.omega);
+// springSettle is in seconds.
+const SETTLE = springSettle(SPRING.omega) * 1000;
 
 /** Plays the chat's glide in `scroller`'s first child, while `on`. `stick`
  *  says the chat is pinned to the bottom (it's kept there as rows come).
