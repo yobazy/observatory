@@ -6,7 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { getState, setState, subscribe, type State } from "./store";
-import { allDrafts, restoreDraft } from "./drafts";
+import { allDrafts, restoreDraft, saveDrafts } from "./drafts";
 import { arrangementOf, selfOf, updateArrangement } from "./splitsStore";
 import { parseLayouts } from "./splits";
 import { getInspector, setInspector } from "./inspectorStore";
@@ -62,6 +62,8 @@ export function captureCheckpoint(version: string, notes: string[]): Checkpoint 
 
 /** Save `cp`; false when it didn't land, and then nothing may relaunch. */
 export async function saveCheckpoint(cp: Checkpoint): Promise<boolean> {
+  // The drafts are saved on this device too: written now, not in a moment.
+  saveDrafts();
   try {
     if (isPreview()) {
       const text = JSON.stringify(cp);

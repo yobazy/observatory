@@ -1,0 +1,50 @@
+// The browser preview's reads of a thread (useTranscript), with a few made
+// up for the Read view's harder cases: `localStorage["mock.reader"]` set to
+// "long" makes the long thread (a5) 600 entries whose last run of steps grows
+// every read, as a busy thread's does; "gone" makes its log vanish 10 seconds
+// after the app starts; "error" makes every read fail. Nothing here runs in the app.
+import { getState } from "./store";
+import { mockTranscript } from "./mock";
+import { longThread } from "./mockThread";
+import type { Entry, TStep, Transcript } from "./transcript";
+
+const SIZE = 600;
+const started = Date.now();
+/** When "gone" takes the log away. */
+const GONE_MS = 10_000;
+
+/** A thread of SIZE entries: the long thread over and over, its last entry a
+ *  run of steps one longer every 2.5 seconds, its newest still going. */
+export function liveLongThread(root: string, nowMs: number): Entry[] {
+  const turn = longThread(root, Math.floor(started / 1000));
+  const out: Entry[] = [];
+  for (let i = 0; out.length < SIZE - 1; i++) {
+    const e = turn[i % turn.length];
+    out.push({ ...e, n: out.length });
+  }
+  const k = 1 + Math.floor((nowMs - started) / 2500);
+  const steps: TStep[] = Array.from({ length: k }, (_, i) => ({
+    tool: i % 3 === 2 ? "Bash" : "Read",
+    target: i % 3 === 2 ? "npm test" : `${root}/src/catalog/file${i}.ts`,
+    ok: i === k - 1 ? null : true,
+  }));
+  out.push({ n: out.length, kind: "steps", text: "", at: Math.floor(nowMs / 1000), steps });
+  return out;
+}
+
+/** What the preview reads for `agentId` from entry `from` on. */
+export function mockRead(agentId: string, from: number | null): Transcript | null {
+  const mode = (() => {
+    try {
+      return agentId === "a5" ? localStorage.getItem("mock.reader") : null;
+    } catch {
+      return null;
+    }
+  })();
+  if (mode === "error") throw "Couldn't read its log: Permission denied (os error 13)";
+  if (mode === "gone" && Date.now() - started > GONE_MS) return null;
+  const s = getState();
+  if (mode !== "long") return mockTranscript(s, agentId);
+  const entries = liveLongThread(s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? "/tmp", Date.now());
+  return { entries: from === null ? entries : entries.filter((e) => e.n >= from), dropped: 0 };
+}

@@ -1,0 +1,77 @@
+// The Read view's keys while you're in it: ⌘F finds in the thread; ⌘↑/⌘↓ go
+// from one of your messages to the one before or after, ⇧⌘↑/⇧⌘↓ to either
+// end; ⌘↵ sends and opens the next thread; ⌃C stops the turn, as in its
+// terminal.
+import { useEffect, useRef, type RefObject } from "react";
+import { stopOnCtrlC } from "../../nebula/actions";
+import type { Agent } from "../../nebula/types";
+
+export interface ReaderKeys {
+  agent: Agent;
+  /** The Read view: keys count while focus is in it. */
+  reader: RefObject<HTMLDivElement | null>;
+  scroller: RefObject<HTMLDivElement | null>;
+  stick: { current: boolean };
+  /** A subagent's sheet is open: the thread is out of reach, keys and all. */
+  sheetOpen: boolean;
+  /** Earlier turns are folded away, so ⌘↑ at the top opens them. */
+  folded: boolean;
+  waiting: boolean;
+  find: () => void;
+  unfold: () => void;
+  unfoldAll: () => void;
+  toBottom: (how: ScrollBehavior) => void;
+  send: () => void;
+  goNext: () => void;
+}
+
+/** Listens once per thread; each key reads what's current. */
+export function useReaderKeys(keys: ReaderKeys) {
+  const now = useRef(keys);
+  now.current = keys;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const k = now.current;
+      const inside = k.reader.current?.contains(document.activeElement);
+      if (!inside || k.sheetOpen || stopOnCtrlC(e, k.agent) || !e.metaKey || e.altKey || e.ctrlKey) return;
+      if (e.key === "f") {
+        e.preventDefault();
+        k.find();
+        return;
+      }
+      const typing = (document.activeElement as HTMLElement).matches("textarea, input");
+      // ⌘↵ after tapping an option, as from the box: send, then the next
+      // thread. On a terminal prompt there's nothing to send: just go on.
+      if (e.key === "Enter" && !e.shiftKey && !typing) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (k.waiting) k.goNext();
+        else k.send();
+        return;
+      }
+      if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || typing) return;
+      const el = k.scroller.current;
+      if (!el) return;
+      e.preventDefault();
+      const up = e.key === "ArrowUp";
+      if (e.shiftKey) {
+        if (up) {
+          k.unfoldAll();
+          k.stick.current = false;
+          el.scrollTop = 0;
+        } else k.toBottom("auto");
+        return;
+      }
+      const top = el.getBoundingClientRect().top;
+      const mine = [...el.querySelectorAll<HTMLElement>(".rd-you:not(.is-queued, .is-sending)")];
+      const next = up ? mine.filter((m) => m.getBoundingClientRect().top < top - 4).pop() : mine.find((m) => m.getBoundingClientRect().top > top + 20);
+      if (next) {
+        k.stick.current = false;
+        el.scrollTop += next.getBoundingClientRect().top - top - 16;
+      } else if (up && k.folded) k.unfold();
+      else if (!up) k.toBottom("auto");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+}

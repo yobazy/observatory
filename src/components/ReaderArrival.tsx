@@ -18,20 +18,11 @@ const SETTLE = springSettle(SPRING.omega) * 1000;
 /** The system's Reduce motion, kept up to date (one hook for the app). */
 export { reducedMotion, useReducedMotion } from "../nebula/reducedMotion";
 import { useReducedMotion } from "../nebula/reducedMotion";
+import { useNow } from "./reader/useNow";
 
 /** The phone web view (S103), which moves its chat itself (S110,
  *  src/web/chatMotion.ts): the desktop's motion stands down there. */
 export const onPhone = () => document.documentElement.classList.contains("is-phone");
-
-/** The time now, ticking each second. */
-function useNow(): number {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return now;
-}
 
 /** How long the turn under way has run, ticking. */
 function Elapsed({ since }: { since: number }) {

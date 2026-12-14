@@ -4,6 +4,8 @@
 // The headline keeps the parts that matter most; the details keep the rest.
 // Kept free of the app so its tests run under plain Node.
 
+import { EDITS } from "./transcript.ts";
+
 export interface Step {
   tool: string;
   /** What it acted on: a file, a command, a pattern, a URL, a question. */
@@ -59,7 +61,6 @@ export interface Summary {
 
 const HEADLINE = 4;
 
-export const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const LOOKS = new Set(["Read", "Grep", "Glob", "LS"]);
 const WEB = new Set(["WebFetch", "WebSearch"]);
 const SUBAGENTS = new Set(["Agent", "Task"]);

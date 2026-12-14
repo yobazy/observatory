@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import type { ShellRun } from "./command";
 import type { GitState } from "./git";
 import type { UsageReport } from "./usage";
@@ -375,6 +375,29 @@ export function subscribe(listener: () => void) {
  *  useMemo keyed on it rather than selecting fresh arrays per render. */
 export function useAppState(): State {
   return useSyncExternalStore(subscribe, getState);
+}
+
+/** Part of the state, picked by `select`: the component redraws only when
+ *  what it picks changes (by `same`; `sameFields` for an object of parts),
+ *  not on every change anywhere in the app. */
+export function useStore<T>(select: (s: State) => T, same: (a: T, b: T) => boolean = Object.is): T {
+  const kept = useRef<{ state: State; select: (s: State) => T; value: T } | null>(null);
+  const read = () => {
+    const s = getState();
+    const k = kept.current;
+    if (k && k.state === s && k.select === select) return k.value;
+    const next = select(s);
+    const value = k && same(k.value, next) ? k.value : next;
+    kept.current = { state: s, select, value };
+    return value;
+  };
+  return useSyncExternalStore(subscribe, read);
+}
+
+/** Two objects with the same fields, each the same (===). */
+export function sameFields<T extends object>(a: T, b: T): boolean {
+  const ka = Object.keys(a) as (keyof T)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => Object.is(a[k], b[k]));
 }
 
 // The notice at the window's foot: flash() puts one up (notices.ts).

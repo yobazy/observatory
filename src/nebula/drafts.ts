@@ -1,19 +1,115 @@
 // What you're typing to each agent in the Read view's reply box: kept when
-// the reader remounts for a new session (/clear, resume), and added to from
-// outside it (a file sent from the Files list). Pure, so its tests run under
-// Node.
+// the reader remounts for a new session (/clear, resume), added to from
+// outside it (a file sent from the Files list), and saved on this device so
+// a restart or a crash doesn't lose it. Typing is written a moment after you
+// stop (DEBOUNCE_MS) and again as the window goes; a draft emptied (sent,
+// or cleared) is written at once, so a sent one can't come back. Free of
+// the app, so its tests run under Node.
+// The timing follows Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
+// src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts,
+// src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-journal.ts
 
-const drafts = new Map<string, string>();
+import { textCache } from "./textCache.ts";
+
+const KEY = "observatory.drafts";
+const DEBOUNCE_MS = 250;
+/** A draft left this long on a thread you never went back to is let go. */
+const KEEP_MS = 30 * 24 * 3600_000;
+
+type Saved = { text: string; at: number };
+
+let drafts: Map<string, Saved> | null = null;
+/** Threads whose draft changed since the last write. Only those are written,
+ *  over what storage holds, so another window's drafts are left alone. */
+const dirty = new Set<string>();
+let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<(agentId: string) => void>();
 
+const storage = (): Storage | null => {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+
+function stored(): Record<string, Saved> {
+  try {
+    const got: unknown = JSON.parse(storage()?.getItem(KEY) ?? "{}");
+    return got && typeof got === "object" && !Array.isArray(got) ? (got as Record<string, Saved>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The drafts, read from this device the first time they're asked for. */
+function all(): Map<string, Saved> {
+  if (drafts) return drafts;
+  drafts = new Map();
+  adopt();
+  // The window going (closed, reloaded, hidden on a phone) writes what's waiting.
+  const w = globalThis as { addEventListener?: (type: string, fn: (e: { key?: string | null }) => void) => void; document?: Document };
+  w.addEventListener?.("pagehide", saveDrafts);
+  w.addEventListener?.("beforeunload", saveDrafts);
+  w.document?.addEventListener("visibilitychange", () => w.document?.visibilityState === "hidden" && saveDrafts());
+  // Another window wrote: take up its drafts, unless this one has its own change waiting.
+  w.addEventListener?.("storage", (e) => e.key === KEY && adopt());
+  return drafts;
+}
+
+/** What storage holds, over what's in memory, for the threads this window
+ *  hasn't changed since its last write. A draft cleared elsewhere goes here
+ *  too, so a sent draft doesn't come back from another window's memory. */
+function adopt() {
+  const mine = drafts!;
+  const since = Date.now() - KEEP_MS;
+  const got = stored();
+  for (const id of [...mine.keys()]) if (!dirty.has(id) && !(id in got)) mine.delete(id);
+  for (const [id, d] of Object.entries(got))
+    if (!dirty.has(id) && typeof d?.text === "string" && d.text && typeof d.at === "number" && d.at > since) mine.set(id, { text: d.text, at: d.at });
+}
+
+/** Write the drafts that changed now, not in a moment: before the app
+ *  relaunches, and as the window goes. */
+export function saveDrafts() {
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
+  const s = storage();
+  if (!s || !dirty.size) return;
+  const out = stored();
+  // A draft past its time goes from storage too, not only from what's loaded.
+  const since = Date.now() - KEEP_MS;
+  for (const [id, d] of Object.entries(out)) if (!(typeof d?.at === "number" && d.at > since)) delete out[id];
+  for (const id of dirty) {
+    const d = all().get(id);
+    if (d) out[id] = d;
+    else delete out[id];
+  }
+  try {
+    if (Object.keys(out).length) s.setItem(KEY, JSON.stringify(out));
+    else s.removeItem(KEY);
+    dirty.clear();
+  } catch {
+    // Storage full or refused: the drafts stay in memory, and the next write tries again.
+  }
+}
+
 export function draftFor(agentId: string): string {
-  return drafts.get(agentId) ?? "";
+  return all().get(agentId)?.text ?? "";
 }
 
 /** The reply box's own edits: nobody else needs telling. */
 export function keepDraft(agentId: string, text: string) {
-  if (text) drafts.set(agentId, text);
-  else drafts.delete(agentId);
+  const had = all().get(agentId)?.text ?? "";
+  if (text === had) return;
+  dirty.add(agentId);
+  if (text) {
+    all().set(agentId, { text, at: Date.now() });
+    timer ??= setTimeout(saveDrafts, DEBOUNCE_MS);
+  } else {
+    all().delete(agentId);
+    saveDrafts();
+  }
 }
 
 /** Add `text` to `agentId`'s draft from outside the box, which picks it up. */
@@ -24,7 +120,7 @@ export function addToDraft(agentId: string, text: string) {
 
 /** Every unsent draft, by agent: what a relaunch saves (checkpoint.ts). */
 export function allDrafts(): Record<string, string> {
-  return Object.fromEntries(drafts);
+  return Object.fromEntries([...all()].map(([id, d]) => [id, d.text]));
 }
 
 /** Put a saved draft back after a relaunch; a box already showing it takes it up. */
@@ -84,8 +180,15 @@ export const VIDEO = /\.(?:mp4|m4v|mov|webm)$/i;
 
 /** The pictures `text` names by absolute path, each once, in order: what
  *  the reply box shows as attached, and a sent message shows under it.
- *  With `kind`, the files of that kind instead (VIDEO). */
+ *  With `kind`, the files of that kind instead (VIDEO). The pictures are
+ *  read once per text (textCache), so leave what comes back as it is. */
 export function picturesIn(text: string, kind = PICTURE): Named[] {
+  return kind === PICTURE ? picturesOf(text) : named(text, kind);
+}
+
+const picturesOf = textCache((text) => named(text, PICTURE));
+
+function named(text: string, kind: RegExp): Named[] {
   const seen = new Set<string>();
   const out: Named[] = [];
   for (const m of text.matchAll(NAMED)) {

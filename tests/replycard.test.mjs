@@ -398,7 +398,7 @@ test('two pictures read as before and after when the reply says which', async ()
 });
 
 test('a reply saved as a note is named after its headline and says where it came from', async () => {
-  const { noteFor } = await import('../src/nebula/replycard.ts');
+  const { noteFor } = await import('../src/nebula/replyNote.ts');
   const n = noteFor(reply, { thread: 'Card "replies"', project: 'observatory', date: '2026-10-25' });
   assert.equal(n.name, 'Yes. The Read view already exists, so cards are a small step');
   assert.match(n.body, /^---\ntags: \[observatory\]\nthread: "Card \\"replies\\""\nproject: "observatory"\nsaved: 2026-10-25\n---\n\n\*\*Yes\./);

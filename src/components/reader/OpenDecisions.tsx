@@ -1,0 +1,59 @@
+// Decisions left open on earlier replies, over the reply box.
+import { DECLINE, type openDecisions } from "../../nebula/replycard";
+import { AskText } from "../CardAsks";
+import { toHtml } from "./Md";
+
+export type Undecided = ReturnType<typeof openDecisions>[number];
+
+/** Decisions left open on earlier replies, folded to a line above the box.
+ *  An option puts its answer in the box, said against that reply. */
+export function OpenDecisions({
+  open,
+  onShow,
+  onAnswer,
+  onDismiss,
+}: {
+  open: Undecided[];
+  onShow: (n: number) => void;
+  onAnswer: (d: Undecided, n: number, letter: string) => void;
+  onDismiss: (d: Undecided) => void;
+}) {
+  const count = open.reduce((k, d) => k + d.asks.length, 0);
+  return (
+    <details className="rd-open">
+      {/* Stays at the top while the list scrolls, with Hide at the right to
+          fold it from wherever you are. */}
+      <summary>
+        <span>{count === 1 ? "1 earlier decision still open" : `${count} earlier decisions still open`}</span>
+        <span className="rd-open-fold" aria-hidden />
+      </summary>
+      {open.map((d) => (
+        <div key={d.entry} className="rd-open-reply">
+          <div className="rd-open-head">
+            <button className="link-btn rd-quote" onClick={() => onShow(d.entry)} title="Show this reply">
+              “{d.quote}”
+            </button>
+            <button className="link-btn" onClick={() => onDismiss(d)} aria-label="Put these away" title="Put these away">
+              ×
+            </button>
+          </div>
+          {d.asks.map((a) => (
+            <div key={a.n} className="rd-q">
+              <AskText n={a.n} text={a.text} />
+              <span className="rd-opts">
+                {a.options.map((o) => (
+                  <button key={o.letter} className="rd-opt" onClick={() => onAnswer(d, a.n, o.letter)}>
+                    <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+                  </button>
+                ))}
+                <button className="rd-opt rd-decline" onClick={() => onAnswer(d, a.n, DECLINE)} title={`Answer "${a.n}: ${DECLINE}": none of these`}>
+                  Decline
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </details>
+  );
+}

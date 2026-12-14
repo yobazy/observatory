@@ -17,7 +17,7 @@ import { sessionKey } from "../nebula/usageData";
 import type { Entry } from "../nebula/transcript";
 import type { Agent } from "../nebula/types";
 import { avatarStatusLabel, LeadAvatar, tintVars, type AvatarStatus } from "./LeadAvatar";
-import { Md, Reply, useReveal, useTranscript, Where } from "./Reader";
+import { Md, Reply, useReveal, useTranscript, Where } from "./reader";
 import { LevelPicker } from "./LeadCard";
 import { openLeadSettings } from "./LeadDialog";
 import { reducedMotion } from "../nebula/reducedMotion";

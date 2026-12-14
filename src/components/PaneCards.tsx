@@ -22,7 +22,7 @@ import type { Agent, TerminalTab } from "../nebula/types";
 import type { Choice, Question } from "../nebula/screen";
 import type { MenuItem } from "./Menu";
 import { Canvas, CardPicker } from "./Canvas";
-import { Reader } from "./Reader";
+import { Reader } from "./reader/Reader";
 import { ThreadTerm } from "./ThreadTerm";
 import { FileTree } from "./FileTree";
 import { PreviewCard } from "./PreviewHost";

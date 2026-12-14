@@ -5,7 +5,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { DECLINE, type Card } from "../nebula/replycard";
 import { withReason } from "../nebula/needsYouWhy";
-import { Md, toHtml } from "./Reader";
+import { Md, toHtml } from "./reader/Md";
 
 /** A question, its why muted, any command fenced under it as its own
  *  block, and a marker after it ("revised"). */

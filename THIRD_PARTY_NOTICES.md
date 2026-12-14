@@ -59,6 +59,13 @@ Adapted in the Read view:
 
 Adapted elsewhere:
 
+- `src/nebula/readerView.ts`: the Read view's loading, error, empty and ready states, keeping what's
+  on screen through a retryable error
+  (`src/renderer/src/components/native-chat/session/status/native-chat-view-state.ts`).
+- `src/nebula/drafts.ts`: saving reply-box drafts a moment after typing stops and again as the
+  window goes, with removals written at once so a sent draft can't come back
+  (`src/renderer/src/components/native-chat/drafts/native-chat-composer-draft-persistence.ts`,
+  `native-chat-composer-draft-journal.ts`).
 - `src/nebula/launch.ts` and `src-tauri/src/trust.rs`: the per-agent launch table and the
   folder-trust preflight (`src/shared/agent-launch/`, `src/main/agent-launch/trust/`).
 - `src/nebula/programStatus.ts`: the OSC 7501 scanner, its reply, and the precedence, freshness

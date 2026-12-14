@@ -6,9 +6,7 @@
 // src/shared/native-chat/transcript/turns/native-chat-quiet-turns.ts,
 // src/shared/native-chat/transcript/messages/native-chat-message-time.ts
 
-import { clock, type Entry, type TStep } from "./transcript.ts";
-
-const EDITS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+import { EDITS, clock, type Entry, type TStep } from "./transcript.ts";
 
 /** A step that changed a file: its turn keeps its work on screen. */
 export const changedFile = (s: TStep) => EDITS.has(s.tool) && s.ok !== false;

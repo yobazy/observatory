@@ -7441,6 +7441,38 @@ button.rd-sub:focus-visible .rd-sub-open {
   color: var(--faint);
   text-align: center;
 }
+/* What's read stays on screen through a read that failed; this says so. */
+.rd-read-note {
+  color: var(--muted);
+}
+/* A read that failed with nothing on screen: the reason, and Retry. */
+.rd-read-error {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  margin: 24px auto 0;
+  padding: 20px 22px 18px;
+  max-width: 420px;
+  border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  text-align: center;
+}
+.rd-read-error p {
+  margin: 0;
+}
+.rd-read-error-head {
+  color: var(--text);
+  font-weight: 500;
+}
+.rd-read-error-why {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.rd-read-error .btn {
+  margin-top: 8px;
+}
 .rd-earlier {
   align-self: center;
   padding: 4px 12px;

@@ -64,3 +64,16 @@ test('a turn rolls its changes up per file', () => {
     ['/r/c.ts', 2, 0, true, 1],
   ]);
 });
+
+test('a file whose change the log shows no lines of is not listed as +0 −0', () => {
+  const step = (tool, target, detail) => ({ tool, target, ok: true, ...(detail === undefined ? {} : { detail }) });
+  const entries = [
+    { n: 0, kind: 'steps', text: '', at: 0, steps: [step('Edit', '/r/a.ts', '- x\n+ y'), step('NotebookEdit', '/r/n.ipynb'), step('Write', '/r/empty.ts')] },
+  ];
+  assert.deepEqual(changedFiles(entries).map((f) => [f.path, f.added, f.removed]), [['/r/a.ts', 1, 1]]);
+});
+
+test('a diff is read once per text and the same rows come back', () => {
+  const text = '@@ -1,1 +1,1 @@\n- once\n+ twice';
+  assert.equal(parseStepDiff(text), parseStepDiff(['@@ -1,1 +1,1 @@', '- once', '+ twice'].join('\n')));
+});

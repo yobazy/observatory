@@ -1060,7 +1060,7 @@ export function mockTranscript(s: State, agentId: string): Transcript | null {
       ? "- await Promise.all(pending.map((u) => this.apply(u)));\n+ for (const update of pending) {\n+   await this.apply(update);\n+ }"
       : st.tool === "Bash" && st.ok === false
         ? "FAIL src/cart/sync.test.ts\n  ✕ applies updates in order (12 ms)\n    Expected: [1, 2]\n    Received: [2, 1]"
-        : undefined;
+        : st.tool === "Write" ? '+ test("applies updates in order", async () => {\n+   const cart = twoTabs();\n+   await cart.sync([1, 2]);\n+   expect(cart.applied).toEqual([1, 2]);\n+ });' : undefined;
   add("steps", "", turn.steps.slice(0, half).map((st) => ({ tool: st.tool, target: st.target, ok: st.ok, detail: detail(st) })));
   add(
     "claude",

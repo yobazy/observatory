@@ -9,7 +9,7 @@ import type { Waiting } from "../nebula/decisions";
 import { CATCH_UP, DECLINE } from "../nebula/replycard";
 import type { Answer } from "../nebula/inboxAnswers";
 import type { Agent } from "../nebula/types";
-import { toHtml } from "./Reader";
+import { toHtml } from "./reader/Md";
 import { AskText } from "./CardAsks";
 
 /** What you said that set this turn off: one line, all of it on a click. */

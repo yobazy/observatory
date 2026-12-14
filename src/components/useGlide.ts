@@ -2,8 +2,9 @@
 // to their new places instead of jumping (glide.ts decides which), your
 // message leaves the reply box as a shape that becomes its bubble, and the
 // waiting "• • •" bubble widens into the reply as its text sweeps in. It
-// checks after each render of the Read view and whenever the column changes
-// size by itself (Seen coming in late, the pill going, a picture loading).
+// measures the rows when what they show changes (`version`) and whenever the
+// column changes size by itself (Seen coming in late, the pill going, a
+// picture loading), not on every render: a 600-row thread is a lot to measure.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { MORPH_MS, SPRING, SWEEP_MS, WIDEN_MS, springAt, springCss, springSettle } from "../nebula/motion";
 import { glidePlan, growPlan, type Place, type Snapshot } from "../nebula/glide";
@@ -16,8 +17,10 @@ const SETTLE = springSettle(SPRING.omega) * 1000;
 /** Plays the chat's glide in `scroller`'s first child, while `on`. `stick`
  *  says the chat is pinned to the bottom (it's kept there as rows come).
  *  `thread` starts it over, so another thread doesn't glide from this one's
- *  places. Returns `morphFrom`, to call with the reply box as you send. */
-export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObject<boolean>, on: boolean, thread: string) {
+ *  places. `version` lists what decides the rows (the entries, what's
+ *  folded, what's on its way): it measures after a render that changed one.
+ *  Returns `morphFrom`, to call with the reply box as you send. */
+export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObject<boolean>, on: boolean, thread: string, version: unknown[]) {
   const was = useRef<Snapshot<Key> | null>(null);
   // Glides under way on each row, and how far each started from its place.
   const live = useRef(new Map<Key, { anim: Animation; from: number }[]>());
@@ -96,8 +99,8 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, stick: RefObje
     was.current = now;
   };
 
-  // After every render of the Read view.
-  useLayoutEffect(() => check.current());
+  // After a render that changed the rows.
+  useLayoutEffect(() => check.current(), [on, ...version]);
   // A new thread starts over.
   useLayoutEffect(() => {
     was.current = null;
