@@ -184,7 +184,7 @@ export function TaskGlyph({ why, status, size = 16 }: { why: Why; status: AgentS
       return wrap(disc(C.waiting, ink("›", 0.9), true));
     case "unread":
       // New, as a mail app's unread dot: not the ✓ of done.
-      return wrap(<View style={{ width: s * 0.6, height: s * 0.6, borderRadius: s, backgroundColor: C.running }} />);
+      return wrap(<View style={{ width: s * 0.6, height: s * 0.6, borderRadius: s, backgroundColor: C.accent }} />);
     case "working":
     case "starting":
       return wrap(<StatusDot status={status === "running" ? "running" : "fresh"} size={s * 0.55} />);

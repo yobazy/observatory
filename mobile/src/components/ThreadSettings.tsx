@@ -3,17 +3,20 @@
 // auto-continue it after a usage limit, the model and effort nebula started
 // it with (read only: they're set at launch), then Restart and Archive (with
 // Undo) or Unarchive, all in one scroll so large text cuts nothing off.
-// Mounted once in the app's frame.
+// Mounted once in the app's frame. Calm-down round 3: the two switches are
+// named for what they do when on ("Compact while idle", "Continue after a
+// limit"), as Settings names the machine's, with what they do behind (i);
+// no note under Care or the model.
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { launchWords, projectValue, THREAD_CARE, threadCareOf } from "@shared/nebula/settingsPages";
-import { CARE_LEVELS } from "@shared/nebula/care";
+import { launchWords, THREAD_CARE, threadCareOf } from "@shared/nebula/settingsPages";
 import { archiveThread, openThreadSettings, renameThread, restartThread, setThreadFlag, unarchiveThread, useThreadSettingsOpen } from "@/nebula/threadSettings";
 import { changeThreadCare, loadMachine, useMachineSettings } from "@/nebula/machineSettings";
 import { useThreadHealth } from "@/nebula/health";
 import { useLive } from "@/nebula/store";
 import { Sheet } from "./Sheet";
-import { InfoRow, RowGroup, RowLine, Segments, SwitchRow } from "./SettingRows";
+import { IconLine, IconRow, InfoRow, RowGroup, RowLine, Segments, Toggle } from "./SettingRows";
+import { TINT } from "./icons";
 import { haptic } from "@/lib/haptics";
 import { C, LH, R, T, TAP } from "@/theme";
 
@@ -35,12 +38,6 @@ export function ThreadSettings() {
   if (!at || !agent) return <Sheet open={false} onClose={close} />;
 
   const care = m ? threadCareOf(m, agent.id) : null;
-  // What Default comes to: its project's care, else the machine's default.
-  const wt = live.world.worktrees[agent.worktree_id];
-  const repo = wt ? live.world.projects[wt.project_id]?.repo_path : undefined;
-  const dflt = m && repo ? projectValue("project-care", m, repo) : null;
-  const careNote =
-    care === "default" && dflt ? `Default: ${dflt.shown}, ${dflt.from === "project" ? "from its project" : "from Settings › Every thread"}.` : CARE_LEVELS.find((c) => (c.id ?? "default") === care)?.note;
   const launch = launchWords(agent);
   const renamed = name.trim() && name.trim() !== agent.name;
   const save = () => {
@@ -72,28 +69,29 @@ export function ThreadSettings() {
         <View style={{ gap: 8 }}>
           <Text style={styles.label}>Care</Text>
           <Segments label="Care" choices={THREAD_CARE} current={care} disabled={!m} onPick={(v) => void changeThreadCare(hostId, agent.id, v, THREAD_CARE.find((c) => c.id === v)!.label)} />
-          <Text style={styles.hint}>{m ? careNote : "Reading the machine's settings…"}</Text>
+          {m ? null : <Text style={styles.hint}>Reading the machine's settings…</Text>}
         </View>
         <RowGroup raised>
-          <SwitchRow
-            label="Don't compact while idle"
-            value={health?.noCompact ? "Left as it is, however long it sits" : "Compacted when the machine's switch says"}
-            on={!!health?.noCompact}
-            onChange={(on) => void setThreadFlag(hostId, agent, "noCompact", on)}
+          <IconRow
+            icon="compress"
+            tint={TINT.orange}
+            label="Compact while idle"
+            info="When the machine's Compact while idle is on, this thread gets /compact before its hour-long cache runs out. Off leaves it as it is, however long it sits."
+            right={<Toggle on={!health?.noCompact} label="Compact while idle" onChange={(on) => void setThreadFlag(hostId, agent, "noCompact", !on)} />}
           />
-          <RowLine />
-          <SwitchRow
-            label="Don't auto-continue"
-            value={health?.noContinue ? "Waits for you after a usage limit" : "Goes on a minute after a limit resets"}
-            on={!!health?.noContinue}
-            onChange={(on) => void setThreadFlag(hostId, agent, "noContinue", on)}
+          <IconLine />
+          <IconRow
+            icon="clock"
+            tint={TINT.teal}
+            label="Continue after a limit"
+            info="When the machine's Continue after a limit is on, this thread goes on a minute after a usage limit resets. Off: it waits for you."
+            right={<Toggle on={!health?.noContinue} label="Continue after a limit" onChange={(on) => void setThreadFlag(hostId, agent, "noContinue", !on)} />}
           />
           <RowLine />
           <InfoRow label="Model" value={launch.model} />
           <RowLine />
           <InfoRow label="Effort" value={launch.effort} note={null} />
         </RowGroup>
-        <Text style={styles.hint}>nebula sets the model and effort when the thread starts.</Text>
         <RowGroup raised>
           {(live2
             ? [

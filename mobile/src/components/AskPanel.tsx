@@ -67,7 +67,13 @@ export function AskPanel({
   // them, or once a choice opens a line.
   // A menu only the keys answer: open on a card too.
   const [typing, setTyping] = useState((ask.kind === "text" && !compact) || ask.kind === "menu");
-  const [ownAnswer, setOwnAnswer] = useState(false);
+  /** A line a choice opened for your own answer, and whether its form is
+   *  still asking after it (another tab), so the card stays. */
+  const [ownAnswer, setOwnAnswer] = useState<{ stays: boolean } | null>(null);
+  /** Rows ticked or unticked here, shown at once until the screen is read
+   *  again, so a second quick tap doesn't take the tick back. */
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  useEffect(() => setTicked({}), [ask]);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const keyboard = useKeyboardUp();
   useEffect(() => {
@@ -109,8 +115,9 @@ export function AskPanel({
       () => answer(hostId, agent, q, c),
       () => {
         // Its own answer goes on a line it opened: type it here.
+        if (c.checked !== undefined) setTicked((t) => ({ ...t, [c.label]: !c.checked }));
         if (c.typed) {
-          setOwnAnswer(true);
+          setOwnAnswer({ stays: !!c.stays });
           setTyping(true);
           setTimeout(() => input.current?.focus(), 100);
           // A tick, or another step of the same form: it's still asking.
@@ -137,7 +144,7 @@ export function AskPanel({
                 disabled={busy}
                 onPress={() => void pick(ask.q, c)}
                 accessibilityRole="button"
-                accessibilityState={{ disabled: busy, checked: c.checked }}
+                accessibilityState={{ disabled: busy, checked: ticked[c.label] ?? c.checked }}
                 style={({ pressed }) => [
                   styles.choice,
                   compact && styles.choiceSmall,
@@ -146,7 +153,7 @@ export function AskPanel({
                   busy && going !== c.label && { opacity: 0.5 },
                 ]}
               >
-                {c.checked === undefined ? <Text style={styles.key}>{c.keys ? "" : c.key}</Text> : <Tick on={c.checked} />}
+                {c.checked === undefined ? <Text style={styles.key}>{c.keys ? "" : c.key}</Text> : <Tick on={ticked[c.label] ?? c.checked} />}
                 <View style={{ flex: 1 }}>
                   <Text style={styles.label}>{c.label}</Text>
                   {going === c.label ? <Text style={styles.note}>Sending…</Text> : c.note ? <Text style={styles.note}>{c.note}</Text> : null}
@@ -181,7 +188,20 @@ export function AskPanel({
         </>
       )}
       {typing ? <KeyRow hostId={hostId} agent={agent} /> : null}
-      {typing ? <TypeIn ref={input} hostId={hostId} agent={agent} placeholder={ownAnswer ? "Your answer" : undefined} onSent={() => (setOwnAnswer(false), onAnswered?.())} /> : null}
+      {typing ? (
+        <TypeIn
+          ref={input}
+          hostId={hostId}
+          agent={agent}
+          placeholder={ownAnswer ? "Your answer" : undefined}
+          onSent={() => {
+            const stays = ownAnswer?.stays;
+            setOwnAnswer(null);
+            // Another tab follows: the form is still waiting, so the card stays.
+            if (!stays) onAnswered?.();
+          }}
+        />
+      ) : null}
       <View style={styles.foot}>
         <Pressable
           onPress={() => {

@@ -12,7 +12,7 @@ vi.mock("@/nebula/client", () => ({
 }));
 
 import { readScreen } from "@/nebula/screen";
-import { guessSize, readAsk, shownScreen, shownTail } from "@/nebula/terminalAsk";
+import { guessSize, isHintLine, readAsk, shownScreen, shownTail } from "@/nebula/terminalAsk";
 import { decodeBase64 } from "@/lib/base64";
 import { agent } from "./fixtures";
 import * as screens from "./screens";
@@ -101,21 +101,26 @@ describe("what a terminal asks, read off its screen", () => {
     expect(q.prompt).toBe("Which tabs should stay?");
   });
 
-  it("a description line among the rows, radio marks, no mark, or rows without boxes leave the Keys", () => {
+  it("a description line among the rows, radio marks, no mark, or rows without boxes come up as a menu the keys answer, never a line to type", () => {
     // A note under a row: the rows can't be counted for sure.
-    expect(readAsk(["Which tabs?", "", "❯ ☐ Chat", "    Where you text the assistant", "  ☐ Tasks", "  Next", "↑/↓ to navigate · space to toggle"])?.kind).toBe("text");
-    expect(readAsk(["Which tabs?", "", "  ☐ Chat", "    where you text", "❯ ☐ Tasks", "    what runs", "  Next", "↑/↓ to navigate · space to toggle"])?.kind).toBe("text");
+    expect(readAsk(["Which tabs?", "", "❯ ☐ Chat", "    Where you text the assistant", "  ☐ Tasks", "  Next", "↑/↓ to navigate · space to toggle"])?.kind).toBe("menu");
+    expect(readAsk(["Which tabs?", "", "  ☐ Chat", "    where you text", "❯ ☐ Tasks", "    what runs", "  Next", "↑/↓ to navigate · space to toggle"])?.kind).toBe("menu");
     // A radio list: Enter picks, nothing is ticked.
-    expect(readAsk(["Which theme?", "", "❯ ◉ Dark", "  ◯ Light", "↑/↓ to navigate · esc to cancel"])?.kind).toBe("text");
-    expect(readAsk(screens.tickList.map((l) => l.replace("❯", " ")))?.kind).toBe("text");
-    expect(readAsk(["Pick one:", "", "❯ Chat", "  Tasks", "↑/↓ to navigate · esc to cancel"])?.kind).toBe("text");
+    expect(readAsk(["Which theme?", "", "❯ ◉ Dark", "  ◯ Light", "↑/↓ to navigate · esc to cancel"])?.kind).toBe("menu");
+    expect(readAsk(screens.tickList.map((l) => l.replace("❯", " ")))?.kind).toBe("menu");
+    expect(readAsk(["Pick one:", "", "❯ Chat", "  Tasks", "↑/↓ to navigate · esc to cancel"])?.kind).toBe("menu");
   });
 
   it("a prompt's box leaves out the CLI's key hints, never the prompt's own words", () => {
     expect(shownTail(["Delete the branch fix-a?", "Type DELETE to confirm", "Esc to cancel · Enter to submit", "↑/↓ to navigate · space to toggle"], false)).toBe(
       "Delete the branch fix-a?\nType DELETE to confirm",
     );
-    expect(shownTail(["one", "", "two", "three", "four", "Press enter to confirm or esc to cancel"], true)).toBe("two\nthree\nfour");
+    expect(shownTail(["one", "", "two", "three", "four", "Esc to cancel"], true)).toBe("two\nthree\nfour");
+    // Words of the prompt's own that only mention a key, or "space to".
+    expect(shownTail(["Not enough disk space to continue", "Press Enter to continue"], false)).toBe("Not enough disk space to continue\nPress Enter to continue");
+    expect(isHintLine("Enter to select · ↑/↓ to navigate · n to add notes · Tab to switch questions · Esc to cancel")).toBe(true);
+    expect(isHintLine("Enter to select · Tab/Arrow keys to navigate · Esc to cancel")).toBe(true);
+    expect(isHintLine("Esc to cancel, then try again")).toBe(false);
   });
 
   it("a y/n prompt comes up as Yes and No, answered with the letter or the word it asks for", () => {

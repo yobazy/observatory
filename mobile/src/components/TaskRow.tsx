@@ -42,7 +42,7 @@ export const TaskRow = memo(function TaskRow({
   const { agent } = task;
   const sending = useSendMark(task.hostId, agent.id);
   // Large text: a second line, so the preview says something before it's cut.
-  const big = useWindowDimensions().fontScale >= 1.35;
+  const big = useWindowDimensions().fontScale >= 1.2;
   // A usage limit's card (S85) says when it goes on.
   const limit = useThreadHealth(task.hostId, task.why === "limit" ? agent.id : undefined)?.continue;
   const line = taskLine(task, { ...parts, limit, now });

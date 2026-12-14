@@ -52,7 +52,21 @@ import { AnswerBar } from "./AnswerBar";
 
 type Row = { key: string; view: () => React.ReactNode };
 
-export function LeadChat({ hostId, lead, agent, assistant, bare, above }: { hostId: string; lead: LeadEntry; agent: Agent; assistant?: boolean; bare?: "tab" | "embedded"; /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode }) {
+export function LeadChat({
+  hostId,
+  lead,
+  agent,
+  assistant,
+  bare,
+  above,
+}: {
+  hostId: string;
+  lead: LeadEntry;
+  agent: Agent;
+  assistant?: boolean;
+  bare?: "tab" | "embedded";
+  /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode;
+}) {
   const agents = useApp((s) => liveOf(s, hostId).world.agents);
   const projects = useApp((s) => liveOf(s, hostId).world.projects);
   const worktrees = useApp((s) => liveOf(s, hostId).world.worktrees);
@@ -74,7 +88,10 @@ export function LeadChat({ hostId, lead, agent, assistant, bare, above }: { host
     return () => setShownThread(null);
   }, [hostId, agent.id]);
   useEffect(() => {
-    if (agent.unseen && up) void conn(hostId).send("MarkAgentSeen", { id: agent.id }).catch(() => {});
+    if (agent.unseen && up)
+      void conn(hostId)
+        .send("MarkAgentSeen", { id: agent.id })
+        .catch(() => {});
   }, [hostId, agent.id, agent.unseen, up]);
 
   const feed = useMemo(() => leadFeed({ leadId: agent.id, entries: entries ?? [], agents, acts: lead.acts, answeredHere: here }), [agent.id, entries, agents, lead.acts, here]);
@@ -230,10 +247,15 @@ export function LeadChat({ hostId, lead, agent, assistant, bare, above }: { host
 
   const tint = tintOf(lead);
   const asking = !!ask;
-  const placeholder = answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
+  const placeholder =
+    answering && openAsk ? `Your answer: ${answering}` : assistant ? "Text the assistant" : top ? "Ask about any project, or hand one some work" : `Ask ${lead.name}, or give it a task`;
   const role = assistant ? `Assistant${hostName ? ` · on ${hostName}` : ""}` : top ? "Top lead" : "Lead";
   const headerTitle = () => (
-    <View style={styles.title} accessibilityRole="header" accessibilityLabel={`${assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}>
+    <View
+      style={styles.title}
+      accessibilityRole="header"
+      accessibilityLabel={`${assistant ? "Chat with the assistant" : top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}, ${statusWord(status)}`}
+    >
       <Breathe on={working}>
         <LeadFace pet={lead.pet} size={32} frame={frame} status={status} />
       </Breathe>
@@ -290,13 +312,7 @@ export function LeadChat({ hostId, lead, agent, assistant, bare, above }: { host
         keyboardDismissMode="interactive"
         ListEmptyComponent={
           <Text style={styles.empty}>
-            {t === undefined
-              ? `Reading ${assistant ? "the assistant's" : "the lead's"} thread…`
-              : t === null
-                ? "Its conversation shows here once it writes some."
-                : assistant
-                  ? "Text it like a person: a question gets the answer up top, and longer work becomes a task."
-                  : "Nothing said yet. Say hello, or give it a task."}
+            {t === undefined ? `Reading ${assistant ? "the assistant's" : "the lead's"} thread…` : t === null ? "Its conversation shows here once it writes some." : "Nothing said yet."}
           </Text>
         }
       />
@@ -369,7 +385,16 @@ function dayLabels(items: ChatItem[], now = new Date()): Map<string, string> {
 const styles = StyleSheet.create({
   title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230, flexShrink: 1 },
   above: { paddingHorizontal: 12, paddingTop: 10 },
-  bareHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  bareHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: C.line,
+  },
   name: { fontSize: 16, fontWeight: "700" },
   meta: { color: C.faint, fontSize: 12 },
   right: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 4 },

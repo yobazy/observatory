@@ -58,7 +58,9 @@ export function readAsk(lines: string[]): TerminalAsk | null {
   if (!tail.length) return null;
   const q = findQuestion(lines) ?? listed(lines);
   if (q) return { kind: "question", q };
-  if (looksLikePicker(lines)) return { kind: "menu", tail };
+  // A picker it can't read (radio marks, notes under rows): its footer
+  // says ↑/↓ moves through it, so the keys answer it, not a typed line.
+  if (looksLikePicker(lines) || tail.slice(-3).some((l) => NAV.test(l))) return { kind: "menu", tail };
   const last = tail[tail.length - 1].trim();
   const m = YESNO.exec(last);
   if (m) {
@@ -155,15 +157,25 @@ export function listed(lines: string[]): Question | null {
   return { prompt: above.join(" "), choices };
 }
 
-/** Key hints a CLI draws under its prompt ("↑/↓ to navigate · Esc to
- *  cancel"): a key's name, then "to". The buttons say all that. Not a
- *  prompt's own words ("Type DELETE to confirm"). */
-const HINT = /(?:\besc|\benter|⏎|\btab|\bspace|[↑↓←→]|\bctrl\S*)\s+to\b/i;
+/** One key hint: a key's name, "to", what it does ("Esc to cancel",
+ *  "↑/↓ to navigate", "Tab/Arrow keys to navigate"). */
+const HINT = /^(?:[↑↓←→]+(?:\s*\/\s*[↑↓←→]+)*|esc|enter|return|⏎|tab|shift\+tab|space|backspace|ctrl\+\S+|\S+\/arrow keys|arrow keys|n)\s+to\s+[a-z][a-z ]*\.?$/i;
+
+/** Whether a line is only key hints, joined by · or a comma: the buttons
+ *  say all that. A prompt's own words ("Press Enter to continue", "Not
+ *  enough disk space to continue") are never one. */
+export const isHintLine = (line: string) => {
+  const parts = line
+    .trim()
+    .split(/\s*·\s*|,\s+/)
+    .filter(Boolean);
+  return parts.length > 0 && parts.every((p) => HINT.test(p));
+};
 
 /** A prompt's last rows for its box: without key hints, and on a card
  *  only the last three. */
 export function shownTail(tail: string[], compact: boolean): string {
-  const rows = tail.filter((l) => !HINT.test(l));
+  const rows = tail.filter((l) => !isHintLine(l));
   return (compact ? rows.filter((l) => l.trim()).slice(-3) : rows).join("\n").trim();
 }
 
