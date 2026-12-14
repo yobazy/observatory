@@ -6,6 +6,7 @@
 // message you send shows at once, marked Sending…, then Sent, until the
 // transcript's own copy takes its place. S96: a Progress strip over the
 // conversation, folded: its todo list, changes, PR and checks, context.
+// S107: "2 ›" by ⋯ opens the next thread waiting on you.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -52,6 +53,8 @@ import { track } from "@/metrics/track";
 import { AutoContinueCard, ContextMeter, IdleDivider } from "@/components/Health";
 // S96: where its work stands, folded over the conversation.
 import { Progress } from "@/components/Progress";
+// S107: the next thread waiting on you, from the header.
+import { NextNeeding, useHopRun } from "@/components/NextNeeding";
 import { foldPr, type PullRequest } from "@shared/nebula/prFold";
 import { C } from "@/theme";
 
@@ -60,8 +63,10 @@ type Row = Entry | { out: OutItem };
 
 /** A lead's thread is its project's chat (S77), as on the desktop. */
 export default function ThreadScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, via } = useLocalSearchParams<{ id: string; via?: string }>();
   const hostId = useHostId();
+  // S107: Next needing you's run goes on only through Next.
+  useHopRun(via);
   const { agents, worktrees } = useLive(hostId).world;
   const agent = agents[id];
   const lead = useLeadOf(hostId, id);
@@ -176,17 +181,20 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
             </View>
           ),
           headerRight: () => (
-            <Pressable
-              hitSlop={10}
-              onPress={() => {
-                haptic.tap();
-                setMenu(true);
-              }}
-              accessibilityLabel={`${agent.name}: actions`}
-              style={styles.more}
-            >
-              <Text style={styles.moreText}>⋯</Text>
-            </Pressable>
+            <View style={styles.right}>
+              <NextNeeding current={`${hostId}/${id}`} />
+              <Pressable
+                hitSlop={10}
+                onPress={() => {
+                  haptic.tap();
+                  setMenu(true);
+                }}
+                accessibilityLabel={`${agent.name}: actions`}
+                style={styles.more}
+              >
+                <Text style={styles.moreText}>⋯</Text>
+              </Pressable>
+            </View>
           ),
         }}
       />
@@ -282,11 +290,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 }
 
 const styles = StyleSheet.create({
-  title: { alignItems: "center", maxWidth: 240 },
+  title: { alignItems: "center", maxWidth: 210 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   dotAt: { alignItems: "center", justifyContent: "center" },
   name: { color: C.text, fontSize: 16, fontWeight: "600", flexShrink: 1 },
   where: { color: C.faint, fontSize: 12 },
+  right: { flexDirection: "row", alignItems: "center", gap: 8 },
   more: { paddingHorizontal: 6 },
   moreText: { color: C.accent, fontSize: 24, lineHeight: 26 },
   list: { paddingHorizontal: 16, paddingVertical: 14 },

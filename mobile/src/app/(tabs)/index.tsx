@@ -6,7 +6,8 @@
 // (starting, off, an older serve). What Home showed is at the top of
 // Projects now. While it's open, the phone tells the assistant's machine
 // what the other machines have, for its context file. The morning brief
-// (S98) is a card above the conversation on the day it's sent.
+// (S98) is a card above the conversation on the day it's sent. S107: the
+// search button in its header is Go to (components/GoTo.tsx).
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { router, useIsFocused } from "expo-router";
@@ -22,6 +23,7 @@ import { BriefCard } from "@/components/BriefCard";
 import { useBrief } from "@/nebula/brief";
 import { OfflineBar } from "@/components/OfflineBar";
 import { TabHeader } from "@/components/TabHeader";
+import { GoToButton } from "@/components/GoTo";
 import { Empty, Unpaired } from "@/components/Empty";
 import { Skeleton } from "@/components/Motion";
 import { C, LH, T } from "@/theme";
@@ -73,6 +75,7 @@ export default function Chat() {
         agent={at.agent}
         assistant
         bare="tab"
+        tools={<GoToButton from="chat" />}
         above={brief.brief ? <BriefCard brief={brief.brief} homeId={home?.hostId ?? at.hostId} onPutAway={brief.putAway} /> : null}
       />
     );
@@ -87,7 +90,7 @@ export default function Chat() {
     <View style={{ flex: 1, paddingTop: insets.top }}>
       <OfflineBar />
       <View style={styles.head}>
-        <TabHeader title="Chat" />
+        <TabHeader title="Chat" right={<GoToButton from="chat" />} />
       </View>
       {!known.length ? (
         <Skeleton rows={3} label="Connecting" />

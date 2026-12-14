@@ -10,7 +10,7 @@ import type { Why } from "@shared/nebula/taskStates";
 import { StatusDot } from "../StatusDot";
 import { C } from "@/theme";
 
-export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone";
+export type GlyphId = "machine" | "notify" | "moon" | "bubble" | "list" | "stack" | "meter" | "clock" | "info" | "update" | "chart" | "star" | "plus" | "compress" | "phone" | "search";
 
 /** A glyph `size` points square, drawn in `color`; `bg` is what it sits on
  *  (the moon's shadow is cut from it). */
@@ -123,6 +123,16 @@ export function Glyph({ id, color, size = 16, bg = C.panel }: { id: GlyphId; col
           <View style={{ width: s * 0.56, height: s * 0.92, borderRadius: s * 0.14, borderWidth: w, borderColor: color, alignItems: "center", paddingTop: s * 0.1 }}>
             <View style={{ width: s * 0.18, height: w, borderRadius: w, backgroundColor: color }} />
           </View>
+        </View>
+      );
+    case "search":
+      // A magnifier: a ring and its handle down to the right.
+      return (
+        <View style={box}>
+          <View style={{ position: "absolute", left: s * 0.1, top: s * 0.1, width: s * 0.62, height: s * 0.62, borderRadius: s, borderWidth: w * 1.2, borderColor: color }} />
+          <View
+            style={{ position: "absolute", left: s * 0.6, top: s * 0.7, width: s * 0.34, height: w * 1.4, borderRadius: w, backgroundColor: color, transform: [{ rotate: "45deg" }] }}
+          />
         </View>
       );
     case "info":

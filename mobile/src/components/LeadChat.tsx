@@ -59,6 +59,7 @@ export function LeadChat({
   assistant,
   bare,
   above,
+  tools,
 }: {
   hostId: string;
   lead: LeadEntry;
@@ -66,6 +67,7 @@ export function LeadChat({
   assistant?: boolean;
   bare?: "tab" | "embedded";
   /** Above the conversation: the morning brief on Chat (S98). */ above?: ReactNode;
+  /** First in the header's right: Go to on Chat (S107). */ tools?: ReactNode;
 }) {
   const agents = useApp((s) => liveOf(s, hostId).world.agents);
   const projects = useApp((s) => liveOf(s, hostId).world.projects);
@@ -272,6 +274,7 @@ export function LeadChat({
   );
   const headerRight = () => (
     <View style={styles.right}>
+      {tools}
       <Pressable onPress={() => router.push(terminalHref(hostId, agent.id))} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open its terminal, the raw session">
         <Text style={styles.link}>Terminal</Text>
       </Pressable>
