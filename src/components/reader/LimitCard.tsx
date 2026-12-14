@@ -24,6 +24,7 @@ import {
   limitTitle,
   offersContinue,
 } from "../../nebula/limitCard";
+import { canResume } from "../../nebula/sessionHealth";
 import type { TLimit } from "../../nebula/contextGauge";
 import type { Agent } from "../../nebula/types";
 import { POP_EXIT, useExit } from "../useExit";
@@ -129,6 +130,11 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
               Don't
             </button>
           </>
+        ) : canResume(auto) ? (
+          // You said Don't, and the machine keeps to that for this thread until it's told otherwise.
+          <button className="link-btn" onClick={() => void setThreadHealth(agent.id, { noContinue: false })} title="Let this thread continue by itself when a limit resets">
+            Auto-continue
+          </button>
         ) : (
           !ready && (
             <button className="link-btn" onClick={() => void goLater()} title="Queue a reply that says continue, sent a minute after the limit resets">

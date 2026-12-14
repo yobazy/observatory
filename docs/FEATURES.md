@@ -237,8 +237,8 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Usage limits**: a thread stopped at its plan's limit gets a card over the reply box saying when
   the limit resets. **Continue** turns on once it has, and **Continue when it resets** queues a
   "continue" for a minute after, which you can cancel from the card. When the machine's own
-  auto-continue is on, the card says when it goes, with **Don't**. The card fades once the thread
-  is working again.
+  auto-continue is on, the card says when it goes, with **Don't**, and **Auto-continue** to turn it
+  back on for the thread. The card fades once the thread is working again.
 - **Continue after a stop**: when you stopped a turn and haven't sent anything since, a quiet
   **Continue** chip over the reply box picks it up, asking the agent to check whether its last step
   finished first.
