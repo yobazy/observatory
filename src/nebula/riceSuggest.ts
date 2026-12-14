@@ -31,12 +31,31 @@ export function toSuggest(ideas: Idea[]): Idea[] {
   return ideas.filter((i) => isOpen(i) && !isScored(i)).slice(0, MAX_IDEAS);
 }
 
+/** Work in motion (S112) as the prompt shows it: a started idea (by its
+ *  id) or a thread (by riceMotion.ts's threadKey), its words, and what it was
+ *  first asked. */
+export interface MovingItem {
+  id: string;
+  text: string;
+  project: string | null;
+  prompt?: string | null;
+  deadline?: string | null;
+}
+
+/** The unscored work in motion to send, in the room the open ideas left. */
+export function toSuggestMoving(items: readonly (MovingItem & { score: unknown })[], room: number): MovingItem[] {
+  return items
+    .filter((m) => !m.score)
+    .slice(0, Math.max(0, room))
+    .map(({ id, text, project, prompt, deadline }) => ({ id, text, project, prompt, deadline }));
+}
+
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const scale = (f: Field) => SCALES[f].map((s) => `${s.value} (${s.words})`).join(", ");
 
 /** The prompt for one call: the scales, the projects, then each idea. JSON out, only. */
-export function buildScorePrompt(projects: ScoreProject[], ideas: Idea[]): string {
+export function buildScorePrompt(projects: ScoreProject[], ideas: Idea[], moving: readonly MovingItem[] = []): string {
   const nameOf = (repo: string | null) => projects.find((p) => p.repo === repo)?.name ?? (repo === null ? "Unsorted" : repo);
   const L = [
     "You score a solo developer's backlog ideas with RICE, so they can see what's worth their time first. Reply with JSON only: one object, no prose, no code fence.",
@@ -70,6 +89,17 @@ export function buildScorePrompt(projects: ScoreProject[], ideas: Idea[]): strin
   for (const i of ideas) {
     L.push(`- [${i.id}] ${clip(oneLine(i.text), MAX_TEXT)}`);
     L.push(`  project: ${nameOf(i.project)}${i.deadline ? `, due ${i.deadline}` : ""}`);
+  }
+  if (moving.length) {
+    L.push(
+      "",
+      "Already under way (an agent has started each; score them the same way and put them in the same list, by id). For these, effort is only what's left of the developer's time: answering the agent, reviewing and trying the result.",
+    );
+    for (const m of moving) {
+      L.push(`- [${m.id}] ${clip(oneLine(m.text), MAX_TEXT)}`);
+      if (m.prompt?.trim() && oneLine(m.prompt) !== oneLine(m.text)) L.push(`  asked: ${clip(oneLine(m.prompt), MAX_TEXT)}`);
+      L.push(`  project: ${nameOf(m.project)}${m.deadline ? `, due ${m.deadline}` : ""}`);
+    }
   }
   return L.join("\n");
 }
@@ -125,27 +155,77 @@ export function parseScoreReply(text: string, sent: string[]): ScoreReply {
  *  scored by hand meanwhile, or no longer open, is left alone; a field set
  *  by hand on one still unscored is kept, the rest filled in. A suggested
  *  Reach is kept only where the idea has none of its own and it differs
- *  from its project's. */
-export function mergeSuggested(all: Idea[], scores: Record<string, Rice>, projectReach: Record<string, number> | undefined): Idea[] {
+ *  from its project's. An idea in `moving` (started and still in motion,
+ *  S112) takes it as work in motion: its effort goes to `left`, its
+ *  estimate kept, while it isn't done. */
+export function mergeSuggested(all: Idea[], scores: Record<string, Rice>, projectReach: Record<string, number> | undefined, moving?: ReadonlySet<string>): Idea[] {
   return all.map((i) => {
     const s = scores[i.id];
-    if (!s || !isOpen(i) || (isScored(i) && !i.rice?.suggested)) return i;
-    const own = i.rice?.suggested ? {} : (i.rice ?? {});
-    const inherited = reachOf({ project: i.project }, projectReach).value;
-    const reach = own.reach ?? (s.reach !== undefined && s.reach !== inherited ? s.reach : undefined);
-    const rice: Rice = {
-      ...(reach !== undefined ? { reach } : {}),
-      impact: own.impact ?? s.impact,
-      confidence: own.confidence ?? s.confidence,
-      effort: own.effort ?? s.effort,
-      suggested: true,
-    };
-    return { ...i, rice };
+    if (!s) return i;
+    const rice = moving?.has(i.id) && !i.doneAt ? suggestedLeft(i, s, projectReach) : isOpen(i) ? suggestedOver(i, s, projectReach) : null;
+    return rice ? { ...i, rice } : i;
   });
 }
 
+/** Threads' own scores (S112, by thread id) with the reply's laid on as
+ *  work in motion (Effort as `left`); the reply names them by threadKey. */
+export function mergeThreadSuggested(
+  rec: Record<string, Rice> | undefined,
+  scores: Record<string, Rice>,
+  projectOf: (threadId: string) => string | null | undefined,
+  projectReach: Record<string, number> | undefined,
+): Record<string, Rice> {
+  const next = { ...rec };
+  for (const [key, s] of Object.entries(scores)) {
+    if (!key.startsWith("t:")) continue;
+    const id = key.slice(2);
+    const project = projectOf(id);
+    if (project === undefined) continue;
+    const rice = suggestedLeft({ project, rice: next[id] }, s, projectReach);
+    if (rice) next[id] = rice;
+  }
+  return next;
+}
+
+/** A suggested Reach: only where none is set and it differs from the project's. */
+function reachFrom(own: Rice, s: Rice, project: string | null, projectReach: Record<string, number> | undefined): Rice {
+  const inherited = reachOf({ project }, projectReach).value;
+  const reach = own.reach ?? (s.reach !== undefined && s.reach !== inherited ? s.reach : undefined);
+  return reach !== undefined ? { reach } : {};
+}
+
+/** A suggestion over what's stored, or null to leave it: scored by hand already. */
+function suggestedOver(of: Pick<Idea, "project" | "rice">, s: Rice, projectReach: Record<string, number> | undefined): Rice | null {
+  if (isScored(of) && !of.rice?.suggested) return null;
+  const own = of.rice?.suggested ? {} : (of.rice ?? {});
+  return {
+    ...reachFrom(own, s, of.project, projectReach),
+    impact: own.impact ?? s.impact,
+    confidence: own.confidence ?? s.confidence,
+    effort: own.effort ?? s.effort,
+    suggested: true,
+  };
+}
+
+/** The same for work in motion: the reply's effort is what's left, kept as
+ *  `left`; an idea's estimate stays. Null once impact, confidence and the
+ *  effort left are set by hand. */
+function suggestedLeft(of: Pick<Idea, "project" | "rice">, s: Rice, projectReach: Record<string, number> | undefined): Rice | null {
+  const r = of.rice ?? {};
+  if (!r.suggested && r.impact !== undefined && r.confidence !== undefined && r.left !== undefined) return null;
+  const own = r.suggested ? {} : r;
+  return {
+    ...(r.effort !== undefined ? { effort: r.effort } : {}),
+    ...reachFrom(own, s, of.project, projectReach),
+    impact: own.impact ?? s.impact,
+    confidence: own.confidence ?? s.confidence,
+    left: own.left ?? s.effort,
+    suggested: true,
+  };
+}
+
 /** For the browser preview, which has no CLI: a steady made-up score per idea. */
-export function previewScoreReply(ideas: Idea[]): string {
+export function previewScoreReply(ideas: Pick<Idea, "id">[]): string {
   const pick = <T>(xs: T[], n: number) => xs[n % xs.length];
   const rows = ideas.map((i, n) => ({
     id: i.id,

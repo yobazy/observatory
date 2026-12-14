@@ -2,7 +2,8 @@
 // impact × confidence) up and your effort across, both on log scales,
 // split into Quick wins, Big bets, Fill-ins and Time sinks. A dot is in
 // its project's color and carries its place in Do next; hover for its words
-// and breakdown, click to select it in the list.
+// and breakdown, click to select it in the list. Work in motion (S112) is a
+// hollow ring in its project's color: value for the effort left.
 import { useState } from "react";
 import { QUADRANT_HINT, QUADRANT_LABEL, SCALES, type Quadrant } from "../nebula/rice";
 
@@ -13,8 +14,10 @@ export interface Point {
   /** The project's hue; null for Unsorted. */
   hue: number | null;
   suggested: boolean;
-  /** Its place in Do next, from 1. */
+  /** Its place in Do next, from 1; 0 for a ring. */
   rank: number;
+  /** In motion (S112): drawn as a hollow ring, without a number. */
+  ring?: boolean;
   text: string;
   project: string;
   quadrant: Quadrant;
@@ -76,7 +79,8 @@ export function MatrixChart({
   const x1 = W - PAD.right;
   const y0 = PAD.top;
   const y1 = H - PAD.bottom;
-  const count = (q: Quadrant) => points.filter((p) => p.quadrant === q).length;
+  // The counts are ideas to start; rings are already moving.
+  const count = (q: Quadrant) => points.filter((p) => p.quadrant === q && !p.ring).length;
   const dots = placed(points);
   const tip = dots.find((d) => d.id === hover);
   const quads: { q: Quadrant; rx: number; ry: number; w: number; h: number; tx: number; ty: number; anchor: "start" | "end" }[] = [
@@ -121,18 +125,19 @@ export function MatrixChart({
         <text className="mx-axis" transform={`translate(11 ${y0}) rotate(-90)`} textAnchor="end">
           value: reach × impact × confidence →
         </text>
-        {dots.map((d) => (
+        {/* Rings first, so a numbered dot over one stays on top. */}
+        {[...dots].sort((a, b) => Number(!!b.ring) - Number(!!a.ring)).map((d) => (
           <g
             key={d.id}
-            className={`mx-dot${d.hue === null ? " is-unsorted" : ""}${d.suggested ? " is-suggested" : ""}${d.id === selected ? " is-selected" : ""}${d.id === hover ? " is-hover" : ""}`}
+            className={`mx-dot${d.ring ? " is-ring" : ""}${d.hue === null ? " is-unsorted" : ""}${d.suggested ? " is-suggested" : ""}${d.id === selected ? " is-selected" : ""}${d.id === hover ? " is-hover" : ""}`}
             style={{ transform: `translate(${d.cx}px, ${d.cy}px)`, ...(d.hue === null ? {} : ({ "--pc": d.hue } as React.CSSProperties)) }}
             onMouseEnter={() => setHover(d.id)}
             onClick={() => onSelect(d.id)}
             role="button"
-            aria-label={`${d.rank}. ${d.text}: ${d.breakdown}`}
+            aria-label={d.ring ? `In motion: ${d.text}: ${d.breakdown}` : `${d.rank}. ${d.text}: ${d.breakdown}`}
           >
-            <circle r={d.rank <= 9 ? 10 : 7} />
-            {d.rank <= 9 && (
+            <circle r={d.ring ? 7.5 : d.rank <= 9 ? 10 : 7} />
+            {!d.ring && d.rank <= 9 && (
               <text y="3.8" textAnchor="middle">
                 {d.rank}
               </text>
