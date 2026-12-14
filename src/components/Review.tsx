@@ -256,7 +256,7 @@ export function ReviewView() {
 
       <footer className="review-foot">
         <textarea
-          className="review-summary"
+          className="review-summary" data-composer
           rows={1}
           value={summary}
           onChange={(e) => setSummary(e.target.value)}
@@ -420,7 +420,7 @@ function Composer({ onSave, onCancel }: { onSave: (text: string) => void; onCanc
   return (
     <div className="review-composer">
       <textarea
-        ref={box}
+        ref={box} data-composer
         className="task-box"
         rows={3}
         value={text}

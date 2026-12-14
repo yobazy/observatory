@@ -9,13 +9,24 @@ import type { Agent } from "./types.ts";
 export type FeedKind = "waiting" | "finished" | "followup";
 export type FeedRow = { agent: Agent; kind: FeedKind; at: number };
 
+/** What a thread wants of you, the most urgent first: waiting on you, then
+ *  finished or failed and not read, then flagged to follow up; null for
+ *  nothing, or once it's archived. The Inbox's lanes, waitingAgents
+ *  (store.ts) and the Matrix's work in motion (riceMotion.ts, S112) read
+ *  it here, so they agree. `status` is as the app shows it (holds.ts). */
+export type NeedsYou = "waiting" | "unread" | "followup";
+export function needsYou(a: Pick<Agent, "archived" | "status" | "unseen">, followedUp = false): NeedsYou | null {
+  if (a.archived) return null;
+  if (a.status === "needs_feedback") return "waiting";
+  if (a.unseen && (a.status === "finished" || a.status === "terminated")) return "unread";
+  return followedUp ? "followup" : null;
+}
+
 /** What finished, or failed, since `since`, that you haven't looked at yet
  *  (the old While you were away card's rule). None while there's no `since`. */
 export function awayAgents(agents: Agent[], since: number | null): Agent[] {
   if (since === null) return [];
-  return agents.filter(
-    (a) => !a.archived && a.unseen && (a.status === "finished" || a.status === "terminated") && a.status_changed_at >= since,
-  );
+  return agents.filter((a) => needsYou(a) === "unread" && a.status_changed_at >= since);
 }
 
 export function inboxFeed(waiting: Agent[], away: Agent[], followUps: { agent: Agent; at: number }[]): FeedRow[] {

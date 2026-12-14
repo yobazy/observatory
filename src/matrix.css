@@ -126,6 +126,24 @@
   stroke-width: 2.5;
   stroke-dasharray: none;
 }
+/* Work in motion (S112): a hollow ring in the project's color. */
+.mx-dot.is-ring circle {
+  fill: color-mix(in srgb, var(--pc-ink) 10%, var(--night));
+  stroke: var(--pc-ink);
+  stroke-width: 2.75;
+}
+.mx-dot.is-ring.is-unsorted circle {
+  stroke: var(--muted);
+}
+.mx-dot.is-ring.is-suggested circle {
+  stroke-dasharray: 3 2.5;
+}
+.mx-dot.is-ring.is-hover circle,
+.mx-dot.is-ring.is-selected circle {
+  stroke-width: 3.5;
+  stroke-dasharray: none;
+  fill: color-mix(in srgb, var(--text) 18%, var(--night));
+}
 @media (prefers-reduced-motion: reduce) {
   .mx-dot {
     transition: none;
@@ -191,6 +209,11 @@
   height: 10px;
   border-radius: 50%;
   background: var(--muted);
+}
+.mx-swatch.is-ring {
+  box-sizing: border-box;
+  border: 2px solid var(--muted);
+  background: none;
 }
 .mx-swatch.is-soft {
   box-sizing: border-box;
@@ -557,7 +580,7 @@
 .mx-proj-head,
 .mx-proj-row {
   display: grid;
-  grid-template-columns: 22px minmax(150px, 1.1fr) 150px 44px minmax(120px, 0.9fr) minmax(180px, 1.4fr);
+  grid-template-columns: 22px minmax(150px, 1.1fr) 150px 44px minmax(120px, 0.9fr) minmax(220px, 1.6fr);
   align-items: center;
   gap: 16px;
 }
@@ -683,4 +706,79 @@
 }
 .idea-dialog-rice select {
   min-width: 0;
+}
+
+/* ---- In motion and Landed (S112, MatrixMotion.tsx) ---- */
+
+.mx-row.is-motion,
+.mx-row.is-landed {
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+}
+/* The row's ring: the chart's mark for work in motion, the thread's state inside. */
+.mx-ring {
+  --pc-ink: hsl(var(--pc, 0) 72% 64%);
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--pc-ink);
+  border-radius: 50%;
+}
+:root[data-mode="light"] .mx-ring {
+  --pc-ink: hsl(var(--pc, 0) 62% 50%);
+}
+.mx-ring:not([style]) {
+  border-color: var(--faint);
+}
+.mx-ring.is-landed {
+  border-style: dashed;
+  border-color: var(--faint);
+}
+.mx-ring .mark {
+  width: 10px;
+  height: 10px;
+}
+.mx-motion-word {
+  font-weight: 600;
+  color: var(--muted);
+}
+.mx-motion-word.is-waiting { color: var(--st-waiting); }
+.mx-motion-word.is-unread { color: var(--st-done); }
+.mx-motion-word.is-followup { color: var(--st-waiting); }
+.mx-motion-word.is-review { color: color-mix(in srgb, var(--st-merged) 80%, var(--text)); }
+.mx-motion-word.is-working { color: color-mix(in srgb, var(--st-running) 85%, var(--text)); }
+.mx-motion-pr.is-failing { color: var(--st-error); }
+.mx-motion-pr.is-passing { color: var(--st-done); }
+.mx-motion-from {
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.is-landed .mx-row-text {
+  color: var(--muted);
+}
+/* Do next: a project with work already moving says so, quietly. */
+.mx-wip {
+  color: color-mix(in srgb, var(--st-waiting) 70%, var(--muted));
+}
+.mx-proj-moving {
+  padding: 1px 2px;
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+.mx-proj-moving.is-busy {
+  color: var(--st-waiting);
+}
+.mx-live-chip.is-work { --tone: var(--st-running); }
+.mx-fold {
+  margin: 4px 0 0 42px;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.mx-fold:hover {
+  color: var(--text);
 }

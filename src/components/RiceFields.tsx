@@ -89,9 +89,12 @@ export function RiceSummary({
   );
 }
 
+/** Work in motion's Effort, said where its score is read (S112). */
+export const REMAINING_WHY = "Effort here is what's left of your time on it: answering, reviewing, trying it";
+
 /** The score, its quadrant's color, its breakdown on hover. */
 export function ScoreChip({ score, quadrant, big }: { score: Score; quadrant?: Quadrant; big?: boolean }) {
-  const title = `${breakdown(score)}${quadrant ? ` · ${QUADRANT_LABEL[quadrant]}` : ""}${score.suggested ? " · suggested" : ""}`;
+  const title = `${breakdown(score)}${quadrant ? ` · ${QUADRANT_LABEL[quadrant]}` : ""}${score.suggested ? " · suggested" : ""}${score.remaining ? `. ${REMAINING_WHY}.` : ""}`;
   return (
     <span
       className={`rice-score${quadrant ? ` q-${quadrant}` : ""}${score.suggested ? " is-suggested" : ""}${big ? " is-big" : ""}`}
@@ -116,7 +119,8 @@ export function Breakdown({ score, soft }: { score: Score; soft: Partial<Record<
   const step = (f: Field, v: number) => stepOf(f, v) ?? { chip: String(v), words: "" };
   const parts = (["reach", "impact", "confidence", "effort"] as const).map((f) => {
     const s = step(f, score[f]);
-    return box(f, FIELD_LABEL[f], s.chip, s.words, soft[f]);
+    const left = f === "effort" && score.remaining;
+    return box(f, left ? "Effort left" : FIELD_LABEL[f], s.chip, left ? `${s.words}. ${REMAINING_WHY}` : s.words, soft[f]);
   });
   return (
     <div className="rice-breakdown" aria-label={breakdown(score)}>
@@ -134,7 +138,7 @@ export function Breakdown({ score, soft }: { score: Score; soft: Partial<Record<
         </>
       )}
       <i>=</i>
-      <span className="rice-factor is-total" title={`Value ${round1(score.value)} (reach × impact × confidence) for ${stepOf("effort", score.effort)?.words ?? score.effort} of your time`}>
+      <span className="rice-factor is-total" title={`Value ${round1(score.value)} (reach × impact × confidence) for ${stepOf("effort", score.effort)?.words ?? score.effort} of your time${score.remaining ? " still to give" : ""}`}>
         <span className="rice-factor-label">Score</span>
         <b>{round1(score.score)}</b>
       </span>
@@ -172,7 +176,7 @@ export function RiceSelects({ value, onChange }: { value: Rice; onChange: (next:
 
 /** An idea's four values, Reach inherited when it has none, and why each
  *  is shown dashed: the project's Reach, or a suggestion. */
-export function fieldsOf(idea: Idea, projectReach: Record<string, number> | undefined) {
+export function fieldsOf(idea: Pick<Idea, "project" | "rice">, projectReach: Record<string, number> | undefined) {
   const r = idea.rice;
   const reach = reachOf(idea, projectReach);
   const values: Partial<Record<Field, number>> = { reach: reach.value, impact: r?.impact, confidence: r?.confidence, effort: r?.effort };

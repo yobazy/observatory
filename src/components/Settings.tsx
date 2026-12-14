@@ -31,9 +31,8 @@ import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebul
 import { openLeadChat } from "../nebula/leadCalls";
 import { FromAnyApp } from "./SettingsHotkeys";
 import { chosenEditor, useEditors } from "./Editor";
-import { getVersion } from "@tauri-apps/api/app";
-import { isPreview, pickFolder } from "../nebula/client";
-import { checkForUpdates, restartToUpdate, useUpdateState } from "../nebula/updates";
+import { pickFolder } from "../nebula/client";
+import { Updates } from "./SettingsUpdates";
 import { leadState } from "../nebula/lead";
 import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
 import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
@@ -658,56 +657,6 @@ function LeadsSettings() {
         </Setting>
       </Group>
     </>
-  );
-}
-
-function Updates() {
-  const update = useUpdateState();
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    if (!isPreview()) void getVersion().then(setVersion).catch(() => {});
-  }, []);
-  const status =
-    update.kind === "checking"
-      ? "Checking…"
-      : update.kind === "downloading"
-        ? `Downloading ${update.version}${update.percent != null ? ` (${update.percent}%)` : ""}…`
-        : update.kind === "ready"
-          ? `${update.version} is installed. Restart to use it; your agents keep running.`
-          : update.kind === "current"
-            ? "You're on the latest version."
-            : update.kind === "error"
-              ? `The last check failed: ${update.message}`
-              : "Checked soon after launch and every few hours.";
-  return (
-    <Group>
-      <Setting id="updates">
-        <div className="setting-text">
-          <span className="setting-label">Observatory {version ?? ""}</span>
-          <span className="setting-hint is-shown">{status}</span>
-          {(update.kind === "ready" || update.kind === "downloading") && update.notes.length > 0 && (
-            <ul className="update-notes update-notes-settings">
-              {update.notes.map((n) => (
-                <li key={n}>{n}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {update.kind === "ready" ? (
-          <button className="btn btn-primary" onClick={() => void restartToUpdate()}>
-            Restart
-          </button>
-        ) : (
-          <button
-            className="btn"
-            disabled={update.kind === "checking" || update.kind === "downloading"}
-            onClick={() => void checkForUpdates(true)}
-          >
-            Check for updates
-          </button>
-        )}
-      </Setting>
-    </Group>
   );
 }
 

@@ -2708,7 +2708,7 @@ export function Reader({
               {picking && token && <PickerMenu kind={token.kind} picks={offered} at={pickAt} onChoose={pickIt} onHover={setPickAt} />}
               <QuickButton session={{ Agent: agent.id }} reading className="rd-quick" />
               <textarea
-                ref={box}
+                ref={box} data-composer
                 rows={2}
                 value={draft}
                 placeholder={

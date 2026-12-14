@@ -20,6 +20,7 @@ import type { AgentUrl, PortReach } from "./serving";
 import type { Live, Reason } from "./programStatus";
 import { HERE, onMachine, twins, type HubLink } from "./remote.ts";
 import { clearNotice, flash, holdNotice } from "./notices.ts";
+import { needsYou } from "./inboxFeed.ts";
 
 /** A status shown over the daemon's (programStatusWatch.ts). */
 export interface StatusOverride {
@@ -539,7 +540,7 @@ export function projectAgents(s: State, projectId: string): Agent[] {
 
 export function waitingAgents(s: State): Agent[] {
   return threadAgents(s)
-    .filter((a) => !a.archived && a.status === "needs_feedback")
+    .filter((a) => needsYou(a) === "waiting")
     .sort(
       (a, b) =>
         rank(s.prefs.taskPriorities?.[a.id]) - rank(s.prefs.taskPriorities?.[b.id]) ||
