@@ -9,7 +9,7 @@ import { getState, useAppState } from "../nebula/store";
 import { sessionKey, type Agent, type SessionRef } from "../nebula/types";
 import { noteTyped, unqueue } from "../nebula/queue";
 import { findQuestion, noteSize, sendChoice, type Choice, type Question } from "../nebula/screen";
-import { hasLog, TurnStrip } from "./TurnStrip";
+import { hasLog } from "./TurnStrip";
 import { AskStrip } from "./AskStrip";
 import { ShelfStrip } from "./Files";
 import { termFont, whenLoaded } from "../nebula/termfont";
@@ -435,7 +435,6 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
       />
 
-      {agent && <TurnStrip key={agent.id} agent={agent} worktree={wt} />}
       {agent && <ContinueStrip key={agent.id} agent={agent} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
