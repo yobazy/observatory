@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decisionWords, permissionSync } from '../src/nebula/permissions.ts';
+import { addedCard, decisionWords, ownStricter, permissionSync, permissionWords, switchedToDefault } from '../src/nebula/permissions.ts';
 
 const card = (over = {}) => ({ description: '', skills: [], skillNotes: {}, taskKinds: [], policy: 'isolated', concurrency: 1, isHome: false, homeFolder: null, schedulingInstruction: '', pushAfterTurn: false, ...over });
 const projects = { p1: { repo_path: '/code/shop' }, p2: { repo_path: '/code/blog' }, p3: { repo_path: '/code/api' } };
@@ -65,4 +65,45 @@ test("the reviewer's decisions read as what happened and why, with time and cost
   assert.deepEqual(decisionWords({ ...d, verdict: 'ask', by: 'rule', reason: 'force-pushes main', ms: 0, cost_usd: undefined }), { verdict: 'Asked you', why: 'Off limits: force-pushes main' });
   assert.deepEqual(decisionWords({ ...d, verdict: 'ask', by: 'timeout', ms: 60000, cost_usd: undefined }), { verdict: 'Asked you', why: 'The judge was too slow (60.0 s)' });
   assert.deepEqual(decisionWords({ ...d, verdict: 'deny', reason: 'unrelated' }).verdict, 'Refused');
+});
+
+test('a project added with Run free picked, the default at Ask me, has it as its own', () => {
+  const added = addedCard(null, card(), 'free');
+  assert.equal(added.permissions, 'free');
+  assert.equal(permissionWords(added, 'ask'), 'Run free · this project');
+  assert.deepEqual(permissionSync({ p1: added }, projects, null, 'ask').projects, [{ root: '/code/shop', level: 'free' }]);
+  // Added again over a card it already had: the card's other fields stay.
+  const again = addedCard(card({ description: 'The shop', permissions: 'review' }), card(), 'ask');
+  assert.equal(again.description, 'The shop');
+  assert.equal(permissionWords(again, 'free'), 'Ask me · this project');
+});
+
+test('the default going to Run free switches projects that set Ask me on their own when ticked, and keeps them when not', () => {
+  const cards = { p1: card({ permissions: 'ask' }), p2: card({ permissions: 'ask' }), p3: card({ permissions: 'free' }), 'folder:/Users/me/home': card({ isHome: true, permissions: 'review' }) };
+  const named = [{ id: 'p1', name: 'shop' }, { id: 'p2', name: 'blog' }, { id: 'p3', name: 'api' }];
+  const own = ownStricter(cards, named);
+  assert.deepEqual(own, [
+    { key: 'p1', name: 'shop', level: 'ask' },
+    { key: 'p2', name: 'blog', level: 'ask' },
+    { key: 'folder:/Users/me/home', name: "Home's folder", level: 'review' },
+  ]);
+
+  const on = { ...cards, ...switchedToDefault(cards, own, true) };
+  assert.equal(permissionWords(on.p1, 'free'), 'Run free · default');
+  assert.equal(permissionWords(on.p2, 'free'), 'Run free · default');
+  assert.equal(on.p1.description, '');
+  assert.deepEqual(permissionSync(on, projects, null, 'free').projects, [
+    { root: '/Users/me/home', level: 'free' },
+    { root: '/code/api', level: 'free' },
+    { root: '/code/blog', level: 'free' },
+    { root: '/code/shop', level: 'free' },
+  ]);
+
+  const off = { ...cards, ...switchedToDefault(cards, own, false) };
+  assert.equal(permissionWords(off.p1, 'free'), 'Ask me · this project');
+  assert.equal(permissionWords(off.p2, 'free'), 'Ask me · this project');
+  assert.deepEqual(permissionSync(off, projects, null, 'free').projects, [
+    { root: '/Users/me/home', level: 'review' },
+    { root: '/code/api', level: 'free' },
+  ]);
 });

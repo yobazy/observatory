@@ -180,6 +180,10 @@ async fn serve(opts: Options) -> Result<(), String> {
     // The assistant (S97): on the machine that's its home, this serve
     // starts its thread and keeps it alive (assistant/).
     tokio::spawn(crate::assistant::watch::run());
+    // Run free and Reviewer approves for this machine's threads, from the
+    // levels the phone sets (permission_serve.rs), unless the desktop app
+    // runs here and applies its own.
+    tokio::spawn(crate::permission_serve::run());
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),

@@ -7,7 +7,8 @@
 // and components/settings/page/setting-ownership.ts
 import { useEffect, useRef, useState } from "react";
 import { CARE_DEFAULTS, careDefaultLabel, careDefaultOf, type CareDefault } from "../nebula/care";
-import { PERMISSION_LABELS, homeCard, isFolderKey, permissionOf, projectCare, projectPermissions, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
+import { PERMISSION_LABELS, allCards, homeCard, isFolderKey, permissionOf, projectCare, projectPermissions, saveCard, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
+import { ownStricter, permissionWords, switchedToDefault } from "../nebula/permissions";
 import { leadState } from "../nebula/lead";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
@@ -79,8 +80,7 @@ export function PermissionsRow({ card, folder, saved, patch }: { card: ProjectCa
           Permissions
         </label>
         <span className="setting-hint">
-          {from === "global" ? `${PERMISSION_LABELS[level]}, from the default. ` : ""}
-          {PERMISSION_NOTES[level]}
+          {permissionWords(card, prefs.permissionsDefault)}. {PERMISSION_NOTES[level]}
         </span>
       </div>
       <InheritPick
@@ -169,14 +169,25 @@ export function ProjectDefaults() {
     // Home's plain folder follows the default too (permissions.ts).
     const home = homeCard(cards);
     if (home && isFolderKey(home.key) && !permissionOf(home.card.permissions)) following.push("Home's folder");
+    // The ones that set Ask me or Reviewer approves on their own can be switched with it.
+    const own = ownStricter(cards, sortedProjects(app));
+    const named = own.map((o) => `${o.name} (${PERMISSION_LABELS[o.level]})`);
+    const listed = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0];
     setConfirm({
       kind: "confirm",
       title: "Let projects run free?",
-      message: following.length
-        ? `Claude threads in ${following.join(", ")} would run commands and edit their checkouts without asking. A project can keep Ask me on its own page.`
-        : "Every project picks its own today, so nothing changes until one is set to follow the default.",
+      message: [
+        following.length
+          ? `Claude threads in ${following.join(", ")} would run commands and read and write files in and outside their checkouts without asking.`
+          : "No project follows the default today.",
+        own.length ? `${listed} ${own.length === 1 ? "sets its" : "set their"} own level.` : "A project can keep Ask me on its own page.",
+      ].join(" "),
       confirm: "Run free",
-      onConfirm: async () => setPerms("free"),
+      tick: own.length ? { label: "Switch these to Run free too", on: true } : undefined,
+      onConfirm: async (ticked) => {
+        setPerms("free");
+        for (const [key, card] of Object.entries(switchedToDefault(allCards(), own, ticked))) saveCard(key, card);
+      },
     });
   };
   return (

@@ -57,7 +57,14 @@ export const PERMISSION_NOTES: Record<PermissionLevel, string> = {
   ask: "Claude asks before commands and edits, as set in your Claude settings.",
   review:
     "When a Claude thread would ask you, Claude Opus 5.5 decides first: it allows reading, edits in the project, builds and tests, and notes written to Claude's memory, your Obsidian vault, Observatory's settings or the scratchpad. It passes you anything destructive, elsewhere outside the project, touching secrets or changing things online. When it's unsure, slow or fails, you're asked as usual. Each call costs about a cent and takes a few seconds.",
-  free: "Claude threads run commands and edit the checkout without asking. Still off limits: ~/Library, your keys and sign-ins, deleting outside the checkout, force-pushing main. Anything else outside the project asks as usual.",
+  free: "Claude threads run commands and read and write files without asking, in the project and anywhere else in your home. Still off limits: ~/Library, your keys and sign-ins, deleting folders outside the checkout, force-pushing main and wiping disks. sudo, system changes, writes outside your home, and changes to shell startup files (~/.zshrc, ~/.bashrc), ~/.gitconfig and Claude's own settings and hooks ask as usual.",
+};
+
+/** Each level in a line, where there's room for no more (Add project). */
+export const PERMISSION_LINES: Record<PermissionLevel, string> = {
+  ask: "Claude asks before commands and edits.",
+  review: "A reviewer model answers what Claude would ask you, and passes you the rest.",
+  free: "Threads work without asking, in the project and elsewhere in your home, within fixed limits.",
 };
 
 /** Days a thread sits unchanged before it's parked, when not set (park.ts). */

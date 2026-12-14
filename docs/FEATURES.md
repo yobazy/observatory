@@ -63,7 +63,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   folder's taken, and shows git's progress with Cancel. **Create new project** makes a folder with
   `git init` and an empty first commit. Both go in Settings › Projects' **Where new projects go**
   (`~/Programming` when there's one, else home), and with machines paired, **On** picks where. The
-  ＋'s menu opens each way directly. The new project opens, with "Added <name>".
+  ＋'s menu opens each way directly. Every way has a **Permissions** pick (Ask me, Reviewer
+  approves, Run free, each with its line), set to the app's default: each project it adds keeps
+  that level as its own, on a paired machine too. The new project opens, with "Added <name>".
 - **Waiting on you**: every session blocked on a permission prompt or a question, across all
   projects. `⌘J` cycles through them, and you get a macOS notification and a dock badge. A
   permission prompt's choices show as buttons above the terminal, so you can answer without
@@ -479,6 +481,22 @@ pickers start with **Use global (Ask me)** and say **Global default: Ask me** un
 there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
 in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
 whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
+
+**Run free** lets a project's Claude threads work without asking, in the project and anywhere else
+in your home: reading and writing files there and the paths in shell commands. Still refused:
+`~/Library`, your keys and sign-ins (`~/.ssh`, `~/.aws`, …), deleting a folder outside the checkout
+(or the checkout itself), force-pushing main and wiping disks; `sudo` and other system changes,
+writes outside your home, force pushes to other branches and unknown tools ask as usual. So do
+changes to files that run code or set the agent's own rules, which threads can still read: shell
+startup files (`~/.zshrc`, `~/.bashrc`, `~/.profile`, fish's config, …), `~/.gitconfig` (and `git
+config --global`), `~/.claude.json` and Claude's settings and hooks (`~/.claude/settings.json`,
+`settings.local.json`, `hooks/`), so a thread can't take Run free's own hook out; a shell command
+that names one of them asks too, even to read it. Choosing Run
+free in **Defaults** asks first; when some projects set Ask me or Reviewer approves on their own, the
+dialog names them, with **Switch these to Run free too** to have them follow the default. On a machine
+running `observatory serve` without the desktop app open (pc), the serve applies the levels too,
+from each project's level as the phone sets it, else that machine's default, so its threads run free
+as well.
 
 **Shared files** on a project's page lists what git doesn't carry that each new worktree needs from
 the main checkout, such as `.env` or `node_modules`, each **Copy** (the worktree's own, a copy-on-write

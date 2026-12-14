@@ -6,7 +6,8 @@
 //! a moment ago is covered too, and reads the app's list of Run free projects:
 //!
 //! - Outside a Run free project it says nothing, and Claude Code asks as usual.
-//! - Inside one it allows the call, except:
+//! - Inside one it allows the call, reads and writes elsewhere in your home
+//!   among them, except:
 //!   - it refuses `~/Library`, your keys and sign-ins (`~/.ssh`, `~/.aws`, …),
 //!     deleting a folder outside the checkout (or the checkout itself),
 //!     force-pushing main, and wiping disks;
@@ -16,10 +17,13 @@
 //!     script can pull them. Read, Grep and Glob there, `sqlite3` with
 //!     `-readonly` or only queries, and `cp`/`rsync` out of it are allowed;
 //!     writing, deleting or moving anything in it is refused;
-//!   - it says nothing (so the usual rules decide) for writes and paths
-//!     elsewhere in your home, `sudo`, keychain and system changes, force
-//!     pushes to other branches, and tools it doesn't know, MCP tools among
-//!     them.
+//!   - it says nothing (so the usual rules decide) for writes outside your
+//!     home, `sudo`, keychain and system changes, force pushes to other
+//!     branches, and tools it doesn't know, MCP tools among them;
+//!   - nor for changes to files that run code or set the agent's own rules
+//!     (`GUARDED`: shell startup files, `~/.gitconfig` and `git config
+//!     --global`, Claude's settings and hooks), so a thread can't take this
+//!     hook out. File tools still read them; a shell command naming one asks.
 //!
 //! Reviewer approves (permission_judge.rs) uses the same binary from a
 //! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
@@ -28,7 +32,7 @@
 //! (permission_hooks.rs), and they're inert outside nebula threads (they check
 //! `NEBULA_AGENT_ID`) and for leads, which keep their own guard (scope_guard.rs).
 
-use crate::scope_guard::{home, lexical, subcommand, words};
+use crate::scope_guard::{home, lexical, segments, subcommand, words};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Read;
@@ -145,6 +149,46 @@ const SECRETS: &[&str] = &[
     ".config/gcloud",
 ];
 
+/// Files under your home that run code or set the agent's own rules: shell
+/// startup files, git's config, and Claude's MCP servers. Run free leaves
+/// changing them to the usual rules; reading them stays allowed.
+const GUARDED: &[&str] = &[
+    ".zshrc",
+    ".zprofile",
+    ".zshenv",
+    ".zlogin",
+    ".zlogout",
+    ".bashrc",
+    ".bash_profile",
+    ".bash_login",
+    ".bash_logout",
+    ".profile",
+    ".config/fish",
+    ".gitconfig",
+    ".config/git",
+    ".claude.json",
+];
+/// The same, in Claude's settings folder (`~/.claude`, or
+/// `$CLAUDE_CONFIG_DIR`): its settings and hooks, so a thread can't take Run
+/// free's own hook out or add one of its own.
+const CLAUDE_GUARDED: &[&str] = &[
+    "settings.json",
+    "settings.local.json",
+    "hooks",
+    ".claude.json",
+];
+
+/// Whether `p` is one of the guarded files, with Claude's settings folder
+/// at `claude` as well as `~/.claude`.
+fn guarded(home: &Path, claude: Option<&Path>, p: &Path) -> bool {
+    let dirs = [Some(home.join(".claude")), claude.map(Path::to_path_buf)];
+    GUARDED.iter().any(|g| p.starts_with(home.join(g)))
+        || dirs
+            .iter()
+            .flatten()
+            .any(|d| CLAUDE_GUARDED.iter().any(|f| p.starts_with(d.join(f))))
+}
+
 /// Programs that wipe or repartition disks.
 const WIPES: &[&str] = &["diskutil", "dd", "mkfs", "fdisk", "newfs_apfs"];
 /// Programs that change the system or your keychain: the usual rules decide.
@@ -195,17 +239,19 @@ impl Check {
         lexical(&expanded)
     }
 
+    /// Where `p` is. `~/Library` and the secrets come first, so a project
+    /// or temp folder around them (a project at `~`) never lets them in.
     fn place(&self, p: &Path) -> Place {
-        if self.roots.iter().any(|r| p.starts_with(r)) {
-            Place::Project
-        } else if self.temp.iter().any(|t| p.starts_with(t)) {
-            Place::Temp
-        } else if p.starts_with(self.home.join(WHATSAPP)) {
+        if p.starts_with(self.home.join(WHATSAPP)) {
             Place::WhatsApp
         } else if p.starts_with(self.home.join("Library")) {
             Place::Library
         } else if SECRETS.iter().any(|s| p.starts_with(self.home.join(s))) {
             Place::Secrets
+        } else if self.roots.iter().any(|r| p.starts_with(r)) {
+            Place::Project
+        } else if self.temp.iter().any(|t| p.starts_with(t)) {
+            Place::Temp
         } else if p.starts_with(&self.home) {
             Place::Home
         } else {
@@ -239,10 +285,12 @@ impl Check {
         if place == Place::WhatsApp {
             return if writes { whatsapp_no(&p) } else { Call::Allow };
         }
+        if writes && self.guarded(&p) {
+            return Call::Pass;
+        }
         match place {
-            Place::Project | Place::Temp => Call::Allow,
-            Place::System if !writes => Call::Allow,
-            _ => Call::Pass,
+            Place::System if writes => Call::Pass,
+            _ => Call::Allow,
         }
     }
 
@@ -289,13 +337,19 @@ impl Check {
         })
     }
 
+    fn guarded(&self, p: &Path) -> bool {
+        let claude = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from);
+        guarded(&self.home, claude.as_deref().filter(|d| d.is_absolute()), p)
+    }
+
     fn shell(&self, command: &str) -> Call {
         if let Some(no) = self.whatsapp_writes(command) {
             return no;
         }
         let words = rejoin_group_containers(words(command));
+        // `git config --global x y` changes ~/.gitconfig without naming it.
+        let mut pass = segments(command).iter().any(|seg| git_config_writes(seg));
         // Each program and its arguments, up to the next operator.
-        let mut pass = false;
         for (i, w) in words.iter().enumerate() {
             let name = w.rsplit('/').next().unwrap_or(w);
             let rest = &words[i + 1..];
@@ -337,7 +391,9 @@ impl Check {
             if place == Place::WhatsApp {
                 continue;
             }
-            if place == Place::Home {
+            // A command can change a file it names in too many ways to tell
+            // apart, so any mention of a guarded one asks as usual.
+            if self.guarded(&p) {
                 pass = true;
             }
         }
@@ -361,6 +417,29 @@ impl Check {
             _ => Call::Pass,
         }
     }
+}
+
+/// Whether one simple command is `git config …` setting something in your
+/// own or the system's config, not a read like `--get` or `--list`.
+fn git_config_writes(seg: &[String]) -> bool {
+    let Some(at) = seg.iter().position(|w| !w.contains('=')) else {
+        return false;
+    };
+    let rest = &seg[at + 1..];
+    let has = |fs: &[&str]| rest.iter().any(|w| fs.contains(&w.as_str()));
+    seg[at].rsplit('/').next() == Some("git")
+        && subcommand(rest) == Some("config")
+        && has(&["--global", "--system"])
+        && !has(&[
+            "--get",
+            "--get-all",
+            "--get-regexp",
+            "--get-urlmatch",
+            "--list",
+            "-l",
+            "--show-origin",
+            "--show-scope",
+        ])
 }
 
 /// What the hook prints: nothing for Pass, so Claude Code's own rules decide.

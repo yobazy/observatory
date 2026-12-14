@@ -34,6 +34,7 @@ mod permission_claude;
 mod permission_hooks;
 mod permission_judge;
 mod permission_log;
+mod permission_serve;
 mod permissions;
 mod phone_serve;
 mod pick_shot;
@@ -171,6 +172,9 @@ pub fn run() {
             // for this daemon, and the page hears when they change.
             schedules::global().subscribe(std::sync::Arc::new(app.handle().clone()));
             tauri::async_runtime::spawn(schedules::watch::run(health::lease::Role::App));
+            // Permissions are this app's to apply while it runs, not a
+            // serve's (permission_serve.rs).
+            permission_serve::mark_app();
             // The phone's server, when it runs an older build than this app.
             phone_serve::take_over_on_start();
             Ok(())

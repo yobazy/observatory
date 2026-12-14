@@ -3,11 +3,14 @@
 // the projects folder (Settings › Projects) on the machine picked under On.
 // ⌘O, the sidebar's ＋ (whose menu also opens each way directly), the
 // palette and the empty sidebar open it. A folder that needs a word first
-// (missing, not git) goes on to AddConfirmDialog (AddProject.tsx).
+// (missing, not git) goes on to AddConfirmDialog (AddProject.tsx). Each way
+// has the Permissions pick (AddPermissions.tsx, S100): the level every
+// project it adds keeps as its own.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/sidebar/project-admission/.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAppState } from "../nebula/store";
+import { projectPermissions, type PermissionLevel } from "../nebula/cards";
 import { machineList } from "../nebula/machines";
 import { IS_WEB } from "../web/platform";
 import { browseFolder, projectsFolderOn, type RepoScan } from "../nebula/addProjectOps";
@@ -15,6 +18,7 @@ import { tildify } from "../nebula/addSource";
 import { AddConfirmDialog, type AddStep } from "./AddProject";
 import { CloneView } from "./AddClone";
 import { CreateView, ImportView } from "./AddCreate";
+import { AddPermissions } from "./AddPermissions";
 import { Scrim } from "./Scrim";
 import "./addProject.css";
 
@@ -38,6 +42,9 @@ export interface ViewProps {
   onClose: () => void;
   /** Esc and the backdrop leave it alone while true (a clone running). */
   setBusy: (busy: boolean) => void;
+  /** The permissions level picked for what's added, and the pick itself. */
+  level: PermissionLevel;
+  pick: (busy: boolean) => React.ReactNode;
 }
 
 // One dialog at a time, opened from anywhere (App's ⌘O, the sidebar, the palette).
@@ -115,6 +122,7 @@ function AddProjectDialog({ initial, onClose, onStep }: { initial: AddWay; onClo
   const [browsing, setBrowsing] = useState(initial === "browse");
   const [busy, setBusy] = useState(false);
   const [cursor, setCursor] = useState(0);
+  const [level, setLevel] = useState<PermissionLevel>(() => projectPermissions(null, prefs.permissionsDefault).level);
   const ways = useRef<(HTMLButtonElement | null)[]>([]);
   const fromStart = initial === "start";
 
@@ -140,19 +148,19 @@ function AddProjectDialog({ initial, onClose, onStep }: { initial: AddWay; onClo
   useEffect(() => {
     if (!browsing || !placed) return;
     let live = true;
-    void browseFolder(machine, place.folder ?? undefined)
+    void browseFolder(machine, level, place.folder ?? undefined)
       .then((r) => {
         if (!live) return;
         setBrowsing(false);
         if (r.kind === "done") onClose();
         else if (r.kind === "cancelled") return fromStart ? undefined : onClose();
         else if (r.kind === "import") setView({ kind: "import", scan: r.scan });
-        else onStep({ ...r, machine });
+        else onStep({ ...r, machine, level });
       })
       .catch((e) => {
         if (!live) return;
         setBrowsing(false);
-        onStep({ kind: "error", path: "", message: `Couldn't open the folder picker: ${e instanceof Error ? e.message : String(e)}`, machine });
+        onStep({ kind: "error", path: "", message: `Couldn't open the folder picker: ${e instanceof Error ? e.message : String(e)}`, machine, level });
       });
     return () => {
       live = false;
@@ -179,7 +187,8 @@ function AddProjectDialog({ initial, onClose, onStep }: { initial: AddWay; onClo
   // The picker is up on its own: the dialog waits out of the way.
   if (browsing) return null;
 
-  const props: ViewProps = { machine, place, onBack, onClose, setBusy };
+  const pick = (off: boolean) => <AddPermissions level={level} onPick={setLevel} disabled={off} />;
+  const props: ViewProps = { machine, place, onBack, onClose, setBusy, level, pick };
   const where = tildify(place.folder ?? "", place.home) || "your projects folder";
   return (
     <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
@@ -248,6 +257,7 @@ function AddProjectDialog({ initial, onClose, onStep }: { initial: AddWay; onClo
                 </div>
               ))}
             </div>
+            {pick(false)}
             <footer className="dialog-foot">
               <span className="hint">
                 <kbd>↑</kbd>

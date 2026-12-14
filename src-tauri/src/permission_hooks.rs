@@ -71,7 +71,7 @@ pub fn with_hook(
 }
 
 /// Your Claude settings file: `$CLAUDE_CONFIG_DIR/settings.json` when set.
-fn claude_settings() -> PathBuf {
+pub fn claude_settings() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| crate::scope_guard::home().join(".claude"))
@@ -125,33 +125,36 @@ fn rewrite(
     write_atomic(path, &(text + "\n"))
 }
 
+/// Where the hooks read the projects with a level from.
+pub fn config_path() -> Result<PathBuf, String> {
+    Ok(crate::app_dirs::config_dir()?.join("permissions.json"))
+}
+
+/// Save `config` at `config_path` for the hooks to read, and put each hook
+/// in the Claude settings at `claude` while some project uses its level,
+/// running `exe`; taken out when none does.
+pub fn apply(config: &Config, config_path: &Path, claude: &Path, exe: &Path) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
+    if std::fs::read_to_string(config_path).ok().as_deref() != Some(text.as_str()) {
+        write_atomic(config_path, &text)?;
+    }
+    let uses = |level: &str| config.projects.iter().any(|p| p.level == level);
+    let command = hook_command(&exe.to_string_lossy(), &config_path.to_string_lossy());
+    let pick = |level: &str| uses(level).then_some(command.as_str());
+    rewrite(claude, build(), pick(LEVEL_FREE), pick(LEVEL_REVIEW))
+}
+
 /// Hand over the projects with a level (and the leads to leave alone): saved
 /// for the hooks to read, and each hook put in your Claude settings while
 /// some project uses its level, taken out when none does.
 #[tauri::command]
 pub fn permissions_sync(projects: Vec<ProjectRule>, skip: Vec<String>) -> Result<(), String> {
-    let config_path = crate::app_dirs::config_dir()?.join("permissions.json");
-    let config = Config { projects, skip };
-    let text = serde_json::to_string_pretty(&config).map_err(|e| e.to_string())?;
-    if std::fs::read_to_string(&config_path).ok().as_deref() != Some(text.as_str()) {
-        write_atomic(&config_path, &text)?;
-    }
-    let uses = |level: &str| config.projects.iter().any(|p| p.level == level);
-    let command = if uses(LEVEL_FREE) || uses(LEVEL_REVIEW) {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        Some(hook_command(
-            &exe.to_string_lossy(),
-            &config_path.to_string_lossy(),
-        ))
-    } else {
-        None
-    };
-    let pick = |level: &str| command.as_deref().filter(|_| uses(level));
-    rewrite(
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    apply(
+        &Config { projects, skip },
+        &config_path()?,
         &claude_settings(),
-        build(),
-        pick(LEVEL_FREE),
-        pick(LEVEL_REVIEW),
+        &exe,
     )
 }
 

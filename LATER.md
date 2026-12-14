@@ -122,3 +122,9 @@
 - S97: the assistant's project shows in New task's project picker on the phone and the desktop's sidebar; hide it there as Projects does.
 - S97: the desktop keeps its own top lead; pointing the desktop's top lead at pc's assistant is still to do.
 - S97: the phone's system rows say only the latest state of each task (finished, or needs you), not each time it happened.
+- S100: pc's serve applies permissions from nebula's settings and the desktop default only, so with the desktop app closed it doesn't know Home's plain folder (a `folder:` card) and keeps the leads the app last named in `permissions.json`. Put Home's folder and the leads where the serve can read them if pc should cover them.
+- S100: the serve stands back while a desktop app runs for the same daemon (`permissions-app-<key>.lock`); on a Mac where the app is open the app's cards decide, as before. A Mac whose app is closed and serve open follows nebula's settings, which the app keeps in step with its cards.
+- S100: `scripts/drive type --into` can't name a `<select>` that has only a `<label for>` (no aria-label, placeholder or name): Settings' pickers were driven by clicking their label, then `type` with no `--into`. Match a field by its label's text too.
+- S100: `scripts/drive shot` missed the confirm dialog over Settings while `text` and an X screenshot of the Xvfb screen showed it; the dialog shots were taken with the S88 sandbox's `xshot.sh`.
+- S100: Run free reads only the paths a shell command names, so `cd ~ && echo x >> .zshrc` (a relative path after `cd`) or a script that writes `~/.zshrc` itself isn't seen as touching a guarded file. Following `cd` would catch the first.
+- S100: a checkout's own `.claude/settings.json` and `settings.local.json` (hooks, allowed tools) are in the project, so Run free allows writing them, as before S100. Consider leaving them to the usual rules too.
