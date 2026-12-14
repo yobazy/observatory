@@ -85,6 +85,14 @@ function stored(): Record<string, Paste[]> {
 
 /** Memory first: a chip still saving isn't written, and lives only here. */
 const live = new Map<string, Paste[]>();
+const listeners = new Set<(agentId: string) => void>();
+
+/** Told when a thread's chips change, from any box: a save that finishes
+ *  after its box was closed and opened again still lands in the new one. */
+export function onPastes(fn: (agentId: string) => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
 
 /** The chips in `agentId`'s box. One that was still saving when the app
  *  went comes back as not saved. */
@@ -99,6 +107,7 @@ export function pastesFor(agentId: string): Paste[] {
 /** Keep `agentId`'s chips, here and on this device. */
 export function keepPastes(agentId: string, list: Paste[]) {
   live.set(agentId, list);
+  listeners.forEach((l) => l(agentId));
   const s = storage();
   if (!s) return;
   const all = stored();
