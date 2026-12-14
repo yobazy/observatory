@@ -4,7 +4,7 @@
 // and Stop. Each is what the desktop already does; only the way in is new.
 // It also takes over the band's own "…" (Restart, Archive), which the phone
 // hides.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { request } from "../nebula/client";
 import { stopTurn } from "../nebula/actions";
@@ -20,12 +20,24 @@ import { openLink } from "../components/Run";
 import { Sheet, SheetRow } from "./Sheet";
 import { copyThreadLink } from "./threadLink";
 
+let openSheet: (() => void) | null = null;
+
+/** Opens the open thread's actions, as ⋯ does. */
+export function openThreadSheet() {
+  openSheet?.();
+}
+
 /** ⋯ beside an open thread's name, when the thread is an agent's. */
 export function ThreadMore() {
   const state = useAppState();
   const sel = state.selectedSession;
   const agent = sel && "Agent" in sel ? state.agents[sel.Agent] : undefined;
   const [open, setOpen] = useState(false);
+  // The thread's name in the header opens it too (PhoneTitle.tsx).
+  useEffect(() => {
+    openSheet = () => setOpen(true);
+    return () => void (openSheet = null);
+  }, []);
   if (!agent || state.view !== "sessions") return null;
   return (
     <div className="phone-more">
