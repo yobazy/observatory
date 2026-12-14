@@ -210,7 +210,12 @@ export const Steps = memo(function Steps({
                     {took && <span>{took}</span>}
                   </span>
                 )}
-                {diff ? <StepDetail detail={s.detail!} path={s.target} /> : (s.detail || (src && hasOutput(s))) && <StepOutput step={s} />}
+                {diff ? (
+                  // A move alone or an empty new file has no lines to show.
+                  change!.rows.length > 0 && <StepDetail detail={s.detail!} path={s.target} />
+                ) : (
+                  (s.detail || (src && hasOutput(s))) && <StepOutput step={s} />
+                )}
               </li>
             );
           })}
