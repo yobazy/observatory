@@ -57,7 +57,8 @@ const sameAt = (l: At, sel: At | null) => !!sel && l.hostId === sel.hostId && l.
 const placeOf = (l: At): At => ({ hostId: l.hostId, projectId: l.projectId });
 
 export default function NewTask() {
-  const params = useLocalSearchParams<{ project?: string; host?: string }>();
+  // S96: Tasks' Up next opens it with an idea written in (`task`).
+  const params = useLocalSearchParams<{ project?: string; host?: string; task?: string }>();
   const insets = useSafeAreaInsets();
   const groups = useProjectGroups();
   const machines = useMachines();
@@ -67,7 +68,7 @@ export default function NewTask() {
   const { memory, loaded } = useTaskMemory();
   const from = params.project && params.host ? { hostId: params.host, projectId: params.project } : null;
   // What you picked here; until then, where it came from or what it remembers.
-  const [picked, setPicked] = useState<At | null>(null);
+  const [picked, setPicked] = useState<At | null>(() => (params.task && from ? from : null));
   const sel = picked ?? openOn(groups, from, memory);
   // Held while Start runs: switching machines empties the list a moment.
   const [pinned, setPinned] = useState<{ group: ProjectGroup; at: Location } | null>(null);
@@ -92,13 +93,14 @@ export default function NewTask() {
   const [settingsBy, setSettingsBy] = useState<Record<string, Settings>>({});
   const [localBy, setLocalBy] = useState<Record<string, string[]>>({});
   // The project's draft, when the form opens with the memory in.
-  const [first] = useState(() => (loaded ? draftOf(memory, group) : null));
+  // An idea brought in stands in for it: the form is on that idea, not the draft.
+  const [first] = useState(() => (loaded && !params.task ? draftOf(memory, group) : null));
   // null: the habit's (the main checkout, or a new worktree).
   const [where, setWhere] = useState<string | null>(first?.worktree ?? null);
   const [typed, setTyped] = useState(first?.branch ?? "");
   const [base, setBase] = useState<string | null>(null);
   const [run, setRun] = useState<Run | null>(null);
-  const [task, setTask] = useState(first?.task ?? "");
+  const [task, setTask] = useState(params.task ?? first?.task ?? "");
   // A worktree a failed Start made: picked for the retry, and kept with the draft.
   const [made, setMade] = useState<string | null>(first?.worktree ?? null);
   const [open, setOpen] = useState<Row | null>(null);
@@ -124,7 +126,7 @@ export default function NewTask() {
   // Typed or picked here: from then on what's shown stays put (the project,
   // its machine, the place) rather than moving as projects, origins and the
   // stored memory come in, and what's typed is kept.
-  const touched = useRef(false);
+  const touched = useRef(!!params.task);
   // Until then the form shows the draft of the project it's on (none:
   // empty), as projects and the stored copy come in and move it; never
   // another project's. A pick sets these itself (moveTo).

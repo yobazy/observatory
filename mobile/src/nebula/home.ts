@@ -6,6 +6,7 @@ import { threadOrder } from "@shared/nebula/threadOrder";
 import { byPriority, rank } from "@shared/nebula/priority";
 import type { World } from "./reducer";
 import type { RosterLead, TopLeadPref } from "./leads";
+import type { Idea } from "@shared/nebula/ideaList";
 
 /** The desktop's own ordering prefs (read_desktop_prefs): priorities set on
  *  the Mac apply here too. */
@@ -25,6 +26,9 @@ export interface Prefs {
   leadRoster?: RosterLead[];
   /** Where Add clones and creates new projects (the desktop's S88 setting). */
   projectsFolder?: string;
+  /** Its Ideas and each project's Reach (S86), for Tasks' Up next (S96). */
+  ideas?: Idea[];
+  projectReach?: Record<string, number>;
 }
 
 export interface ThreadRow {

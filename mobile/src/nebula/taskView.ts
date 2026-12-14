@@ -1,0 +1,95 @@
+// What the Tasks tab (S96) says of each task and where Start goes: a row's
+// one line of where it stands (the live line while it works, the question
+// Decisions shows, the usage limit's card, else the last reply's first
+// line or what you last asked), its word, each machine's ideas for Up next
+// (the desktop's prefs, read per machine), and New task with an idea
+// written in. The grouping itself is shared (`@shared/nebula/taskStates`).
+// Free of React Native, so its tests run under Node.
+import { firstLine, type IdeaMachine, type NextIdea, type Task, type Why } from "@shared/nebula/taskStates";
+import { continueLine, type AutoContinue } from "@shared/nebula/sessionHealth";
+import type { Waiting } from "@shared/nebula/waiting";
+import type { World } from "./reducer";
+import type { Prefs } from "./home";
+import type { LiveLine } from "./liveLine";
+
+/** Each machine's ideas and Reach from its desktop's prefs; a machine
+ *  whose desktop keeps none has nothing for Up next. */
+export const ideaMachinesOf = (machines: readonly { hostId: string; name: string; world: World; prefs: Prefs }[]): IdeaMachine[] =>
+  machines.map((m) => ({ hostId: m.hostId, name: m.name, world: m.world, ideas: m.prefs.ideas, projectReach: m.prefs.projectReach }));
+
+/** Whether any machine's desktop keeps ideas at all: Up next shows only then. */
+export const hasIdeas = (machines: readonly IdeaMachine[]) => machines.some((m) => !!m.ideas?.length);
+
+/** New task with the idea written in, on its project and machine when it
+ *  has one there (else the form's own pick of project). */
+export function ideaHref(n: NextIdea) {
+  return {
+    pathname: "/new",
+    params: { task: n.idea.text, host: n.hostId, ...(n.project ? { project: n.project.id } : {}) },
+  } as const;
+}
+
+/** A task's word, beside its line, where the state alone doesn't say it. */
+export const WHY_WORD: Partial<Record<Why, string>> = {
+  decide: "Decide",
+  prompt: "Prompt",
+  unread: "Unread",
+  limit: "Usage limit",
+  ended: "Ended",
+  "cut off": "Cut off",
+  starting: "Starting",
+  archived: "Archived",
+};
+
+export interface LineParts {
+  /** Its terminal's live line, while it works. */
+  live?: LiveLine | null;
+  /** Its last reply, as Decisions last read it. */
+  reply?: string | null;
+  /** What Decisions shows it waiting on. */
+  waiting?: Waiting | null;
+  /** Its auto-continue record (S85). */
+  limit?: AutoContinue | null;
+  now: number;
+}
+
+/** What you last asked it, as a line. */
+const lastAsked = (t: Task) => {
+  const p = t.agent.recent_prompts[t.agent.recent_prompts.length - 1]?.text;
+  const line = p ? firstLine(p) : null;
+  return line ? `You: ${line}` : null;
+};
+
+/** The line when there's nothing better to say. */
+const FALLBACK: Record<Why, string> = {
+  decide: "Waiting on you",
+  prompt: "Waiting on a prompt in its terminal",
+  unread: "Finished",
+  working: "Working",
+  starting: "Starting",
+  limit: "Stopped at a usage limit",
+  ended: "Ended",
+  "cut off": "Lost its connection",
+  done: "Done",
+  archived: "Archived",
+};
+
+/** One line of where a task is: the live line while it works; the question
+ *  it asks; the usage limit's card; else its last reply's first line, else
+ *  what you last asked. */
+export function taskLine(t: Task, p: LineParts): string {
+  if (t.why === "working" && p.live) {
+    const doing = [p.live.busy, p.live.took].filter(Boolean).join(" · ");
+    if (doing && p.live.line) return `${doing} — ${p.live.line}`;
+    if (doing || p.live.line) return doing || p.live.line!;
+  }
+  if (t.why === "limit") return continueLine(p.limit, p.now) ?? FALLBACK.limit;
+  if (t.why === "decide" && p.waiting) {
+    const ask = p.waiting.card?.asks.find((a) => !a.superseded) ?? p.waiting.earlier[0]?.asks[0];
+    const q = ask ? firstLine(ask.text) : null;
+    if (q) return q;
+    if (p.waiting.prompt) return p.waiting.said ? (firstLine(p.waiting.said) ?? FALLBACK.prompt) : FALLBACK.prompt;
+  }
+  const said = p.reply ? firstLine(p.reply) : null;
+  return said ?? lastAsked(t) ?? FALLBACK[t.why];
+}

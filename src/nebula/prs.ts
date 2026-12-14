@@ -1,6 +1,6 @@
 // The pull request on each worktree's branch, from the GitHub CLI (gh.rs),
-// polled like git state but slower: it's a network call. Checks are folded
-// the way `gh pr checks` folds them, as the TUI does.
+// polled like git state but slower: it's a network call. What gh says is
+// folded in prFold.ts (shared with the phone).
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus, request } from "./client";
@@ -10,29 +10,10 @@ import { flash, getState, projectWorktrees, setState, subscribe } from "./store"
 import type { Worktree } from "./types";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 import { handToBranch } from "./queue";
-import type { FailedCheck } from "./prPanel";
-import { foldReview, queueBy, readHandoffs, reviewPrompt, writeHandoff, type PrReviewState, type ReviewHandoff, type ReviewThread } from "./prReview";
+import { queueBy, readHandoffs, reviewPrompt, writeHandoff, type ReviewHandoff, type ReviewThread } from "./prReview";
+import { foldPr, type PullRequest } from "./prFold.ts";
 
-export type Checks = "none" | "passing" | "pending" | "failing";
-
-export interface PullRequest extends PrReviewState {
-  number: number;
-  url: string;
-  /** The commit the PR's branch pointed at on GitHub. */
-  headOid: string;
-  /** The commit checked out, when it's that branch rebased with its work
-   *  unchanged (git.rs); only asked of a merged PR. */
-  rebasedHead?: string;
-  title: string;
-  state: "open" | "draft" | "merged" | "closed";
-  checks: Checks;
-  /** Names of the checks that failed, for the Fix CI prompt. */
-  failing: string[];
-  /** The same checks with where to read about them (the PR panel's logs). */
-  failedChecks: FailedCheck[];
-  conflicts: boolean;
-  review: "approved" | "changes" | "required" | null;
-}
+export { foldPr, type Checks, type PullRequest } from "./prFold.ts";
 
 export type PrState =
   | { kind: "found"; pr: PullRequest; at: number }
@@ -43,52 +24,6 @@ type Lookup =
   | { kind: "found"; pr: Record<string, unknown> }
   | { kind: "none" }
   | { kind: "unavailable"; reason: string };
-
-const str = (v: unknown) => (typeof v === "string" ? v : "");
-
-/** One check's word: a check run's conclusion once completed, its status
- *  until then; a commit status carries a `state` instead. */
-function checkWord(c: Record<string, unknown>): string {
-  if ("state" in c) return str(c.state);
-  return str(c.status) === "COMPLETED" ? str(c.conclusion) : str(c.status);
-}
-
-const FAILED = new Set(["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
-const PASSED = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
-
-export function foldPr(v: Record<string, unknown>): PullRequest {
-  const rollup = Array.isArray(v.statusCheckRollup) ? (v.statusCheckRollup as Record<string, unknown>[]) : [];
-  let checks: Checks = "none";
-  const failing: string[] = [];
-  const failedChecks: FailedCheck[] = [];
-  for (const c of rollup) {
-    const word = checkWord(c);
-    if (FAILED.has(word)) {
-      failing.push(str(c.name) || str(c.context) || "a check");
-      failedChecks.push({ name: failing[failing.length - 1], url: str(c.detailsUrl) || str(c.targetUrl) });
-    }
-    else if (!PASSED.has(word)) checks = "pending";
-    else if (checks === "none") checks = "passing";
-  }
-  if (failing.length) checks = "failing";
-  const state = str(v.state);
-  const decision = str(v.reviewDecision);
-  return {
-    number: Number(v.number) || 0,
-    headOid: str(v.headRefOid),
-    rebasedHead: str(v.rebasedHead) || undefined,
-    url: str(v.url),
-    title: str(v.title),
-    state: state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : v.isDraft ? "draft" : "open",
-    checks,
-    failing,
-    failedChecks,
-    conflicts: str(v.mergeable) === "CONFLICTING",
-    review:
-      decision === "APPROVED" ? "approved" : decision === "CHANGES_REQUESTED" ? "changes" : decision === "REVIEW_REQUIRED" ? "required" : null,
-    ...foldReview(v),
-  };
-}
 
 async function lookup(wt: Worktree): Promise<PrState> {
   const at = Date.now();

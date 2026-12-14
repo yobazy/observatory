@@ -1,11 +1,11 @@
 // The tab bar (S75), as Orca's mobile Home's (MobileHomeTabBar, MobileHomeFab):
-// four tabs (Home, Decisions, Projects, Settings; S83 put Decisions where
-// Usage was) with drawn glyphs (no icon library: lucide needs
+// five tabs (Home, Tasks, Decisions, Projects, Settings; S83 put Decisions
+// where Usage was, S96 put Tasks second) with drawn glyphs (no icon library: lucide needs
 // react-native-svg, a native module), outlined when idle and filled when
 // on, Decisions badged with the open decisions and Settings with the
 // machines not reached and an update ready; and the tab's one creating
-// action floating above it, ＋: New task, Add project or a terminal on Home
-// and Projects, Pair on Settings, none on Decisions (its cards' Sends are
+// action floating above it, ＋: New task, Add project or a terminal on Home,
+// Tasks and Projects, Pair on Settings, none on Decisions (its cards' Sends are
 // at the foot).
 // Both step aside while the keyboard is up. S82: a tab's icon springs as it's
 // chosen, and ＋ gives under the finger.
@@ -24,8 +24,8 @@ import { useUpdateReady } from "@/lib/updater";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { C, T, TAP } from "@/theme";
 
-type TabId = "index" | "decisions" | "projects" | "settings";
-const LABEL: Record<TabId, string> = { index: "Home", decisions: "Decisions", projects: "Projects", settings: "Settings" };
+type TabId = "index" | "tasks" | "decisions" | "projects" | "settings";
+const LABEL: Record<TabId, string> = { index: "Home", tasks: "Tasks", decisions: "Decisions", projects: "Projects", settings: "Settings" };
 export const TAB_BAR_HEIGHT = 52;
 /** The tab bar's height over the screen's foot, its safe area included. */
 export const tabBarTop = (insetBottom: number) => TAB_BAR_HEIGHT + Math.max(insetBottom, 12);
@@ -161,6 +161,18 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
       <View style={{ width: 24, height: 24 }}>
         <View style={[styles.cardBack, line]} />
         <View style={[styles.cardFront, line, fill ?? { backgroundColor: C.night }]} />
+      </View>
+    );
+  if (id === "tasks")
+    // A list of three, the first ticked off: things under way.
+    return (
+      <View style={{ width: 24, height: 24, justifyContent: "center", gap: 3.5 }}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 3.5 }}>
+            <View style={[{ width: 5, height: 5, borderRadius: 1.5 }, line, (on || i === 0) && { backgroundColor: color }]} />
+            <View style={{ width: i === 2 ? 9 : 13, height: on ? 2.2 : 1.6, borderRadius: 1, backgroundColor: color }} />
+          </View>
+        ))}
       </View>
     );
   if (id === "decisions")

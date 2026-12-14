@@ -4,7 +4,8 @@
 // thread just started from New task lands with a ring going out from its
 // dot, and its conversation loads behind pulsing placeholders. S84: a
 // message you send shows at once, marked Sending…, then Sent, until the
-// transcript's own copy takes its place.
+// transcript's own copy takes its place. S96: a Progress strip over the
+// conversation, folded: its todo list, changes, PR and checks, context.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -47,9 +48,11 @@ import { useReadIn } from "@/nebula/useTaskMemory";
 import { track } from "@/metrics/track";
 // S85: how full its context is, idle compactions, auto-continue.
 import { AutoContinueCard, ContextMeter, IdleDivider } from "@/components/Health";
+// S96: where its work stands, folded over the conversation.
+import { Progress } from "@/components/Progress";
+import { foldPr, type PullRequest } from "@shared/nebula/prFold";
 import { C } from "@/theme";
 
-type Pr = { number: number; url: string };
 /** A row of the conversation: an entry of its transcript, or a message of yours on its way (S84). */
 type Row = Entry | { out: OutItem };
 
@@ -84,7 +87,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   const files = useThreadFiles(hostId, id, transcript?.entries, wt?.path); // S81
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
-  const [pr, setPr] = useState<Pr | null>(null);
+  const [pr, setPr] = useState<PullRequest | null>(null);
   const [fresh] = useState(() => isStarted(`${hostId}/${id}`));
   useEffect(() => void takeStarted(`${hostId}/${id}`), [hostId, id]);
 
@@ -99,18 +102,19 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
     if (agent?.unseen && up) void conn(hostId).send("MarkAgentSeen", { id: agent.id }).catch(() => {});
   }, [hostId, agent?.id, agent?.unseen, up]);
 
-  // Its pull request, for ⋯.
+  // Its pull request, for ⋯ and the Progress strip (S96: its checks too,
+  // asked again as its status moves).
   useEffect(() => {
     if (!wt || wt.is_main || !up) return;
     let live = true;
     conn(hostId)
-      .invoke<{ kind: string; pr?: { number?: number; url?: string } }>("gh_pr", { path: wt.path })
-      .then((r) => live && r.kind === "found" && r.pr?.url && setPr({ number: Number(r.pr.number) || 0, url: r.pr.url }))
+      .invoke<{ kind: string; pr?: Record<string, unknown> }>("gh_pr", { path: wt.path })
+      .then((r) => live && r.kind === "found" && r.pr && typeof r.pr.url === "string" && setPr(foldPr(r.pr)))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [hostId, wt?.id, up]);
+  }, [hostId, wt?.id, up, agent?.status_changed_at]);
 
   // S84: what you sent, from the tap until the transcript has its copy.
   const out = useShownOutbox(hostId, id);
@@ -182,6 +186,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         }}
       />
       <OfflineBar hosts={[hostId]} />
+      <Progress hostId={hostId} agent={agent} worktree={wt} entries={transcript?.entries} pr={pr} up={up} />
       {files.all.length ? (
         // S81: the files it made or showed, newest first.
         <View style={styles.strip}>

@@ -5,7 +5,8 @@
 // serve, with the laptop closed too); the phone shows it and passes the
 // switches on. Keyed by machine, as thread ids mean something only on their
 // own. Free of React Native's views, so the shapes stay testable.
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
+import { threadKey } from "@shared/nebula/projectThreads";
 import type { FleetSocket } from "@shared/hub/fleet";
 import { HEALTH_EVENT, withHealth, type HealthSettings, type ThreadHealth } from "@shared/nebula/sessionHealth";
 
@@ -60,6 +61,17 @@ export const useThreadHealth = (hostId: string, agentId: string | undefined): Th
   const all = useAll();
   return agentId ? (all[hostId]?.threads[agentId] ?? null) : null;
 };
+
+/** Threads stopped at a usage limit on every machine, by threadKey: those
+ *  whose auto-continue hasn't gone yet (scheduled, or off). Tasks' Stopped (S96). */
+export function useLimited(): ReadonlySet<string> {
+  const all = useAll();
+  return useMemo(() => {
+    const out = new Set<string>();
+    for (const [hostId, h] of Object.entries(all)) for (const t of Object.values(h.threads)) if (t.continue && t.continue.state !== "sent") out.add(threadKey(hostId, t.agent));
+    return out;
+  }, [all]);
+}
 
 /** Each machine's switches, by host id (null until it says). */
 export function useHealthSettings(): Record<string, HealthSettings | null> {
