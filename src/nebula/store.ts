@@ -462,6 +462,13 @@ export function projectTwins(s: Pick<State, "projects" | "machineOf">): Map<stri
 export const listedProject = (s: Pick<State, "projects" | "machineOf">, projectId: string): string =>
   projectTwins(s).get(projectId) ?? projectId;
 
+/** The project a thread is listed under: another machine's thread goes under
+ *  this Mac's twin of its project, the one the list shows. */
+export function threadListedUnder(s: State, agent: Agent): string | undefined {
+  const p = projectOfWorktree(s, agent.worktree_id);
+  return p && listedProject(s, p.id);
+}
+
 /** Projects by priority, and within one, in the order dragged into
  *  (prefs.projectOrder), the rest after them in the daemon's order. Another
  *  machine's project this Mac has too is listed once, as this Mac's. */

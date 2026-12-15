@@ -1,7 +1,7 @@
 // The chips under the project filter (Pinned, Recent, Active), and the
 // threads you marked active under their projects while Active is on.
 import { useMemo, useState } from "react";
-import { machineFilterOf, projectOfWorktree, setState, threadAgents, useAppState } from "../nebula/store";
+import { machineFilterOf, setState, threadAgents, threadListedUnder, useAppState } from "../nebula/store";
 import { HERE } from "../nebula/remote";
 import { lastPrompt, relativeTime } from "../nebula/status";
 import type { Agent, Project } from "../nebula/types";
@@ -62,8 +62,8 @@ export function useChipProjects(projects: Project[], chip: ListChip | null) {
   return useMemo(() => {
     const active: Record<string, number> = {};
     for (const a of activeAgents(state)) {
-      const p = projectOfWorktree(state, a.worktree_id);
-      if (p) active[p.id] = (active[p.id] ?? 0) + 1;
+      const id = threadListedUnder(state, a);
+      if (id) active[id] = (active[id] ?? 0) + 1;
     }
     const inputs = { pinned, visits, active, current: state.selectedProject ? state.projects[state.selectedProject] : undefined };
     const all = Object.fromEntries(LIST_CHIPS.map((c) => [c, chipProjects(c, projects, inputs)])) as Record<ListChip, Project[]>;
@@ -155,7 +155,7 @@ function ThreadRow({ agent, inProject }: { agent: Agent; inProject?: boolean }) 
 /** Under a project while Active is on: its threads marked active. */
 export function ActiveThreads({ projectId }: { projectId: string }) {
   const state = useAppState();
-  const mine = activeAgents(state).filter((a) => projectOfWorktree(state, a.worktree_id)?.id === projectId);
+  const mine = activeAgents(state).filter((a) => threadListedUnder(state, a) === projectId);
   if (!mine.length) return null;
   return (
     <ul className="active-threads" aria-label="Active threads">
