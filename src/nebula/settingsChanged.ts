@@ -19,6 +19,7 @@ import { DEFAULT_TASK_BUDGET } from "./stuck.ts";
 import { DEFAULT_PARK_DAYS } from "./park.ts";
 import { QUICK_CAPTURE_DEFAULT } from "./quickCapture.ts";
 import { QUICK_ENTRY_DEFAULT } from "./quickEntry.ts";
+import { MODEL_DEFAULT, modelSettings, type ModelSettings } from "./intentModel.ts";
 import { machineList } from "./machines.ts";
 import { BRIEF_AT, CHECK_INS, QUIET_FROM, QUIET_TO, readPushPrefs } from "./pushPrefs.ts";
 
@@ -86,6 +87,13 @@ const cardField = (read: (c: ProjectCard) => unknown, def: unknown, patch: Parti
   read: (c) => (c.card ? (read(c.card) ?? def) : def),
   def,
   reset: () => ({ kind: "card", patch }),
+});
+
+/** A field of ⌘K's model fallback (S143), read as the fallback reads it. */
+const intentModel = (field: keyof ModelSettings): Default => ({
+  read: (c) => modelSettings(c.prefs)[field],
+  def: MODEL_DEFAULT[field],
+  reset: (c) => ({ kind: "prefs", prefs: { intentModel: { ...c.prefs.intentModel, [field]: undefined } } }),
 });
 
 const HAND: Record<string, Default> = {
@@ -215,6 +223,9 @@ const HAND: Record<string, Default> = {
   // Shortcuts
   "quick-capture": pref("quickCapture", QUICK_CAPTURE_DEFAULT),
   "quick-entry": pref("quickEntry", QUICK_ENTRY_DEFAULT),
+  "do-model": intentModel("on"),
+  "do-endpoint": intentModel("endpoint"),
+  "do-model-name": intentModel("model"),
 };
 
 /** A data row's default: its `def`, read the way its control reads it. */
