@@ -1976,6 +1976,8 @@ Acceptance criteria:
   - "tell the blog thread to run the tests" leaves the message in Blog redesign's Read view.
   - With a sandbox decision open, "pick B" sends it.
 
+Status: done
+
 ### S140: When the words don't parse, the model on pc reads them
 As a user, I want ⌘K to ask the local model on pc what I meant when the parser finds no command, and offer its guess as the same Do row, so that looser phrasing ("bring up the stuff I have to decide") still works, privately and without a paid API.
 Notes:
