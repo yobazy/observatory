@@ -55,6 +55,7 @@ mod serve;
 mod serving;
 mod settings;
 mod shared_files;
+mod spawn_on;
 mod spawns;
 mod stale;
 mod start_points;
@@ -181,6 +182,11 @@ pub fn run() {
     if args.first().map(String::as_str) == Some(run_free_launch::FLAG) {
         std::process::exit(run_free_launch::run_cli(&args[1..]));
     }
+    // A thread starting one on another machine (spawn_on/), and the hook
+    // that hands threads its token.
+    if let Some(code) = spawn_on::cli_entry(&args) {
+        std::process::exit(code);
+    }
     let builder = tauri::Builder::default();
     // After an update's relaunch made behind another app, the app starts
     // without taking focus from it (relaunch.rs).
@@ -225,6 +231,8 @@ pub fn run() {
             permission_serve::mark_app();
             // The phone's server, when it runs an older build than this app.
             phone_serve::take_over_on_start();
+            // Where this machine's threads start threads on other machines.
+            tauri::async_runtime::spawn(spawn_on::run_endpoint());
             Ok(())
         })
         .manage(daemon::DaemonState::default())
