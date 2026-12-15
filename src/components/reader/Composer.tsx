@@ -23,7 +23,7 @@ import type { Gate } from "../../nebula/offlineThread";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
-import { ComposerStrip } from "./ComposerStrip";
+import { StripMenus } from "./StripMenus";
 import { ReplyBox } from "./ReplyBox";
 import { AskWithWords } from "./Answered";
 import { PasteChips, type PasteBox } from "./Pastes";
@@ -283,7 +283,7 @@ export function Composer(p: {
               {p.outgoing && !blocked ? (canSend ? "Send & next" : "Queue & next") : "Next"} <span className="rd-sendnext-name">→ {p.nextName}</span> <kbd>⌘↵</kbd>
             </button>
           )}
-          <ComposerStrip agent={agent} context={p.context} />
+          <StripMenus agent={agent} context={p.context} box={box} blocked={!!blocked} />
         </>
       )}
     </div>
