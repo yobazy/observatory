@@ -144,6 +144,19 @@
   stroke-dasharray: none;
   fill: color-mix(in srgb, var(--text) 18%, var(--night));
 }
+/* A deadline near (amber) or past (the waiting coral), as .mx-due says it
+   in the list: a thin ring around the dot, never filled, whatever the dot's
+   state (the class twice outranks .mx-dot.is-ring.is-hover circle). */
+.mx-dot circle.mx-due-ring.mx-due-ring {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 1.5;
+  stroke-dasharray: none;
+}
+.mx-dot circle.mx-due-ring.mx-due-ring.is-overdue {
+  stroke: var(--st-waiting);
+  stroke-width: 2;
+}
 @media (prefers-reduced-motion: reduce) {
   .mx-dot {
     transition: none;
@@ -214,6 +227,19 @@
   box-sizing: border-box;
   border: 2px solid var(--muted);
   background: none;
+}
+.mx-swatch.is-due {
+  box-sizing: border-box;
+  border: 1.5px solid var(--amber);
+  background: var(--muted);
+  background-clip: content-box;
+  padding: 1.5px;
+  width: 12px;
+  height: 12px;
+}
+.mx-swatch.is-due.is-overdue {
+  margin-left: 6px;
+  border-color: var(--st-waiting);
 }
 .mx-swatch.is-soft {
   box-sizing: border-box;
@@ -439,7 +465,7 @@
   font-weight: 600;
 }
 .mx-due.is-soon {
-  color: var(--accent);
+  color: var(--amber);
 }
 .mx-suggested {
   padding: 0 6px;
