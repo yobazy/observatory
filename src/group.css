@@ -1,0 +1,70 @@
+/* A group of rows (Group.tsx): a small heading with its count that folds the
+   rows under it, and "Show N more" after the first few. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.group + .group {
+  margin-top: 10px;
+}
+.group-head {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.group-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.group-btn:hover {
+  color: var(--text);
+}
+.group-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+.group-chev {
+  display: inline-block;
+  width: 9px;
+  color: var(--faint);
+  font-size: 9px;
+  transform: rotate(90deg);
+  transition: transform var(--t-micro) var(--ease-smooth);
+}
+.group.is-folded .group-chev {
+  transform: none;
+}
+.group-count {
+  color: var(--faint);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.group-more {
+  align-self: flex-start;
+  margin: 2px 0 0;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.group-more:hover {
+  color: var(--text);
+}
+.group-more-row {
+  list-style: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .group-chev {
+    transition: none;
+  }
+}

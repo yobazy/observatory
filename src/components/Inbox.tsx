@@ -2,25 +2,23 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { askingNow, keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
-import { CATCH_UP, answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
+import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { stalePicks } from "../nebula/askVersions";
 import { relativeTime } from "../nebula/status";
-import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
 import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
-import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { NO_ANSWER, backLines, dropStale, outgoing, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
 import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
 import { stepIn } from "../nebula/decisionStep";
 import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
+import { InboxRail, keyOf, recordResolved } from "./InboxRail";
 
 export { ForkGlyph } from "./InboxKeys";
-
-const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
 
 /** Cards put off with Later, until their thread moves on; kept while the
  *  app runs, so closing Decisions doesn't bring them back. */
@@ -28,8 +26,9 @@ const later = new Set<string>();
 /** Threads answered from here, newest first, for the Moving strip. */
 let moving: { id: string; at: number; queued: boolean }[] = [];
 const MOVING_MS = 30 * 60_000;
-function answered(agent: Agent, queued = false) {
-  moving = [{ id: agent.id, at: Date.now(), queued }, ...moving.filter((m) => m.id !== agent.id)].slice(0, 12);
+function answered(w: Waiting, queued = false, answer: Answer | null = null) {
+  moving = [{ id: w.agent.id, at: Date.now(), queued }, ...moving.filter((m) => m.id !== w.agent.id)].slice(0, 12);
+  recordResolved(w, answer);
 }
 /** Keys a card takes for itself, so no option letter is picked by them alone. */
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
@@ -160,7 +159,7 @@ export function InboxView() {
             }
             return enqueue(w.agent, text, { stay: true }).then(
               (how) => {
-                answered(w.agent, how === "queued");
+                answered(w, how === "queued", answerOf(w));
                 forget(w);
                 return keyOf(w);
               },
@@ -250,52 +249,20 @@ export function InboxView() {
       </header>
       <div className="usage-body inbox-body" aria-busy={load.phase !== "content" || undefined}>
         {load.phase !== "content" && <div className="inbox-rail"><Pending phase={load.phase} rows={5} /></div>}
-        {live.length > 0 && load.phase === "content" && (
-          <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
-            <ListMotion attr="key" />
-            <div className="inbox-rail-actions">
-              <button
-                className="btn btn-sm"
-                disabled={!recommendable.length}
-                onClick={pickRecommended}
-                title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it"
-              >
-                Pick recommended{recommendable.length ? ` · ${recommendable.length}` : ""}
-              </button>
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={!ready.length || sendingAll}
-                onClick={() => void sendAll()}
-                title="Send every card's answer at once (⇧↵)"
-              >
-                {sendingAll ? "Sending…" : ready.length > 1 ? `Send ${ready.length}` : "Send all"}
-              </button>
-            </div>
-            {[...list, ...putOff].map((w, i) => {
-              const k = keyOf(w);
-              if (leaving.some((l) => keyOf(l.w) === k)) return null;
-              const row = (
-                <RailRow
-                  key={k}
-                  k={k}
-                  waiting={w}
-                  project={state.projects[state.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? ""}
-                  answer={answerOf(w)}
-                  on={k === focus}
-                  isLater={later.has(k)}
-                  onPick={() => moveTo(k)}
-                />
-              );
-              return i === list.length && putOff.length > 0
-                ? [
-                    <h2 key="later" className="inbox-later-head">
-                      Later · {putOff.length}
-                    </h2>,
-                    row,
-                  ]
-                : row;
-            })}
-          </nav>
+        {load.phase === "content" && (
+          <InboxRail
+            rail={rail}
+            open={list.filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)))}
+            putOff={putOff.filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)))}
+            focus={focus}
+            answerOf={answerOf}
+            onPick={moveTo}
+            recommendable={recommendable.length}
+            onPickRecommended={pickRecommended}
+            ready={ready.length}
+            sendingAll={sendingAll}
+            onSendAll={() => void sendAll()}
+          />
         )}
         <div className="inbox-pane" ref={pane}>
           <Moving waiting={found} />
@@ -347,74 +314,6 @@ export function InboxView() {
         </div>
       </div>
     </section>
-  );
-}
-
-/** What a thread stopped on a prompt is about, for its queue row: the
- *  headline of what it said this turn, else what you asked it. */
-function promptLine(said: string, asked: string): string {
-  const head = said ? (readCard(said).headline ?? said.split("\n").find((l) => l.trim()) ?? "") : "";
-  const text = (head || (asked.trim() === CATCH_UP ? "" : asked)).replace(/(\*\*|__|`)/g, "").replace(/\s+/g, " ").trim();
-  return text || "A choice in its terminal";
-}
-
-/** One waiting thread in the queue: its name, its first question, and
- *  what you've picked on it so far. */
-function RailRow({
-  k,
-  waiting,
-  project,
-  answer,
-  on,
-  isLater,
-  onPick,
-}: {
-  k: string;
-  waiting: Waiting;
-  project: string;
-  answer: Answer;
-  on: boolean;
-  isLater: boolean;
-  onPick: () => void;
-}) {
-  const { agent, card, prompt } = waiting;
-  const q = firstQuestion(card);
-  const said = prompt ? "" : pickedWords(card, dropStale(answer, staleIn(card, waiting.n, answer)));
-  const asks = card?.asks.length ?? 0;
-  const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
-  const line = prompt
-    ? about
-    : q
-      ? q.text
-      : waiting.earlier.length
-        ? "Decisions left open earlier"
-        : (card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
-  return (
-    <button
-      className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}
-      data-key={k}
-      aria-current={on || undefined}
-      onClick={onPick}
-      // Tabbing to a row shows its card; a click leaves the keys on the card.
-      onFocus={onPick}
-      onMouseDown={(e) => e.preventDefault()}
-      title={q && q.more ? `${q.text}\n…and ${q.more} more` : line}
-    >
-      <span className="inbox-row-top">
-        <span className="inbox-row-name">{agent.name}</span>
-        {agent.status_changed_at > 0 && <span className="inbox-row-age">{relativeTime(agent.status_changed_at)}</span>}
-      </span>
-      <span className="inbox-row-q">{line}</span>
-      {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
-      <span className="inbox-row-meta">
-        {project && <span>{project}</span>}
-        {prompt ? (
-          <span className="inbox-row-tag is-prompt">terminal</span>
-        ) : said ? null : asks > 1 ? (
-          <span className="inbox-row-tag">{asks} decisions</span>
-        ) : null}
-      </span>
-    </button>
   );
 }
 
@@ -506,7 +405,7 @@ function InboxItem({
       if (changedNow.length) return holdBack(changedNow);
       const how = await enqueue(agent, text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
-      answered(agent, how === "queued");
+      answered(waiting, how === "queued", { ...answer, picks });
       leave();
     } catch {
       flash(`Couldn't send to ${agent.name}. Your answer is still here.`, 6000);
@@ -688,7 +587,7 @@ function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(agent)} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} every={4000} />
     </article>
   );
 }

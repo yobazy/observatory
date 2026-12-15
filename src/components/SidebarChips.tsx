@@ -7,7 +7,7 @@ import { lastPrompt, relativeTime } from "../nebula/status";
 import type { Agent, Project } from "../nebula/types";
 import { useVisits } from "../nebula/recent";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
-import { chipProjects, LIST_CHIPS, parseChip, RECENT_SHOWN, type ListChip } from "../nebula/listChips";
+import { chipProjects, LIST_CHIPS, parseChip, type ListChip } from "../nebula/listChips";
 import { SideThreadRow } from "./SideThreadRow";
 import { HubNotices } from "./MachineTag";
 
@@ -74,7 +74,7 @@ export function useChipProjects(projects: Project[], chip: ListChip | null) {
 const LABEL: Record<ListChip, string> = { pinned: "Pinned", recent: "Recent", active: "Active" };
 const TITLE: Record<ListChip, string> = {
   pinned: "Only the projects you pinned (the pin on a project's row, or its right-click menu)",
-  recent: `The last ${RECENT_SHOWN} projects you were in, newest first`,
+  recent: "The projects you were in lately, newest first",
   active: "Projects with threads you marked active (⇧⌘A), and those threads under each",
 };
 
