@@ -328,18 +328,19 @@ function apply() {
   root.dataset.mode = mode;
   root.dataset.look = look.id;
   root.dataset.accent = accentName;
-  // Night watch's night blue follows the clock in its dark shade (sky.ts);
-  // stopped before a theme's own surfaces go on, since stopping clears them.
+  // Night watch's night blue follows the clock in its dark shade (sky.ts).
+  // Stopped before a theme's own surfaces go on, since stopping clears them,
+  // and started after Night watch's are cleared, so its colors stay.
   const sky = mode === "dark" && !own;
-  if (sky && !stopSky) stopSky = followClock();
   if (!sky && stopSky) {
     stopSky();
     stopSky = null;
   }
   for (const [key, name] of PALETTE_VARS) {
     if (own) root.style.setProperty(name, palette[key]);
-    else root.style.removeProperty(name);
+    else if (!stopSky) root.style.removeProperty(name);
   }
+  if (sky && !stopSky) stopSky = followClock();
   const accent = accentName === "default" ? palette.accent : ACCENTS[accentName][mode === "light" ? "light" : "dark"];
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--accent-ink", mode === "light" ? "#ffffff" : own ? palette.panel : "#121726");
