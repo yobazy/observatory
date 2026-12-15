@@ -67,6 +67,19 @@ export function parseFollowUp(url: string): FollowUpLink | { error: string } {
   return { agent, prompt, from: u.searchParams.get("from")?.trim() || null };
 }
 
+/** A link to one thread, from a message's ⋯ › Copy link to thread (S120):
+ *  `observatory://thread?agent=<id>` opens it in the Read view. */
+export const threadLink = (agent: string) => `observatory://thread?agent=${encodeURIComponent(agent)}`;
+
+/** The thread a thread link names, or why it can't be read. */
+export function parseThreadLink(url: string): { agent: string } | { error: string } {
+  const read = readLink(url);
+  if ("error" in read) return read;
+  if (read.action !== "thread") return { error: `Observatory doesn't know the link action “${read.action || "(none)"}”.` };
+  const agent = read.u.searchParams.get("agent")?.trim() ?? "";
+  return agent ? { agent } : { error: "The thread link doesn't say which thread." };
+}
+
 interface ProjectLike {
   id: string;
   name: string;

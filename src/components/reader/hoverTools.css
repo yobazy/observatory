@@ -1,0 +1,146 @@
+/* A message's hover toolbar (S120, HoverTools.tsx): one small pill at the
+   bubble's top corner, right for replies and left for yours, faded in at
+   120 ms. The time sits beside it on a reply, as before. */
+.rd-you {
+  position: relative;
+}
+.rd-tools.rd-hover {
+  z-index: 2;
+  align-items: center;
+  white-space: normal;
+  user-select: none;
+  cursor: default;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms var(--ease-quick);
+}
+.rd-tools.rd-hover.is-mine {
+  top: -13px;
+  right: auto;
+  left: 8px;
+}
+.rd-reply:hover > .rd-hover,
+.rd-you:hover > .rd-hover,
+.rd-hover:focus-within,
+.rd-hover.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+.rd-hover .rd-time {
+  opacity: 1;
+}
+.rd-bar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+}
+.rd-bar .rd-point {
+  padding: 2px 9px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  opacity: 1;
+}
+.rd-bar .rd-point:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.rd-bar .rd-more {
+  padding: 2px 8px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.rd-react {
+  display: flex;
+  gap: 1px;
+  padding-right: 3px;
+  margin-right: 2px;
+  border-right: 1px solid var(--line);
+}
+.rd-mark-btn {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 22px;
+  cursor: pointer;
+  transition: background var(--dur-quick) var(--ease-quick);
+}
+.rd-mark-btn:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.rd-mark-btn.is-on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+/* The marks set on it, as chips just under the bubble. */
+.rd-marks {
+  align-self: flex-start;
+  display: flex;
+  gap: 4px;
+  margin: -10px 0 0 10px;
+}
+.rd-marks.is-mine {
+  align-self: flex-end;
+  margin: -10px 10px 0 0;
+}
+.rd-mark {
+  min-width: 30px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+  animation: fade var(--dur-quick) var(--ease-quick);
+}
+.rd-mark:hover {
+  border-color: var(--accent);
+}
+
+/* "Reminder · Tomorrow 9:00 AM ×", kept in sight at the top of the thread. */
+.rd-reminder {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 0;
+  padding: 3px 6px 3px 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--r-pill);
+  background: var(--raised);
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.12);
+}
+.rd-reminder .link-btn {
+  padding: 0 5px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-tools.rd-hover,
+  .rd-mark-btn {
+    transition: none;
+  }
+  .rd-mark {
+    animation: none;
+  }
+}

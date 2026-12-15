@@ -226,6 +226,22 @@
 .app.is-phone .rd-reply[data-held] .rd-time {
   display: none;
 }
+/* The hover toolbar (S120) as the held row: its buttons, not its marks or
+   its own pill, and none on your messages, which can't be held. */
+.app.is-phone .rd-reply[data-held] > .rd-hover {
+  opacity: 1;
+  pointer-events: auto;
+}
+.app.is-phone .rd-hover .rd-react,
+.app.is-phone .rd-you > .rd-hover {
+  display: none;
+}
+.app.is-phone .rd-hover .rd-bar {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
 .app.is-phone .reader .rd-col > .rd-reply[data-held] {
   z-index: 3;
 }

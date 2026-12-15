@@ -1,11 +1,12 @@
 // Where observatory:// links come in: at launch, and while the app runs.
 // Each becomes a filled-in New task dialog, once the projects have loaded;
-// a lead's follow-up link opens its thread with the prompt in the reply box.
+// a lead's follow-up link opens its thread with the prompt in the reply box,
+// and a thread link (Copy link to thread) opens the thread.
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { flash, getState, projectOfWorktree, setState, subscribe } from "./store";
-import { fromLabel, linkAction, matchProject, parseFollowUp, parseHandoff } from "./handoff";
+import { fromLabel, linkAction, matchProject, parseFollowUp, parseHandoff, parseThreadLink } from "./handoff";
 import { allCards } from "./cards";
 import { addToDraft } from "./drafts";
 import { checkFollowUp, checkNewTask, runningLeads } from "./lead";
@@ -85,6 +86,21 @@ export function openFollowUp(url: string): boolean {
   return true;
 }
 
+/** A thread link (S120): the thread opens in the Read view, or a flash says
+ *  it's gone. */
+export function openThreadLink(url: string): boolean {
+  const parsed = parseThreadLink(url);
+  const s = getState();
+  const agent = "error" in parsed ? null : s.agents[parsed.agent];
+  if (!agent) {
+    flash("error" in parsed ? parsed.error : "That thread isn't here any more.", 6000);
+    return false;
+  }
+  setPaneMode("read");
+  setState({ view: "sessions", selectedProject: projectOfWorktree(s, agent.worktree_id)?.id ?? s.selectedProject, selectedSession: { Agent: agent.id } });
+  return true;
+}
+
 export function useHandoffLinks(open: (h: Handoff) => void) {
   const openRef = useRef(open);
   openRef.current = open;
@@ -99,8 +115,9 @@ export function useHandoffLinks(open: (h: Handoff) => void) {
       if (!getState().loaded || !pending.length) return;
       const url = pending.pop()!;
       pending.length = 0;
-      if (linkAction(url) === "follow-up") {
-        if (openFollowUp(url)) void invoke("show_main_window").catch(() => {});
+      const action = linkAction(url);
+      if (action === "follow-up" || action === "thread") {
+        if (action === "thread" ? openThreadLink(url) : openFollowUp(url)) void invoke("show_main_window").catch(() => {});
         return;
       }
       const h = toHandoff(url);

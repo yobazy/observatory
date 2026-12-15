@@ -16880,6 +16880,10 @@ button.status-row:focus-visible {
 .feed-kind.is-failed {
   --k: var(--st-error);
 }
+/* A thread back from Remind me (S120). */
+.feed-kind.is-reminder {
+  --k: var(--accent);
+}
 /* A flagged row's one mark: the flag, no box. */
 .feed-kind.is-followup {
   display: inline-flex;
