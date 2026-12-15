@@ -97,7 +97,7 @@ export function MetricsView() {
               Couldn&apos;t reach {hub?.name ?? "pc"} ({summary.hubError}): showing this machine&apos;s own.
             </p>
           )}
-          {summary.events === 0 ? <Empty line={`Nothing noted in these ${days} days yet`} /> : <Body s={summary} />}
+          {summary.events === 0 ? <Empty icon="gauge" line={`Nothing noted in these ${days} days yet. Tasks and answers get counted as you work.`} action={days === 7 ? { label: "Show 30 days", run: () => setDays(30) } : undefined} /> : <Body s={summary} />}
         </div>
       )}
     </section>

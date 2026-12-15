@@ -67,7 +67,7 @@ export function UncommittedView() {
       ) : !work ? (
         <p className="usage-empty">Reading the changes…</p>
       ) : work.length === 0 ? (
-        <Empty mark="good" line="Everything is committed" />
+        <Empty icon="branch" mark="good" line="Everything is committed. Files a thread changes and hasn't committed show here." />
       ) : (
         <div className="usage-body">
           {work.map(({ worktree, project, groups, error: failed }) => (

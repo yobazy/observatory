@@ -60,7 +60,7 @@ function BranchGlyph() {
   );
 }
 
-const NO_THREAD = <Empty className="insp-empty" line="No thread open" title="Open a thread to see its plan and details here." />;
+const NO_THREAD = <Empty className="insp-empty" icon="panel" line="No thread open. Open one to see its plan and details here." />;
 
 /** The thread's latest todo list, whichever turn left it. */
 export function InspectorPlan({ agent }: { agent: Agent | undefined }) {
@@ -71,7 +71,7 @@ function Plan({ agent }: { agent: Agent }) {
   const t = useTranscript(agent);
   const plan = useMemo(() => (t ? threadPlan(t.entries) : null), [t?.entries]);
   if (!t) return <p className="insp-empty">Reading the thread…</p>;
-  if (!plan) return <Empty className="insp-empty" line="No plan yet" title="When the thread keeps a todo list, it shows here." />;
+  if (!plan) return <Empty className="insp-empty" icon="list" line="No plan yet. When the thread keeps a todo list, it shows here." />;
   return (
     <div className="insp-scroll insp-pad">
       <section className="insp-card insp-plan" aria-label="Plan">

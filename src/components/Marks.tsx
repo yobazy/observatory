@@ -2,10 +2,12 @@
 // for a question waiting on you, a small one for still running, a clock for
 // something scheduled. Each is a
 // 10px SVG in its tone's color (styles.css .mark), so a line's words keep the
-// text's color and the mark carries the state. Empty is an empty state built
-// from one: a mark, one short line, and the next step as one link. The push
-// arrow and the changed-files page are here too, so they're drawn one way.
+// text's color and the mark carries the state. Empty is an empty state: the
+// page's icon (EmptyIcons.tsx), one sentence on what goes there, and the next
+// step as one button. The push arrow and the changed-files page are here too,
+// so they're drawn one way.
 import type { ReactNode } from "react";
+import { EmptyIcon, type EmptyIconName } from "./EmptyIcons";
 
 /** New task from anywhere, for an empty state's next step: App opens the
  *  box, as ⌘N does. */
@@ -37,10 +39,14 @@ export function ToneMark({ tone }: { tone: string | null | undefined }) {
   );
 }
 
-/** An empty state: a mark, one short line, and at most one next step. The
- *  longer why goes on hover. `slot` draws it as a dashed place where a card
- *  would sit (a board's empty column). */
+/** An empty state: an icon, one sentence (under 100 characters) on what
+ *  will show here and why, and at most one next step, as a button. `mark`
+ *  tones the icon (a ✓'s green for good news); without an icon the mark
+ *  stands alone. The longer why goes on hover. `slot` draws it as a dashed
+ *  place where a card would sit (a board's empty column). tests/emptyStates
+ *  holds every call to this. */
 export function Empty({
+  icon,
   mark = "none",
   line,
   action,
@@ -49,6 +55,7 @@ export function Empty({
   className,
   as: Tag = "p",
 }: {
+  icon?: EmptyIconName;
   mark?: MarkKind;
   line: ReactNode;
   action?: { label: string; keys?: string; run: () => void };
@@ -59,11 +66,11 @@ export function Empty({
   as?: "p" | "li" | "div";
 }) {
   return (
-    <Tag className={`empty${slot ? " is-slot" : ""}${className ? ` ${className}` : ""}`} title={title}>
-      <ToneMark tone={mark === "none" ? null : mark} />
+    <Tag className={`empty${icon ? " has-icon" : ""}${slot ? " is-slot" : ""}${className ? ` ${className}` : ""}`} title={title}>
+      {icon ? <EmptyIcon name={icon} tone={mark === "none" ? undefined : mark} /> : <ToneMark tone={mark === "none" ? null : mark} />}
       <span className="empty-line">{line}</span>
       {action && (
-        <button className="link-btn empty-act" onClick={action.run}>
+        <button className="btn btn-sm empty-act" onClick={action.run}>
           {action.label}
           {action.keys && <kbd>{action.keys}</kbd>}
         </button>

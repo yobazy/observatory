@@ -18,7 +18,7 @@ import { MachineTag } from "./MachineTag";
 import { PrGlyph } from "./Pr";
 import { RailButton } from "./RailButton";
 import { selectAgent } from "./selectAgent";
-import { Empty } from "./Marks";
+import { Empty, newTask } from "./Marks";
 import { Group } from "./Group";
 import "../threadsPage.css";
 
@@ -140,7 +140,7 @@ export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed
 
       <div className="usage-body tp-body" id="threads-list" role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
         {list.length === 0 ? (
-          <Empty mark={tab === "needs" ? "good" : "none"} line={EMPTY[tab]} />
+          <Empty icon="threads" mark={tab === "needs" ? "good" : "none"} line={EMPTY[tab]} action={filter.project ? { label: "All projects", run: () => setThreadsNav({ project: null }) } : { label: "New task", keys: "⌘N", run: newTask }} />
         ) : (
           // Needs you, then Earlier, each folding, the first few showing;
           // a tab with one kind is just its rows.
@@ -166,11 +166,11 @@ export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed
 }
 
 const EMPTY: Record<string, string> = {
-  active: "No threads",
-  needs: "Nothing is waiting on you",
-  working: "Nothing is working right now",
-  done: "No finished threads",
-  archived: "Nothing archived",
+  active: "No threads yet. Each thread you start, in any project or on any machine, lists here.",
+  needs: "Nothing is waiting on you. Threads that ask you something or finish unread land here.",
+  working: "Nothing is working right now. Threads busy on a turn show here while they run.",
+  done: "No finished threads. Threads that end their turn show here, newest first.",
+  archived: "Nothing archived. Threads you archive move here, out of the way but kept.",
 };
 
 function PageRow({ row, onOpen, onMenu }: { row: ThreadRow; onOpen: () => void; onMenu: (e: React.MouseEvent) => void }) {

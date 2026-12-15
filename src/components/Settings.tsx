@@ -258,9 +258,9 @@ export function SettingsView() {
                   </section>
                 ))}
                 {nothing && (
-                  <Empty mark={find.searching ? "none" : "good"} line={find.searching
-                    ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”`
-                    : `Every setting ${scope ? `in ${scope} ` : ""}is at its default`} />
+                  <Empty icon={find.searching ? "search" : "gear"} mark={find.searching ? "none" : "good"} action={find.changedOnly ? { label: "Show all settings", run: find.toggleChangedOnly } : undefined} line={find.searching
+                    ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”. Try another word.`
+                    : `Every setting ${scope ? `in ${scope} ` : ""}is at its default. Ones you change gather here.`} />
                 )}
               </>
             ) : (

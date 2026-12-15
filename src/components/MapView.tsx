@@ -623,7 +623,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
               <span>asks, answers and handoffs between agents</span>
             </div>
             {traffic.entries.length === 0 ? (
-              <Empty className="map-traffic-empty" line="No traffic yet" />
+              <Empty className="map-traffic-empty" icon="map" line="No traffic yet. When one agent asks another or hands off work, it shows here." />
             ) : (
               <ol>
                 {traffic.entries
@@ -705,7 +705,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
               }}
             />
           ) : (
-            <Empty className="map-side-empty" line="No agents yet" title="Start a task, or a lead from a project's menu." action={{ label: "New task", keys: "⌘N", run: newTask }} />
+            <Empty className="map-side-empty" icon="map" line="No agents yet. Start a task, or a lead from a project's menu, and it shows here." action={{ label: "New task", keys: "⌘N", run: newTask }} />
           )}
           {selAgent && (
             <div className="map-reader">

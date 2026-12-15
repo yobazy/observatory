@@ -33,7 +33,7 @@ export function InspectorPr({ worktree }: { worktree: Worktree }) {
   const git = state.git[worktree.id];
   const status = git && !("error" in git) ? git : null;
   const pr = state.prs[worktree.id];
-  if (worktree.is_main) return <Empty className="insp-empty" line="No pull request on the main checkout" title="A thread on its own branch shows its PR here." />;
+  if (worktree.is_main) return <Empty className="insp-empty" icon="pr" line="The main checkout has no pull request. A thread on its own branch shows its PR here." />;
   if (!status) return <p className="insp-empty">{git && "error" in git ? `git: ${git.error.split("\n")[0]}` : "Reading the branch…"}</p>;
   const branch = status.branch ?? worktree.branch;
   return (
@@ -43,7 +43,7 @@ export function InspectorPr({ worktree }: { worktree: Worktree }) {
       ) : pr.kind === "unavailable" ? (
         <p className="insp-empty">Couldn't ask GitHub: {pr.reason}</p>
       ) : pr.kind === "none" ? (
-        <Empty className="insp-empty" line="No pull request yet" title={`Nothing open on GitHub for ${branch}.`} />
+        <Empty className="insp-empty" icon="pr" line="No pull request yet. Once this branch is pushed and opened as a PR, it shows here." title={`Nothing open on GitHub for ${branch}.`} />
       ) : (
         <PrCard pr={pr.pr} />
       )}

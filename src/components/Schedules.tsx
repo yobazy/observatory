@@ -52,9 +52,9 @@ export function ScheduledTasks({ editing, setEditing }: { editing: ScheduleForm 
       </div>
       {!tasks.length && (
         <Empty
-          mark="clock"
-          line="None scheduled"
-          action={{ label: "New automation", run: () => setEditing("new") }}
+          icon="clock"
+          line="No scheduled tasks yet. Schedule a prompt to run as a thread, like a nightly triage."
+          action={{ label: "Schedule a task", run: () => setEditing("new") }}
           title="A prompt that runs in a project on a schedule, as a thread that lands in your Inbox: a nightly triage, a weekly dependency bump."
         />
       )}

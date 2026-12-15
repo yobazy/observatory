@@ -166,8 +166,8 @@ export function StagesView() {
 
       {all.length === 0 ? (
         <Empty
-          line="No agent branches yet"
-          title="A task started in a new worktree shows here."
+          icon="stages"
+          line="No agent branches yet. A task started in its own worktree shows here, by stage."
           action={{ label: "New task", keys: "⌘N", run: newTask }}
         />
       ) : (
@@ -187,7 +187,7 @@ export function StagesView() {
                 {cols[s.id].map((c) => (
                   <Card key={c.worktree} card={c} state={state} now={now} verdict={verdicts.get(c.worktree)} onCleanUp={() => askCleanUp([c])} />
                 ))}
-                {n(s.id) === 0 && <Empty as="li" slot line="None" title={s.hint} />}
+                {n(s.id) === 0 && <Empty as="li" slot line={`${s.hint}.`} />}
               </ul>
             </section>
           ))}

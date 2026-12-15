@@ -180,7 +180,8 @@ export function AutomationsView() {
         )}
         {list && !jobs.length && (
           <Empty
-            line="No background jobs match your label prefixes"
+            icon="clock"
+            line="No background jobs match your label prefixes. Set the prefixes your launchd jobs use."
             action={{ label: "Set prefixes", run: () => openSettings({ tab: "Dispatch & automations", row: "automation-labels" }) }}
           />
         )}
