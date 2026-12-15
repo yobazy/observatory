@@ -1,0 +1,47 @@
+/* A thread's state word (StateWord.tsx), coloured by state: the line's
+   lead, so it keeps its width while the text after it is cut short. */
+.state-word {
+  flex: none;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.state-word.is-needs {
+  color: var(--st-waiting);
+}
+.state-word.is-working {
+  color: var(--st-running);
+}
+.state-word.is-review {
+  color: var(--st-done);
+}
+.state-word.is-failed {
+  color: var(--st-error);
+}
+.state-word.is-offline {
+  color: var(--faint);
+}
+/* The compact sidebar fades its second line; the word keeps its colour. */
+.row.is-compact .state-word.is-done,
+.row.is-compact .state-word.is-new {
+  color: var(--muted);
+}
+
+/* A turn you haven't read: a small accent dot at the row's right edge, after
+   its age. In a row it takes over from the plate's green ring, which a
+   green Ready for review word would be mistaken for. */
+.unread-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.row .sdot.has-plate.shape-done {
+  box-shadow: none;
+}
+.side-row-age {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

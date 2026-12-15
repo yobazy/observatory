@@ -1,16 +1,17 @@
-// A thread's row in the task list, in two calm lines: its plate, name, marks
-// and age, then its status shape, its agent when it isn't the usual one, and
-// its latest line (or branch). In the river sidebar (`compact`) it's one line,
-// its status a mark on the plate, and the second line, smaller, only while
-// the thread works, waits on you, went wrong or has a turn you haven't read.
+// A thread's row in the task list, in two calm lines: its plate (its status
+// a mark on the edge), name, marks and age, with a dot at the right edge for
+// a turn you haven't read; then a coloured word for what it's doing (Needs
+// you, Working, Ready for review, Failed, Done), its agent when it isn't the
+// usual one, and its latest line (or branch). In the river sidebar
+// (`compact`) the second line is smaller and fainter, its word still in colour.
 // Hovering it, or reaching it from the keyboard, turns the plate into the one
 // thing the status asks of you (DotAction).
-import { createContext, useContext } from "react";
+import { createContext, Fragment, useContext } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
-import { harnessLabel, relativeTime, statusLabel, statusLine, statusReason, usualHarness } from "../nebula/status";
+import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
 import { rowDetail } from "../nebula/rowLine";
 import { useLeadActs } from "../nebula/leadActions";
 import { reportText } from "../nebula/workerReport";
@@ -23,6 +24,7 @@ import { RowMeter } from "./HealthParts";
 import { FlagGlyph, PinGlyph, PriorityMark, ThreadMarks, useTaskColorStyle } from "./Organize";
 import { ThreadPlate } from "./Plate";
 import { AgentDot } from "./StatusDot";
+import { StateWord, UnreadDot } from "./StateWord";
 import { MachineTag } from "./MachineTag";
 import { ToneMark } from "./Marks";
 import { useStackedOn } from "../nebula/stacks";
@@ -66,13 +68,10 @@ export function AgentRow({
   const warm = agent.archived ? 0 : warmth(agent.status, agent.status_changed_at, Date.now());
   const harness = harnessLabel(agent);
   const odd = harness !== usualHarness(state.agents);
-  // One line in the sidebar, unless its latest line is worth reading now.
-  const lively = agent.status === "running" || agent.status === "needs_feedback" || agent.status === "terminated" || agent.unseen;
-  const oneLine = !!compact && !lively && statusReason(agent) !== "error";
   return (
     <>
       <button
-        className={`row row-${agent.status}${compact ? " is-compact" : ""}${oneLine ? " is-one-line" : ""}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
+        className={`row row-${agent.status}${compact ? " is-compact" : ""}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
         data-agent={agent.id}
         style={colorStyle}
         onClick={(e) => picks?.click(e, agent.id) || setState({ selectedSession: { Agent: agent.id } })}
@@ -96,10 +95,9 @@ export function AgentRow({
         aria-current={selected ? "true" : undefined}
         aria-keyshortcuts={agent.archived ? "F" : "F A P Alt+ArrowUp Alt+ArrowDown"}
       >
-        {/* The plate stays the thread's face; its status is a shape on the
-            second line, before the agent, or in the sidebar a mark on the
-            plate's edge. */}
-        <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} unmarked={!compact} label={compact ? statusLabel(agent) : undefined} />
+        {/* The plate stays the thread's face; its status is a mark on the
+            plate's edge, and a word on the second line. */}
+        <AgentDot agent={agent} plate={<ThreadPlate agent={agent} size={18} />} label={statusLabel(agent)} />
         <span className="row-main">
           <span className="row-top">
             <span className="row-name">
@@ -127,38 +125,32 @@ export function AgentRow({
                 </span>
               )}
               {relativeTime(agent.status_changed_at)}
+              <UnreadDot agent={agent} />
             </span>
           </span>
-          {oneLine ? (
-            <span className="sr-only">{[odd && harness, stackedOn && `on top of ${stackedOn}`, detail].filter(Boolean).map((t) => `, ${t}`).join("")}</span>
-          ) : (
-            <span className="row-detail">
-              {!compact && <AgentDot agent={agent} label={statusLabel(agent)} />}
-              {/* The agent only when it isn't the one most threads use. */}
-              {odd && <span className="row-agent">{harness}</span>}
-              {stackedOn && (
+          <span className="row-detail">
+            <StateWord agent={agent} />
+            {[
+              // The agent only when it isn't the one most threads use.
+              odd && <span className="row-agent">{harness}</span>,
+              stackedOn && (
                 <span className="row-stack" title={`Its branch was cut from ${stackedOn}'s tip (New task's From)`}>
-                  {odd && (
-                    <span className="row-detail-separator" aria-hidden>
-                      ·
-                    </span>
-                  )}
                   on top of {stackedOn}
                 </span>
-              )}
-              {detail && (
-                <>
-                  {(odd || stackedOn) && (
-                    <span className="row-detail-separator" aria-hidden>
-                      ·
-                    </span>
-                  )}
-                  <span className="row-prompt">{detail}</span>
-                </>
-              )}
-              {!odd && <span className="sr-only">, {harness}</span>}
-            </span>
-          )}
+              ),
+              detail && <span className="row-prompt">{detail}</span>,
+            ]
+              .filter(Boolean)
+              .map((part, i) => (
+                <Fragment key={i}>
+                  <span className="row-detail-separator" aria-hidden>
+                    ·
+                  </span>
+                  {part}
+                </Fragment>
+              ))}
+            {!odd && <span className="sr-only">, {harness}</span>}
+          </span>
         </span>
         {active && <span className="sr-only">, marked active</span>}
       </button>
