@@ -1,36 +1,91 @@
-/* The Read view's context parts: the gauge beside the reply box
-   (ContextGauge.tsx), a compaction's sizes and the running row
-   (HealthParts.tsx), the usage-limit card and the Continue chip over the box
-   (LimitCard.tsx). */
+/* The Read view's context parts: the strip under the reply box and its gauge
+   (ComposerStrip.tsx, ContextGauge.tsx), a compaction's sizes and the running
+   row (HealthParts.tsx), the usage-limit card and the Continue chip over the
+   box (LimitCard.tsx). */
 
-/* The gauge: a 16px ring beside the box, before Stop when there is one. */
-.rd-compose > .rd-gauge-at {
-  position: relative;
-  align-self: flex-end;
-  display: grid;
-  place-items: center;
-  height: 48px;
+/* The strip: one quiet line under the box at its left, where Send & next
+   sits at its right (styles.css), so the box makes the same room for it. */
+.rd-compose:has(> .rd-strip) {
+  padding-bottom: 38px;
 }
+.rd-compose:has(> .rd-strip) > .btn-primary {
+  bottom: 46px;
+}
+.rd-strip {
+  position: absolute;
+  left: 30px;
+  bottom: 9px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 60px);
+  color: var(--muted);
+  font-size: 12px;
+}
+/* Both under the box: each keeps to its half. */
+.rd-compose:has(> .rd-sendnext) > .rd-strip,
+.rd-compose:has(> .rd-strip) > .rd-sendnext {
+  max-width: calc(50% - 36px);
+}
+.rd-strip-part,
 .rd-gauge {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--r-sm);
   background: none;
-  color: var(--faint);
-  cursor: default;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
   transition: background-color var(--t-micro) var(--ease-smooth), color var(--t-micro) var(--ease-smooth);
 }
+.rd-strip-part {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rd-strip-part:hover,
 .rd-gauge:hover,
 .rd-gauge[aria-expanded="true"] {
   background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
 }
+/* A part with nothing to open yet. */
+.rd-strip-part.is-still {
+  cursor: default;
+}
+.rd-strip-part.is-still:hover {
+  background: none;
+  color: inherit;
+}
+.rd-strip-part.is-free,
+.rd-strip-part.is-free:hover {
+  color: var(--st-error);
+}
+.rd-strip-part:focus-visible,
 .rd-gauge:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
   outline-offset: 1px;
+}
+
+/* The gauge: a 16px ring and what's left, last in the strip. */
+.rd-gauge-at {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.rd-gauge {
+  cursor: default;
+}
+.rd-gauge > svg {
+  flex: none;
+}
+.rd-gauge-words {
+  font-variant-numeric: tabular-nums;
 }
 .rd-gauge-track {
   fill: none;
@@ -47,7 +102,7 @@
   stroke-linecap: round;
 }
 .rd-gauge.is-ok {
-  color: var(--muted);
+  color: inherit;
 }
 .rd-gauge.is-warn {
   color: var(--amber);
@@ -55,11 +110,11 @@
 .rd-gauge.is-fail {
   color: var(--st-error);
 }
-/* Its card, over the ring at the box's right: grows from the ring, fades out. */
+/* Its card, over the ring: grows from the ring, fades out. */
 .rd-gauge-card {
   position: absolute;
-  right: -4px;
-  bottom: calc(100% + 2px);
+  left: 0;
+  bottom: calc(100% + 4px);
   z-index: 6;
   display: grid;
   gap: 8px;
@@ -72,7 +127,7 @@
   color: var(--text);
   font-size: 12.5px;
   text-align: left;
-  transform-origin: calc(100% - 18px) 100%;
+  transform-origin: 14px 100%;
   opacity: 0;
   transform: scale(var(--scale-pop, 0.95));
   visibility: hidden;
@@ -126,10 +181,6 @@
 .rd-gauge-note {
   color: var(--faint);
   font-size: 11.5px;
-}
-/* Send sits inside the box at its corner (styles.css): beside the ring now. */
-.rd-compose:has(> .rd-gauge-at) > .btn-primary {
-  right: 72px;
 }
 @media (max-width: 560px) {
   /* On a narrow pane the card keeps inside it. */
@@ -233,14 +284,16 @@
   margin-left: 12px;
 }
 
-/* The phone's pill holds +, the text, the mic and Send (web/chat.css): the
-   ring goes in it too, before the mic. */
-.app.is-phone .rd-compose > .rd-gauge-at {
-  position: absolute;
-  right: 88px;
-  bottom: calc(var(--pill-b) + 6px);
-  height: 32px;
+/* The phone's pill (web/chat.css) sits up a line for the strip, as it does
+   for Next →. */
+.app.is-phone .rd-compose:has(> .rd-strip) {
+  --pill-b: 34px;
 }
-.app.is-phone .rd-compose:has(> .rd-gauge-at) textarea {
-  padding-right: 116px;
+.app.is-phone .rd-compose > .rd-strip {
+  left: 8px;
+  bottom: 5px;
+  max-width: calc(100% - 16px);
+}
+.app.is-phone .rd-compose:has(> .rd-sendnext) > .rd-strip {
+  max-width: calc(50% - 8px);
 }

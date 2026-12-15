@@ -22,7 +22,7 @@ import type { TContext } from "../../nebula/contextGauge";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
-import { ContextGauge } from "./ContextGauge";
+import { ComposerStrip } from "./ComposerStrip";
 import { ReplyBox } from "./ReplyBox";
 import { AskWithWords } from "./Answered";
 import { PasteChips, type PasteBox } from "./Pastes";
@@ -65,7 +65,7 @@ export function Composer(p: {
   /** Your message is a thread's ("Message storefront"), with chat bubbles. */
   messageTo: string | null;
   send: (thenNext: boolean, how?: SendHow) => void;
-  /** How full its context is, for the gauge beside the box. */
+  /** How full its context is, for the strip under the box. */
   context?: TContext;
   /** What you sent before, oldest first, for ↑. */
   history: string[];
@@ -243,7 +243,6 @@ export function Composer(p: {
                             : `Queue a reply for when ${agent.name} is done`
             }
           />
-          <ContextGauge context={p.context} agent={agent.id} />
           {preview ? (
             <button
               className="btn btn-primary rd-steer-preview"
@@ -277,6 +276,7 @@ export function Composer(p: {
               {p.outgoing ? (p.canSend ? "Send & next" : "Queue & next") : "Next"} <span className="rd-sendnext-name">→ {p.nextName}</span> <kbd>⌘↵</kbd>
             </button>
           )}
+          <ComposerStrip agent={agent} context={p.context} />
         </>
       )}
     </div>
