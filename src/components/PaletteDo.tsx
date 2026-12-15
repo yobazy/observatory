@@ -58,7 +58,7 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
   // The model's guess stands in for what the parser couldn't read.
   const intent = useMemo((): Intent => {
     if (model?.kind !== "guess") return parsed;
-    return model.choices.length === 1 ? { kind: "do", ...model.choices[0] } : { kind: "pick", options: model.choices };
+    return model.choices.length === 1 ? { kind: "do", ...model.choices[0] } : { kind: "pick", name: q, options: model.choices };
   }, [parsed, model]);
   const meta = model?.kind === "guess" ? model.meta : "Command";
   // The row waiting for its second Enter; typing anything resets it.
