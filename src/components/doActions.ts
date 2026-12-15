@@ -12,7 +12,7 @@ import { afterClosing } from "../nebula/recentThreads";
 import type { Card } from "../nebula/replycard";
 import { recordResolved } from "../nebula/resolvedStore";
 import { openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
-import { getState, openSettings, setState } from "../nebula/store";
+import { flash, getState, openSettings, setState } from "../nebula/store";
 import { openThreads } from "../nebula/threadsNav";
 import { NO_ANSWER } from "../nebula/inboxAnswers";
 import { doneDeps } from "./doneDeps";
@@ -29,8 +29,9 @@ function need(id: string) {
   return a;
 }
 
-/** The deps, with how the map opens (App's column mode). */
-export function doDeps(showMap: () => void): DoDeps<Card> {
+/** The deps, with how the map opens (App's column mode), and where Done's
+ *  notice goes (Quick entry hears it too, S144). */
+export function doDeps(showMap: () => void, say: typeof flash = flash): DoDeps<Card> {
   return {
     openProject: (id) => {
       setSidebarPrefs((sp) => openOnPick(sp, id));
@@ -51,7 +52,7 @@ export function doDeps(showMap: () => void): DoDeps<Card> {
     startTask: startIn,
     thread: agentOf,
     send: (id, text) => enqueue(need(id), text, { stay: true }),
-    markDone: (id) => markDone(id, doneDeps),
+    markDone: (id) => markDone(id, say === flash ? doneDeps : { ...doneDeps, flash: say }),
     archive: async (id) => {
       const wasOpen = doneDeps.openId() === id;
       await request("ArchiveAgent", { id });

@@ -172,3 +172,4 @@
 - Metrics (S79): count Do rows shown and run, by action kind and parser against model, to see which verbs to add next.
 - Undo for a Do row's start or tell (mark done already has S127's Undo; a started task can be archived by hand, and a sent message can't be taken back).
 - S142: "start a task to fix X" with no project named could start it in the open thread's project instead of asking which.
+- S144: Quick entry's answer line ("pick B") could read the open decision first and name the option, as ⌘K's row does; today the main window checks it when it runs and the note says why it couldn't.

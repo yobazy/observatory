@@ -17,7 +17,12 @@ import {
   liveTarget,
   readDraft,
   ASSISTANT,
+  doLine,
+  resolveDo,
+  quickNote,
 } from '../src/nebula/quickEntry.ts';
+import { PAGES } from '../src/nebula/intent.ts';
+import { SETTINGS_TABS } from '../src/nebula/settingsRows.ts';
 import { settingDefaults, isChanged, resetFor } from '../src/nebula/settingsChanged.ts';
 import { QUICK_CAPTURE_DEFAULT } from '../src/nebula/quickCapture.ts';
 
@@ -215,4 +220,132 @@ test('a draft for a project removed since goes back to the assistant; a broken o
   assert.deepEqual(readDraft('{not json'), { text: '', target: ASSISTANT });
   assert.deepEqual(readDraft(JSON.stringify({ text: 'hi', target: { kind: 'project' } })), { text: 'hi', target: ASSISTANT });
   assert.deepEqual(readDraft(null), { text: '', target: ASSISTANT });
+});
+
+// ---- S144: a command shows a Do line and runs in the main window ----
+
+const thread = (id, name, project, projectName, o = {}) => ({ id, name, project, projectName, branch: 'main', machine: null, busy: false, needsYou: false, recentAt: 0, ...o });
+/** Projects garden, plantwise and blog; Old docs (in garden) is open. */
+const world = {
+  projects: [
+    { id: 'p-garden', name: 'garden', machine: null },
+    { id: 'p-plantwise', name: 'plantwise', machine: null },
+    { id: 'p-blog', name: 'blog', machine: null },
+  ],
+  threads: [
+    thread('t-fix', 'Login fix', 'p-plantwise', 'plantwise', { recentAt: 4 }),
+    thread('t-copy', 'Login copy', 'p-blog', 'blog', { recentAt: 3 }),
+    thread('t-redesign', 'Blog redesign', 'p-blog', 'blog', { recentAt: 2 }),
+    thread('t-docs', 'Old docs', 'p-garden', 'garden', { recentAt: 1 }),
+  ],
+  pages: PAGES,
+  settingsTabs: SETTINGS_TABS,
+  settings: [],
+  openThread: 't-docs',
+};
+const said = {
+  projects: [
+    { id: 'p-garden', name: 'garden', key: 1 },
+    { id: 'p-plantwise', name: 'plantwise', key: 2 },
+    { id: 'p-blog', name: 'blog', key: 3 },
+  ],
+  assistant: 'Lead',
+  fallback: 'p-garden',
+  world,
+};
+const matrix = { kind: 'navigate', to: { kind: 'page', page: PAGES.find((p) => p.id === 'matrix') } };
+
+test('"open the matrix" shows the Do line, and Enter gives run with the navigate action', () => {
+  const d = { text: 'open the matrix', target: ASSISTANT };
+  assert.equal(doLine(d, said), 'Do: Open Matrix · ⌥↩ sends it as a message');
+  assert.deepEqual(keyAction(key('Enter'), d, said), { do: 'run', action: matrix, text: 'open the matrix', open: false });
+  // Dictated, with a capital and a full stop, it reads the same; ⌘Enter runs it too.
+  assert.deepEqual(keyAction(key('Enter', { metaKey: true }), { ...d, text: 'Open the matrix.' }, said), { do: 'run', action: matrix, text: 'Open the matrix.', open: true });
+});
+
+test('⌥Enter on a command sends the text as a message, as Enter did before', () => {
+  const d = { text: 'open the matrix', target: ASSISTANT };
+  assert.deepEqual(keyAction(key('Enter', { altKey: true }), d, said), {
+    do: 'send',
+    text: 'open the matrix',
+    route: { to: 'assistant', line: 'Sends to Lead.' },
+    open: false,
+  });
+  assert.equal(keyAction(key('Enter', { altKey: true, metaKey: true }), d, said).open, true);
+});
+
+test('"fix the login redirect" with garden picked sends to garden, as today', () => {
+  const d = typed('@garden fix the login redirect', { text: '', target: ASSISTANT }, said);
+  assert.equal(doLine(d, said), null, 'no Do line: the route line shows');
+  assert.deepEqual(keyAction(key('Enter'), d, said), {
+    do: 'send',
+    text: 'fix the login redirect',
+    route: { to: 'project', id: 'p-garden', line: 'Starts a task in garden.', fellBack: false },
+    open: false,
+  });
+});
+
+test('a command after an @project pick still reads as one', () => {
+  const d = typed('@blog tell the blog thread to run the tests', { text: '', target: ASSISTANT }, said);
+  assert.equal(keyAction(key('Enter'), d, said).do, 'run');
+  assert.equal(keyAction(key('Enter'), d, said).action.kind, 'sendToThread');
+});
+
+test('"archive old docs" needs two Enters, and typing or Esc in between resets it', () => {
+  const d = { text: 'archive old docs', target: ASSISTANT };
+  assert.equal(doLine(d, said), 'Do: Archive Old docs · ↩ twice · ⌥↩ sends it as a message');
+  const first = keyAction(key('Enter'), d, said);
+  assert.equal(first.do, 'draft', 'the first Enter only arms it');
+  assert.equal(first.draft.armed, true);
+  assert.equal(doLine(first.draft, said), 'Archive Old docs? ↩ to confirm · Esc to cancel');
+  assert.deepEqual(keyAction(key('Enter'), first.draft, said), {
+    do: 'run',
+    action: { kind: 'archive', thread: 't-docs', threadName: 'Old docs' },
+    text: 'archive old docs',
+    open: false,
+  });
+  // Typing disarms it; Esc disarms it and keeps the box open.
+  assert.equal(typed('archive old docs ', first.draft, said).armed, undefined);
+  assert.deepEqual(keyAction(key('Escape'), first.draft, said), { do: 'draft', draft: d });
+});
+
+test('"open login" lists the threads it matches, and Enter hands it to ⌘K', () => {
+  const d = { text: 'open login', target: ASSISTANT };
+  assert.equal(doLine(d, said), '2 threads match “login”: Login fix · Login copy · ↩ picks in ⌘K');
+  assert.deepEqual(keyAction(key('Enter'), d, said), { do: 'palette', text: 'open login' });
+});
+
+test('text that isn\'t a command goes as a message; a verb whose target isn\'t there says so over where it goes', () => {
+  const d = { text: 'what is left on the release?', target: ASSISTANT };
+  assert.equal(doLine(d, said), null);
+  assert.equal(keyAction(key('Enter'), d, said).do, 'send');
+  const m = { text: 'show me the failing tests', target: ASSISTANT };
+  assert.equal(doLine(m, said), 'No project or thread matches “failing tests”. Sends to Lead.');
+  assert.equal(keyAction(key('Enter'), m, said).do, 'send');
+  // A message of more than one line is a message, and no world (an older main window) reads nothing.
+  assert.equal(doLine({ text: 'open the matrix\nand then', target: ASSISTANT }, said), null);
+  assert.equal(doLine({ text: 'open the matrix', target: ASSISTANT }, targets), null);
+});
+
+test('a do send whose thread was archived since the box opened isn\'t ok, and says Old docs is gone', () => {
+  const archive = { kind: 'archive', thread: 't-docs', threadName: 'Old docs' };
+  const now = { ...world, threads: world.threads.filter((t) => t.id !== 't-docs'), openThread: null };
+  assert.deepEqual(resolveDo(archive, now), { ok: false, note: 'Old docs is gone' });
+  assert.deepEqual(resolveDo({ kind: 'navigate', to: { kind: 'thread', id: 't-docs', name: 'Old docs' } }, now), { ok: false, note: 'Old docs is gone' });
+  assert.deepEqual(resolveDo({ kind: 'startTask', project: 'p-gone', projectName: 'shed', brief: 'x' }, now), { ok: false, note: 'shed is gone' });
+  // Still there: read again, so a rename or a turn started since shows.
+  const busy = { ...world, threads: world.threads.map((t) => (t.id === 't-redesign' ? { ...t, name: 'Blog v2', busy: true } : t)) };
+  assert.deepEqual(resolveDo({ kind: 'sendToThread', thread: 't-redesign', threadName: 'Blog redesign', text: 'run the tests', busy: false }, busy), {
+    ok: true,
+    action: { kind: 'sendToThread', thread: 't-redesign', threadName: 'Blog v2', text: 'run the tests', busy: true },
+  });
+  assert.deepEqual(resolveDo(matrix, now), { ok: true, action: matrix });
+});
+
+test('the note the box shows says what was done, also when the main window had nothing to say', () => {
+  assert.equal(quickNote({ kind: 'navigate', to: { kind: 'project', id: 'p-garden', name: 'garden' } }, { ok: true, note: null }, world), 'Opened garden');
+  assert.equal(quickNote(matrix, { ok: true, note: null }, world), 'Opened Matrix');
+  assert.equal(quickNote({ kind: 'markDone', thread: 't-docs', threadName: 'Old docs' }, { ok: true, note: null }, world), 'Marked Old docs done');
+  assert.equal(quickNote({ kind: 'markDone', thread: 't-docs', threadName: 'Old docs' }, { ok: false, note: null }, world), 'Couldn\'t mark Old docs done');
+  assert.equal(quickNote(matrix, { ok: true, note: 'Told Blog redesign: run the tests' }, world), 'Told Blog redesign: run the tests');
 });
