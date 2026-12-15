@@ -3,7 +3,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../../nebula/client";
-import { flash } from "../../nebula/store";
+import { openInApp } from "../../nebula/openInApp";
 import { VOLUME_EVENT, fixInfiniteDuration, keepPlace, keepVolume, placeOf, resumeAt, volumeOf } from "../../nebula/mediaPlace";
 import { githubLine, previewFor, previewable, type LinkPreview } from "../../nebula/linkPreview";
 import { baseName, describe, openPreview, previewUrl } from "../../nebula/preview";
@@ -121,12 +121,7 @@ function ThreadVideo({ path }: { path: string }) {
     return (
       <p className="rd-video-failed" role="alert">
         This video won't play here.{" "}
-        <button
-          className="link-btn"
-          onClick={() =>
-            void import("@tauri-apps/plugin-opener").then(({ openPath }) => openPath(path)).catch(() => flash("Couldn't open it", 4000))
-          }
-        >
+        <button className="link-btn" onClick={() => void openInApp(path)}>
           Open in default app
         </button>
       </p>

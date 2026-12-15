@@ -9,6 +9,7 @@ import { relativeTime, statusLabel, statusReason } from "../nebula/status";
 import { statusLook, type Look } from "../nebula/statusShape";
 import { threadTagsOf } from "../nebula/threadtags";
 import { baseName, dirName, openPreview } from "../nebula/preview";
+import { openInApp } from "../nebula/openInApp";
 import { MADE_WORD } from "../nebula/madeIndex";
 import { madeNow } from "../nebula/madeStore";
 import { machineList } from "../nebula/machines";
@@ -115,5 +116,5 @@ function openFileWindow(path: string) {
     flash("Opened in the preview: files open in their own apps in the Mac app", 6000);
     return;
   }
-  void import("@tauri-apps/plugin-opener").then(({ openPath }) => openPath(path)).catch(() => flash("Couldn't open it in its app", 4000));
+  void openInApp(path);
 }

@@ -115,6 +115,7 @@ test("Finder, an editor and the app's window are refused for pc's things, with t
   assert.match(r.refuse, /on pc/);
   assert.ok(routeOf('plugin:opener|reveal_item_in_dir', { paths: ['/home/me/code/shop'] }, i).refuse);
   assert.equal(routeOf('open_in_editor', { path: '/Users/me/code/shop/a.ts' }, i), null);
+  assert.match(routeOf('open_in_app', { path: '/home/me/code/shop/a.ts', within: [] }, i).refuse, /on pc/);
 });
 
 test('a command naming things on both machines stays here', () => {
