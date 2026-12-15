@@ -1,6 +1,7 @@
 /* A message's hover toolbar (S120, HoverTools.tsx): one small pill at the
-   bubble's top corner, right for replies and left for yours, faded in at
-   120 ms. The time sits beside it on a reply, as before. */
+   bubble's top corner, right for replies and left for yours, faded in on
+   --t-micro (docs/MOTION.md: hover). The time sits beside it on a reply,
+   as before. */
 .rd-you {
   position: relative;
 }
@@ -12,7 +13,7 @@
   cursor: default;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms var(--ease-quick);
+  transition: opacity var(--t-micro) var(--ease-smooth);
 }
 .rd-tools.rd-hover.is-mine {
   top: -13px;
@@ -136,7 +137,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rd-tools.rd-hover,
   .rd-mark-btn {
     transition: none;
   }
