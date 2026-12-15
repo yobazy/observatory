@@ -24,6 +24,9 @@ import { issueBranch, issuePrompt } from "../nebula/issues";
 import { NotSetUp, PushHint, RunOnField, useRunOn } from "./RunOnField";
 import { FromField, useFrom } from "./StartFrom";
 import { recordStack } from "../nebula/stacks";
+import { FanOutFields } from "./FanOutFields";
+import { StartModel } from "./StartModel";
+import { isPicked, type Picked } from "../nebula/startModel";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -108,6 +111,8 @@ export function LaunchDialog({
   const [keepOld, setKeepOld] = useState(false);
   // A moved thread keeps its care level.
   const [care, setCare] = useState<CareLevel | null>(() => (moving ? (careOf(state.prefs, moving.agentId) ?? null) : null));
+  // This thread's own model and effort (S139), for the kind it was picked for.
+  const [picked, setPicked] = useState<Picked & { kind?: AgentKind }>({});
   const [error, setError] = useState<string | null>(null);
   const taskBox = useRef<HTMLTextAreaElement>(null);
   // A pasted issue link, #123 or #words: picking one fills the task from it.
@@ -141,6 +146,8 @@ export function LaunchDialog({
 
   const enabled = enabledKinds(settings);
   const chosenPreset = presets.find((p) => p.name === preset);
+  const startKind = chosenPreset?.kind ?? kind;
+  const launchPick: Picked = picked.kind === startKind ? picked : {};
   const effectiveBranch = branchTouched ? branch : issue.linked ? issueBranch(issue.linked) : suggestBranch(task);
   const fanning = where === FAN_OUT;
   // Where the new branch starts (S89): the project's base unless picked.
@@ -153,8 +160,8 @@ export function LaunchDialog({
   const working = workingNow(batches.flatMap((b) => b.tasks), state.agents);
   const full = capNote(working, globalCap(state.prefs.dispatchCap));
   // A care level belongs to the thread, which a queued task doesn't have yet,
-  // so one set here starts now. So does a linked issue.
-  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !issue.linked && from.isDefault && !!task.trim();
+  // so one set here starts now. So do a linked issue and a picked model.
+  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !isPicked(launchPick) && !issue.linked && from.isDefault && !!task.trim();
 
   function wait() {
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
@@ -235,6 +242,7 @@ export function LaunchDialog({
         settings,
         prompt,
         preset: chosenPreset,
+        launch: { model: launchPick.model, effort: launchPick.effort },
         origin: moving?.origin,
         issueUrl: issue.linked?.url ?? null,
         pr: plan?.via === "pr" ? { project: runProject, url: plan.url, head: plan.head } : undefined,
@@ -417,56 +425,15 @@ export function LaunchDialog({
         {runProject && (where === NEW_WORKTREE || fanning) && <FromField from={from} />}
 
         {runProject && fanning && (
-          <>
-            <div className="field">
-              <span className="field-label" id="fan-agents">
-                Agents
-              </span>
-              <div className="chips" role="group" aria-labelledby="fan-agents">
-                {enabled.map((k) => {
-                  const on = kinds.includes(k);
-                  return (
-                    <button
-                      type="button"
-                      key={k}
-                      role="checkbox"
-                      aria-checked={on}
-                      className={`chip${on ? " is-on" : ""}`}
-                      onClick={() => setKinds((ks) => (on ? ks.filter((x) => x !== k) : [...ks, k]))}
-                    >
-                      {KIND_LABEL[k]}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="field">
-              <span className="field-label" id="fan-copies">
-                Each
-              </span>
-              <div className="segmented" role="radiogroup" aria-labelledby="fan-copies">
-                {[1, 2, 3].map((n) => (
-                  <button
-                    type="button"
-                    key={n}
-                    role="radio"
-                    aria-checked={copies === n}
-                    className={copies === n ? "is-on" : ""}
-                    onClick={() => setCopies(n)}
-                  >
-                    {n === 1 ? "Once" : `${n} times`}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <p className="dialog-note fan-note">
-              {attempts.length > MAX_ATTEMPTS
-                ? `That's ${attempts.length} attempts; ${MAX_ATTEMPTS} is the most at once.`
-                : attempts.length
-                  ? `${attempts.length} ${attempts.length === 1 ? "worktree" : "worktrees"}: ${attempts.map((a) => a.branch).join(", ")}. Compare them when they're done and keep the best.`
-                  : "Pick at least one agent."}
-            </p>
-          </>
+          <FanOutFields
+            enabled={enabled}
+            kinds={kinds}
+            setKinds={setKinds}
+            copies={copies}
+            setCopies={setCopies}
+            attempts={attempts}
+            max={MAX_ATTEMPTS}
+          />
         )}
 
         {!fanning && presets.length > 0 && (
@@ -552,6 +519,16 @@ export function LaunchDialog({
             <kbd>⌘</kbd>
             <kbd>↵</kbd> {canWait ? "to wait" : "to start"}
           </span>
+          {!fanning && (
+            <StartModel
+              kind={startKind}
+              settings={settings}
+              preset={chosenPreset}
+              picked={launchPick}
+              onPick={(p) => setPicked({ ...p, kind: startKind })}
+              disabled={busy}
+            />
+          )}
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
             Cancel
           </button>

@@ -284,8 +284,7 @@ impl Guard {
     }
 }
 
-/// nebula's flags that take a value, as `spawn`, `ask` and `orchestrator`
-/// take them.
+/// The flags that take a value, as nebula's `spawn`, `ask` and `orchestrator` and `observatory spawn` take them.
 const NEBULA_VALUED: &[&str] = &[
     "--kind",
     "--worktree",
@@ -295,6 +294,7 @@ const NEBULA_VALUED: &[&str] = &[
     "--bytes",
     "--tab",
     "--model",
+    "--effort",
     "--on",
 ];
 

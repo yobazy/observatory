@@ -133,6 +133,22 @@ async fn a_paired_machines_bad_asks_are_refused_before_the_daemon() {
             json!("--kind is claude or codex, not pi.")
         )
     );
+    // From a machine whose command didn't check it first (S139).
+    let (status, said) = call(
+        &app,
+        "POST",
+        SPAWN,
+        &headers,
+        r#"{"project":"shop","kind":"codex","task":"x","effort":"loud"}"#,
+    )
+    .await;
+    assert_eq!(
+        (status, said),
+        (
+            StatusCode::BAD_REQUEST,
+            json!("--effort for codex is minimal, low, medium, high or xhigh, not loud.")
+        )
+    );
     let (status, _) = call(&app, "POST", SPAWN, &headers, "not json").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (status, _) = call(&app, "GET", SPAWN, &headers, "").await;

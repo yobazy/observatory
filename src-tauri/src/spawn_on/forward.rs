@@ -141,14 +141,7 @@ impl Reach for Paired {
     fn spawn(&self, s: &Spawn) -> Result<Value, String> {
         let (m, token) = self.reach(&s.on)?;
         let url = format!("{}/agent/spawn", m.url);
-        let body = json!({
-            "project": s.project,
-            "worktree": s.worktree,
-            "base": s.base,
-            "kind": s.kind,
-            "task": s.task,
-        })
-        .to_string();
+        let body = spawn_body(s).to_string();
         answered(
             &m.name,
             fetch_within(&url, Some(&token), Some(&body), SPAWN_SECS),
@@ -162,6 +155,19 @@ impl Reach for Paired {
             .unwrap_or_default();
         allowed(&scopes, from, project, &scope_guard::home())
     }
+}
+
+/// What `POST /agent/spawn` gets for a spawn (serve/spawn.rs's `Ask`).
+pub fn spawn_body(s: &Spawn) -> Value {
+    json!({
+        "project": s.project,
+        "worktree": s.worktree,
+        "base": s.base,
+        "kind": s.kind,
+        "task": s.task,
+        "model": s.model,
+        "effort": s.effort,
+    })
 }
 
 /// The guard's verdict on `from` starting a thread in `project` elsewhere,

@@ -1,0 +1,61 @@
+// A new thread's model and effort, picked as it starts (S139): the
+// "model · effort" choice next to Start in New task (StartModel.tsx). What's
+// picked goes to nebula with the thread (CreateAgent's model and effort,
+// which it passes to the CLI as `--model` and `--effort`), so it's for that
+// thread only: Settings › Agents and Claude Code's own default stay as they
+// are, unlike `/model` on a running thread (stripMenus.ts). The rows and
+// their words are the strip's. Kept free of the app so its tests run under
+// plain Node.
+import { launchSetting } from "./harnesses.ts";
+import { modelWord } from "./inspectorThread.ts";
+import { modelMenu, type MenuRow } from "./stripMenus.ts";
+import type { AgentKind } from "./types";
+
+type Settings = Record<string, unknown>;
+
+/** A model and effort picked for one new thread; an unset one is left to
+ *  its preset, else Settings. */
+export interface Picked {
+  model?: string | null;
+  effort?: string | null;
+}
+
+/** What a thread starts on; null is the CLI's own. */
+export interface Launch {
+  model: string | null;
+  effort: string | null;
+}
+
+/** The model and effort a new thread of `kind` starts on: what was picked
+ *  for it, else its preset's, else Settings' for the kind. */
+export function launchFor(kind: AgentKind, settings: Settings, preset?: Picked | null, picked?: Picked | null): Launch {
+  return {
+    model: picked?.model ?? preset?.model ?? launchSetting(settings, kind, "model"),
+    effort: picked?.effort ?? preset?.effort ?? launchSetting(settings, kind, "effort"),
+  };
+}
+
+/** Whether anything was picked, which only a thread started now can take. */
+export function isPicked(p: Picked | null | undefined): boolean {
+  return !!(p?.model || p?.effort);
+}
+
+/** The choice's words: "Opus 5.5 · high", "Default model · low". */
+export function startWords(l: Launch): string {
+  const model = l.model ? modelWord(l.model) : "Default model";
+  return l.effort ? `${model} · ${l.effort}` : model;
+}
+
+/** Said under the menu's title. */
+export const THIS_THREAD = "For this thread only. New threads still start on Settings › Agents.";
+
+/** The menu for a new thread of `kind` that would start on `l`: the strip's
+ *  model and effort rows with those ticked, or null when nebula starts the
+ *  kind on neither. */
+export function startMenu(kind: AgentKind, l: Launch): { models: MenuRow[]; efforts: MenuRow[]; sub: string } | null {
+  const menu = modelMenu({ kind, model: l.model, effort: l.effort });
+  if (!menu) return null;
+  // Nothing here reaches a running thread, so no row needs to say it won't.
+  const mine = (r: MenuRow): MenuRow => ({ ...r, note: null });
+  return { models: menu.models.map(mine), efforts: menu.efforts.map(mine), sub: THIS_THREAD };
+}

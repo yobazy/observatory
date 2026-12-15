@@ -24,7 +24,7 @@ import "./stripMenus.css";
 type Open = { which: "mode" | "model"; at: DOMRect; g: Gauge | null };
 
 /** A row with what picking it does. */
-type Pickable = MenuRow & { pick: () => void; ask?: { title: string; body: string } };
+export type Pickable = MenuRow & { pick: () => void; ask?: { title: string; body: string } };
 
 export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject<HTMLTextAreaElement | null>; blocked: boolean }) {
   const { agent, context } = p;
@@ -81,8 +81,10 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
 }
 
 /** The menu over the strip: rows with their lines and keys, and the
- *  question a row asks before it's picked. */
-function StripMenu(p: { at: DOMRect; title: string; sub: string | null; groups: { head: string | null; rows: Pickable[] }[]; footer: string[]; onClose: () => void }) {
+ *  question a row asks before it's picked, kept inside the window above
+ *  where it opened (it scrolls when that's short). New task's model choice
+ *  opens it too (StartModel.tsx). */
+export function StripMenu(p: { at: DOMRect; title: string; sub: string | null; groups: { head: string | null; rows: Pickable[] }[]; footer: string[]; onClose: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const rows = p.groups.flatMap((g) => g.rows);
   const [hover, setHover] = useState(() => Math.max(0, rows.findIndex((r) => r.current)));
@@ -142,7 +144,7 @@ function StripMenu(p: { at: DOMRect; title: string; sub: string | null; groups: 
       role="menu"
       aria-label={p.title}
       tabIndex={-1}
-      style={{ left, bottom: window.innerHeight - p.at.top + 6 }}
+      style={{ left, bottom: window.innerHeight - p.at.top + 6, maxHeight: Math.max(160, p.at.top - 14) }}
       onKeyDown={onKey}
     >
       {asking?.ask ? (

@@ -67,7 +67,7 @@ fn an_allowed_one_writes_a_spawn_log_line_and_a_traffic_line() {
         &all,
         me,
         "Bash",
-        &json!({ "command": "observatory spawn --on pc --project shop --kind codex \"write  the tests\"" }),
+        &json!({ "command": "observatory spawn --on pc --project shop --kind codex --model gpt-6 --effort low \"write  the tests\"" }),
         1_795_000_000,
     );
     assert_eq!(
