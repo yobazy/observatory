@@ -5,10 +5,11 @@
 // usual one, and its latest line (or branch). In the river sidebar
 // (`compact`) the second line is smaller and fainter, its word still in colour.
 // Hovering it, or reaching it from the keyboard, turns the plate into the one
-// thing the status asks of you (DotAction).
+// thing the status asks of you (DotAction). The newest pictures it made sit
+// under it (RowMade), smaller in the river.
 import { createContext, Fragment, useContext } from "react";
-import { flash, setState, useAppState } from "../nebula/store";
-import { send } from "../nebula/client";
+import { flash, getState, setState, useAppState } from "../nebula/store";
+import { request, send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
 import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
@@ -28,6 +29,10 @@ import { StateWord, UnreadDot } from "./StateWord";
 import { MachineTag } from "./MachineTag";
 import { ToneMark } from "./Marks";
 import { useStackedOn } from "../nebula/stacks";
+import { asksNow, useAsks } from "../nebula/decisions";
+import { markDone } from "../nebula/markDone";
+import { afterClosing } from "../nebula/recentThreads";
+import { RowMade } from "./RowMade";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
 
@@ -154,7 +159,8 @@ export function AgentRow({
         </span>
         {active && <span className="sr-only">, marked active</span>}
       </button>
-      <DotAction agent={agent} />
+      <DotAction agent={agent} queued={!!state.queue[agent.id]?.length} />
+      <RowMade agent={agent} compact={compact} />
     </>
   );
 }
@@ -165,32 +171,61 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  *  hovered or has the keyboard. An unread turn offers Mark seen (what
  *  opening it would send); a thread waiting on you offers Answer, which
  *  opens it read as a conversation, where its open question sits above
- *  the reply box. A sibling of the row, since a button can't hold one.
+ *  the reply box; one at rest with nothing to decide offers Done, which
+ *  archives it with Undo (markDone.ts). A sibling of the row, since a
+ *  button can't hold one.
  *  After Orca's WorktreeCardStatusSlot (MIT, Copyright (c) 2026 Lovecast
  *  Inc.): src/renderer/src/components/sidebar/workspace-card/surface/. */
-function DotAction({ agent }: { agent: Agent }) {
-  const act = dotAction(agent);
+function DotAction({ agent, queued }: { agent: Agent; queued: boolean }) {
+  const act = dotAction(agent, { asks: useAsks(agent), queued });
   if (!act) return null;
-  const seen = act === "seen";
+  const { title, label, glyph } = DOT[act];
   return (
     <button
       className={`dot-action is-${act}`}
-      title={seen ? "Mark seen" : "Answer"}
-      aria-label={seen ? `Mark ${agent.name} seen` : `Answer ${agent.name}`}
+      title={title}
+      aria-label={label(agent.name)}
       onClick={(e) => {
         // Back to the row, since this button goes once its status changes.
         (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
-        if (seen) void send("MarkAgentSeen", { id: agent.id }).catch((err) => flash(errText(err)));
+        if (act === "seen") void send("MarkAgentSeen", { id: agent.id }).catch((err) => flash(errText(err)));
+        else if (act === "done") void markDone(agent.id, doneDeps);
         else {
           selectAgent(agent);
           setPaneMode("read");
         }
       }}
     >
-      {seen ? <SeenGlyph /> : <AnswerGlyph />}
+      {glyph}
     </button>
   );
 }
+
+const DOT = {
+  seen: { title: "Mark seen", label: (name: string) => `Mark ${name} seen`, glyph: <SeenGlyph /> },
+  answer: { title: "Answer", label: (name: string) => `Answer ${name}`, glyph: <AnswerGlyph /> },
+  done: { title: "Done: archive it", label: (name: string) => `Mark ${name} done`, glyph: <DoneGlyph /> },
+};
+
+/** Done, against the app as it is at the click. */
+const doneDeps = {
+  now: (id: string) => {
+    const s = getState();
+    const a = s.agents[id];
+    return a ? { agent: a, extras: { asks: asksNow(a), queued: !!s.queue[id]?.length } } : null;
+  },
+  request: (variant: string, body: { id: string }) => request(variant, body),
+  flash,
+  openId: () => {
+    const sel = getState().selectedSession;
+    return sel && "Agent" in sel ? sel.Agent : null;
+  },
+  moveOn: () => setState(afterClosing),
+  open: (id: string) => {
+    const a = getState().agents[id];
+    if (a) selectAgent(a);
+  },
+};
 
 function SeenGlyph() {
   return (
@@ -204,6 +239,16 @@ function AnswerGlyph() {
   return (
     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
       <path d="M4 2 1.5 4.5 4 7M1.8 4.5h4.4A2.3 2.3 0 0 1 8.5 6.8V8" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Done: a check in a ring. */
+function DoneGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
+      <circle cx="6" cy="6" r="4.9" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M3.9 6.1 5.4 7.6 8.2 4.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

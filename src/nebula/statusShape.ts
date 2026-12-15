@@ -92,14 +92,31 @@ export function boardLook(
   return agent ? statusLook(agent, reason) : phaseLook(phase);
 }
 
+/** What a thread's dot offers besides its status, when you hover its row. */
+export interface DotExtras {
+  /** Whether its latest reply waits on you to decide something (Decisions'
+   *  read, decisions.ts); null or unset while that isn't known. */
+  asks?: boolean | null;
+  /** A reply of yours is queued to go when its turn ends. */
+  queued?: boolean;
+}
+
 /** The one thing a thread's status asks of you, offered on its dot when you
- *  hover its row (DotAction): read the turn you haven't seen, or answer
- *  what it's waiting on. Null when the status asks nothing. */
-export function dotAction(a: { status: AgentStatus; unseen: boolean; archived: boolean }): "seen" | "answer" | null {
+ *  hover its row (DotAction): read the turn you haven't seen, answer what
+ *  it's waiting on, or, once it's at rest with nothing left to decide, call
+ *  it done (archive it). Null when the status asks nothing. Done waits until
+ *  Decisions has read the thread and found nothing open: a thread working,
+ *  waiting, failed or with a reply queued is never offered it. */
+export function dotAction(
+  a: { status: AgentStatus; unseen: boolean; archived: boolean },
+  { asks, queued }: DotExtras = {},
+): "seen" | "answer" | "done" | null {
   if (a.archived) return null;
   if (a.status === "needs_feedback") return "answer";
-  if (a.status === "finished" && a.unseen) return "seen";
-  return null;
+  if (a.status !== "finished") return null;
+  if (a.unseen) return "seen";
+  if (asks) return "answer";
+  return asks === false && !queued ? "done" : null;
 }
 
 /** The plate a thread is drawn on carries its color in its sand; a small

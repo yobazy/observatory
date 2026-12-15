@@ -13,7 +13,7 @@ const MORE: Record<string, string> = {
     "The hero mockups are in `mockups/hero-mock.html` and `mockups/hero-mock-phone.png`, with the pricing grid first. The grid's three layouts side by side: `docs/pricing-grid-mock.pdf`.",
   a2: "I sketched the checkout first: the mockup is at `mockups/checkout.html`, and the plan is in `docs/checkout-plan.md`.",
   a8: "The command menu, open on an order: `docs/shots/orders-menu.png`. Notes for the copy are in `docs/command-menu.md`.",
-  a7: "The Lighthouse report before and after: `reports/lighthouse-before.html`, `reports/lighthouse-after.html`.",
+  a7: "The Lighthouse report before and after: `reports/lighthouse-before.html`, `reports/lighthouse-after.html`. The page as it loads, before and after: `reports/home-before.png`, `reports/home-after.png`.",
 };
 
 export function seedMade(note: (agent: Agent, entries: MadeEntry[]) => void) {

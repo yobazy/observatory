@@ -105,6 +105,7 @@ const HAND: Record<string, Default> = {
   "terminal-font": pref("terminalFont", TERM_FONTS[0].id, (p) => (TERM_FONTS.find((f) => f.id === p.terminalFont) ?? TERM_FONTS[0]).id),
   // Sessions
   "auto-close": pref("autoCloseSafe", true),
+  "made-under-rows": pref("madeUnderRows", true),
   "code-editor": pref("editor", ""),
   cleanup: cleanup("on", false),
   "cleanup-merged": cleanup("merged", true),
