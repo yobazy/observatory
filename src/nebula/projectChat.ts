@@ -146,6 +146,9 @@ export function eventText(line: string, name: (agentId: string) => string | unde
     const on = what === "NUDGE" || what === "REPLY" || what === "ASK archive" || what === "ARCHIVE" ? thread(target) : target;
     return `Didn't ${verb} ${on}: ${why}`;
   }
+  if ((m = body.match(/^refused REPORT: (.*)$/))) return `Didn't report the bug: ${m[1]}`;
+  if ((m = body.match(/^reported the bug to (Lead .+)$/))) return `Reported the bug to ${m[1]}`;
+  if ((m = body.match(/^bug report from (Lead .+?) \(agent [\w-]+\): ([\s\S]*)$/))) return `${m[1]} reports: ${m[2]}`;
   if ((m = body.match(/^passed to (Lead .+)$/))) return `Passed to ${m[1]}`;
   if ((m = body.match(/^archived ([\w-]+)$/))) return `Archived ${thread(m[1])}`;
   if ((m = body.match(/^removed the worktree on (\S+)$/))) return `Removed ${m[1]}`;
@@ -180,6 +183,7 @@ export function eventThread(line: string): string | null {
   if ((m = body.match(/^started \S+ \(agent ([\w-]+)\)$/))) return m[1];
   if ((m = body.match(/^(?:nudged|archived) ([\w-]+)$/))) return m[1];
   if ((m = body.match(/^refused (?:NUDGE|ASK archive|ARCHIVE) ([\w-]+): /))) return m[1];
+  if ((m = body.match(/^bug report from Lead .+? \(agent ([\w-]+)\): /))) return m[1];
   if ((m = body.match(/^the user archived (\S+) \(your ASK\)$/))) return m[1];
   if ((m = body.match(/^(?:the user said no to archiving|couldn't archive) ([\w-]+)\b/))) return m[1];
   return null;

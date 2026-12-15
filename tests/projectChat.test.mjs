@@ -371,3 +371,12 @@ test('an [observatory] line names the thread it is about, for the chat to open',
   assert.equal(eventThread('[observatory] the user merged #12 (your ASK)'), null);
   assert.equal(eventThread('[observatory] leads: Lead shop (/u/shop)'), null);
 });
+
+test('Given the REPORT lines, eventText() reads them in plain words and eventThread() opens the reporting lead', async () => {
+  const { eventText, eventThread } = await import('../src/nebula/projectChat.ts');
+  assert.equal(eventText('[observatory] reported the bug to Lead Observatory'), 'Reported the bug to Lead Observatory');
+  assert.equal(eventText("[observatory] refused REPORT: Observatory's lead isn't running; tell the user"), "Didn't report the bug: Observatory's lead isn't running; tell the user");
+  const line = '[observatory] bug report from Lead career-ops (agent lead9): ARCHIVE refused for a1';
+  assert.equal(eventText(line), 'Lead career-ops reports: ARCHIVE refused for a1');
+  assert.equal(eventThread(line), 'lead9');
+});

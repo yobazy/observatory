@@ -77,7 +77,8 @@ import { cleanUp, mergePr } from "./prs";
 import { holdsPrWork } from "./autoclean";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
 import type { LeadPet } from "./leadChat";
-import { checkVerdict, closeThread, onVerdicts, verdictKnown } from "./verdicts";
+import { checkVerdict, closeThread, onVerdicts, safeMark } from "./verdicts";
+import { archiveChecks, fileReport, observatoryLead, threadsFor } from "./leadReportRunner";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
 import { followReports, openAsk, sendReply } from "./workerReportRunner";
@@ -115,14 +116,6 @@ export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projec
     };
   }
   return out;
-}
-
-/** The turn a thread said ✅ Safe to close in, as a mark; null when it's
- *  not at rest saying so, undefined while its reply is unread. */
-function safeMark(a: Agent): string | null | undefined {
-  const v = verdictKnown(a);
-  if (v === undefined) return undefined;
-  return v?.tone === "done" ? `${a.status_changed_at}` : null;
 }
 
 async function turnSummary(a: Agent): Promise<string> {
@@ -452,6 +445,8 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   if (!actions.length) return;
   // Read afresh: the level may have changed since the card was read.
   const level = levelOf(allCards()[projectId]?.lead ?? lead);
+  // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
+  const checked = await archiveChecks(projectId, actions);
   const context = (): DecideContext => {
     const s = getState();
     const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
@@ -467,9 +462,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     });
     const prs = new Set(open.map((p) => p.number));
     const green = new Set(open.filter((p) => p.state === "open" && p.checks === "passing").map((p) => p.number));
-    const threads: DecideContext["threads"] = {};
-    for (const x of Object.values(s.agents))
-      threads[x.id] = { projectId: s.worktrees[x.worktree_id]?.project_id ?? null, archived: x.archived, safe: !!safeMark(x) };
+    const threads = threadsFor(s, checked);
     const worktrees: DecideContext["worktrees"] = {};
     for (const w of Object.values(s.worktrees)) {
       if (w.project_id !== projectId) continue;
@@ -497,6 +490,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       prs,
       green,
       worktrees,
+      reportTo: observatoryLead(),
     };
   };
   const inProject = (find: (w: State["worktrees"][string]) => boolean) =>
@@ -544,6 +538,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       if (!wt || p?.kind !== "found") throw new Error(`no PR #${number} in this project`);
       await mergePr(wt, p.pr);
     },
+    report: (text) => fileReport(projectId, leadId, text, tell),
   });
   const outcome = { n, ...(at !== undefined ? { at } : {}), lines: done.lines, asks: done.asks };
   updateLeadActs((x) => ({ outcomes: { ...x.outcomes, [leadId]: outcome }, history: [...x.history, { ...outcome, leadId }] }));
