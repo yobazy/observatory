@@ -59,49 +59,10 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* Running, Scheduled, Not running: a heading with its count that folds the
-   rows (a stand-in for S128's Group). */
-.job-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.job-group + .job-group {
-  margin-top: 10px;
-}
-.job-group.is-stopped {
+/* Running, Scheduled, Not running are Groups (group.css); Not running sits
+   a little apart. */
+.group.is-stopped {
   margin-top: 18px;
-}
-.job-group-head {
-  margin: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-.job-group-btn {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 2px 4px 2px 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-.job-group-btn:hover {
-  color: var(--text);
-}
-.job-group-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: var(--r-sm);
-}
-.job-group-count {
-  color: var(--faint);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 .sched-actions {
   display: flex;

@@ -19,6 +19,7 @@ import { PrGlyph } from "./Pr";
 import { RailButton } from "./RailButton";
 import { selectAgent } from "./selectAgent";
 import { Empty } from "./Marks";
+import { Group } from "./Group";
 import "../threadsPage.css";
 
 /** The page's view of the store; counting needs no state words' extras. */
@@ -39,6 +40,10 @@ function useVerdictsRead() {
   const [, bump] = useState(0);
   useEffect(() => onVerdicts(() => bump((n) => n + 1)), []);
 }
+
+/** Rows a group shows before "Show N more": a page has room for more than a
+ *  panel's five. */
+const PAGE_LIMIT = 20;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -137,22 +142,20 @@ export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed
         {list.length === 0 ? (
           <Empty mark={tab === "needs" ? "good" : "none"} line={EMPTY[tab]} />
         ) : (
-          // Plain group headings for now; S128's folding Group takes their place.
+          // Needs you, then Earlier, each folding, the first few showing;
+          // a tab with one kind is just its rows.
           groups(list).map((g, _, all) => (
-            <section key={g.id} className="tp-group" aria-label={g.title}>
-              {all.length > 1 && (
-                <h2 className="tp-group-head">
-                  {g.title} <span className="tp-count">{g.rows.length}</span>
-                </h2>
+            <Group key={`${tab}.${g.id}`} id={`threads.${tab}.${g.id}`} title={all.length > 1 ? g.title : undefined} items={g.rows} limit={PAGE_LIMIT} className="tp-group">
+              {(rows) => (
+                <ul className="tp-rows">
+                  {rows.map((r) => (
+                    <li key={r.agent.id}>
+                      <PageRow row={r} onOpen={() => open(r.agent)} onMenu={(e) => rowMenu.openFor(e, { Agent: r.agent })} />
+                    </li>
+                  ))}
+                </ul>
               )}
-              <ul className="tp-rows">
-                {g.rows.map((r) => (
-                  <li key={r.agent.id}>
-                    <PageRow row={r} onOpen={() => open(r.agent)} onMenu={(e) => rowMenu.openFor(e, { Agent: r.agent })} />
-                  </li>
-                ))}
-              </ul>
-            </section>
+            </Group>
           ))
         )}
       </div>

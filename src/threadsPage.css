@@ -52,15 +52,12 @@
   gap: 18px;
   padding-top: 14px;
 }
-.tp-group-head {
-  margin: 0 0 4px;
+/* Its groups (Group.tsx) line up with the rows' text. */
+.tp-group .group-head {
   padding: 0 10px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+}
+.tp-group + .tp-group {
+  margin-top: 0;
 }
 .tp-rows {
   list-style: none;
