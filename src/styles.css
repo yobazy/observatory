@@ -16596,13 +16596,11 @@ button.status-row:focus-visible {
   display: none;
 }
 
-/* A thread in one line: its plate carries its status, and its name its
-   weight. A second line, smaller and fainter, only when it's worth reading. */
+/* A thread in the river: its plate carries its status, and its name its
+   weight. Its second line, its state word then its latest line, smaller and
+   fainter. */
 .row.is-compact {
   padding: 5px 10px;
-}
-.row.is-one-line {
-  align-items: center;
 }
 .row.is-compact .row-main {
   gap: 1px;
