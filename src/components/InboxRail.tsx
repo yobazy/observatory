@@ -1,13 +1,14 @@
 // The queue on the left of Decisions (Inbox.tsx), in its groups (Group.tsx):
-// Open, Later, then a folded "Resolved · N" of what you answered here in the
-// last day (resolvedDecisions.ts), each showing its first few. The order the
-// rows show in is the one "3 of 9 ‹ ›" and j/k step through.
-import { useEffect, useMemo, useState, type RefObject } from "react";
+// Open, Later, then a folded "Resolved · N" of what you answered here or in a
+// thread's Read view in the last day (resolvedDecisions.ts), each showing its
+// first few. The order the rows show in is the one "3 of 9 ‹ ›" and j/k step
+// through.
+import { useMemo, type RefObject } from "react";
 import { useAppState } from "../nebula/store";
-import { CATCH_UP, readCard } from "../nebula/replycard";
 import { relativeTime } from "../nebula/status";
 import { dropStale, firstQuestion, pickedWords, staleIn, type Answer } from "../nebula/inboxAnswers";
-import { readResolved, resolvedSince, withResolved, type Resolved } from "../nebula/resolvedDecisions";
+import { answeringOf, promptLine, type Resolved } from "../nebula/resolvedDecisions";
+import { recordResolved as record, useResolved } from "../nebula/resolvedStore";
 import type { Waiting } from "../nebula/decisions";
 import { ListMotion } from "./ListMotion";
 import { Group } from "./Group";
@@ -19,52 +20,8 @@ export const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.sta
 /** Rows a group shows before "Show N more". */
 const LIMIT = 5;
 
-const RESOLVED_KEY = "observatory.decisions.resolved";
-let resolved: Resolved[] | null = null;
-const listeners = new Set<() => void>();
-
-function stored(): Resolved[] {
-  if (resolved === null)
-    try {
-      resolved = readResolved(localStorage.getItem(RESOLVED_KEY));
-    } catch {
-      resolved = [];
-    }
-  return resolved;
-}
-
-/** A card answered from here: what it asked and what you said. */
-export function recordResolved(w: Waiting, answer: Answer | null) {
-  const now = Date.now();
-  const q = firstQuestion(w.card);
-  const question = w.prompt ? promptLine(w.said, w.asked) : (q?.text ?? (w.earlier.length ? "Decisions left open earlier" : "Waits on your reply"));
-  const said = w.prompt || !answer ? "" : pickedWords(w.card, answer);
-  resolved = withResolved(stored(), { id: w.agent.id, name: w.agent.name, question, said, at: now }, now);
-  try {
-    localStorage.setItem(RESOLVED_KEY, JSON.stringify(resolved));
-  } catch {
-    // Kept for this visit only.
-  }
-  listeners.forEach((l) => l());
-}
-
-function useResolved(): Resolved[] {
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const l = () => bump((n) => n + 1);
-    listeners.add(l);
-    return () => void listeners.delete(l);
-  }, []);
-  return resolvedSince(stored(), Date.now());
-}
-
-/** What a thread stopped on a prompt is about, for its queue row: the
- *  headline of what it said this turn, else what you asked it. */
-function promptLine(said: string, asked: string): string {
-  const head = said ? (readCard(said).headline ?? said.split("\n").find((l) => l.trim()) ?? "") : "";
-  const text = (head || (asked.trim() === CATCH_UP ? "" : asked)).replace(/(\*\*|__|`)/g, "").replace(/\s+/g, " ").trim();
-  return text || "A choice in its terminal";
-}
+/** A card answered from here, recorded as the Read view's answers are. */
+export const recordResolved = (w: Waiting, answer: Answer | null) => record(answeringOf(w), answer);
 
 export function InboxRail({
   rail,
@@ -132,7 +89,7 @@ export function InboxRail({
         </Group>
       )}
       {done.length > 0 && (
-        <Group id="decisions.resolved" title="Resolved" items={done} limit={LIMIT} folded className="inbox-group" hint="What you answered here in the last 24 hours">
+        <Group id="decisions.resolved" title="Resolved" items={done} limit={LIMIT} folded className="inbox-group" hint="What you answered in the last 24 hours, here or in a thread">
           {(rs) => rs.map((r) => <ResolvedRow key={`${r.id}@${r.at}`} r={r} />)}
         </Group>
       )}
@@ -200,7 +157,7 @@ function RailRow({
   );
 }
 
-/** A decision you answered here: what it asked and what you said. A click
+/** A decision you answered: what it asked and what you said. A click
  *  opens its thread, while it's still there. */
 function ResolvedRow({ r }: { r: Resolved }) {
   const agent = useAppState().agents[r.id];

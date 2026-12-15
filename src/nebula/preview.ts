@@ -10,6 +10,7 @@ import { IS_WEB, isPreview, onFilesOpened } from "./client";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 import { noteMadePaths } from "./madeStore";
+import { openInApp } from "./openInApp";
 
 export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "csv" | "text" | "web";
 
@@ -123,7 +124,7 @@ export async function openPreview(paths: string[], from?: string | null, front?:
  *  with. */
 export function openFileAt(e: { metaKey: boolean; ctrlKey: boolean }, path: string, line: number | undefined, from: string | null) {
   if (e.metaKey || e.ctrlKey) {
-    void import("@tauri-apps/plugin-opener").then(({ openPath }) => openPath(path)).catch(() => flash("Couldn't open it in its app", 4000));
+    void openInApp(path);
     return;
   }
   void openPreview([path], from, undefined, line);

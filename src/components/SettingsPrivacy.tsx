@@ -4,6 +4,7 @@ import { savePrefs } from "../nebula/theme";
 import { flash, setState, useAppState } from "../nebula/store";
 import { clearUseLog, useLogPath } from "../nebula/uselog";
 import { momentsDir } from "../nebula/moments";
+import { openInApp } from "../nebula/openInApp";
 import { parsePeers } from "../nebula/machines";
 import { metricsHub, metricsOn } from "../nebula/metricsDesktop";
 import { IS_WEB } from "../web/platform";
@@ -100,8 +101,7 @@ function UsageLog() {
   };
   const showMoments = async () => {
     try {
-      const { openPath } = await import("@tauri-apps/plugin-opener");
-      await openPath(await momentsDir());
+      await openInApp(await momentsDir());
     } catch (e) {
       flash(`Couldn't show moments: ${errText(e)}`);
     }
