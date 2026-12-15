@@ -2037,3 +2037,5 @@ Acceptance criteria:
   - "open login" gives the hand-off to ⌘K.
 - Given a `do` send whose thread was archived since the box opened, then the result is not ok and says "Old docs is gone" (unit test on the main window's pure resolve step).
 - Given the sandbox under Xvfb with the hotkey pressed, then shots of: "go to garden" bringing the main window up on garden; "tell the blog thread to run the tests" closing the box with its note; "open login" opening ⌘K with the candidates. ⌥⌘ keys and the box over other apps still need a Mac check, as S99's do: note it in Status.
+
+Status: done
