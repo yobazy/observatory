@@ -487,14 +487,18 @@ impl Walk<'_> {
             && (first.is_none() || first == Some("-"))
             && !rest.iter().any(|a| a == "-c" || a == "-e")
         {
-            if let Some(text) = &input {
-                if let Some(why) = self.scan(text) {
-                    return Err(why);
+            // A heredoc or echo is read like `-c`'s code; only stdin it can't
+            // see (a pipe from another program) asks.
+            match &input {
+                Some(text) => {
+                    if let Some(why) = self.scan(text) {
+                        return Err(why);
+                    }
                 }
+                None => self.asks(format!(
+                    "`{name}` runs code piped into it, which Run free can't read, so it asks."
+                )),
             }
-            self.asks(format!(
-                "`{name}` runs code handed to it on stdin, which Run free can't check, so it asks."
-            ));
         }
         Ok(())
     }
