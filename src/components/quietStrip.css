@@ -1,0 +1,206 @@
+/* Settings › Notifications' day strip (QuietStrip.tsx, S135): the day
+   sky in the theme's raised colour, the night band dark in every theme, the
+   hours along a ground line, and two handles on quiet hours' edges. Under it,
+   the legend and the typed times share a line. */
+.setting > .quiet-strip {
+  grid-column: 1 / -2;
+}
+.setting > .quiet-strip {
+  margin-top: -4px;
+}
+.quiet-strip.is-off {
+  opacity: 0.45;
+}
+.quiet-strip-box {
+  position: relative;
+  user-select: none;
+}
+.quiet-strip-sky {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+  background: color-mix(in srgb, var(--raised) 80%, var(--panel));
+}
+.quiet-strip-sky svg {
+  display: block;
+}
+.quiet-strip-ground {
+  position: relative;
+  height: 20px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-md) var(--r-md);
+  background: color-mix(in srgb, var(--raised) 55%, var(--night));
+}
+.quiet-strip-hour {
+  position: absolute;
+  top: 3px;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 14px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.quiet-star {
+  fill: #efeadf;
+}
+.quiet-star.is-twinkling {
+  animation: quiet-twinkle 4.8s ease-in-out infinite;
+}
+@keyframes quiet-twinkle {
+  50% {
+    opacity: 0.2;
+  }
+}
+.quiet-sun-stem {
+  stroke: var(--amber);
+  stroke-width: 1;
+  opacity: 0.3;
+}
+.quiet-sun-halo {
+  fill: var(--amber);
+  opacity: 0.14;
+}
+.quiet-sun-ray {
+  stroke: var(--amber);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+.quiet-sun-disc {
+  fill: var(--amber);
+}
+.quiet-rise circle {
+  fill: var(--accent);
+}
+
+/* A handle: a 28px-wide grip around a line through the sky and a knob. */
+.quiet-handle {
+  position: absolute;
+  top: -4px;
+  height: 100px;
+  width: 28px;
+  display: grid;
+  place-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+.quiet-handle[aria-disabled="true"] {
+  cursor: default;
+}
+.quiet-handle-line {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 13px;
+  width: 2px;
+  border-radius: 1px;
+  background: #efeadf;
+  opacity: 0.9;
+  box-shadow: 0 0 0 1px rgb(10 14 34 / 0.35);
+}
+.quiet-handle-knob {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #efeadf;
+  border: 3px solid #0a0e22;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
+  transition: transform var(--dur-quick, 0.12s) var(--ease-snappy, ease-out);
+}
+.quiet-handle:hover .quiet-handle-knob,
+.quiet-handle.is-held .quiet-handle-knob {
+  transform: scale(1.2);
+}
+.quiet-handle.is-held :is(.quiet-handle-line, .quiet-handle-knob),
+.quiet-handle:focus-visible .quiet-handle-knob {
+  background: var(--accent);
+}
+.quiet-handle:focus-visible .quiet-handle-knob {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.quiet-strip-bubble {
+  position: absolute;
+  top: 6px;
+  width: 80px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.quiet-strip-bubble b {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The legend, and the typed times beside it. */
+.quiet-under {
+  display: flex;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.quiet-strip-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.quiet-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.quiet-key.is-off {
+  opacity: 0.4;
+}
+.quiet-key i {
+  flex: none;
+  display: block;
+}
+.quiet-key-moon {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: inset -3px 2px 0 0 var(--text);
+  transform: rotate(-20deg);
+}
+.quiet-key-sun {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--amber);
+}
+.quiet-key-rise {
+  width: 12px;
+  height: 6px;
+  border-radius: 6px 6px 0 0;
+  background: var(--accent);
+}
+.quiet-times {
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quiet-star.is-twinkling {
+    animation: none;
+  }
+  .quiet-handle-knob {
+    transition: none;
+  }
+}
+
+/* The row's hint floats up when something in it has focus; over the strip
+   it would hide what's being dragged, so not for the strip's handles and
+   typed times. */
+.settings-pane:not(.is-filtering) .setting:not(.is-hint-open):has(> .quiet-strip :focus) > .setting-text > .setting-hint {
+  opacity: 0;
+}

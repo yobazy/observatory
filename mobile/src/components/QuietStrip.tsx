@@ -4,11 +4,11 @@
 // along the ground. Quiet hours' two edges are handles, dragged in 15-minute
 // steps with a selection tap at each, saved once when let go; VoiceOver
 // adjusts them a step at a time. Views and Animated only (no SVG in the
-// build); the time math is nebula/quietStrip.ts.
+// build); the time math is the shared src/nebula/quietStrip.ts.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, Easing, PanResponder, StyleSheet, Text, View } from "react-native";
 import { minutesOf, type PushPrefs } from "@shared/nebula/pushPrefs";
-import { clock24, clockWords, dragTo, hourLabels, nightBands, nudge, STARS, stripSpan, stripSummary, stripTimes, xOf } from "@/nebula/quietStrip";
+import { clock24, clockWords, dragTo, hourLabels, nightBands, nudge, STARS, stripSpan, stripSummary, stripTimes, xOf } from "@shared/nebula/quietStrip";
 import { haptic } from "@/lib/haptics";
 import { native, useReduceMotion } from "@/lib/motion";
 import { C, LH, R, T } from "@/theme";

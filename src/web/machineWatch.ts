@@ -2,7 +2,9 @@
 // the status bar's Machines item, Settings › Machines). One watcher for the
 // whole window: every place that shows a machine asks for it to be watched,
 // it's looked at every 30 s and when the window is looked at again, and a
-// Retry looks at once. All of them read the same state.
+// Retry looks at once. All of them read the same state. When each machine
+// last answered is kept between runs (localStorage), so one that's been
+// asleep for days says so from the first look (S135).
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB } from "./platform";
@@ -10,7 +12,7 @@ import { getState, setState, useAppState } from "../nebula/store";
 import { isPreview } from "../nebula/client";
 import { savePrefs } from "../nebula/theme";
 import { machineList, migrateMachines, type Peer } from "../nebula/machines";
-import { finished, probeWeb, RECHECK_MS, RECONNECT_MS, started, type Health, type Probe } from "../nebula/machineHealth";
+import { finished, probeWeb, readSeen, RECHECK_MS, RECONNECT_MS, started, type Health, type Probe } from "../nebula/machineHealth";
 
 export type Machines = { here: string; peers: Peer[] };
 
@@ -40,6 +42,42 @@ function previewLook(url: string): Promise<Probe> {
   return new Promise((r) => setTimeout(() => r(p()), 600));
 }
 
+const SEEN_KEY = "observatory.machinesSeen";
+
+/** When the preview's made-up machines last answered: studio a few hours
+ *  ago, anything asleep two days ago. */
+function previewSeen(url: string): number | undefined {
+  const host = url.replace(/^https?:\/\//, "");
+  if (host.startsWith("pc.")) return undefined;
+  return Date.now() - (host.startsWith("studio.") ? 3 : 50) * 3600_000;
+}
+
+/** When `url` last answered, as kept from earlier runs. */
+function seenBefore(url: string): number | undefined {
+  if (isPreview()) return previewSeen(url);
+  try {
+    return readSeen(localStorage.getItem(SEEN_KEY))[url];
+  } catch {
+    return undefined;
+  }
+}
+
+function keepSeen(url: string, at: number) {
+  if (isPreview()) return;
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify({ ...readSeen(localStorage.getItem(SEEN_KEY)), [url]: at }));
+  } catch {
+    // Storage full or off: it's known again at the next answer.
+  }
+}
+
+/** A machine's state before its first look this run: nothing, or when it
+ *  last answered in an earlier one. */
+function remembered(url: string): Health | undefined {
+  const seenAt = seenBefore(url);
+  return seenAt ? { state: "checking", busy: false, seenAt } : undefined;
+}
+
 /** One look at a machine, without keeping the answer (Settings' Test). */
 export function look(url: string): Promise<Probe> {
   if (IS_WEB) return probeWeb(url);
@@ -51,11 +89,12 @@ export function look(url: string): Promise<Probe> {
 export async function checkNow(url: string, byHand = false): Promise<void> {
   if (looking.has(url)) return;
   looking.add(url);
-  put(url, started(health[url], byHand));
+  put(url, started(health[url] ?? remembered(url), byHand));
   const p = await look(url);
   looking.delete(url);
-  const { health: next, again } = finished(health[url], p);
+  const { health: next, again } = finished(health[url], p, Date.now());
   put(url, next);
+  if (next.seenAt && p.state === "connected") keepSeen(url, next.seenAt);
   if (again) setTimeout(() => watched.has(url) && void checkNow(url), RECONNECT_MS);
 }
 

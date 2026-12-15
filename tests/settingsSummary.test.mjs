@@ -138,6 +138,13 @@ test('Notifications says whether chimes play and when it is quiet, in 12-hour ti
   assert.equal(summaryFor('Notifications', { quietHours: false }, fresh), 'Notifications are on with chimes, and no quiet hours.');
 });
 
+test('Notifications writes quiet hours on a 24-hour clock when the Mac does, as the day strip under it does', () => {
+  assert.equal(
+    summaryFor('Notifications', { quietFrom: '22:30', quietTo: '07:00' }, at({ h24: true })),
+    'Notifications are on with chimes; quiet from 22:30 to 07:00.',
+  );
+});
+
 test('a clock time reads as 12-hour, with midnight and noon as 12', () => {
   assert.deepEqual(['00:00', '07:30', '12:00', '13:05', '22:00'].map(clockWords), ['12 AM', '7:30 AM', '12 PM', '1:05 PM', '10 PM']);
 });

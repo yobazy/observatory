@@ -1,11 +1,13 @@
-// Settings › Notifications' day strip (S108): quiet hours, the check-ins
-// and the morning brief drawn on a strip of the day that starts at 6 PM,
-// and the quiet hours' two edges dragged along it in 15-minute steps. The
-// time math lives here, pure, so its tests run under Node: where a time
+// Settings › Notifications' day strip (S108, the phone; S135, the desktop):
+// quiet hours, the check-ins and the morning brief drawn on a strip of the
+// day that starts at 6 PM, and the quiet hours' two edges dragged along it
+// in 15-minute steps. Both apps' strips (mobile's QuietStrip.tsx through
+// `@shared`, the desktop's components/QuietStrip.tsx) take their time math
+// from here, pure, so its tests run under Node: where a time
 // sits on the strip, what a drag lands on, the hour labels, and the line
 // that sums it up. Times are minutes since midnight, as pushPrefs.ts's
 // `minutesOf` gives them.
-import { daysWords, minutesOf, type PushPrefs } from "@shared/nebula/pushPrefs";
+import { daysWords, minutesOf, type PushPrefs } from "./pushPrefs.ts";
 
 export const DAY = 24 * 60;
 /** The strip starts at 6 PM… */
