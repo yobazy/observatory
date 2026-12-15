@@ -1,0 +1,162 @@
+/* The Threads page (ThreadsPage.tsx): tabs with counts under the top band,
+   then each group's rows. A row reads across: state word, name over project
+   · branch, machine and PR, age. */
+.tp-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px calc(20px + var(--lights-pad, 0px)) 0;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.tp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tp-tab:hover {
+  color: var(--text);
+}
+.tp-tab.is-on {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.tp-tab:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+  border-radius: var(--r-sm);
+}
+.tp-count {
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.tp-tab.is-on .tp-count {
+  color: var(--muted);
+}
+.tp-pick {
+  white-space: nowrap;
+}
+.tp-pick > span {
+  color: var(--faint);
+  font-size: 10px;
+}
+
+.tp-body {
+  gap: 18px;
+  padding-top: 14px;
+}
+.tp-group-head {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.tp-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tp-row {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) auto 52px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 13px;
+}
+.tp-row:hover {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+.tp-row:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+}
+.tp-word {
+  font-size: 12.5px;
+  min-width: 0;
+}
+.tp-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tp-name,
+.tp-where {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tp-where {
+  color: var(--faint);
+  font-size: 12px;
+}
+.tp-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tp-pr.is-merged {
+  color: var(--st-merged);
+}
+.tp-pr.is-closed,
+.tp-pr.is-draft {
+  color: var(--faint);
+}
+.tp-age {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The sidebar: under a project's threads, and its "in progress" mark. */
+.tp-show-all {
+  display: block;
+  margin: 2px 0 6px 30px;
+  font-size: 12px;
+}
+.pips.is-link {
+  cursor: pointer;
+}
+.pips.is-link:hover {
+  opacity: 0.75;
+}
+/* The river's hover covers the dots: the same link, in words. */
+.river-working {
+  align-self: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--st-running) 14%, transparent);
+  color: var(--st-running);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.river-working:hover {
+  background: color-mix(in srgb, var(--st-running) 22%, transparent);
+}
+.river-working:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+}

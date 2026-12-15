@@ -45,6 +45,7 @@ import { convoQuery } from "../nebula/convoSearch";
 import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
+import { openThreads } from "../nebula/threadsNav";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -182,6 +183,9 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages" }), "⇧⌘L");
   act("matrix", "Matrix: what to do next, across projects, by value for your time", () => setState({ view: "matrix" }), "⇧⌘R");
   act("inbox", "Decisions: every thread waiting on you to decide something", () => setState({ view: "inbox" }), "⌥⌘J");
+  act("threads", "Threads: every thread across projects and machines", () => openThreads());
+  act("threads-working", "Threads: Working", () => openThreads({ tab: "working" }));
+  act("threads-done", "Threads: Done", () => openThreads({ tab: "done" }));
   act("settings", "Settings", () => openSettings(), "⌘,");
   act("add", "Add a project", ctx.addProject, "⌘O");
   act("projects", "Hide or show projects", ctx.toggleProjects, "⌘B");

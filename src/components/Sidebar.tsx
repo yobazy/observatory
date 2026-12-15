@@ -33,6 +33,8 @@ import { Fold } from "./Fold";
 import { ListMotion } from "./ListMotion";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
+import { ShowAllThreads } from "./ThreadsPage";
+import { openThreads } from "../nebula/threadsNav";
 import { PreviewArea } from "./HoverPreview";
 import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
@@ -167,6 +169,7 @@ export function Sidebar({
       // A press on a task mustn't start dragging the project.
       <Fold open={open} id={tasksId} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
         <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => fold(false)} />
+        <ShowAllThreads projectId={p.id} />
       </Fold>
     )}
     {chip === "active" && <ActiveThreads projectId={p.id} />}
@@ -525,7 +528,7 @@ function ProjectRow({
             </span>
           )}
           <SyncMark repo={project.repo_path} />
-          <StatusPips needs={needs} running={running} unseen={unseen} />
+          <StatusPips needs={needs} running={running} unseen={unseen} onWorking={() => openThreads({ tab: "working", project: project.id })} />
           {running + needs + unseen === 0 && index !== null && index < 9 && (
             <kbd className="project-key">⌘{index + 1}</kbd>
           )}
