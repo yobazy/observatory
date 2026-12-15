@@ -1649,6 +1649,8 @@ Acceptance criteria:
 - Given a reaction added twice, then it's removed; given a reload, then marks persist (unit test on the store).
 - Given the sandbox, hovering a reply and your own message shows the toolbar; Reply fills the reply box with the quote; a reminder set for 1 minute (test hook) surfaces the thread in Follow up (screenshots).
 
+Status: built in #370, merged 2026-12-15. A hover toolbar on every Read view message, yours (top left) and replies (top right): the marks ✓ 👍 ❤️ 👀 ❓ as chips under the message (❓ also flags Follow up), Reply (first 200 characters quoted in the box), Copy, and ⋯ with Remind me (1 hour / 6 PM / 9 AM / next Monday), Save as note, Point at this and Copy link to thread (new `observatory://thread?agent=` link). A reminder shows "Reminder · … ×" at the top of the thread, then flags the thread to the top of Follow up with a "Reminder" tag and a quiet-hours-aware banner (60 s check, `reminderRunner.ts`). Calls: marks sit in the toolbar itself, Remind me opens as a second menu, one reminder per thread, next week = Monday 9 AM, dev-only "In 1 minute (test)" hook. Not checked: macOS WebKit, the banner, the deep link through the OS, the phone; reminders don't fire from the web build.
+
 ### S121: ⌘K finds pictures and files the agents made, and says what each result is
 As a user, I want ⌘K to also find the pictures, mockups and files my threads made, with each result saying what it is and how old it is, so that one box finds anything.
 Notes:
@@ -1661,6 +1663,8 @@ Acceptance criteria:
 - Given entries linking `/x/a.png` twice and `/x/b.pdf`, then the index holds two items, newest first (unit test).
 - Given "mock" typed in the sandbox, then thread and Made results mix with their meta on the right (screenshot).
 
+Status: built in #374, merged 2026-12-15. ⌘K searches Made (pictures, PDFs, HTML mockups, Markdown docs from replies, preview opens and shelves; `src/nebula/madeIndex.ts`, newest first, 500 cap, one per path, thread on each, `latestFor` for S127). Every row has right-side meta ("Thread · project · age", "Mockup · project · age", "Command"). Empty query shows Recent then Needs you. ⌘↩ opens a thread in its machine's window (or this Mac's served page) and a file in its own app. The footer has the ⌘↵ hint and "Showing the best 50."; calls: replies only (not your messages or steps), ↩ previews a file and ⌘↩ opens it in its app, a local thread falls back to opening here when This Mac's server is off, caps now 50, demo thread renamed "Share Sheet Mockups"; not checked: macOS WebKit, the Tauri window, ⌘↩ against real machines and openPath, real transcripts.
+
 ### S122: Each thread row says its state in a coloured line, apart from the unread dot
 As a user, I want every thread row in the sidebar to say in a short coloured line what it's doing (Needs you, Working, Ready for review, Failed) with a separate dot for unread, so that I can scan the sidebar without decoding dots.
 Notes:
@@ -1671,6 +1675,8 @@ Notes:
 Acceptance criteria:
 - Given each status combination, then the right word (unit tests).
 - Given the sandbox with a waiting, a running, an idle-with-PR and a failed thread, then each row reads its word in its colour, and unread rows have the right-edge dot (screenshot, both themes).
+
+Status: built in #368, merged 2026-12-15. Every thread row (river, tasks column, Active chip, phone web sidebar) now leads its second line with a coloured state word from the pure `stateWord()` in statusShape.ts (Needs you, Working, Ready for review, Failed, Done, plus New and Offline), and unread is a separate accent dot at the row's right edge. Calls: compact rows always show line two; a draft PR counts as Ready for review; fresh reads New and disconnected reads Offline; archived threads read Done; in rows the plate's green unread ring gives way to the dot. Not checked: macOS WebKit or Tauri, a live ✅ verdict, the other five themes.
 
 ### S123: A Threads page: Active, Needs you, Working, Done and Archived, sorted and filtered
 As a user, I want one page listing every thread across projects and machines, with tabs for Active, Needs you, Working, Done and Archived, sortable by status, last activity, name, project, branch, machine and PR, and filterable by project, so that I can find and tidy any thread.
@@ -1686,6 +1692,8 @@ Acceptance criteria:
 - Given running, finished-unread, finished-seen and archived threads across two projects, then Working holds only the running ones, Done only the unarchived finished ones newest first, and the tab counts match (unit tests).
 - Given the sandbox, the page with each tab (Working and Done included) and sorted by machine (screenshots).
 
+Status: built in #375, merged 2026-12-15. A Threads page (rail "All threads", ⌘K "Threads" / "Threads: Working" / "Threads: Done", sidebar "Show all N" when a project has archived threads, and the project's in-progress dots or the river hover's "N working" chip, which opens Working filtered to that project) lists every thread across projects and machines. It has tabs Active / Needs you / Working / Done / Archived with live counts, Needs you then Earlier groups, a sort menu (status, last activity, name, project, branch, machine, PR) and a one-project filter. The tab and sort are remembered. Pure `threadsPage.ts` has 11 unit tests. Calls: sort applies to every tab (default last activity, so Done reads newest first); plain group headings for S128 to swap; the new rail button is "All threads" because "Threads" already switches the sidebar list. Not checked: macOS WebKit, the Tauri window, the real daemon or a real second machine.
+
 ### S124: Decision options say what will happen, and Confirm waits for a pick
 As a user, I want each option in a decision to show its short label in bold and, under it in grey, what the agent will do if I pick it, with a single Confirm that stays off until I've picked, so that I choose knowing the consequence.
 Notes:
@@ -1697,6 +1705,8 @@ Acceptance criteria:
 - Given "A — Ship today: tag and publish now", "B Monday", and an option with an indented second line, then labels and details split as expected (unit tests).
 - Given the sandbox, a decision before and after picking: Confirm off, then on (screenshots).
 
+Status: built in #372, merged 2026-12-15. Each decision option is a radio row with a bold label, a grey detail (split at the first " — ", " – ", " - " or ": " outside brackets, quotes, code and bold when the label part is under 60 characters, or taken from an indented line under the option) and a letter key. The earlier-decision answer buttons (Read view and Decisions panel) and superseded decisions show the label, then the detail in grey after a dash. Click or letter picks; Confirm (off until a pick) sends, as do a double-click and Enter on the picked row; Decisions keeps its Send as the Confirm. Setting "Preselect the recommended option", default off. Pure `askOptions.ts` and `confirmPick.ts`, 10 tests. Calls: en dash also splits; a marker-only detail ("— recommended") doesn't split; clicking the picked row keeps it picked; the phone shows the whole option through `optionText`. Not checked: WebKit, the Tauri window, mobile tsc.
+
 ### S125: Step through decisions with "1 of N ‹ ›"
 As a user, I want the Decisions panel's open card to say "3 of 9" with ‹ › buttons, so that I can work through them without the list.
 Notes:
@@ -1704,6 +1714,8 @@ Notes:
 - Same counter in S123's page header is not needed.
 Acceptance criteria:
 - Given 3 decisions, then the counter and buttons step 1→2→3, and send on 2 shows "2 of 2" next (unit test on the index helper; screenshot).
+
+Status: built in #377, merged 2026-12-15. The open Decisions card shows "3 of 9 ‹ ›" at the right of its head. It follows the list's order (Later cards last), greys out at the ends, and after Send it moves to the card that took the sent one's place. j/k use the same pure helper (`decisionStep.ts` `stepIn`, which works on the visible order so S128's groups can feed it). Calls: shown only with 2 or more cards; the count includes Later cards; ItemHead moved to `InboxHead.tsx` (Inbox.tsx 818 to 767 lines). Not checked: macOS WebKit, the Tauri window, the real daemon, a narrow window.
 
 ### S126: "› N earlier steps" folds the work above the latest step
 As a user, I want a long turn's earlier step groups folded behind one "› N earlier steps" line, with the latest step showing, so that a working thread shows what it's doing now without a wall of tool calls.
@@ -1715,6 +1727,8 @@ Acceptance criteria:
 - Given a failed tool call, then one warning line (unit test).
 - Given the sandbox with `scripts/fake-steps.py`, the fold and its opened state (screenshots).
 
+Status: built in #384, merged 2026-12-15. The turn under way folds its earlier runs of steps behind "› N earlier steps" (a count of tool calls) once it has 3 or more, opening in place with the scroll anchor kept; a failed call reads as "⚠ Failed · Ran npm run lint" in the error colour, opening to its output (`stepFold.ts`, `EarlierSteps.tsx`). Calls: only while the last turn is under way (finished turns keep Worked for), the fold hides the agent's short messages between runs too, it stays open for the turn once opened, the run's sentence names only the calls that worked. Not checked: macOS WebKit and the Mac window (Chromium preview and the Linux sandbox only).
+
 ### S127: Hover a thread's dot to mark it done, and see what it made under the row
 As a user, I want a thread's status dot to become a checkmark on hover that marks it done, and the pictures it made shown small under its row, so that I can close finished work and recognise threads by what they made.
 Notes:
@@ -1723,6 +1737,8 @@ Notes:
 Acceptance criteria:
 - Given an idle thread with no decision, then `dotAction` is done; waiting, then answer (unit tests).
 - Given the sandbox, hovering a finished thread shows the check, clicking archives with Undo; a thread with two pictures shows their thumbnails (screenshots).
+
+Status: built in #379, merged 2026-12-15. Hovering an idle (finished, read) thread with no open decision turns its dot into a circled check, Done, which archives it with Undo. Undo unarchives it and reopens it if it was open. The click checks the thread again first. Never offered while working, waiting, failed, unread, with a reply queued, or before Decisions has read it. A read thread with an open decision gets Answer. Up to 3 of the thread's newest pictures from S121's Made index show under its row on a tree line, in both layouts (40px in the two-column task list, 32px in the river). Settings › Sessions › Thread rows › "Show what threads made under them" (on). Calls: pure `dotAction(agent, {asks, queued})` and `markDone.ts`. Settings' ClosingThreads moved to SettingsThreads.tsx. Not checked: macOS WebKit, the Tauri window, real daemon archive/unarchive, thumbnails from real files.
 
 ### S128: Groups fold with counts, show the first few, and keep resolved work folded
 As a user, I want lists of threads and decisions grouped with a count, folding, showing the first five with "Show N more", and a folded "Resolved · N" at the end, so that long lists stay short.
@@ -1733,6 +1749,8 @@ Acceptance criteria:
 - Given 12 items with limit 5, then 5 shown and "Show 7 more" (unit test).
 - Given the Decisions panel with answered decisions, then a folded "Resolved · 3" (screenshot).
 
+Status: built in #381, merged 2026-12-15. A shared `Group` (count, fold remembered per list id, `limit` with "Show N more", Fold's motion; pure `nebula/group.ts`) groups Decisions as Open / Later / folded "Resolved · N" (answered from the panel in the last 24 h, `nebula/resolvedDecisions.ts`), the Threads page's Needs you / Earlier, the sidebar's Recent chip (first 5 of every visited project, no fixed 7) and Automations / Schedules in place of S129's JobGroup. The stepper still counts open and later cards in rail order, and a stepped-to card past the first five is revealed. Calls: Resolved counts only answers sent from Decisions; the Threads page shows 20 rows before "Show N more"; folds are remembered but "Show N more" isn't; Automations groups have no limit. Not checked: macOS WebKit, the Tauri window, the phone web width.
+
 ### S129: Scheduled jobs read as sentences, with the ones not running set apart
 As a user, I want Automations and Scheduled tasks to say each job's cadence and next run in words, with anything paused, not loaded or stale in its own "Not running" group, so that I can see at a glance what will run and what won't.
 Notes:
@@ -1741,6 +1759,8 @@ Notes:
 Acceptance criteria:
 - Given a daily, hourly and paused job at a fixed now, then the lines (unit tests).
 - Given the sandbox's Automations, the groups (screenshot).
+
+Status: built in #369, merged 2026-12-15. Scheduled tasks and background jobs each read "cadence · next run" under their name (pure `cadenceLine`, `cadenceGroup` and `cadenceGroups` in `src/nebula/cadence.ts`) and sit in Running, Scheduled and Not running groups with counts and a fold (a `JobGroup` heading standing in for S128's Group). The preview has demo scheduled tasks. Calls: its own module because `automations.ts` is near 600 lines and `schedules.ts` imports it; groups per section; lowercase "am"; a task whose last run failed counts as Not running, and one whose thread is working counts as Running. Not checked: macOS WebKit, the Tauri window, real launchd jobs and real scheduled tasks (Chromium preview only).
 
 ### S130: A thread on a machine that's offline says so, and the reply box waits
 As a user, I want a thread whose machine I can't reach to show a card saying so, when it was last seen and what to do, with the reply box disabled and saying why, so that I don't type into a thread that can't hear me.
@@ -1752,6 +1772,8 @@ Acceptance criteria:
 - Given a thread on an unreachable machine, then `canSend` is false with the reason (unit test).
 - Given the sandbox with pc's hub stopped, the card and disabled box; after starting it, both clear (screenshots).
 
+Status: built in #376, merged 2026-12-15. A thread on an unreachable machine shows a card over the reply box ("pc is unreachable · since 2:14 PM", why from the probe state or this Mac's network, Check again = hub retry + `checkNow`) and its reply box is disabled with "Messages can't be sent until pc reconnects.", draft kept; both clear when the hub reconnects. Pure `offlineThread.ts` (`sendGate`, `offlineTitle`, `offlineWhy`), 5 tests. Calls: card in the dock over the box; blocked while reconnecting too; Continue offers hidden while offline. Not checked: a real paired hub stopped/started (screenshots use the preview's `?hub=down` mock), macOS WebKit, Tauri window.
+
 ### S131: A strip under the reply box: permission mode, model · effort, context
 As a user, I want a quiet line under the reply box showing the thread's permission mode (red when it runs free), its model and effort, and how full its context is, so that I know what the thread can do before I send.
 Notes:
@@ -1761,6 +1783,8 @@ Notes:
 Acceptance criteria:
 - Given agents with each mode, model and effort, then the strip's words (unit test on a `stripParts()` helper).
 - Given the sandbox, the strip on a Run free and an Ask me thread (screenshots).
+
+Status: built in #367, merged 2026-12-15. A 12px muted strip under the reply box: the project's mode word (Run free in the error colour; it opens the project's Permissions row), model · effort ("Opus 5.5 · high", from the log's model first), and the context ring moved in from beside the box with "62% left"; `stripParts()` in `src/nebula/composerStrip.ts`, with `onMode`/`onModel` button props as S132's seam. Calls: no mode word for leads, since their own guard decides; the log's model wins over an alias and keeps `[1m]`; the strip shows only with the reply box. Not checked: macOS WebKit, the Tauri window, the phone web layout, the real daemon.
 
 ### S132: Change a thread's mode and model from the strip, each choice explained
 As a user, I want the strip's mode and model to open menus where each choice has a one-line description and a number key, and the model menu warns that switching re-reads the whole thread, so that I can change them on a running thread knowingly.
@@ -1772,6 +1796,8 @@ Acceptance criteria:
 - Given an idle thread, choosing a model sends the right command (unit test on the command builder; sandbox with `fake-agent.sh` records it).
 - Given the menus open, each choice has its line and key (screenshot).
 
+Status: built in #380, merged 2026-12-15. The strip's mode opens the project's three levels (`PERMISSION_LINES`, keys 1–3; Run free "Applies to new threads in this project") and its model opens Claude's models and efforts (keys 1–9, a line each, footer on the re-read and on Claude Code saving the default); an idle Claude thread gets `/model <alias>` or `/effort <level>` typed in (queued while working), a model switch past 50% context asks first, and other CLIs change their launch setting for new threads. Verified against Claude Code 2.1.347 in a throwaway config; `fake-agent.sh` records the commands (sandbox probe). Calls: mode is project-wide and says so; Fable included; Codex shows efforts only; no project-level model, so the fallback is the CLI's setting. Not checked: the Tauri window, Codex's own commands, a live bypass thread switched off Run free; `/model` also changes Claude Code's default for new sessions.
+
 ### S133: The inspector opens on the thread's machine, repo and branch, with Plan and Details
 As a user, I want the inspector to start with where the thread runs (machine, repo, branch) and to have Plan and Details tabs showing its todo list and its MCP servers' health, so that I can see a thread's surroundings in one place.
 Notes:
@@ -1780,6 +1806,8 @@ Acceptance criteria:
 - Given a thread with todos and an MCP status entry, then Plan and Details show them (unit tests on the pure readers).
 - Given the sandbox, the inspector's header and both tabs (screenshots).
 
+Status: built in #373, merged 2026-12-15. The inspector's head shows the machine, repo, branch (copyable) and checkout path. Plan shows the latest todo list from any turn, marked when it's from an earlier one. Details shows model, effort, permissions, started, turns and MCP servers, folded from Claude Code's `deferred_tools_delta` and `mcp_instructions_delta` lines (`transcript_mcp.rs`), problems first, or "No MCP servers reported". Calls: new tabs go after the old ones, and the inspector's tabs are tightened to fit 320px (they scroll past that, keeping the current one in view); a server is connected while it has tools or instructions. Not checked: macOS WebKit, the Tauri window, the phone sheet, a real daemon, and a remote machine's tag in the head.
+
 ### S134: Each Settings page opens with one sentence about how things stand
 As a user, I want every Settings page to start with one plain sentence describing its current state ("Notifications are on; quiet from 10 PM to 7 AM."), so that I know where I stand before reading the controls.
 Notes:
@@ -1787,6 +1815,8 @@ Notes:
 Acceptance criteria:
 - Given default prefs and changed prefs, then each tab's sentence (unit tests, one per tab).
 - Given the sandbox, three Settings pages with their sentence (screenshot).
+
+Status: built in #366, merged 2026-12-15. Every Settings page opens with a muted sentence under its title from `summaryFor(tab, prefs, state)` in `src/nebula/settingsSummary.ts` (16 unit tests, one per tab, all under 120 characters); calls: Notifications' "on" is the chime switch, Projects describes the defaults for every project, Dispatch names triage, the check before done and parking; not checked: WebKit and the Tauri window (Chromium preview only).
 
 ### S135: Quiet hours as a day strip on the desktop, and machines say when they were checked
 As a user, I want the desktop's quiet hours drawn as the iPhone's day strip (S108) with handles to drag, and each machine to show when it was last checked with Check again, so that the desktop matches the phone and machine state is never a guess.
@@ -1798,6 +1828,8 @@ Acceptance criteria:
 - Given a health result, then `checkedAt` is set (unit test).
 - Given the sandbox, the strip and a machine's check line (screenshots).
 
+Status: built in #378, merged 2026-12-15. The desktop's quiet hours are now the phone's day strip (`QuietStrip.tsx`, shared maths in `src/nebula/quietStrip.ts`, imported by mobile through `@shared`), with draggable, arrow-key edges and the typed times under it. `machineHealth.ts` gets `checkedAt`/`seenAt`, and Settings › Machines, the status bar Machines item and `MachineTag` tooltips say "Checked at … · Check again", or "Seen Dec 12 · checked at …" when a machine has been down over a day. Calls: no second summary on the desktop strip; night dark in both themes; the device clock everywhere, including S134's sentence; Check again replaces Retry in Settings › Machines; the last-seen time is kept in localStorage. Not checked: macOS WebKit, the Tauri window, a real day-long outage, VoiceOver; two mobile test files (quietStripView, arrival) fail to load on main and here.
+
 ### S136: Empty places teach: an icon, a sentence, one button
 As a user, I want every empty list to show an icon, one sentence on what goes there and one button to start, so that an empty screen tells me what to do.
 Notes:
@@ -1807,6 +1839,8 @@ Acceptance criteria:
 - Every `Empty` call has a line under 100 characters, and where an action exists, a button (a test that greps call sites).
 - Given the sandbox, four empty states (screenshots).
 
+Status: built in #382, merged 2026-12-15. Every `Empty` (26 calls in 20 files, including #373's two) leads with its page's icon (`icon` names from the new `EmptyIcons.tsx`), says in one sentence under 100 characters what shows there, and offers its next step as a button. New buttons: Refresh, New task, Show all settings, Back to threads, Ungroup, Show 30 days, Clear search, Show open ideas. `tests/emptyStates.test.mjs` parses every call site. Calls: icons by name so call sites need no new imports (the shapes are drawn a second time); actions are real buttons; board column slots get the stage's hint as their sentence but no icon. Not checked: macOS WebKit, the compact panes and the states the demo data can't reach.
+
 ### S137: Read view detail: Normal, Thinking or Verbose
 As a user, I want to choose how much of the work the Read view shows: Normal (replies, folded steps), Thinking (plus thinking open) or Verbose (every step open with its output), so that I can follow closely when I need to.
 Notes:
@@ -1815,6 +1849,8 @@ Notes:
 Acceptance criteria:
 - Given each level, then the row planner's open flags (unit test).
 - Given the sandbox, one thread in each level (screenshots).
+
+Status: built in #386, merged 2026-12-15. Normal, Thinking or Verbose Read view detail (`readDetail.ts`), set in Settings › Reading & previews › Read view › Detail (three cards with previews) or for one thread from its band's ⋯. Normal is unchanged. Thinking opens the "Thought" folds. Verbose opens every run, each output and diff (outputs load as they near view), and finished turns' work, and skips S126's earlier-steps fold. Calls: a thread's own level is stored in desktop prefs as `threadReadDetail[agentId]`, pruned with the thread and cleared when it matches Settings; Verbose leaves "N earlier turns", the failed-line fold and subagent sheets as they are. Not checked: macOS WebKit, the Tauri window, the real daemon.
 
 ### S138: A thread can start a thread on another machine
 As a user, I want an agent in one of my threads to be able to start a new thread on another machine I've paired (the Mac starting one on pc, or pc on the Mac), in a project there, with a task, so that handing work to pc doesn't need me to paste a prompt.
@@ -1828,3 +1864,5 @@ Acceptance criteria:
 - Given the sandbox with a second sandbox hub as "pc", then `observatory spawn --on pc --project shop "say hi"` from a Mac sandbox thread starts a thread there, visible in the Mac app's sidebar under pc (screenshot), and the command prints its id.
 - Given an unknown machine or project, then a one-line error listing the right names (unit tests).
 - Given no token in the env, then it refuses (unit test).
+
+Status: built in #383, merged 2026-12-15. `observatory spawn --on <machine> --project <name> [--worktree <branch> [--base <ref>]] [--kind claude|codex] "<task>"`, plus `observatory machines` and `observatory projects --on <machine>`. It is the app binary, on each thread's PATH from `~/.config/observatory/bin`. It talks over a 0600 Unix socket (`~/.config/observatory/agent.sock`, held by the app or the serve), only with `OBSERVATORY_AGENT_TOKEN`, which a SessionStart hook in every worktree adds to Claude Code's `$CLAUDE_ENV_FILE`; the token is in no prompt, task or log. The local Observatory forwards with the existing pairing to the other serve's new `GET /agent/projects` and `POST /agent/spawn` (any paired device, phones included). That serve sends `CreateWorktree`/`CreateAgent` the way + does, so the thread shows under that machine at once with its first prompt. No `types.ts` or nebula tag change. The scope guard reads it as `nebula spawn` (own project by name, leads refused, top lead anywhere, `spawns.log` and traffic lines) and the socket asks the guard again, refusing a spawn that names no thread. Calls: the PATH folder instead of `~/.local/bin`; `--on <this machine>` refused; an existing branch's worktree reused. Seen end to end in a two-machine sandbox on pc (desktop app under Xvfb, pc's serve behind a header proxy, fake agent emulating the env file and Bash hooks). Not checked: macOS (Keychain, the app itself), a real Claude Code thread, Codex spawners (no env hook), a device kind so only machines can spawn (follow-up), and pc→Mac, where pc's threads get no token without the app's hooks there and pc can't pair with the Mac's serve outside the app (follow-ups).
