@@ -10,6 +10,8 @@ import { MISSING, pastesBlock } from "../../nebula/pastes";
 import { sendAllText, type SendHow } from "../../nebula/steer";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
+import { readerAnswer } from "../../nebula/resolvedDecisions";
+import { recordResolved } from "../../nebula/resolvedStore";
 import type { Entry } from "../../nebula/transcript";
 import type { Agent } from "../../nebula/types";
 import type { Draft, Pointed } from "./useDraft";
@@ -119,6 +121,8 @@ export function useSend(o: {
       sending.current = false;
       return void flash(MISSING, 6000);
     }
+    // The decisions it answers, for Decisions' Resolved, as an answer sent from there is.
+    const answers = readerAnswer(dec.latestCard, dec.picks, o.d.draft, dec.undecided);
     const was = { draft: o.d.draft, tapped: dec.tapped, pointed: o.pointed, pastes: o.pastes.take() };
     o.d.setDraft("");
     dec.setTapped(NO_TAPS);
@@ -132,6 +136,7 @@ export function useSend(o: {
       // Steered in mid-turn, or the turn stopped first; else as it always goes.
       const went = how === "steer" || how === "interrupt" ? (await typeNow(agent, text, how), "sent" as const) : await enqueue(agent, text, { turnEndedAt, by: "reader" });
       dec.setQueued({ entry: latest, picks: dec.picks, text, how: went });
+      if (answers) recordResolved({ id: agent.id, name: agent.name, card: dec.latestCard, earlier: dec.undecided, prompt: null }, answers);
       // A queued one shows in the queue instead, a command on the working line.
       setOutbox(went === "queued" || commandOf(text) !== null ? null : { text, after, at, sent: true });
       if (went === "queued") flash(`Queued for ${agent.name}: sent when its turn ends`);
