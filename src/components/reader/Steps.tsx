@@ -128,7 +128,7 @@ export const Thought = memo(function Thought({ thought, open = false }: { though
  *  opens to what it printed; a run where every call failed is only that
  *  line. A command says how long it took, and its exit code when it failed;
  *  each call's output shows when asked. In Verbose (readDetail.ts) the run
- *  starts open (`open`) and so does each output (`outputs`).
+ *  starts open (`open`) and so does each output and diff (`outputs`).
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx,
  *  src/renderer/src/components/native-chat/tools/tasks/NativeChatBackgroundTaskRun.tsx */
@@ -239,7 +239,7 @@ export const Steps = memo(function Steps({
                 )}
                 {diff ? (
                   // A move alone or an empty new file has no lines to show.
-                  change!.rows.length > 0 && <StepDetail detail={s.detail!} path={s.target} />
+                  change!.rows.length > 0 && <StepDetail detail={s.detail!} path={s.target} shown={outputs} />
                 ) : (
                   (s.detail || (src && hasOutput(s))) && <StepOutput step={s} shown={outputs} />
                 )}

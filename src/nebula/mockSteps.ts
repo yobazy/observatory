@@ -83,7 +83,15 @@ export function workingThread(root: string, nowSec: number): Entry[] {
   return [
     ...stepsThread(root, nowSec - 120),
     { n: 9, kind: "you", text: "make the total a const and run every check again", at: at(60), steps: [] },
-    { n: 10, kind: "claude", text: "Reading the cart code first.", at: at(58), steps: [] },
+    {
+      n: 10,
+      kind: "claude",
+      text: "Reading the cart code first.",
+      at: at(58),
+      steps: [],
+      // What it thought, for the Read view's Thinking level (readDetail.ts).
+      thought: { text: "The total is reassigned in the loop, so making it a const means summing into a new name. Read the cart and its test before touching it.", secs: 4 },
+    },
     run(11, 57, [
       { tool: "Read", target: `${root}/src/cart.ts`, ok: true },
       { tool: "Read", target: `${root}/src/cart.test.ts`, ok: true },
@@ -92,7 +100,8 @@ export function workingThread(root: string, nowSec: number): Entry[] {
     run(12, 50, [{ tool: "Edit", target: `${root}/src/cart.ts`, ok: true, detail: "-  let total = 0;\n+  const total = 0;" }]),
     { n: 13, kind: "claude", text: "Now the checks.", at: at(45), steps: [] },
     run(14, 44, [
-      { tool: "Bash", target: "npm test", ok: true, exit: 0, startMs: ms(44), endMs: ms(30) },
+      // An id, so its output can be asked for (the preview makes one up).
+      { tool: "Bash", target: "npm test", ok: true, exit: 0, startMs: ms(44), endMs: ms(30), id: "toolu_demo_npm_test" },
       {
         tool: "Bash",
         target: "npm run lint",
@@ -107,6 +116,9 @@ export function workingThread(root: string, nowSec: number): Entry[] {
       { tool: "Edit", target: `${root}/src/cart.ts`, ok: true, detail: "-  total += line.price;\n+  const sum = total + line.price;" },
       { tool: "Bash", target: "npm run lint", ok: true, exit: 0, startMs: ms(26), endMs: ms(22) },
     ]),
-    run(16, 20, [{ tool: "Bash", target: "npm run e2e", ok: null, startMs: ms(20) }]),
+    {
+      ...run(16, 20, [{ tool: "Bash", target: "npm run e2e", ok: null, startMs: ms(20) }]),
+      thought: { text: "Lint passes with the sum in its own const. The end-to-end run is the last check left.", secs: 2 },
+    },
   ];
 }

@@ -6,6 +6,7 @@
 .rdl-preview {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
   height: 76px;
   margin-bottom: 6px;
