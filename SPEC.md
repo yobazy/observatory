@@ -2013,6 +2013,8 @@ Acceptance criteria:
 - Given the sandbox with a stand-in OpenAI-compatible server on 127.0.0.1 set as the endpoint (one answer: "can you bring up the stuff I have to decide" → navigate to decisions; one that sleeps 6 s), then shots of the waiting row, the guessed row, the unreachable row, and Settings › Shortcuts with the Test result (screenshots).
 - Given pc's real Ollama reachable, the Test button returns a navigate within 4 s once warm. Record the time in Status.
 
+Status: done
+
 ### S144: Quick entry does it too: a command shows a Do line and runs in the main window
 As a user, I want Quick entry (S99) to notice when what I typed or dictated is a command, show "Do: …" instead of where the message goes, and run it in the main window, so that I can say "go to garden" or "pick B" from any app.
 Notes:
