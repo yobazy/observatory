@@ -141,3 +141,22 @@
 .pips.is-link:hover {
   opacity: 0.75;
 }
+/* The river's hover covers the dots: the same link, in words. */
+.river-working {
+  align-self: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--st-running) 14%, transparent);
+  color: var(--st-running);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.river-working:hover {
+  background: color-mix(in srgb, var(--st-running) 22%, transparent);
+}
+.river-working:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-cursor);
+}
