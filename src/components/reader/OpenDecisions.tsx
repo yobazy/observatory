@@ -1,7 +1,6 @@
 // Decisions left open on earlier replies, over the reply box.
 import { DECLINE, type openDecisions } from "../../nebula/replycard";
-import { AskText } from "../CardAsks";
-import { toHtml } from "./Md";
+import { AskText, OptionText } from "../CardAsks";
 
 export type Undecided = ReturnType<typeof openDecisions>[number];
 
@@ -43,7 +42,7 @@ export function OpenDecisions({
               <span className="rd-opts">
                 {a.options.map((o) => (
                   <button key={o.letter} className="rd-opt" onClick={() => onAnswer(d, a.n, o.letter)}>
-                    <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+                    <b>{o.letter}</b> <OptionText option={o} />
                   </button>
                 ))}
                 <button className="rd-opt rd-decline" onClick={() => onAnswer(d, a.n, DECLINE)} title={`Answer "${a.n}: ${DECLINE}": none of these`}>

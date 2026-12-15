@@ -90,6 +90,14 @@
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
+/* The same detail on one line, in the folded and earlier-decision lists. */
+.rd-opt-detail {
+  color: var(--muted);
+}
+.rd-opt.is-on .rd-opt-detail {
+  color: inherit;
+  opacity: 0.8;
+}
 .rd-confirm-row {
   display: flex;
   margin-top: 2px;

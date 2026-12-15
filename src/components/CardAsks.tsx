@@ -7,7 +7,7 @@
 
 import { Fragment, useState, type ReactNode } from "react";
 import "./decisionOptions.css";
-import { DECLINE, type Card } from "../nebula/replycard";
+import { DECLINE, type Card, type Option } from "../nebula/replycard";
 import { withReason } from "../nebula/needsYouWhy";
 import { Md, toHtml } from "./reader/Md";
 
@@ -156,6 +156,17 @@ export function AskRow({
   );
 }
 
+/** An option on one line, as the folded and earlier-decision lists show it:
+ *  its label, then what picking it does in grey after a dash. */
+export function OptionText({ option: o }: { option: Option }) {
+  return (
+    <span>
+      <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+      {o.detail && <span className="rd-opt-detail" dangerouslySetInnerHTML={{ __html: ` — ${toHtml(o.detail, true)}` }} />}
+    </span>
+  );
+}
+
 /** A decision a later reply asks again, folded to its question: that one is
  *  live, this is history. `said` is what you answered it with, if you did. */
 export function SupersededAsk({ ask: a, said }: { ask: Card["asks"][number]; said: string }) {
@@ -178,7 +189,7 @@ export function SupersededAsk({ ask: a, said }: { ask: Card["asks"][number]; sai
           {a.options.map((o, i) => (
             <Fragment key={o.letter}>
               {i > 0 && " · "}
-              <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+              <b>{o.letter}</b> <OptionText option={o} />
             </Fragment>
           ))}
         </p>
