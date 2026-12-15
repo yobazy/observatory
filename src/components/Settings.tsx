@@ -4,6 +4,7 @@ import { settingsEntries } from "../nebula/settingsIndex";
 import { changedCounts, changedRows, resetFor, settingDefaults, type ChangeCtx } from "../nebula/settingsChanged";
 import { useSettingsFind } from "./SettingsFind";
 import { SettingsNav } from "./SettingsNav";
+import { SettingsPage } from "./SettingsSummary";
 import { ChangedRows, Group, Rows, Setting, Switch } from "./SettingsKit";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
@@ -261,10 +262,7 @@ export function SettingsView() {
                 )}
               </>
             ) : (
-              <>
-                <h2 className="settings-section-title">{tab}</h2>
-                {tabContent(tab)}
-              </>
+              <SettingsPage tab={tab} settings={settings}>{tabContent(tab)}</SettingsPage>
             )}
           </div>
         </div>
