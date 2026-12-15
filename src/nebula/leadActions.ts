@@ -1,6 +1,7 @@
 // A lead starts tasks and looks after them (S28): a project's lead writes
 // action lines in its reply (START, NUDGE, ASK merge, ASK archive, and with
-// its level ARCHIVE, REMOVE, MERGE and RELEASE) and the app carries them
+// its level ARCHIVE, REMOVE, MERGE and RELEASE, and REPORT at any level:
+// leadReport.ts) and the app carries them
 // out, so the caps, budget holds and the lead's level (leadLevel.ts) all
 // live here, not in the lead's prompt. The lead never spawns threads or
 // sends to them itself. This file is the pure part: reading the lines out of
@@ -11,6 +12,9 @@
 import { useSyncExternalStore } from "react";
 import { LINE_PREFIX, MAX_LINE } from "./lead.ts";
 import { overLevel, type LeadLevel, type LeadPower } from "./leadLevel.ts";
+import { reportRefusal, reportedLine, type ReportTo } from "./leadReport.ts";
+export { archiveRefusal } from "./leadReport.ts";
+export { ARRIVAL_MS, startedState, type StartedState } from "./leadTaskState.ts";
 export { decidePass, passLine, runPasses, type PassTarget } from "./leadPass.ts";
 import type { AgentStatus } from "./types";
 import type { DoneReport, Stop } from "./workerReport.ts";
@@ -31,7 +35,9 @@ export type LeadAction =
   /** Merge and release (4): a task that cuts a release. */
   | { kind: "release"; branch: string; brief: string }
   /** The top lead's one action: work for a project's lead. */
-  | { kind: "pass"; project: string; brief: string };
+  | { kind: "pass"; project: string; brief: string }
+  /** Any level: a bug in Observatory, sent to Observatory's own lead. */
+  | { kind: "report"; text: string };
 
 export type AskAction = Extract<LeadAction, { kind: "ask" }>;
 
@@ -56,6 +62,7 @@ const ARCHIVE = /^ARCHIVE ([\w-]+): (\S.*)$/;
 const REMOVE = /^REMOVE (\S+): (\S.*)$/;
 const MERGE = /^MERGE #(\d+): (\S.*)$/;
 const RELEASE = /^RELEASE (\S+): (\S.*)$/;
+const REPORT = /^REPORT:?\s+(\S.*)$/;
 
 /** A branch name git takes, more or less: no spaces, no `..`, not starting
  *  with `-` or `/`, not ending with `/`, `.` or `.lock`. */
@@ -96,7 +103,7 @@ export function parseActions(text: string): LeadAction[] {
       if (pr > 0) out.push({ kind: "merge", pr, why: m[2].trim() });
     } else if ((m = line.match(RELEASE))) {
       if (validBranch(m[1])) out.push({ kind: "release", branch: m[1], brief: m[2].trim() });
-    }
+    } else if ((m = line.match(REPORT))) out.push({ kind: "report", text: m[1].trim() });
   }
   return out;
 }
@@ -104,7 +111,7 @@ export function parseActions(text: string): LeadAction[] {
 /** Whether a line (outside a code fence) is an action line parseActions()
  *  would read, well-formed or not: the chat (S29) leaves them out of the
  *  lead's words. */
-const ACTION_LINE = /^(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE \S+|MERGE \S+|RELEASE \S+):/;
+const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE \S+|MERGE \S+|RELEASE \S+):|REPORT:?\s+\S)/;
 
 /** A reply without its action lines, for the chat's bubble: the lines a
  *  code fence holds stay, as parseActions() leaves them too. */
@@ -139,8 +146,9 @@ export interface DecideContext {
   /** Branches already a worktree in the project, or a START still waiting. */
   branches: ReadonlySet<string>;
   /** Every thread Observatory knows, with its project, and whether it's at
-   *  rest saying ✅ Safe to close. */
-  threads: Record<string, { projectId: string | null; archived?: boolean; safe?: boolean }>;
+   *  rest saying ✅ Safe to close; when it isn't, what its reply was found
+   *  to say instead (archiveRefusal()). */
+  threads: Record<string, { projectId: string | null; archived?: boolean; safe?: boolean; unsafe?: string }>;
   /** Nudges sent to a thread within the last hour. */
   nudges: (agentId: string) => number;
   /** Whether a task of this lead's has an ASK LEAD question open to it, not
@@ -154,6 +162,8 @@ export interface DecideContext {
    *  its PR merged, it has no uncommitted changes (undefined: unknown), and
    *  a thread is working in it. */
   worktrees: Record<string, { main: boolean; merged: boolean; clean: boolean | undefined; busy: boolean }>;
+  /** Observatory's own lead, which a REPORT goes to (leadReport.ts). */
+  reportTo?: ReportTo;
 }
 
 export type Decision = { ok: true } | { ok: false; reason: string };
@@ -161,7 +171,7 @@ export type Decision = { ok: true } | { ok: false; reason: string };
 const no = (reason: string): Decision => ({ ok: false, reason });
 
 /** What an action line asks the app to do, as leadLevel.ts counts it. */
-export function powerOf(a: Exclude<LeadAction, { kind: "pass" }>): LeadPower {
+export function powerOf(a: Exclude<LeadAction, { kind: "pass" | "report" }>): LeadPower {
   return a.kind;
 }
 
@@ -171,6 +181,8 @@ export function powerOf(a: Exclude<LeadAction, { kind: "pass" }>): LeadPower {
 export function decide(a: LeadAction, c: DecideContext): Decision {
   if (c.top) return no("the top lead acts only through project leads");
   if (a.kind === "pass") return no("only the top lead passes work on");
+  const unreported = a.kind === "report" && reportRefusal(c.leadId, c.reportTo);
+  if (a.kind === "report") return unreported ? no(unreported) : { ok: true };
   const over = overLevel(powerOf(a), c.level);
   if (over) return no(over);
   if (a.kind === "start" || a.kind === "release") {
@@ -202,7 +214,7 @@ export function decide(a: LeadAction, c: DecideContext): Decision {
     if (a.kind === "nudge" && c.nudges(id) >= MAX_NUDGES) return no(`it was nudged ${MAX_NUDGES} times in the last hour`);
     // One answer per question: otherwise REPLY would be a NUDGE without its cap.
     if (a.kind === "reply" && !c.asked(id)) return no("it hasn't asked you anything; use NUDGE");
-    if (a.kind === "archive" && !t.safe) return no("it hasn't said ✅ Safe to close");
+    if (a.kind === "archive" && !t.safe) return no(t.unsafe ?? "it hasn't said ✅ Safe to close");
     return { ok: true };
   }
   const pr = (a as { pr: number }).pr;
@@ -228,6 +240,7 @@ export type Report =
   | { kind: "removed"; branch: string }
   | { kind: "merged"; pr: number }
   | { kind: "passed"; project: string }
+  | { kind: "reported"; to: string }
   | { kind: "answered"; ask: AskAction; yes: boolean; error?: string };
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -242,6 +255,7 @@ export function actionName(a: LeadAction): string {
   if (a.kind === "remove") return `REMOVE ${a.branch}`;
   if (a.kind === "merge") return `MERGE #${a.pr}`;
   if (a.kind === "release") return `RELEASE ${a.branch}`;
+  if (a.kind === "report") return "REPORT";
   return a.what === "merge" ? `ASK merge #${a.pr}` : `ASK archive ${a.agentId}`;
 }
 
@@ -267,6 +281,8 @@ export function reportLine(r: Report): string {
         return `merged #${r.pr}`;
       case "passed":
         return `passed to Lead ${r.project}`;
+      case "reported":
+        return `reported the bug to ${r.to}`;
       case "answered": {
         const a = r.ask;
         const what = a.what === "merge" ? `#${a.pr}` : a.agentId;
@@ -318,6 +334,8 @@ export interface RunDeps {
   remove: (branch: string) => Promise<unknown>;
   /** Merge a PR, by number. */
   merge: (pr: number) => Promise<unknown>;
+  /** File a bug with Observatory's lead (decide() found it running); its name. */
+  report?: (text: string) => Promise<string>;
 }
 
 export interface RunResult {
@@ -384,6 +402,15 @@ export async function runActions(actions: LeadAction[], deps: RunDeps): Promise<
         await deps.reply(a.agentId, a.answer);
         out.reports.push({ kind: "replied", agentId: a.agentId });
         out.lines.push(`Answered ${deps.name(a.agentId)}`);
+      } catch (e) {
+        failed(e);
+      }
+    } else if (a.kind === "report") {
+      try {
+        if (!deps.report) throw new Error("reports aren't wired here");
+        const to = await deps.report(a.text);
+        out.reports.push({ kind: "reported", to });
+        out.lines.push(reportedLine(to, a.text));
       } catch (e) {
         failed(e);
       }
@@ -462,35 +489,6 @@ export interface LeadTask {
   readAt?: number;
   /** Its open ASK LEAD question, until the lead answers. */
   asked?: { question: string; at: number };
-}
-
-export type StartedState = "queued" | "running" | "finished" | `PR #${number}` | "merged" | "closed" | "failed";
-
-/** How long a just-launched thread may be missing from the store (its
- *  entity can land after the launch) and still count as running. */
-export const ARRIVAL_MS = 30_000;
-
-/** Where a lead-started task is now, for the card, and whether it holds
- *  one of the lead's slots (queued, or its thread working). A thread gone
- *  from a loaded store, past its arrival window, is closed: it never holds
- *  a slot. */
-export function startedState(
-  task: { state: string; agentId?: string; launchedAt?: number } | undefined,
-  agent: { status: AgentStatus; archived: boolean } | undefined,
-  pr: { number: number; state: string } | null | undefined,
-  o: { loaded?: boolean; now?: number } = {},
-): { label: StartedState; busy: boolean } {
-  if (!task || task.state === "failed") return { label: "failed", busy: false };
-  if (task.state !== "launched") return { label: "queued", busy: true };
-  const working = !!agent && !agent.archived && ["fresh", "running", "needs_feedback", "disconnected"].includes(agent.status);
-  if (pr?.state === "merged") return { label: "merged", busy: false };
-  if (pr && (pr.state === "open" || pr.state === "draft")) return { label: `PR #${pr.number}`, busy: working };
-  if (agent?.archived) return { label: "closed", busy: false };
-  if (!agent) {
-    const arriving = o.loaded === false || (o.now ?? Date.now()) - (task.launchedAt ?? 0) < ARRIVAL_MS;
-    return arriving ? { label: "running", busy: true } : { label: "closed", busy: false };
-  }
-  return { label: working ? "running" : "finished", busy: working };
 }
 
 // ---- what's kept ----

@@ -12,6 +12,7 @@ import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 import { OPTION, boldWhole, detailUnder, optionText, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
 
 export type { Option } from "./askOptions.ts";
+export { readVerdict } from "./verdictLine.ts";
 
 export type Tone = "done" | "wait" | "bad" | "idle";
 
@@ -159,11 +160,6 @@ function verdictOf(line: string): Chip | null {
   return m ? { tone: toneOf(m[1])!, text: m[2].trim() } : null;
 }
 
-/** The close verdict a reply ends on, from its last line. */
-export function readVerdict(text: string): Chip | null {
-  const last = text.trimEnd().split("\n").pop();
-  return last ? verdictOf(last) : null;
-}
 // A numbered decision, also as a bullet or with its number in bold:
 // "2. Ship today?", "- 2. Ship today?", "- **2. Ship today?** A …".
 const ITEM = /^\s*(?:[-*]\s+)?(\*\*|__)?(\d+)[.)]\s+(.+)$/;
