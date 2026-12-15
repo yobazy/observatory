@@ -8,6 +8,7 @@ import { untilText } from "../../nebula/checkin";
 import { beforeAfter, isCard, readCard, suggested, type Card, type Chip } from "../../nebula/replycard";
 import { withBefore, withRevisions } from "../../nebula/askVersions";
 import { markReasons } from "../../nebula/needsYouWhy";
+import { canConfirm } from "../../nebula/confirmPick";
 import type { Entry } from "../../nebula/transcript";
 import { reducedMotion } from "../ReaderArrival";
 import { AskRow, SupersededAsk } from "../CardAsks";
@@ -98,6 +99,7 @@ export function CardReply({
   sent,
   picks,
   onPick,
+  onConfirm,
   onClose,
   landed,
   checkIn,
@@ -118,6 +120,8 @@ export function CardReply({
   sent: boolean;
   picks: Record<number, string>;
   onPick: (n: number, letter: string) => void;
+  /** Sends the picks: Confirm, and a double-click or Enter on a picked option. */
+  onConfirm?: () => void;
   onClose?: () => void;
   /** The PRs its verdict waits on, once they've all landed: "#134 merged". */
   landed?: string | null;
@@ -155,10 +159,33 @@ export function CardReply({
             a.superseded ? (
               <SupersededAsk key={a.n} ask={a} said={sent ? (picks[a.n] ?? "") : ""} />
             ) : (
-              <AskRow key={changed?.includes(a.n) ? `${a.n}:${flashKey ?? 0}` : a.n} ask={a} def={defaults[a.n]} changed={!!changed?.includes(a.n)} live={live} sent={sent} pick={picks[a.n] ?? ""} onPick={onPick} />
+              <AskRow
+                key={changed?.includes(a.n) ? `${a.n}:${flashKey ?? 0}` : a.n}
+                ask={a}
+                def={defaults[a.n]}
+                changed={!!changed?.includes(a.n)}
+                live={live}
+                sent={sent}
+                pick={picks[a.n] ?? ""}
+                onPick={onPick}
+                onConfirm={onConfirm}
+              />
             ),
           )}
           {card.asksNote && <Md text={markReasons(card.asksNote)} />}
+          {/* One Confirm for the card, off until something's picked. Decisions has its Send for it. */}
+          {onConfirm && live && !sent && !compact && card.asks.some((a) => !a.superseded && a.options.length > 0) && (
+            <div className="rd-confirm-row">
+              <button
+                className="btn btn-primary btn-sm rd-confirm"
+                disabled={!canConfirm(card, picks)}
+                onClick={onConfirm}
+                title={canConfirm(card, picks) ? "Send your picks, with anything typed in the reply box" : "Pick an option first"}
+              >
+                Confirm
+              </button>
+            </div>
+          )}
         </section>
       )}
       {!compact && card.details && (
@@ -248,6 +275,7 @@ export function Reply(props: {
   sent: boolean;
   picks: Record<number, string>;
   onPick: (n: number, letter: string) => void;
+  onConfirm?: () => void;
   onClose?: () => void;
   landed?: string | null;
   checkIn?: CheckInView | null;

@@ -115,6 +115,7 @@ const HAND: Record<string, Default> = {
   "reader-text-size": pref("readerText", "medium"),
   "reader-width": pref("readerWidth", "reading"),
   "chat-bubbles": pref("chatBubbles", true),
+  "preselect-recommended": pref("preselectRecommended", false),
   "notes-folder": pref("notesFolder", ""),
   "preview-placement": pref("previewPlacement", "over"),
   "preview-hover": pref("previewOnHover", true),
