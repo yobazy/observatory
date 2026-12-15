@@ -118,7 +118,8 @@ export interface Choice {
 export type Intent =
   | { kind: "none" }
   | ({ kind: "do" } & Choice)
-  | { kind: "pick"; options: Choice[] }
+  /** `name` is the name as said, that each option matches. */
+  | { kind: "pick"; name: string; options: Choice[] }
   | { kind: "missing"; line: string };
 
 const NONE: Intent = { kind: "none" };
@@ -275,9 +276,10 @@ const choice = (action: Action, world: World): Choice => ({ action, line: action
 const one = (action: Action, world: World): Intent => ({ kind: "do", ...choice(action, world) });
 
 /** Several candidates for one name, each as its own action. */
-function pickOf<T extends { name: string; machine: string | null }>(items: T[], make: (item: T) => Action, world: World): Intent {
+function pickOf<T extends { name: string; machine: string | null }>(items: T[], make: (item: T) => Action, world: World, name: string): Intent {
   return {
     kind: "pick",
+    name,
     options: items.map((item) => {
       const c = choice(make(item), world);
       return { ...c, line: c.line + twinNote(item, items) };
@@ -293,7 +295,7 @@ function onThread(name: string, world: World, make: (t: WorldThread) => Action):
   if (got.kind === "closed") return missing(NO_OPEN);
   if (got.kind === "none") return missing(`No thread matches ${quoteOf(nameOf(name).name)}.`);
   if (got.kind === "one") return one(make(got.item), world);
-  return pickOf(got.items, make, world);
+  return pickOf(got.items, make, world, nameOf(name).name);
 }
 
 function navigate(said: string, world: World): Intent {
@@ -315,7 +317,7 @@ function navigate(said: string, world: World): Intent {
     to: n.ref.kind === "project" ? { kind: "project", id: n.ref.p.id, name: n.ref.p.name } : { kind: "thread", id: n.ref.t.id, name: n.ref.t.name },
   });
   if (got.kind === "one") return one(make(got.item), world);
-  if (got.kind === "many") return pickOf(got.items, make, world);
+  if (got.kind === "many") return pickOf(got.items, make, world, name);
   const what = kind === "thread" ? "thread" : kind === "project" ? "project" : "project or thread";
   return missing(`No ${what} matches ${quoteOf(name)}.`);
 }
@@ -381,7 +383,7 @@ function startIn(name: string, brief: string, world: World): Intent {
     return { kind: "startTask", project: p.id, projectName: p.name, brief };
   };
   if (got.kind === "one") return one(make(got.item), world);
-  if (got.kind === "many") return pickOf(got.items, make, world);
+  if (got.kind === "many") return pickOf(got.items, make, world, name);
   return missing(`No project matches ${quoteOf(name)}.`);
 }
 

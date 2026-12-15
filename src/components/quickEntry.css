@@ -63,6 +63,10 @@ body:has(.qe) {
 .qe-line.is-error {
   color: var(--st-error);
 }
+/* A command (S144): what Enter will do, said plainly. */
+.qe-line.is-do {
+  color: var(--text);
+}
 
 .qe-box {
   flex: 1;

@@ -285,9 +285,10 @@ function itemMatch(q: string, item: Item): ReturnType<typeof rowMatch> {
 /** The first `max` of `rows`, and whether some were left out. */
 const firstOf = <T,>(rows: T[], max = SHOWN_MAX) => ({ rows: rows.slice(0, max), cut: rows.length > max });
 
-/** ⌘K: every task, project and action in one list you can type to filter. */
-export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => void }) {
-  const [query, setQuery] = useState("");
+/** ⌘K: every task, project and action in one list you can type to filter;
+ *  `initial` is text it opens with (Quick entry's, S144). */
+export function Palette({ ctx, onClose, initial = "" }: { ctx: PaletteContext; onClose: () => void; initial?: string }) {
+  const [query, setQuery] = useState(initial);
   const [hover, setHover] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);

@@ -9,6 +9,12 @@
 //
 // Until S97's assistant on pc lands, the assistant is the desktop's top lead.
 // With none running, a message to it starts a task in the last project used.
+//
+// S144: text that reads as a command (S142's parser, against the world the
+// main window sends) shows a Do line instead of where it goes, and Enter has
+// the main window run it; ⌥Enter sends it as a message all the same.
+import { actionLine, armedLine, confirmStep, parseIntent, type Action, type Intent, type World } from "./intent.ts";
+import type { DoResult } from "./intentRun.ts";
 
 /** Unset is this; "off" turns it off. In the global-shortcut plugin's syntax. */
 export const QUICK_ENTRY_DEFAULT = "Control+Alt+Space";
@@ -151,6 +157,9 @@ export interface QuickTargets {
   assistant: string | null;
   /** Where a message to the assistant starts a task when none runs: the last project used. */
   fallback: string | null;
+  /** What commands are read against (intentWorld.ts, as ⌘K builds it); none
+   *  reads none, as from a main window from before S144. */
+  world?: World;
 }
 
 export type Target = { kind: "assistant" } | { kind: "project"; id: string };
@@ -248,18 +257,65 @@ export function routeOf(target: Target, t: QuickTargets): Route {
 export interface Draft {
   text: string;
   target: Target;
+  /** A command that waits for a second Enter (archive) has had its first. */
+  armed?: boolean;
 }
 
 /** The draft after typing `text`: a leading `@project ` picks the project
- *  and leaves the box. */
+ *  and leaves the box. Typing disarms a command waiting for its second Enter. */
 export function typed(text: string, d: Draft, t: QuickTargets): Draft {
   const at = takeAt(text, t.projects);
-  return at ? { text: at.text, target: at.target } : { ...d, text };
+  return at ? { text: at.text, target: at.target } : { text, target: d.target };
+}
+
+// ---- commands (S144) ----
+
+const NONE: Intent = { kind: "none" };
+
+/** What the box's text asks the app to do: S142's parser only (no model, so
+ *  a message never waits), on one line of text that isn't an `@` still
+ *  being typed. */
+export function quickIntent(d: Draft, t: QuickTargets): Intent {
+  const text = d.text.trim();
+  if (!t.world || !text || text.includes("\n") || text.startsWith("@")) return NONE;
+  return parseIntent(text, t.world);
+}
+
+/** The name a candidate goes by in the box's one line. */
+function nameIn(a: Action): string {
+  if (a.kind === "navigate") return a.to.kind === "page" ? a.to.page.label : a.to.kind === "settings" ? "Settings" : a.to.name;
+  return a.kind === "startTask" ? a.projectName : a.threadName;
+}
+
+/** The line under the box for a command, in place of where the message
+ *  goes; null when the text isn't one, so the route line shows. */
+export function doLine(d: Draft, t: QuickTargets): string | null {
+  const intent = quickIntent(d, t);
+  switch (intent.kind) {
+    case "none":
+      return null;
+    case "do":
+      return d.armed && intent.confirm ? armedLine(intent.action) : `Do: ${intent.line} · ⌥↩ sends it as a message`;
+    case "pick": {
+      const kinds = new Set(intent.options.map((o) => (o.action.kind === "navigate" ? o.action.to.kind : o.action.kind === "startTask" ? "project" : "thread")));
+      const what = kinds.size > 1 ? "places" : kinds.has("project") ? "projects" : "threads";
+      return `${intent.options.length} ${what} match “${intent.name}”: ${intent.options.map((o) => nameIn(o.action)).join(" · ")} · ↩ picks in ⌘K`;
+    }
+    case "missing": {
+      // A verb whose target isn't there: it goes as a message, and says both.
+      const said = /[.!?]$/.test(intent.line) ? intent.line : `${intent.line}.`;
+      return `${said} ${routeOf(d.target, t).line}`;
+    }
+  }
 }
 
 export type KeyAction =
   /** Send `text` along `route`; `open` shows the thread in the main window too. */
   | { do: "send"; text: string; route: Route; open: boolean }
+  /** Have the main window do `action` (S144); `open` shows its thread too. */
+  | { do: "run"; action: Action; text: string; open: boolean }
+  /** Several things match: open ⌘K in the main window with `text`, to pick there. */
+  | { do: "palette"; text: string }
   /** Hide the box, keeping the draft for next time. */
   | { do: "close"; keep: Draft }
   | { do: "draft"; draft: Draft };
@@ -267,7 +323,9 @@ export type KeyAction =
 /** What a key in the box does, or null to let it type. Enter sends and ⌘Enter
  *  sends and opens (⇧Enter is a new line), Esc closes keeping the draft,
  *  ⌘0–9 picks the target, and Tab finishes an `@` to its first project.
- *  ⌃ stands in for ⌘ off a Mac. */
+ *  ⌃ stands in for ⌘ off a Mac. On a command Enter runs it instead (archive
+ *  on the second), or hands several matches to ⌘K, and ⌥Enter sends it as
+ *  a message; Esc then first disarms an archive waiting for its second. */
 export function keyAction(
   e: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; isComposing?: boolean },
   d: Draft,
@@ -275,11 +333,18 @@ export function keyAction(
 ): KeyAction | null {
   if (e.isComposing) return null;
   const cmd = e.metaKey || e.ctrlKey;
-  if (e.key === "Escape") return { do: "close", keep: d };
-  if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+  const plain = { text: d.text, target: d.target };
+  if (e.key === "Escape") return d.armed ? { do: "draft", draft: plain } : { do: "close", keep: d };
+  if (e.key === "Enter" && !e.shiftKey) {
     const text = d.text.trim();
     // An empty box sends nothing; neither does a half-typed @.
     if (!text || atQuery(text) !== null) return null;
+    const intent = e.altKey ? NONE : quickIntent(d, t);
+    if (intent.kind === "pick") return { do: "palette", text };
+    if (intent.kind === "do") {
+      const step = confirmStep(!!d.armed, "enter", intent.confirm);
+      return step.run ? { do: "run", action: intent.action, text, open: cmd } : { do: "draft", draft: { ...plain, armed: true } };
+    }
     return { do: "send", text, route: routeOf(d.target, t), open: cmd };
   }
   if (cmd && !e.shiftKey && !e.altKey && /^[0-9]$/.test(e.key)) {
@@ -323,10 +388,59 @@ export interface QuickSend {
   target: Target;
   /** ⌘Enter: open the thread in the main window too. */
   open: boolean;
+  /** A command to run instead of sending `text` (S144). */
+  do?: Action;
+  /** Several things matched: open ⌘K with `text` instead. */
+  palette?: boolean;
 }
 export interface QuickResult {
   id: string;
   ok: boolean;
   /** What happened, in a line: "Sent to Lead", or why it couldn't. */
   note: string;
+}
+
+// ---- the main window's side of a command (S144) ----
+
+/** The action the box sent, read again against the main window's world now:
+ *  what it names may be gone since the box opened, or renamed or busy. */
+export function resolveDo(action: Action, world: World): { ok: true; action: Action } | { ok: false; note: string } {
+  const gone = (name: string) => ({ ok: false as const, note: `${name} is gone` });
+  const thread = (id: string) => world.threads.find((x) => x.id === id);
+  const project = (id: string) => world.projects.find((x) => x.id === id);
+  switch (action.kind) {
+    case "navigate": {
+      const to = action.to;
+      if (to.kind === "project") {
+        const p = project(to.id);
+        return p ? { ok: true, action: { ...action, to: { ...to, name: p.name } } } : gone(to.name);
+      }
+      if (to.kind === "thread") {
+        const x = thread(to.id);
+        return x ? { ok: true, action: { ...action, to: { ...to, name: x.name } } } : gone(to.name);
+      }
+      return { ok: true, action };
+    }
+    case "startTask": {
+      const p = project(action.project);
+      return p ? { ok: true, action: { ...action, projectName: p.name } } : gone(action.projectName);
+    }
+    case "sendToThread": {
+      const x = thread(action.thread);
+      return x ? { ok: true, action: { ...action, threadName: x.name, busy: x.busy } } : gone(action.threadName);
+    }
+    default: {
+      const x = thread(action.thread);
+      return x ? { ok: true, action: { ...action, threadName: x.name } } : gone(action.threadName);
+    }
+  }
+}
+
+/** What the box says happened: the runner's note, else (navigating and
+ *  Done say it on the main window's screen) the line for what it did. */
+export function quickNote(action: Action, r: DoResult, world: World): string {
+  if (r.note) return r.note;
+  if (action.kind === "navigate") return actionLine(action, world).replace(/^Open\b/, "Opened");
+  if (action.kind === "markDone") return r.ok ? `Marked ${action.threadName} done` : `Couldn't mark ${action.threadName} done`;
+  return r.ok ? "Done" : "Couldn't do it";
 }

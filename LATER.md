@@ -173,3 +173,4 @@
 - Undo for a Do row's start or tell (mark done already has S127's Undo; a started task can be archived by hand, and a sent message can't be taken back).
 - S142: "start a task to fix X" with no project named could start it in the open thread's project instead of asking which.
 - S143: ⌘K's model fallback was checked in Chromium's browser preview (stand-in server and pc's real Ollama, 0.3 s warm), not the Tauri window: check it there, where the page's origin is tauri://localhost (Ollama's default origins allow it).
+- S144: Quick entry's answer line ("pick B") could read the open decision first and name the option, as ⌘K's row does; today the main window checks it when it runs and the note says why it couldn't.
