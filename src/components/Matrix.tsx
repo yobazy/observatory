@@ -84,6 +84,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
             suggested: m.score.suggested,
             rank: 0,
             ring: true,
+            due: m.score.time.why,
             text: m.text,
             project: `${projectOf(m.project).name} · in motion, ${motionWords(m)}`,
             quadrant: quadrantOf(m)!,
@@ -99,6 +100,7 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
     hue: projectOf(r.idea.project).hue,
     suggested: r.score!.suggested,
     rank: r.rank!,
+    due: r.score!.time.why,
     text: r.idea.text,
     project: projectOf(r.idea.project).name,
     quadrant: r.quadrant!,
@@ -252,6 +254,12 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
               <span className="mx-key" title="Already moving: value for the effort you have left on it">
                 <span className="mx-swatch is-ring" aria-hidden />
                 in motion
+              </span>
+              <span className="mx-key" title="Its score is ×1.5 when due within a few days, ×2 when overdue">
+                <span className="mx-swatch is-due" aria-hidden />
+                due soon
+                <span className="mx-swatch is-due is-overdue" aria-hidden />
+                overdue
               </span>
             </p>
             {shownMotion && (

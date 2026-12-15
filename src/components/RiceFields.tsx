@@ -3,6 +3,7 @@
 // chip with the breakdown on hover.
 import {
   breakdown,
+  FIELD_ASKS,
   FIELD_LABEL,
   FIELDS,
   QUADRANT_LABEL,
@@ -40,10 +41,12 @@ export function FieldChips({
 }) {
   return (
     <div className={`rice-field${keyHint ? " is-keyed" : ""}`} role="radiogroup" aria-label={FIELD_LABEL[field]}>
-      <span className="rice-field-name">{FIELD_LABEL[field]}</span>
+      <span className="rice-field-name" title={FIELD_ASKS[field]}>
+        {FIELD_LABEL[field]}
+      </span>
       {SCALES[field].map((s, n) => {
         const on = s.value === value;
-        const tip = `${FIELD_LABEL[field]} ${s.chip}: ${s.words}${on && soft ? ` (${softWhy ?? "suggested"}; click to keep it)` : on ? " (click to clear)" : ""}`;
+        const tip = `${FIELD_LABEL[field]} ${s.chip}: ${s.words}. ${FIELD_ASKS[field]}${on && soft ? ` (${softWhy ?? "suggested"}; click to keep it)` : on ? " (click to clear)" : ""}`;
         return (
           <button
             key={s.value}
@@ -79,7 +82,7 @@ export function RiceSummary({
           <span
             key={f}
             className={`rice-sum-part${step ? "" : " is-unset"}${step && soft[f] ? " is-soft" : ""}`}
-            title={step ? `${FIELD_LABEL[f]}: ${step.words}${soft[f] ? ` (${soft[f]})` : ""}` : `${FIELD_LABEL[f]}: not set`}
+            title={`${step ? `${FIELD_LABEL[f]}: ${step.words}${soft[f] ? ` (${soft[f]})` : ""}` : `${FIELD_LABEL[f]}: not set`}. ${FIELD_ASKS[f]}`}
           >
             <b>{FIELD_LABEL[f][0]}</b> {step?.chip ?? "–"}
           </span>
@@ -120,7 +123,7 @@ export function Breakdown({ score, soft }: { score: Score; soft: Partial<Record<
   const parts = (["reach", "impact", "confidence", "effort"] as const).map((f) => {
     const s = step(f, score[f]);
     const left = f === "effort" && score.remaining;
-    return box(f, left ? "Effort left" : FIELD_LABEL[f], s.chip, left ? `${s.words}. ${REMAINING_WHY}` : s.words, soft[f]);
+    return box(f, left ? "Effort left" : FIELD_LABEL[f], s.chip, left ? `${s.words}. ${REMAINING_WHY}` : `${s.words}. ${FIELD_ASKS[f]}`, soft[f]);
   });
   return (
     <div className="rice-breakdown" aria-label={breakdown(score)}>
@@ -161,6 +164,7 @@ export function RiceSelects({ value, onChange }: { value: Rice; onChange: (next:
             onChange(next);
           }}
           aria-label={FIELD_LABEL[f]}
+          title={FIELD_ASKS[f]}
         >
           <option value="">{f === "reach" ? "Reach: the project's" : `${FIELD_LABEL[f]}: –`}</option>
           {SCALES[f].map((s) => (

@@ -6,6 +6,8 @@ import {
   backlogValue,
   breakdown,
   byScore,
+  FIELD_ASKS,
+  FIELDS,
   quadrant,
   rank,
   reachOf,
@@ -200,4 +202,9 @@ test('only open unscored ideas are sent, each by id with its project and deadlin
   assert.match(prompt, /^- \[a1\] Free shipping over \$100\n {2}project: plantwise, due 2026-12-15$/m);
   assert.match(prompt, /^- \[e5\] e5\n {2}project: Unsorted$/m);
   assert.match(prompt, /- effort: 0\.25 \(15 minutes\), 0\.5 \(30 minutes\), 1 \(an hour or two\), 2 \(half a day\), 4 \(a day or more\)/);
+});
+
+test('every field says what it measures, Confidence that it pays off', () => {
+  for (const f of FIELDS) assert.ok(FIELD_ASKS[f], f);
+  assert.match(FIELD_ASKS.confidence, /pays off/);
 });
