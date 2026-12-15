@@ -80,7 +80,7 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
         const end = entries.length ? entries[entries.length - 1].n : null;
         const waiting = waitingFrom(entries);
         last.current = { session, from: end === null || waiting === null ? end : Math.min(end, waiting) };
-        // The gauge, compactions and limit keep their objects too while unchanged.
+        // The gauge, compactions, limit and servers keep their objects too while unchanged.
         const meter = keepMeter(prev, t);
         const same =
           prev &&
@@ -89,7 +89,8 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
           (t.turnEndedAt ?? null) === (prev.turnEndedAt ?? null) &&
           meter.context === prev.context &&
           meter.compactions === prev.compactions &&
-          meter.limit === prev.limit;
+          meter.limit === prev.limit &&
+          meter.mcp === prev.mcp;
         if (same && !was.missing && !was.error) return was;
         return { session, got: same ? prev : { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt, ...meter }, missing: false, error: null };
       });

@@ -4,13 +4,16 @@
 // every read, as a busy thread's does; "steps" makes it a few turns of tool
 // calls (mockSteps.ts); "context40", "compact", "limit", "halt" and the
 // like show the context parts (mockContext.ts); "gone" makes its log vanish 10 seconds
-// after the app starts; "error" makes every read fail. Nothing here runs in the app.
+// after the app starts; "error" makes every read fail. A Claude thread's read
+// carries a few MCP servers, one failed and one waiting on a sign-in, for the
+// inspector's Details. Nothing here runs in the app.
 import { getState } from "./store";
 import { mockTranscript } from "./mock";
 import { longThread } from "./mockThread";
 import { stepsThread } from "./mockSteps";
 import { contextThread, demoContext } from "./mockContext";
 import type { Entry, TStep, Transcript } from "./transcript";
+import type { TMcp } from "./inspectorThread";
 
 const SIZE = 600;
 const started = Date.now();
@@ -36,8 +39,23 @@ export function liveLongThread(root: string, nowMs: number): Entry[] {
   return out;
 }
 
+const MCP = (at: number): TMcp => ({
+  at,
+  servers: [
+    { name: "github", state: "connected", tools: 26 },
+    { name: "playwright", state: "connected", tools: 21 },
+    { name: "claude.ai Linear", state: "needs-auth", tools: 0 },
+    { name: "sentry", state: "failed", tools: 0 },
+  ],
+});
+
 /** What the preview reads for `agentId` from entry `from` on. */
 export function mockRead(agentId: string, from: number | null): Transcript | null {
+  const t = read(agentId, from);
+  return t && getState().agents[agentId]?.kind === "claude" ? { ...t, mcp: MCP(started - 5 * 60_000) } : t;
+}
+
+function read(agentId: string, from: number | null): Transcript | null {
   const mode = (() => {
     try {
       return agentId === "a5" ? localStorage.getItem("mock.reader") : null;
