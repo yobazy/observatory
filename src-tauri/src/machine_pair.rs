@@ -32,6 +32,10 @@ fn quote(s: &str) -> String {
 
 /// curl's config for one call, read from its stdin.
 fn curl_config(url: &str, token: Option<&str>, body: Option<&str>) -> String {
+    curl_config_within(url, token, body, TIMEOUT_SECS)
+}
+
+fn curl_config_within(url: &str, token: Option<&str>, body: Option<&str>, secs: u32) -> String {
     let proto = if url.starts_with("https://") {
         "=https"
     } else {
@@ -40,7 +44,7 @@ fn curl_config(url: &str, token: Option<&str>, body: Option<&str>) -> String {
     let mut lines = vec![
         format!("url = {}", quote(url)),
         "silent".into(),
-        format!("max-time = {TIMEOUT_SECS}"),
+        format!("max-time = {secs}"),
         "max-redirs = 0".into(),
         format!("proto = {}", quote(proto)),
         format!(
@@ -67,6 +71,16 @@ fn curl_config(url: &str, token: Option<&str>, body: Option<&str>) -> String {
 
 /// The status and body of one request; an error when it got no answer.
 fn fetch(url: &str, token: Option<&str>, body: Option<&str>) -> Result<(u16, String), String> {
+    fetch_within(url, token, body, TIMEOUT_SECS)
+}
+
+/// `fetch`, waiting up to `secs` (starting a thread there can take longer).
+pub(crate) fn fetch_within(
+    url: &str,
+    token: Option<&str>,
+    body: Option<&str>,
+    secs: u32,
+) -> Result<(u16, String), String> {
     // -q first: no ~/.curlrc, which could send the token elsewhere.
     let mut child = Command::new("curl")
         .args(["-q", "-K", "-"])
@@ -76,7 +90,7 @@ fn fetch(url: &str, token: Option<&str>, body: Option<&str>) -> Result<(u16, Str
         .spawn()
         .map_err(|e| format!("Couldn't run curl: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(curl_config(url, token, body).as_bytes());
+        let _ = stdin.write_all(curl_config_within(url, token, body, secs).as_bytes());
     }
     let out = child.wait_with_output().map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout);
@@ -90,7 +104,7 @@ fn fetch(url: &str, token: Option<&str>, body: Option<&str>) -> Result<(u16, Str
 }
 
 /// The server's own words for a refusal (a JSON string or plain text).
-fn said(body: &str) -> String {
+pub(crate) fn said(body: &str) -> String {
     match serde_json::from_str::<Value>(body) {
         Ok(Value::String(s)) => s,
         _ => body.trim().chars().take(200).collect(),
@@ -100,7 +114,7 @@ fn said(body: &str) -> String {
 /// What this machine calls itself when pairing, and how it knows its own
 /// `observatory serve`: `OBSERVATORY_NAME` (as serve's `--name` reads it),
 /// else the name set in Settings › Machines, else the short host name.
-fn here_name() -> String {
+pub(crate) fn here_name() -> String {
     std::env::var("OBSERVATORY_NAME")
         .ok()
         .map(|n| n.trim().to_string())
@@ -357,6 +371,12 @@ pub async fn pair_machine(url: String, code: String) -> Result<Paired, String> {
         })
     })
     .await
+}
+
+/// This machine's token for the one at `url`, while it's paired: for
+/// starting a thread there (spawn_on/).
+pub(crate) fn token_for(url: &str) -> Option<String> {
+    store::load(&account(&base(url).ok()?))
 }
 
 /// The token for that machine's socket, while it's paired.

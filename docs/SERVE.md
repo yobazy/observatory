@@ -456,6 +456,41 @@ Whether a machine keeps it is `assistantOn` in its `desktop.json`, which the pho
 Assistant writes (on at the machine picked, off at the rest). Unset, a Linux machine keeps it and a
 Mac doesn't. An `assistant-<daemon>.lock` lease in the config folder keeps it to one serve per daemon.
 
+## A thread starting a thread on another machine (S138)
+
+An agent in one of the Mac's threads can hand work to pc without you pasting a prompt:
+
+```sh
+observatory spawn --on pc --project shop [--worktree <branch> [--base <ref>]] [--kind claude|codex] "<task>"
+observatory machines              # the names --on takes
+observatory projects --on pc      # the projects there
+```
+
+It prints `Started agent-2 on pc in shop (main): <id>`, and the thread shows under pc in the Mac
+app's list at once, with the task as its first prompt.
+
+- `observatory` is the app's own binary. Each Claude Code thread finds it on its PATH (a two-line
+  script in `~/.config/observatory/bin`) and gets a token in `OBSERVATORY_AGENT_TOKEN`, both from a
+  SessionStart hook the app puts in every worktree beside the scope guard's, through Claude Code's
+  `$CLAUDE_ENV_FILE`. The token is in no prompt, task or log; `~/.config/observatory/agent-token`
+  (0600) is the only file it's in, besides Claude Code's own session env file.
+- The command talks to this machine's Observatory over `~/.config/observatory/agent.sock`, a Unix
+  socket only you can open; the app holds it, or `observatory serve` where no app runs. A line
+  without the token is refused. Nothing listens on the network for it.
+- That Observatory forwards it to the other machine's serve with the token it was paired with
+  (Settings › Machines), to `GET /agent/projects` and `POST /agent/spawn`. Those answer any
+  paired device (a phone too, which already has `/ws`), past the owner check, and start the
+  thread the way the app's + does: on the project's main checkout, or on the worktree for
+  `--worktree` (made from `--base` when there's none), with the model and effort from that
+  machine's Settings › Agents.
+- The scope guard reads `observatory spawn` as `nebula spawn`: a task thread may start one only in
+  its own project (by name, on whichever machine), a lead may not, the top lead may anywhere, and
+  each one let through gets its `spawns.log` and traffic lines. The socket asks the guard again for
+  the thread in `NEBULA_AGENT_ID`, and refuses a spawn that names none.
+- The serve on pc offers the same socket to pc's threads, but they don't get the token yet: pc's
+  worktrees get no hooks without the app there, and pc has no way to pair with the Mac's serve
+  except from the app.
+
 ## Trying it without tailscale serve
 
 The server needs the `Tailscale-User-Login` header, so a plain browser on the machine gets

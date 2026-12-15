@@ -98,7 +98,7 @@ struct Daemon {
 }
 
 /// The CLI's model or effort as Settings › Agents has it, as New task sends.
-fn launch_setting(settings: &Value, kind: &str, which: &str) -> Value {
+pub(crate) fn launch_setting(settings: &Value, kind: &str, which: &str) -> Value {
     let stem = if kind == "open_code" {
         "opencode"
     } else {
@@ -114,7 +114,7 @@ fn launch_setting(settings: &Value, kind: &str, which: &str) -> Value {
 }
 
 /// The trust step for a CLI, as `launch.ts` has it.
-fn trust_step(kind: &str) -> Option<&'static str> {
+pub(crate) fn trust_step(kind: &str) -> Option<&'static str> {
     match kind {
         "claude" => Some("claude-json"),
         "codex" => Some("codex-toml"),
