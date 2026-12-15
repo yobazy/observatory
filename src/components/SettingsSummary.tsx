@@ -9,6 +9,7 @@ import { useAppState } from "../nebula/store";
 import { useCards } from "../nebula/cards";
 import { useUpdateState } from "../nebula/updates";
 import { metricsHub } from "../nebula/metricsDesktop";
+import { H24 } from "./SettingsNotify";
 
 export function SettingsPage({ tab, settings, children }: { tab: SettingsTab; settings: Settings; children: ReactNode }) {
   const { prefs, projects, agents } = useAppState();
@@ -22,6 +23,7 @@ export function SettingsPage({ tab, settings, children }: { tab: SettingsTab; se
     update,
     metricsHub: metricsHub(prefs)?.name ?? null,
     experimental: EXPERIMENTAL.filter((r) => r.type === "bool" && value(settings, r) === true).map((r) => r.label),
+    h24: H24,
   });
   return (
     <>
