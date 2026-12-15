@@ -4185,6 +4185,13 @@ td.task-last {
   font-size: 17px;
   font-weight: 600;
 }
+/* How the page stands, in one sentence under its title (SettingsSummary.tsx). */
+.settings-summary {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
 /* A group of rows: its title above a rounded card, a hairline between rows
    (SettingsKit.tsx). The card's body sits a pixel up, so the first row's line
    lies on the card's own border in the same color, whichever rows search
