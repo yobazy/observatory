@@ -8663,16 +8663,24 @@ button.rd-sub:focus-visible .rd-sub-open {
   color: var(--faint);
   font-size: 12px;
 }
-.palette-item .palette-age + kbd {
+/* What a row is, on its right: "Thread · observatory · 2h", "Command". */
+.palette-meta {
+  flex: none;
+  margin-left: auto;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.palette-item .palette-meta + kbd {
   margin-left: 0;
 }
 .palette-label {
   font-weight: 550;
   white-space: nowrap;
-}
-.palette-kind {
-  color: var(--muted);
-  font-weight: 450;
 }
 .palette-detail {
   flex: 1;
@@ -15551,6 +15559,12 @@ button.status-row:focus-visible {
 }
 .palette-foot kbd {
   margin-right: 4px;
+}
+.palette-foot > span:not(.palette-foot-where) {
+  white-space: nowrap;
+}
+.palette-cut {
+  margin-left: auto;
 }
 .palette-foot-where,
 .find-count {

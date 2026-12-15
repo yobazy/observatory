@@ -7,6 +7,7 @@ import { useStandIn } from "../../nebula/pane";
 import { merge, type Transcript } from "../../nebula/transcript";
 import { keepMeter } from "../../nebula/contextGauge";
 import { waitingFrom } from "../../nebula/subagents";
+import { noteMadeFrom } from "../../nebula/madeStore";
 import { LOADING_CUE_MS, NOTHING_SAID, readError, readerView, type ReaderView } from "../../nebula/readerView";
 import type { Agent } from "../../nebula/types";
 
@@ -105,6 +106,12 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
       window.clearInterval(timer);
     };
   }, [session, agent.id, agent.kind, agent.status, agent.status_changed_at]);
+
+  // The files its replies name, for ⌘K's Made (madeStore.ts).
+  const entries = now.got?.entries;
+  useEffect(() => {
+    if (entries) noteMadeFrom(agent, entries);
+  }, [entries, agent.id]);
 
   // Fast reads paint nothing; a slow one says it's reading after a moment.
   const waiting = !!session && !now.got && !now.missing && !now.error;
