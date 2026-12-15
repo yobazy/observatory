@@ -158,3 +158,16 @@
 - S113: a loop variable (`for f in *.log; do rm "$f"; done`) can't be told, so its delete asks; reading what the loop runs over would let it through when that's inside the checkout.
 - S113: the Claude program you set yourself is run by the launcher but isn't added to the hook's guarded files, as any `claude` on the PATH is.
 - Motion r3: the phone app's motion was checked by tests, the iOS export and the web export (tabs); swipes, sheets and status haptics need a try on a device against the sandbox.
+
+## Do it by saying it (S139 to S141)
+
+- The phone: the same Do row in the web view's Go to (S104) and the iPhone app's (S107). `intent.ts` and `goTo.ts` have no app imports so the phone can take them; its actions run through the phone's own paths.
+- Answer a thread's terminal prompt by voice ("answer yes", a [y/N] or a permission menu, through S78's `sendChoice`); S139 answers reply-card decisions only.
+- "this" meaning the Decisions panel's open card when that panel is in front, not only the thread open in the main view.
+- More verbs: stop, restart, rename, ship (commit & push, open PR), review changes, new idea, run a quick command ("run the tests in blog"), dispatch a list.
+- Several commands in one sentence ("open garden and start a task to …").
+- Remember picks: when a candidate row is chosen, prefer that thread for the same word next time.
+- The model fallback in Quick entry (S141 uses the parser only, so messages never wait up to 4 s).
+- ⌘K's model fallback from the desktop web build (`dist-web`, served by the Mac's serve): its origin isn't in Ollama's default allowed origins, so it needs `OLLAMA_ORIGINS` set on pc or the call made through the serve.
+- Metrics (S79): count Do rows shown and run, by action kind and parser against model, to see which verbs to add next.
+- Undo for a Do row's start or tell (mark done already has S127's Undo; a started task can be archived by hand, and a sent message can't be taken back).

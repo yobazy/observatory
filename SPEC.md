@@ -1866,3 +1866,122 @@ Acceptance criteria:
 - Given no token in the env, then it refuses (unit test).
 
 Status: built in #383, merged 2026-12-15. `observatory spawn --on <machine> --project <name> [--worktree <branch> [--base <ref>]] [--kind claude|codex] "<task>"`, plus `observatory machines` and `observatory projects --on <machine>`. It is the app binary, on each thread's PATH from `~/.config/observatory/bin`. It talks over a 0600 Unix socket (`~/.config/observatory/agent.sock`, held by the app or the serve), only with `OBSERVATORY_AGENT_TOKEN`, which a SessionStart hook in every worktree adds to Claude Code's `$CLAUDE_ENV_FILE`; the token is in no prompt, task or log. The local Observatory forwards with the existing pairing to the other serve's new `GET /agent/projects` and `POST /agent/spawn` (any paired device, phones included). That serve sends `CreateWorktree`/`CreateAgent` the way + does, so the thread shows under that machine at once with its first prompt. No `types.ts` or nebula tag change. The scope guard reads it as `nebula spawn` (own project by name, leads refused, top lead anywhere, `spawns.log` and traffic lines) and the socket asks the guard again, refusing a spawn that names no thread. Calls: the PATH folder instead of `~/.local/bin`; `--on <this machine>` refused; an existing branch's worktree reused. Seen end to end in a two-machine sandbox on pc (desktop app under Xvfb, pc's serve behind a header proxy, fake agent emulating the env file and Bash hooks). Not checked: macOS (Keychain, the app itself), a real Claude Code thread, Codex spawners (no env hook), a device kind so only machines can spawn (follow-up), and pc→Mac, where pc's threads get no token without the app's hooks there and pc can't pair with the Mac's serve outside the app (follow-ups).
+
+## Do it by saying it (S139 to S141)
+
+Asked 2026-12-15: use the app itself by voice or text. Say what you want ("open the plantwise login thread", "start a task in garden to fix the login redirect", "pick B") and the app does it. This drives the app's own UI. It isn't the all-projects lead or S97's assistant, which are Claude threads you talk to. The user dictates with Wispr Flow, which types into whatever box has focus, so ⌘K is the voice path and there's no mic in the app (push-to-talk was declined).
+
+Decided before writing (not to reopen): ⌘K is home, and a "Do:" row sits above its search results when the text reads as a command. A pure parser handles the common verbs; only when it finds nothing does the local model on pc (Ollama, `qwen3:8b`) get a try. Both produce one typed list of actions, run through the app's existing functions. Navigating and starting run at once. Archiving waits for a second Enter. Ambiguous names show 2–3 candidates. The phone is LATER.md.
+
+**Waves.** Wave 1: S139. Wave 2: S140 and S141 (both after S139; they touch different files).
+
+Every story: checks from CLAUDE.md pass, the line ratchet holds, before/after screenshots from the sandbox through `scripts/drive run`, and `types.ts` untouched.
+
+### S139: Say what you want in ⌘K, and a "Do:" row does it
+As a user, I want to type or dictate into ⌘K what I want done ("go to garden", "tell the blog thread to run the tests", "archive the old docs thread", "answer 2 A") and see one row saying what the app will do, then press Enter to do it, so that I can move around and start work without hunting for the place or the button.
+Notes:
+- **Where:** ⌘K (`Palette.tsx`). When the typed text reads as a command, one row heads the list: "Do: Open garden", meta "Command". It's hovered, so Enter runs it. ↓ goes to the search results, which stay as they are. Text that isn't a command changes nothing. The row and its handling live in a new `PaletteDo.tsx` (Palette.tsx is 441 lines).
+- **The parser:** `src/nebula/intent.ts`, pure, no app imports (value imports name their `.ts` files so the tests load it under Node; it may import `goTo.ts`, so the phone can take both later). `parseIntent(text, world)` returns one of four results:
+  - `none`: not a command.
+  - `do`: an action, its row's line, and whether it waits for confirm.
+  - `pick`: up to 3 candidate actions, each with its line.
+  - `missing`: a verb whose target wasn't found, with the line saying so.
+  `world` is plain data the app builds from the store: projects (id, name, machine), threads that aren't archived (id, name, project, branch, machine), the pages, the Settings tabs and entries, and the open thread's id.
+- **Dictation shapes:** Wispr writes "Open the matrix." The parser ignores case, a final . ! or ?, a leading "please", "can you", "hey" or "um", and a comma after the verb. "the", "a" and "my" are dropped from names. A trailing "thread", "project", "page" or "tab" is dropped from the name too, but it narrows what kind of target is meant. Numbers one to nine as words count as digits ("answer two A").
+- **Verbs, and the actions they make** (one typed `Action` list):
+  - `navigate`: "open", "go to", "show" / "show me", "switch to", "take me to", "jump to", followed by a project, a thread, a page or settings. It runs what ⌘K's rows run today: the project row's run, `selectAgent`, `setState({ view })`, `openThreads({ tab })`, `openSettings({ tab, row })`.
+    - Pages: threads (all threads); "what needs me", "needs you" and "waiting" open Threads on Needs you; "working" and "what's running" open Working; "done" and "finished" open Done; "archived"; matrix, decisions (or inbox), stages, ideas, automations, usage, activity, metrics, dispatch board, map.
+    - "settings" alone opens Settings. "settings <words>" opens the tab those words name, else the best entry by Settings' own search (`scoreSetting`).
+  - `startTask`: "start (a / a new) task in <project> to <brief>", "new task in <project>: <brief>". It runs Quick entry's start (`quickEntryBridge.ts` `startIn`, exported for this): New task's defaults (machine, checkout or new worktree, agent, care), queued in Dispatch when every slot is taken. The new thread opens.
+  - `sendToThread`: "tell", "ask", "send" or "message" + <thread> + "to", "that" or ":" + <text>. The parser splits at the first " to " / " that " / ":" whose left part names a thread, left to right, so a thread called "Go to page" still works. The message goes through `enqueue` (queue.ts), so a busy thread gets it when its turn ends, and the row then says "Queue for …", as ⌘K's Follow up does.
+  - `markDone`: "mark (this / it / <thread>) (as) done / finished". Runs `markDone.ts` (S127) with the dot's deps, moved out of `SessionRow.tsx` into a shared module. So it acts only on a thread at rest with nothing to decide, and offers Undo. It runs at once, since Undo is there.
+  - `archive`: "archive (this / it / <thread>)". Sends `ArchiveAgent` as ⌘K's Archive does, then `afterClosing` when it was the open thread. Waits for confirm.
+  - `answerDecision`: "answer 2 A", "answer 2 A, 3 B", "pick B", "choose B", "option B". Applies to the open thread's waiting decision.
+    - `askingNow` reads the decision fresh, and the parser checks the letters against its open asks. A bare letter needs exactly one open ask; otherwise the row asks for the number.
+    - The answer is sent through `enqueue` as `answerText(picks, "")`, the same words Confirm sends (S124).
+    - The row reads "Do: Answer Login fix: 2 A · Ship today", with the option's label from `askOptions.ts`.
+- **"this", "it", or no thread named** means the thread open in the main view. With none open, the row says "No thread is open" and can't be run.
+- **Names** resolve with `goTo.rank` over the kinds the verb takes. A thread matches by its name, with its project and branch as extra text, so "plantwise login" finds the login thread in plantwise. Export the match tier from `goTo.ts` (a `rankScored`, say) so the parser can tell a clear winner: an exact name, or the only item in the best tier. Otherwise up to 3 candidates show as rows ("Do: Open Login fix · plantwise", "Do: Open Login copy · blog"), and Enter on one runs it. The same name on two machines adds the machine ("· pc").
+- **Confirm:** archive shows "Do: Archive Old docs · ↩ twice". The first Enter turns the row into "Archive Old docs? ↩ to confirm · Esc to cancel", and the second runs it. Typing anything resets it. The step is pure (`confirmStep` in intent.ts).
+- **A verb whose target isn't found** shows a muted row that can't be run: "No thread matches “blog”." The search results stay below.
+- **After running,** the palette closes and the notice says what happened: "Told Blog redesign: run the tests", "Started “fix the login redirect” in garden".
+Acceptance criteria:
+- Given a world with projects garden, plantwise and blog, and threads Login fix (plantwise), Login copy (blog), Blog redesign (blog) and Old docs (garden, open), `parseIntent` gives exactly (unit tests in `tests/intent.test.mjs`):
+  - "open the plantwise login thread": navigate to the thread Login fix.
+  - "Go to garden.": navigate to the project garden.
+  - "go to settings notifications": Settings, Notifications tab.
+  - "show what needs me": Threads on Needs you.
+  - "Open the matrix.": the matrix.
+  - "start a task in garden to fix the login redirect": startTask in garden with the brief "fix the login redirect".
+  - "tell the blog thread to run the tests": sendToThread to Blog redesign with "run the tests".
+  - "mark this done": markDone on Old docs.
+  - "archive the old docs thread": archive Old docs, with confirm.
+  - "answer two A": answerDecision 2 A. "Pick B.": answerDecision B.
+  - "open login": a pick of Login fix and Login copy.
+  - "garden": none. "open zzz": missing, with "No project or thread matches “zzz”."
+- Given a decision with asks 1 (A, B) and 2 (A, B, C), then "answer 2 C" sends "2 C"; "pick C" isn't runnable and its row asks which decision; "answer 1 C" isn't runnable and says 1 has A and B (unit tests, with a fake send).
+- Given an archive row, then the first Enter doesn't run it, the second does, and typing in between resets it (unit test on `confirmStep`).
+- Given the sandbox, `scripts/drive run` with shots (screenshots):
+  - "go to garden" shows the Do row over the search results, and Enter opens garden.
+  - "open login" shows two candidate rows.
+  - "archive the old docs thread" shows the row before and after the first Enter.
+  - "tell the blog thread to run the tests" leaves the message in Blog redesign's Read view.
+  - With a sandbox decision open, "pick B" sends it.
+
+### S140: When the words don't parse, the model on pc reads them
+As a user, I want ⌘K to ask the local model on pc what I meant when the parser finds no command, and offer its guess as the same Do row, so that looser phrasing ("bring up the stuff I have to decide") still works, privately and without a paid API.
+Notes:
+- **When it asks:** only when all of these hold:
+  - S139's parser returned `none` or `missing`.
+  - The text has 3 or more words.
+  - Typing has paused for 500 ms.
+  - The fallback is on.
+  One request at a time; an answer for text no longer in the box is dropped. Typing is never blocked, and the search results stay where they are.
+- **The call:** `src/nebula/intentModel.ts`, pure with `fetch` and the timer passed in. It POSTs to `<endpoint>/v1/chat/completions`:
+  - Model `qwen3:8b`, temperature 0.
+  - One tool per action kind: `navigate{target, kind?}`, `start_task{project, brief}`, `send_to_thread{thread, message}`, `mark_done{thread?}`, `archive{thread?}`, `answer_decision{answers: [{n?, letter}]}`.
+  - A system prompt listing the names it may use: projects, up to 100 unarchived threads by recency, pages and Settings tabs. It ends with `/no_think`: qwen3 thinks by default, which won't fit in 4 s.
+  The tool call's names go through S139's same resolver, candidates and confirm. A call naming nothing that resolves, or no tool call at all, gives "The model didn't find a command in that."
+- **Cap:** 4 s, with an AbortController. While waiting, the row reads "Do: reading that…", muted and not runnable. Past 4 s or unreachable: "The model on pc didn't answer. Search results below."
+- **Cold start:** pc's models unload after 10 idle minutes, and loading one takes longer than the cap. So opening ⌘K with the fallback on sends one warm-up: Ollama's `POST /api/generate` with just the model, at most once a minute, failing silently.
+- **Marked as a guess:** the model's row has the meta "Guessed · qwen3:8b". Enter still runs it, and archive still confirms.
+- **Privacy:** project and thread names go only to the endpoint set, never to a paid API. Nothing is sent when the fallback is off.
+- **Settings:** Shortcuts › ⌘K commands, in a new `SettingsDo.tsx` (Settings.tsx is in the ratchet's baseline). Its rows, registered in `settingsRows.ts` and kept in desktop prefs (`intentModel`):
+  - "Read commands with a local model", on or off (on by default).
+  - Endpoint (default `https://pc.taila3582d.ts.net:11434`).
+  - Model (default `qwen3:8b`).
+  - A Test button that sends "open the matrix" and says what came back and how long it took.
+- **Where the call runs:** the webview's `fetch`. The CSP is null, and Ollama's default allowed origins take `tauri://` and localhost. If the sandbox shows the request refused, use a small Rust command instead and say so in Status (there's no HTTP client crate in src-tauri yet).
+Acceptance criteria:
+- Unit tests with a fake `fetch` and a fixed timer, no network:
+  - A tool call `navigate{target: "decisions"}` gives the Do row for Decisions, marked as guessed.
+  - A tool call naming a thread that doesn't exist, or no tool call, gives "The model didn't find a command in that."
+  - A fetch that never resolves gives the unreachable line at 4 s; one that rejects gives it at once.
+  - Two texts typed, the first's answer arriving after the second: the first answer is dropped.
+  - `fetch` is never called when the parser found a command, when the fallback is off, or when the text has fewer than 3 words.
+- Given the request body, then it carries the six tools, the names, `temperature: 0` and `/no_think` (unit test asserting the body).
+- Given the sandbox with a stand-in OpenAI-compatible server on 127.0.0.1 set as the endpoint (one answer: "can you bring up the stuff I have to decide" → navigate to decisions; one that sleeps 6 s), then shots of the waiting row, the guessed row, the unreachable row, and Settings › Shortcuts with the Test result (screenshots).
+- Given pc's real Ollama reachable, the Test button returns a navigate within 4 s once warm. Record the time in Status.
+
+### S141: Quick entry does it too: a command shows a Do line and runs in the main window
+As a user, I want Quick entry (S99) to notice when what I typed or dictated is a command, show "Do: …" instead of where the message goes, and run it in the main window, so that I can say "go to garden" or "pick B" from any app.
+Notes:
+- **What the box knows:** `quick://targets` gains S139's `world` (built by the same function ⌘K uses), so the box parses as you type with no round trip.
+- **The Do line:** when the text (after an `@project ` pick) reads as a command, the line under the box (`routeOf`'s "Starts a task in garden.") becomes "Do: Open garden · ⌥↩ sends it as a message".
+  - Enter sends the action on `quick://send`; `QuickSend` gains `do`.
+  - The main window resolves the action again against its own state (the thread may be gone), runs it through S139's runner, and answers on `quick://result` as now.
+  - ⌥Enter sends the text as a message, the way Enter did before S141.
+- **Navigate** brings the main window forward (`show_main_window`) on the place. Start, tell, mark done and answer leave you in the app you were in: the box closes and the result note says what happened. ⌘Enter also opens the thread, as Quick entry's ⌘Enter does.
+- **Archive** asks for a second Enter in the box: "Archive Old docs? ↩ to confirm".
+- **Ambiguous names:** the line lists them ("2 threads match “login”: Login fix · Login copy"), and Enter opens ⌘K in the main window with the text in it, so the candidates are rows there.
+- **Parser only, no model:** text that isn't a command goes as a message, as today. Waiting up to 4 s on every message would slow Quick entry down.
+- `keyAction` (quickEntry.ts) gains a `run` result. The pure parts stay in quickEntry.ts, and the main window's side goes in quickEntryBridge.ts.
+Acceptance criteria:
+- Given QuickTargets with a world, then (unit tests in `tests/quickEntry.test.mjs` through `keyAction`):
+  - "open the matrix" shows the Do line, and Enter gives `run` with the navigate action.
+  - ⌥Enter on it gives `send` with the text.
+  - "fix the login redirect" with garden picked gives `send` to garden, as today.
+  - "archive old docs" needs two Enters.
+  - "open login" gives the hand-off to ⌘K.
+- Given a `do` send whose thread was archived since the box opened, then the result is not ok and says "Old docs is gone" (unit test on the main window's pure resolve step).
+- Given the sandbox under Xvfb with the hotkey pressed, then shots of: "go to garden" bringing the main window up on garden; "tell the blog thread to run the tests" closing the box with its note; "open login" opening ⌘K with the candidates. ⌥⌘ keys and the box over other apps still need a Mac check, as S99's do: note it in Status.
