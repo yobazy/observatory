@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB } from "./platform";
-import { setState, useAppState } from "../nebula/store";
+import { getState, setState, useAppState } from "../nebula/store";
 import { isPreview } from "../nebula/client";
 import { savePrefs } from "../nebula/theme";
 import { machineList, migrateMachines, type Peer } from "../nebula/machines";
@@ -25,16 +25,19 @@ function put(url: string, h: Health) {
   listeners.forEach((l) => l());
 }
 
-/** The browser preview's made-up machines: pc answers, studio's server is
+/** The browser preview's made-up machines: pc answers (unless its made-up
+ *  connection is lost, `?hub=down`, when it's asleep), studio's server is
  *  off, anything else is asleep. */
 function previewLook(url: string): Promise<Probe> {
   const host = url.replace(/^https?:\/\//, "");
-  const p: Probe = host.startsWith("pc.")
-    ? { state: "connected", name: "pc", version: "0.21.0" }
-    : host.startsWith("studio.")
-      ? { state: "server_off", detail: "tailscale serve answered (502), but nothing is running behind it" }
-      : { state: "asleep", detail: "no answer in 5 seconds" };
-  return new Promise((r) => setTimeout(() => r(p), 600));
+  const lost = () => Object.values(getState().hubs).some((h) => h.url === url && h.state === "unreachable");
+  const p = (): Probe =>
+    host.startsWith("pc.") && !lost()
+      ? { state: "connected", name: "pc", version: "0.21.0" }
+      : host.startsWith("studio.")
+        ? { state: "server_off", detail: "tailscale serve answered (502), but nothing is running behind it" }
+        : { state: "asleep", detail: "no answer in 5 seconds" };
+  return new Promise((r) => setTimeout(() => r(p()), 600));
 }
 
 /** One look at a machine, without keeping the answer (Settings' Test). */
