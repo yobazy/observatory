@@ -4,6 +4,7 @@ import { Group, Setting, Switch } from "./SettingsKit";
 import { getState, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { pickFolder } from "../nebula/client";
+import { ReadDetailSetting } from "./SettingsReadDetail";
 
 const READER_TEXT = [
   { id: "small", label: "Small" },
@@ -16,8 +17,8 @@ const READER_WIDTH = [
   { id: "wide", label: "Full width" },
 ] as const;
 
-/** How the Read view (Reader.tsx) sets a thread: its text size, width and
- *  whether it reads as a chat. */
+/** How the Read view (Reader.tsx) sets a thread: its text size, width,
+ *  whether it reads as a chat, and how much of the work it shows. */
 export function ReadView() {
   const { prefs } = useAppState();
   return (
@@ -79,6 +80,7 @@ export function ReadView() {
           onChange={(on) => void savePrefs({ ...prefs, chatBubbles: on ? undefined : false })}
         />
       </Setting>
+      <ReadDetailSetting />
       <Setting id="preselect-recommended">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-preselect-recommended">

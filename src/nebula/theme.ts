@@ -28,6 +28,7 @@ import type { QuickEntryPrefs } from "./quickEntry";
 import type { NotePrefs } from "./branchNotes";
 import type { HiddenPrefs } from "./hiddenProjects";
 import type { PushPrefKeys } from "./pushPrefs";
+import type { ReadDetail } from "./readDetail";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -115,6 +116,11 @@ export interface DesktopPrefs
   /** The Read view as a chat (S101): your messages as bubbles in the
    *  project's colour, times as dividers. On unless off. */
   chatBubbles?: boolean;
+  /** How much of the work the Read view shows (S137, readDetail.ts);
+   *  Normal when unset. */
+  readDetail?: ReadDetail;
+  /** A thread's own level, set from its band's ⋯, by agent id. */
+  threadReadDetail?: Record<string, ReadDetail>;
   /** Under each thread's row in the sidebar, the newest pictures it made
    *  (S127, RowMade.tsx); on unless off. */
   madeUnderRows?: boolean;

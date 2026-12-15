@@ -6,7 +6,8 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/native-chat/conversation/turns/use-native-chat-quiet-turn-leave.ts
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { workShows, type TurnWork } from "../../nebula/readerTurns";
+import type { TurnWork } from "../../nebula/readerTurns";
+import { workShown, type ReadOpens } from "../../nebula/readDetail";
 import { dur, reducedMotion } from "../../nebula/reducedMotion";
 import type { Entry } from "../../nebula/transcript";
 
@@ -20,6 +21,8 @@ export function useTurnLeave(
   work: Map<number, TurnWork>,
   turnOpen: Record<number, boolean>,
   unread: number | null,
+  /** What the Read view's level opens: in Verbose, work never folds away. */
+  opens: ReadOpens,
 ): ReadonlySet<number> {
   const [leaving, setLeaving] = useState(NONE);
   // The prompt of the turn last seen under way, until it ends.
@@ -31,7 +34,7 @@ export function useTurnLeave(
     // Its last reply can land after the thread says it stopped.
     if (key !== null && w?.ended) {
       watched.current = null;
-      if (!reducedMotion() && turnOpen[key] === undefined && !workShows(w, unread)) setLeaving((l) => new Set([...l, ...w.work]));
+      if (!reducedMotion() && turnOpen[key] === undefined && !workShown(w, unread, opens)) setLeaving((l) => new Set([...l, ...w.work]));
     }
     if (live) {
       for (let i = entries.length - 1; i >= 0; i--)

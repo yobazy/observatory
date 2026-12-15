@@ -5,7 +5,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, projectOfWorktree, sameFields, useStore, type State } from "../../nebula/store";
 import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
-import { turnWork, workShows, workedLine } from "../../nebula/readerTurns";
+import { turnWork, workedLine } from "../../nebula/readerTurns";
+import { readDetailOf, readOpens, workShown } from "../../nebula/readDetail";
 import { dividers } from "../../nebula/chatTime";
 import { colorOf, hueOf } from "../../nebula/projectIcons";
 import { entryPlan, openTodos, replayPlans } from "../../nebula/readerTodos";
@@ -103,6 +104,7 @@ export function Reader({
   const entries = t?.entries ?? NO_ENTRIES;
   const s = useStore((st) => readerState(st, agent), sameFields);
   const { prefs, queue } = s;
+  const opens = readOpens(readDetailOf(prefs, agent.id)); // Normal, Thinking or Verbose: what starts open.
   const rootPath = root.replace(/\/+$/, "");
   // The project guard's ask (S32): a thread about to leave its project.
   const leaving = question ? leavingProject(question) : null;
@@ -222,13 +224,13 @@ export function Reader({
   const folded = useMemo(() => {
     const out = new Set<number>();
     if (finding) return out;
-    for (const w of work.values()) if (!(turnOpen[w.prompt] ?? workShows(w, unread))) w.work.forEach((n) => out.add(n));
+    for (const w of work.values()) if (!(turnOpen[w.prompt] ?? workShown(w, unread, opens))) w.work.forEach((n) => out.add(n));
     return out;
-  }, [work, turnOpen, unread, finding]);
+  }, [work, turnOpen, unread, finding, opens]);
   // The turn under way's earlier runs of steps, behind one line (EarlierSteps.tsx).
-  const earlier = useEarlierSteps({ entries, live: lastLive && !finding, folded, scroller, setTop: scroll.setTop });
+  const earlier = useEarlierSteps({ entries, live: lastLive && !finding, opens, folded, scroller, setTop: scroll.setTop });
   // A turn's work folding away as you watch is drawn a moment longer.
-  const leaves = useTurnLeave(entries, lastLive, work, turnOpen, unread);
+  const leaves = useTurnLeave(entries, lastLive, work, turnOpen, unread, opens);
   // (Opened again mid-fade, it just stays.)
   const going = useMemo(() => new Set([...leaves].filter((n) => folded.has(n))), [leaves, folded]);
   const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && !earlier.hidden.has(e.n) && (!folded.has(e.n) || going.has(e.n))), [entries, foldTo, folded, going, earlier.hidden]);
@@ -450,7 +452,7 @@ export function Reader({
                     {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
                     {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
                     <StepSource.Provider value={agent.session_id ? stepSource : null}>
-                      <RowList shown={shown} leaving={going} rowOf={rowOf} fold={earlier.fold} />
+                      <RowList shown={shown} leaving={going} rowOf={rowOf} fold={earlier.fold} opens={opens} />
                     </StepSource.Provider>
                     <Compacting agent={agent} known={t.compactions?.length ?? 0} />
                     {outbox && !landed && (
