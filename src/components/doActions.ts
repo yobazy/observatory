@@ -1,4 +1,4 @@
-// What a "Do:" row (S139) runs: the app's own functions, as intentRun.ts
+// What a "Do:" row (S142) runs: the app's own functions, as intentRun.ts
 // takes them. The same as ⌘K's rows run, Quick entry's start, the queue,
 // Done on a thread's dot and Archive.
 import { request } from "../nebula/client";

@@ -1,4 +1,4 @@
-// ⌘K's "Do:" row (S139): when what's typed reads as a command, one row
+// ⌘K's "Do:" row (S142): when what's typed reads as a command, one row
 // heads the list saying what the app will do, hovered so Enter does it.
 // Several candidates show as rows of their own; a verb whose target isn't
 // there shows a muted row that can't run; archive waits for a second Enter.

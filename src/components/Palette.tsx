@@ -332,7 +332,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
     );
     return { rows: rows.map(({ item, m }) => ({ item, label: m!.label, detail: m!.detail })), cut };
   }, [all, query]);
-  // A "Do:" row (S139) heads the list when what's typed reads as a command.
+  // A "Do:" row (S142) heads the list when what's typed reads as a command.
   const doRows = useDoRows(convo === null ? query : "", ctx);
   const shown = useMemo((): Shown[] => [...doRows.items.map((item) => ({ item })), ...found], [doRows.items, found]);
 

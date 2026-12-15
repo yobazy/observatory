@@ -1,4 +1,4 @@
-// Running what you said (S139): each action intent.ts reads goes through
+// Running what you said (S142): each action intent.ts reads goes through
 // the app's own functions, handed in as deps (doActions.ts in the app), so
 // the order of things and the words said after are tested under Node.
 import { answerText } from "./replycard.ts";

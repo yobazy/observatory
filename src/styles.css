@@ -8790,7 +8790,7 @@ button.rd-sub:focus-visible .rd-sub-open {
 .palette-item kbd {
   margin-left: auto;
 }
-/* A "Do:" row (S139): what Enter will do, cut short when it's long. */
+/* A "Do:" row (S142): what Enter will do, cut short when it's long. */
 .palette-item.is-do .palette-label {
   min-width: 0;
   overflow: hidden;

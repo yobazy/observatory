@@ -1,4 +1,4 @@
-// The world saying-what-you-want (intent.ts, S139) reads words against,
+// The world saying-what-you-want (intent.ts, S142) reads words against,
 // built from the store: the projects ⌘K lists, the threads that aren't
 // archived, the pages, Settings' tabs and entries, and the open thread.
 import { PAGES, type World } from "./intent";

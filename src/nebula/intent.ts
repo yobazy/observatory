@@ -1,4 +1,4 @@
-// Saying what you want (S139): ⌘K reads typed or dictated words ("go to
+// Saying what you want (S142): ⌘K reads typed or dictated words ("go to
 // garden", "tell the blog thread to run the tests", "answer 2 A") as one
 // action on the app, which its "Do:" row runs. Pure and free of the app, so
 // its tests load it under Node and the phone can take it later: the app

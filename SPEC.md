@@ -1915,17 +1915,17 @@ Acceptance criteria:
 
 Status: built in #392, merged 2026-12-15. Every desktop send of a decision answer records through one path: `resolvedStore.ts`'s `recordResolved` over the pure `resolvedOf` and `answeredList` in `nebula/resolvedDecisions.ts`, with the same 5 s dedupe. That covers Decisions' sends, a Read view card's picks (tapped, preselected or typed "1 b") and the earlier-decisions tray (`readerAnswer`), so Resolved shows them all, alike. Calls: a Read view message that picks nothing isn't recorded; queued, steered and interrupted sends count; an answer only to earlier decisions names that decision's question in both places. Not checked: macOS WebKit, the Tauri window, the real daemon (Chromium preview only).
 
-## Do it by saying it (S139 to S141)
+## Do it by saying it (S142 to S144)
 
 Asked 2026-12-15: use the app itself by voice or text. Say what you want ("open the plantwise login thread", "start a task in garden to fix the login redirect", "pick B") and the app does it. This drives the app's own UI. It isn't the all-projects lead or S97's assistant, which are Claude threads you talk to. The user dictates with Wispr Flow, which types into whatever box has focus, so ⌘K is the voice path and there's no mic in the app (push-to-talk was declined).
 
 Decided before writing (not to reopen): ⌘K is home, and a "Do:" row sits above its search results when the text reads as a command. A pure parser handles the common verbs; only when it finds nothing does the local model on pc (Ollama, `qwen3:8b`) get a try. Both produce one typed list of actions, run through the app's existing functions. Navigating and starting run at once. Archiving waits for a second Enter. Ambiguous names show 2–3 candidates. The phone is LATER.md.
 
-**Waves.** Wave 1: S139. Wave 2: S140 and S141 (both after S139; they touch different files).
+**Waves.** Wave 1: S142. Wave 2: S143 and S144 (both after S142; they touch different files).
 
 Every story: checks from CLAUDE.md pass, the line ratchet holds, before/after screenshots from the sandbox through `scripts/drive run`, and `types.ts` untouched.
 
-### S139: Say what you want in ⌘K, and a "Do:" row does it
+### S142: Say what you want in ⌘K, and a "Do:" row does it
 As a user, I want to type or dictate into ⌘K what I want done ("go to garden", "tell the blog thread to run the tests", "archive the old docs thread", "answer 2 A") and see one row saying what the app will do, then press Enter to do it, so that I can move around and start work without hunting for the place or the button.
 Notes:
 - **Where:** ⌘K (`Palette.tsx`). When the typed text reads as a command, one row heads the list: "Do: Open garden", meta "Command". It's hovered, so Enter runs it. ↓ goes to the search results, which stay as they are. Text that isn't a command changes nothing. The row and its handling live in a new `PaletteDo.tsx` (Palette.tsx is 441 lines).
@@ -1978,11 +1978,11 @@ Acceptance criteria:
 
 Status: done
 
-### S140: When the words don't parse, the model on pc reads them
+### S143: When the words don't parse, the model on pc reads them
 As a user, I want ⌘K to ask the local model on pc what I meant when the parser finds no command, and offer its guess as the same Do row, so that looser phrasing ("bring up the stuff I have to decide") still works, privately and without a paid API.
 Notes:
 - **When it asks:** only when all of these hold:
-  - S139's parser returned `none` or `missing`.
+  - S142's parser returned `none` or `missing`.
   - The text has 3 or more words.
   - Typing has paused for 500 ms.
   - The fallback is on.
@@ -1991,7 +1991,7 @@ Notes:
   - Model `qwen3:8b`, temperature 0.
   - One tool per action kind: `navigate{target, kind?}`, `start_task{project, brief}`, `send_to_thread{thread, message}`, `mark_done{thread?}`, `archive{thread?}`, `answer_decision{answers: [{n?, letter}]}`.
   - A system prompt listing the names it may use: projects, up to 100 unarchived threads by recency, pages and Settings tabs. It ends with `/no_think`: qwen3 thinks by default, which won't fit in 4 s.
-  The tool call's names go through S139's same resolver, candidates and confirm. A call naming nothing that resolves, or no tool call at all, gives "The model didn't find a command in that."
+  The tool call's names go through S142's same resolver, candidates and confirm. A call naming nothing that resolves, or no tool call at all, gives "The model didn't find a command in that."
 - **Cap:** 4 s, with an AbortController. While waiting, the row reads "Do: reading that…", muted and not runnable. Past 4 s or unreachable: "The model on pc didn't answer. Search results below."
 - **Cold start:** pc's models unload after 10 idle minutes, and loading one takes longer than the cap. So opening ⌘K with the fallback on sends one warm-up: Ollama's `POST /api/generate` with just the model, at most once a minute, failing silently.
 - **Marked as a guess:** the model's row has the meta "Guessed · qwen3:8b". Enter still runs it, and archive still confirms.
@@ -2013,14 +2013,14 @@ Acceptance criteria:
 - Given the sandbox with a stand-in OpenAI-compatible server on 127.0.0.1 set as the endpoint (one answer: "can you bring up the stuff I have to decide" → navigate to decisions; one that sleeps 6 s), then shots of the waiting row, the guessed row, the unreachable row, and Settings › Shortcuts with the Test result (screenshots).
 - Given pc's real Ollama reachable, the Test button returns a navigate within 4 s once warm. Record the time in Status.
 
-### S141: Quick entry does it too: a command shows a Do line and runs in the main window
+### S144: Quick entry does it too: a command shows a Do line and runs in the main window
 As a user, I want Quick entry (S99) to notice when what I typed or dictated is a command, show "Do: …" instead of where the message goes, and run it in the main window, so that I can say "go to garden" or "pick B" from any app.
 Notes:
-- **What the box knows:** `quick://targets` gains S139's `world` (built by the same function ⌘K uses), so the box parses as you type with no round trip.
+- **What the box knows:** `quick://targets` gains S142's `world` (built by the same function ⌘K uses), so the box parses as you type with no round trip.
 - **The Do line:** when the text (after an `@project ` pick) reads as a command, the line under the box (`routeOf`'s "Starts a task in garden.") becomes "Do: Open garden · ⌥↩ sends it as a message".
   - Enter sends the action on `quick://send`; `QuickSend` gains `do`.
-  - The main window resolves the action again against its own state (the thread may be gone), runs it through S139's runner, and answers on `quick://result` as now.
-  - ⌥Enter sends the text as a message, the way Enter did before S141.
+  - The main window resolves the action again against its own state (the thread may be gone), runs it through S142's runner, and answers on `quick://result` as now.
+  - ⌥Enter sends the text as a message, the way Enter did before S144.
 - **Navigate** brings the main window forward (`show_main_window`) on the place. Start, tell, mark done and answer leave you in the app you were in: the box closes and the result note says what happened. ⌘Enter also opens the thread, as Quick entry's ⌘Enter does.
 - **Archive** asks for a second Enter in the box: "Archive Old docs? ↩ to confirm".
 - **Ambiguous names:** the line lists them ("2 threads match “login”: Login fix · Login copy"), and Enter opens ⌘K in the main window with the text in it, so the candidates are rows there.
