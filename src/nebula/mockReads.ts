@@ -2,7 +2,8 @@
 // up for the Read view's harder cases: `localStorage["mock.reader"]` set to
 // "long" makes the long thread (a5) 600 entries whose last run of steps grows
 // every read, as a busy thread's does; "steps" makes it a few turns of tool
-// calls (mockSteps.ts); "context40", "compact", "limit", "halt" and the
+// calls (mockSteps.ts), and "working" those and a long turn under way;
+// "context40", "compact", "limit", "halt" and the
 // like show the context parts (mockContext.ts); "gone" makes its log vanish 10 seconds
 // after the app starts; "error" makes every read fail. A Claude thread's read
 // carries a few MCP servers, one failed and one waiting on a sign-in, for the
@@ -10,7 +11,7 @@
 import { getState } from "./store";
 import { mockTranscript } from "./mock";
 import { longThread } from "./mockThread";
-import { stepsThread } from "./mockSteps";
+import { stepsThread, workingThread } from "./mockSteps";
 import { contextThread, demoContext } from "./mockContext";
 import type { Entry, TStep, Transcript } from "./transcript";
 import type { TMcp } from "./inspectorThread";
@@ -67,6 +68,7 @@ function read(agentId: string, from: number | null): Transcript | null {
   if (mode === "gone" && Date.now() - started > GONE_MS) return null;
   const s = getState();
   const root = s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? "/tmp";
+  if (mode === "working") return { entries: workingThread(root, Math.floor(started / 1000)), dropped: 0 };
   if (mode === "steps") return { entries: stepsThread(root, Math.floor(started / 1000)), dropped: 0, turnEndedAt: started - 60_000 };
   const meter = mode && mode !== "long" ? contextThread(mode, mockTranscript(s, agentId)?.entries ?? [], started) : null;
   if (meter) return meter;

@@ -268,6 +268,16 @@ reply() { # $1 = a prompt, typed or given at start
       mkdir -p "$dir"
       python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD"
       echo "done."; hook Stop ;;
+    # Those two, then a turn under way for 90 s with five runs of steps, for
+    # the Read view's "› N earlier steps" fold.
+    working*)
+      hook UserPromptSubmit "$line"
+      dir="${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox"
+      mkdir -p "$dir"
+      stamp=$(python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD" working)
+      sleep 90
+      python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD" working-done "$stamp"
+      echo "done."; hook Stop ;;
     # A Bash call through the hooks: "run observatory spawn --on pc ...".
     run\ *)
       hook UserPromptSubmit "$line"
