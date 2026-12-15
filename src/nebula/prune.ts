@@ -44,6 +44,8 @@ export function pruned(s: PruneState, prefs: DesktopPrefs): DesktopPrefs {
     threadTags: keep(prefs.threadTags),
     activeThreads: keep(prefs.activeThreads),
     careLevels: keep(prefs.careLevels),
+    // A thread's own Read view detail (readDetail.ts).
+    threadReadDetail: keep(prefs.threadReadDetail),
     followUps: keep(prefs.followUps),
     autoFollowUps: keep(prefs.autoFollowUps),
     // Threads kept out of parking (park.ts), once nebula has deleted them.

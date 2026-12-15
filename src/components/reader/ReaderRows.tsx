@@ -10,6 +10,7 @@ import type { EntryPlan } from "../../nebula/readerTodos";
 import type { ChangedFile } from "../../nebula/readerFiles";
 import type { Subagent } from "../../nebula/subagents";
 import type { TCompaction } from "../../nebula/contextGauge";
+import type { ReadOpens } from "../../nebula/readDetail";
 import { fullTime } from "../../nebula/readerTurns";
 import { picturesIn } from "../../nebula/drafts";
 import { Stamp, TimeDivider, WorkedFor } from "../ReaderTime";
@@ -90,6 +91,8 @@ export interface RowProps {
   prs?: string[] | null;
   /** Permission prompts you answered from here while it was last. */
   answered?: Answered[] | null;
+  /** What starts open at the Read view's level (readDetail.ts); Normal's when absent. */
+  detail?: ReadOpens;
   // Your message.
   /** Your message as it lands: the Sending bubble's place to take. */
   glide?: string;
@@ -156,7 +159,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
         </p>
       )}
       {p.divider && <TimeDivider label={p.divider} />}
-      {e.thought && e.kind !== "you" && <Thought thought={e.thought} />}
+      {e.thought && e.kind !== "you" && <Thought thought={e.thought} open={!!p.detail?.thought} />}
       {e.kind === "you" ? (
         p.plain ? (
           p.first ? <SubagentPrompt text={e.text} /> : <div className="rd-you">{e.text}</div>
@@ -260,6 +263,8 @@ function StepsRow(p: RowProps) {
       plan={p.plan ?? null}
       subsRunning={!!p.subsRunning}
       thisTurn={!!p.thisTurn}
+      open={!!p.detail?.steps}
+      outputs={!!p.detail?.output}
       onOpenAgent={p.opens ? act.openAgent : undefined}
     />
   );

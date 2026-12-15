@@ -1,6 +1,7 @@
 // What a step printed: a failure's last lines at once, the whole of it when
 // you ask, read back from the log then (stepOutput.ts). Nothing is fetched or
-// drawn until it's open.
+// drawn until it's open. In Verbose (readDetail.ts) it starts open, and is
+// read from the log as it nears the screen, not all at once.
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { failedStep, type TStep } from "../../nebula/transcript";
 import { hasOutput, loadOutput, partialNote, type OutputSource, type StepOutputText } from "../../nebula/stepOutput";
@@ -13,15 +14,22 @@ export const StepSource = createContext<OutputSource | null>(null);
 type Got = { state: "loading" } | { state: "done"; out: StepOutputText } | { state: "failed" };
 
 /** A step's output under its line, behind Show output. A failure opens on
- *  the end of what it printed, with Show full output for the rest.
+ *  the end of what it printed, with Show full output for the rest; `shown`
+ *  (Verbose) opens it, and changing that opens or folds it again.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/lines/NativeChatToolOutput.tsx */
-export function StepOutput({ step }: { step: TStep }) {
+export function StepOutput({ step, shown = false }: { step: TStep; shown?: boolean }) {
   const src = useContext(StepSource);
   const bad = failedStep(step);
   const canLoad = !!src && hasOutput(step);
-  const [open, setOpen] = useState(bad && !!step.detail);
+  const [open, setOpen] = useState(shown || (bad && !!step.detail));
+  const [level, setLevel] = useState(shown);
+  if (level !== shown) {
+    setLevel(shown);
+    setOpen(shown || (bad && !!step.detail));
+  }
   const [got, setGot] = useState<Got | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -37,6 +45,22 @@ export function StepOutput({ step }: { step: TStep }) {
       () => live.current && setGot({ state: "failed" }),
     );
   };
+  // Opened without a click: read once it's within a screen or so of view.
+  useEffect(() => {
+    const el = wrap.current;
+    if (!open || !canLoad || got || step.detail || !el) return;
+    if (typeof IntersectionObserver === "undefined") return void load();
+    const near = new IntersectionObserver(
+      (seen) => {
+        if (!seen.some((s) => s.isIntersecting)) return;
+        near.disconnect();
+        load();
+      },
+      { rootMargin: "600px 0px" },
+    );
+    near.observe(el);
+    return () => near.disconnect();
+  }, [open, !!got]);
   const toggle = () => {
     setOpen(!open);
     // What's kept is the end of a failure; anything else is asked for whole.
@@ -50,8 +74,8 @@ export function StepOutput({ step }: { step: TStep }) {
         {open ? "Hide output" : "Show output"}
       </button>
       {open && (
-        <div className="rd-out-wrap">
-          {got?.state === "loading" && !text ? (
+        <div className="rd-out-wrap" ref={wrap}>
+          {(!got || got.state === "loading") && text === undefined ? (
             <p className="rd-out-note">Loading the output…</p>
           ) : text !== undefined ? (
             // Focusable, so it scrolls from the keyboard too.

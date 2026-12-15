@@ -34,6 +34,8 @@ import { BandMore, LivePlates } from "./TopBand";
 import { MachineTag } from "./MachineTag";
 import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
+import { READ_DETAILS, readDetailOf } from "../nebula/readDetail";
+import { setThreadDetail } from "../nebula/organize";
 import { useIsPhone } from "../web/phone";
 import { PhoneTitle } from "../web/PhoneTitle";
 
@@ -93,13 +95,24 @@ export function ThreadBand({
     void request("ArchiveAgent", { id: agent.id });
     setState(afterClosing);
   };
-  // The branch's note is always here, with Restart, which the band leaves
-  // to this menu; the rest is what a narrow band drops.
+  // How much of the work its Read view shows, for this thread only (S137).
+  const detail = agent && canRead ? readDetailOf(state.prefs, agent.id) : null;
+  // The branch's note is always here, with the Read view's detail and
+  // Restart, which the band leaves to this menu; the rest is what a narrow
+  // band drops.
   const more: MenuItem[] = [
     ...(wt ? [{ label: noteLabel(noteOf(state.prefs, wt.path)), run: () => setNoting(true) }] : []),
+    ...(agent && detail
+      ? READ_DETAILS.map((d, i) => ({
+          label: `${d.label} detail`,
+          checked: detail === d.id,
+          separated: i === 0 && !!wt,
+          run: () => void setThreadDetail(agent.id, d.id),
+        }))
+      : []),
     ...(live
       ? [
-          { label: "Restart", run: restart, separated: !!wt },
+          { label: "Restart", run: restart, separated: !!wt || !!detail },
           { label: "Archive", run: archive },
         ]
       : []),

@@ -36,6 +36,14 @@ test('Reading & previews says how replies read and where previews open', () => {
     summaryFor('Reading & previews', { chatBubbles: false, readerText: 'large', previewPlacement: 'beside' }, fresh),
     'Replies read as a transcript in large text; previews open beside the terminal.',
   );
+  assert.equal(
+    summaryFor('Reading & previews', { readDetail: 'thinking' }, fresh),
+    'Replies read as a chat in medium text, with thinking open; previews open over the terminal.',
+  );
+  assert.equal(
+    summaryFor('Reading & previews', { chatBubbles: false, readerText: 'large', previewPlacement: 'beside', readDetail: 'verbose' }, fresh),
+    'Replies read as a transcript in large text, with every step open; previews open beside the terminal.',
+  );
 });
 
 test('Dispatch & automations says how many sessions work at once and which model passes are on', () => {

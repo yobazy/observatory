@@ -16,6 +16,7 @@ import { careLabel, withCare, type CareLevel } from "./care";
 import { withContinued } from "./continuation";
 import { withHidden } from "./hiddenProjects";
 import { withNote } from "./branchNotes";
+import { withThreadDetail, type ReadDetail } from "./readDetail";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -181,6 +182,11 @@ export function unpinTask(agent: Agent) {
     ...prefs,
     pinnedTasks: { ...prefs.pinnedTasks, [wt]: (prefs.pinnedTasks?.[wt] ?? []).filter((id) => id !== agent.id) },
   }));
+}
+
+/** A thread's own Read view detail, from its band's ⋯ (readDetail.ts). */
+export function setThreadDetail(agentId: string, level: ReadDetail) {
+  return save((prefs) => withThreadDetail(prefs, agentId, level));
 }
 
 export function setTaskColor(agentId: string, name: string | null) {

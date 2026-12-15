@@ -39,6 +39,9 @@ test('a typed command, a picked number and a segmented choice each compare with 
   assert.equal(changed('app-mode', { prefs: { mode: 'system' } }), false);
   assert.equal(changed('app-mode', { prefs: { mode: 'dark' } }), true);
   assert.equal(changed('reader-width', { prefs: { readerWidth: 'wide' } }), true);
+  // Read view detail: Settings' level, not a thread's own.
+  assert.equal(changed('read-detail', { prefs: { readDetail: 'verbose' } }), true);
+  assert.equal(changed('read-detail', { prefs: { threadReadDetail: { a1: 'verbose' } } }), false);
   assert.equal(changed('automation-labels', { prefs: { automationLabels: ['com.example.'] } }), true);
   assert.equal(changed('automation-labels', { prefs: { automationLabels: [] } }), false);
   assert.deepEqual(resetFor(D, 'triage-stale', ctx()), { kind: 'prefs', prefs: { triageStaleDays: undefined } });

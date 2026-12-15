@@ -111,10 +111,11 @@ function FailedLine({ line, steps }: { line: string; steps: TStep[] }) {
   );
 }
 
-/** What Claude thought before a reply or a run of steps: "Thought for 12s". */
-export const Thought = memo(function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
+/** What Claude thought before a reply or a run of steps: "Thought for 12s",
+ *  open from the start in Thinking and Verbose. */
+export const Thought = memo(function Thought({ thought, open = false }: { thought: NonNullable<Entry["thought"]>; open?: boolean }) {
   return (
-    <Fold line={thoughtLine(thought.secs)}>
+    <Fold line={thoughtLine(thought.secs)} startOpen={open}>
       <Md text={thought.text} />
     </Fold>
   );
@@ -126,7 +127,8 @@ export const Thought = memo(function Thought({ thought }: { thought: NonNullable
  *  one warning line under it ("⚠ Failed · Ran npm test", stepFold.ts) that
  *  opens to what it printed; a run where every call failed is only that
  *  line. A command says how long it took, and its exit code when it failed;
- *  each call's output shows when asked.
+ *  each call's output shows when asked. In Verbose (readDetail.ts) the run
+ *  starts open (`open`) and so does each output (`outputs`).
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx,
  *  src/renderer/src/components/native-chat/tools/tasks/NativeChatBackgroundTaskRun.tsx */
@@ -138,6 +140,8 @@ export const Steps = memo(function Steps({
   plan: planned,
   subsRunning,
   thisTurn,
+  open = false,
+  outputs = false,
   onOpenAgent,
 }: {
   entry: Entry;
@@ -150,6 +154,8 @@ export const Steps = memo(function Steps({
    *  subagents can still be running, and whether this is in its turn under way. */
   subsRunning: boolean;
   thisTurn: boolean;
+  open?: boolean;
+  outputs?: boolean;
   onOpenAgent?: (sub: Subagent) => void;
 }) {
   const rel = (t: string) => (root && t.startsWith(`${root}/`) ? t.slice(root.length + 1) : t);
@@ -182,6 +188,7 @@ export const Steps = memo(function Steps({
     <>
       <details
         data-n={entry.n}
+        open={open}
         className={`rd-steps${say ? "" : " has-failed"}${fresh ? " is-new" : ""}`}
       >
         <summary aria-live="polite">
@@ -234,7 +241,7 @@ export const Steps = memo(function Steps({
                   // A move alone or an empty new file has no lines to show.
                   change!.rows.length > 0 && <StepDetail detail={s.detail!} path={s.target} />
                 ) : (
-                  (s.detail || (src && hasOutput(s))) && <StepOutput step={s} />
+                  (s.detail || (src && hasOutput(s))) && <StepOutput step={s} shown={outputs} />
                 )}
               </li>
             );

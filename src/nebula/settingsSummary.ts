@@ -18,6 +18,7 @@ import { machineList } from "./machines.ts";
 import { HERE } from "./remote.ts";
 import { installMode } from "./quietUpdate.ts";
 import { daysWords, minutesOf, readPushPrefs } from "./pushPrefs.ts";
+import { defaultDetail } from "./readDetail.ts";
 import { clockWords as stripClock } from "./quietStrip.ts";
 import { hotkeyLabel, QUICK_ENTRY_DEFAULT } from "./quickEntry.ts";
 import { QUICK_CAPTURE_DEFAULT } from "./quickCapture.ts";
@@ -84,11 +85,15 @@ function sessions(prefs: DesktopPrefs, s: SummaryState): string {
   return `${idle}; ${close}; ${trees}.`;
 }
 
+/** What Read view detail adds to the sentence: Normal says nothing. */
+const DETAIL_WORDS = { normal: "", thinking: ", with thinking open", verbose: ", with every step open" };
+
 function reading(prefs: DesktopPrefs): string {
   const as = prefs.chatBubbles !== false ? "a chat" : "a transcript";
   const size = prefs.readerText ?? "medium";
   const where = prefs.previewPlacement === "beside" ? "beside" : "over";
-  return `Replies read as ${as} in ${size} text; previews open ${where} the terminal.`;
+  const detail = DETAIL_WORDS[defaultDetail(prefs)];
+  return `Replies read as ${as} in ${size} text${detail}; previews open ${where} the terminal.`;
 }
 
 function dispatch(prefs: DesktopPrefs): string {
