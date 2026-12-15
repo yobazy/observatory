@@ -4809,6 +4809,104 @@ td.task-last {
   height: 12px;
   border-radius: 50%;
 }
+/* Settings › Theme (SettingsTheme.tsx): each theme as a small window in
+   its own colors. */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t-micro) var(--ease-smooth), border-color var(--t-micro) var(--ease-smooth);
+}
+.look:hover {
+  background: var(--shade-hover);
+}
+.look.is-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.look:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.look-preview {
+  display: flex;
+  height: 64px;
+  margin-bottom: 6px;
+  border: 1px solid;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.look-side {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 40%;
+  padding: 7px 6px;
+  border-right: 1px solid;
+}
+.look-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+}
+.look-line {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+.look-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 3px;
+}
+.look-row .look-line {
+  flex: none;
+}
+.look-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+}
+.look-bubble {
+  height: 12px;
+  width: 70%;
+  margin-left: auto;
+  border-radius: 5px;
+}
+.look-button {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  width: 22px;
+  height: 7px;
+  border-radius: 4px;
+}
+.look-name {
+  font-weight: 600;
+}
+.look-note {
+  color: var(--muted);
+  font-size: 12px;
+}
 .shortcuts {
   margin: 0;
 }

@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, Text } from "react-native";
 import { useApp } from "@/nebula/store";
 import { retryNow } from "@/nebula/client";
 import { C } from "@/theme";
+import { mix } from "@/lib/colors";
 import { haptic } from "@/lib/haptics";
 
 const GRACE_MS = 3_000;
@@ -55,6 +56,6 @@ export function OfflineBar({ hosts: only }: { hosts?: string[] }) {
 }
 
 const styles = StyleSheet.create({
-  bar: { backgroundColor: "#3a2430", paddingVertical: 7, paddingHorizontal: 14, alignItems: "center" },
+  bar: { backgroundColor: mix(C.error, C.panel, 0.2), paddingVertical: 7, paddingHorizontal: 14, alignItems: "center" },
   text: { color: C.waiting, fontSize: 13, fontWeight: "600" },
 });

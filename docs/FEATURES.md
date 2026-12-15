@@ -522,9 +522,12 @@ Open it with `⌘,`.
 
 Night-blue surfaces with ivory text by default, and the same design by day in Light (ivory pages,
 ink-blue text). Every one of the TUI's settings, written to the same files the same way, so a change in either
-app shows up in the other. Rows that only affect the TUI's look are tagged. The color theme is
-shared with the TUI; System, Dark, Black and Light are for the desktop app, and the terminal
-follows them. The terminal's font is picked by seeing each one set the same text, and `⌘+`/`⌘−`
+app shows up in the other. Rows that only affect the TUI's look are tagged. Six themes set the
+window's surfaces, text and accent: Night watch (the default), Graphite (plain greys), Dusk (plum
+and rose), Moss (deep green), Ember (warm charcoal and amber) and Tide (deep teal). Each comes in
+System, Dark, Black and Light, and the terminal follows. The iPhone app has the same six in its own
+Settings. The accent is the theme's own unless you pick another, and those accents are shared with
+the TUI's theme. The terminal's font is picked by seeing each one set the same text, and `⌘+`/`⌘−`
 size it from anywhere.
 
 Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &

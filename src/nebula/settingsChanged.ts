@@ -6,6 +6,7 @@
 // Rows that aren't a value (Updates, the usage log's file, leads, the
 // shortcut list) have none and never show as changed. Kept free of the app
 // so its tests run under plain Node.
+import { lookOf } from "./palettes.ts";
 import type { DesktopPrefs } from "./theme";
 import type { Row, Settings } from "./settings";
 import type { SettingEntry } from "./settingsRows";
@@ -90,6 +91,7 @@ const cardField = (read: (c: ProjectCard) => unknown, def: unknown, patch: Parti
 const HAND: Record<string, Default> = {
   // Appearance
   "app-mode": pref("mode", "system"),
+  "app-theme": pref("look", "night", (p) => lookOf(p.look).id),
   "color-theme": {
     read: (c) => (typeof c.settings.theme === "string" && c.settings.theme.trim() ? c.settings.theme.trim().toLowerCase() : "default"),
     def: "default",

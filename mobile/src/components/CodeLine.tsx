@@ -3,7 +3,11 @@ import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { tokenize, type TokKind } from "@/lib/syntax";
 import { C, MONO } from "@/theme";
+import { alpha } from "@/lib/colors";
 
+// A changed line's wash, in the theme's own added and removed colors.
+const ADD_BG = alpha(C.done, 0.12);
+const DEL_BG = alpha(C.error, 0.13);
 const COLOR: Record<TokKind, string> = { plain: C.text, kw: C.running, str: C.done, com: C.faint, num: C.amber };
 
 export const CodeLine = memo(function CodeLine({
@@ -20,7 +24,7 @@ export const CodeLine = memo(function CodeLine({
   mark?: "add" | "del" | "ctx";
   width?: number;
 }) {
-  const bg = mark === "add" ? "rgba(143,214,180,0.12)" : mark === "del" ? "rgba(224,112,143,0.13)" : undefined;
+  const bg = mark === "add" ? ADD_BG : mark === "del" ? DEL_BG : undefined;
   return (
     <View style={[styles.row, bg ? { backgroundColor: bg } : null]}>
       <Text style={[styles.num, { width: width * 8.4 }]}>{n}</Text>

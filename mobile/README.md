@@ -126,8 +126,9 @@ Home and Settings say to pair it again.
   now and Older, machine and project chips, what each thread waits on kept between launches:
   `components/DecisionReply.tsx`, `DecisionChips.tsx`, `nebula/decisionView.ts`, `laterSend.ts`,
   `decisionSend.ts`, `foundCache.ts`; round 2: the question leads, the button says what it sends (`Send ★ 1 B · 2 A`, `Fill ★ 2 of 3`), a tap answers a one-decision card with Undo, the badge counts Waiting now; the reader's card shares `Options` and `CardSend.tsx`), Projects (each project once, its threads from every machine it's on,
-  `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Usage, App:
-  version, updates). `usage` is the plan limits per machine, one card per account, opened from
+  `components/ProjectList.tsx`) and Settings (Machines, Notifications per machine, Appearance: the desktop's themes from
+  `src/nebula/palettes.ts`, read once at launch from the keychain, `theme.ts`, so picking one restarts
+  the app; Usage, App: version, updates). `usage` is the plan limits per machine, one card per account, opened from
   Settings › Usage or Home's usage line. A machine on an older Observatory says so on its
   Machines row, with how to update it (`nebula/olderServer.ts`). A machine's screens are under `h/[host]/`: `thread/[id]`, `terminal/[id]` (a
   thread's, or a terminal tab's with `?kind=terminal`, such as a shell from a project's or a

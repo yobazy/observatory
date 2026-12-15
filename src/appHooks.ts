@@ -1,8 +1,7 @@
 // App-wide hooks App.tsx mounts once: what the main column shows, and
-// keeping the clock, the sky and the overlay views in step with the store.
+// keeping the clock and the overlay views in step with the store.
 import { useEffect, useState } from "react";
-import { getState, setState, subscribe, useAppState } from "./nebula/store";
-import { followClock } from "./nebula/sky";
+import { getState, setState, subscribe } from "./nebula/store";
 
 export type ColumnMode = "single" | "grid" | "map";
 
@@ -27,12 +26,6 @@ export function useColumnMode(): [ColumnMode, (v: ColumnMode | ((m: ColumnMode) 
     }
   }, [mode]);
   return [mode, setMode];
-}
-
-/** In the default dark mode the night blue follows the time of day (sky.ts). */
-export function useSky() {
-  const { mode } = useAppState();
-  useEffect(() => (mode === "dark" ? followClock() : undefined), [mode]);
 }
 
 /** Keeps `state.minute` current, for views that expire with the clock. */

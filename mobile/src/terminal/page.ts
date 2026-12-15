@@ -7,7 +7,40 @@
 //               {type:"input", data}   what was typed on the keyboard
 //               {type:"mode", appCursor}  the program asked for app cursor keys
 import { FIT_JS, XTERM_CSS, XTERM_JS } from "./xterm.generated";
-import { C } from "@/theme";
+import { C, isLight } from "@/theme";
+import { alpha } from "@/lib/colors";
+
+/** The colors xterm's programs pick from: night's on the dark themes, and on
+ *  light the desktop's light set (TerminalPane.tsx), deep enough to read. */
+const ANSI = isLight
+  ? {
+      black: C.text, brightBlack: "#636878",
+      red: "#c23a2b", brightRed: "#d4442f",
+      green: "#1f8a67", brightGreen: "#23a079",
+      yellow: "#946000", brightYellow: "#a86a00",
+      blue: "#2f55c9", brightBlue: "#3d5bd9",
+      magenta: "#8a44c2", brightMagenta: "#9d55d6",
+      cyan: "#10798f", brightCyan: "#138aa3",
+      white: "#8a8d99", brightWhite: C.text,
+    }
+  : {
+      black: C.raised, brightBlack: "#7f879c",
+      red: C.error, brightRed: "#f29ab0",
+      green: C.done, brightGreen: "#b2ead0",
+      yellow: C.amber, brightYellow: "#f7d08a",
+      blue: C.running, brightBlue: "#c4d2ff",
+      magenta: "#c9a3ff", brightMagenta: "#ddc4ff",
+      cyan: "#8fd0e0", brightCyan: "#b7e6f0",
+      white: C.muted, brightWhite: C.text,
+    };
+const TERM_THEME = JSON.stringify({
+  background: C.term,
+  foreground: C.text,
+  cursor: C.accent,
+  cursorAccent: C.term,
+  selectionBackground: alpha(C.accent, 0.35),
+  ...ANSI,
+});
 
 export type ToPage =
   | { type: "write"; data: string }
@@ -46,18 +79,7 @@ const PAGE_JS = (fontSize: number) => `
     scrollback: 5000,
     allowProposedApi: true,
     macOptionIsMeta: true,
-    theme: {
-      background: "${C.term}", foreground: "${C.text}", cursor: "${C.accent}",
-      selectionBackground: "rgba(240,162,139,0.35)",
-      black: "#1e2538", brightBlack: "#7f879c",
-      red: "${C.error}", brightRed: "#f29ab0",
-      green: "${C.done}", brightGreen: "#b2ead0",
-      yellow: "${C.amber}", brightYellow: "#f7d08a",
-      blue: "${C.running}", brightBlue: "#c4d2ff",
-      magenta: "#c9a3ff", brightMagenta: "#ddc4ff",
-      cyan: "#8fd0e0", brightCyan: "#b7e6f0",
-      white: "${C.muted}", brightWhite: "${C.text}"
-    }
+    theme: ${TERM_THEME}
   });
   var fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
