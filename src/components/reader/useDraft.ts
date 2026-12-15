@@ -25,6 +25,8 @@ export interface Pointed {
   quote: string;
   shot: string | null;
   passage?: boolean;
+  /** A message of your own, quoted (its hover toolbar's Reply). */
+  mine?: boolean;
 }
 
 export function useDraft(agent: Agent, box: RefObject<HTMLTextAreaElement | null>): Draft {
