@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS, SETTINGS_TABS, SHORTCUTS, shortcutId, type SettingsTab } from "../nebula/settingsRows";
+import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS, SETTINGS_TABS, type SettingsTab } from "../nebula/settingsRows";
 import { settingsEntries } from "../nebula/settingsIndex";
 import { changedCounts, changedRows, resetFor, settingDefaults, type ChangeCtx } from "../nebula/settingsChanged";
 import { useSettingsFind } from "./SettingsFind";
@@ -30,7 +30,7 @@ import { savePrefs } from "../nebula/theme";
 import { ColorTheme, ModeSetting, ThemeSetting } from "./SettingsTheme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { openLeadChat } from "../nebula/leadCalls";
-import { FromAnyApp } from "./SettingsHotkeys";
+import { Shortcuts } from "./SettingsHotkeys";
 import { chosenEditor, useEditors } from "./Editor";
 import { pickFolder } from "../nebula/client";
 import { Updates } from "./SettingsUpdates";
@@ -822,25 +822,5 @@ function CodeEditor() {
         ))}
       </select>
     </Setting>
-  );
-}
-
-function Shortcuts() {
-  return (
-    <>
-      <FromAnyApp />
-      <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
-        <dl className="shortcuts">
-          {SHORTCUTS.map(([k, what]) => (
-            <div key={k} className="shortcut" data-setting={shortcutId(k)}>
-              <dt>
-                <kbd>{k}</kbd>
-              </dt>
-              <dd>{what}</dd>
-            </div>
-          ))}
-        </dl>
-      </Group>
-    </>
   );
 }

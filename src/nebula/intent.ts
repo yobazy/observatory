@@ -371,8 +371,11 @@ function startTask(rest: string, world: World): Intent {
   if (!cut) return missing(`Say what the task is: “start a task in ${nameOf(m[1]).name} to …”`);
   const { name } = nameOf(cut.left);
   if (!cut.right) return missing(`Say what the task is: “start a task in ${name} to …”`);
-  const brief = cut.right;
-  const got = find(name, projects);
+  return startIn(name, cut.right, world);
+}
+
+function startIn(name: string, brief: string, world: World): Intent {
+  const got = find(name, named(world, ["project"]));
   const make = (n: Named): Action => {
     const p = (n.ref as { kind: "project"; p: WorldProject }).p;
     return { kind: "startTask", project: p.id, projectName: p.name, brief };
@@ -396,15 +399,19 @@ function readAnswers(rest: string): Answer[] | null {
   return out;
 }
 
+/** Answers to the open thread's decision. */
+function answerOpen(answers: Answer[], world: World): Intent {
+  const t = world.threads.find((x) => x.id === world.openThread);
+  if (!t) return missing(NO_OPEN);
+  return one({ kind: "answerDecision", thread: t.id, threadName: t.name, answers }, world);
+}
+
 const VERBS: { re: RegExp; read: (rest: string, world: World) => Intent }[] = [
   {
     re: /^(?:answer|pick|choose|option|go with)\b,?\s*(.*)$/i,
     read: (rest, world) => {
       const answers = readAnswers(rest);
-      if (!answers) return NONE;
-      const t = world.threads.find((x) => x.id === world.openThread);
-      if (!t) return missing(NO_OPEN);
-      return one({ kind: "answerDecision", thread: t.id, threadName: t.name, answers }, world);
+      return answers ? answerOpen(answers, world) : NONE;
     },
   },
   {
@@ -428,6 +435,20 @@ export function parseIntent(text: string, world: World): Intent {
   }
   return NONE;
 }
+
+/** The names a reading gives, put through the same finding, candidates and
+ *  confirm as said words: how the local model's tool calls (S143,
+ *  intentModel.ts) become rows. A name that matches nothing gives `missing`. */
+export const resolveNamed = {
+  navigate: (target: string, world: World): Intent => navigate(cleanSaid(target), world),
+  startTask: (project: string, brief: string, world: World): Intent =>
+    brief.trim() ? startIn(nameOf(cleanSaid(project)).name, brief.trim(), world) : missing("No task to start."),
+  sendToThread: (thread: string, text: string, world: World): Intent =>
+    text.trim() ? onThread(cleanSaid(thread), world, (t) => ({ kind: "sendToThread", thread: t.id, threadName: t.name, text: text.trim(), busy: t.busy })) : missing("No message to send."),
+  markDone: (thread: string, world: World): Intent => onThread(cleanSaid(thread), world, (t) => ({ kind: "markDone", thread: t.id, threadName: t.name })),
+  archive: (thread: string, world: World): Intent => onThread(cleanSaid(thread), world, (t) => ({ kind: "archive", thread: t.id, threadName: t.name })),
+  answer: (answers: Answer[], world: World): Intent => (answers.length ? answerOpen(answers, world) : missing("No answer given.")),
+};
 
 // ---- Answering a decision ----
 

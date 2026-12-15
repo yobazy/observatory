@@ -25,6 +25,7 @@ import type { MachinePrefs } from "./machines";
 import type { RunOnPrefs } from "./runOn";
 import type { QuickPrefs } from "./quickCommands";
 import type { QuickEntryPrefs } from "./quickEntry";
+import type { IntentModelPrefs } from "./intentModel";
 import type { NotePrefs } from "./branchNotes";
 import type { HiddenPrefs } from "./hiddenProjects";
 import type { PushPrefKeys } from "./pushPrefs";
@@ -69,6 +70,7 @@ export interface DesktopPrefs
     RunOnPrefs,
     QuickPrefs,
     QuickEntryPrefs,
+    IntentModelPrefs,
     NotePrefs,
     HiddenPrefs,
     PushPrefKeys {

@@ -153,6 +153,8 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'metrics-view',
     'use-log-file',
     'moments',
+    // Settings › Shortcuts › ⌘K commands' Test (S143): a button.
+    'do-test',
   ]);
   for (const id of without) assert.equal(changed(id, { prefs: { pet: false } }), false);
 });
@@ -189,4 +191,18 @@ test('every section is listed once in the nav, and a tab saved before the sectio
   assert.equal(settingsTabOf('Project'), 'Projects');
   assert.equal(settingsTabOf('Project commands'), 'Projects');
   assert.equal(settingsTabOf('Nonsense'), 'Appearance');
+});
+
+test("⌘K's model fallback counts as changed field by field, and putting one back keeps the others", () => {
+  assert.equal(changed('do-model', {}), false);
+  assert.equal(changed('do-model', { prefs: { intentModel: { on: false } } }), true);
+  // The default endpoint typed out is no change.
+  assert.equal(changed('do-endpoint', { prefs: { intentModel: { endpoint: 'https://pc.taila3582d.ts.net:11434' } } }), false);
+  assert.equal(changed('do-endpoint', { prefs: { intentModel: { endpoint: 'http://127.0.0.1:7777' } } }), true);
+  assert.equal(changed('do-model-name', { prefs: { intentModel: { model: 'qwen3:14b' } } }), true);
+  const set = ctx({ prefs: { intentModel: { on: false, endpoint: 'http://127.0.0.1:7777', model: 'qwen3:14b' } } });
+  assert.deepEqual(resetFor(D, 'do-endpoint', set), {
+    kind: 'prefs',
+    prefs: { intentModel: { on: false, endpoint: undefined, model: 'qwen3:14b' } },
+  });
 });

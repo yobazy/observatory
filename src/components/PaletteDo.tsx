@@ -2,10 +2,13 @@
 // heads the list saying what the app will do, hovered so Enter does it.
 // Several candidates show as rows of their own; a verb whose target isn't
 // there shows a muted row that can't run; archive waits for a second Enter.
-// The words are read by intent.ts and run by intentRun.ts.
+// The words are read by intent.ts and run by intentRun.ts. When they read
+// as no command, the local model on pc gets a try (S143, intentModel.ts),
+// and its guess shows as the same rows, marked as guessed.
 import { useEffect, useMemo, useState } from "react";
 import { askingNow } from "../nebula/decisions";
-import { armedLine, checkAnswer, confirmStep, parseIntent, type Choice, type Intent } from "../nebula/intent";
+import { armedLine, checkAnswer, confirmStep, parseIntent, type Choice, type Intent, type World } from "../nebula/intent";
+import { modelAsker, modelSettings, warmUp, WAITING_LINE, type ModelDeps, type ModelRow } from "../nebula/intentModel";
 import { intentWorld } from "../nebula/intentWorld";
 import { runAction } from "../nebula/intentRun";
 import { flash, getState } from "../nebula/store";
@@ -15,13 +18,49 @@ import type { Item } from "./paletteRows";
 
 const NONE: Intent = { kind: "none" };
 
+/** The webview's own fetch and timers, for the model's calls. */
+export const modelDeps: ModelDeps = {
+  fetch: (url, init) => fetch(url, init),
+  after: (ms, fn) => {
+    const id = setTimeout(fn, ms);
+    return () => clearTimeout(id);
+  },
+  now: () => performance.now(),
+};
+
+/** When the last warm-up went, across openings of ⌘K. */
+let warmedAt = -Infinity;
+
+/** The model's row for the text in the box, once the parser has had it. */
+function useModelRow(q: string, parsed: Intent, world: World): ModelRow | null {
+  // Read once per opening, as the world is.
+  const settings = useMemo(() => modelSettings(getState().prefs), []);
+  const [got, setGot] = useState<{ text: string; row: ModelRow } | null>(null);
+  const asker = useMemo(() => modelAsker(modelDeps, (text, row) => setGot(row ? { text, row } : null)), []);
+  useEffect(() => {
+    warmedAt = warmUp(settings, modelDeps, warmedAt);
+    return () => asker.stop();
+  }, [asker, settings]);
+  useEffect(() => asker.typed(q, parsed, world, settings), [asker, q, parsed, world, settings]);
+  return got?.text === q ? got.row : null;
+}
+
+const mutedRow = (label: string): Item => ({ id: "do:muted", group: "Do", label, meta: "Command", muted: true, hold: () => true, run: () => {} });
+
 /** The Do rows for `query`, to head ⌘K's list, and Esc for an armed one
  *  (true when it took the key, so ⌘K stays open). */
 export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; escape: () => boolean } {
   // Built once per opening, as ⌘K's own list is.
   const world = useMemo(() => intentWorld(getState()), []);
   const q = query.trim();
-  const intent = useMemo(() => (!q || q.startsWith("?") || q.startsWith("#") ? NONE : parseIntent(q, world)), [q, world]);
+  const parsed = useMemo(() => (!q || q.startsWith("?") || q.startsWith("#") ? NONE : parseIntent(q, world)), [q, world]);
+  const model = useModelRow(q, parsed, world);
+  // The model's guess stands in for what the parser couldn't read.
+  const intent = useMemo((): Intent => {
+    if (model?.kind !== "guess") return parsed;
+    return model.choices.length === 1 ? { kind: "do", ...model.choices[0] } : { kind: "pick", options: model.choices };
+  }, [parsed, model]);
+  const meta = model?.kind === "guess" ? model.meta : "Command";
   // The row waiting for its second Enter; typing anything resets it.
   const [armed, setArmed] = useState<number | null>(null);
   useEffect(() => setArmed(null), [query]);
@@ -42,9 +81,10 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
   }, [intent, q]);
 
   const items = useMemo((): Item[] => {
+    if (model?.kind === "waiting") return [mutedRow(WAITING_LINE)];
+    if (model?.kind === "nothing" || model?.kind === "unreachable") return [mutedRow(model.line)];
     if (intent.kind === "none") return [];
-    if (intent.kind === "missing")
-      return [{ id: "do:missing", group: "Do", label: intent.line, meta: "Command", muted: true, hold: () => true, run: () => {} }];
+    if (intent.kind === "missing") return [mutedRow(intent.line)];
     const choices = intent.kind === "do" ? [intent] : intent.options;
     const run = (c: Choice) =>
       void runAction(c.action, doDeps(ctx.showMap)).then((r) => {
@@ -57,7 +97,7 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
         id: `do:${i}`,
         group: "Do",
         label: armed === i ? armedLine(c.action) : check && !check.ok ? check.line : `Do: ${check?.line ?? c.line}`,
-        meta: "Command",
+        meta,
         muted: blocked,
         run: () => run(c),
         // Enter: a row that can't run stays; one that confirms arms first.
@@ -69,7 +109,7 @@ export function useDoRows(query: string, ctx: PaletteContext): { items: Item[]; 
         },
       };
     });
-  }, [intent, armed, checked, q, ctx]);
+  }, [intent, model, meta, armed, checked, q, ctx]);
 
   const escape = () => {
     const step = confirmStep(armed !== null, "escape", true);
