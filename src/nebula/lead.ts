@@ -551,7 +551,7 @@ export function checkFollowUp(
   leads: Leads,
   levels: Record<string, LeadLevel> = {},
 ): { agentId: string } | { error: string } {
-  const thread = agents[link.agent];
+  const thread = Object.hasOwn(agents, link.agent) ? agents[link.agent] : undefined;
   if (!thread) return { error: "The follow-up link names a thread Observatory doesn't know." };
   const projectId = projectOf(link.agent);
   const leadId = projectId ? leads[projectId] : undefined;

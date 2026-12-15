@@ -4,18 +4,23 @@ import { projectOfWorktree, useStore } from "../../nebula/store";
 import { harnessLabel, relativeTime } from "../../nebula/status";
 import type { Agent } from "../../nebula/types";
 import { MachineTag } from "../MachineTag";
+import { ReminderLine } from "./HoverTools";
 
 /** Where the thread runs and how long it's been as it is, small, at the top
- *  of what it said; its plate, name and status are in the band above. */
+ *  of what it said, and its reminder when one's set; its plate, name and
+ *  status are in the band above. */
 export function ReaderWhere({ agent }: { agent: Agent }) {
   const at = useStore((s) => [projectOfWorktree(s, agent.worktree_id)?.name ?? "", s.worktrees[agent.worktree_id]?.branch ?? ""].join("\n"));
   const [project, branch] = at.split("\n");
   const where = [project, branch, harnessLabel(agent), relativeTime(agent.status_changed_at)];
   return (
-    <p className="rd-where">
-      {where.filter(Boolean).join(" · ")}
-      <MachineTag id={agent.id} retry />
-    </p>
+    <>
+      <p className="rd-where">
+        {where.filter(Boolean).join(" · ")}
+        <MachineTag id={agent.id} retry />
+      </p>
+      <ReminderLine agentId={agent.id} />
+    </>
   );
 }
 

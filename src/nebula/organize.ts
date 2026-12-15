@@ -329,6 +329,16 @@ export function toggleFollowUp(agentId: string) {
   });
 }
 
+/** Flag a task for follow-up as of `at`, yours, whether or not it was
+ *  flagged: newest, it goes to the top of Follow up (a reminder, S120). */
+export function flagFollowUp(agentId: string, at = Date.now()) {
+  return save((prefs) => {
+    const autoFollowUps = { ...prefs.autoFollowUps };
+    delete autoFollowUps[agentId];
+    return { ...prefs, followUps: { ...prefs.followUps, [agentId]: at }, autoFollowUps };
+  });
+}
+
 /** Flag a task for follow-up, or clear its flag, and say which. */
 export async function toggleFlag(agent: Agent) {
   const on = !isFollowUp(getState(), agent.id);

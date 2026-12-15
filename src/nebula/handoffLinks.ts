@@ -1,11 +1,12 @@
 // Where observatory:// links come in: at launch, and while the app runs.
 // Each becomes a filled-in New task dialog, once the projects have loaded;
-// a lead's follow-up link opens its thread with the prompt in the reply box.
+// a lead's follow-up link opens its thread with the prompt in the reply box,
+// and a thread link (Copy link to thread) opens the thread.
 import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { flash, getState, projectOfWorktree, setState, subscribe } from "./store";
-import { fromLabel, linkAction, matchProject, parseFollowUp, parseHandoff } from "./handoff";
+import { fromLabel, linkAction, matchProject, parseFollowUp, parseHandoff, linkedThread } from "./handoff";
 import { allCards } from "./cards";
 import { addToDraft } from "./drafts";
 import { checkFollowUp, checkNewTask, runningLeads } from "./lead";
@@ -69,7 +70,7 @@ export function openFollowUp(url: string): boolean {
   }
   const s = getState();
   const projectOf = (id: string) => {
-    const a = s.agents[id];
+    const a = Object.hasOwn(s.agents, id) ? s.agents[id] : undefined;
     return (a && projectOfWorktree(s, a.worktree_id)?.id) || null;
   };
   const ok = checkFollowUp(parsed, s.agents, projectOf, runningLeads(allCards(), s.agents, s.projects), levels());
@@ -77,11 +78,26 @@ export function openFollowUp(url: string): boolean {
     flash(ok.error, 6000);
     return false;
   }
+  if (!Object.hasOwn(s.agents, ok.agentId)) return false;
   const agent = s.agents[ok.agentId];
   addToDraft(agent.id, parsed.prompt);
   setPaneMode("read");
   setState({ view: "sessions", selectedProject: projectOf(agent.id) ?? s.selectedProject, selectedSession: { Agent: agent.id } });
   flash(`A follow-up for ${agent.name} from its lead is in the reply box`);
+  return true;
+}
+
+/** A thread link (S120): the thread opens in the Read view, or a flash says
+ *  it's gone. */
+export function openThreadLink(url: string): boolean {
+  const s = getState();
+  const agent = linkedThread(url, s.agents);
+  if ("error" in agent) {
+    flash(agent.error, 6000);
+    return false;
+  }
+  setPaneMode("read");
+  setState({ view: "sessions", selectedProject: projectOfWorktree(s, agent.worktree_id)?.id ?? s.selectedProject, selectedSession: { Agent: agent.id } });
   return true;
 }
 
@@ -99,8 +115,9 @@ export function useHandoffLinks(open: (h: Handoff) => void) {
       if (!getState().loaded || !pending.length) return;
       const url = pending.pop()!;
       pending.length = 0;
-      if (linkAction(url) === "follow-up") {
-        if (openFollowUp(url)) void invoke("show_main_window").catch(() => {});
+      const action = linkAction(url);
+      if (action === "follow-up" || action === "thread") {
+        if (action === "thread" ? openThreadLink(url) : openFollowUp(url)) void invoke("show_main_window").catch(() => {});
         return;
       }
       const h = toHandoff(url);
