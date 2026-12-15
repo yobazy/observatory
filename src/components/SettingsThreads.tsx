@@ -29,7 +29,7 @@ export function ClosingThreads() {
   );
 }
 
-/** What a thread's row in the task list shows under it (RowMade.tsx). */
+/** What a thread's row in the sidebar shows under it (RowMade.tsx). */
 export function ThreadRows() {
   const { prefs } = useAppState();
   return (
@@ -40,7 +40,7 @@ export function ThreadRows() {
             Show what threads made under them
           </label>
           <span className="setting-hint">
-            The newest pictures a thread made, small under its row in the task list. Click one to open it.
+            The newest pictures a thread made, small under its row in the sidebar. Click one to open it.
           </span>
         </div>
         <Switch

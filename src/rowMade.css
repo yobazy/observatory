@@ -1,5 +1,6 @@
 /* What a thread made, under its row (RowMade.tsx): its newest pictures,
-   40px tall, hung from the row's plate on a tree line. */
+   40px tall (32px in the river's narrower rows), hung from the row's plate
+   on a tree line. */
 .row-made {
   position: relative;
   display: flex;
@@ -43,4 +44,25 @@
 .row-made-pic:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+/* The river sidebar: its rows are tighter, so the pictures are smaller and
+   the line shorter. */
+.row-made.is-compact {
+  gap: 5px;
+  padding: 0 10px 5px 39px;
+}
+.row-made.is-compact::before {
+  top: -18px;
+  width: 12px;
+  height: 34px;
+  border-bottom-left-radius: 5px;
+}
+.row-made.is-compact .row-made-pic,
+.row-made.is-compact .row-made-pic img {
+  height: 32px;
+  border-radius: 5px;
+}
+.row-made.is-compact .row-made-pic img {
+  min-width: 22px;
+  max-width: 56px;
 }

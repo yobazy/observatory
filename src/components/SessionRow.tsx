@@ -5,8 +5,8 @@
 // usual one, and its latest line (or branch). In the river sidebar
 // (`compact`) the second line is smaller and fainter, its word still in colour.
 // Hovering it, or reaching it from the keyboard, turns the plate into the one
-// thing the status asks of you (DotAction). In the task list, the newest
-// pictures it made sit under it (RowMade).
+// thing the status asks of you (DotAction). The newest pictures it made sit
+// under it (RowMade), smaller in the river.
 import { createContext, Fragment, useContext } from "react";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { request, send } from "../nebula/client";
@@ -160,7 +160,7 @@ export function AgentRow({
         {active && <span className="sr-only">, marked active</span>}
       </button>
       <DotAction agent={agent} queued={!!state.queue[agent.id]?.length} />
-      {!compact && <RowMade agent={agent} />}
+      <RowMade agent={agent} compact={compact} />
     </>
   );
 }
