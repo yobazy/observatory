@@ -1,0 +1,46 @@
+/* What a thread made, under its row (RowMade.tsx): its newest pictures,
+   40px tall, hung from the row's plate on a tree line. */
+.row-made {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  padding: 1px 10px 7px 39px;
+}
+.row-made::before {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: -22px;
+  width: 13px;
+  height: 43px;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-bottom-left-radius: 6px;
+  pointer-events: none;
+}
+.row-made-pic {
+  flex: none;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--shade-hover);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: zoom-in;
+}
+.row-made-pic img {
+  display: block;
+  height: 40px;
+  width: auto;
+  min-width: 28px;
+  max-width: 72px;
+  object-fit: cover;
+}
+.row-made-pic:hover {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.row-made-pic:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -69,6 +69,26 @@ test('the dot offers what the status asks: answer a waiting thread, mark an unre
   assert.equal(dotAction(a('needs_feedback', false, true)), null);
 });
 
+test('an idle thread with no decision open offers Done; a waiting one, Answer', () => {
+  const a = (status, unseen = false, archived = false) => ({ status, unseen, archived });
+  assert.equal(dotAction(a('finished'), { asks: false }), 'done');
+  assert.equal(dotAction(a('needs_feedback'), { asks: false }), 'answer');
+  // Its latest reply asks you something: answer it, never Done.
+  assert.equal(dotAction(a('finished'), { asks: true }), 'answer');
+  // Not read yet: nothing, rather than Done on a thread that may be asking.
+  assert.equal(dotAction(a('finished'), { asks: null }), null);
+  assert.equal(dotAction(a('finished')), null);
+  // Working, failed, cut off, new, with a reply queued or archived: never Done.
+  assert.equal(dotAction(a('running'), { asks: false }), null);
+  assert.equal(dotAction(a('terminated'), { asks: false }), null);
+  assert.equal(dotAction(a('disconnected'), { asks: false }), null);
+  assert.equal(dotAction(a('fresh'), { asks: false }), null);
+  assert.equal(dotAction(a('finished'), { asks: false, queued: true }), null);
+  assert.equal(dotAction(a('finished', false, true), { asks: false }), null);
+  // A turn you haven't read is read first.
+  assert.equal(dotAction(a('finished', true), { asks: false }), 'seen');
+});
+
 const w = (status, extras, archived = false) => stateWord({ status, archived }, extras).text;
 
 test('a thread working, waiting on you or stopped with an error says so in a word', () => {

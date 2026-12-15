@@ -34,6 +34,7 @@ import { FromAnyApp } from "./SettingsHotkeys";
 import { chosenEditor, useEditors } from "./Editor";
 import { pickFolder } from "../nebula/client";
 import { Updates } from "./SettingsUpdates";
+import { ClosingThreads, ThreadRows } from "./SettingsThreads";
 import { leadState } from "../nebula/lead";
 import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
 import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
@@ -132,6 +133,7 @@ export function SettingsView() {
       <>
         <Group>{rows(SESSIONS)}</Group>
         <ClosingThreads />
+        <ThreadRows />
         <Group title="Worktrees">
           {rows(WORKTREES)}
           <CodeEditor />
@@ -275,31 +277,6 @@ const PLACEMENTS = [
   { id: "over", label: "Over the terminal" },
   { id: "beside", label: "Beside it" },
 ] as const;
-
-/** Finished threads that said they're safe to close (autocloseRunner.ts). */
-function ClosingThreads() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="Finished threads">
-      <Setting id="auto-close">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-auto-close">
-            Close safe threads after a day
-          </label>
-          <span className="setting-hint">
-            A thread whose last reply ends ✅ Safe to close is archived once it has sat finished for 24 hours, if
-            nothing was sent to it since. Pinned threads, ones flagged to follow up, and the one you have open stay.
-          </span>
-        </div>
-        <Switch
-          id="set-auto-close"
-          on={prefs.autoCloseSafe !== false}
-          onChange={(on) => void savePrefs({ ...prefs, autoCloseSafe: on ? undefined : false })}
-        />
-      </Setting>
-    </Group>
-  );
-}
 
 /** Previews of files agents make (Preview.tsx): where they open, and what
  *  opens them. */

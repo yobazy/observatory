@@ -99,6 +99,9 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Sessions", "Finished threads", [
     { id: "auto-close", label: "Close safe threads after a day", hint: "A thread whose last reply ends Safe to close is archived once it has sat finished for 24 hours.", keywords: ["archive"] },
   ]),
+  ...rows("Sessions", "Thread rows", [
+    { id: "made-under-rows", label: "Show what threads made under them", hint: "The newest pictures a thread made, small under its row in the task list.", keywords: ["thumbnails", "pictures", "images", "screenshots"] },
+  ]),
   ...rows("Sessions", "Worktrees", [
     { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
   ]),

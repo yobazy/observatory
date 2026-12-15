@@ -2,9 +2,10 @@
 // view reads (its replies' files) and every file the preview opens for a
 // thread, and read with each task's shelf (shelf.ts) folded in. Remembered
 // per Mac in localStorage: which files you were shown is this app's note.
+import { useSyncExternalStore } from "react";
 import { isPreview } from "./client";
-import { getState, type State } from "./store";
-import { addFrom, addPaths, addSeen, readIndex, toStored, type MadeEntry, type MadeItem } from "./madeIndex";
+import { getState, useStore, type State } from "./store";
+import { addFrom, addPaths, addSeen, latestFor, readIndex, toStored, type MadeEntry, type MadeItem } from "./madeIndex";
 import type { Agent } from "./types";
 
 const KEY = "observatory.made";
@@ -21,10 +22,13 @@ function load(): MadeItem[] {
 
 let index: MadeItem[] = load();
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Thread rows showing what their threads made (RowMade.tsx). */
+const listeners = new Set<() => void>();
 
 function put(next: MadeItem[]) {
   if (next === index) return;
   index = next;
+  listeners.forEach((l) => l());
   clearTimeout(timer);
   timer = setTimeout(() => {
     try {
@@ -52,12 +56,30 @@ export function noteMadePaths(thread: string, paths: string[]) {
   put(addPaths(index, thread, paths, Date.now()));
 }
 
-/** Everything made, newest first: the index with each task's shelf in it. */
+let last: { index: MadeItem[]; shelf: State["shelf"]; made: MadeItem[] } | null = null;
+
+/** Everything made, newest first: the index with each task's shelf in it.
+ *  Worked out once for every row while neither changes. */
 export function madeNow(s: Pick<State, "shelf">): MadeItem[] {
-  return addSeen(
+  if (last?.index === index && last.shelf === s.shelf) return last.made;
+  const made = addSeen(
     index,
     Object.entries(s.shelf).flatMap(([thread, items]) => items.map((i) => ({ path: i.path, thread, at: i.at }))),
   );
+  last = { index, shelf: s.shelf, made };
+  return made;
+}
+
+const listen = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+
+/** The newest pictures `thread` made (latestFor), kept up to date. */
+export function useMadeFor(thread: string): MadeItem[] {
+  useSyncExternalStore(listen, () => index);
+  const shelf = useStore((s) => s.shelf);
+  return latestFor(madeNow({ shelf }), thread);
 }
 
 // The browser preview has no logs: its demo threads' replies stand in.
