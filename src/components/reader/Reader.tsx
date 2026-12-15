@@ -13,7 +13,8 @@ import { subagentsRunning, turnStart } from "../../nebula/subagents";
 import { closeThread } from "../../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
-import { answerText, passageText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
+import { answerText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
+import { messageQuote, quotedText } from "../../nebula/messageQuote";
 import { readAt, readPlan } from "../../nebula/readmark";
 import { readingAt } from "../../nebula/readingPosition";
 import { saveMoment } from "../../nebula/moments";
@@ -43,6 +44,7 @@ import { saveNote, useShip } from "./replyActions";
 import { OpenDecisions } from "./OpenDecisions";
 import { SubagentSheet, useSheets } from "./Subagents";
 import { Actions, useActions, type RowProps } from "./ReaderRows";
+import { AboutSelection } from "./HoverTools";
 import { RowList } from "./RowList";
 import { useAway, useNewRows } from "./useNewRows";
 import { useTurnLeave } from "./useTurnLeave";
@@ -255,7 +257,7 @@ export function Reader({
   const [pointing, setPointing] = useState<number | null>(null);
   const ghost = !draft && !answerText(dec.picks, "") && !pointed && !dec.showQueued ? answerText(dec.recommended, "") : "";
   const said = withPastes(answerText(dec.picks, draft), reply.pastes.list);
-  const outgoing = pointed && said ? (pointed.passage ? passageText(pointed.quote, said) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
+  const outgoing = pointed && said ? (pointed.passage ? quotedText(pointed.quote, said, pointed.mine) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
   const point = async (e: Entry) => {
     if (pointing !== null) return;
     setPointing(e.n);
@@ -263,6 +265,12 @@ export function Reader({
     setPointing(null);
     if (saved?.noScreenshot) flash(saved.noScreenshot, 6000);
     setPointed({ entry: e.n, quote: reply.clean(replyQuote(e.text)), shot: saved && !saved.noScreenshot ? `${saved.dir}/screenshot.png` : null });
+    box.current?.focus();
+  };
+  // A passage selected in a reply, or a whole message's start (Reply on its
+  // hover toolbar), quoted in the box.
+  const quote = (entry: number, text: string, mine?: boolean) => {
+    setPointed({ entry, quote: reply.clean(text), shot: null, passage: true, mine });
     box.current?.focus();
   };
   // Sending, and Send & next (useSend.ts); the glide takes your message
@@ -322,6 +330,7 @@ export function Reader({
     toggleCheckIn: () => setCheckIn(agent.id, !checkIn.on),
     saveNote: (text: string) => void saveNote(agent, text),
     point: (e: Entry) => void point(e),
+    quote: (e: Entry) => quote(e.n, messageQuote(e.text), e.kind === "you"),
     toggleTurn: (prompt: number, open: boolean) => setTurnOpen((was) => ({ ...was, [prompt]: open })),
     openAgent: sheets.open,
   });
@@ -491,21 +500,7 @@ export function Reader({
                   </>
                 )}
               </div>
-              {selected && (
-                <button
-                  className="rd-about"
-                  style={{ left: selected.x, top: selected.y }}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setPointed({ entry: selected.entry, quote: reply.clean(selected.text), shot: null, passage: true });
-                    setSelected(null);
-                    window.getSelection()?.removeAllRanges();
-                    box.current?.focus();
-                  }}
-                >
-                  Reply about this
-                </button>
-              )}
+              {selected && <AboutSelection at={selected} onQuote={quote} onDone={() => setSelected(null)} />}
               {scroll.behind && (
                 <div className="rd-latest-at">
                   <button className="rd-latest" onClick={() => scroll.toBottom("smooth")}>

@@ -13,6 +13,12 @@ export interface Handoff {
 
 export const MAX_PROMPT = 20_000;
 
+/** What an agent id can be: letters, digits, - and _, as the daemon's are.
+ *  A link's id is outside input, so anything else is refused before it's
+ *  looked up. */
+const AGENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const isAgentId = (id: string) => AGENT_ID.test(id);
+
 /** The link, and what it asks for: `new-task`, `follow-up`. */
 function readLink(url: string): { u: URL; action: string } | { error: string } {
   let u: URL;
@@ -61,10 +67,33 @@ export function parseFollowUp(url: string): FollowUpLink | { error: string } {
   if (action !== "follow-up") return { error: `Observatory doesn't know the link action “${action || "(none)"}”.` };
   const agent = u.searchParams.get("agent")?.trim() ?? "";
   if (!agent) return { error: "The follow-up link doesn't say which thread it's for." };
+  if (!isAgentId(agent)) return { error: "The follow-up link names a thread Observatory doesn't know." };
   const prompt = (u.searchParams.get("prompt") ?? "").trim();
   if (!prompt) return { error: "The follow-up link has nothing to say." };
   if (prompt.length > MAX_PROMPT) return { error: `The follow-up in the link is over ${MAX_PROMPT.toLocaleString("en-US")} characters.` };
   return { agent, prompt, from: u.searchParams.get("from")?.trim() || null };
+}
+
+/** A link to one thread, from a message's ⋯ › Copy link to thread (S120):
+ *  `observatory://thread?agent=<id>` opens it in the Read view. */
+export const threadLink = (agent: string) => `observatory://thread?agent=${encodeURIComponent(agent)}`;
+
+/** The thread a thread link names, or why it can't be read. */
+export function parseThreadLink(url: string): { agent: string } | { error: string } {
+  const read = readLink(url);
+  if ("error" in read) return read;
+  if (read.action !== "thread") return { error: `Observatory doesn't know the link action “${read.action || "(none)"}”.` };
+  const agent = read.u.searchParams.get("agent")?.trim() ?? "";
+  if (!agent) return { error: "The thread link doesn't say which thread." };
+  return isAgentId(agent) ? { agent } : { error: "The thread link names a thread Observatory doesn't know." };
+}
+
+/** The thread a thread link opens, of `agents`, or why it can't. Own keys
+ *  only: "constructor" or "__proto__" isn't a thread. */
+export function linkedThread<A>(url: string, agents: Record<string, A>): A | { error: string } {
+  const parsed = parseThreadLink(url);
+  if ("error" in parsed) return parsed;
+  return Object.hasOwn(agents, parsed.agent) ? agents[parsed.agent] : { error: "That thread isn't here any more." };
 }
 
 interface ProjectLike {
