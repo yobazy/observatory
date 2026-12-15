@@ -3,11 +3,12 @@
 //!
 //! - `GET /agent/projects`: this machine's projects' names, in the daemon's
 //!   order.
-//! - `POST /agent/spawn` `{project, worktree?, base?, kind, task}`: a new
-//!   thread in that project, on its main checkout or on the worktree for
-//!   `worktree` (made from `base` when there's none), with the task as its
-//!   first prompt, as the app's + starts one. Answers `{id, name, project,
-//!   branch}`.
+//! - `POST /agent/spawn` `{project, worktree?, base?, kind, task, model?,
+//!   effort?}`: a new thread in that project, on its main checkout or on the
+//!   worktree for `worktree` (made from `base` when there's none), with the
+//!   task as its first prompt, as the app's + starts one. Its model and
+//!   effort are the ask's, else Settings' launch ones for the kind (S139).
+//!   Answers `{id, name, project, branch}`.
 //!
 //! Any paired device may, a phone included (a device has no kind yet, and a
 //! paired phone already drives threads over `/ws`): its device token, past
@@ -44,6 +45,69 @@ pub struct Ask {
     pub base: Option<String>,
     pub kind: String,
     pub task: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
+}
+
+/// The efforts each kind `--kind` takes starts with, as `launch.ts` lists them.
+pub(crate) fn efforts(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "claude" => &["low", "medium", "high", "xhigh", "max"],
+        "codex" => &["minimal", "low", "medium", "high", "xhigh"],
+        _ => &[],
+    }
+}
+
+/// Whether a thread of `kind` can start on this model and effort, or a
+/// one-line reason it can't: an effort it doesn't list, or a model that
+/// isn't one id. Either may be left out, for Settings'.
+pub(crate) fn check_launch(
+    kind: &str,
+    model: Option<&str>,
+    effort: Option<&str>,
+) -> Result<(), String> {
+    if let Some(m) = model.map(str::trim).filter(|m| !m.is_empty()) {
+        if m.starts_with('-') || m.contains(char::is_whitespace) {
+            return Err(format!(
+                "--model takes one model id, like claude-sonnet-5-5 or sonnet, not {m}."
+            ));
+        }
+    }
+    let Some(e) = effort.map(str::trim).filter(|e| !e.is_empty()) else {
+        return Ok(());
+    };
+    let levels = efforts(kind);
+    if levels.contains(&e) {
+        return Ok(());
+    }
+    let (last, rest) = levels.split_last().unwrap_or((&"", &[]));
+    Err(format!(
+        "--effort for {kind} is {} or {last}, not {e}.",
+        rest.join(", ")
+    ))
+}
+
+/// The CreateAgent the daemon gets for `ask`: its model and effort over
+/// Settings' launch ones for the kind.
+pub(crate) fn agent_body(ask: &Ask, worktree: &str, name: &str, settings: &Value) -> Value {
+    let launch = |given: &Option<String>, which: &str| match given.as_deref().map(str::trim) {
+        Some(v) if !v.is_empty() => json!(v),
+        _ => crate::schedules::watch::launch_setting(settings, &ask.kind, which),
+    };
+    json!({
+        "worktree": worktree,
+        "name": name,
+        "kind": ask.kind,
+        "custom_harness": null,
+        "model": launch(&ask.model, "model"),
+        "effort": launch(&ask.effort, "effort"),
+        "auto_title": true,
+        "cloud_prompt": null,
+        "starting_prompt": ask.task.trim(),
+        "issue_url": null,
+    })
 }
 
 /// A refusal: its status and its words.
@@ -265,6 +329,8 @@ async fn spawn(ask: Ask) -> Result<Value, Refusal> {
             format!("--kind is claude or codex, not {}.", ask.kind),
         ));
     }
+    check_launch(&ask.kind, ask.model.as_deref(), ask.effort.as_deref())
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     let d = Daemon::open().await?;
     let started = start(&d, &ask).await;
     d.state.close().await;
@@ -335,19 +401,7 @@ async fn start(d: &Daemon, ask: &Ask) -> Result<Value, Refusal> {
             .collect();
         next_name(&taken)
     })?;
-    let settings = daemon::read_settings();
-    let body = json!({
-        "worktree": worktree,
-        "name": name,
-        "kind": ask.kind,
-        "custom_harness": null,
-        "model": crate::schedules::watch::launch_setting(&settings, &ask.kind, "model"),
-        "effort": crate::schedules::watch::launch_setting(&settings, &ask.kind, "effort"),
-        "auto_title": true,
-        "cloud_prompt": null,
-        "starting_prompt": ask.task.trim(),
-        "issue_url": null,
-    });
+    let body = agent_body(ask, &worktree, &name, &daemon::read_settings());
     match d
         .request("CreateAgent", body, Duration::from_secs(60))
         .await

@@ -57,6 +57,7 @@ test('the model menu numbers its models, then its efforts, each with a line, and
   assert.deepEqual(menu.footer, [
     'Switching re-reads the whole thread, which uses more of your plan.',
     'Claude Code also keeps it as its default for new sessions.',
+    'To keep your default, start a new thread on this model instead.',
   ]);
 });
 

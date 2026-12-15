@@ -1,0 +1,42 @@
+/* New task's model and effort, next to Start (StartModel.tsx): the strip's
+   quiet words, as a button that opens the strip's menu. */
+.start-model {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.start-model-btn,
+.start-model-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.start-model-btn.is-picked {
+  color: var(--text);
+}
+.start-model-caret {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.start-model-btn:hover:not(:disabled),
+.start-model-btn[aria-expanded="true"],
+.start-model-reset:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.start-model-btn:focus-visible,
+.start-model-reset:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 1px;
+}

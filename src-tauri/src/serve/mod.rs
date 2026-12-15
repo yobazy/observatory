@@ -33,7 +33,7 @@ mod pairing;
 mod push;
 mod pusher;
 pub(crate) mod schedule;
-mod spawn;
+pub(crate) mod spawn;
 mod transcribe;
 mod updates;
 mod uploads;
