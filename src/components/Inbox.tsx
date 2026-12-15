@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { askingNow, keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
 import { CATCH_UP, answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { stalePicks } from "../nebula/askVersions";
-import { relativeTime, statusReason } from "../nebula/status";
-import { reasonText } from "../nebula/programStatus";
+import { relativeTime } from "../nebula/status";
 import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
 import { CardReply, Md, Where, toHtml } from "./reader";
@@ -16,21 +15,12 @@ import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
 import { withPreselect } from "../nebula/confirmPick";
+import { stepIn } from "../nebula/decisionStep";
+import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
 
 export { ForkGlyph } from "./InboxKeys";
 
 const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
-
-/** What the focused card does with a key; true when it used it. */
-type KeyHandler = (e: KeyboardEvent) => boolean;
-/** Each card's say in the keys, and whether it's the one they go to. */
-interface Keys {
-  focused: boolean;
-  handler: MutableRefObject<KeyHandler | null>;
-  /** Put off till later, or brought back. */
-  later: boolean;
-  onLater: () => void;
-}
 
 /** Cards put off with Later, until their thread moves on; kept while the
  *  app runs, so closing Decisions doesn't bring them back. */
@@ -93,9 +83,10 @@ export function InboxView() {
   const lastAt = useRef(0);
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
-  const at = live.findIndex((w) => keyOf(w) === focusKey);
-  const focus = at >= 0 ? focusKey : live.length ? keyOf(live[Math.min(lastAt.current, live.length - 1)]) : null;
-  if (at >= 0) lastAt.current = at;
+  // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
+  const step = stepIn(live.map(keyOf), focusKey, lastAt.current);
+  const focus = step.key;
+  if (focus !== null && focus === focusKey) lastAt.current = step.at;
   const handler = useRef<KeyHandler | null>(null);
   // The focused card sets it again as it renders below.
   handler.current = null;
@@ -205,10 +196,9 @@ export function InboxView() {
       // just clicked keeps focus, and Enter there means send.
       const control = e.target instanceof Element ? e.target.closest("button, a, summary, [role=button]") : null;
       if (control && (e.key === " " || (e.key === "Enter" && !control.classList.contains("rd-opt")))) return;
-      const i = live.findIndex((w) => keyOf(w) === focus);
       if (e.key === "j" || e.key === "ArrowDown" || e.key === "k" || e.key === "ArrowUp") {
-        const next = live[Math.max(0, Math.min(live.length - 1, i + (e.key === "j" || e.key === "ArrowDown" ? 1 : -1)))];
-        if (next) moveTo(keyOf(next));
+        const to = e.key === "j" || e.key === "ArrowDown" ? step.next : step.prev;
+        if (to) moveTo(to);
       } else if (e.key === "Enter" && e.shiftKey) {
         void sendAll();
       } else if (e.key === "R" && e.shiftKey) {
@@ -223,6 +213,8 @@ export function InboxView() {
     focused: keyOf(w) === focus,
     handler,
     later: later.has(keyOf(w)),
+    step: keyOf(w) === focus ? step : null,
+    onStep: moveTo,
     onLater: () => {
       if (later.has(keyOf(w))) later.delete(keyOf(w));
       else {
@@ -641,49 +633,6 @@ function InboxItem({
       </div>
     </article>
   );
-}
-
-/** A thread's name, where it is, how long it has waited, and a way in. */
-function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Agent; project: string; branch: string; keys: Keys; prompt?: boolean }) {
-  // Why it waits, when its CLI said (programStatus.ts): needs permission, has a question, needs sign-in.
-  const reason = statusReason(agent);
-  return (
-    <div className="inbox-head">
-      <span className="inbox-name">{agent.name}</span>
-      {project && <span className="inbox-project">{project}</span>}
-      {branch && (
-        <span className="inbox-branch" title={`On branch ${branch}`}>
-          {branch}
-        </span>
-      )}
-      {prompt && <span className="inbox-kind">in its terminal</span>}
-      {reason && <span className="inbox-kind">{reasonText(reason)}</span>}
-      {agent.status_changed_at > 0 && (
-        <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
-          waiting {relativeTime(agent.status_changed_at)}
-        </span>
-      )}
-      <button
-        className="link-btn inbox-later-btn"
-        onClick={keys.onLater}
-        aria-label={keys.later ? `Bring ${agent.name} back` : `Later for ${agent.name}`}
-        title={keys.later ? "Back into the list" : "Put this off: it moves to the bottom until the thread moves on (l)"}
-      >
-        {keys.later ? "Bring back" : "Later"}
-      </button>
-      <button className="link-btn" onClick={() => openThread(agent)} aria-label={`Open ${agent.name}`}>
-        Open thread
-      </button>
-    </div>
-  );
-}
-
-function openThread(agent: Agent) {
-  setState((s) => ({
-    view: "sessions",
-    selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject,
-    selectedSession: { Agent: agent.id },
-  }));
 }
 
 /** A thread stopped on a choice in its terminal (a permission, a question):
