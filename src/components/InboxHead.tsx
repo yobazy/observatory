@@ -1,0 +1,96 @@
+// The head of a card in Decisions (Inbox.tsx): the thread's name, where it
+// is, how long it has waited, Later and Open thread, and on the open card
+// "3 of 9 ‹ ›" to step through the list without it (decisionStep.ts).
+import type { MutableRefObject } from "react";
+import { setState } from "../nebula/store";
+import { relativeTime, statusReason } from "../nebula/status";
+import { reasonText } from "../nebula/programStatus";
+import { stepLabel, type Step } from "../nebula/decisionStep";
+import type { Agent } from "../nebula/types";
+import "./decisionStep.css";
+
+/** What the focused card does with a key; true when it used it. */
+export type KeyHandler = (e: KeyboardEvent) => boolean;
+/** Each card's say in the keys, and whether it's the one they go to. */
+export interface Keys {
+  focused: boolean;
+  handler: MutableRefObject<KeyHandler | null>;
+  /** Put off till later, or brought back. */
+  later: boolean;
+  onLater: () => void;
+  /** Where the open card stands in the list, and a way to the next; null on the others. */
+  step: Step | null;
+  onStep: (key: string) => void;
+}
+
+/** A thread's name, where it is, how long it has waited, and a way in. */
+export function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Agent; project: string; branch: string; keys: Keys; prompt?: boolean }) {
+  // Why it waits, when its CLI said (programStatus.ts): needs permission, has a question, needs sign-in.
+  const reason = statusReason(agent);
+  return (
+    <div className="inbox-head">
+      <span className="inbox-name">{agent.name}</span>
+      {project && <span className="inbox-project">{project}</span>}
+      {branch && (
+        <span className="inbox-branch" title={`On branch ${branch}`}>
+          {branch}
+        </span>
+      )}
+      {prompt && <span className="inbox-kind">in its terminal</span>}
+      {reason && <span className="inbox-kind">{reasonText(reason)}</span>}
+      {agent.status_changed_at > 0 && (
+        <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
+          waiting {relativeTime(agent.status_changed_at)}
+        </span>
+      )}
+      <button
+        className="link-btn inbox-later-btn"
+        onClick={keys.onLater}
+        aria-label={keys.later ? `Bring ${agent.name} back` : `Later for ${agent.name}`}
+        title={keys.later ? "Back into the list" : "Put this off: it moves to the bottom until the thread moves on (l)"}
+      >
+        {keys.later ? "Bring back" : "Later"}
+      </button>
+      <button className="link-btn" onClick={() => openThread(agent)} aria-label={`Open ${agent.name}`}>
+        Open thread
+      </button>
+      {keys.step && keys.step.of > 1 && <Stepper step={keys.step} onStep={keys.onStep} />}
+    </div>
+  );
+}
+
+/** "3 of 9 ‹ ›": the open card's place, and the cards either side of it in
+ *  the list's order. At an end its button greys out. */
+function Stepper({ step, onStep }: { step: Step; onStep: (key: string) => void }) {
+  const go = (key: string | null) => key && onStep(key);
+  return (
+    <span className="inbox-step" role="group" aria-label="Step through decisions">
+      <span className="inbox-step-count" aria-live="polite">
+        {stepLabel(step)}
+      </span>
+      {/* Pressing keeps the keys where they were, as the list's rows do. */}
+      <button className="icon-btn inbox-step-btn" disabled={!step.prev} onMouseDown={(e) => e.preventDefault()} onClick={() => go(step.prev)} aria-label="Previous decision" title="Previous (k)">
+        <StepChevron flip={false} />
+      </button>
+      <button className="icon-btn inbox-step-btn" disabled={!step.next} onMouseDown={(e) => e.preventDefault()} onClick={() => go(step.next)} aria-label="Next decision" title="Next (j)">
+        <StepChevron flip />
+      </button>
+    </span>
+  );
+}
+
+function StepChevron({ flip }: { flip: boolean }) {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden style={flip ? { transform: "rotate(180deg)" } : undefined}>
+      <path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function openThread(agent: Agent) {
+  setState((s) => ({
+    view: "sessions",
+    selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject,
+    selectedSession: { Agent: agent.id },
+  }));
+}

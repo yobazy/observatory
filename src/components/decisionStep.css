@@ -1,0 +1,28 @@
+/* "3 of 9 ‹ ›" at the right of the open card's head in Decisions
+   (InboxHead.tsx): the count in muted figures, and two small chevrons that
+   grey out at the ends of the list. */
+.inbox-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.inbox-step-count {
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.inbox-step-btn {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+.inbox-step-btn:disabled {
+  color: var(--faint);
+  opacity: 0.45;
+  cursor: default;
+}
+.inbox-step-btn:disabled:hover {
+  background: none;
+}
