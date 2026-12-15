@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { due, dueAt, whenLabel } from '../src/nebula/reminders.ts';
 import { messageQuote, quotedText } from '../src/nebula/messageQuote.ts';
-import { parseThreadLink, threadLink } from '../src/nebula/handoff.ts';
+import { linkedThread, parseThreadLink, threadLink } from '../src/nebula/handoff.ts';
 
 const store = new Map();
 Object.defineProperty(globalThis, 'localStorage', {
@@ -117,9 +117,27 @@ test('a quote of your own message goes out as yours, a reply as its', () => {
 });
 
 test('a thread link names its thread, and other links are refused', () => {
-  assert.equal(threadLink('01K9 x'), 'observatory://thread?agent=01K9%20x');
-  assert.deepEqual(parseThreadLink(threadLink('01K9 x')), { agent: '01K9 x' });
+  assert.equal(threadLink('01K9X-a_b'), 'observatory://thread?agent=01K9X-a_b');
+  assert.deepEqual(parseThreadLink(threadLink('01K9X-a_b')), { agent: '01K9X-a_b' });
+  // Only characters an agent id has: no spaces, dots, slashes or brackets.
+  assert.ok('error' in parseThreadLink(threadLink('01K9 x')));
+  assert.ok('error' in parseThreadLink('observatory://thread?agent=a%2F..%2Fb'));
   assert.ok('error' in parseThreadLink('observatory://thread'));
   assert.ok('error' in parseThreadLink('observatory://threads?agent=a'));
   assert.ok('error' in parseThreadLink('https://thread?agent=a'));
+});
+
+test('a thread or follow-up link naming constructor or __proto__ is refused when no such thread exists', async () => {
+  const { checkFollowUp } = await import('../src/nebula/lead.ts');
+  const { parseFollowUp } = await import('../src/nebula/handoff.ts');
+  const agents = { a1: { name: 'Fix tests', worktree_id: 'w1' } };
+  assert.equal(linkedThread('observatory://thread?agent=a1', agents), agents.a1);
+  for (const id of ['constructor', '__proto__', 'toString']) {
+    assert.deepEqual(linkedThread(`observatory://thread?agent=${id}`, agents), { error: "That thread isn't here any more." });
+    const link = parseFollowUp(`observatory://follow-up?agent=${id}&prompt=x&from=lead1`);
+    assert.equal(
+      checkFollowUp(link, agents, () => 'p1', { p1: 'lead1' }).error,
+      "The follow-up link names a thread Observatory doesn't know.",
+    );
+  }
 });

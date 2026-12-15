@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { flash, getState, projectOfWorktree, setState, subscribe } from "./store";
-import { fromLabel, linkAction, matchProject, parseFollowUp, parseHandoff, parseThreadLink } from "./handoff";
+import { fromLabel, linkAction, matchProject, parseFollowUp, parseHandoff, linkedThread } from "./handoff";
 import { allCards } from "./cards";
 import { addToDraft } from "./drafts";
 import { checkFollowUp, checkNewTask, runningLeads } from "./lead";
@@ -70,7 +70,7 @@ export function openFollowUp(url: string): boolean {
   }
   const s = getState();
   const projectOf = (id: string) => {
-    const a = s.agents[id];
+    const a = Object.hasOwn(s.agents, id) ? s.agents[id] : undefined;
     return (a && projectOfWorktree(s, a.worktree_id)?.id) || null;
   };
   const ok = checkFollowUp(parsed, s.agents, projectOf, runningLeads(allCards(), s.agents, s.projects), levels());
@@ -78,6 +78,7 @@ export function openFollowUp(url: string): boolean {
     flash(ok.error, 6000);
     return false;
   }
+  if (!Object.hasOwn(s.agents, ok.agentId)) return false;
   const agent = s.agents[ok.agentId];
   addToDraft(agent.id, parsed.prompt);
   setPaneMode("read");
@@ -89,11 +90,10 @@ export function openFollowUp(url: string): boolean {
 /** A thread link (S120): the thread opens in the Read view, or a flash says
  *  it's gone. */
 export function openThreadLink(url: string): boolean {
-  const parsed = parseThreadLink(url);
   const s = getState();
-  const agent = "error" in parsed ? null : s.agents[parsed.agent];
-  if (!agent) {
-    flash("error" in parsed ? parsed.error : "That thread isn't here any more.", 6000);
+  const agent = linkedThread(url, s.agents);
+  if ("error" in agent) {
+    flash(agent.error, 6000);
     return false;
   }
   setPaneMode("read");
