@@ -8,8 +8,8 @@
 // thing the status asks of you (DotAction). The newest pictures it made sit
 // under it (RowMade), smaller in the river.
 import { createContext, Fragment, useContext } from "react";
-import { flash, getState, setState, useAppState } from "../nebula/store";
-import { request, send } from "../nebula/client";
+import { flash, setState, useAppState } from "../nebula/store";
+import { send } from "../nebula/client";
 import { setPaneMode } from "../nebula/pane";
 import { dotAction } from "../nebula/statusShape";
 import { harnessLabel, relativeTime, statusLabel, statusLine, usualHarness } from "../nebula/status";
@@ -29,9 +29,9 @@ import { StateWord, UnreadDot } from "./StateWord";
 import { MachineTag } from "./MachineTag";
 import { ToneMark } from "./Marks";
 import { useStackedOn } from "../nebula/stacks";
-import { asksNow, useAsks } from "../nebula/decisions";
+import { useAsks } from "../nebula/decisions";
 import { markDone } from "../nebula/markDone";
-import { afterClosing } from "../nebula/recentThreads";
+import { doneDeps } from "./doneDeps";
 import { RowMade } from "./RowMade";
 import type { useRowMenu } from "./RowMenu";
 import { selectAgent } from "./Sidebar";
@@ -205,26 +205,6 @@ const DOT = {
   seen: { title: "Mark seen", label: (name: string) => `Mark ${name} seen`, glyph: <SeenGlyph /> },
   answer: { title: "Answer", label: (name: string) => `Answer ${name}`, glyph: <AnswerGlyph /> },
   done: { title: "Done: archive it", label: (name: string) => `Mark ${name} done`, glyph: <DoneGlyph /> },
-};
-
-/** Done, against the app as it is at the click. */
-const doneDeps = {
-  now: (id: string) => {
-    const s = getState();
-    const a = s.agents[id];
-    return a ? { agent: a, extras: { asks: asksNow(a), queued: !!s.queue[id]?.length } } : null;
-  },
-  request: (variant: string, body: { id: string }) => request(variant, body),
-  flash,
-  openId: () => {
-    const sel = getState().selectedSession;
-    return sel && "Agent" in sel ? sel.Agent : null;
-  },
-  moveOn: () => setState(afterClosing),
-  open: (id: string) => {
-    const a = getState().agents[id];
-    if (a) selectAgent(a);
-  },
 };
 
 function SeenGlyph() {

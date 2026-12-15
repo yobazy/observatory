@@ -8790,6 +8790,20 @@ button.rd-sub:focus-visible .rd-sub-open {
 .palette-item kbd {
   margin-left: auto;
 }
+/* A "Do:" row (S139): what Enter will do, cut short when it's long. */
+.palette-item.is-do .palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* One that can't run: no thread matches, or no thread is open. */
+.palette-item.is-muted {
+  cursor: default;
+}
+.palette-item.is-muted .palette-label {
+  color: var(--faint);
+  font-weight: 450;
+}
 .palette-empty {
   color: var(--faint);
   padding: 14px 10px;
