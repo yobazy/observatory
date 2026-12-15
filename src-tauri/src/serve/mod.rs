@@ -33,6 +33,7 @@ mod pairing;
 mod push;
 mod pusher;
 pub(crate) mod schedule;
+mod spawn;
 mod transcribe;
 mod updates;
 mod uploads;
@@ -188,6 +189,8 @@ async fn serve(opts: Options) -> Result<(), String> {
     // levels the phone sets (permission_serve.rs), unless the desktop app
     // runs here and applies its own.
     tokio::spawn(crate::permission_serve::run());
+    // Where this machine's threads start threads on other machines (S138).
+    tokio::spawn(crate::spawn_on::run_endpoint());
     let app = App {
         web: Arc::new(opts.web),
         owner: Arc::new(opts.owner),
@@ -280,6 +283,9 @@ async fn handle(State(app): State<App>, req: Request) -> Response {
     }
     if metrics::is_route(&path) {
         return metrics::route(req, &app.metrics).await;
+    }
+    if spawn::is_route(&path) {
+        return spawn::route(req, device.as_ref()).await;
     }
     if req.uri().path() == "/alive" {
         return alive(req.headers());
