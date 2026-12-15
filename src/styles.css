@@ -8699,16 +8699,24 @@ button.rd-sub:focus-visible .rd-sub-open {
   color: var(--faint);
   font-size: 12px;
 }
-.palette-item .palette-age + kbd {
+/* What a row is, on its right: "Thread · observatory · 2h", "Command". */
+.palette-meta {
+  flex: none;
+  margin-left: auto;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.palette-item .palette-meta + kbd {
   margin-left: 0;
 }
 .palette-label {
   font-weight: 550;
   white-space: nowrap;
-}
-.palette-kind {
-  color: var(--muted);
-  font-weight: 450;
 }
 .palette-detail {
   flex: 1;
@@ -12319,9 +12327,6 @@ button.board-main:hover .board-title {
   flex: 1;
   justify-content: center;
 }
-.inbox-rail .inbox-later-head {
-  margin: 12px 8px 4px;
-}
 .inbox-row {
   display: grid;
   gap: 2px;
@@ -12599,14 +12604,6 @@ button.board-main:hover .board-title {
 .inbox-item.is-later:focus-within > :not(.inbox-head),
 .inbox-item.is-later:focus-within .inbox-name {
   opacity: 1;
-}
-.inbox-later-head {
-  margin: 8px 0 -6px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 .inbox-head .inbox-later-btn {
   margin-left: auto;
@@ -15577,6 +15574,12 @@ button.status-row:focus-visible {
 }
 .palette-foot kbd {
   margin-right: 4px;
+}
+.palette-foot > span:not(.palette-foot-where) {
+  white-space: nowrap;
+}
+.palette-cut {
+  margin-left: auto;
 }
 .palette-foot-where,
 .find-count {

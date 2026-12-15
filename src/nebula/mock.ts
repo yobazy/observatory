@@ -99,7 +99,7 @@ const agents: Agent[] = [
   agent("a6", "wm0", "Hero Section Redesign", "needs_feedback", 9, ["rework the hero so the pricing grid leads"]),
   agent("a7", "wm0", "Lighthouse Fixes", "finished", 60 * 26, ["get lighthouse perf above 95"], { effort: "medium" }),
   agent("a8", "wm1", "Orders Command Menu", "finished", 60 * 3, ["add a cmd+k menu for orders"], { unseen: true }),
-  agent("a9", "wm2", "Share Sheet", "fresh", 0, []),
+  agent("a9", "wm2", "Share Sheet Mockups", "fresh", 0, []),
   agent("a10", "wm3", "Weekly Invoice Job", "terminated", 45, ["generate the weekly invoice batch"]),
   agent("a12", "w3", "Search Facets", "finished", 60 * 5, ["add size and color facets to search"]),
   agent("a11", "w0", "Old Spike", "finished", 60 * 24 * 6, ["spike on an image CDN"], { archived: true }),

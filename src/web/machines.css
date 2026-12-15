@@ -161,6 +161,19 @@
 .machine-row-state.is-trouble {
   color: var(--amber);
 }
+/* When a machine was last looked at, and Check again (MachineChecked.tsx). */
+.machine-checked {
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.machine-checked .link-btn {
+  font-size: inherit;
+}
+.machine-checked .link-btn:disabled {
+  opacity: 0.5;
+  text-decoration: none;
+}
 .machine-form {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

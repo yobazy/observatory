@@ -9,6 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB, isPreview, onFilesOpened } from "./client";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
+import { noteMadePaths } from "./madeStore";
 
 export type PreviewKind = "html" | "markdown" | "image" | "video" | "pdf" | "csv" | "text" | "web";
 
@@ -100,6 +101,7 @@ export async function openPreview(paths: string[], from?: string | null, front?:
   }
   if (!opened.length) return;
   noteOpened(opened.map((f) => f.path));
+  if (from) noteMadePaths(from, opened.map((f) => f.path));
   setState((s) => {
     const files = [...(s.preview?.files ?? [])];
     let active = -1;

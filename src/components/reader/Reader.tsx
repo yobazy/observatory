@@ -4,7 +4,6 @@
 // part is a file of its own in this folder.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, projectOfWorktree, sameFields, useStore, type State } from "../../nebula/store";
-import { isIdle } from "../../nebula/queue";
 import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
 import { turnWork, workShows, workedLine } from "../../nebula/readerTurns";
 import { dividers } from "../../nebula/chatTime";
@@ -60,6 +59,7 @@ import { useReaderKeys } from "./useReaderKeys";
 import { NO_TAPS, useDecisions } from "./useDecisions";
 import { openedBySendNext, useSend } from "./useSend";
 import { ReadError, ReaderWhere } from "./ReadState";
+import { OfflineCard, useSendGate } from "./OfflineCard";
 
 const NO_ENTRIES: Entry[] = [];
 
@@ -295,8 +295,7 @@ export function Reader({
   // measured when what's in the column changes.
   const glide = useGlide(scroller, scroll.pin, bubbles && !still && !onPhone(), agent.id, [t?.entries, shown, outbox, queue?.length, arrival, !!run]);
   glideRef.current = glide;
-  // Behind a queued prompt, a reply still waits its turn.
-  const canSend = isIdle(agent) || (atPrompt && !queue?.length);
+  const gate = useSendGate(agent, atPrompt, queue?.length ?? 0);
   useReaderKeys({
     agent,
     reader: readerEl,
@@ -312,7 +311,7 @@ export function Reader({
     unfold,
     unfoldAll: () => setUnfolded(true),
     toBottom: scroll.toBottom,
-    send: () => void send(!!nextUp),
+    send: () => (gate.blocked ? goNext() : void send(!!nextUp)),
     goNext,
   });
   // What the rows ask of the Read view, as one object that stays put.
@@ -534,7 +533,7 @@ export function Reader({
                   onDismiss={dec.dismiss}
                 />
               )}
-              {ready && !waiting && (
+              {ready && !waiting && !gate.lost && (
                 <ContinueOffers
                   agent={agent}
                   limit={t.limit}
@@ -546,6 +545,7 @@ export function Reader({
                   turnEndedAt={turnEndedAt}
                 />
               )}
+              {gate.lost && <OfflineCard {...gate.lost} />}
               <Composer
                 agent={agent}
                 root={root}
@@ -566,7 +566,7 @@ export function Reader({
                 ghost={ghost}
                 takeGhost={() => dec.tap(dec.recommended)}
                 outgoing={outgoing}
-                canSend={canSend}
+                gate={gate}
                 atPrompt={atPrompt}
                 messageTo={bubbles ? (s.home?.name ?? agent.name) : null}
                 send={(thenNext, how) => void send(thenNext, how)}

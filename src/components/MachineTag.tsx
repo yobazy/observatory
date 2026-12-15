@@ -6,10 +6,14 @@
 // threads tagged, rather than a tag of its own
 // (src/renderer/src/components/sidebar/worktree-list/rows/project-header-host-context.ts),
 // and a lost machine's rows stay, from what was last seen
-// (docs/site/content/docs/model/worktrees.mdx), in this app's own look.
+// (docs/site/content/docs/model/worktrees.mdx), in this app's own look. The
+// tag's tooltip says when its machine was last checked (S135).
 import { useAppState } from "../nebula/store";
 import { offline, unreachableText } from "../nebula/remote";
 import { retryHub } from "../nebula/hubs";
+import { machineList, type Peer } from "../nebula/machines";
+import { useHealth, useWatch } from "../web/machineWatch";
+import { checkedLine } from "./MachineChecked";
 import "./machineTag.css";
 
 /** The machine a thing is on (null: this Mac), and whether it's out of reach. */
@@ -24,8 +28,10 @@ export function useMachine(id: string | null | undefined): { machine: string | n
  *  Retry beside it (the Read view's header). */
 export function MachineTag({ id, retry, title }: { id: string | null | undefined; retry?: boolean; title?: string }) {
   const { machine, offline: lost, since } = useMachine(id);
+  const checked = useChecked(machine);
   if (!machine) return null;
-  const tip = lost ? `${since}. Its rows stay as they were last seen.` : (title ?? `Runs on ${machine}: replies, the terminal and its files go there.`);
+  const said = lost ? `${since}. Its rows stay as they were last seen.` : (title ?? `Runs on ${machine}: replies, the terminal and its files go there.`);
+  const tip = checked ? `${said} ${checked}.` : said;
   return (
     <>
       <span className={`machine-tag${lost ? " is-offline" : ""}`} title={tip} aria-label={`On ${machine}`}>
@@ -35,6 +41,18 @@ export function MachineTag({ id, retry, title }: { id: string | null | undefined
     </>
   );
 }
+
+/** When `machine` was last looked at, for the tag's tooltip (S135): its
+ *  address from Settings › Machines, watched while the tag shows. */
+function useChecked(machine: string | null): string {
+  const { prefs } = useAppState();
+  const peer = machine ? machineList(prefs).find((p) => p.name === machine) : undefined;
+  useWatch(peer ? [peer] : NONE);
+  const health = useHealth();
+  return peer ? checkedLine(health[peer.url]) : "";
+}
+
+const NONE: Peer[] = [];
 
 function Unreachable({ machine, text }: { machine: string; text: string }) {
   const busy = useAppState().hubs[machine]?.state === "connecting";

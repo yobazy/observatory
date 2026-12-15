@@ -33,12 +33,16 @@ import { Fold } from "./Fold";
 import { ListMotion } from "./ListMotion";
 import { RiverActions } from "./SidebarRiver";
 import { Sessions } from "./Sessions";
+import { ShowAllThreads } from "./ThreadsPage";
+import { openThreads } from "../nebula/threadsNav";
 import { PreviewArea } from "./HoverPreview";
 import { clickProject, foldAllProjects, isOpen, openOnPick, setOpen, setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { MachineTag, PanelGlyph, RecentPanel, StatusPips, UpdateReady } from "./SidebarParts";
 import { useIsPhone } from "../web/phone";
 import { GoToButton } from "../web/GoTo";
 import { ActiveThreads, CHIP_EMPTY, ListChips, useChipProjects, useListChip, useNeedsOnly } from "./SidebarChips";
+import { Group } from "./Group";
+import { RECENT_SHOWN } from "../nebula/listChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
 
 import { selectAgent } from "./selectAgent";
@@ -167,6 +171,7 @@ export function Sidebar({
       // A press on a task mustn't start dragging the project.
       <Fold open={open} id={tasksId} className="river-tasks" onPointerDown={(e) => e.stopPropagation()}>
         <Sessions compact projectId={p.id} onNewTask={onNewTask} onHide={() => fold(false)} />
+        <ShowAllThreads projectId={p.id} />
       </Fold>
     )}
     {chip === "active" && <ActiveThreads projectId={p.id} />}
@@ -388,11 +393,16 @@ export function Sidebar({
         )}
 
         <ul className="project-list is-loose" ref={reorder.list} data-drop-into={filtered ? undefined : LOOSE}>
-          {(filtered ? shown : grouped.loose).map((p, i, list) => (
-            <li key={p.id} {...reorder.item(p.repo_path)}>
-              {row(p, i, list.length, (to) => void moveProject(p.repo_path, to, looseRepos))}
-            </li>
-          ))}
+          {/* Recent shows its first few, then "Show N more". */}
+          <Group id={`sidebar.${chip ?? "all"}`} items={filtered ? shown : grouped.loose} limit={chip === "recent" ? RECENT_SHOWN : undefined} inList>
+            {(ps) =>
+              ps.map((p, i, list) => (
+                <li key={p.id} {...reorder.item(p.repo_path)}>
+                  {row(p, i, list.length, (to) => void moveProject(p.repo_path, to, looseRepos))}
+                </li>
+              ))
+            }
+          </Group>
           {needsOnly && !query && hiddenCount > 0 && (
             <li className="project-quiet">
               <button className="link-btn" onClick={() => setNeedsOnly(false)} title="These have nothing waiting, working or unread. Show them too.">
@@ -525,7 +535,7 @@ function ProjectRow({
             </span>
           )}
           <SyncMark repo={project.repo_path} />
-          <StatusPips needs={needs} running={running} unseen={unseen} />
+          <StatusPips needs={needs} running={running} unseen={unseen} onWorking={() => openThreads({ tab: "working", project: project.id })} />
           {running + needs + unseen === 0 && index !== null && index < 9 && (
             <kbd className="project-key">⌘{index + 1}</kbd>
           )}

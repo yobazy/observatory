@@ -68,6 +68,15 @@ const ICONS = {
       <circle cx="5" cy="13" r="1.5" {...line} />
     </>
   ),
+  // Rows of a list: Threads.
+  threads: (
+    <>
+      <path d="M5.5 4h8M5.5 8h8M5.5 12h8" {...line} />
+      <circle cx="2.75" cy="4" r="1" fill="currentColor" />
+      <circle cx="2.75" cy="8" r="1" fill="currentColor" />
+      <circle cx="2.75" cy="12" r="1" fill="currentColor" />
+    </>
+  ),
   // A checklist: a thread's plan.
   list: <path d="m2 4 1.2 1.2L5.4 3M2 10l1.2 1.2L5.4 9M7.5 4.2h6.5M7.5 10.2h6.5" {...line} />,
   // A window with its right panel marked: the inspector.

@@ -2,13 +2,15 @@
 // and in its popover a row per machine with Retry (asleep, server off) or
 // Open, as Orca's SSH segment has its hosts with Connect
 // (src/renderer/src/components/status-bar/host-connections/SshStatusSegment.tsx).
-// Only there when Settings › Machines lists another machine.
+// Only there when Settings › Machines lists another machine. Under the list,
+// when they were last looked at, with Check again (S135).
 import { useContext } from "react";
 import { openSettings } from "../nebula/store";
-import { explain, isTrouble, offersRetry, stateLabel, type MachineState } from "../nebula/machineHealth";
+import { explain, isTrouble, offersRetry, stateLabel, type Health, type MachineState } from "../nebula/machineHealth";
 import { checkNow, openMachine, openMachineWindow, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { IS_WEB } from "../web/platform";
 import { Item, ItemContext, PopHead } from "./StatusParts";
+import { CheckedLine, checkedLine } from "./MachineChecked";
 
 export function MachinesItem() {
   const { close } = useContext(ItemContext);
@@ -34,7 +36,7 @@ export function MachinesItem() {
     <Item
       icon={<i className={`machine-dot is-${worst}`} />}
       tone={trouble ? "warn" : undefined}
-      title={one ? explain(one.name, health[one.url]) : "Whether your other machines' Observatory answers"}
+      title={one ? withChecked(explain(one.name, health[one.url]), health[one.url]) : "Whether your other machines' Observatory answers"}
       label={label}
     >
       <PopHead>Machines</PopHead>
@@ -95,10 +97,13 @@ export function MachinesItem() {
       {peers.map((p, i) =>
         isTrouble(states[i]) ? (
           <p key={p.url} className="status-note">
-            {explain(p.name, health[p.url])}
+            {withChecked(explain(p.name, health[p.url]), health[p.url])}
           </p>
         ) : null,
       )}
+      <p className="status-note">
+        <CheckedLine health={oldest(peers.map((p) => health[p.url]))} urls={peers.map((p) => p.url)} label="Check every machine again" />
+      </p>
       {!IS_WEB && (
         <div className="status-pop-actions">
           <button
@@ -114,4 +119,19 @@ export function MachinesItem() {
       )}
     </Item>
   );
+}
+
+/** A machine's hover text or note, with when it was last looked at. */
+const withChecked = (text: string, h: Health | undefined) => {
+  const line = checkedLine(h);
+  return line ? `${text} ${line}.` : text;
+};
+
+/** The machines' looks as one: checked when the oldest of them was, and
+ *  looking while any is. */
+function oldest(all: (Health | undefined)[]): Health | undefined {
+  const at = all.map((h) => h?.checkedAt);
+  const byHand = all.some((h) => h?.busy && h.state === "checking");
+  if (at.some((t) => !t)) return byHand ? { state: "checking", busy: true } : undefined;
+  return { state: byHand ? "checking" : "connected", busy: all.some((h) => h?.busy), checkedAt: Math.min(...(at as number[])) };
 }

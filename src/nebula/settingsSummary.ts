@@ -18,6 +18,7 @@ import { machineList } from "./machines.ts";
 import { HERE } from "./remote.ts";
 import { installMode } from "./quietUpdate.ts";
 import { daysWords, minutesOf, readPushPrefs } from "./pushPrefs.ts";
+import { clockWords as stripClock } from "./quietStrip.ts";
 import { hotkeyLabel, QUICK_ENTRY_DEFAULT } from "./quickEntry.ts";
 import { QUICK_CAPTURE_DEFAULT } from "./quickCapture.ts";
 import { KIND_LABEL } from "./harnesses.ts";
@@ -36,6 +37,9 @@ export interface SummaryState {
   metricsHub: string | null;
   /** The labels of Experimental's switches that are on. */
   experimental: string[];
+  /** This machine writes times on a 24-hour clock (quietStrip.ts clock24);
+   *  12-hour when unset. */
+  h24?: boolean;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -46,13 +50,14 @@ function listWords(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** "22:00" as "10 PM", "07:30" as "7:30 AM". */
+/** "22:00" as "10 PM", "07:30" as "7:30 AM": the day strip's words for it
+ *  (quietStrip.ts), so the sentence and the strip under it agree. */
 export function clockWords(hhmm: string): string {
-  const m = minutesOf(hhmm) ?? 0;
-  const h = Math.floor(m / 60);
-  const min = m % 60;
-  return `${h % 12 || 12}${min ? `:${String(min).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
+  return stripClock(minutesOf(hhmm) ?? 0, false);
 }
+
+/** As clockWords, or "22:00" on a 24-hour clock. */
+const clockOn = (hhmm: string, h24: boolean | undefined) => (h24 ? stripClock(minutesOf(hhmm) ?? 0, true) : clockWords(hhmm));
 
 /** A nebula setting, or its default when unset (settings.ts rows' `def`). */
 const setting = (s: Record<string, unknown>, key: string, def: unknown) => (s[key] === undefined ? def : s[key]);
@@ -173,13 +178,13 @@ function updates(prefs: DesktopPrefs, s: SummaryState): string {
   return `${head}; ${now}.`;
 }
 
-function notifications(prefs: DesktopPrefs): string {
+function notifications(prefs: DesktopPrefs, s: SummaryState): string {
   const p = readPushPrefs(prefs);
   const head = `Notifications are on ${prefs.sounds !== false ? "with" : "without"} chimes`;
   const days = daysWords(p.quietDays);
   if (!p.quietOn || p.quietFrom === p.quietTo || days === "No days") return `${head}, and no quiet hours.`;
   const when = days === "Every day" ? "" : ` on ${days === "Weekdays" || days === "Weekends" ? days.toLowerCase() : days}`;
-  return `${head}; quiet from ${clockWords(p.quietFrom)} to ${clockWords(p.quietTo)}${when}.`;
+  return `${head}; quiet from ${clockOn(p.quietFrom, s.h24)} to ${clockOn(p.quietTo, s.h24)}${when}.`;
 }
 
 function privacy(prefs: DesktopPrefs, s: SummaryState): string {
@@ -229,7 +234,7 @@ export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: Summary
     case "Updates":
       return updates(prefs, state);
     case "Notifications":
-      return notifications(prefs);
+      return notifications(prefs, state);
     case "Privacy":
       return privacy(prefs, state);
     case "Shortcuts":

@@ -10,7 +10,7 @@ import { deleteSchedule, pauseSchedule, runScheduleNow, useSchedules } from "../
 import type { AgentKind } from "../nebula/types";
 import "../schedules.css";
 import { Empty } from "./Marks";
-import { JobGroup } from "./JobGroup";
+import { Group } from "./Group";
 
 const RUNNER: Record<string, string> = {
   serve: "This machine's serve starts the runs, with the laptop closed too.",
@@ -59,64 +59,66 @@ export function ScheduledTasks({ editing, setEditing }: { editing: ScheduleForm 
         />
       )}
       {cadenceGroups(tasks, working).map((g) => (
-        <JobGroup key={g.id} title={g.title} count={g.jobs.length}>
-          <ul className="auto-list">
-            {g.jobs.map((t) => {
-              const last = lastRun(t);
-              const thread = [...t.runs].reverse().find((r) => r.agent && state.agents[r.agent]);
-              const tone = t.enabled ? runTone(last) : null;
-              return (
-                <li key={t.id} className={`auto-job sched-task${t.enabled ? "" : " is-paused"}`}>
-                  <div className="auto-head sched-row">
-                    <span />
-                    <span className={`auto-dot${tone ? ` is-${tone}` : ""}`} aria-hidden />
-                    <span className="auto-name">
-                      <span className="auto-title-line">
-                        <span className="auto-title">{t.name}</span>
-                        <span className="auto-label" title={t.prompt}>
-                          {projectName(t.repo)} · {KIND_LABEL[t.agent as AgentKind] ?? t.agent} · {PLACE_LABEL[t.where]}
-                          {t.onlyIf ? " · only if" : ""}
+        <Group key={g.id} id={`schedules.${g.id}`} title={g.title} items={g.jobs} className={g.id === "not running" ? "is-stopped" : undefined}>
+          {(rows) => (
+            <ul className="auto-list">
+              {rows.map((t) => {
+                const last = lastRun(t);
+                const thread = [...t.runs].reverse().find((r) => r.agent && state.agents[r.agent]);
+                const tone = t.enabled ? runTone(last) : null;
+                return (
+                  <li key={t.id} className={`auto-job sched-task${t.enabled ? "" : " is-paused"}`}>
+                    <div className="auto-head sched-row">
+                      <span />
+                      <span className={`auto-dot${tone ? ` is-${tone}` : ""}`} aria-hidden />
+                      <span className="auto-name">
+                        <span className="auto-title-line">
+                          <span className="auto-title">{t.name}</span>
+                          <span className="auto-label" title={t.prompt}>
+                            {projectName(t.repo)} · {KIND_LABEL[t.agent as AgentKind] ?? t.agent} · {PLACE_LABEL[t.where]}
+                            {t.onlyIf ? " · only if" : ""}
+                          </span>
+                        </span>
+                        <span className="auto-cadence" title={t.enabled && t.nextRun ? `Next run ${new Date(t.nextRun).toLocaleString()}` : undefined}>
+                          {cadenceLine(t, now)}
                         </span>
                       </span>
-                      <span className="auto-cadence" title={t.enabled && t.nextRun ? `Next run ${new Date(t.nextRun).toLocaleString()}` : undefined}>
-                        {cadenceLine(t, now)}
+                      <span className="auto-cell" title={last ? new Date(last.at).toLocaleString() : undefined}>
+                        <span className="auto-k">Last run</span>
+                        {last ? ago(last.at, now) : "Not yet"}
                       </span>
-                    </span>
-                    <span className="auto-cell" title={last ? new Date(last.at).toLocaleString() : undefined}>
-                      <span className="auto-k">Last run</span>
-                      {last ? ago(last.at, now) : "Not yet"}
-                    </span>
-                    <span className={`auto-health${tone ? ` is-${tone}` : ""}`}>
-                      <span className="auto-k">{last ? OUTCOME_LABEL[last.outcome] : "No runs yet"}</span>
-                      <span className="auto-reason" title={last ? runText(last) : undefined}>
-                        {last?.why ?? (last?.thread || "")}
+                      <span className={`auto-health${tone ? ` is-${tone}` : ""}`}>
+                        <span className="auto-k">{last ? OUTCOME_LABEL[last.outcome] : "No runs yet"}</span>
+                        <span className="auto-reason" title={last ? runText(last) : undefined}>
+                          {last?.why ?? (last?.thread || "")}
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                  <div className="sched-actions">
-                    {thread?.agent && (
-                      <button className="link-btn" onClick={() => openThread(thread.agent!)} title={thread.thread}>
-                        Open its thread
+                    </div>
+                    <div className="sched-actions">
+                      {thread?.agent && (
+                        <button className="link-btn" onClick={() => openThread(thread.agent!)} title={thread.thread}>
+                          Open its thread
+                        </button>
+                      )}
+                      <button className="btn btn-sm" disabled={!!t.runNow} onClick={() => void act("run it", runScheduleNow(t.id))} title="Start a run now, whatever the schedule">
+                        {t.runNow ? "Starting…" : "Run now"}
                       </button>
-                    )}
-                    <button className="btn btn-sm" disabled={!!t.runNow} onClick={() => void act("run it", runScheduleNow(t.id))} title="Start a run now, whatever the schedule">
-                      {t.runNow ? "Starting…" : "Run now"}
-                    </button>
-                    <button className="btn btn-sm" onClick={() => setEditing(formOf(t))}>
-                      Edit
-                    </button>
-                    <button className="btn btn-sm" onClick={() => void act(t.enabled ? "pause it" : "resume it", pauseSchedule(t.id, t.enabled))}>
-                      {t.enabled ? "Pause" : "Resume"}
-                    </button>
-                    <button className="btn btn-sm" onClick={() => remove(t)}>
-                      Delete
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </JobGroup>
+                      <button className="btn btn-sm" onClick={() => setEditing(formOf(t))}>
+                        Edit
+                      </button>
+                      <button className="btn btn-sm" onClick={() => void act(t.enabled ? "pause it" : "resume it", pauseSchedule(t.id, t.enabled))}>
+                        {t.enabled ? "Pause" : "Resume"}
+                      </button>
+                      <button className="btn btn-sm" onClick={() => remove(t)}>
+                        Delete
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            )}
+          </Group>
       ))}
       {editing && <ScheduleDialog initial={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
       {dialog && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}

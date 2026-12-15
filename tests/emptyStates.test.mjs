@@ -52,6 +52,7 @@ function emptyCalls() {
           const init = a.initializer;
           props.set(a.name.getText(source), !init ? true : ts.isJsxExpression(init) ? init.expression : init);
         }
+        props.set('line', branchesOf(props.get('line'), source));
         const at = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         calls.push({ file, where: `${file}:${at}`, props });
       }
@@ -60,6 +61,22 @@ function emptyCalls() {
     visit(source);
   }
   return calls;
+}
+
+/** A line's possible values: the expression itself, or for a lookup in a
+ *  const object in the same file (`EMPTY[tab]`), every value it holds. */
+function branchesOf(node, source) {
+  if (!node || node === true || !ts.isElementAccessExpression(node) || !ts.isIdentifier(node.expression)) return [node];
+  const name = node.expression.text;
+  let values = null;
+  const find = (n) => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name && n.initializer && ts.isObjectLiteralExpression(n.initializer)) {
+      values = n.initializer.properties.filter(ts.isPropertyAssignment).map((p) => p.initializer);
+    }
+    ts.forEachChild(n, find);
+  };
+  find(source);
+  return values ?? [node];
 }
 
 const strip = (node) => (ts.isParenthesizedExpression(node) ? strip(node.expression) : node);
@@ -98,10 +115,12 @@ function lead(node) {
 const calls = emptyCalls();
 const placed = calls.filter((c) => !c.props.has('slot'));
 
+const most = (line) => Math.max(...line.map(longest));
+
 test('every Empty call has a line under 100 characters, written as one sentence that ends', () => {
-  const long = calls.filter((c) => longest(c.props.get('line')) >= 100).map((c) => `${c.where} (${longest(c.props.get('line'))})`);
+  const long = calls.filter((c) => most(c.props.get('line')) >= 100).map((c) => `${c.where} (${most(c.props.get('line'))})`);
   assert.deepEqual(long, []);
-  const unended = calls.filter((c) => endings(c.props.get('line')).some((e) => e !== '.' && e !== '…')).map((c) => c.where);
+  const unended = calls.filter((c) => c.props.get('line').flatMap(endings).some((e) => e !== '.' && e !== '…')).map((c) => c.where);
   assert.deepEqual(unended, []);
 });
 
@@ -110,9 +129,9 @@ test("every Empty call leads with its page's icon, except a board column's card-
 });
 
 test('every Empty call has a button to start, unless it is listed with why there is none', () => {
-  const missing = placed.filter((c) => !c.props.has('action') && !NO_ACTION[`${c.file}|${lead(c.props.get('line'))}`]);
-  assert.deepEqual(missing.map((c) => `${c.where} ${c.file}|${lead(c.props.get('line'))}`), []);
+  const missing = placed.filter((c) => !c.props.has('action') && !NO_ACTION[`${c.file}|${lead(c.props.get('line')[0])}`]);
+  assert.deepEqual(missing.map((c) => `${c.where} ${c.file}|${lead(c.props.get('line')[0])}`), []);
   // The list holds only places that are there and have no button.
-  const bare = new Set(placed.filter((c) => !c.props.has('action')).map((c) => `${c.file}|${lead(c.props.get('line'))}`));
+  const bare = new Set(placed.filter((c) => !c.props.has('action')).map((c) => `${c.file}|${lead(c.props.get('line')[0])}`));
   assert.deepEqual(Object.keys(NO_ACTION).filter((k) => !bare.has(k)), []);
 });

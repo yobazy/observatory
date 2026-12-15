@@ -29,6 +29,7 @@ export function settingsEntries(): SettingEntry[] {
     ...fromData(TUI_APPEARANCE, "Appearance", "Terminal app"),
     ...fromData(SESSIONS, "Sessions", "Sessions"),
     ...hand("Sessions", "Finished threads"),
+    ...hand("Sessions", "Thread rows"),
     ...fromData(WORKTREES, "Sessions", "Worktrees"),
     ...hand("Sessions", "Worktrees"),
     ...hand("Sessions", "Old worktrees"),

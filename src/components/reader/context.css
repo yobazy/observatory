@@ -254,6 +254,31 @@
 .rd-limit-go:disabled {
   opacity: 0.55;
 }
+/* A thread whose machine is out of reach (OfflineCard.tsx): the limit
+   card's shape, in the muted grey of a lost machine's rows, and its reply
+   box greyed with what's in it kept. */
+.rd-limit.rd-offline {
+  border-color: color-mix(in srgb, var(--muted) 30%, transparent);
+  background: color-mix(in srgb, var(--muted) 8%, var(--term));
+}
+.rd-offline-words {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.rd-offline-why {
+  color: var(--muted);
+}
+.rd-compose textarea:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.rd-compose textarea:disabled::placeholder {
+  color: var(--text);
+}
+
 /* Continue after a turn you stopped: a quiet chip at the box's left. */
 .rd-continue-chip {
   align-self: flex-start;

@@ -155,8 +155,10 @@ export function ProjectDot({ project }: { project: Project | undefined }) {
 }
 
 /** What a project's threads are doing, as one dot each: waiting on you first,
- *  then working, then finished and unread. Past five it says how many more. */
-export function StatusPips({ needs, running, unseen = 0 }: { needs: number; running: number; unseen?: number }) {
+ *  then working, then finished and unread. Past five it says how many more.
+ *  With `onWorking`, a click while some are in progress lists them (the
+ *  Threads page's Working tab). */
+export function StatusPips({ needs, running, unseen = 0, onWorking }: { needs: number; running: number; unseen?: number; onWorking?: () => void }) {
   const total = needs + running + unseen;
   if (total === 0) return null;
   const dots = [
@@ -167,8 +169,21 @@ export function StatusPips({ needs, running, unseen = 0 }: { needs: number; runn
   const label = [needs && `${needs} waiting on you`, running && `${running} in progress`, unseen && `${unseen} finished, unread`]
     .filter(Boolean)
     .join(", ");
+  const link = !!onWorking && running > 0;
   return (
-    <span className="pips" title={label}>
+    <span
+      className={`pips${link ? " is-link" : ""}`}
+      title={link ? `${label}\nClick to see the ${running} in progress on the Threads page` : label}
+      onPointerDown={link ? (e) => e.stopPropagation() : undefined}
+      onClick={
+        link
+          ? (e) => {
+              e.stopPropagation();
+              onWorking();
+            }
+          : undefined
+      }
+    >
       <span className="sr-only">{label}</span>
       {dots.slice(0, 5).map((tone, i) => (
         <span key={i} className={`pip pip-${tone}`} aria-hidden />

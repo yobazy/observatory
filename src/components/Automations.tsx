@@ -11,7 +11,7 @@ import { baseName, openPreview } from "../nebula/preview";
 import type { ScheduleForm } from "../nebula/schedules";
 import { ScheduledTasks } from "./Schedules";
 import { Empty } from "./Marks";
-import { JobGroup } from "./JobGroup";
+import { Group } from "./Group";
 
 /** The rows as of this minute; null until the first read lands. */
 function useJobs() {
@@ -186,144 +186,146 @@ export function AutomationsView() {
           />
         )}
         {cadenceGroups(jobs).map((g) => (
-          <JobGroup key={g.id} title={g.title} count={g.jobs.length}>
-            <ul className="auto-list">
-              {g.jobs.map((j) => {
-                const unfolded = open.has(j.label);
-                return (
-                  <li key={j.label} className={`auto-job${unfolded ? " is-open" : ""}`}>
-                    <button
-                      className="auto-head"
-                      onClick={() => toggle(j)}
-                      aria-expanded={unfolded}
-                      title={unfolded ? "Hide the log tail" : "Show the log tail"}
-                    >
-                      <span className="act-chev" aria-hidden>{unfolded ? "▾" : "▸"}</span>
-                      <span className={`auto-dot is-${toneOf(j.health)}`} aria-hidden />
-                      <span className="auto-name">
-                        <span className="auto-title-line">
-                          <span className="auto-title">{j.name}</span>
-                          {j.name !== j.label && <span className="auto-label">{j.label}</span>}
+          <Group key={g.id} id={`automations.${g.id}`} title={g.title} items={g.jobs} className={g.id === "not running" ? "is-stopped" : undefined}>
+            {(rows) => (
+              <ul className="auto-list">
+                {rows.map((j) => {
+                  const unfolded = open.has(j.label);
+                  return (
+                    <li key={j.label} className={`auto-job${unfolded ? " is-open" : ""}`}>
+                      <button
+                        className="auto-head"
+                        onClick={() => toggle(j)}
+                        aria-expanded={unfolded}
+                        title={unfolded ? "Hide the log tail" : "Show the log tail"}
+                      >
+                        <span className="act-chev" aria-hidden>{unfolded ? "▾" : "▸"}</span>
+                        <span className={`auto-dot is-${toneOf(j.health)}`} aria-hidden />
+                        <span className="auto-name">
+                          <span className="auto-title-line">
+                            <span className="auto-title">{j.name}</span>
+                            {j.name !== j.label && <span className="auto-label">{j.label}</span>}
+                          </span>
+                          <span className="auto-cadence" title={j.nextRun ? `Next run ${new Date(j.nextRun).toLocaleString()}` : undefined}>
+                            {cadenceLine(j, now)}
+                          </span>
                         </span>
-                        <span className="auto-cadence" title={j.nextRun ? `Next run ${new Date(j.nextRun).toLocaleString()}` : undefined}>
-                          {cadenceLine(j, now)}
+                        <span className="auto-cell" title={j.lastRun ? new Date(j.lastRun).toLocaleString() : undefined}>
+                          <span className="auto-k">Last run</span>
+                          {ago(j.lastRun, now)}
                         </span>
-                      </span>
-                      <span className="auto-cell" title={j.lastRun ? new Date(j.lastRun).toLocaleString() : undefined}>
-                        <span className="auto-k">Last run</span>
-                        {ago(j.lastRun, now)}
-                      </span>
-                      <span className={`auto-health is-${toneOf(j.health)}`}>
-                        <span className="auto-k">{HEALTH_LABEL[j.health]}</span>
-                        <span className="auto-reason" title={j.reason}>{j.reason}</span>
-                      </span>
-                    </button>
-                    {unfolded && (
-                      <div className="auto-detail">
-                        <div className="auto-actions">
-                          {(() => {
-                            const a = runAction(j);
-                            return (
-                              <button
-                                className="btn btn-sm"
-                                disabled={a.disabled || starting.has(j.label) || asking === j.label}
-                                title={a.title}
-                                onClick={() => void run(j)}
-                              >
-                                {starting.has(j.label) ? "Starting…" : a.label}
-                              </button>
-                            );
-                          })()}
-                          {(() => {
-                            const to = fixTo[j.label] ?? fixProject(j) ?? "";
-                            const sent = state.automationFixes[j.label];
-                            const unwell = j.health !== "ok" && j.health !== "running";
-                            return (
-                              <span className="auto-fix">
+                        <span className={`auto-health is-${toneOf(j.health)}`}>
+                          <span className="auto-k">{HEALTH_LABEL[j.health]}</span>
+                          <span className="auto-reason" title={j.reason}>{j.reason}</span>
+                        </span>
+                      </button>
+                      {unfolded && (
+                        <div className="auto-detail">
+                          <div className="auto-actions">
+                            {(() => {
+                              const a = runAction(j);
+                              return (
                                 <button
-                                  className={`btn btn-sm${unwell ? " btn-primary" : ""}`}
-                                  disabled={!to || fixing.has(j.label)}
-                                  onClick={() => void fix(j, to)}
-                                  title={
-                                    to
-                                      ? `Start an agent in ${state.projects[to]?.name}'s main checkout with this job's details and log, to find what's wrong and fix it`
-                                      : "Pick a project for the agent first"
-                                  }
+                                  className="btn btn-sm"
+                                  disabled={a.disabled || starting.has(j.label) || asking === j.label}
+                                  title={a.title}
+                                  onClick={() => void run(j)}
                                 >
-                                  {fixing.has(j.label) ? "Starting…" : "Fix with an agent"}
+                                  {starting.has(j.label) ? "Starting…" : a.label}
                                 </button>
-                                <select
-                                  value={to}
-                                  onChange={(e) => setFixTo((f) => ({ ...f, [j.label]: e.target.value }))}
-                                  aria-label={`Project for ${j.name}'s fix`}
-                                  title="Where the agent works: the job's own repo when its command is in one"
-                                >
-                                  <option value="" disabled>
-                                    Project…
-                                  </option>
-                                  {projects.map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                      in {p.name}
-                                    </option>
-                                  ))}
-                                </select>
-                                {sent && state.agents[sent] && (
-                                  <button className="link-btn" onClick={() => openFix(sent)} title="Go to the agent working on this job">
-                                    Open its thread
+                              );
+                            })()}
+                            {(() => {
+                              const to = fixTo[j.label] ?? fixProject(j) ?? "";
+                              const sent = state.automationFixes[j.label];
+                              const unwell = j.health !== "ok" && j.health !== "running";
+                              return (
+                                <span className="auto-fix">
+                                  <button
+                                    className={`btn btn-sm${unwell ? " btn-primary" : ""}`}
+                                    disabled={!to || fixing.has(j.label)}
+                                    onClick={() => void fix(j, to)}
+                                    title={
+                                      to
+                                        ? `Start an agent in ${state.projects[to]?.name}'s main checkout with this job's details and log, to find what's wrong and fix it`
+                                        : "Pick a project for the agent first"
+                                    }
+                                  >
+                                    {fixing.has(j.label) ? "Starting…" : "Fix with an agent"}
                                   </button>
-                                )}
-                              </span>
-                            );
-                          })()}
-                          {j.logs.map((p) => (
-                            <button key={p} className="btn btn-sm" onClick={() => void openLog(p)} title={`Open ${p} in the preview`}>
-                              {j.logs.length === 1 ? "Open log" : `Open ${baseName(p)}`}
-                            </button>
-                          ))}
-                        </div>
-                        <dl className="auto-facts">
-                          <dt>Runs on</dt>
-                          <dd>{j.where}{j.pid != null ? `, pid ${j.pid}` : ""}</dd>
-                          <dt>Command</dt>
-                          <dd className="auto-mono">{j.command || "—"}</dd>
-                          <dt>Plist</dt>
-                          <dd className="auto-mono">{j.plistPath}</dd>
-                          <dt>{j.logs.length === 1 ? "Log" : "Logs"}</dt>
-                          <dd className="auto-mono">{j.logs.length ? j.logs.join("\n") : "None set in the plist"}</dd>
-                        </dl>
-                        {j.tail.length ? (
-                          <pre className="auto-tail" aria-label={`Last ${j.tail.length} log lines`}>{j.tail.join("\n")}</pre>
-                        ) : (
-                          <p className="usage-note">{j.logs.length ? "The log is empty." : "No log to show."}</p>
-                        )}
-                        {j.hasStatus && (
-                          <div className="auto-status">
-                            <div className="auto-status-head">
-                              <span className="auto-k">Status command</span>
-                              <button
-                                className="link-btn"
-                                disabled={status[j.label]?.state === "reading"}
-                                onClick={() => checkStatus(j.label)}
-                              >
-                                Check again
+                                  <select
+                                    value={to}
+                                    onChange={(e) => setFixTo((f) => ({ ...f, [j.label]: e.target.value }))}
+                                    aria-label={`Project for ${j.name}'s fix`}
+                                    title="Where the agent works: the job's own repo when its command is in one"
+                                  >
+                                    <option value="" disabled>
+                                      Project…
+                                    </option>
+                                    {projects.map((p) => (
+                                      <option key={p.id} value={p.id}>
+                                        in {p.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  {sent && state.agents[sent] && (
+                                    <button className="link-btn" onClick={() => openFix(sent)} title="Go to the agent working on this job">
+                                      Open its thread
+                                    </button>
+                                  )}
+                                </span>
+                              );
+                            })()}
+                            {j.logs.map((p) => (
+                              <button key={p} className="btn btn-sm" onClick={() => void openLog(p)} title={`Open ${p} in the preview`}>
+                                {j.logs.length === 1 ? "Open log" : `Open ${baseName(p)}`}
                               </button>
-                            </div>
-                            {status[j.label]?.state === "done" ? (
-                              <pre className="auto-tail">{(status[j.label] as { text: string }).text || "(no output)"}</pre>
-                            ) : status[j.label]?.state === "error" ? (
-                              <p className="usage-note" role="alert">{(status[j.label] as { text: string }).text}</p>
-                            ) : (
-                              <p className="usage-note">Running it…</p>
-                            )}
+                            ))}
                           </div>
-                        )}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </JobGroup>
+                          <dl className="auto-facts">
+                            <dt>Runs on</dt>
+                            <dd>{j.where}{j.pid != null ? `, pid ${j.pid}` : ""}</dd>
+                            <dt>Command</dt>
+                            <dd className="auto-mono">{j.command || "—"}</dd>
+                            <dt>Plist</dt>
+                            <dd className="auto-mono">{j.plistPath}</dd>
+                            <dt>{j.logs.length === 1 ? "Log" : "Logs"}</dt>
+                            <dd className="auto-mono">{j.logs.length ? j.logs.join("\n") : "None set in the plist"}</dd>
+                          </dl>
+                          {j.tail.length ? (
+                            <pre className="auto-tail" aria-label={`Last ${j.tail.length} log lines`}>{j.tail.join("\n")}</pre>
+                          ) : (
+                            <p className="usage-note">{j.logs.length ? "The log is empty." : "No log to show."}</p>
+                          )}
+                          {j.hasStatus && (
+                            <div className="auto-status">
+                              <div className="auto-status-head">
+                                <span className="auto-k">Status command</span>
+                                <button
+                                  className="link-btn"
+                                  disabled={status[j.label]?.state === "reading"}
+                                  onClick={() => checkStatus(j.label)}
+                                >
+                                  Check again
+                                </button>
+                              </div>
+                              {status[j.label]?.state === "done" ? (
+                                <pre className="auto-tail">{(status[j.label] as { text: string }).text || "(no output)"}</pre>
+                              ) : status[j.label]?.state === "error" ? (
+                                <p className="usage-note" role="alert">{(status[j.label] as { text: string }).text}</p>
+                              ) : (
+                                <p className="usage-note">Running it…</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Group>
         ))}
       </div>
       {dialog && (

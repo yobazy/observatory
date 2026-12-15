@@ -1,0 +1,23 @@
+/* Decisions' queue in its groups (InboxRail.tsx): Open, Later, Resolved. */
+.inbox-rail .inbox-group {
+  gap: 2px;
+}
+.inbox-rail .inbox-group + .inbox-group {
+  margin-top: 12px;
+}
+.inbox-rail .inbox-group .group-head {
+  padding: 0 8px;
+}
+.inbox-rail .group-more {
+  padding-inline: 10px;
+}
+/* What you answered: quieter than what waits. */
+.inbox-row.is-resolved {
+  opacity: 0.72;
+}
+.inbox-row.is-resolved:hover:not(:disabled) {
+  opacity: 1;
+}
+.inbox-row.is-resolved .inbox-row-said {
+  color: var(--muted);
+}

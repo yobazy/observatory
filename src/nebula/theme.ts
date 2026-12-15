@@ -115,6 +115,9 @@ export interface DesktopPrefs
   /** The Read view as a chat (S101): your messages as bubbles in the
    *  project's colour, times as dividers. On unless off. */
   chatBubbles?: boolean;
+  /** Under each thread's row in the sidebar, the newest pictures it made
+   *  (S127, RowMade.tsx); on unless off. */
+  madeUnderRows?: boolean;
   /** A decision's recommended option starts picked, so Confirm is on at
    *  once (S124). Off unless on. */
   preselectRecommended?: boolean;
