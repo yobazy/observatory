@@ -4,7 +4,10 @@
 // while a look is under way the machine is checking (the first look, or a
 // Retry) or reconnecting (it was connected and the last look failed, so one
 // more comes soon). Only asleep and server off are trouble: checking and
-// reconnecting don't know yet.
+// reconnecting don't know yet. Each look leaves the time it finished
+// (`checkedAt`) and, when the machine answered, the time it was last seen
+// (`seenAt`), so a machine row says "Checked at 12:12 AM", and one that's
+// been unreachable over a day "Seen Dec 14" (S135).
 //
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/runtime/hosts/connections/runtime-host-connection-state.ts
@@ -25,6 +28,11 @@ export interface Health {
   probe?: Probe;
   /** A look is under way. */
   busy: boolean;
+  /** When the last look finished (ms). */
+  checkedAt?: number;
+  /** When a look last found it answering (ms); machineWatch.ts keeps it
+   *  across restarts. */
+  seenAt?: number;
 }
 
 /** Long enough for a phone on cellular; a sleeping Mac never answers. */
@@ -45,16 +53,55 @@ export function offersRetry(h: Health | undefined): boolean {
 /** The state while a look runs. A Retry, or the very first look, shows
  *  checking; a routine recheck keeps what's shown so chips don't flicker. */
 export function started(h: Health | undefined, byHand: boolean): Health {
-  if (!h || byHand) return { state: "checking", probe: h?.probe, busy: true };
+  if (!h || byHand) return { ...h, state: "checking", probe: h?.probe, busy: true };
   return { ...h, busy: true };
 }
 
-/** The state a look leaves, and whether to look again soon: a machine that
- *  was connected gets one quick second look before it's called down. */
-export function finished(h: Health | undefined, p: Probe): { health: Health; again: boolean } {
-  if (p.state === "connected") return { health: { state: "connected", probe: p, busy: false }, again: false };
-  if (h?.state === "connected") return { health: { state: "reconnecting", probe: p, busy: false }, again: true };
-  return { health: { state: p.state, probe: p, busy: false }, again: false };
+/** The state a look that finished at `now` leaves, and whether to look
+ *  again soon: a machine that was connected gets one quick second look
+ *  before it's called down. */
+export function finished(h: Health | undefined, p: Probe, now: number): { health: Health; again: boolean } {
+  const times = { checkedAt: now, ...(p.state === "connected" ? { seenAt: now } : h?.seenAt ? { seenAt: h.seenAt } : {}) };
+  if (p.state === "connected") return { health: { state: "connected", probe: p, busy: false, ...times }, again: false };
+  if (h?.state === "connected") return { health: { state: "reconnecting", probe: p, busy: false, ...times }, again: true };
+  return { health: { state: p.state, probe: p, busy: false, ...times }, again: false };
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** "12:12 AM", or "00:12" on a 24-hour clock. */
+function timeWords(at: Date, h24: boolean): string {
+  const h = at.getHours();
+  const m = String(at.getMinutes()).padStart(2, "0");
+  return h24 ? `${String(h).padStart(2, "0")}:${m}` : `${h % 12 || 12}:${m} ${h < 12 ? "AM" : "PM"}`;
+}
+
+const dayWords = (at: Date) => `${MONTHS[at.getMonth()]} ${at.getDate()}`;
+
+/** When a machine was last looked at, for the line beside it: "Checked at
+ *  12:12 AM" (with its day when that wasn't today), and for one that's been
+ *  unreachable over a day, when it last answered first: "Seen Dec 14 ·
+ *  checked at 12:12 AM". Nothing before the first look. */
+export function checkedWords(h: Health | undefined, now: number, h24 = false): string {
+  if (!h?.checkedAt) return "";
+  const at = new Date(h.checkedAt);
+  const when = new Date(now).toDateString() === at.toDateString() ? `at ${timeWords(at, h24)}` : `${dayWords(at)} at ${timeWords(at, h24)}`;
+  const down = !!h.probe && h.probe.state !== "connected";
+  if (down && h.seenAt && now - h.seenAt > DAY_MS) return `Seen ${dayWords(new Date(h.seenAt))} · checked ${when}`;
+  return `Checked ${when}`;
+}
+
+/** When each machine was last seen, by address, as kept between runs: a
+ *  missing, broken or odd record reads as nothing seen. */
+export function readSeen(text: string | null): Record<string, number> {
+  try {
+    const j = JSON.parse(text ?? "{}") as unknown;
+    if (!j || typeof j !== "object" || Array.isArray(j)) return {};
+    return Object.fromEntries(Object.entries(j).filter(([, v]) => typeof v === "number" && Number.isFinite(v) && v > 0));
+  } catch {
+    return {};
+  }
 }
 
 /** What a chip adds after the name; nothing when all is well. */

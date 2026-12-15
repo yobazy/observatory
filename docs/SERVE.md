@@ -478,14 +478,15 @@ app's list at once, with the task as its first prompt.
   socket only you can open; the app holds it, or `observatory serve` where no app runs. A line
   without the token is refused. Nothing listens on the network for it.
 - That Observatory forwards it to the other machine's serve with the token it was paired with
-  (Settings › Machines), to `GET /agent/projects` and `POST /agent/spawn`. Those answer only a
-  paired machine or app, past the owner check, and start the thread the way the app's + does:
-  on the project's main checkout, or on the worktree for `--worktree` (made from `--base` when
-  there's none), with the model and effort from that machine's Settings › Agents.
+  (Settings › Machines), to `GET /agent/projects` and `POST /agent/spawn`. Those answer any
+  paired device (a phone too, which already has `/ws`), past the owner check, and start the
+  thread the way the app's + does: on the project's main checkout, or on the worktree for
+  `--worktree` (made from `--base` when there's none), with the model and effort from that
+  machine's Settings › Agents.
 - The scope guard reads `observatory spawn` as `nebula spawn`: a task thread may start one only in
   its own project (by name, on whichever machine), a lead may not, the top lead may anywhere, and
   each one let through gets its `spawns.log` and traffic lines. The socket asks the guard again for
-  the thread in `NEBULA_AGENT_ID`.
+  the thread in `NEBULA_AGENT_ID`, and refuses a spawn that names none.
 - The serve on pc offers the same socket to pc's threads, but they don't get the token yet: pc's
   worktrees get no hooks without the app there, and pc has no way to pair with the Mac's serve
   except from the app.

@@ -80,7 +80,8 @@
     animation: none;
   }
 }
-/* Level with Send when "Next →" sits under the box (styles.css). */
-.rd-compose:has(> .rd-sendnext) > :is(.rd-attach, .rd-mic, .rd-dictating) {
+/* Level with Send when "Next →" or the strip sits under the box (styles.css,
+   reader/context.css). */
+.rd-compose:has(> :is(.rd-sendnext, .rd-strip)) > :is(.rd-attach, .rd-mic, .rd-dictating) {
   bottom: 46px;
 }

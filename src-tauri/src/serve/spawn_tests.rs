@@ -81,7 +81,7 @@ async fn only_a_paired_machine_through_the_owner_check_gets_in() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     // The owner, from a page or a curl, but no machine's token.
     let refused =
-        json!("Only a paired machine starts threads here: pair it in its Settings › Machines.");
+        json!("Only a paired device starts threads here: pair it in its Settings › Machines.");
     for headers in [vec![LOGIN, HOST], vec![LOGIN, HOST, PAGE]] {
         let (status, said) = call(&app, "POST", SPAWN, &headers, body).await;
         assert_eq!((status, said), (StatusCode::FORBIDDEN, refused.clone()));

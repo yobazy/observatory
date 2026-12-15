@@ -187,6 +187,7 @@ const VIEWS = [
   "metrics",
   "matrix",
   "stages",
+  "threads",
 ];
 
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);

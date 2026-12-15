@@ -3,7 +3,7 @@
 // current by the `observatory://schedules` event, and the forms' saves
 // passed on. The machine runs them; this shows them, and tags the threads
 // they made `automation` (tags are the app's own, so it's done here). The
-// browser preview has none.
+// browser preview shows demo tasks (mockSchedules.ts).
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -42,7 +42,13 @@ function tagNew() {
 }
 
 export async function loadSchedules() {
-  if (isPreview()) return;
+  if (isPreview()) {
+    // Not through set(): the demo threads keep their tags, so the
+    // preview's other views look as they did.
+    listing = (await import("./mockSchedules")).mockSchedules();
+    subs.forEach((f) => f());
+    return;
+  }
   const got = await invoke<ScheduleListing>("schedules_list").catch(() => null);
   if (got) set(got);
 }

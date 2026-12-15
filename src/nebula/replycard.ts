@@ -9,28 +9,15 @@
 import { saysRunning } from "./checkin.ts";
 import { textCache } from "./textCache.ts";
 import { revisions, withBefore, withRevisions } from "./askVersions.ts";
+import { OPTION, boldWhole, detailUnder, optionText, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
+
+export type { Option } from "./askOptions.ts";
 
 export type Tone = "done" | "wait" | "bad" | "idle";
 
 export interface Chip {
   tone: Tone;
   text: string;
-}
-
-export interface Option {
-  letter: string;
-  label: string;
-  /** Written all in bold, "**A today**": the reply's own pick. */
-  bold?: boolean;
-}
-
-/** "**A today**" bolds the whole option, letter and label, to mark it as the
- *  pick; the label read after the letter then ends in the closing bold. */
-function boldWhole(written: string, letter: string, label: string): Option | null {
-  const mark = /^(\*\*|__)/.exec(written.trim())?.[1];
-  if (!mark || !label.endsWith(mark) || label.slice(0, -2).includes(mark)) return null;
-  const inner = label.slice(0, -2).trim();
-  return inner ? { letter, label: inner, bold: true } : null;
 }
 
 /** One numbered decision: "2. Ship today?  A today · B Monday". */
@@ -86,63 +73,6 @@ export function readChips(line: string): Chip[] | null {
     chips.push({ tone, text: p.replace(TONES.find(([, t]) => t === tone)![0], "").replace(/^️/, "").trim() });
   }
   return chips;
-}
-
-// One option's letter and label, however a reply writes it: "A today",
-// "A: today", "A · today", "A) today", "**A** today" or "**A (recommended):** today".
-const OPTION = /^(?:\*\*|__)?([A-Z])(\s*\([^)]*\))?(?:\s*[:.)·–—-])?(?:\*\*|__)?(?:\s*[:.)·–—-])?\s+(\S.*)$/;
-// An option on a line of its own under the question: "  - A: today" or
-// "  - **A (recommended):** today". The letter needs punctuation or bold
-// after it, so prose like "A lot" isn't one.
-const OPTION_LINE = /^\s*(?:[-*]\s+)?(\*\*|__)?([A-Z])(\s*\([^)]*\))?(\s*[:.)·–—-])?(\*\*|__)?(\s*[:.)·–—-])?\s+(\S.*)$/;
-
-function readOptionLine(line: string): Option | null {
-  const m = OPTION_LINE.exec(line);
-  if (m?.[1] && !m[5]) {
-    const whole = boldWhole(line.replace(/^\s*[-*]\s+/, ""), m[2], m[7].trim());
-    if (whole) return m[3] ? { ...whole, label: `${m[3].trim()} ${whole.label}` } : whole;
-  }
-  // A bullet marks it as an option too: "  - A today".
-  const bulleted = /^\s*[-*]\s/.test(line);
-  if (!m || (m[1] ?? "") !== (m[5] ?? "") || !(m[1] || m[4] || m[6] || bulleted)) return null;
-  const aside = m[3]?.trim();
-  return { letter: m[2], label: aside ? `${aside} ${m[7].trim()}` : m[7].trim() };
-}
-
-/** Split on the " · " between options, but not one inside brackets or
- *  quotes: "C stub ("ADMIT ONE · DOORS 10 PM")" is one option. */
-function splitDots(s: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let quoted = false;
-  let from = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === '"') quoted = !quoted;
-    else if (c === "“") quoted = true;
-    else if (c === "”") quoted = false;
-    else if ("([".includes(c)) depth++;
-    else if (")]".includes(c)) depth = Math.max(0, depth - 1);
-    else if (c === "·" && !depth && !quoted && /\s/.test(s[i - 1] ?? "") && /\s/.test(s[i + 1] ?? "")) {
-      out.push(s.slice(from, i));
-      from = i + 1;
-    }
-  }
-  return [...out, s.slice(from)].map((p) => p.trim()).filter(Boolean);
-}
-
-/** Where the last option's label ends and prose about the choice begins:
- *  "D marquee (a venue strip). I'd go with C." ends at the first sentence
- *  outside brackets. */
-function sentenceEnd(s: string): number {
-  let depth = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if ("([".includes(c)) depth++;
-    else if (")]".includes(c)) depth = Math.max(0, depth - 1);
-    else if (!depth && ".!?".includes(c) && /^\s+[A-Z"“*_]/.test(s.slice(i + 1, i + 4))) return i + 1;
-  }
-  return -1;
 }
 
 /** "Ship today?  A today · B Monday" into the question and its options,
@@ -331,6 +261,9 @@ function parseCard(text: string): Card {
   // The lines each ask's own-line options came from, to give back if they
   // don't make a choice.
   const lined = new Map<Ask, string[]>();
+  // The last option written on a line of its own, for the lines indented
+  // under it that say what picking it does.
+  let optLine = "";
   // A command fenced under a question keeps its lines, so it shows as a
   // block to run or copy rather than run into the question's text.
   let fence: string | null = null;
@@ -359,10 +292,15 @@ function parseCard(text: string): Card {
       // Bold that opened before the number closes after the question; drop it.
       const text = item[1] ? item[3].replace(item[1], "") : item[3];
       asks.push((open = readAsk(Number(item[2]), text)));
+      optLine = "";
       if (leadIn) listed.set(open, { at: note.length, lines: [line] });
     } else if (open && opt && opt.letter === String.fromCharCode(65 + open.options.length)) {
       open.options.push(opt);
       lined.set(open, [...(lined.get(open) ?? []), line]);
+      listed.get(open)?.lines.push(line);
+      optLine = line;
+    } else if (open && optLine && detailUnder(open.options[open.options.length - 1], optLine, line)) {
+      lined.get(open)!.push(line);
       listed.get(open)?.lines.push(line);
     } else if (open && /^\s{2,}\S/.test(line)) {
       // The options can sit together on the indented line under the
@@ -387,7 +325,10 @@ function parseCard(text: string): Card {
       a.text += `\n${lined.get(a)!.join("\n")}`;
       a.options = [];
     }
-    for (const o of a.options) if (!o.label) o.label = labelFrom(paras.join("\n"), o.letter);
+    for (const o of a.options) {
+      if (!o.label) o.label = labelFrom(paras.join("\n"), o.letter);
+      splitOption(o);
+    }
   }
   // The lead-in's list goes back under it, last first so the places hold.
   for (const a of [...asks].reverse()) {
@@ -525,7 +466,7 @@ export function suggested(card: Card): Record<number, string> {
     }
     // "(recommended)", also with a reason after it: "(recommended; ships now)",
     // or "*(my pick)*" anywhere in the option.
-    const rec = a.options.find((o) => MARKED.test(o.label) || ENDS_MARKED.test(o.label));
+    const rec = a.options.find((o) => MARKED.test(optionText(o)) || ENDS_MARKED.test(optionText(o)));
     if (rec) out[a.n] = rec.letter;
     // "**B Monday**": the one option written all in bold.
     const bold = a.options.filter((o) => o.bold);

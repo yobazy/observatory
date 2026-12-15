@@ -17,6 +17,13 @@ test('Recent lists newest first and skips removed projects', () => {
   assert.deepEqual(got.map((p) => p.id), ['c', 'a']);
 });
 
+test('Recent lists every project you were in, not a fixed few', () => {
+  const many = 'abcdefghi'.split('').map(P);
+  const visits = many.map((p, i) => ({ repo: p.repo_path, at: 100 - i }));
+  const got = chipProjects('recent', many, { ...base, visits });
+  assert.deepEqual(got.map((p) => p.id), ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i']);
+});
+
 test('Active lists only projects with an active thread', () => {
   const got = chipProjects('active', projects, { ...base, active: { b: 2, d: 0 } });
   assert.deepEqual(got.map((p) => p.id), ['b']);

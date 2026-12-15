@@ -262,6 +262,24 @@ fn with_the_token_a_spawn_asks_the_guard_first_and_a_refusal_stops_it() {
     assert_eq!(*fake.calls.borrow(), ["guard t1 shop"]);
 }
 
+#[test]
+fn a_spawn_that_names_no_thread_is_refused_before_the_guard() {
+    let refused = json!({ "err": "Refused: no thread named. observatory spawn runs inside an Observatory thread." });
+    let fake = Fake::default();
+    let mut v: Value = serde_json::from_str(&spawn_line(Some(TOKEN))).unwrap();
+    v.as_object_mut().unwrap().remove("from");
+    assert_eq!(answer(&v.to_string(), TOKEN, &fake), refused);
+    v["from"] = json!(" ");
+    assert_eq!(answer(&v.to_string(), TOKEN, &fake), refused);
+    assert!(fake.calls.borrow().is_empty());
+    // Listing machines and projects names no thread and needs none.
+    let list = json!({ "ask": "machines", "token": TOKEN }).to_string();
+    assert_eq!(
+        answer(&list, TOKEN, &fake),
+        json!({ "ok": { "machines": [] } })
+    );
+}
+
 // ---- the machines --on takes ----
 
 fn machine(name: &str, paired: bool) -> Machine {

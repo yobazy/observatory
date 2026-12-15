@@ -29,6 +29,8 @@ import type { Answered } from "../../nebula/approvals";
  *  render (useActions), so passing it doesn't redraw a row. */
 export interface RowActions {
   pick: (n: number, letter: string) => void;
+  /** Sends the picks on the latest reply: its Confirm. */
+  confirm: () => void;
   close: () => void;
   toggleCheckIn: () => void;
   saveNote: (text: string) => void;
@@ -40,6 +42,7 @@ export interface RowActions {
 const nothing = () => {};
 export const Actions = createContext<RowActions>({
   pick: nothing,
+  confirm: nothing,
   close: nothing,
   toggleCheckIn: nothing,
   saveNote: nothing,
@@ -212,6 +215,7 @@ function ReplyRow(p: RowProps) {
         sent={!!p.sent}
         picks={p.picks ?? NO_PICKS}
         onPick={act.pick}
+        onConfirm={act.confirm}
         onClose={p.closable ? act.close : undefined}
         landed={p.landed}
         checkIn={p.checkIn}

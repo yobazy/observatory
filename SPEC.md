@@ -1672,16 +1672,19 @@ Acceptance criteria:
 - Given each status combination, then the right word (unit tests).
 - Given the sandbox with a waiting, a running, an idle-with-PR and a failed thread, then each row reads its word in its colour, and unread rows have the right-edge dot (screenshot, both themes).
 
-### S123: A Threads page: Active, Needs you and Archived, sorted and filtered
-As a user, I want one page listing every thread across projects and machines, with tabs for Active, Needs you and Archived, sortable by status, last activity, name, project, branch, machine and PR, and filterable by project, so that I can find and tidy any thread.
+### S123: A Threads page: Active, Needs you, Working, Done and Archived, sorted and filtered
+As a user, I want one page listing every thread across projects and machines, with tabs for Active, Needs you, Working, Done and Archived, sortable by status, last activity, name, project, branch, machine and PR, and filterable by project, so that I can find and tidy any thread.
 Notes:
 - New view `src/components/ThreadsPage.tsx` with pure `src/nebula/threadsPage.ts` (`rows(store, tab, sort, filter)`). Opens from "Show all" (new, at the bottom of each sidebar project's thread list when it's cut short) and from ⌘K "Threads", and the rail (`AppRail.tsx`).
 - Groups within a tab: Needs you first, then Earlier. Sort menu with a check on the current key; project filter menu (one at a time, "All projects").
 - Each row: state word (S122's `stateWord`), name, project · branch, machine tag (`MachineTag`), PR chip, age. Click opens the thread; right-click gives the row's existing menu.
 - Archived reuses the archived lists already shown per worktree (`Sessions.tsx` "Show N archived").
+- Working and Done (added 2026-12-15: the user has too many threads across too many projects to find what's running or finished): Working is every unarchived thread whose status is `running`; Done is every unarchived `finished` thread, newest `status_changed_at` first, unread ones marked with S122's unread dot. Each tab shows its count, and the counts update live.
+- The sidebar's per-project "N in progress" mark opens the page on Working, filtered to that project. ⌘K has "Threads: Working" and "Threads: Done". The last tab used is remembered across launches.
 Acceptance criteria:
 - Given threads across two projects and two machines, then each tab, sort and filter gives the right rows in order (unit tests).
-- Given the sandbox, the page with each tab and sorted by machine (screenshots).
+- Given running, finished-unread, finished-seen and archived threads across two projects, then Working holds only the running ones, Done only the unarchived finished ones newest first, and the tab counts match (unit tests).
+- Given the sandbox, the page with each tab (Working and Done included) and sorted by machine (screenshots).
 
 ### S124: Decision options say what will happen, and Confirm waits for a pick
 As a user, I want each option in a decision to show its short label in bold and, under it in grey, what the agent will do if I pick it, with a single Confirm that stays off until I've picked, so that I choose knowing the consequence.

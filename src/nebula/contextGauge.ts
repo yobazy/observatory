@@ -6,6 +6,7 @@
 // readout, src/renderer/src/components/native-chat/usage/NativeChatContextUsageRing.tsx
 // and native-chat-context-usage-answer.ts.
 import { tokens } from "./sessionHealth.ts";
+import type { TMcp } from "./inspectorThread.ts";
 
 /** The newest main-thread request's size. */
 export interface TContext {
@@ -116,15 +117,17 @@ export function compactingIn(output: string): boolean {
 
 const same = (a: object | undefined, b: object | undefined) => a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
 
-/** `next`'s context, compactions and limit, as `prev`'s objects where they
- *  say the same: the gauge and the card redraw only when they change. */
-export function keepMeter<T extends { context?: TContext; compactions?: TCompaction[]; limit?: TLimit }>(
+/** `next`'s context, compactions, limit and MCP servers, as `prev`'s
+ *  objects where they say the same: the gauge, the card and the inspector's
+ *  Details redraw only when they change. */
+export function keepMeter<T extends { context?: TContext; compactions?: TCompaction[]; limit?: TLimit; mcp?: TMcp }>(
   prev: T | null | undefined,
   next: T,
-): Pick<T, "context" | "compactions" | "limit"> {
+): Pick<T, "context" | "compactions" | "limit" | "mcp"> {
   return {
     context: prev && same(prev.context, next.context) ? prev.context : next.context,
     compactions: prev && same(prev.compactions, next.compactions) ? prev.compactions : next.compactions,
     limit: prev && same(prev.limit, next.limit) ? prev.limit : next.limit,
+    mcp: prev && same(prev.mcp, next.mcp) ? prev.mcp : next.mcp,
   };
 }

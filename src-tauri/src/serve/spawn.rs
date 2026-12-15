@@ -9,9 +9,10 @@
 //!   first prompt, as the app's + starts one. Answers `{id, name, project,
 //!   branch}`.
 //!
-//! Only a paired machine (or app) may: its device token, past the owner
-//! check, is what lets it in. Each request gets a daemon connection of its
-//! own for as long as it takes.
+//! Any paired device may, a phone included (a device has no kind yet, and a
+//! paired phone already drives threads over `/ws`): its device token, past
+//! the owner check, is what lets it in. Each request gets a daemon
+//! connection of its own for as long as it takes.
 
 use super::devices::Device;
 use crate::daemon::{self, DaemonState, Sink};
@@ -64,7 +65,7 @@ pub async fn route(req: Request, device: Option<&Device>) -> Response {
     if device.is_none() {
         return reply(
             StatusCode::FORBIDDEN,
-            json!("Only a paired machine starts threads here: pair it in its Settings › Machines."),
+            json!("Only a paired device starts threads here: pair it in its Settings › Machines."),
         );
     }
     let path = req.uri().path().to_string();

@@ -1,0 +1,114 @@
+/* A decision's options as radio rows (CardAsks.tsx AskRow, S124): a ring,
+   the option's label in bold with what picking it does in grey under it,
+   and its letter as a key at the right. Picking fills the ring; the card's
+   Confirm sends. Other… and Decline stay pills under the rows. */
+.rd-picks {
+  display: grid;
+  gap: 4px;
+}
+.rd-pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-quick),
+    border-color var(--dur-quick) var(--ease-quick);
+}
+.rd-pick:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.rd-pick:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 1px;
+}
+.rd-pick-mark {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border: 1.5px solid color-mix(in srgb, var(--text) 32%, transparent);
+  border-radius: 50%;
+  transition: border var(--dur-quick) var(--ease-quick);
+}
+.rd-pick-text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rd-pick-label {
+  font-weight: 600;
+  line-height: 1.4;
+}
+.rd-pick-detail {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.rd-pick-key {
+  margin-top: 1px;
+}
+/* The reply's own pick: outlined in the accent until you pick. */
+.rd-pick.is-default:not(.is-on) {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.rd-pick.is-default .rd-pick-key {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.rd-pick.is-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.rd-pick.is-on .rd-pick-mark {
+  border: 4.5px solid var(--accent);
+}
+/* An earlier reply's options: no outline, so they don't pass for buttons;
+   the one you answered with stays marked. */
+.rd-pick:disabled {
+  cursor: default;
+  color: var(--muted);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--line) 30%, transparent);
+}
+.rd-pick:disabled .rd-pick-detail {
+  color: var(--faint);
+}
+.rd-pick.is-on:disabled {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+/* The same detail on one line, in the folded and earlier-decision lists. */
+.rd-opt-detail {
+  color: var(--muted);
+}
+.rd-opt.is-on .rd-opt-detail {
+  color: inherit;
+  opacity: 0.8;
+}
+.rd-confirm-row {
+  display: flex;
+  margin-top: 2px;
+}
+.app.is-phone .rd-pick {
+  min-height: 44px;
+  font-size: 15px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rd-pick,
+  .rd-pick-mark {
+    transition: none;
+  }
+}

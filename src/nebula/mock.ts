@@ -93,13 +93,13 @@ const agents: Agent[] = [
   ...INBOX_AGENTS(agent),
   agent("a1", "w0", "Search Synonyms", "running", 1, ["why does search ignore synonyms like tee and t-shirt?"]),
   agent("a2", "w1", "Sequential Cart Sync", "needs_feedback", 4, ["make cart sync apply one update at a time"]),
-  agent("a3", "w1", "Sync Retry Backoff", "finished", 12, ["add exponential backoff when a cart sync fails"], { unseen: true }),
+  agent("a3", "w1", "Sync Retry Backoff", "finished", 12, ["add exponential backoff when a cart sync fails"], { unseen: true, effort: "high" }),
   agent("a4", "w2", "Invoice Webhooks", "running", 2, ["handle invoice.paid webhooks idempotently"], { kind: "codex", model: "gpt-5.5" }),
   agent("a5", "w0", "Product URL Slugs", "finished", 95, ["accept unicode product names in URL slugs"]),
   agent("a6", "wm0", "Hero Section Redesign", "needs_feedback", 9, ["rework the hero so the pricing grid leads"]),
-  agent("a7", "wm0", "Lighthouse Fixes", "finished", 60 * 26, ["get lighthouse perf above 95"]),
+  agent("a7", "wm0", "Lighthouse Fixes", "finished", 60 * 26, ["get lighthouse perf above 95"], { effort: "medium" }),
   agent("a8", "wm1", "Orders Command Menu", "finished", 60 * 3, ["add a cmd+k menu for orders"], { unseen: true }),
-  agent("a9", "wm2", "Share Sheet", "fresh", 0, []),
+  agent("a9", "wm2", "Share Sheet Mockups", "fresh", 0, []),
   agent("a10", "wm3", "Weekly Invoice Job", "terminated", 45, ["generate the weekly invoice batch"]),
   agent("a12", "w3", "Search Facets", "finished", 60 * 5, ["add size and color facets to search"]),
   agent("a11", "w0", "Old Spike", "finished", 60 * 24 * 6, ["spike on an image CDN"], { archived: true }),
@@ -210,7 +210,7 @@ const LEAD_ANSWERS = [
   "That's in the project's CLAUDE.md under Checks: npm run build, then npm test. Source: CLAUDE.md, line 12.",
   "Nothing new since this morning. Ask me where something lives and I'll find it.",
   // A card, so a lead's card reply can be seen landing in the chat.
-  "**Cart sync is fixed in #61, and #128 waits on one e2e test.**\n\n✅ Sync fix merged · 🟠 e2e failing · ⚪ Search Facets idle\n\nThe two-tab test still races on a slow runner. I've asked Sequential Cart Sync to rerun it with the queue on.\n\n**Needs you**\n1. Merge #128 once e2e passes?  A merge then · B wait for me\n\n**Details**\n- `src/cart/sync.ts` applies one update at a time\n- The e2e suite takes about 4 minutes",
+  "**Cart sync is fixed in #61, and #128 waits on one e2e test.**\n\n✅ Sync fix merged · 🟠 e2e failing · ⚪ Search Facets idle\n\nThe two-tab test still races on a slow runner. I've asked Sequential Cart Sync to rerun it with the queue on.\n\n**Needs you**\n1. Merge #128 once e2e passes?  A Merge then — I merge it the moment the e2e run is green · B Wait for me — it stays open until you've looked at it\n\n**Details**\n- `src/cart/sync.ts` applies one update at a time\n- The e2e suite takes about 4 minutes",
 ];
 
 /** The mock leads on their cards and in Settings, unless you've set your own. */
@@ -1050,7 +1050,7 @@ export function mockTranscript(s: State, agentId: string): Transcript | null {
   add("you", "Where does the cart get written when two tabs are open?");
   add("claude", "Both tabs write through `src/cart/sync.ts`. Each one sends its update as soon as it's made, so they can land out of order.");
   add("you", "Can you show me where it goes wrong?");
-  add("claude", "It's the `Promise.all` in `applyAll`, at `src/cart/sync.ts:42`. Two updates start together, and whichever finishes last wins. The plan is in `checkout-plan.md`, my notes on the race are in `/private/tmp/claude-501/storefront/scratchpad/two-tab-race-notes.md`, and #128 has the first attempt.\n\n**Needs you**\n1. Fix it with a queue or a lock?  A queue · B lock\n2. Keep the old sync behind a flag?  A yes · B no");
+  add("claude", "It's the `Promise.all` in `applyAll`, at `src/cart/sync.ts:42`. Two updates start together, and whichever finishes last wins. The plan is in `checkout-plan.md`, my notes on the race are in `/private/tmp/claude-501/storefront/scratchpad/two-tab-race-notes.md`, and #128 has the first attempt.\n\n**Needs you**\n1. Fix it with a queue or a lock?  A Queue — updates apply one at a time, in order · B Lock — a second tab waits until the first is done\n2. Keep the old sync behind a flag?  A yes · B no");
   add("you", turn.prompt);
   add("claude", "I'll read the sync code first, then make the change and run the tests.");
   const half = Math.ceil(turn.steps.length / 2);
@@ -1071,7 +1071,7 @@ export function mockTranscript(s: State, agentId: string): Transcript | null {
   // A reply written as a card, so the reader's card shows in the demo.
   add(
     "claude",
-    "**Cart sync applies one update at a time now, and the two-tab race is gone.**\n\n✅ Tests pass · 🟠 Not committed · ⚪ Dev server on :5173\n\nSync applied every update with `Promise.all`, so they **raced**. Now a worker applies the next update when the current one settles:\n\n```ts\nfor (const update of pending) {\n  await this.apply(update);\n}\n```\n\n**Needs you**\n1. Commit and push this?  A commit & push · B leave it for now\n2. Also cap retries at 30s?  A yes · B no\n\nI'd pick **1A, 2A**.\n\n**Details**\n\n| Pick | # | File · Change | Score | Time | Watch out |\n|---|---|---|---|---|---|\n| 1 | 1260 | `src/cart/sync.ts` · Apply updates one at a time | 4.0 | 12 ms | A slow update now holds up the ones behind it |\n| 2 | 1265 | `src/cart/retry.ts` · Back off between retries | 4.0 | 30 s | Retries past 30s are dropped |\n| 3 | 1259 | `src/cart/sync.test.ts` · Two tabs in order | 3.9 | 8 ms | — |\n\n- Updates apply in order\n- A failure stops the queue instead of being lost\n\n" +
+    "**Cart sync applies one update at a time now, and the two-tab race is gone.**\n\n✅ Tests pass · 🟠 Not committed · ⚪ Dev server on :5173\n\nSync applied every update with `Promise.all`, so they **raced**. Now a worker applies the next update when the current one settles:\n\n```ts\nfor (const update of pending) {\n  await this.apply(update);\n}\n```\n\n**Needs you**\n1. Commit and push this?  A Commit & push — commits the queue fix and pushes the branch, so CI runs on it · B Leave it for now — the change stays uncommitted here for you to look over\n2. Also cap retries at 30s?  A Yes: an update still failing after 30 seconds is dropped, with a line in the log · B No: retries keep backing off with no limit\n\nI'd pick **1A, 2A**.\n\n**Details**\n\n| Pick | # | File · Change | Score | Time | Watch out |\n|---|---|---|---|---|---|\n| 1 | 1260 | `src/cart/sync.ts` · Apply updates one at a time | 4.0 | 12 ms | A slow update now holds up the ones behind it |\n| 2 | 1265 | `src/cart/retry.ts` · Back off between retries | 4.0 | 30 s | Retries past 30s are dropped |\n| 3 | 1259 | `src/cart/sync.test.ts` · Two tabs in order | 3.9 | 8 ms | — |\n\n- Updates apply in order\n- A failure stops the queue instead of being lost\n\n" +
       (agentId === "a3" ? "**🟠 Keep open:** the branch isn't pushed." : "**✅ Safe to close.** Nothing left in this thread."),
   );
   return { entries: withArrival(agentId, entries), dropped: 0 };

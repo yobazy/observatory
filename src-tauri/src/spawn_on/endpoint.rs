@@ -56,6 +56,10 @@ pub fn answer(line: &str, token: &str, reach: &dyn Reach) -> Value {
     reply(match &ask {
         Ask::Machines => reach.machines(),
         Ask::Projects { on } => reach.projects(on),
+        // The guard can only judge a spawn that says which thread asks.
+        Ask::Spawn(_) if from.is_none_or(|f| f.trim().is_empty()) => Err(
+            "Refused: no thread named. observatory spawn runs inside an Observatory thread.".into(),
+        ),
         Ask::Spawn(s) => reach.guard(from, &s.project).and_then(|()| reach.spawn(s)),
     })
 }

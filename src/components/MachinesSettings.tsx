@@ -1,6 +1,7 @@
 // Settings › Machines: what this machine is called, and the other
 // machines the switch offers (machines.tsx), each with its state, Edit and
-// Remove, and a form that adds one and can Test it first. Learned from
+// Remove, and a form that adds one and can Test it first. Each says when it
+// was last looked at, with Check again (MachineChecked.tsx, S135). Learned from
 // Orca's SSH target form and its "Add a target" steps (fill it in, Test,
 // Save; no second entry for the same machine) and its machine name field
 // (src/renderer/src/components/ssh-host-form/, docs/site/content/docs/ssh.mdx,
@@ -11,8 +12,9 @@ import { useState } from "react";
 import { flash, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { checkMachine, editingAfterRemove, machineList, NAME_MAX, normalizeAddress, peersText, type MachineError, type Peer } from "../nebula/machines";
-import { explain, isTrouble, offersRetry, stateLabel, type Probe } from "../nebula/machineHealth";
-import { checkNow, look, useHealth, useMachines, useWatch } from "../web/machineWatch";
+import { explain, isTrouble, stateLabel, type Probe } from "../nebula/machineHealth";
+import { look, useHealth, useMachines, useWatch } from "../web/machineWatch";
+import { CheckedLine } from "./MachineChecked";
 import { IS_WEB } from "../web/platform";
 import { HERE } from "../nebula/remote";
 import { Group, Setting, TextSetting } from "./SettingsKit";
@@ -179,15 +181,11 @@ function MachineRow({
           {p.url}
           {p.device ? " · paired" : ""}
         </span>
+        <CheckedLine health={h} urls={[p.url]} label={`Check ${p.name} again`} className="machine-row-checked" />
       </span>
       <span className={`machine-row-state${isTrouble(state) ? " is-trouble" : ""}`}>
         {stateLabel(state) || (version ? `connected · v${version}` : "connected")}
       </span>
-      {offersRetry(h) && (
-        <button className="btn btn-sm" disabled={h?.busy} onClick={() => void checkNow(p.url, true)}>
-          {h?.busy ? "Checking…" : "Retry"}
-        </button>
-      )}
       {!readOnly && (
         <>
           <button className="btn btn-sm" onClick={onEdit} aria-label={`Edit ${p.name}`}>

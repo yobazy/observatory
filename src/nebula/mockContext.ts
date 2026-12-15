@@ -5,7 +5,8 @@
 // running row; "limit" a usage limit that resets in two hours, "limitpast"
 // one that already has; "halt" a turn you stopped. The same states
 // scripts/fake-context.py logs for the sandbox, as transcript.rs reads them.
-// Nothing here runs in the app.
+// Every other thread's newest request comes from `demoContext`, so the strip
+// under the reply box has a ring to show. Nothing here runs in the app.
 import type { Entry, Transcript } from "./transcript";
 
 const MODEL = "claude-opus-5-5";
@@ -17,6 +18,16 @@ const clock = (ms: number) => {
   const m = d.getMinutes();
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
 };
+
+/** A thread's newest request in the demo: between 12% and 86% of its
+ *  window, the same for the same thread, on the model its kind runs. */
+export function demoContext(agentId: string, kind: string, nowMs: number): Transcript["context"] {
+  let h = 0;
+  for (const ch of agentId) h = (h * 31 + ch.charCodeAt(0)) % 1000;
+  const codex = kind === "codex";
+  const window = codex ? 258_400 : 200_000;
+  return { tokens: Math.round((window * (12 + (h % 75))) / 100), model: codex ? "gpt-5.5" : MODEL, window: codex ? window : null, at: nowMs };
+}
 
 export function contextThread(mode: string, base: Entry[], nowMs: number): Transcript | null {
   const nowSec = Math.floor(nowMs / 1000);

@@ -1,33 +1,24 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
 import { askingNow, keepPutAway, recheck, useWaiting, type Waiting } from "../nebula/decisions";
-import { CATCH_UP, answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
+import { answerText, asksYou, isCard, readCard, suggested, typedAnswers, type Card } from "../nebula/replycard";
 import { stalePicks } from "../nebula/askVersions";
-import { relativeTime, statusReason } from "../nebula/status";
-import { reasonText } from "../nebula/programStatus";
-import type { Agent } from "../nebula/types";
+import { relativeTime } from "../nebula/status";
 import { useOverlayKeys } from "./Overlay";
 import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
-import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
-import { InboxEmpty, InboxKeys } from "./InboxKeys";
+import { NO_ANSWER, backLines, dropStale, outgoing, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
+import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
+import { withPreselect } from "../nebula/confirmPick";
+import { stepIn } from "../nebula/decisionStep";
+import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
+import { InboxRail, keyOf, recordResolved } from "./InboxRail";
 
-const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
-
-/** What the focused card does with a key; true when it used it. */
-type KeyHandler = (e: KeyboardEvent) => boolean;
-/** Each card's say in the keys, and whether it's the one they go to. */
-interface Keys {
-  focused: boolean;
-  handler: MutableRefObject<KeyHandler | null>;
-  /** Put off till later, or brought back. */
-  later: boolean;
-  onLater: () => void;
-}
+export { ForkGlyph } from "./InboxKeys";
 
 /** Cards put off with Later, until their thread moves on; kept while the
  *  app runs, so closing Decisions doesn't bring them back. */
@@ -35,8 +26,9 @@ const later = new Set<string>();
 /** Threads answered from here, newest first, for the Moving strip. */
 let moving: { id: string; at: number; queued: boolean }[] = [];
 const MOVING_MS = 30 * 60_000;
-function answered(agent: Agent, queued = false) {
-  moving = [{ id: agent.id, at: Date.now(), queued }, ...moving.filter((m) => m.id !== agent.id)].slice(0, 12);
+function answered(w: Waiting, queued = false, answer: Answer | null = null) {
+  moving = [{ id: w.agent.id, at: Date.now(), queued }, ...moving.filter((m) => m.id !== w.agent.id)].slice(0, 12);
+  recordResolved(w, answer);
 }
 /** Keys a card takes for itself, so no option letter is picked by them alone. */
 const ACTION_KEYS = new Set(["J", "K", "R", "E", "O", "L"]);
@@ -90,9 +82,10 @@ export function InboxView() {
   const lastAt = useRef(0);
   // Later cards come last, and can have the keys too.
   const live = [...list, ...putOff].filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)));
-  const at = live.findIndex((w) => keyOf(w) === focusKey);
-  const focus = at >= 0 ? focusKey : live.length ? keyOf(live[Math.min(lastAt.current, live.length - 1)]) : null;
-  if (at >= 0) lastAt.current = at;
+  // Where it stands in the list's order, for "3 of 9 ‹ ›" and j/k.
+  const step = stepIn(live.map(keyOf), focusKey, lastAt.current);
+  const focus = step.key;
+  if (focus !== null && focus === focusKey) lastAt.current = step.at;
   const handler = useRef<KeyHandler | null>(null);
   // The focused card sets it again as it renders below.
   handler.current = null;
@@ -166,7 +159,7 @@ export function InboxView() {
             }
             return enqueue(w.agent, text, { stay: true }).then(
               (how) => {
-                answered(w.agent, how === "queued");
+                answered(w, how === "queued", answerOf(w));
                 forget(w);
                 return keyOf(w);
               },
@@ -202,10 +195,9 @@ export function InboxView() {
       // just clicked keeps focus, and Enter there means send.
       const control = e.target instanceof Element ? e.target.closest("button, a, summary, [role=button]") : null;
       if (control && (e.key === " " || (e.key === "Enter" && !control.classList.contains("rd-opt")))) return;
-      const i = live.findIndex((w) => keyOf(w) === focus);
       if (e.key === "j" || e.key === "ArrowDown" || e.key === "k" || e.key === "ArrowUp") {
-        const next = live[Math.max(0, Math.min(live.length - 1, i + (e.key === "j" || e.key === "ArrowDown" ? 1 : -1)))];
-        if (next) moveTo(keyOf(next));
+        const to = e.key === "j" || e.key === "ArrowDown" ? step.next : step.prev;
+        if (to) moveTo(to);
       } else if (e.key === "Enter" && e.shiftKey) {
         void sendAll();
       } else if (e.key === "R" && e.shiftKey) {
@@ -220,6 +212,8 @@ export function InboxView() {
     focused: keyOf(w) === focus,
     handler,
     later: later.has(keyOf(w)),
+    step: keyOf(w) === focus ? step : null,
+    onStep: moveTo,
     onLater: () => {
       if (later.has(keyOf(w))) later.delete(keyOf(w));
       else {
@@ -255,52 +249,20 @@ export function InboxView() {
       </header>
       <div className="usage-body inbox-body" aria-busy={load.phase !== "content" || undefined}>
         {load.phase !== "content" && <div className="inbox-rail"><Pending phase={load.phase} rows={5} /></div>}
-        {live.length > 0 && load.phase === "content" && (
-          <nav className="inbox-rail" ref={rail} aria-label="Waiting threads">
-            <ListMotion attr="key" />
-            <div className="inbox-rail-actions">
-              <button
-                className="btn btn-sm"
-                disabled={!recommendable.length}
-                onClick={pickRecommended}
-                title="On every card you haven't started, pick what its reply recommends (⇧R). Nothing is sent until you send it"
-              >
-                Pick recommended{recommendable.length ? ` · ${recommendable.length}` : ""}
-              </button>
-              <button
-                className="btn btn-sm btn-primary"
-                disabled={!ready.length || sendingAll}
-                onClick={() => void sendAll()}
-                title="Send every card's answer at once (⇧↵)"
-              >
-                {sendingAll ? "Sending…" : ready.length > 1 ? `Send ${ready.length}` : "Send all"}
-              </button>
-            </div>
-            {[...list, ...putOff].map((w, i) => {
-              const k = keyOf(w);
-              if (leaving.some((l) => keyOf(l.w) === k)) return null;
-              const row = (
-                <RailRow
-                  key={k}
-                  k={k}
-                  waiting={w}
-                  project={state.projects[state.worktrees[w.agent.worktree_id]?.project_id ?? ""]?.name ?? ""}
-                  answer={answerOf(w)}
-                  on={k === focus}
-                  isLater={later.has(k)}
-                  onPick={() => moveTo(k)}
-                />
-              );
-              return i === list.length && putOff.length > 0
-                ? [
-                    <h2 key="later" className="inbox-later-head">
-                      Later · {putOff.length}
-                    </h2>,
-                    row,
-                  ]
-                : row;
-            })}
-          </nav>
+        {load.phase === "content" && (
+          <InboxRail
+            rail={rail}
+            open={list.filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)))}
+            putOff={putOff.filter((w) => !leaving.some((l) => keyOf(l.w) === keyOf(w)))}
+            focus={focus}
+            answerOf={answerOf}
+            onPick={moveTo}
+            recommendable={recommendable.length}
+            onPickRecommended={pickRecommended}
+            ready={ready.length}
+            sendingAll={sendingAll}
+            onSendAll={() => void sendAll()}
+          />
         )}
         <div className="inbox-pane" ref={pane}>
           <Moving waiting={found} />
@@ -355,74 +317,6 @@ export function InboxView() {
   );
 }
 
-/** What a thread stopped on a prompt is about, for its queue row: the
- *  headline of what it said this turn, else what you asked it. */
-function promptLine(said: string, asked: string): string {
-  const head = said ? (readCard(said).headline ?? said.split("\n").find((l) => l.trim()) ?? "") : "";
-  const text = (head || (asked.trim() === CATCH_UP ? "" : asked)).replace(/(\*\*|__|`)/g, "").replace(/\s+/g, " ").trim();
-  return text || "A choice in its terminal";
-}
-
-/** One waiting thread in the queue: its name, its first question, and
- *  what you've picked on it so far. */
-function RailRow({
-  k,
-  waiting,
-  project,
-  answer,
-  on,
-  isLater,
-  onPick,
-}: {
-  k: string;
-  waiting: Waiting;
-  project: string;
-  answer: Answer;
-  on: boolean;
-  isLater: boolean;
-  onPick: () => void;
-}) {
-  const { agent, card, prompt } = waiting;
-  const q = firstQuestion(card);
-  const said = prompt ? "" : pickedWords(card, dropStale(answer, staleIn(card, waiting.n, answer)));
-  const asks = card?.asks.length ?? 0;
-  const about = useMemo(() => (prompt ? promptLine(waiting.said, waiting.asked) : ""), [prompt, waiting.said, waiting.asked]);
-  const line = prompt
-    ? about
-    : q
-      ? q.text
-      : waiting.earlier.length
-        ? "Decisions left open earlier"
-        : (card?.asksNote.split("\n").find((l) => l.trim()) ?? "Waits on your reply").replace(/(\*\*|__|`)/g, "");
-  return (
-    <button
-      className={`inbox-row${on ? " is-on" : ""}${isLater ? " is-later" : ""}`}
-      data-key={k}
-      aria-current={on || undefined}
-      onClick={onPick}
-      // Tabbing to a row shows its card; a click leaves the keys on the card.
-      onFocus={onPick}
-      onMouseDown={(e) => e.preventDefault()}
-      title={q && q.more ? `${q.text}\n…and ${q.more} more` : line}
-    >
-      <span className="inbox-row-top">
-        <span className="inbox-row-name">{agent.name}</span>
-        {agent.status_changed_at > 0 && <span className="inbox-row-age">{relativeTime(agent.status_changed_at)}</span>}
-      </span>
-      <span className="inbox-row-q">{line}</span>
-      {said && <span className="inbox-row-said" aria-label={`Your answer: ${said}`}>→ {said}</span>}
-      <span className="inbox-row-meta">
-        {project && <span>{project}</span>}
-        {prompt ? (
-          <span className="inbox-row-tag is-prompt">terminal</span>
-        ) : said ? null : asks > 1 ? (
-          <span className="inbox-row-tag">{asks} decisions</span>
-        ) : null}
-      </span>
-    </button>
-  );
-}
-
 function InboxItem({
   keys,
   onFocus,
@@ -471,7 +365,11 @@ function InboxItem({
   // Picks made on a version of a decision that isn't up now don't count,
   // and their decisions are marked to pick again.
   const stale = staleIn(card, waiting.n, answer);
-  const picks = stale.length ? dropStale(answer, stale).picks : answer.picks;
+  const recommended = useMemo(() => suggested(card), [card]);
+  // With "Preselect the recommended option" on, the reply's pick is picked
+  // on each decision you haven't touched.
+  const preselect = useAppState().prefs.preselectRecommended === true;
+  const picks = withPreselect(stale.length ? dropStale(answer, stale).picks : answer.picks, recommended, preselect);
   const changed = [...new Set([...answer.changed, ...stale])];
   const [flashKey, setFlashKey] = useState(0);
   const setDraft = (draft: string) => onAnswer((a) => ({ ...a, draft }));
@@ -481,7 +379,6 @@ function InboxItem({
   const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
   const typed = typedAnswers(card, draft);
   const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
-  const recommended = useMemo(() => suggested(card), [card]);
   const backSaid = backLines(earlier, answer);
   // Answers to earlier replies keep a paragraph of their own, as in the Read view.
   const text = outgoing(earlier, { ...answer, picks });
@@ -508,7 +405,7 @@ function InboxItem({
       if (changedNow.length) return holdBack(changedNow);
       const how = await enqueue(agent, text, { stay: true });
       flash(how === "queued" ? `Queued for ${agent.name}` : `Sent to ${agent.name}`);
-      answered(agent, how === "queued");
+      answered(waiting, how === "queued", { ...answer, picks });
       leave();
     } catch {
       flash(`Couldn't send to ${agent.name}. Your answer is still here.`, 6000);
@@ -580,7 +477,7 @@ function InboxItem({
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
-        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} changed={changed} flashKey={flashKey} />
+        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
       </Where.Provider>
       {earlier.length > 0 && (
         <EarlierDecisions
@@ -637,49 +534,6 @@ function InboxItem({
   );
 }
 
-/** A thread's name, where it is, how long it has waited, and a way in. */
-function ItemHead({ agent, project, branch, keys, prompt = false }: { agent: Agent; project: string; branch: string; keys: Keys; prompt?: boolean }) {
-  // Why it waits, when its CLI said (programStatus.ts): needs permission, has a question, needs sign-in.
-  const reason = statusReason(agent);
-  return (
-    <div className="inbox-head">
-      <span className="inbox-name">{agent.name}</span>
-      {project && <span className="inbox-project">{project}</span>}
-      {branch && (
-        <span className="inbox-branch" title={`On branch ${branch}`}>
-          {branch}
-        </span>
-      )}
-      {prompt && <span className="inbox-kind">in its terminal</span>}
-      {reason && <span className="inbox-kind">{reasonText(reason)}</span>}
-      {agent.status_changed_at > 0 && (
-        <span className="inbox-age" title={`Waiting since ${new Date(agent.status_changed_at).toLocaleString()}`}>
-          waiting {relativeTime(agent.status_changed_at)}
-        </span>
-      )}
-      <button
-        className="link-btn inbox-later-btn"
-        onClick={keys.onLater}
-        aria-label={keys.later ? `Bring ${agent.name} back` : `Later for ${agent.name}`}
-        title={keys.later ? "Back into the list" : "Put this off: it moves to the bottom until the thread moves on (l)"}
-      >
-        {keys.later ? "Bring back" : "Later"}
-      </button>
-      <button className="link-btn" onClick={() => openThread(agent)} aria-label={`Open ${agent.name}`}>
-        Open thread
-      </button>
-    </div>
-  );
-}
-
-function openThread(agent: Agent) {
-  setState((s) => ({
-    view: "sessions",
-    selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject,
-    selectedSession: { Agent: agent.id },
-  }));
-}
-
 /** A thread stopped on a choice in its terminal (a permission, a question):
  *  what it was doing, and the choice as buttons. Picking one answers the
  *  terminal; the thread then works on and leaves the list. */
@@ -733,7 +587,7 @@ function PromptItem({
           )}
         </Where.Provider>
       )}
-      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(agent)} every={4000} />
+      <QuickAnswer agent={agent} onOpen={() => openThread(agent)} onPicked={() => answered(waiting)} every={4000} />
     </article>
   );
 }
@@ -808,14 +662,5 @@ export function InboxEntry() {
       <span className="side-stat-value">{count ?? "–"}</span>
       <span className="side-stat-label">Decisions</span>
     </button>
-  );
-}
-
-/** A path splitting in two: Decisions. */
-export function ForkGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-      <path d="M8 2.5v4M8 6.5 4.5 10v3.5M8 6.5l3.5 3.5v3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }

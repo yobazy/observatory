@@ -75,6 +75,7 @@ import { nextInQueue } from "./nebula/triage";
 import { openQueued } from "./components/TriageQueue";
 import { ReviewView } from "./components/Review";
 import { UncommittedView } from "./components/Uncommitted";
+import { ThreadsPage } from "./components/ThreadsPage";
 import { CompareView } from "./components/Compare";
 import { GridView } from "./components/Grid";
 import { MapView } from "./components/MapView";
@@ -521,6 +522,7 @@ export default function App() {
           {view === "inbox" && <InboxView />}
           {view === "review" && <ReviewView key={getState().review ?? ""} />}
           {view === "uncommitted" && <UncommittedView />}
+          {view === "threads" && <ThreadsPage onNewTask={openLaunch} />}
           {view === "compare" && <CompareView />}
           {view === "dispatch" && <DispatchBoard onOpenList={() => openDispatch()} />}
         </ViewStage>

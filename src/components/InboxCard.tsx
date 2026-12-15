@@ -9,8 +9,7 @@ import type { Waiting } from "../nebula/decisions";
 import { CATCH_UP, DECLINE } from "../nebula/replycard";
 import type { Answer } from "../nebula/inboxAnswers";
 import type { Agent } from "../nebula/types";
-import { toHtml } from "./reader/Md";
-import { AskText } from "./CardAsks";
+import { AskText, OptionText } from "./CardAsks";
 
 /** What you said that set this turn off: one line, all of it on a click. */
 export function Asked({ text }: { text: string }) {
@@ -96,7 +95,7 @@ export function EarlierDecisions({
                       aria-pressed={on}
                       onClick={() => setBack((b) => ({ ...b, [d.entry]: { ...b[d.entry], [a.n]: on ? "" : o.letter } }))}
                     >
-                      <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+                      <b>{o.letter}</b> <OptionText option={o} />
                     </button>
                   );
                 })}

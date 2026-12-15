@@ -4,6 +4,7 @@
 // goes to the version you saw.
 
 import { readCard, type Ask, type Card } from "./replycard.ts";
+import { optionText } from "./askOptions.ts";
 
 /** The question an ask is about, to know it again when a later reply asks
  *  it in fewer words: its bold lead, else its first sentence. */
@@ -98,7 +99,7 @@ export interface Seen {
 /** A decision's question and options as a short hash, blind to Markdown,
  *  case and spacing, so only a change in what it asks changes it. */
 export function askHash(a: Ask): string {
-  const said = [bare(a.text), ...a.options.map((o) => `${o.letter} ${bare(o.label)}`)].join("\n");
+  const said = [bare(a.text), ...a.options.map((o) => `${o.letter} ${bare(optionText(o))}`)].join("\n");
   // FNV-1a, 32 bits.
   let h = 0x811c9dc5;
   for (let i = 0; i < said.length; i++) h = Math.imul(h ^ said.charCodeAt(i), 0x01000193);

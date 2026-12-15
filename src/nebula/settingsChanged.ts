@@ -105,6 +105,7 @@ const HAND: Record<string, Default> = {
   "terminal-font": pref("terminalFont", TERM_FONTS[0].id, (p) => (TERM_FONTS.find((f) => f.id === p.terminalFont) ?? TERM_FONTS[0]).id),
   // Sessions
   "auto-close": pref("autoCloseSafe", true),
+  "made-under-rows": pref("madeUnderRows", true),
   "code-editor": pref("editor", ""),
   cleanup: cleanup("on", false),
   "cleanup-merged": cleanup("merged", true),
@@ -115,6 +116,7 @@ const HAND: Record<string, Default> = {
   "reader-text-size": pref("readerText", "medium"),
   "reader-width": pref("readerWidth", "reading"),
   "chat-bubbles": pref("chatBubbles", true),
+  "preselect-recommended": pref("preselectRecommended", false),
   "notes-folder": pref("notesFolder", ""),
   "preview-placement": pref("previewPlacement", "over"),
   "preview-hover": pref("previewOnHover", true),
