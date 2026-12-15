@@ -16,7 +16,6 @@ import {
   loadSettings,
   MACHINE_ROWS,
   SESSIONS,
-  THEMES,
   TUI_APPEARANCE,
   TUI_BEHAVIOUR,
   TUI_SOUNDS,
@@ -26,7 +25,8 @@ import {
   type Row,
   type Settings,
 } from "../nebula/settings";
-import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/theme";
+import { savePrefs } from "../nebula/theme";
+import { ColorTheme, ModeSetting, ThemeSetting } from "./SettingsTheme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { openLeadChat } from "../nebula/leadCalls";
 import { FromAnyApp } from "./SettingsHotkeys";
@@ -766,27 +766,8 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
   return (
     <>
       <Group title="Desktop app">
-        <Setting id="app-mode" search="dark light mode">
-          <div className="setting-text">
-            <span className="setting-label" id="mode-label">
-              Appearance
-            </span>
-            <span className="setting-hint">System follows macOS. Black is pure black, for OLED screens.</span>
-          </div>
-          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="mode-label">
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                role="radio"
-                aria-checked={(prefs.mode ?? "system") === m.id}
-                className={(prefs.mode ?? "system") === m.id ? "is-on" : ""}
-                onClick={() => void savePrefs({ ...prefs, mode: m.id })}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </Setting>
+        <ModeSetting />
+        <ThemeSetting />
         <ColorTheme settings={settings} save={save} />
         <Setting id="sidebar-cat">
           <div className="setting-text">
@@ -833,36 +814,6 @@ function MenuBar() {
         <Switch id="set-menubar" on={prefs.keepInMenuBar !== false} onChange={(on) => void savePrefs({ ...prefs, keepInMenuBar: on })} />
       </Setting>
     </Group>
-  );
-}
-
-function ColorTheme({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
-  const { prefs } = useAppState();
-  const theme = themeName(settings.theme);
-  const shade = resolvedMode(prefs.mode) === "light" ? "light" : "dark";
-  return (
-    <Setting id="color-theme" stack>
-      <div className="setting-text">
-        <span className="setting-label" id="accent-label">
-          Color theme
-        </span>
-        <span className="setting-hint">The accent color, shared with the TUI's theme.</span>
-      </div>
-      <div className="swatches" role="radiogroup" aria-labelledby="accent-label">
-        {THEMES.map((t) => (
-          <button
-            key={t}
-            role="radio"
-            aria-checked={theme === t}
-            className={`swatch${theme === t ? " is-on" : ""}`}
-            onClick={() => save("theme", t)}
-          >
-            <span className="swatch-dot" style={{ background: ACCENTS[t][shade] }} aria-hidden />
-            {t}
-          </button>
-        ))}
-      </div>
-    </Setting>
   );
 }
 

@@ -93,7 +93,7 @@ import { previousThread, trackRecent } from "./nebula/recentThreads";
 import { HoverCard } from "./components/Preview";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
-import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useSky } from "./appHooks";
+import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
 import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
@@ -249,7 +249,6 @@ export default function App() {
   useRecentTracking();
   useProjectLogos();
   useMinuteClock();
-  useSky();
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();

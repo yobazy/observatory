@@ -7,6 +7,8 @@ export default defineConfig({
     alias: {
       "@shared": fileURLToPath(new URL("../src", import.meta.url)),
       "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // The keychain's native module isn't there in node (theme.ts reads it).
+      "expo-secure-store": fileURLToPath(new URL("./tests/stubs/secureStore.ts", import.meta.url)),
     },
   },
   test: { include: ["tests/**/*.test.ts"], environment: "node" },

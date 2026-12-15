@@ -3,7 +3,7 @@
 // S105: what you said is a bubble in the project's tint (`tint`).
 import { memo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { failedSteps, stepsSentence, stepTook, thoughtLine, type Entry, type TStep } from "@shared/nebula/transcript";
+import { stepCounts, stepsSentence, stepTook, thoughtLine, type Entry, type TStep } from "@shared/nebula/transcript";
 import { Markdown } from "./Markdown";
 import { YouBubble } from "./Bubble";
 import { C, MONO, R } from "@/theme";
@@ -11,7 +11,7 @@ import { haptic } from "@/lib/haptics";
 
 function Steps({ steps, live }: { steps: TStep[]; live: boolean }) {
   const [open, setOpen] = useState(false);
-  const failed = failedSteps(steps);
+  const failed = stepCounts(steps).failed;
   return (
     <View style={styles.steps}>
       <Pressable

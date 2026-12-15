@@ -17,6 +17,7 @@ import { RollingCount } from "./Motion";
 import { haptic } from "@/lib/haptics";
 import { track } from "@/metrics/track";
 import { C } from "@/theme";
+import { mix } from "@/lib/colors";
 
 export function HomeTop() {
   const hosts = useApp((s) => s.hosts);
@@ -69,7 +70,7 @@ const styles = StyleSheet.create({
   decisionsCount: { color: C.waiting, fontSize: 17, fontWeight: "800", fontVariant: ["tabular-nums"] },
   decisionsText: { color: C.text, fontSize: 16, fontWeight: "600", flex: 1 },
   decisionsGo: { color: C.waiting, fontSize: 18, fontWeight: "700" },
-  revoked: { backgroundColor: "#3a2430", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  revoked: { backgroundColor: mix(C.error, C.panel, 0.2), borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
   revokedText: { color: C.waiting, fontSize: 14 },
   // The header's padding is the row's own margin.
   topChat: { marginHorizontal: -16 },
