@@ -2,6 +2,7 @@
 // entries, kept in step as the thread grows, and a run of tool calls said
 // in one line. Kept free of the app so its tests run under plain Node.
 import type { TCompaction, TContext, TLimit } from "./contextGauge.ts";
+import type { TMcp } from "./inspectorThread.ts";
 
 export interface TStep {
   tool: string;
@@ -85,6 +86,8 @@ export interface Transcript {
   context?: TContext;
   compactions?: TCompaction[];
   limit?: TLimit;
+  /** Its MCP servers as the log last said them (transcript_mcp.rs). */
+  mcp?: TMcp;
 }
 
 /** Its turn is over and only subagents are out: the thread reads what you
