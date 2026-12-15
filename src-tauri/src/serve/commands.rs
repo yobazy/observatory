@@ -47,6 +47,7 @@ const WINDOW_ONLY: &[&str] = &[
     "moments_dir",
     "save_markup",
     "open_in_editor",
+    "open_in_app",
     "list_editors",
     "open_worktree",
     "keep_awake",

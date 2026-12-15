@@ -324,9 +324,10 @@ export default function App() {
       toggleTasks: () => setHideTasks((h) => !h),
       toggleGrid: () => setGrid((g) => !g),
       toggleMap,
+      showMap: () => (setState({ view: "sessions" }), setColumnMode("map")),
       prompt: setTextDialog,
     }),
-    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap],
+    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, setColumnMode],
   );
 
   // The list comes back from the rail (or ⌘B); the tasks column from here.

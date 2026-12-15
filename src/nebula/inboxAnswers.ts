@@ -75,7 +75,7 @@ export function recommendedFor(card: Card, a: Answer): Record<number, string> {
 
 /** The first question a card asks, in plain words for one line: its bold
  *  lead and Markdown taken off. "+2" counts the ones after it. */
-export function firstQuestion(card: Card | null): { text: string; more: number } | null {
+export function firstQuestion(card: Pick<Card, "asks"> | null): { text: string; more: number } | null {
   const asks = card?.asks ?? [];
   if (!asks.length) return null;
   const text = asks[0].text
@@ -88,7 +88,7 @@ export function firstQuestion(card: Card | null): { text: string; more: number }
 /** What you picked, in the options' own words, for checking a card's answer
  *  from the queue without opening it: "commit & push · yes". Written-in
  *  answers read as written; anything typed comes last, in quotes. */
-export function pickedWords(card: Card | null, a: Answer): string {
+export function pickedWords(card: Pick<Card, "asks"> | null, a: Pick<Answer, "picks" | "draft">): string {
   const plain = (s: string) =>
     s
       .replace(/(\*\*|__|`)/g, "")

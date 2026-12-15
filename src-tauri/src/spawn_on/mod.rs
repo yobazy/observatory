@@ -27,6 +27,8 @@ mod endpoint;
 mod env_hook;
 mod forward;
 #[cfg(test)]
+mod launch_tests;
+#[cfg(test)]
 mod tests;
 
 pub use endpoint::run as run_endpoint;

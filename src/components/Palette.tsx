@@ -43,6 +43,7 @@ import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { openThreads } from "../nebula/threadsNav";
+import { useDoRows } from "./PaletteDo";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -58,6 +59,8 @@ export interface PaletteContext {
   toggleTasks: () => void;
   toggleGrid: () => void;
   toggleMap: () => void;
+  /** Open the map, whatever is showing (a "Do:" row's "open the map"). */
+  showMap: () => void;
   prompt: (d: TextDialogSpec) => void;
 }
 
@@ -296,7 +299,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
 
   // What's listed, each with the characters its match landed on, and
   // whether a list was cut short.
-  const { rows: shown, cut } = useMemo((): { rows: Shown[]; cut: boolean } => {
+  const { rows: found, cut } = useMemo((): { rows: Shown[]; cut: boolean } => {
     const q = query.trim();
     if (convoQuery(q) !== null) return { rows: [], cut: false };
     // Before you type: Recent, then what needs you, then the rest; the
@@ -329,6 +332,9 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
     );
     return { rows: rows.map(({ item, m }) => ({ item, label: m!.label, detail: m!.detail })), cut };
   }, [all, query]);
+  // A "Do:" row (S139) heads the list when what's typed reads as a command.
+  const doRows = useDoRows(convo === null ? query : "", ctx);
+  const shown = useMemo((): Shown[] => [...doRows.items.map((item) => ({ item })), ...found], [doRows.items, found]);
 
   // Focus comes back to where it was (the terminal, usually) on close.
   useEffect(() => {
@@ -345,7 +351,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
 
   // ⌘↩ (or ⌘-click): a thread in its own window, a file in its own app.
   const pick = (item: Item | undefined, apart = false) => {
-    if (!item) return;
+    if (!item || item.hold?.()) return;
     onClose();
     (apart && item.openNew ? item.openNew : item.run)();
   };
@@ -377,7 +383,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
             else if (e.key === "ArrowDown") setHover((h) => Math.max(0, Math.min(h + 1, shown.length - 1)));
             else if (e.key === "ArrowUp") setHover((h) => Math.max(h - 1, 0));
             else if (e.key === "Enter") pick(shown[hover]?.item, e.metaKey || e.ctrlKey);
-            else if (e.key === "Escape") onClose();
+            else if (e.key === "Escape") void (doRows.escape() || onClose());
             else return;
             e.preventDefault();
             e.stopPropagation();
@@ -395,7 +401,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
                   id={`pal-${item.id}`}
                   role="option"
                   aria-selected={i === hover}
-                  className={`palette-item${i === hover ? " is-hover" : ""}`}
+                  className={`palette-item${i === hover ? " is-hover" : ""}${item.group === "Do" ? " is-do" : ""}${item.muted ? " is-muted" : ""}`}
                   onMouseMove={() => setHover(i)}
                   onClick={(e) => pick(item, e.metaKey || e.ctrlKey)}
                 >

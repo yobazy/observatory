@@ -101,14 +101,21 @@ const byUrgency = (a: GoToItem, b: GoToItem) => urgency(a) - urgency(b) || b.rec
  *  word in the extra text, then inside a word, then its letters in order),
  *  and within one kind of match, needs you, new, then recent. */
 export function rank<T extends GoToItem>(query: string, items: readonly T[]): T[] {
+  return rankScored(query, items).map((s) => s.item);
+}
+
+/** `rank`, with how well each matched: `tier` 0 is a name starting with the
+ *  query, and a larger tier a weaker kind of match (all 0 with no query).
+ *  Saying-what-you-want (intent.ts) reads it to tell a clear winner. */
+export function rankScored<T extends GoToItem>(query: string, items: readonly T[]): { item: T; tier: number }[] {
   const q = query.trim().toLowerCase();
-  if (!q) return [...items].sort(byUrgency);
+  if (!q) return [...items].sort(byUrgency).map((item) => ({ item, tier: 0 }));
   const scored: { item: T; tier: Tier }[] = [];
   for (const item of items) {
     const tier = tierOf(q, item);
     if (tier !== null) scored.push({ item, tier });
   }
-  return scored.sort((a, b) => a.tier - b.tier || byUrgency(a.item, b.item)).map((s) => s.item);
+  return scored.sort((a, b) => a.tier - b.tier || byUrgency(a.item, b.item));
 }
 
 /** The words at a row's right: "Needs you", "New", and the machine's name

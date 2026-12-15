@@ -67,7 +67,7 @@ export function quickTargets(): QuickTargets {
 
 /** New task's start in `projectId` with its defaults: the agent's id, or
  *  null when it waits in Dispatch for a slot, as New task's Enter does then. */
-async function startIn(projectId: string, text: string): Promise<{ agentId: string | null; note: string }> {
+export async function startIn(projectId: string, text: string): Promise<{ agentId: string | null; note: string }> {
   const s = getState();
   const project = s.projects[projectId];
   if (!project) throw new Error("That project is gone.");
@@ -108,7 +108,7 @@ async function startIn(projectId: string, text: string): Promise<{ agentId: stri
 
 /** Open a thread just started, once nebula has said it exists (opened
  *  before, the selection is dropped as a thread that's gone). */
-function openWhenThere(agentId: string, waitMs = 20_000) {
+export function openWhenThere(agentId: string, waitMs = 20_000) {
   if (getState().agents[agentId]) return openThread(agentId);
   const off = subscribe(() => {
     if (!getState().agents[agentId]) return;

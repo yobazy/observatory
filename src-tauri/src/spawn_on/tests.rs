@@ -42,6 +42,8 @@ fn spawn_reads_its_flags_and_the_task_last() {
             base: None,
             kind: "claude".into(),
             task: "say hi".into(),
+            model: None,
+            effort: None,
         }))
     );
     assert_eq!(
@@ -66,6 +68,8 @@ fn spawn_reads_its_flags_and_the_task_last() {
             base: Some("origin/main".into()),
             kind: "codex".into(),
             task: "fix the cart".into(),
+            model: None,
+            effort: None,
         }))
     );
     // After `--`, a task may start with dashes.

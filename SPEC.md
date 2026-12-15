@@ -1867,6 +1867,54 @@ Acceptance criteria:
 
 Status: built in #383, merged 2026-12-15. `observatory spawn --on <machine> --project <name> [--worktree <branch> [--base <ref>]] [--kind claude|codex] "<task>"`, plus `observatory machines` and `observatory projects --on <machine>`. It is the app binary, on each thread's PATH from `~/.config/observatory/bin`. It talks over a 0600 Unix socket (`~/.config/observatory/agent.sock`, held by the app or the serve), only with `OBSERVATORY_AGENT_TOKEN`, which a SessionStart hook in every worktree adds to Claude Code's `$CLAUDE_ENV_FILE`; the token is in no prompt, task or log. The local Observatory forwards with the existing pairing to the other serve's new `GET /agent/projects` and `POST /agent/spawn` (any paired device, phones included). That serve sends `CreateWorktree`/`CreateAgent` the way + does, so the thread shows under that machine at once with its first prompt. No `types.ts` or nebula tag change. The scope guard reads it as `nebula spawn` (own project by name, leads refused, top lead anywhere, `spawns.log` and traffic lines) and the socket asks the guard again, refusing a spawn that names no thread. Calls: the PATH folder instead of `~/.local/bin`; `--on <this machine>` refused; an existing branch's worktree reused. Seen end to end in a two-machine sandbox on pc (desktop app under Xvfb, pc's serve behind a header proxy, fake agent emulating the env file and Bash hooks). Not checked: macOS (Keychain, the app itself), a real Claude Code thread, Codex spawners (no env hook), a device kind so only machines can spawn (follow-up), and pc→Mac, where pc's threads get no token without the app's hooks there and pc can't pair with the Mac's serve outside the app (follow-ups).
 
+## After the Duet round (S139 to S141)
+
+Decided 2026-12-15, after the round's summary asked six questions and the user said to use best judgment:
+- **Phones and S138's spawn routes: no change.** A paired phone can already start threads on that machine from the phone app, so `POST /agent/spawn` gives it nothing new. Unpairing is the guard.
+- **Undo after Done (S127): no change.** Undo puts the thread back in the list. Its session starts again on your next reply, as any stopped thread's does, instead of using a process you may not need.
+- **The pc reviewer retries a merge that failed after a pass** (done on pc, `~/.local/bin/pr-reviewer`).
+- The three below. They touch different files, so they're built side by side.
+
+### S139: Pick a thread's model and effort when it starts
+As a user, I want to choose a new thread's model and effort when I start it, so that one thread on Opus or on low effort doesn't change Claude Code's default for every thread after it.
+Notes:
+- Today a running thread switches with `/model` and `/effort` from the strip (S132), which Claude Code also saves as its default for new sessions. Orca instead picks the model when it launches a session, as a command-line flag, which touches nothing else. Do the same at the start.
+- Starting a thread (the New thread dialog and + on a project; find where `createAgent` is called with a prompt) gets a "model · effort" choice next to Start, using S132's lists and words (`StripMenus.tsx`, `modelWord`). It shows Settings' launch model and effort for the kind until you change it, and the choice is for this thread only. It goes in `createAgent({ launch })`, which nebula already passes to the CLI, so the strip shows it from the first turn.
+- `observatory spawn` takes `--model <id>` and `--effort <level>`. They go in `POST /agent/spawn`, and `serve/spawn.rs` uses them over Settings' launch values. An unknown effort is refused with the list.
+- The strip menu's footer on a running thread adds: "To keep your default, start a new thread on this model instead."
+Acceptance criteria:
+- Given a choice in the dialog, then `createAgent` gets that model and effort; given none, then Settings' (unit test on the pure part).
+- Given `observatory spawn --model claude-sonnet-5-5 --effort low`, then the CreateAgent the serve sends carries both; given `--effort loud`, then a refusal naming the levels (Rust test).
+- Given the browser preview, the dialog's choice before and after picking (screenshots).
+
+Status: built in #394, merged 2026-12-15. New task shows "model · effort" next to Start (Settings' launch values for the kind, or the preset's) and opens the strip's model menu to pick another for this thread only, sent as `createAgent({ launch })` (`launchFor()` in `startModel.ts`, now createAgent's one rule); a × goes back to Settings'. `observatory spawn --model --effort` reach the serve's CreateAgent over Settings', and an unknown effort is refused with the kind's levels by the command and the serve; the strip's model menu adds "To keep your default, start a new thread on this model instead." Calls: in the footer between the hint and Cancel; hidden for fan-outs and kinds with neither; Codex and Pi efforts only; kept per kind; a pick starts now instead of queueing; `--model` refused when it starts with `-` or has spaces. Not checked: macOS WebKit, the Tauri window, the real daemon, a real cross-machine spawn, the phone.
+
+### S140: ⌘↩ and Open in its app only open files where threads work
+As a user, I want the app to open only files inside my projects, the scratchpads and its own folders, so that a reply naming some other file (or a program) can't get it opened with one keypress.
+Notes:
+- Today `src-tauri/capabilities/default.json` allows `opener:allow-open-path` on `**`, and five places call `openPath` (`paletteRows.ts`, `preview.ts`, `Preview.tsx`, `reader/Media.tsx`, `SettingsPrivacy.tsx`).
+- Replace that with one Rust command, `open_in_app(path)`. It opens a file or folder only when the canonical path (symlinks resolved) is inside a checkout or worktree of a project the daemon knows, the system temp folders where scratchpads live, or the app's own data folder (moments). It refuses programs and installers wherever they are: `.app`, `.command`, `.sh`, `.tool`, `.terminal`, `.pkg`, `.dmg`, `.workflow`, and any file with the executable bit. The capability drops `allow-open-path`.
+- All five callers go through it. A refusal flashes "Won't open <name>: it's outside your projects" (or "…: it's a program").
+Acceptance criteria:
+- Given paths inside a project, inside a worktree, in the temp folder, through a symlink out of a project, in the home folder, a `.command` inside a project, and an executable script, then allowed, allowed, allowed, refused, refused, refused, refused (Rust unit tests on the pure check).
+- Given the capability file, then no `allow-open-path` (test).
+- Given the browser preview, a refused open's flash (screenshot).
+
+Status: built in #393, merged 2026-12-15. One Rust command, `open_in_app`, now opens files for all five callers. It opens a file only when the resolved path is inside a project's checkout or worktrees, the temp folders or the app's data folder, and never a program (by extension or executable bit). The capability no longer has `allow-open-path`, and a refusal flashes its reason. Calls: the webview passes the project folders (from `projectRoots`) and Rust resolves and checks them; folders at home or above are dropped; the program check runs first; the browser preview answers from the path alone. Not checked: the macOS Tauri window and real opens (Linux unit tests and Chromium preview only).
+
+### S141: Resolved counts answers given in a thread
+As a user, I want a decision I answer in a thread's Read view to show under Resolved too, so that Resolved is everything I answered, not only what I answered from the Decisions panel.
+Notes:
+- S128's Resolved (`src/nebula/resolvedDecisions.ts`, `InboxRail.tsx`'s `recordResolved`) records only sends from the Decisions panel. The Read view's decision cards (`reader/Cards.tsx`, `CardAsks.tsx`, `OpenDecisions.tsx`) send without recording.
+- Every send of an answer to a decision, from anywhere on the desktop, records it the same way (same shape, same dedupe within a few seconds, so an answer seen by both paths counts once). The record call moves somewhere both can use it.
+- A row answered in a thread reads the same as one from the panel. Nothing new is shown for where it came from.
+Acceptance criteria:
+- Given an answer sent from a Read view card, then it's in `readResolved()` (unit test on the shared send path).
+- Given the same answer recorded by both paths within a few seconds, then one row (unit test).
+- Given the browser preview, a card answered in the Read view and then the Decisions panel's Resolved (screenshot).
+
+Status: built in #392, merged 2026-12-15. Every desktop send of a decision answer records through one path: `resolvedStore.ts`'s `recordResolved` over the pure `resolvedOf` and `answeredList` in `nebula/resolvedDecisions.ts`, with the same 5 s dedupe. That covers Decisions' sends, a Read view card's picks (tapped, preselected or typed "1 b") and the earlier-decisions tray (`readerAnswer`), so Resolved shows them all, alike. Calls: a Read view message that picks nothing isn't recorded; queued, steered and interrupted sends count; an answer only to earlier decisions names that decision's question in both places. Not checked: macOS WebKit, the Tauri window, the real daemon (Chromium preview only).
+
 ## Do it by saying it (S139 to S141)
 
 Asked 2026-12-15: use the app itself by voice or text. Say what you want ("open the plantwise login thread", "start a task in garden to fix the login redirect", "pick B") and the app does it. This drives the app's own UI. It isn't the all-projects lead or S97's assistant, which are Claude threads you talk to. The user dictates with Wispr Flow, which types into whatever box has focus, so ⌘K is the voice path and there's no mic in the app (push-to-talk was declined).

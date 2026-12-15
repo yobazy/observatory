@@ -26,6 +26,7 @@ export const NEW_THREADS = "Applies to new threads in this project";
 /** The model menu's footer. */
 export const REREAD = "Switching re-reads the whole thread, which uses more of your plan.";
 export const SAVED_DEFAULT = "Claude Code also keeps it as its default for new sessions.";
+export const KEEP_DEFAULT = "To keep your default, start a new thread on this model instead.";
 
 /** Past this much of its context used, a model switch asks first. */
 export const CONFIRM_PCT = 50;
@@ -122,7 +123,7 @@ export function modelMenu(i: { kind: AgentKind; model: string | null; effort: st
         }))
       : [];
   if (!models.length && !efforts.length) return null;
-  return { live, models, efforts, footer: live ? [REREAD, SAVED_DEFAULT] : [] };
+  return { live, models, efforts, footer: live ? [REREAD, SAVED_DEFAULT, KEEP_DEFAULT] : [] };
 }
 
 export interface Change {

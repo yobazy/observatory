@@ -9,6 +9,7 @@ import { relativeTime, statusLabel, statusReason } from "../nebula/status";
 import { statusLook, type Look } from "../nebula/statusShape";
 import { threadTagsOf } from "../nebula/threadtags";
 import { baseName, dirName, openPreview } from "../nebula/preview";
+import { openInApp } from "../nebula/openInApp";
 import { MADE_WORD } from "../nebula/madeIndex";
 import { madeNow } from "../nebula/madeStore";
 import { machineList } from "../nebula/machines";
@@ -18,7 +19,7 @@ import type { SettingEntry } from "../nebula/settingsRows";
 import type { Agent } from "../nebula/types";
 import { selectAgent } from "./selectAgent";
 
-export type Group = "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Made" | "Projects" | "Settings";
+export type Group = "Do" | "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Made" | "Projects" | "Settings";
 
 export interface Item {
   id: string;
@@ -41,6 +42,11 @@ export interface Item {
   run: () => void;
   /** ⌘↩, when it differs from ↩. */
   openNew?: () => void;
+  /** Called on ↩ before ⌘K closes: true keeps it open and runs nothing
+   *  (a "Do:" row that can't run, or one waiting for a second ↩). */
+  hold?: () => boolean;
+  /** Shown faint: a row that can't run. */
+  muted?: boolean;
 }
 
 /** "Thread · observatory · 2h", leaving out what isn't known. */
@@ -115,5 +121,5 @@ function openFileWindow(path: string) {
     flash("Opened in the preview: files open in their own apps in the Mac app", 6000);
     return;
   }
-  void import("@tauri-apps/plugin-opener").then(({ openPath }) => openPath(path)).catch(() => flash("Couldn't open it in its app", 4000));
+  void openInApp(path);
 }

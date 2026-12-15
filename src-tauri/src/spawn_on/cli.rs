@@ -17,12 +17,13 @@ pub const PROJECTS: &str = "projects";
 
 pub const USAGE: &str =
     "Usage: observatory spawn --on <machine> --project <name> [--worktree <branch> [--base <ref>]]
-                         [--kind claude|codex] \"<task>\"
+                         [--kind claude|codex] [--model <id>] [--effort <level>] \"<task>\"
        observatory machines                  the machines --on takes
        observatory projects --on <machine>   the projects there
 
 Starts a thread on another machine you've paired in Settings › Machines, with
-the task as its first prompt, and prints its name and id. It runs inside an
+the task as its first prompt, and prints its name and id. --model and --effort
+are for that thread only; without them it starts on Settings' for the kind. It runs inside an
 Observatory thread, which has the token it needs.";
 
 /// How long the answer may take: a new worktree on a big repo is slow.
@@ -47,10 +48,22 @@ pub struct Spawn {
     pub base: Option<String>,
     pub kind: String,
     pub task: String,
+    #[serde(default)]
+    pub model: Option<String>,
+    #[serde(default)]
+    pub effort: Option<String>,
 }
 
 /// The flags each command takes a value for.
-const VALUED: &[&str] = &["--on", "--project", "--worktree", "--base", "--kind"];
+const VALUED: &[&str] = &[
+    "--on",
+    "--project",
+    "--worktree",
+    "--base",
+    "--kind",
+    "--model",
+    "--effort",
+];
 
 /// `args` as an Ask, or a one-line reason it isn't one.
 pub fn parse(args: &[String]) -> Result<Ask, String> {
@@ -126,6 +139,8 @@ pub fn parse(args: &[String]) -> Result<Ask, String> {
             if kind != "claude" && kind != "codex" {
                 return Err(format!("--kind is claude or codex, not {kind}."));
             }
+            let (model, effort) = (get("--model"), get("--effort"));
+            crate::serve::spawn::check_launch(&kind, model.as_deref(), effort.as_deref())?;
             let worktree = get("--worktree");
             let base = get("--base");
             if base.is_some() && worktree.is_none() {
@@ -145,6 +160,8 @@ pub fn parse(args: &[String]) -> Result<Ask, String> {
                 base,
                 kind,
                 task,
+                model,
+                effort,
             }))
         }
         other => Err(format!(
