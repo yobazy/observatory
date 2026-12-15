@@ -59,7 +59,7 @@ const HERE_ONLY = new Set([
   "show_main_window", "update_tray", "set_dock_icon", "open_board", "browser_open", "browser_place", "browser_go",
   "browser_navigate", "browser_zoom", "browser_close", "browser_find", "browser_poll", "browser_logs",
   "browser_clear_logs", "browser_comment", "snapshot", "pick_shot", "mockup_open", "mockup_place", "mockup_poll", "mockup_pins", "save_moment", "annotate_moment", "moment_screenshot", "moments_dir",
-  "save_markup", "open_in_editor", "list_editors", "open_worktree", "keep_awake", "control_reply",
+  "save_markup", "open_in_editor", "open_in_app", "list_editors", "open_worktree", "keep_awake", "control_reply",
   "automations_report", "automations_kickstart", "automations_status", "automations_log_preview", "watch_files",
   "unwatch_files", "read_preview_bytes", "open_machine", "machine_check",
 ]);

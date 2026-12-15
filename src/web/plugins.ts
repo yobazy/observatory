@@ -13,9 +13,6 @@ export function openUrl(url: string | URL): Promise<void> {
   window.open(String(url), "_blank", "noopener");
   return Promise.resolve();
 }
-export function openPath(): Promise<void> {
-  return Promise.reject(new Error(NOT_HERE));
-}
 export function revealItemInDir(): Promise<void> {
   return Promise.reject(new Error(NOT_HERE));
 }

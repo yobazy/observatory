@@ -31,6 +31,7 @@ mod mockup;
 mod moments;
 mod nebula_setup;
 mod notes;
+mod open_in_app;
 mod pastes;
 mod permission_claude;
 mod permission_hooks;
@@ -428,6 +429,7 @@ pub fn run() {
             dock::set_dock_icon,
             editor::list_editors,
             editor::open_in_editor,
+            open_in_app::open_in_app,
             show_main_window,
         ])
         .build(tauri::generate_context!())
