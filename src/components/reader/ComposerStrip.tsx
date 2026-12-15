@@ -5,11 +5,15 @@
 //
 // Each part is a button. Mode opens the project's Permissions row unless
 // `onMode` says otherwise; model does nothing unless `onModel` is given.
-// Both hand over the button, for a menu to hang from.
+// Both hand over the button, for a menu to hang from (StripMenus.tsx), and
+// model the context's reading too. A model or effort switched from there is
+// said here at once (stripSwitch.ts), before nebula or the log know of it.
 import { useMemo, type MouseEvent } from "react";
 import { projectPermissions, useCards } from "../../nebula/cards";
-import { gauge, type TContext } from "../../nebula/contextGauge";
+import { gauge, type Gauge, type TContext } from "../../nebula/contextGauge";
 import { stripParts } from "../../nebula/composerStrip";
+import { afterSwitch } from "../../nebula/stripMenus";
+import { useSwitched } from "../../nebula/stripSwitch";
 import { useThreadHealth } from "../../nebula/healthLoad";
 import { leadIds } from "../../nebula/lead";
 import { PERMISSION_LINES } from "../../nebula/settingsPages";
@@ -25,7 +29,7 @@ export function ComposerStrip(p: {
   agent: Agent;
   context?: TContext;
   onMode?: (at: HTMLButtonElement) => void;
-  onModel?: (at: HTMLButtonElement) => void;
+  onModel?: (at: HTMLButtonElement, g: Gauge | null) => void;
 }) {
   const { agent, context } = p;
   const state = useAppState();
@@ -37,7 +41,8 @@ export function ComposerStrip(p: {
   const project = projectOfAgent(state, agent.id);
   const perms = projectPermissions(project ? cards[project.id] : null, state.prefs.permissionsDefault);
   const lead = leadIds(cards, state.prefs.topLead).has(agent.id);
-  const parts = stripParts({ level: lead ? null : perms.level, model: agent.model, effort: agent.effort, ran: context?.model, gauge: g });
+  const now = afterSwitch({ model: agent.model, effort: agent.effort, ran: context?.model ?? null, ranAt: context?.at ?? null }, useSwitched(agent));
+  const parts = stripParts({ level: lead ? null : perms.level, ...now, gauge: g });
   const openMode = (at: HTMLButtonElement) =>
     p.onMode
       ? p.onMode(at)
@@ -48,6 +53,7 @@ export function ComposerStrip(p: {
         <button
           type="button"
           className={`rd-strip-part${parts.mode.free ? " is-free" : ""}`}
+          aria-haspopup={p.onMode ? "menu" : undefined}
           onMouseDown={keepFocus}
           onClick={(e) => openMode(e.currentTarget)}
           title={`${parts.mode.word}: ${PERMISSION_LINES[perms.level]} ${perms.from === "global" ? "The app's default." : `${project?.name ?? "The project"}'s own setting.`}`}
@@ -58,8 +64,9 @@ export function ComposerStrip(p: {
       <button
         type="button"
         className={`rd-strip-part rd-strip-model${p.onModel ? "" : " is-still"}`}
+        aria-haspopup={p.onModel ? "menu" : undefined}
         onMouseDown={keepFocus}
-        onClick={(e) => p.onModel?.(e.currentTarget)}
+        onClick={(e) => p.onModel?.(e.currentTarget, g)}
         title={`${agent.name} runs on ${parts.model}`}
       >
         {parts.model}
