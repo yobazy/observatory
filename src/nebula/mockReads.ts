@@ -9,7 +9,7 @@ import { getState } from "./store";
 import { mockTranscript } from "./mock";
 import { longThread } from "./mockThread";
 import { stepsThread } from "./mockSteps";
-import { contextThread } from "./mockContext";
+import { contextThread, demoContext } from "./mockContext";
 import type { Entry, TStep, Transcript } from "./transcript";
 
 const SIZE = 600;
@@ -52,7 +52,10 @@ export function mockRead(agentId: string, from: number | null): Transcript | nul
   if (mode === "steps") return { entries: stepsThread(root, Math.floor(started / 1000)), dropped: 0, turnEndedAt: started - 60_000 };
   const meter = mode && mode !== "long" ? contextThread(mode, mockTranscript(s, agentId)?.entries ?? [], started) : null;
   if (meter) return meter;
-  if (mode !== "long") return mockTranscript(s, agentId);
+  if (mode !== "long") {
+    const t = mockTranscript(s, agentId);
+    return t && !t.context && t.entries.length ? { ...t, context: demoContext(agentId, s.agents[agentId]?.kind ?? "claude", started) } : t;
+  }
   const entries = liveLongThread(root, Date.now());
   return { entries: from === null ? entries : entries.filter((e) => e.n >= from), dropped: 0 };
 }
