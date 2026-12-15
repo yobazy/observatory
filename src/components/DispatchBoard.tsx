@@ -227,7 +227,7 @@ export function DispatchBoard({ onOpenList }: { onOpenList: () => void }) {
       <div className="usage-body board-body">
         {groups[0]?.key !== "needs" && triage}
         {rows.length === 0 ? (
-          <Empty line="Nothing dispatched yet" action={{ label: "Paste your to-do list", keys: "⇧⌘N", run: () => onOpenList() }} />
+          <Empty icon="board" line="Nothing dispatched yet. Paste a to-do list and each line becomes a thread here." action={{ label: "Paste your to-do list", keys: "⇧⌘N", run: () => onOpenList() }} />
         ) : (
           groups.map((g) => (
             <Fragment key={g.key}>

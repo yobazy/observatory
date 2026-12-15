@@ -25,7 +25,7 @@ import { AgentDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
 import { useTurn } from "./TurnStrip";
 import { TurnMarks } from "./TurnMarks";
-import { Empty, Pending, ToneMark, useLoadPhase } from "./Marks";
+import { Empty, newTask, Pending, ToneMark, useLoadPhase } from "./Marks";
 
 /** The feed's rows, from the store: also the rail's count. */
 export function useInboxFeed(): FeedRow[] {
@@ -136,9 +136,10 @@ export function InboxFeed() {
         <Pending phase={load.phase} rows={4} />
       ) : rows.length === 0 ? (
         <Empty
+          icon="inbox"
           mark={state.loaded ? "good" : "none"}
-          line={state.loaded ? "Nothing needs you" : "Loading…"}
-          title={state.loaded ? "Threads waiting on you, finished while you were away, or flagged to follow up show up here." : undefined}
+          line={state.loaded ? "Nothing needs you. Threads waiting on you, finished or flagged to follow up land here." : "Loading…"}
+          action={state.loaded ? { label: "New task", keys: "⌘N", run: newTask } : undefined}
         />
       ) : (
         feedGroups(rows, now, WEEK_START).map((g) => (

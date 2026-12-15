@@ -324,7 +324,7 @@ function ProjectBars({
   selected: string | null;
   onSelect: (key: string) => void;
 }) {
-  if (!rows.length) return <Empty line="No usage in this range" />;
+  if (!rows.length) return <Empty icon="gauge" line="No usage in this range. Each project's spend shows here once its threads run." />;
   const tokenMode = total === 0 && rows.some((r) => r.tokens > 0);
   const amount = (r: ProjectRow) => tokenMode ? r.tokens : r.cost;
   const max = Math.max(...rows.map(amount), 1);
@@ -408,7 +408,7 @@ function DailyBars({ daily }: { daily: UsageSummary["daily"] }) {
 
 function TaskTable({ summary }: { summary: UsageSummary }) {
   const rows = summary.tasks.slice(0, 12);
-  if (!rows.length) return <Empty line="No tasks in this range" />;
+  if (!rows.length) return <Empty icon="gauge" line="No tasks in this range. Each task's tokens and cost list here once it runs." />;
   return (
     <table className="task-table">
       <thead>

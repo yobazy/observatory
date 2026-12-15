@@ -185,8 +185,9 @@ export function ReviewView() {
         <p className="usage-empty">Reading the diff…</p>
       ) : diff.files.length === 0 ? (
         <Empty
+          icon="file"
           mark="good"
-          line={scope === "uncommitted" ? "Nothing uncommitted" : `No changes since this branch left ${base}`}
+          line={scope === "uncommitted" ? "Nothing uncommitted. A thread's edits show here for review before they're committed." : `No changes since this branch left ${base}. Its commits show here for review.`}
           action={scope === "uncommitted" && base ? { label: "Show whole branch", run: () => setScope("branch") } : undefined}
         />
       ) : (

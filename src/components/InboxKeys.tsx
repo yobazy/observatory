@@ -18,9 +18,9 @@ export function InboxKeys() {
   );
 }
 
-/** Decisions with nothing waiting: a ✓ and one line, the why on hover. */
+/** Decisions with nothing waiting: its icon in a ✓'s green, one sentence, the why on hover. */
 export function InboxEmpty() {
-  return <Empty className="inbox-empty" mark="good" line="Nothing waits on you" title="Threads you answer here show above as they move on." />;
+  return <Empty className="inbox-empty" icon="fork" mark="good" line="Nothing waits on you. When a thread asks you to choose, the question lands here." title="Threads you answer here show above as they move on." />;
 }
 
 /** A path splitting in two: Decisions. */

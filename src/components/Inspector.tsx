@@ -181,7 +181,7 @@ function Inspector({
         {worktree && <InspectorWhere worktree={worktree} />}
         <div className="insp-body" role="tabpanel" aria-label={TAB_LABEL[tab]}>
           {!worktree ? (
-            <Empty className="insp-empty" line="No thread open" title="Open a thread to see its changes, files, pull request, servers, plan and details here." />
+            <Empty className="insp-empty" icon="panel" line="No thread open. Open one to see its changes, files, PR, servers, plan and details here." />
           ) : tab === "changes" ? (
             <InspectorChanges worktree={worktree} agent={agent} />
           ) : tab === "files" ? (
