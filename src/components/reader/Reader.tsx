@@ -46,6 +46,7 @@ import { SubagentSheet, useSheets } from "./Subagents";
 import { Actions, useActions, type RowProps } from "./ReaderRows";
 import { AboutSelection } from "./HoverTools";
 import { RowList } from "./RowList";
+import { useEarlierSteps } from "./EarlierSteps";
 import { useAway, useNewRows } from "./useNewRows";
 import { useTurnLeave } from "./useTurnLeave";
 import { useDockInset } from "./useDockInset";
@@ -224,11 +225,13 @@ export function Reader({
     for (const w of work.values()) if (!(turnOpen[w.prompt] ?? workShows(w, unread))) w.work.forEach((n) => out.add(n));
     return out;
   }, [work, turnOpen, unread, finding]);
+  // The turn under way's earlier runs of steps, behind one line (EarlierSteps.tsx).
+  const earlier = useEarlierSteps({ entries, live: lastLive && !finding, folded, scroller, setTop: scroll.setTop });
   // A turn's work folding away as you watch is drawn a moment longer.
   const leaves = useTurnLeave(entries, lastLive, work, turnOpen, unread);
   // (Opened again mid-fade, it just stays.)
   const going = useMemo(() => new Set([...leaves].filter((n) => folded.has(n))), [leaves, folded]);
-  const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && (!folded.has(e.n) || going.has(e.n))), [entries, foldTo, folded, going]);
+  const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && !earlier.hidden.has(e.n) && (!folded.has(e.n) || going.has(e.n))), [entries, foldTo, folded, going, earlier.hidden]);
   // The New line, over the first row shown from where it starts.
   const mark = useNewRows(t?.entries, unread, away, readerEl);
   const markAt = mark ? (shown.find((e) => e.n >= mark.n && !going.has(e.n))?.n ?? null) : null;
@@ -447,7 +450,7 @@ export function Reader({
                     {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
                     {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
                     <StepSource.Provider value={agent.session_id ? stepSource : null}>
-                      <RowList shown={shown} leaving={going} rowOf={rowOf} />
+                      <RowList shown={shown} leaving={going} rowOf={rowOf} fold={earlier.fold} />
                     </StepSource.Provider>
                     <Compacting agent={agent} known={t.compactions?.length ?? 0} />
                     {outbox && !landed && (

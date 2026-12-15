@@ -95,7 +95,7 @@ const agents: Agent[] = [
   agent("a2", "w1", "Sequential Cart Sync", "needs_feedback", 4, ["make cart sync apply one update at a time"]),
   agent("a3", "w1", "Sync Retry Backoff", "finished", 12, ["add exponential backoff when a cart sync fails"], { unseen: true, effort: "high" }),
   agent("a4", "w2", "Invoice Webhooks", "running", 2, ["handle invoice.paid webhooks idempotently"], { kind: "codex", model: "gpt-5.5" }),
-  agent("a5", "w0", "Product URL Slugs", "finished", 95, ["accept unicode product names in URL slugs"]),
+  agent("a5", "w0", "Product URL Slugs", localStorage.getItem("mock.reader") === "working" ? "running" : "finished", 95, ["accept unicode product names in URL slugs"]),
   agent("a6", "wm0", "Hero Section Redesign", "needs_feedback", 9, ["rework the hero so the pricing grid leads"]),
   agent("a7", "wm0", "Lighthouse Fixes", "finished", 60 * 26, ["get lighthouse perf above 95"], { effort: "medium" }),
   agent("a8", "wm1", "Orders Command Menu", "finished", 60 * 3, ["add a cmd+k menu for orders"], { unseen: true }),

@@ -1,20 +1,21 @@
 // The work between replies: runs of tool calls, what was thought before
 // them, and the todo lists they keep.
-import { memo, useContext, useState } from "react";
+import { memo, useContext } from "react";
 import {
   EDITS,
   countsLine,
-  failedReason,
+  failedStep,
   runSucceeded,
   stepCounts,
   stepExit,
   stepTook,
-  stepsSentence,
   thoughtLine,
   toolName,
   type Entry,
+  type TStep,
 } from "../../nebula/transcript";
 import { hasOutput } from "../../nebula/stepOutput";
+import { runLines } from "../../nebula/stepFold";
 import { currentTodo, isPlanStep, planStepSaid, todosDone, type EntryPlan, type Todo, type TodoStatus } from "../../nebula/readerTodos";
 import { isSubagentStep, subagentOf, type Subagent } from "../../nebula/subagents";
 import { parseStepDiff } from "../../nebula/readerDiff";
@@ -89,6 +90,27 @@ export function DockedTodos({ todos }: { todos: Todo[] }) {
   );
 }
 
+/** What failed in a run, as one line in the error colour that opens to
+ *  each failed call and what it printed. */
+function FailedLine({ line, steps }: { line: string; steps: TStep[] }) {
+  const src = useContext(StepSource);
+  return (
+    <details className="rd-steps-warn">
+      <summary>{line}</summary>
+      <ul>
+        {steps.map((s, i) => (
+          <li key={i}>
+            <span className="rd-tool">{toolName(s.tool)}</span>
+            {s.target && <span className="rd-warn-target">{s.target}</span>}
+            {stepExit(s) && <span className="rd-step-meta is-bad">{stepExit(s)}</span>}
+            {(s.detail || (src && hasOutput(s))) && <StepOutput step={s} />}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /** What Claude thought before a reply or a run of steps: "Thought for 12s". */
 export const Thought = memo(function Thought({ thought }: { thought: NonNullable<Entry["thought"]> }) {
   return (
@@ -100,10 +122,11 @@ export const Thought = memo(function Thought({ thought }: { thought: NonNullable
 
 /** A run of tool calls, said in one sentence that opens to each call: a
  *  live run's sentence pulses, a settled one where every call worked gets a
- *  check, and what failed and what Stop cut short are counted beside it.
- *  Folded, a failure keeps the last line it printed in view. A command says
- *  how long it took, and its exit code when it failed; each call's output
- *  shows when asked.
+ *  check, and what Stop cut short is counted beside it. What failed reads as
+ *  one warning line under it ("⚠ Failed · Ran npm test", stepFold.ts) that
+ *  opens to what it printed; a run where every call failed is only that
+ *  line. A command says how long it took, and its exit code when it failed;
+ *  each call's output shows when asked.
  *  Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
  *  src/renderer/src/components/native-chat/tools/runs/NativeChatToolRun.tsx,
  *  src/renderer/src/components/native-chat/tools/tasks/NativeChatBackgroundTaskRun.tsx */
@@ -136,12 +159,10 @@ export const Steps = memo(function Steps({
     const sub = subagentOf(s, { running: subsRunning, thisTurn });
     return sub ? [sub] : [];
   });
-  const counts = stepCounts(others);
-  const failed = counts.failed;
+  const cut = countsLine({ ...stepCounts(others), failed: 0 });
   const running = live && others.some((s) => s.ok === null);
   const done = runSucceeded(others, running);
-  const [open, setOpen] = useState(false);
-  const reason = !open && failed ? failedReason(others) : null;
+  const { say, warn } = runLines(others, running);
   const src = useContext(StepSource);
   // Which files the run's steps name are there, asked once for all of them.
   const files = entry.steps.map((s) => (FILE_TOOLS.has(s.tool) && s.target.startsWith("/") ? s.target : ""));
@@ -161,12 +182,11 @@ export const Steps = memo(function Steps({
     <>
       <details
         data-n={entry.n}
-        className={`rd-steps${failed ? " has-failed" : ""}${fresh ? " is-new" : ""}`}
-        onToggle={(e) => setOpen(e.currentTarget.open)}
+        className={`rd-steps${say ? "" : " has-failed"}${fresh ? " is-new" : ""}`}
       >
         <summary aria-live="polite">
-          <span className={`rd-steps-say${running ? " is-live" : ""}`}>{stepsSentence(others, running)}</span>
-          {countsLine(counts) && <span className="rd-steps-failed"> · {countsLine(counts)}</span>}
+          <span className={`rd-steps-say${running ? " is-live" : ""}`}>{say ?? warn}</span>
+          {cut && <span className="rd-steps-failed"> · {cut}</span>}
           {done && (
             <span className="rd-steps-done" aria-label="All done">
               ✓
@@ -221,11 +241,7 @@ export const Steps = memo(function Steps({
           })}
         </ul>
       </details>
-      {reason && (
-        <p className="rd-steps-why" title={reason}>
-          {reason}
-        </p>
-      )}
+      {say && warn && <FailedLine line={warn} steps={others.filter(failedStep)} />}
       {rows}
     </>
   );
