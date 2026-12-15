@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { answersSaid, answerText, openDecisions, readCard, suggested, typedAnswers } from "../../nebula/replycard";
 import { revisions, seenOf, stalePicks, type Seen } from "../../nebula/askVersions";
+import { withPreselect } from "../../nebula/confirmPick";
 import type { Entry } from "../../nebula/transcript";
 import type { Queued } from "../../nebula/queue";
 import type { Undecided } from "./OpenDecisions";
@@ -29,7 +30,9 @@ export interface SentAnswers {
  *  the app runs. */
 const dismissedFor = new Map<string, Set<number>>();
 
-export function useDecisions(entries: Entry[], thread: string, draft: string, setDraft: (text: string) => void, queue: Queued[] | undefined) {
+/** `preselect`: the setting "Preselect the recommended option", which picks
+ *  the reply's own pick on each decision until you pick another. */
+export function useDecisions(entries: Entry[], thread: string, draft: string, setDraft: (text: string) => void, queue: Queued[] | undefined, preselect: boolean) {
   const [tapped, setTapped] = useState<Taps>(NO_TAPS);
   // The latest reply, while you haven't spoken since.
   const latest = useMemo(() => {
@@ -62,10 +65,16 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   // Taps made on a version of a decision that isn't the one up now: the
   // reply was replaced, a newer one came, or it asks differently.
   const stale = useMemo(() => stalePicks(tapped.picks, tapped.seen, latest, latestCard), [tapped, latest, latestCard]);
-  const picks = useMemo(
-    () => (stale.length ? Object.fromEntries(Object.entries(tapped.picks).filter(([n]) => !stale.includes(Number(n)))) : tapped.picks),
-    [tapped.picks, stale],
-  );
+  // What the latest card recommends, offered in the empty box like the
+  // terminal's ghost text: Tab taps those answers, Enter sends them.
+  const recommended = useMemo(() => (latestCard ? suggested(latestCard) : {}), [latestCard]);
+  const picks = useMemo(() => {
+    const kept = stale.length ? Object.fromEntries(Object.entries(tapped.picks).filter(([n]) => !stale.includes(Number(n)))) : tapped.picks;
+    // A pick taken back on an earlier reply doesn't keep this one's unpicked.
+    const own = tapped.entry === latest ? kept : Object.fromEntries(Object.entries(kept).filter(([, l]) => l));
+    // Not once you've answered it: what went shows until your message lands.
+    return withPreselect(own, recommended, preselect && !(queued.entry === latest && stillGoing));
+  }, [tapped, stale, latest, recommended, preselect, queued.entry, stillGoing]);
   const changedNow = [...new Set([...(changed.entry === latest ? changed.ns : []), ...stale])];
   // Taps, each kept with the version of its decision on the card now.
   const tap = (next: Record<number, string>) => {
@@ -103,9 +112,6 @@ export function useDecisions(entries: Entry[], thread: string, draft: string, se
   const dismiss = (d: Undecided) => setDismissed((x) => new Set(x).add(d.entry));
   // Decisions a later reply asks again, and the newest asking of each.
   const revs = useMemo(() => revisions(entries), [entries]);
-  // What the latest card recommends, offered in the empty box like the
-  // terminal's ghost text: Tab taps those answers, Enter sends them.
-  const recommended = useMemo(() => (latestCard ? suggested(latestCard) : {}), [latestCard]);
   return {
     latest,
     latestEntry,

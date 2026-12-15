@@ -12,9 +12,12 @@ import { CardReply, Md, Where, toHtml } from "./reader";
 import { Asked, EarlierDecisions } from "./InboxCard";
 import { QuickAnswer } from "./QuickAnswer";
 import { NO_ANSWER, backLines, dropStale, firstQuestion, outgoing, pickedWords, recommendedFor, staleIn, withPicks, type Answer } from "../nebula/inboxAnswers";
-import { InboxEmpty, InboxKeys } from "./InboxKeys";
+import { ForkGlyph, InboxEmpty, InboxKeys } from "./InboxKeys";
 import { Pending, useLoadPhase } from "./Loaded";
 import { ListMotion } from "./ListMotion";
+import { withPreselect } from "../nebula/confirmPick";
+
+export { ForkGlyph } from "./InboxKeys";
 
 const keyOf = (w: Waiting) => `${w.agent.id}:${w.prompt ? `p${w.agent.status_changed_at}` : w.n}`;
 
@@ -471,7 +474,11 @@ function InboxItem({
   // Picks made on a version of a decision that isn't up now don't count,
   // and their decisions are marked to pick again.
   const stale = staleIn(card, waiting.n, answer);
-  const picks = stale.length ? dropStale(answer, stale).picks : answer.picks;
+  const recommended = useMemo(() => suggested(card), [card]);
+  // With "Preselect the recommended option" on, the reply's pick is picked
+  // on each decision you haven't touched.
+  const preselect = useAppState().prefs.preselectRecommended === true;
+  const picks = withPreselect(stale.length ? dropStale(answer, stale).picks : answer.picks, recommended, preselect);
   const changed = [...new Set([...answer.changed, ...stale])];
   const [flashKey, setFlashKey] = useState(0);
   const setDraft = (draft: string) => onAnswer((a) => ({ ...a, draft }));
@@ -481,7 +488,6 @@ function InboxItem({
   const earlier = waiting.earlier.filter((d) => !away.has(d.entry));
   const typed = typedAnswers(card, draft);
   const shown = { ...typed.picks, ...Object.fromEntries(Object.entries(picks).filter(([, l]) => l)) };
-  const recommended = useMemo(() => suggested(card), [card]);
   const backSaid = backLines(earlier, answer);
   // Answers to earlier replies keep a paragraph of their own, as in the Read view.
   const text = outgoing(earlier, { ...answer, picks });
@@ -580,7 +586,7 @@ function InboxItem({
       <ItemHead agent={agent} project={project} branch={branch} keys={keys} />
       {asked && <Asked text={asked} />}
       <Where.Provider value={{ from: agent.id, root, prUrl: null, turnEndedAt: null }}>
-        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} changed={changed} flashKey={flashKey} />
+        <CardReply card={card} pair={null} compact from={agent.id} live sent={false} picks={shown} onPick={pick} onConfirm={() => void send()} changed={changed} flashKey={flashKey} />
       </Where.Provider>
       {earlier.length > 0 && (
         <EarlierDecisions
@@ -808,14 +814,5 @@ export function InboxEntry() {
       <span className="side-stat-value">{count ?? "–"}</span>
       <span className="side-stat-label">Decisions</span>
     </button>
-  );
-}
-
-/** A path splitting in two: Decisions. */
-export function ForkGlyph() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-      <path d="M8 2.5v4M8 6.5 4.5 10v3.5M8 6.5l3.5 3.5v3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }

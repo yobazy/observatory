@@ -1,9 +1,13 @@
 // A card's decisions (Reader.tsx's CardReply): each question with its
-// options as buttons, the reply's own pick first among equals, Other… and
-// Decline, and the folded line a decision asked again later leaves behind.
+// options as radio rows (a bold label, what picking it does in grey under
+// it, its letter at the right), the reply's own pick first among equals,
+// Other… and Decline, and the folded line a decision asked again later
+// leaves behind. A pick waits for Confirm (CardReply), or a double-click or
+// Enter on the picked row.
 
 import { Fragment, useState, type ReactNode } from "react";
-import { DECLINE, type Card } from "../nebula/replycard";
+import "./decisionOptions.css";
+import { DECLINE, type Card, type Option } from "../nebula/replycard";
 import { withReason } from "../nebula/needsYouWhy";
 import { Md, toHtml } from "./reader/Md";
 
@@ -27,9 +31,10 @@ export function AskText({ n, text, tag }: { n: number; text: string; tag?: React
   );
 }
 
-/** One decision on a card: its question, its options as buttons with the
- *  reply's own pick (`def`) first among equals, Other… and a quiet Decline.
- *  Focused, Enter takes the default. */
+/** One decision on a card: its question, its options as radio rows with
+ *  the reply's own pick (`def`) first among equals, Other… and a quiet
+ *  Decline. A click or an option's letter picks it; a double-click or Enter
+ *  on the picked one sends (`onConfirm`). Focused, Enter takes the default. */
 export function AskRow({
   ask: a,
   def,
@@ -38,6 +43,7 @@ export function AskRow({
   sent,
   pick,
   onPick,
+  onConfirm,
 }: {
   ask: Card["asks"][number];
   def: string | undefined;
@@ -46,10 +52,15 @@ export function AskRow({
   sent: boolean;
   pick: string;
   onPick: (n: number, letter: string) => void;
+  onConfirm?: () => void;
 }) {
   const declined = pick === DECLINE;
   const written = pick.length > 1 && !declined ? pick : "";
   const takesEnter = live && !!def && a.options.length > 0;
+  // Picking is a radio's: the picked one stays picked.
+  const choose = (letter: string) => {
+    if (live && pick !== letter) onPick(a.n, letter);
+  };
   return (
     <div
       className={`rd-q${changed ? " is-changed" : ""}`}
@@ -57,6 +68,15 @@ export function AskRow({
       tabIndex={takesEnter ? 0 : undefined}
       aria-label={takesEnter ? `Decision ${a.n}. Enter takes ${def}, the reply's pick` : undefined}
       onKeyDown={(e) => {
+        // An option's letter picks it, from anywhere in the decision but a text box.
+        const byKey = !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement) && e.key.length === 1;
+        const keyed = byKey ? a.options.find((o) => o.letter === e.key.toUpperCase()) : undefined;
+        if (live && keyed) {
+          e.preventDefault();
+          e.stopPropagation();
+          choose(keyed.letter);
+          return;
+        }
         if (!takesEnter || e.key !== "Enter" || e.target !== e.currentTarget || e.nativeEvent.isComposing) return;
         e.preventDefault();
         e.stopPropagation();
@@ -83,19 +103,41 @@ export function AskRow({
         </p>
       )}
       {a.options.length > 0 && (
+        <div className="rd-picks" role="radiogroup" aria-label={`Decision ${a.n}`}>
+          {a.options.map((o) => {
+            const on = pick === o.letter;
+            return (
+              <button
+                key={o.letter}
+                role="radio"
+                className={`rd-pick${on ? (sent ? " is-on is-sent" : " is-on") : ""}${live && def === o.letter ? " is-default" : ""}`}
+                disabled={!live}
+                aria-checked={on}
+                title={sent && on ? "You answered this" : live && def === o.letter ? "The reply's pick" : undefined}
+                onClick={() => choose(o.letter)}
+                onDoubleClick={() => live && onConfirm?.()}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || !on || !onConfirm || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onConfirm();
+                }}
+              >
+                <span className="rd-pick-mark" aria-hidden />
+                <span className="rd-pick-text">
+                  <span className="rd-pick-label" dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+                  {o.detail && <span className="rd-pick-detail" dangerouslySetInnerHTML={{ __html: toHtml(o.detail, true) }} />}
+                </span>
+                <kbd className="rd-pick-key" aria-hidden>
+                  {o.letter}
+                </kbd>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {a.options.length > 0 && (live || written || declined) && (
         <span className="rd-opts">
-          {a.options.map((o) => (
-            <button
-              key={o.letter}
-              className={`rd-opt${pick === o.letter ? (sent ? " is-on is-sent" : " is-on") : ""}${live && def === o.letter ? " is-default" : ""}`}
-              disabled={!live}
-              aria-pressed={pick === o.letter}
-              title={sent && pick === o.letter ? "You answered this" : live && def === o.letter ? "The reply's pick" : undefined}
-              onClick={() => onPick(a.n, o.letter)}
-            >
-              <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
-            </button>
-          ))}
           {(live || written) && <OtherAnswer value={written} live={live} sent={sent} onSet={(v) => onPick(a.n, v)} />}
           {(live || declined) && (
             <button
@@ -111,6 +153,17 @@ export function AskRow({
         </span>
       )}
     </div>
+  );
+}
+
+/** An option on one line, as the folded and earlier-decision lists show it:
+ *  its label, then what picking it does in grey after a dash. */
+export function OptionText({ option: o }: { option: Option }) {
+  return (
+    <span>
+      <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+      {o.detail && <span className="rd-opt-detail" dangerouslySetInnerHTML={{ __html: ` — ${toHtml(o.detail, true)}` }} />}
+    </span>
   );
 }
 
@@ -136,7 +189,7 @@ export function SupersededAsk({ ask: a, said }: { ask: Card["asks"][number]; sai
           {a.options.map((o, i) => (
             <Fragment key={o.letter}>
               {i > 0 && " · "}
-              <b>{o.letter}</b> <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+              <b>{o.letter}</b> <OptionText option={o} />
             </Fragment>
           ))}
         </p>

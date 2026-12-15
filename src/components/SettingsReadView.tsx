@@ -79,6 +79,19 @@ export function ReadView() {
           onChange={(on) => void savePrefs({ ...prefs, chatBubbles: on ? undefined : false })}
         />
       </Setting>
+      <Setting id="preselect-recommended">
+        <div className="setting-text">
+          <label className="setting-label" htmlFor="set-preselect-recommended">
+            Preselect the recommended option
+          </label>
+          <span className="setting-hint">A decision starts with the reply's own pick picked, so Confirm sends it at once. Off, Confirm waits for you to pick.</span>
+        </div>
+        <Switch
+          id="set-preselect-recommended"
+          on={prefs.preselectRecommended === true}
+          onChange={(on) => void savePrefs({ ...prefs, preselectRecommended: on || undefined })}
+        />
+      </Setting>
       <Setting id="notes-folder">
         <div className="setting-text">
           <span className="setting-label">Notes folder</span>

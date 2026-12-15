@@ -113,8 +113,7 @@ export function Reader({
     () => [...new Set(entries.flatMap((e) => (e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [])))],
     [entries],
   );
-  const galleryKey = pictures.join("\n");
-  const gallery = useMemo(() => pictures, [galleryKey]);
+  const gallery = useMemo(() => pictures, [pictures.join("\n")]);
   const where = useMemo(() => ({ from: agent.id, root, prUrl: s.prUrl, turnEndedAt, gallery }), [agent.id, root, s.prUrl, turnEndedAt, gallery]);
   const bubbles = prefs.chatBubbles !== false;
   const thread = `${agent.id}:${agent.session_id}`;
@@ -144,7 +143,7 @@ export function Reader({
   // Its pastes, history, steering and permission prompts (useReply.ts).
   const reply = useReply({ agent, thread, entries, d, box, question, onPick, atPrompt, queue });
   const waiting = agent.status === "needs_feedback";
-  const dec = useDecisions(entries, thread, draft, setDraft, queue);
+  const dec = useDecisions(entries, thread, draft, setDraft, queue, prefs.preselectRecommended === true);
   const { latest, latestCard } = dec;
   // A command run outside any turn: the status won't say, so this does.
   const run = s.runs?.[0];
@@ -319,6 +318,7 @@ export function Reader({
   // What the rows ask of the Read view, as one object that stays put.
   const actions = useActions({
     pick: dec.pick,
+    confirm: () => void send(false),
     close: () => closeThread(agent),
     toggleCheckIn: () => setCheckIn(agent.id, !checkIn.on),
     saveNote: (text: string) => void saveNote(agent, text),

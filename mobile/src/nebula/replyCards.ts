@@ -4,6 +4,7 @@
 // card's quick buttons, and whether a card is simple enough to answer from
 // Home. Pure, so its tests run under Node.
 import { answersSaid, answerText, asksYou, readCard, type Ask, type Card } from "@shared/nebula/replycard";
+import { optionText } from "@shared/nebula/askOptions";
 
 export type CardEntry = { n: number; kind: string; text: string };
 export type Picks = Record<number, string>;
@@ -119,14 +120,14 @@ export function answerableInline(card: Card): boolean {
   if (!asks.length || asks.length > 3 || asks.length !== card.asks.filter((a) => !a.superseded).length) return false;
   // Something else to do, listed beside the decisions ("- Restart the plugin").
   if (/^\s*([-*•]|\d+[.)])\s/m.test(card.asksNote)) return false;
-  return asks.every((a) => a.options.length <= 4 && a.options.every((o) => o.label.length <= 48));
+  return asks.every((a) => a.options.length <= 4 && a.options.every((o) => optionText(o).length <= 48));
 }
 
 /** The decisions you picked are still asked the same way in `now`: same
  *  number, question and options. If the reply changed under you, nothing
  *  is sent, as on the desktop. */
 export function sameAsks(was: Card, now: Card, picks: Picks): boolean {
-  const key = (a: Ask) => JSON.stringify([a.text, a.options.map((o) => [o.letter, o.label])]);
+  const key = (a: Ask) => JSON.stringify([a.text, a.options.map((o) => [o.letter, optionText(o)])]);
   return Object.keys(picks).every((k) => {
     const a = was.asks.find((x) => x.n === Number(k));
     const b = now.asks.find((x) => x.n === Number(k));
