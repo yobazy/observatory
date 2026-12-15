@@ -5,7 +5,7 @@
 
 use super::super::lex::Word;
 use super::super::places::{glob_meets, sensitive, GUARDED, SECRETS};
-use super::super::{checkout_of, follow, Call, Place};
+use super::super::{caches_no, checkout_of, follow, Call, Place};
 use super::{assignment, Cand, Use, Walk};
 use std::path::{Path, PathBuf};
 
@@ -125,11 +125,14 @@ impl Walk<'_> {
                     if let Some(Call::Deny(why)) = self.check.refused(&p, &place) {
                         return Err(why);
                     }
+                    if place == Place::Caches && how == Use::Written {
+                        return Err(caches_no(&p));
+                    }
                     exact.push(p.clone());
                     if place == Place::WhatsApp {
                         continue;
                     }
-                    if self.check.guarded(&p) {
+                    if how != Use::Read && self.check.guarded(&p) {
                         return Err(format!(
                             "{} runs code or sets Claude's own rules, so Run free doesn't run commands that name it. Read it with the Read tool.",
                             p.display()
@@ -143,6 +146,13 @@ impl Walk<'_> {
                     }
                 }
                 Cand::Pattern(p) => {
+                    let caches = self.check.home.join("Library/Caches");
+                    if p.starts_with(&caches) {
+                        if how == Use::Written {
+                            return Err(caches_no(&p));
+                        }
+                        continue;
+                    }
                     for s in sensitive(&self.check.home, self.check.own()) {
                         match glob_meets(&p, &s) {
                             Some(true) => {

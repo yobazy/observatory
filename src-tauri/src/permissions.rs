@@ -28,14 +28,17 @@
 //!     --global`, Claude's settings and hooks in any `.claude` folder,
 //!     Observatory's and nebula's own config and binary, any `claude` on your
 //!     PATH, user systemd units, and crontab edits), so a thread can't take
-//!     this hook or bypass mode's launcher out. File tools still read them; a
-//!     shell command naming one is refused, since it can't be told from a read;
+//!     this hook or bypass mode's launcher out. File tools and read-only
+//!     commands still read them; any other command naming one is refused;
 //!   - one part of `~/Library` it lets threads read: WhatsApp's shared folder
 //!     (`Group Containers/group.net.whatsapp.WhatsApp.shared`, with its chats
 //!     in `ChatStorage.sqlite` and photos in `Message/Media`), so a project's
 //!     script can pull them. Read, Grep and Glob there, `sqlite3` with
 //!     `-readonly` or only queries, and `cp`/`rsync` out of it are allowed;
 //!     writing, deleting or moving anything in it is refused;
+//!   - `~/Library/Caches` it lets threads read too, never write;
+//!   - a read-only command (`cat`, `grep`, `ls`, `cd`, …) may name a file
+//!     that runs code or sets Claude's rules: reading one changes nothing;
 //!   - it says nothing for the tools that ask you a question rather than for
 //!     permission (`AskUserQuestion`, `ExitPlanMode`).
 //!
@@ -172,12 +175,23 @@ enum Place {
     Temp,
     /// WhatsApp's shared folder: the one part of `~/Library` threads may read.
     WhatsApp,
+    /// `~/Library/Caches`: read freely (a browser Playwright installed, how
+    /// much room caches take), never written.
+    Caches,
     Library,
     Secrets,
     /// Under your home, outside the project.
     Home,
     /// Outside your home: `/usr`, `/dev/null`.
     System,
+}
+
+/// Why a write into `~/Library/Caches` is refused.
+fn caches_no(p: &Path) -> String {
+    format!(
+        "{} is in ~/Library/Caches, which Run free only reads.",
+        p.display()
+    )
 }
 
 /// Tools that ask you a question rather than for permission: left to Claude.
@@ -264,6 +278,8 @@ impl Check {
     fn place(&self, p: &Path) -> Place {
         if p.starts_with(self.home.join(WHATSAPP)) {
             Place::WhatsApp
+        } else if p.starts_with(self.home.join("Library/Caches")) {
+            Place::Caches
         } else if p.starts_with(self.home.join("Library")) {
             Place::Library
         } else if is_secret(&self.home, p) {
@@ -304,6 +320,9 @@ impl Check {
         }
         if place == Place::WhatsApp {
             return if writes { whatsapp_no(&p) } else { Call::Allow };
+        }
+        if place == Place::Caches && writes {
+            return Call::Deny(caches_no(&p));
         }
         if writes && self.guarded(&p) {
             return Call::Deny(format!(

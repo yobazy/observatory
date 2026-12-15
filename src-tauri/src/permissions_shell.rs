@@ -101,6 +101,14 @@ const WRAPPERS: &[(&str, &[&str], usize)] = &[
     ),
     ("watch", &["-n", "--interval"], 0),
 ];
+/// Programs that only read the files they're given, whatever their flags
+/// (`sort -o`, `tree -o`, `rg --pre` write or run, so they aren't here).
+const READ_ONLY: &[&str] = &[
+    "cat", "head", "tail", "less", "more", "wc", "ls", "stat", "file", "grep", "egrep", "fgrep",
+    "diff", "cmp", "du", "readlink", "realpath", "basename", "dirname", "jq", "cut", "column",
+    "nl", "od", "xxd", "hexdump", "strings", "shasum", "md5", "test", "[", "cd", "pushd",
+];
+
 /// Shells whose `-c` runs a command line, and stdin too.
 const SHELLS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh", "fish"];
 /// Interpreters that run code from stdin (with `-`, or no script named).
@@ -132,6 +140,8 @@ enum Cand {
 /// How a path is used: named, written to, or deleted.
 #[derive(Clone, Copy, PartialEq)]
 enum Use {
+    /// Named by a command that only reads (READ_ONLY).
+    Read,
     Named,
     Written,
 }
@@ -246,11 +256,25 @@ impl Walk<'_> {
             self.path(&r.target, if r.write { Use::Written } else { Use::Named })?;
         }
         let words = &cmd.words;
+        let found = self.program(words)?;
+        let reads = found
+            .at
+            .is_some_and(|at| !words[at].var && READ_ONLY.contains(&base(&words[at].text)));
+        let how = if reads { Use::Read } else { Use::Named };
+        // A read-only command may list a guarded file; `xargs` mustn't hand
+        // one on to anything that could change it.
+        if !reads && found.wrapped.iter().any(|w| w == "xargs") {
+            if let Some(p) = piped_paths.iter().find(|p| self.check.guarded(p)) {
+                return Err(format!(
+                    "{} runs code or sets Claude's own rules, so Run free doesn't hand it to `xargs`.",
+                    p.display()
+                ));
+            }
+        }
         let mut paths = Vec::new();
         for w in Self::named(words) {
-            paths.extend(self.path(&w, Use::Named)?);
+            paths.extend(self.path(&w, how)?);
         }
-        let found = self.program(words)?;
         let Some(at) = found.at else {
             self.assign(words);
             return Ok(());

@@ -246,7 +246,6 @@ fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_th
         "python3 fix.py --out=${HOME}/.claude/settings.local.json",
         "git config --global core.hooksPath /tmp/h",
         "npm test && git config --system alias.x '!sh'",
-        "cat ~/.zshrc",
     ] {
         assert!(is_deny(&bash(cmd)), "{cmd}");
     }
@@ -255,6 +254,7 @@ fn changing_startup_files_claude_settings_or_gitconfig_is_refused_and_reading_th
         "git config --global --get user.name",
         "git config --global --list",
         "git log --format=%H -- config",
+        "cat ~/.zshrc",
     ] {
         assert_eq!(bash(cmd), Call::Allow, "{cmd}");
     }

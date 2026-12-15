@@ -375,3 +375,58 @@ fn force_pushing_reads_the_branch_of_the_checkout_it_runs_in() {
     assert_eq!(push(&t, "git push -f origin feature"), Call::Allow);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn read_only_commands_may_name_guarded_files_and_caches() {
+    for cmd in [
+        "grep -n Observatory ~/.claude/settings.json",
+        "cat ~/.zshrc | head",
+        "cd ~/.claude && ls",
+        "ls ~/Library/Caches/ms-playwright",
+        "du -sh ~/Library/Caches/* | sort -rh | head",
+    ] {
+        assert_eq!(bash(cmd), Call::Allow, "{cmd}");
+    }
+    let c = check();
+    assert_eq!(
+        c.judge(
+            "Read",
+            &json!({ "file_path": "/Users/me/Library/Caches/x/log.txt" })
+        ),
+        Call::Allow
+    );
+}
+
+#[test]
+fn guarded_files_and_caches_stay_unwritten() {
+    for cmd in [
+        "cd ~/.claude && echo x > settings.json",
+        "grep -l x ~/.zshrc > ~/.zshrc",
+        "sed -i '' s/a/b/ ~/.zshrc",
+        "ls ~/.zshrc | xargs rm",
+        "echo x > ~/Library/Caches/x",
+        "cp a ~/Library/Caches/x",
+        "ls ~/Library/Preferences",
+        "cat ~/.ssh/id_ed25519",
+    ] {
+        assert!(matches!(bash(cmd), Call::Deny(_)), "{cmd}: {:?}", bash(cmd));
+    }
+    let c = check();
+    assert!(matches!(
+        c.judge(
+            "Write",
+            &json!({ "file_path": "/Users/me/Library/Caches/x" })
+        ),
+        Call::Deny(_)
+    ));
+}
+
+#[test]
+fn a_caches_glob_cant_climb_out_of_caches() {
+    for cmd in [
+        "ls ~/Library/Caches/../Preferences/*",
+        "cat ~/Library/Caches/x/../../Keychains/*",
+    ] {
+        assert!(matches!(bash(cmd), Call::Deny(_)), "{cmd}: {:?}", bash(cmd));
+    }
+}
