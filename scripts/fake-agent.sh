@@ -244,6 +244,20 @@ reply() { # $1 = a prompt, typed or given at start
       sleep 90
       python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD" working-done "$stamp"
       echo "done."; hook Stop ;;
+    # Claude Code's own /model and /effort, as 2.1.347 takes them at its
+    # prompt: no turn and no hooks, a line saying what it set, the command
+    # logged as Claude Code logs one, and each one kept in fake-commands.log
+    # beside the thread's log, so a check can read what the app typed.
+    /model\ * | /effort\ *)
+      name="${line%% *}" args="${line#* }"
+      if [ "$name" = /model ]; then echo "  ⎿  Set model to $args and saved as your default for new sessions"
+      else echo "  ⎿  Set effort level to $args (saved as your default for new sessions)"; fi
+      printf '%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line" >>"$(logdir)/fake-commands.log"
+      python3 -c 'import json,sys,time
+t=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
+name,args=sys.argv[1],sys.argv[2]
+for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</command-message>\n<command-args>{args}</command-args>", "<local-command-stdout>Set "+name[1:]+" to "+args+"</local-command-stdout>"):
+    print(json.dumps({"type":"user","isMeta":c.startswith("<local"),"timestamp":t,"message":{"role":"user","content":c}}))' "$name" "$args" >>"$(logdir)/fake-$$.jsonl" ;;
     # A reply ending on a close verdict, logged where the app reads it.
     safe*) verdict "$line" "✅ Safe to close" ;;
     keep*) verdict "$line" "🟠 Keep open: waiting on you" ;;

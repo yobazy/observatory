@@ -623,7 +623,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
       const picked = cur?.status === "needs_feedback" && /^\d$/.test(String(body.data)), arrives = mockTyped(id, String(body.data));
       // A lead answers what was typed to it, when its turn ends.
       if (LEADS[id] && body.data !== "\r") typedTo[id] = String(body.data).replace(/\x1b\[20[01]~/g, "");
-      if (cur && cur.status !== "running" && (body.data === "\r" || picked)) {
+      if (cur && cur.status !== "running" && (body.data === "\r" || picked) && arrives !== 0) {
         setState((s) => ({ agents: { ...s.agents, [id]: { ...cur, status: "running", status_changed_at: Date.now() } } }));
         const ms = arrives ?? 6_000 + Math.random() * 4_000;
         if (LEADS[id] && typedTo[id]) {
