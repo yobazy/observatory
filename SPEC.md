@@ -1887,6 +1887,8 @@ Acceptance criteria:
 - Given `observatory spawn --model claude-sonnet-5-5 --effort low`, then the CreateAgent the serve sends carries both; given `--effort loud`, then a refusal naming the levels (Rust test).
 - Given the browser preview, the dialog's choice before and after picking (screenshots).
 
+Status: built in #394, merged 2026-12-15. New task shows "model · effort" next to Start (Settings' launch values for the kind, or the preset's) and opens the strip's model menu to pick another for this thread only, sent as `createAgent({ launch })` (`launchFor()` in `startModel.ts`, now createAgent's one rule); a × goes back to Settings'. `observatory spawn --model --effort` reach the serve's CreateAgent over Settings', and an unknown effort is refused with the kind's levels by the command and the serve; the strip's model menu adds "To keep your default, start a new thread on this model instead." Calls: in the footer between the hint and Cancel; hidden for fan-outs and kinds with neither; Codex and Pi efforts only; kept per kind; a pick starts now instead of queueing; `--model` refused when it starts with `-` or has spaces. Not checked: macOS WebKit, the Tauri window, the real daemon, a real cross-machine spawn, the phone.
+
 ### S140: ⌘↩ and Open in its app only open files where threads work
 As a user, I want the app to open only files inside my projects, the scratchpads and its own folders, so that a reply naming some other file (or a program) can't get it opened with one keypress.
 Notes:
@@ -1898,6 +1900,8 @@ Acceptance criteria:
 - Given the capability file, then no `allow-open-path` (test).
 - Given the browser preview, a refused open's flash (screenshot).
 
+Status: built in #393, merged 2026-12-15. One Rust command, `open_in_app`, now opens files for all five callers. It opens a file only when the resolved path is inside a project's checkout or worktrees, the temp folders or the app's data folder, and never a program (by extension or executable bit). The capability no longer has `allow-open-path`, and a refusal flashes its reason. Calls: the webview passes the project folders (from `projectRoots`) and Rust resolves and checks them; folders at home or above are dropped; the program check runs first; the browser preview answers from the path alone. Not checked: the macOS Tauri window and real opens (Linux unit tests and Chromium preview only).
+
 ### S141: Resolved counts answers given in a thread
 As a user, I want a decision I answer in a thread's Read view to show under Resolved too, so that Resolved is everything I answered, not only what I answered from the Decisions panel.
 Notes:
@@ -1908,3 +1912,5 @@ Acceptance criteria:
 - Given an answer sent from a Read view card, then it's in `readResolved()` (unit test on the shared send path).
 - Given the same answer recorded by both paths within a few seconds, then one row (unit test).
 - Given the browser preview, a card answered in the Read view and then the Decisions panel's Resolved (screenshot).
+
+Status: built in #392, merged 2026-12-15. Every desktop send of a decision answer records through one path: `resolvedStore.ts`'s `recordResolved` over the pure `resolvedOf` and `answeredList` in `nebula/resolvedDecisions.ts`, with the same 5 s dedupe. That covers Decisions' sends, a Read view card's picks (tapped, preselected or typed "1 b") and the earlier-decisions tray (`readerAnswer`), so Resolved shows them all, alike. Calls: a Read view message that picks nothing isn't recorded; queued, steered and interrupted sends count; an answer only to earlier decisions names that decision's question in both places. Not checked: macOS WebKit, the Tauri window, the real daemon (Chromium preview only).
