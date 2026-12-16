@@ -62,6 +62,14 @@
           "recordAudioAndroid": true
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Observatory sends the photos and videos you pick to your machine, for a thread's agent to see.",
+          "cameraPermission": "Observatory sends a photo or video you take to your machine, for a thread's agent to see.",
+          "microphonePermission": "Observatory listens only while you dictate or film a video for a reply."
+        }
+      ],
       "expo-asset"
     ],
     "experiments": {
