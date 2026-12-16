@@ -10,6 +10,8 @@ use serde_json::Value;
 /// How much of an error message is kept.
 pub const ERROR_CHARS: usize = 300;
 const WEBHOOK: &str = "n8n-nodes-base.webhook";
+const METHODS: [&str; 6] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
+const STICKY: &str = "n8n-nodes-base.stickyNote";
 
 /// One workflow and its latest runs.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -21,6 +23,21 @@ pub struct Workflow {
     /// It has a Webhook trigger (for running it by hand, S147).
     pub has_webhook: bool,
     pub executions: Vec<Execution>,
+    /// The node a run by hand goes up to (S147): see `end_node`.
+    #[serde(skip)]
+    pub end_node: Option<String>,
+    /// Its Webhook trigger, for running it through its production URL when
+    /// `/run` can't (S147).
+    #[serde(skip)]
+    pub hook: Option<Hook>,
+}
+
+/// A Webhook trigger's production address, under `<base>/webhook/`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hook {
+    pub path: String,
+    /// GET, POST, …: n8n's default is GET.
+    pub method: String,
 }
 
 /// One run of a workflow.
@@ -56,7 +73,7 @@ pub struct Failure {
 }
 
 /// An id n8n writes as a string or a number.
-fn id_of(v: &Value) -> Option<String> {
+pub(crate) fn id_of(v: &Value) -> Option<String> {
     match v {
         Value::String(s) if !s.is_empty() => Some(s.clone()),
         Value::Number(n) => Some(n.to_string()),
@@ -99,10 +116,57 @@ pub fn workflows_page(body: &str) -> Result<(Vec<Workflow>, Option<String>), Str
                     .as_array()
                     .is_some_and(|ns| ns.iter().any(|n| n["type"].as_str() == Some(WEBHOOK))),
                 executions: Vec::new(),
+                end_node: end_node(w),
+                hook: hook(w),
             })
         })
         .collect();
     Ok((list, next))
+}
+
+/// A node that does something (not a sticky note, not switched off).
+fn working(n: &&Value) -> bool {
+    n["type"].as_str() != Some(STICKY) && n["disabled"].as_bool() != Some(true)
+}
+
+/// Where a run by hand ends: the node nothing goes on from (no outgoing
+/// `connections` of any kind), and with several, the last of them in
+/// `nodes` order (one destination is all `/run` takes; LATER.md).
+pub fn end_node(w: &Value) -> Option<String> {
+    let goes_on = |name: &str| {
+        w["connections"][name].as_object().is_some_and(|kinds| {
+            kinds.values().any(|outs| {
+                outs.as_array().is_some_and(|outs| {
+                    outs.iter()
+                        .any(|branch| branch.as_array().is_some_and(|b| !b.is_empty()))
+                })
+            })
+        })
+    };
+    w["nodes"]
+        .as_array()?
+        .iter()
+        .filter(working)
+        .filter_map(|n| text(&n["name"]))
+        .rfind(|name| !goes_on(name))
+}
+
+/// The workflow's first Webhook trigger with a path.
+pub fn hook(w: &Value) -> Option<Hook> {
+    w["nodes"]
+        .as_array()?
+        .iter()
+        .filter(working)
+        .filter(|n| n["type"].as_str() == Some(WEBHOOK))
+        .find_map(|n| {
+            let p = &n["parameters"];
+            let path = text(&p["path"])?.trim_matches('/').to_string();
+            let method = text(&p["httpMethod"])
+                .map(|m| m.to_ascii_uppercase())
+                .filter(|m| METHODS.contains(&m.as_str()))
+                .unwrap_or_else(|| "GET".into());
+            (!path.is_empty()).then_some(Hook { path, method })
+        })
 }
 
 /// On: published (`activeVersionId`, n8n 2.x), else the older `active`.

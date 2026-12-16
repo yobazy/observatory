@@ -11,7 +11,9 @@
         { "id": "p1", "name": "Every night", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0], "parameters": {} },
         { "id": "p2", "name": "Insert rows", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [220, 0], "parameters": {} }
       ],
-      "connections": {},
+      "connections": {
+        "Every night": { "main": [[{ "node": "Insert rows", "type": "main", "index": 0 }]] }
+      },
       "settings": {},
       "tags": []
     },

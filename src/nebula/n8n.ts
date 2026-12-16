@@ -9,6 +9,11 @@ export function editorUrl(base: string, workflowId: string, executionId: string)
   return `${base.replace(/\/+$/, "")}/workflow/${encodeURIComponent(workflowId)}/executions/${encodeURIComponent(executionId)}`;
 }
 
+/** A workflow in n8n's editor, when the run to open isn't known. */
+export function workflowUrl(base: string, workflowId: string): string {
+  return `${base.replace(/\/+$/, "")}/workflow/${encodeURIComponent(workflowId)}`;
+}
+
 /** `pc.example.ts.net:5678` from its base URL. */
 export function hostOf(base: string): string {
   return base.replace(/^[a-z]+:\/\//i, "").split("/")[0];

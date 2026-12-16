@@ -176,3 +176,5 @@
 - automations.rs's two plist tests run macOS's `/usr/bin/plutil` and fail under `cargo test` on Linux (pc); mark them macOS-only.
 - S146: the Dock badge (notify.ts updateBadge) still counts only threads waiting on you, not failing pipelines; and the Pipelines page's "N failing" reads each workflow's newest run, not pipelineFailures.ts's rule (a canceled run last).
 - S146: a pipeline banner's click is read as the window coming forward within 10 minutes of it (desktop Tauri notifications report no click); a real click action would need the notification plugin's desktop actions.
+- S147: Run now learns that a workflow can't be run from here (no webhook, or off) only on the first click, since n8n can't be asked ahead; the reason is kept for the session, not across restarts.
+- S147: a Webhook trigger with its own auth (header or basic) answers 401/403 to Run now's fallback; the app has no way to give that credential.
