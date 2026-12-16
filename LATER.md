@@ -172,3 +172,4 @@
 - n8n: receive failures by webhook from n8n's Error Trigger instead of polling.
 - n8n: Orca-style generic connector model (one connector interface for n8n, GitHub and future tools).
 - n8n: Pipelines page entry in Quick entry and voice commands ("retry the ingest pipeline").
+- n8n: Run now on a workflow with several end nodes runs only up to one of them (n8n's /run takes one destination node)
