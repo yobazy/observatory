@@ -6,6 +6,10 @@ import { Fragment, type ReactNode } from "react";
 import { DEFAULTS_PAGE, SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
 import { setState } from "../nebula/store";
 import { SectionGlyph } from "./SettingsGlyphs";
+import { IS_WEB } from "../web/platform";
+
+/** The sections this build shows: the web build has no n8n until S148. */
+const NAV = IS_WEB ? SETTINGS_NAV.map((g) => ({ ...g, tabs: g.tabs.filter((t) => t !== "n8n") })).filter((g) => g.tabs.length) : SETTINGS_NAV;
 
 /** A Projects page's value in the narrow select. */
 const PAGE = "page:";
@@ -61,7 +65,7 @@ export function SettingsNav(p: {
         }}
       >
         {filtering && <option value="">Every section</option>}
-        {SETTINGS_NAV.map((g) => (
+        {NAV.map((g) => (
           <optgroup key={g.title} label={g.title}>
             {g.tabs.map((t) =>
               t === "Projects" && !filtering ? (
@@ -81,7 +85,7 @@ export function SettingsNav(p: {
         ))}
       </select>
       <div className="settings-nav-list">
-        {SETTINGS_NAV.map((g) => (
+        {NAV.map((g) => (
           <div key={g.title} className="settings-nav-group" role="group" aria-label={g.title}>
             <h3 className="settings-nav-head" aria-hidden>
               {g.title}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { counts, groups, projectChoices, readPagePrefs, rows, writePagePrefs } from '../src/nebula/threadsPage.ts';
+import { counts, groups, pipelinesShown, projectChoices, readPagePrefs, rows, writePagePrefs } from '../src/nebula/threadsPage.ts';
 
 const MIN = 60_000;
 const NOW = 1_000_000_000;
@@ -120,6 +120,23 @@ test('Working holds only running threads, Done only unarchived finished ones new
   assert.deepEqual(done.map((r) => r.agent.unseen), [false, true, false]);
   assert.deepEqual(counts(s, f), { active: 6, needs: 0, working: 2, done: 3, archived: 2 });
   assert.deepEqual(counts(s, { project: 'p1' }), { active: 2, needs: 0, working: 1, done: 1, archived: 1 });
+});
+
+test('two waiting threads and two failing workflows: Needs you counts 4, and the pipelines list under no project', () => {
+  const failure = (workflowId, name) => ({ workflowId, name, count: 1, orMore: false, latestId: `${workflowId}-e1`, status: 'error', at: NOW });
+  const s = {
+    ...store([
+      agent('w1', 'w0', 'Waiting Here', 'needs_feedback', 2),
+      agent('w2', 'w2', 'Waiting Billing', 'needs_feedback', 9),
+      agent('r1', 'w0', 'Running Here', 'running', 1),
+    ]),
+    pipelines: [failure('A', 'Ingest RSS feeds'), failure('B', 'Summarise with Ollama')],
+  };
+  assert.deepEqual(counts(s, { project: null }), { active: 3, needs: 4, working: 1, done: 0, archived: 0 });
+  assert.deepEqual(pipelinesShown(s, { project: null }).map((f) => f.name), ['Ingest RSS feeds', 'Summarise with Ollama']);
+  // One project picked: its threads, and no pipelines.
+  assert.equal(counts(s, { project: 'p1' }).needs, 1);
+  assert.deepEqual(pipelinesShown(s, { project: 'p1' }), []);
 });
 
 test('a tab splits into Needs you, then Earlier, and one kind is one group', () => {

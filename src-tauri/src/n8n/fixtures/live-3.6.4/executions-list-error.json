@@ -1,0 +1,17 @@
+{
+ "data": [
+  {
+   "id": "1",
+   "finished": false,
+   "mode": "manual",
+   "retryOf": null,
+   "retrySuccessId": null,
+   "status": "error",
+   "startedAt": "2026-12-16T05:59:14.414Z",
+   "stoppedAt": "2026-12-16T05:59:15.894Z",
+   "workflowId": "0UCiEFK3EIKCpk4W",
+   "waitTill": null
+  }
+ ],
+ "nextCursor": null
+}

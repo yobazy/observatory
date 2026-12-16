@@ -199,3 +199,10 @@ test('every tab in the list has a sentence under 120 characters, untouched and w
         assert.ok(line.length > 0 && line.length < 120, `${tab}: ${line} (${line.length})`);
       }
 });
+
+test('n8n says whether it is connected, to where, and how many workflows it read', () => {
+  assert.equal(summaryFor('n8n', {}, fresh), 'Not connected to n8n; connect it to see your pipelines.');
+  const instance = { id: 'pc', baseUrl: 'https://pc.example.ts.net', addedAt: 0, health: 'ok', checkedAt: 0 };
+  const snapshot = { id: 'pc', baseUrl: instance.baseUrl, health: 'ok', checkedAt: 0, readAt: 0, retryAt: null, workflows: [{ id: 'w', name: 'w', on: true, hasWebhook: false, executions: [] }] };
+  assert.equal(summaryFor('n8n', {}, at({ n8n: { instance, snapshot, now: 120_000 } })), 'Connected to pc.example.ts.net · 1 workflow · checked 2 min ago');
+});

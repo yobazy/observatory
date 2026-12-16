@@ -34,6 +34,10 @@ import { useLimitsPolling } from "../nebula/limitsLoad";
 import { MachinesItem } from "./StatusMachines";
 import type { Agent } from "../nebula/types";
 import { RollingNumber } from "./RollingNumber";
+import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
+import { editorUrl } from "../nebula/n8n";
+import { timesWords } from "../nebula/pipelineFailures";
+import { ToneMark } from "./Marks";
 
 export function StatusBar() {
   const state = useAppState();
@@ -113,7 +117,10 @@ function Slot({ id, open, onOpen, children }: { id: StatusItem; open: boolean; o
 function ThreadsItem({ state }: { state: State }) {
   const { close } = useContext(ItemContext);
   const agents = threadAgents(state).filter((a) => !a.archived);
-  const { working, waiting } = threadCounts(agents);
+  const { working, waiting: threads } = threadCounts(agents);
+  // Failing n8n pipelines need you too (S146).
+  const pipes = usePipelineFailures();
+  const waiting = threads + pipes.rows.length;
   const rows = agents
     .filter((a) => a.status === "needs_feedback" || a.status === "running")
     .sort((a, b) => (a.status === b.status ? b.status_changed_at - a.status_changed_at : a.status === "needs_feedback" ? -1 : 1))
@@ -126,7 +133,7 @@ function ThreadsItem({ state }: { state: State }) {
   return (
     <Item
       icon={<ThreadsGlyph />}
-      title="Threads working, and waiting on you"
+      title="Threads working, and threads and pipelines waiting on you"
       label={
         <>
           <RollingNumber fade className={`status-count${working ? "" : " is-zero"}`} value={working} /> working
@@ -136,10 +143,26 @@ function ThreadsItem({ state }: { state: State }) {
       }
     >
       <PopHead>Threads</PopHead>
-      {rows.length === 0 ? (
+      {rows.length === 0 && !pipes.rows.length ? (
         <p className="status-note">Nothing working or waiting.</p>
       ) : (
         <ul className="status-list">
+          {pipes.rows.map((f) => (
+            <li key={`pipe-${f.workflowId}`}>
+              <button
+                className="status-row"
+                title="Open this run in n8n's editor"
+                onClick={() => {
+                  close();
+                  openOutside(editorUrl(pipes.base, f.workflowId, f.latestId));
+                }}
+              >
+                <ToneMark tone="bad" />
+                <span className="status-row-name">{f.name}</span>
+                <span className="status-row-meta">Pipeline {timesWords(f)}</span>
+              </button>
+            </li>
+          ))}
           {rows.map((a) => (
             <li key={a.id}>
               <button className="status-row" onClick={() => go(a)}>
@@ -154,7 +177,7 @@ function ThreadsItem({ state }: { state: State }) {
       <div className="status-pop-actions">
         <button
           className="btn btn-sm"
-          disabled={!waiting}
+          disabled={!threads}
           onClick={() => {
             close();
             setState({ view: "inbox" });

@@ -22,7 +22,7 @@ fn base(url: &str) -> Result<String, String> {
 }
 
 /// A curl config value: quoted, with `\` and `"` escaped.
-fn quote(s: &str) -> String {
+pub(crate) fn quote(s: &str) -> String {
     let escaped = s
         .replace('\\', "\\\\")
         .replace('"', "\\\"")
@@ -263,14 +263,14 @@ fn write_tokens(file: &Path, tokens: &serde_json::Map<String, Value>) -> Result<
 }
 
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-fn save_in(file: &Path, account: &str, token: &str) -> Result<(), String> {
+pub(crate) fn save_in(file: &Path, account: &str, token: &str) -> Result<(), String> {
     let mut tokens = read_tokens(file);
     tokens.insert(account.into(), Value::String(token.into()));
     write_tokens(file, &tokens)
 }
 
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-fn load_in(file: &Path, account: &str) -> Option<String> {
+pub(crate) fn load_in(file: &Path, account: &str) -> Option<String> {
     read_tokens(file)
         .get(account)
         .and_then(Value::as_str)
@@ -278,7 +278,7 @@ fn load_in(file: &Path, account: &str) -> Option<String> {
 }
 
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-fn forget_in(file: &Path, account: &str) -> Result<(), String> {
+pub(crate) fn forget_in(file: &Path, account: &str) -> Result<(), String> {
     let mut tokens = read_tokens(file);
     if tokens.remove(account).is_some() {
         write_tokens(file, &tokens)?;

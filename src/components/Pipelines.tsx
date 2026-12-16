@@ -1,0 +1,150 @@
+// The Pipelines page (S145): an n8n instance's workflows, on or off, each
+// with its latest runs, and where a failed one stopped. It only watches:
+// a run opens in n8n's own editor, where workflows are changed. Read by the
+// app's Rust side (src-tauri/src/n8n/), every 15 s while this is open.
+import { useEffect, useState } from "react";
+import { IS_WEB } from "../web/platform";
+import { openSettings, setState, useAppState } from "../nebula/store";
+import { firstInstance, refreshN8n, useN8n, useN8nWatch } from "../nebula/n8nLoad";
+import { healthLine, hostOf } from "../nebula/n8n";
+import { openOutside } from "../nebula/links";
+import { clock24 } from "../nebula/quietStrip";
+import { Empty } from "./Marks";
+import { RailButton } from "./RailButton";
+import { PipelineRow } from "./PipelineRow";
+import "./pipelines.css";
+
+const H24 = clock24();
+
+/** Now, moved on every few seconds, for "checked 30 s ago". */
+function useNow(every = 5_000) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), every);
+    return () => clearInterval(t);
+  }, [every]);
+  return now;
+}
+
+const toSettings = () => openSettings({ tab: "n8n", row: "n8n-instance" });
+
+export function PipelinesView() {
+  useN8nWatch();
+  const n8n = useN8n();
+  const now = useNow();
+  const inst = firstInstance(n8n);
+  const snap = inst ? (n8n.snapshots[inst.id] ?? null) : null;
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const workflows = snap?.workflows ?? [];
+  const failing = workflows.filter((w) => ["error", "crashed"].includes(w.executions[0]?.status ?? "")).length;
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+  const tone = !snap ? "" : snap.health === "ok" ? "is-ok" : snap.health === "stale" ? "is-warn" : "is-bad";
+
+  return (
+    <section className="usage pipelines" aria-labelledby="pipelines-title">
+      <header className="usage-head top-band" data-tauri-drag-region>
+        <div data-tauri-drag-region>
+          <h1 id="pipelines-title" title="Your n8n workflows and their latest runs. Change them in n8n's editor.">
+            Pipelines
+          </h1>
+          <p className="usage-sub">
+            {inst ? (
+              <>
+                <span className="pipe-host">{hostOf(inst.baseUrl)}</span>
+                {" · "}
+                <span className={`pipe-health ${tone}`} role="status">
+                  {healthLine(snap, now, H24)}
+                </span>
+                {snap?.readAt != null ? ` · ${workflows.length} ${workflows.length === 1 ? "workflow" : "workflows"}` : ""}
+                {failing ? ` · ${failing} failing` : ""}
+              </>
+            ) : (
+              "n8n's workflows and their runs"
+            )}
+          </p>
+        </div>
+        <div className="usage-controls">
+          {inst && snap?.health === "bad_key" && (
+            <button className="btn btn-sm btn-primary" onClick={toSettings} title="Settings › n8n, to give it a new key">
+              Replace key
+            </button>
+          )}
+          {inst && (
+            <>
+              <button className="btn btn-sm" onClick={() => openOutside(inst.baseUrl)} title={`Open ${hostOf(inst.baseUrl)} in the browser`}>
+                Open n8n
+              </button>
+              <button className="btn btn-sm" onClick={() => void refreshN8n(inst.id)} title="Read the workflows again now">
+                Refresh
+              </button>
+            </>
+          )}
+          <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
+            Done
+          </button>
+        </div>
+      </header>
+
+      <div className="usage-body">
+        {n8n.instances && !inst && (
+          <Empty icon="pipeline" line="Connect n8n to see your pipelines here." action={{ label: "Connect n8n", run: toSettings }} />
+        )}
+        {inst && !snap && <p className="usage-note">Reading {hostOf(inst.baseUrl)}…</p>}
+        {snap && snap.readAt == null && snap.health !== "ok" && (
+          <p className="usage-empty" role="alert">
+            {snap.health === "bad_key"
+              ? "n8n refused the key, so nothing can be read. Make a new one in n8n and replace it in Settings."
+              : `Nothing read from ${hostOf(snap.baseUrl)} yet: it isn't answering.`}
+          </p>
+        )}
+        {snap?.readAt != null && !workflows.length && (
+          <Empty icon="pipeline" line="No workflows in n8n yet. Make one in its editor." action={{ label: "Open n8n", run: () => openOutside(snap.baseUrl) }} />
+        )}
+        {workflows.length > 0 && snap && (
+          <ul className="pipe-list" aria-label="Workflows">
+            {workflows.map((w) => (
+              <PipelineRow key={w.id} base={snap.baseUrl} w={w} open={open.has(w.id)} onToggle={() => toggle(w.id)} now={now} h24={H24} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Pipelines on the app rail, next to Automations. */
+export function PipelinesRailButton() {
+  // The web build has no n8n of its own until S148. IS_WEB is fixed at
+  // build time, so the hooks below run the same each render.
+  if (IS_WEB) return null;
+  return <PipelinesButtonOnMac />;
+}
+
+function PipelinesButtonOnMac() {
+  const on = useAppState().view === "pipelines";
+  return (
+    <RailButton label="Pipelines" detail="Your n8n workflows and their latest runs" on={on} onClick={() => setState({ view: on ? "sessions" : "pipelines" })}>
+      <PipelinesGlyph />
+    </RailButton>
+  );
+}
+
+export function PipelinesGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
+      <path
+        d="M1.75 6.25h3v3.5h-3zM6.5 6.25h3v3.5h-3zM11.25 6.25h3v3.5h-3zM4.75 8h1.75M9.5 8h1.75"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
