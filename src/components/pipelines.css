@@ -205,3 +205,20 @@
   color: var(--st-error);
   font-size: 12.5px;
 }
+
+/* A failing pipeline in the Inbox and Needs you (S146): its glyph in the
+   plate's place, in the error tone; its group's heading too. */
+.pipe-fail-glyph {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--st-error);
+}
+.feed-group.is-pipelines > .feed-day {
+  color: var(--st-error);
+}
+/* Its node and error run long: cut with an ellipsis, all of it on hover. */
+.feed-item.is-pipeline .feed-text.is-bad {
+  flex: 1 1 0;
+}

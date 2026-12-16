@@ -36,8 +36,9 @@ fn save_in(root: &Path, thread: &str, text: &str, now: SystemTime) -> Result<Pat
         return Err("It's over 16 MB, too big to paste".into());
     }
     let folder = folder_name(thread).ok_or("No thread to save it for")?;
-    // Before making its folder: the sweep lets go of folders left empty.
-    sweep(root, now);
+    // Before making its folder: the sweep lets go of folders left empty,
+    // though never this one.
+    sweep(root, now, &folder);
     let dir = root.join(folder);
     fs::create_dir_all(&dir).map_err(|e| format!("Couldn't make {}: {e}", dir.display()))?;
     let stamp = now
@@ -62,6 +63,11 @@ fn save_in(root: &Path, thread: &str, text: &str, now: SystemTime) -> Result<Pat
                 return Ok(path);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            // Another save's sweep (the phone's, through serve) let go of the
+            // folder while it was still empty: make it again and go on.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir_all(&dir).map_err(|e| format!("Couldn't save the paste: {e}"))?;
+            }
             Err(e) => return Err(format!("Couldn't save the paste: {e}")),
         }
     }
@@ -69,7 +75,7 @@ fn save_in(root: &Path, thread: &str, text: &str, now: SystemTime) -> Result<Pat
 }
 
 /// Pastes past their time, and the thread folders they leave empty.
-fn sweep(root: &Path, now: SystemTime) {
+fn sweep(root: &Path, now: SystemTime, saving: &str) {
     let Ok(threads) = fs::read_dir(root) else {
         return;
     };
@@ -87,7 +93,10 @@ fn sweep(root: &Path, now: SystemTime) {
                 let _ = fs::remove_file(f.path());
             }
         }
-        let _ = fs::remove_dir(&dir);
+        // Only if it's left empty; never the folder being saved to.
+        if thread.file_name() != saving {
+            let _ = fs::remove_dir(&dir);
+        }
     }
 }
 
@@ -221,6 +230,17 @@ mod tests {
         assert!(!old.exists());
         assert!(!root.join("t").exists(), "its emptied folder goes too");
         assert!(new.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_sweep_leaves_the_folder_being_saved_to_even_while_its_empty() {
+        let root = temp("keep");
+        fs::create_dir_all(root.join("t")).unwrap();
+        fs::create_dir_all(root.join("u")).unwrap();
+        sweep(&root, SystemTime::now(), "t");
+        assert!(root.join("t").is_dir());
+        assert!(!root.join("u").exists());
         let _ = fs::remove_dir_all(&root);
     }
 

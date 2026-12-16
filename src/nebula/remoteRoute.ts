@@ -90,6 +90,13 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
     }
     return out;
   }
+  // A long paste is saved, and read back, on the machine its thread runs on
+  // (pastes.rs): the reply carries the file's path for the agent there to
+  // read. The path is in that machine's app folder, which no checkout holds.
+  if (cmd === "paste_save" || cmd === "paste_read") {
+    byId(args.thread);
+    return out;
+  }
   if ("session" in args) bySession(args.session);
   if (Array.isArray(args.sessions)) args.sessions.forEach(bySession);
   for (const k of PATH_ARGS) {

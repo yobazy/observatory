@@ -22,15 +22,17 @@ export interface SendState {
   hasDraft: boolean;
   /** Something is queued that ⇧⌥↵ (or ⌥↵ from an empty box) could send. */
   hasHead: boolean;
+  /** The box holds a "/" or "!" line, which only goes in at the prompt. */
+  command?: boolean;
 }
 
 /** Whether an agent of `kind` reads what's typed while it works. */
 export const steers = (kind: string) => kind === "claude";
 
 /** What ↵ does, and what ⌥↵ does instead (null: the same). */
-export function sendModes(s: Pick<SendState, "working" | "canSend" | "interrupts">): { plain: SendHow; alt: SendHow | null } {
+export function sendModes(s: Pick<SendState, "working" | "canSend" | "interrupts" | "command">): { plain: SendHow; alt: SendHow | null } {
   if (s.canSend) return { plain: "send", alt: null };
-  if (s.working) return { plain: "queue", alt: s.interrupts ? "interrupt" : "steer" };
+  if (s.working) return { plain: "queue", alt: s.interrupts || s.command ? "interrupt" : "steer" };
   // Behind a queued message, or still starting up: it waits.
   return { plain: "queue", alt: null };
 }

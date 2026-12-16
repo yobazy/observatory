@@ -27,6 +27,8 @@ import { selectAgent } from "./selectAgent";
 import { useTurn } from "./TurnStrip";
 import { TurnMarks } from "./TurnMarks";
 import { Empty, newTask, Pending, ToneMark, useLoadPhase } from "./Marks";
+import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
+import { PipelineFailures } from "./PipelineFailureRow";
 
 /** The feed's rows, from the store: also the rail's count. */
 export function useInboxFeed(): FeedRow[] {
@@ -87,6 +89,9 @@ type RowView = {
 
 export function InboxFeed() {
   const rows = useInboxFeed();
+  // Failing n8n pipelines (S146), as their own group above the threads.
+  const pipes = usePipelineFailures();
+  const total = rows.length + pipes.rows.length;
   const state = useAppState();
   const uid = useId();
   useSyncExternalStore(onReminders, remindersVersion);
@@ -128,8 +133,8 @@ export function InboxFeed() {
   return (
     <section className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
       <header className="feed-head">
-        <h2 title="Everything waiting on you, finished while you were away, or flagged to follow up, in every project. Waiting comes first, then the newest.">
-          Inbox <span className="projects-count">{rows.length}</span>
+        <h2 title="Everything waiting on you, finished while you were away, or flagged to follow up, in every project, and pipelines that failed. Waiting comes first, then the newest.">
+          Inbox <span className="projects-count">{total}</span>
         </h2>
         {away && (
           <button className="link-btn feed-clear" onClick={dismissAway} title="Take what finished while you were away out of the Inbox. Those flagged to follow up stay.">
@@ -139,7 +144,7 @@ export function InboxFeed() {
       </header>
       {load.phase !== "content" ? (
         <Pending phase={load.phase} rows={4} />
-      ) : rows.length === 0 ? (
+      ) : total === 0 ? (
         <Empty
           icon="inbox"
           mark={state.loaded ? "good" : "none"}
@@ -147,29 +152,32 @@ export function InboxFeed() {
           action={state.loaded ? { label: "New task", keys: "⌘N", run: newTask } : undefined}
         />
       ) : (
-        feedGroups(rows, now, WEEK_START).map((g) => (
-          <section key={g.key} className={`feed-group is-${g.key}`} aria-labelledby={`${uid}-${g.key}`}>
-            <h3 className="feed-day" id={`${uid}-${g.key}`}>
-              {GROUP[g.key]}
-              {g.key === "waiting" && <span className="feed-day-count">{g.rows.length}</span>}
-            </h3>
-            <ul className="feed-list">
-              {g.rows.map((r) => (
-                <FeedItem
-                  key={r.agent.id}
-                  agent={r.agent}
-                  kind={r.kind}
-                  at={r.at}
-                  group={g.key}
-                  now={now}
-                  {...view(r.agent)}
-                  answering={answering.has(r.agent.id)}
-                  onAnswer={toggleAnswer}
-                />
-              ))}
-            </ul>
-          </section>
-        ))
+        <>
+          <PipelineFailures rows={pipes.rows} base={pipes.base} now={now} />
+          {feedGroups(rows, now, WEEK_START).map((g) => (
+            <section key={g.key} className={`feed-group is-${g.key}`} aria-labelledby={`${uid}-${g.key}`}>
+              <h3 className="feed-day" id={`${uid}-${g.key}`}>
+                {GROUP[g.key]}
+                {g.key === "waiting" && <span className="feed-day-count">{g.rows.length}</span>}
+              </h3>
+              <ul className="feed-list">
+                {g.rows.map((r) => (
+                  <FeedItem
+                    key={r.agent.id}
+                    agent={r.agent}
+                    kind={r.kind}
+                    at={r.at}
+                    group={g.key}
+                    now={now}
+                    {...view(r.agent)}
+                    answering={answering.has(r.agent.id)}
+                    onAnswer={toggleAnswer}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
       )}
     </section>
   );

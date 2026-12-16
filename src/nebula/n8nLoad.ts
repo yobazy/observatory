@@ -26,14 +26,15 @@ function set(next: Partial<N8nState>) {
   subs.forEach((f) => f());
 }
 
-export const useN8n = () =>
-  useSyncExternalStore(
-    (f) => {
-      subs.add(f);
-      return () => subs.delete(f);
-    },
-    () => state,
-  );
+/** Hear each change; returns the unsubscribe. */
+export function onN8n(f: () => void): () => void {
+  subs.add(f);
+  return () => subs.delete(f);
+}
+
+export const getN8n = () => state;
+
+export const useN8n = () => useSyncExternalStore(onN8n, getN8n);
 
 /** The one instance the UI shows (the list allows more later). */
 export const firstInstance = (s: N8nState) => s.instances?.[0] ?? null;
