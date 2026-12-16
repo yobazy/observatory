@@ -373,6 +373,8 @@ pub fn run() {
             moments::annotate_moment,
             moments::moment_screenshot,
             moments::moments_dir,
+            moments::moment_bundle,
+            moments::receive_moment,
             pastes::paste_save,
             pastes::paste_read,
             control::control_reply,

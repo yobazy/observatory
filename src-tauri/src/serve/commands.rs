@@ -45,6 +45,7 @@ const WINDOW_ONLY: &[&str] = &[
     "annotate_moment",
     "moment_screenshot",
     "moments_dir",
+    "moment_bundle",
     "save_markup",
     "open_in_editor",
     "open_in_app",
@@ -185,6 +186,11 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "text")?,
         )),
         "paste_read" => res(crate::pastes::paste_read(arg(a, "path")?, arg(a, "max")?)),
+        // A moment marked on the Mac, for a task started here on it (moments.rs).
+        "receive_moment" => res(crate::moments::receive_moment(
+            arg(a, "name")?,
+            arg(a, "files")?,
+        )),
         "reader_skills" => res(reader_extras::reader_skills(arg(a, "root")?).await),
         "link_preview" => ok(link_preview::link_preview(arg(a, "url")?).await),
         "resolve_paths" => ok(preview::resolve_paths(
