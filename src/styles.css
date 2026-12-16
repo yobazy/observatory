@@ -2615,6 +2615,13 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   border-radius: var(--r-md);
   padding: 4px 8px;
 }
+/* The machine the task runs on, beside its project, when there's another. */
+.moment-actions select:has(+ .moment-machine) {
+  margin-right: 0;
+}
+.moment-actions .moment-machine {
+  flex: 0 1 auto;
+}
 
 /* ---------- first-launch welcome + telescope ---------- */
 
@@ -16637,6 +16644,22 @@ button.status-row:focus-visible {
 .river-item:hover > .project-row .project-meta,
 .river-item:focus-within > .project-row .project-meta {
   opacity: 0;
+}
+/* While the buttons are out, the row's own marks keep clear of them: the
+   name gives way, so its tag and its lead's face never sit under
+   "2 working". The fading dots leave the line, so they don't push in too. */
+.river-item > .project-row .project-line {
+  position: relative;
+}
+.river-item:is(:hover, :focus-within) > .project-row .project-line {
+  padding-right: 52px;
+}
+.river-item:is(:hover, :focus-within):has(> .river-actions .river-working) > .project-row .project-line {
+  padding-right: 128px;
+}
+.river-item:is(:hover, :focus-within) > .project-row .project-meta {
+  position: absolute;
+  inset: 0 0 0 auto;
 }
 .river-pin.is-on {
   display: inline-flex;
