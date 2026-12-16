@@ -1954,7 +1954,7 @@ Acceptance criteria:
 - Given `editorUrl("https://h/", "w1", "e9")`, then `https://h/workflow/w1/executions/e9` (unit test).
 - Given the sandbox and the fake n8n: Settings before and after connecting; a wrong key's refusal; the Pipelines page with an on and an off workflow, a failed run expanded to its node and error; the page with the fake in `down` mode showing stale data (screenshots).
 
-Status: todo
+Status: done
 
 ### S146: A failed pipeline run needs you on the desktop
 Type: feature · Risk: medium (it changes the Needs you count the whole app leans on) · Blocked by: S145
