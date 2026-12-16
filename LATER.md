@@ -158,3 +158,19 @@
 - S113: a loop variable (`for f in *.log; do rm "$f"; done`) can't be told, so its delete asks; reading what the loop runs over would let it through when that's inside the checkout.
 - S113: the Claude program you set yourself is run by the launcher but isn't added to the hook's guarded files, as any `claude` on the PATH is.
 - Motion r3: the phone app's motion was checked by tests, the iOS export and the web export (tabs); swipes, sheets and status haptics need a try on a device against the sandbox.
+- n8n: check the failed-node and error paths (`resultData.error`, `runData`), `/workflows/{id}/run` and the editor link against the live instance once its URL exists, and record a real fixture (key scrubbed).
+- n8n: more than one instance in the UI (the stored shape already allows it).
+- n8n: the desktop shows a paired machine's n8n (pc's) over the existing connection instead of connecting the Mac separately; dismissals synced across machines.
+- n8n: a Pipelines page in the iPhone app (S148 only puts failures in Next).
+- n8n: run history beyond the last 5 per workflow, filters, search, and paging through older runs.
+- n8n: per-workflow mute, or "only notify after N failures in a row".
+- n8n: stop a running or waiting execution, and delete executions.
+- n8n: run now with an input payload (choose a test item) rather than an empty body.
+- n8n: show each node's runtime and items in/out for a run (a run's detail page), without becoming an editor.
+- n8n: per-workflow success rate and duration trends (a small chart on the row).
+- n8n: Ollama step health (model loading slow, pc unreachable) called out separately from pipeline errors.
+- n8n: receive failures by webhook from n8n's Error Trigger instead of polling.
+- n8n: Orca-style generic connector model (one connector interface for n8n, GitHub and future tools).
+- n8n: Pipelines page entry in Quick entry and voice commands ("retry the ingest pipeline").
+- n8n: Run now on a workflow with several end nodes runs only up to one of them (n8n's /run takes one destination node)
+- automations.rs's two plist tests run macOS's `/usr/bin/plutil` and fail under `cargo test` on Linux (pc); mark them macOS-only.

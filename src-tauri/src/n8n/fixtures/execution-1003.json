@@ -1,0 +1,29 @@
+{
+  "id": 1003,
+  "finished": false,
+  "mode": "webhook",
+  "retryOf": null,
+  "retrySuccessId": "1007",
+  "status": "error",
+  "startedAt": "2026-12-16T08:14:02.120Z",
+  "stoppedAt": "2026-12-16T08:14:06.320Z",
+  "workflowId": "wf1",
+  "waitTill": null,
+  "data": {
+    "startData": {},
+    "resultData": {
+      "runData": {
+        "Webhook": [{ "startTime": 1765872842120, "executionTime": 2, "source": [], "executionStatus": "success", "data": { "main": [[{ "json": {} }]] } }],
+        "Fetch feed": [{ "startTime": 1765872842130, "executionTime": 4180, "source": [{ "previousNode": "Webhook" }], "executionStatus": "error", "error": { "message": "The service refused the connection - perhaps it is offline", "name": "NodeApiError" } }]
+      },
+      "lastNodeExecuted": "Fetch feed",
+      "error": {
+        "message": "The service refused the connection - perhaps it is offline",
+        "name": "NodeApiError",
+        "description": "connect ECONNREFUSED 10.0.0.5:443",
+        "node": { "id": "n2", "name": "Fetch feed", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "parameters": {} }
+      }
+    },
+    "executionData": { "contextData": {}, "nodeExecutionStack": [], "waitingExecution": {}, "waitingExecutionSource": {} }
+  }
+}

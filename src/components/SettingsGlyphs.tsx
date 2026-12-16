@@ -42,6 +42,8 @@ const PATHS: Record<SettingsTab | "Defaults", ReactNode> = {
       <path d="M6 13.75h4M8 11.25v2.5" {...stroke} />
     </>
   ),
+  // Three steps joined in a row: a pipeline.
+  n8n: <path d="M1.75 6.25h3v3.5h-3zM6.5 6.25h3v3.5h-3zM11.25 6.25h3v3.5h-3zM4.75 8h1.75M9.5 8h1.75" {...stroke} />,
   // An arrow into a tray.
   Updates: <path d="M8 2v7.5M5 6.75 8 9.75l3-3M2.25 10.5v1.75a1 1 0 0 0 1 1h9.5a1 1 0 0 0 1-1V10.5" {...stroke} />,
   // A bell.
