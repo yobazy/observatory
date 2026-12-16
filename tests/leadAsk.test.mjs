@@ -319,3 +319,14 @@ test("Removing the top lead archives its running thread, then forgets it; a stop
   await assert.rejects(removeTopLeadWith(lead('top'), { top: { archived: false } }, { ...deps, archive: async () => { throw new Error('daemon down'); } }));
   assert.deepEqual(calls, []);
 });
+
+test("Every lead, and the top lead, is told to keep its commands quick and send slow work to a task or the background", () => {
+  const notes = '~/.config/observatory/leads/shop.md';
+  const project = leadPrompt({ project: 'shop', path: '/code/shop', notes });
+  const top = topLeadPrompt({ path: '/Users/me', notes: TOP_NOTES, leads: [], projects: [] });
+  for (const p of [project, top]) {
+    assert.match(p, /Stay reachable\./);
+    assert.match(p, /run_in_background/);
+    assert.match(p, /refuses a foreground command given a timeout over 3 minutes/);
+  }
+});
