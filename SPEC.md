@@ -2009,4 +2009,4 @@ Acceptance criteria:
 - Given a dismissal through the serve, then `n8n_dismissed` returns it and the phone's Next drops the row (Rust test; phone test on `home.ts`).
 - Given the phone web build in the sandbox with the fake n8n: Settings › n8n connecting pc, Pipelines, and the failure row; the iPhone app's web export with the row in Next and its sheet (screenshots).
 
-Status: todo
+Status: done
