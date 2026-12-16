@@ -105,6 +105,7 @@ import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
 import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
+import { doDeps } from "./components/doActions";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
 
@@ -252,7 +253,6 @@ export default function App() {
   useMainSyncWatch();
   useSchedulesWatch();
   useMiniBoardBridge();
-  useQuickEntryBridge();
   useServingWatch();
   useAutoFollowUps();
   useProjectSessions();
@@ -316,7 +316,8 @@ export default function App() {
   const inspectorBeside = useInspectorBeside(paneW, windowW, columnMode === "single" && !chatLead && !phone.on);
   // Buttons to bring hidden columns back, at the terminal's top left — after
   // the window's traffic lights when nothing else is left of it.
-  const [palette, setPalette] = useState(false);
+  // ⌘K, open on its text ("" for none); null when closed.
+  const [palette, setPalette] = useState<string | null>(null);
   const [quickOpen, setQuickOpen] = useState<"files" | "search" | null>(null);
   const [textDialog, setTextDialog] = useState<TextDialogSpec | null>(null);
   const [newIdea, setNewIdea] = useState(false);
@@ -333,10 +334,13 @@ export default function App() {
       toggleTasks: () => setHideTasks((h) => !h),
       toggleGrid: () => setGrid((g) => !g),
       toggleMap,
+      showMap: () => (setState({ view: "sessions" }), setColumnMode("map")),
       prompt: setTextDialog,
     }),
-    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap],
+    [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, setColumnMode],
   );
+  // Quick entry's sends; its commands run as ⌘K's "Do:" rows do (S144).
+  useQuickEntryBridge({ deps: (say) => doDeps(paletteCtx.showMap, say), openPalette: setPalette });
 
   // The list comes back from the rail (or ⌘B); the tasks column from here.
   const reveal = [hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) }].filter(Boolean) as {
@@ -353,7 +357,7 @@ export default function App() {
       if (!e.metaKey) return;
       if (e.key === "k") {
         e.preventDefault();
-        setPalette((p) => !p);
+        setPalette((p) => (p === null ? "" : null));
       } else if (e.code === "KeyP" && !e.altKey && !e.shiftKey) {
         e.preventDefault();
         setQuickOpen((q) => (q === "files" ? null : "files"));
@@ -563,7 +567,7 @@ export default function App() {
       <LeadDialogHost />
       {dispatch && <DispatchDialog initialText={dispatch.text} onClose={() => setDispatch(null)} />}
       <AddProjectHost />
-      {palette && <Palette ctx={paletteCtx} onClose={() => setPalette(false)} />}
+      {palette !== null && <Palette key={palette} initial={palette} ctx={paletteCtx} onClose={() => setPalette(null)} />}
       {quickOpen === "files" && <QuickOpen onClose={() => setQuickOpen(null)} />}
       {quickOpen === "search" && <FindInFiles onClose={() => setQuickOpen(null)} />}
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}

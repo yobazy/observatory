@@ -43,6 +43,7 @@ import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { openThreads } from "../nebula/threadsNav";
+import { useDoRows } from "./PaletteDo";
 import { getN8n } from "../nebula/n8nLoad";
 
 export interface PaletteContext {
@@ -59,6 +60,8 @@ export interface PaletteContext {
   toggleTasks: () => void;
   toggleGrid: () => void;
   toggleMap: () => void;
+  /** Open the map, whatever is showing (a "Do:" row's "open the map"). */
+  showMap: () => void;
   prompt: (d: TextDialogSpec) => void;
 }
 
@@ -284,9 +287,10 @@ function itemMatch(q: string, item: Item): ReturnType<typeof rowMatch> {
 /** The first `max` of `rows`, and whether some were left out. */
 const firstOf = <T,>(rows: T[], max = SHOWN_MAX) => ({ rows: rows.slice(0, max), cut: rows.length > max });
 
-/** ⌘K: every task, project and action in one list you can type to filter. */
-export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => void }) {
-  const [query, setQuery] = useState("");
+/** ⌘K: every task, project and action in one list you can type to filter;
+ *  `initial` is text it opens with (Quick entry's, S144). */
+export function Palette({ ctx, onClose, initial = "" }: { ctx: PaletteContext; onClose: () => void; initial?: string }) {
+  const [query, setQuery] = useState(initial);
   const [hover, setHover] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -298,7 +302,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
 
   // What's listed, each with the characters its match landed on, and
   // whether a list was cut short.
-  const { rows: shown, cut } = useMemo((): { rows: Shown[]; cut: boolean } => {
+  const { rows: found, cut } = useMemo((): { rows: Shown[]; cut: boolean } => {
     const q = query.trim();
     if (convoQuery(q) !== null) return { rows: [], cut: false };
     // Before you type: Recent, then what needs you, then the rest; the
@@ -331,6 +335,9 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
     );
     return { rows: rows.map(({ item, m }) => ({ item, label: m!.label, detail: m!.detail })), cut };
   }, [all, query]);
+  // A "Do:" row (S142) heads the list when what's typed reads as a command.
+  const doRows = useDoRows(convo === null ? query : "", ctx);
+  const shown = useMemo((): Shown[] => [...doRows.items.map((item) => ({ item })), ...found], [doRows.items, found]);
 
   // Focus comes back to where it was (the terminal, usually) on close.
   useEffect(() => {
@@ -347,7 +354,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
 
   // ⌘↩ (or ⌘-click): a thread in its own window, a file in its own app.
   const pick = (item: Item | undefined, apart = false) => {
-    if (!item) return;
+    if (!item || item.hold?.()) return;
     onClose();
     (apart && item.openNew ? item.openNew : item.run)();
   };
@@ -379,7 +386,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
             else if (e.key === "ArrowDown") setHover((h) => Math.max(0, Math.min(h + 1, shown.length - 1)));
             else if (e.key === "ArrowUp") setHover((h) => Math.max(h - 1, 0));
             else if (e.key === "Enter") pick(shown[hover]?.item, e.metaKey || e.ctrlKey);
-            else if (e.key === "Escape") onClose();
+            else if (e.key === "Escape") void (doRows.escape() || onClose());
             else return;
             e.preventDefault();
             e.stopPropagation();
@@ -397,7 +404,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
                   id={`pal-${item.id}`}
                   role="option"
                   aria-selected={i === hover}
-                  className={`palette-item${i === hover ? " is-hover" : ""}`}
+                  className={`palette-item${i === hover ? " is-hover" : ""}${item.group === "Do" ? " is-do" : ""}${item.muted ? " is-muted" : ""}`}
                   onMouseMove={() => setHover(i)}
                   onClick={(e) => pick(item, e.metaKey || e.ctrlKey)}
                 >

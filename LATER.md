@@ -183,3 +183,19 @@
 - S148: a pipeline push tapped in the web view opens its home, not the Waiting tab where the row is (sw.js only knows threads).
 - S148: the iPhone app's Next, with only pipelines left, opens Tasks rather than the pipeline's own sheet.
 - S148: the phone's brief card (BriefCard, briefView.ts) doesn't list the brief's failed pipelines; only its push and title say them.
+
+## Do it by saying it (S142 to S144)
+
+- The phone: the same Do row in the web view's Go to (S104) and the iPhone app's (S107). `intent.ts` and `goTo.ts` have no app imports so the phone can take them; its actions run through the phone's own paths.
+- Answer a thread's terminal prompt by voice ("answer yes", a [y/N] or a permission menu, through S78's `sendChoice`); S142 answers reply-card decisions only.
+- "this" meaning the Decisions panel's open card when that panel is in front, not only the thread open in the main view.
+- More verbs: stop, restart, rename, ship (commit & push, open PR), review changes, new idea, run a quick command ("run the tests in blog"), dispatch a list.
+- Several commands in one sentence ("open garden and start a task to …").
+- Remember picks: when a candidate row is chosen, prefer that thread for the same word next time.
+- The model fallback in Quick entry (S144 uses the parser only, so messages never wait up to 4 s).
+- ⌘K's model fallback from the desktop web build (`dist-web`, served by the Mac's serve): its origin isn't in Ollama's default allowed origins, so it needs `OLLAMA_ORIGINS` set on pc or the call made through the serve.
+- Metrics (S79): count Do rows shown and run, by action kind and parser against model, to see which verbs to add next.
+- Undo for a Do row's start or tell (mark done already has S127's Undo; a started task can be archived by hand, and a sent message can't be taken back).
+- S142: "start a task to fix X" with no project named could start it in the open thread's project instead of asking which.
+- S143: ⌘K's model fallback was checked in Chromium's browser preview (stand-in server and pc's real Ollama, 0.3 s warm), not the Tauri window: check it there, where the page's origin is tauri://localhost (Ollama's default origins allow it).
+- S144: Quick entry's answer line ("pick B") could read the open decision first and name the option, as ⌘K's row does; today the main window checks it when it runs and the note says why it couldn't.

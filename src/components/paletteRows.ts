@@ -19,7 +19,7 @@ import type { SettingEntry } from "../nebula/settingsRows";
 import type { Agent } from "../nebula/types";
 import { selectAgent } from "./selectAgent";
 
-export type Group = "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Made" | "Projects" | "Settings";
+export type Group = "Do" | "Recent" | "Needs you" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Made" | "Projects" | "Settings";
 
 export interface Item {
   id: string;
@@ -42,6 +42,11 @@ export interface Item {
   run: () => void;
   /** ⌘↩, when it differs from ↩. */
   openNew?: () => void;
+  /** Called on ↩ before ⌘K closes: true keeps it open and runs nothing
+   *  (a "Do:" row that can't run, or one waiting for a second ↩). */
+  hold?: () => boolean;
+  /** Shown faint: a row that can't run. */
+  muted?: boolean;
 }
 
 /** "Thread · observatory · 2h", leaving out what isn't known. */

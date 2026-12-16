@@ -302,6 +302,18 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "quick-entry", label: "Quick entry", hint: "A message box over any app: text the assistant, or start a task with @project.", keywords: ["shortcut", "global", "hotkey", "assistant", "duet", "control option space"] },
     { id: "quick-capture", label: "Quick capture hotkey", hint: "Starts a new task from any app: pick the project, type, done.", keywords: ["shortcut", "global"] },
   ]),
+  // Shown under "⌘K commands"; indexed as the palette, so "cmd k" still finds the ⌘K shortcut first.
+  ...rows("Shortcuts", "Command palette", [
+    {
+      id: "do-model",
+      label: "Read commands with a local model",
+      hint: "When the palette finds no command in what you typed, the model on pc reads it and offers its guess as a Do row.",
+      keywords: ["ollama", "qwen", "pc", "voice", "dictation", "palette", "command k", "ai", "llm"],
+    },
+    { id: "do-endpoint", label: "Endpoint", hint: "Where Ollama listens: pc on your tailnet, or any OpenAI-compatible server.", parent: "do-model", keywords: ["ollama", "url", "pc"] },
+    { id: "do-model-name", label: "Model", hint: "One that calls tools. Its answers are marked Guessed with its name.", parent: "do-model", keywords: ["qwen", "ollama"] },
+    { id: "do-test", label: "Test the model", hint: "Asks it “open the matrix” and says what came back and how long it took.", parent: "do-model", keywords: ["ollama", "try"] },
+  ]),
 ];
 
 /** The desktop app's shortcuts, as the Shortcuts tab lists them. */

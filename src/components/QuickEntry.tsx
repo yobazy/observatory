@@ -4,12 +4,14 @@
 // sends, ⌘Enter sends and opens the thread in the main window, Esc hides it
 // keeping the draft. The main window does the sending (quickEntryBridge.ts);
 // this page only asks. In the browser preview it shows mock projects, for
-// the look.
+// the look. Text that reads as a command (S144) shows a Do line, and Enter
+// has the main window do it; ⌥Enter sends it as a message.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import {
   atQuery,
+  doLine,
   DRAFT_KEY,
   keyAction,
   liveTarget,
@@ -24,6 +26,8 @@ import {
   type QuickTargets,
   type Target,
 } from "../nebula/quickEntry";
+import { PAGES, type Action } from "../nebula/intent";
+import { SETTINGS_TABS } from "../nebula/settingsRows";
 import { useTheme } from "../nebula/theme";
 import "./quickEntry.css";
 
@@ -39,6 +43,22 @@ const MOCK: QuickTargets = {
   ],
   assistant: "Lead",
   fallback: "1",
+  world: {
+    projects: [
+      { id: "1", name: "storefront", machine: null },
+      { id: "2", name: "docs-site", machine: null },
+      { id: "3", name: "dashboard", machine: null },
+    ],
+    threads: [
+      ["t1", "Login fix", "1", "storefront"],
+      ["t2", "Login copy", "2", "docs-site"],
+      ["t3", "Old docs", "2", "docs-site"],
+    ].map(([id, name, project, projectName]) => ({ id, name, project, projectName, branch: "main", machine: null, busy: false, needsYou: false, recentAt: 0 })),
+    pages: PAGES,
+    settingsTabs: SETTINGS_TABS,
+    settings: [],
+    openThread: "t3",
+  },
 };
 
 function loadDraft(): Draft {
@@ -97,7 +117,7 @@ export function QuickEntry() {
         if (!e.payload.ok) return;
         setDraftRaw((d) => {
           if (d.text.trim() !== sent.text) return d;
-          const next = { ...d, text: "" };
+          const next = { text: "", target: d.target };
           try {
             localStorage.setItem(DRAFT_KEY, JSON.stringify(next));
           } catch {
@@ -111,7 +131,7 @@ export function QuickEntry() {
     return () => offs.forEach((p) => void p.then((off) => off()));
   }, []);
 
-  const t = targets ?? { projects: [], assistant: null, fallback: null };
+  const t: QuickTargets = targets ?? { projects: [], assistant: null, fallback: null };
   const target = targets ? liveTarget(draft.target, targets) : draft.target;
   const d = { ...draft, target };
   const route = routeOf(target, t);
@@ -123,14 +143,16 @@ export function QuickEntry() {
     box.current?.focus();
   };
 
-  const send = (text: string, open: boolean) => {
+  // `cmd` is a command to run instead, or ⌘K to open on the text.
+  const send = (text: string, open: boolean, cmd: { do?: Action; palette?: boolean } = {}) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const payload: QuickSend = { id, text, target, open };
+    const payload: QuickSend = { id, text, target, open, ...cmd };
     pending.current = { id, text };
     setStatus(null);
     if (!TAURI) {
-      setStatus({ ok: true, note: `${route.line.replace(/^Sends/, "Sent").replace(/^Starts/, "Started")} (preview)` });
-      setDraft({ ...d, text: "" });
+      const said = cmd.do || cmd.palette ? `Did: ${text}` : route.line.replace(/^Sends/, "Sent").replace(/^Starts/, "Started");
+      setStatus({ ok: true, note: `${said} (preview)` });
+      setDraft({ text: "", target });
       return;
     }
     void emitTo("main", "quick://send", payload).catch((e) => setStatus({ ok: false, note: `Couldn't reach Observatory: ${e}` }));
@@ -145,13 +167,22 @@ export function QuickEntry() {
       setDraft(a.keep);
       void hide();
     } else if (a.do === "draft") setDraft(a.draft);
+    else if (a.do === "run") send(a.text, a.open, { do: a.action });
+    else if (a.do === "palette") send(a.text, false, { palette: true });
     else if (a.route.to === "nowhere") setStatus({ ok: false, note: a.route.line });
     else send(a.text, a.open);
   };
 
+  const command = targets ? doLine(d, t) : null;
   const line =
     status ??
-    (query !== null && picks[0] ? { ok: true, note: `Tab picks ${picks[0].name}.` } : targets ? { ok: route.to !== "nowhere", note: route.line } : null);
+    (query !== null && picks[0]
+      ? { ok: true, note: `Tab picks ${picks[0].name}.` }
+      : command
+        ? { ok: true, note: command }
+        : targets
+          ? { ok: route.to !== "nowhere", note: route.line }
+          : null);
 
   return (
     <main className="qe" data-tauri-drag-region>
@@ -160,12 +191,12 @@ export function QuickEntry() {
           <span className="qe-to">To</span> {targetLabel(target, t)}
         </span>
         {line && (
-          <span className={`qe-line${line.ok ? "" : " is-error"}`} role="status">
+          <span className={`qe-line${line.ok ? "" : " is-error"}${!status && command && line.note === command ? " is-do" : ""}`} role="status" title={line.note}>
             {line.note}
           </span>
         )}
         <span className="qe-keys" aria-hidden>
-          <kbd>↵</kbd> send <kbd>{CMD}↵</kbd> and open <kbd>esc</kbd>
+          <kbd>↵</kbd> {command ? "do" : "send"} <kbd>{CMD}↵</kbd> and open <kbd>esc</kbd>
         </span>
       </div>
       <textarea

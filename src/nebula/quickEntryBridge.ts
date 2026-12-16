@@ -5,7 +5,13 @@
 // New task's start with the project's defaults: the machine it would pick,
 // its main checkout (or a new worktree, when Settings say new tasks get
 // one), the default agent and care. ⌘Enter shows the thread here too.
-import { useEffect } from "react";
+//
+// S144: the box also sends commands (S142's actions). They're read again
+// against this window's state and run through S142's runner with the "Do:"
+// rows' deps, which App hands in. Navigating brings this window forward on
+// the place; the rest leave you where you were, unless ⌘Enter asked to see
+// the thread. Several matches open ⌘K here with the text.
+import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
@@ -25,11 +31,14 @@ import { trackStart } from "./metricsDesktop";
 import { enqueue } from "./queue";
 import { defaultMachine, rememberMachine, runOnChoices } from "./runOn";
 import { workBase } from "./startFrom";
-import { getState, sortedProjects, subscribe } from "./store";
+import { flash, getState, sortedProjects, subscribe } from "./store";
+import { intentWorld } from "./intentWorld";
+import { runAction, type DoDeps } from "./intentRun";
+import type { Action } from "./intent";
 import { openThread } from "./miniBoardBridge";
 import { savePrefs } from "./theme";
 import { newWorktree } from "./worktrees";
-import { fallbackProject, LAST_KEY, routeOf, type QuickResult, type QuickSend, type QuickTargets } from "./quickEntry";
+import { fallbackProject, LAST_KEY, quickNote, resolveDo, routeOf, type QuickResult, type QuickSend, type QuickTargets } from "./quickEntry";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -62,12 +71,13 @@ export function quickTargets(): QuickTargets {
     projects,
     assistant: assistantAgent() ? TOP_LEAD_NAME : null,
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
+    world: intentWorld(s),
   };
 }
 
 /** New task's start in `projectId` with its defaults: the agent's id, or
  *  null when it waits in Dispatch for a slot, as New task's Enter does then. */
-async function startIn(projectId: string, text: string): Promise<{ agentId: string | null; note: string }> {
+export async function startIn(projectId: string, text: string): Promise<{ agentId: string | null; note: string }> {
   const s = getState();
   const project = s.projects[projectId];
   if (!project) throw new Error("That project is gone.");
@@ -108,7 +118,7 @@ async function startIn(projectId: string, text: string): Promise<{ agentId: stri
 
 /** Open a thread just started, once nebula has said it exists (opened
  *  before, the selection is dropped as a thread that's gone). */
-function openWhenThere(agentId: string, waitMs = 20_000) {
+export function openWhenThere(agentId: string, waitMs = 20_000) {
   if (getState().agents[agentId]) return openThread(agentId);
   const off = subscribe(() => {
     if (!getState().agents[agentId]) return;
@@ -119,8 +129,52 @@ function openWhenThere(agentId: string, waitMs = 20_000) {
   const timer = setTimeout(off, waitMs);
 }
 
+/** What running a command takes from the app (App.tsx): the "Do:" rows'
+ *  deps (doActions.ts), their notices said through `say`, and ⌘K opened on
+ *  some text. */
+export interface QuickApp<C = unknown> {
+  deps: (say: typeof flash) => DoDeps<C>;
+  openPalette: (text: string) => void;
+}
+
+const showMain = () => void invoke("show_main_window").catch(() => {});
+
+/** Run a command the box sent, read again against this window now. */
+async function quickDo<C>(send: QuickSend, sent: Action, app: QuickApp<C>): Promise<QuickResult> {
+  const world = intentWorld(getState());
+  const got = resolveDo(sent, world);
+  if (!got.ok) return { id: send.id, ok: false, note: got.note };
+  const action = got.action;
+  // Done says what it did in a notice (with Undo); the box says it too.
+  const heard = { last: null as string | null };
+  const base = app.deps((text, ms, act) => {
+    heard.last = text;
+    flash(text, ms, act);
+  });
+  const shown = action.kind === "navigate" || send.open;
+  const deps: DoDeps<C> = {
+    ...base,
+    // A thread just started opens only when ⌘Enter asked to see it.
+    openThread: (id) => {
+      if (!shown) return;
+      base.openThread(id);
+      showMain();
+    },
+  };
+  const r = await runAction(action, deps);
+  if (r.ok && action.kind === "navigate") showMain();
+  else if (r.ok && send.open && "thread" in action) deps.openThread(action.thread);
+  return { id: send.id, ok: r.ok, note: quickNote(action, { ok: r.ok, note: r.note ?? heard.last }, world) };
+}
+
 /** Do what the box sent, and say how it went. */
-export async function quickSend(send: QuickSend): Promise<QuickResult> {
+export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<QuickResult> {
+  if (send.palette) {
+    app.openPalette(send.text);
+    showMain();
+    return { id: send.id, ok: true, note: "Opened ⌘K in Observatory, to pick which" };
+  }
+  if (send.do) return quickDo(send, send.do, app);
   const route = routeOf(send.target, quickTargets());
   try {
     if (route.to === "nowhere") throw new Error(route.line);
@@ -148,13 +202,15 @@ export async function quickSend(send: QuickSend): Promise<QuickResult> {
 }
 
 /** Mount once, in the main window. */
-export function useQuickEntryBridge() {
+export function useQuickEntryBridge<C>(app: QuickApp<C>) {
+  const latest = useRef(app);
+  latest.current = app;
   useEffect(() => {
     if (isPreview()) return;
     const offs = [
       listen("quick://hello", () => void emitTo("quick", "quick://targets", quickTargets()).catch(() => {})),
       listen<QuickSend>("quick://send", (e) => {
-        void quickSend(e.payload).then((r) => {
+        void quickSend(e.payload, latest.current).then((r) => {
           void emitTo("quick", "quick://result", r).catch(() => {});
           // The box hid on send: bring it back with the draft and why.
           if (!r.ok) void invoke("quick_entry", { show: true }).catch(() => {});

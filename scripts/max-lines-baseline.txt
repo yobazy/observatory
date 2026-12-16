@@ -13,7 +13,7 @@ src/components/Inbox.tsx	666
 src/components/MapView.tsx	799
 src/components/Preview.tsx	785
 src/components/ProjectChat.tsx	705
-src/components/Settings.tsx	833
+src/components/Settings.tsx	813
 src/nebula/batch.ts	677
 src/nebula/leadActions.ts	608
 src/nebula/leadRunner.ts	730

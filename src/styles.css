@@ -8797,6 +8797,40 @@ button.rd-sub:focus-visible .rd-sub-open {
 .palette-item kbd {
   margin-left: auto;
 }
+/* A "Do:" row (S142): what Enter will do, cut short when it's long. */
+.palette-item.is-do .palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* One that can't run: no thread matches, or no thread is open. */
+.palette-item.is-muted {
+  cursor: default;
+}
+.palette-item.is-muted .palette-label {
+  color: var(--faint);
+  font-weight: 450;
+}
+/* Settings › Shortcuts › ⌘K commands' Test (S143): the button, then what
+   the model on pc answered and how long it took. */
+.do-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.do-test-result {
+  flex: 1 1 200px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.do-test-result.is-ok {
+  color: var(--st-done);
+}
+.do-test-result.is-trouble {
+  color: var(--amber);
+}
 .palette-empty {
   color: var(--faint);
   padding: 14px 10px;

@@ -1,11 +1,14 @@
-// Settings › Shortcuts › From any app: the system-wide hotkeys desktop.ts
+// Settings › Shortcuts. From any app: the system-wide hotkeys desktop.ts
 // registers. Quick entry's (S99) is recorded by pressing it, with an off
-// switch beside it; quick capture's is picked from a short list.
+// switch beside it; quick capture's is picked from a short list. Then ⌘K's
+// commands (SettingsDo.tsx) and the desktop app's own keys.
 import { useEffect, useRef, useState } from "react";
+import { SHORTCUTS, shortcutId } from "../nebula/settingsRows";
 import { QUICK_CAPTURE_CHOICES, QUICK_CAPTURE_DEFAULT } from "../nebula/quickCapture";
 import { hotkeyFromKeys, hotkeyLabel, QUICK_ENTRY_DEFAULT } from "../nebula/quickEntry";
 import { useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
+import { DoCommands } from "./SettingsDo";
 import { Group, Setting, Switch } from "./SettingsKit";
 
 /** Press the hotkey to set it. While recording it hears every key press in
@@ -63,7 +66,7 @@ function HotkeyRecorder({ value, onChange }: { value: string; onChange: (hotkey:
   );
 }
 
-export function FromAnyApp() {
+function FromAnyApp() {
   const { prefs } = useAppState();
   const entry = prefs.quickEntry ?? QUICK_ENTRY_DEFAULT;
   return (
@@ -107,5 +110,26 @@ export function FromAnyApp() {
         </select>
       </Setting>
     </Group>
+  );
+}
+
+export function Shortcuts() {
+  return (
+    <>
+      <FromAnyApp />
+      <DoCommands />
+      <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
+        <dl className="shortcuts">
+          {SHORTCUTS.map(([k, what]) => (
+            <div key={k} className="shortcut" data-setting={shortcutId(k)}>
+              <dt>
+                <kbd>{k}</kbd>
+              </dt>
+              <dd>{what}</dd>
+            </div>
+          ))}
+        </dl>
+      </Group>
+    </>
   );
 }
