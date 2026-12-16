@@ -1,0 +1,39 @@
+{
+  "data": [
+    {
+      "id": "wf1",
+      "name": "Ingest RSS feeds",
+      "active": true,
+      "activeVersionId": "5c1f0a9e-1d2b-4c1a-9f3e-0b6a1c2d3e4f",
+      "isArchived": false,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-15T18:20:00.000Z",
+      "nodes": [
+        { "id": "n1", "name": "Webhook", "type": "n8n-nodes-base.webhook", "typeVersion": 2, "position": [0, 0], "parameters": { "path": "ingest-rss", "httpMethod": "POST" } },
+        { "id": "n2", "name": "Fetch feed", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [220, 0], "parameters": { "url": "https://example.com/feed.xml" } },
+        { "id": "n3", "name": "Parse items", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [440, 0], "parameters": {} },
+        { "id": "n4", "name": "Store", "type": "n8n-nodes-base.postgres", "typeVersion": 2.5, "position": [660, 0], "parameters": {} }
+      ],
+      "connections": {},
+      "settings": { "executionOrder": "v1" },
+      "tags": [{ "id": "t1", "name": "ingest" }]
+    },
+    {
+      "id": "wf2",
+      "name": "Summarise with Ollama",
+      "active": false,
+      "activeVersionId": null,
+      "isArchived": false,
+      "createdAt": "2026-12-03T09:00:00.000Z",
+      "updatedAt": "2026-12-14T11:05:00.000Z",
+      "nodes": [
+        { "id": "m1", "name": "Schedule Trigger", "type": "n8n-nodes-base.scheduleTrigger", "typeVersion": 1.2, "position": [0, 0], "parameters": {} },
+        { "id": "m2", "name": "Ollama Chat Model", "type": "@n8n/n8n-nodes-langchain.lmChatOllama", "typeVersion": 1, "position": [220, 0], "parameters": {} }
+      ],
+      "connections": {},
+      "settings": {},
+      "tags": []
+    }
+  ],
+  "nextCursor": "eyJsYXN0SWQiOiJ3ZjIiLCJsaW1pdCI6Mn0="
+}

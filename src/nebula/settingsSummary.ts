@@ -24,6 +24,8 @@ import { hotkeyLabel, QUICK_ENTRY_DEFAULT } from "./quickEntry.ts";
 import { QUICK_CAPTURE_DEFAULT } from "./quickCapture.ts";
 import { KIND_LABEL } from "./harnesses.ts";
 import type { AgentKind } from "./types";
+import type { N8nInstance, N8nSnapshot } from "./n8nTypes";
+import { settingsLine as n8nLine } from "./n8n.ts";
 
 /** What a sentence reads besides the desktop prefs. */
 export interface SummaryState {
@@ -41,6 +43,8 @@ export interface SummaryState {
   /** This machine writes times on a 24-hour clock (quietStrip.ts clock24);
    *  12-hour when unset. */
   h24?: boolean;
+  /** The n8n instance and its last read (n8nLoad.ts), with the time now. */
+  n8n?: { instance: N8nInstance | null; snapshot: N8nSnapshot | null; now: number };
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -236,6 +240,8 @@ export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: Summary
       return projects(prefs, state);
     case "Machines":
       return machines(prefs);
+    case "n8n":
+      return n8nLine(state.n8n?.instance ?? null, state.n8n?.snapshot ?? null, state.n8n?.now ?? 0);
     case "Updates":
       return updates(prefs, state);
     case "Notifications":

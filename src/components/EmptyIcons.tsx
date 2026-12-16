@@ -81,6 +81,8 @@ const ICONS = {
   list: <path d="m2 4 1.2 1.2L5.4 3M2 10l1.2 1.2L5.4 9M7.5 4.2h6.5M7.5 10.2h6.5" {...line} />,
   // A window with its right panel marked: the inspector.
   panel: <path d="M3.75 2.75h8.5a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2h-8.5a2 2 0 0 1-2-2v-6.5a2 2 0 0 1 2-2zM10 3v10" {...line} />,
+  // Three steps joined in a row: Pipelines (n8n).
+  pipeline: <path d="M1.75 6.25h3v3.5h-3zM6.5 6.25h3v3.5h-3zM11.25 6.25h3v3.5h-3zM4.75 8h1.75M9.5 8h1.75" {...line} />,
   // A light bulb: Ideas.
   bulb: <path d="M6 12.25h4M6.5 14.5h3M6 10.5c0-1.2-.6-1.9-1.3-2.7A4.25 4.25 0 1 1 11.3 7.8c-.7.8-1.3 1.5-1.3 2.7" {...line} />,
 } satisfies Record<string, ReactNode>;

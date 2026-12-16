@@ -173,3 +173,4 @@
 - n8n: Orca-style generic connector model (one connector interface for n8n, GitHub and future tools).
 - n8n: Pipelines page entry in Quick entry and voice commands ("retry the ingest pipeline").
 - n8n: Run now on a workflow with several end nodes runs only up to one of them (n8n's /run takes one destination node)
+- automations.rs's two plist tests run macOS's `/usr/bin/plutil` and fail under `cargo test` on Linux (pc); mark them macOS-only.

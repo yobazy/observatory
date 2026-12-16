@@ -16,6 +16,7 @@ export const SETTINGS_TABS = [
   "Leads",
   "Projects",
   "Machines",
+  "n8n",
   "Updates",
   "Notifications",
   "Privacy",
@@ -30,6 +31,7 @@ export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
   { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Quick commands", "Leads"] },
   { title: "Projects", tabs: ["Projects"] },
   { title: "Machines", tabs: ["Machines"] },
+  { title: "Connections", tabs: ["n8n"] },
   { title: "System", tabs: ["Updates", "Notifications", "Privacy", "Shortcuts", "Experimental"] },
 ];
 
@@ -231,6 +233,14 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "pair-phone", label: "Pair a phone", hint: "A QR code and a code for the iPhone app, good once for 10 minutes.", keywords: ["qr", "code", "mobile", "iphone"] },
     { id: "paired-devices", label: "Paired devices", hint: "The phones that can reach this Mac, and Revoke.", keywords: ["revoke", "unpair", "phone", "mobile"] },
     { id: "phone-updates", label: "App updates", hint: "Where the iPhone app takes its updates from: pc.", keywords: ["ota", "update", "phone"] },
+  ]),
+  ...rows("n8n", "Instance", [
+    {
+      id: "n8n-instance",
+      label: "n8n instance",
+      hint: "Its address and an API key, for the Pipelines page: connect, replace the key or remove it.",
+      keywords: ["n8n", "pipelines", "workflows", "api key", "connector", "ingestion"],
+    },
   ]),
   ...rows("Machines", "Machines", [
     { id: "machine-name", label: "This machine's name", hint: "What the machine chips and the status bar call this machine.", keywords: ["hostname", "rename"] },

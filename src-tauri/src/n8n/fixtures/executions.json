@@ -1,0 +1,14 @@
+{
+  "data": [
+    { "id": 1010, "finished": false, "mode": "webhook", "retryOf": null, "retrySuccessId": null, "status": "running", "startedAt": "2026-12-16T09:20:00.000Z", "stoppedAt": null, "workflowId": "wf1", "waitTill": null },
+    { "id": 1009, "finished": true, "mode": "trigger", "retryOf": null, "retrySuccessId": null, "status": "success", "startedAt": "2026-12-16T03:00:00.000Z", "stoppedAt": "2026-12-16T03:00:12.400Z", "workflowId": "wf3", "waitTill": null },
+    { "id": 1008, "finished": true, "mode": "trigger", "retryOf": null, "retrySuccessId": null, "status": "success", "startedAt": "2026-12-15T03:00:00.000Z", "stoppedAt": "2026-12-15T03:00:11.900Z", "workflowId": "wf3", "waitTill": null },
+    { "id": 1007, "finished": false, "mode": "webhook", "retryOf": "1003", "retrySuccessId": null, "status": "error", "startedAt": "2026-12-16T08:40:00.000Z", "stoppedAt": "2026-12-16T08:40:01.300Z", "workflowId": "wf1", "waitTill": null },
+    { "id": 1006, "finished": false, "mode": "trigger", "retryOf": null, "retrySuccessId": null, "status": "crashed", "startedAt": "2026-12-15T12:00:00.000Z", "stoppedAt": null, "workflowId": "wf2", "waitTill": null },
+    { "id": 1004, "finished": true, "mode": "trigger", "retryOf": null, "retrySuccessId": null, "status": "success", "startedAt": "2026-12-14T12:00:00.000Z", "stoppedAt": "2026-12-14T12:01:02.000Z", "workflowId": "wf2", "waitTill": null },
+    { "id": 1003, "finished": false, "mode": "webhook", "retryOf": null, "retrySuccessId": "1007", "status": "error", "startedAt": "2026-12-16T08:14:02.120Z", "stoppedAt": "2026-12-16T08:14:06.320Z", "workflowId": "wf1", "waitTill": null },
+    { "id": 1002, "finished": true, "mode": "webhook", "retryOf": null, "retrySuccessId": null, "status": "success", "startedAt": "2026-12-16T07:14:00.000Z", "stoppedAt": "2026-12-16T07:14:04.200Z", "workflowId": "wf1", "waitTill": null },
+    { "id": 1001, "finished": true, "mode": "webhook", "retryOf": null, "retrySuccessId": null, "status": "success", "startedAt": "2026-12-16T06:14:00.000Z", "stoppedAt": "2026-12-16T06:14:03.800Z", "workflowId": "wf1", "waitTill": null }
+  ],
+  "nextCursor": null
+}

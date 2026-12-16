@@ -29,6 +29,7 @@ mod markup;
 mod metrics;
 mod mockup;
 mod moments;
+mod n8n;
 mod nebula_setup;
 mod notes;
 mod open_in_app;
@@ -227,6 +228,9 @@ pub fn run() {
             // for this daemon, and the page hears when they change.
             schedules::global().subscribe(std::sync::Arc::new(app.handle().clone()));
             tauri::async_runtime::spawn(schedules::watch::run(health::lease::Role::App));
+            // n8n's pipelines (n8n/): read on a clock, sent to the page.
+            n8n::global().subscribe(std::sync::Arc::new(app.handle().clone()));
+            tauri::async_runtime::spawn(n8n::poll::run());
             // Permissions are this app's to apply while it runs, not a
             // serve's (permission_serve.rs).
             permission_serve::mark_app();
@@ -332,6 +336,12 @@ pub fn run() {
             gh::issues::gh_issue_find,
             gh::issues::gh_issue_detail,
             gh::issues::gh_repo_slug,
+            n8n::n8n_connect,
+            n8n::n8n_instances,
+            n8n::n8n_remove,
+            n8n::n8n_snapshot,
+            n8n::n8n_watch,
+            n8n::n8n_refresh,
             start_points::origin_branches,
             start_points::gh_open_prs,
             state_commands::usage_report,
