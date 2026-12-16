@@ -14,7 +14,8 @@ import { projectPermissions, type PermissionLevel } from "../nebula/cards";
 import { machineList } from "../nebula/machines";
 import { IS_WEB } from "../web/platform";
 import { browseFolder, projectsFolderOn, type RepoScan } from "../nebula/addProjectOps";
-import { tildify } from "../nebula/addSource";
+import { browseEntries, startMachine, tildify } from "../nebula/addSource";
+import type { MenuItem } from "./Menu";
 import { AddConfirmDialog, type AddStep } from "./AddProject";
 import { CloneView } from "./AddClone";
 import { CreateView, ImportView } from "./AddCreate";
@@ -48,7 +49,9 @@ export interface ViewProps {
 }
 
 // One dialog at a time, opened from anywhere (App's ⌘O, the sidebar, the palette).
-let opened: { way: AddWay; n: number } | null = null;
+// `machine` is where it starts, when the opener said; else the last one picked.
+let opened: { way: AddWay; n: number; machine?: string | null } | null = null;
+let lastMachine: string | null = null;
 const listeners = new Set<() => void>();
 const watch = (l: () => void) => {
   listeners.add(l);
@@ -59,8 +62,25 @@ const setOpened = (o: typeof opened) => {
   listeners.forEach((l) => l());
 };
 
-export function openAddProject(way: AddWay = "start") {
-  setOpened({ way, n: (opened?.n ?? 0) + 1 });
+export function openAddProject(way: AddWay = "start", machine?: string | null) {
+  setOpened({ way, n: (opened?.n ?? 0) + 1, machine });
+}
+
+/** The other machines a project can be added on now: listed, and connected. */
+function useReachable(): string[] {
+  const { prefs, hubs } = useAppState();
+  return useMemo(() => (IS_WEB ? [] : machineList(prefs).map((p) => p.name).filter((m) => hubs[m]?.state === "connected")), [prefs, hubs]);
+}
+
+/** The sidebar ＋ menu's items: Browse folder on each machine that can be
+ *  reached (so a folder on pc is browsed on pc), then the other ways. */
+export function useAddMenuItems(onAdd: (way: AddWay, machine?: string | null) => void): MenuItem[] {
+  const reachable = useReachable();
+  return [
+    ...browseEntries(reachable, "This Mac").map((b) => ({ label: b.label, run: () => onAdd("browse", reachable.length ? b.machine : undefined) })),
+    { label: "Clone from URL…", run: () => onAdd("clone"), separated: reachable.length > 0 },
+    { label: "Create new project…", run: () => onAdd("create") },
+  ];
 }
 
 /** The dialog, when it's open, and the confirm step a browsed folder needs. */
@@ -74,6 +94,7 @@ export function AddProjectHost() {
         <AddProjectDialog
           key={o.n}
           initial={o.way}
+          asked={o.machine}
           onClose={close}
           onStep={(s) => {
             close();
@@ -112,10 +133,21 @@ const TITLES: Record<View["kind"], string> = {
   import: "Import repositories",
 };
 
-function AddProjectDialog({ initial, onClose, onStep }: { initial: AddWay; onClose: () => void; onStep: (s: AddStep) => void }) {
+function AddProjectDialog({
+  initial,
+  asked,
+  onClose,
+  onStep,
+}: {
+  initial: AddWay;
+  asked: string | null | undefined;
+  onClose: () => void;
+  onStep: (s: AddStep) => void;
+}) {
   const { prefs, hubs } = useAppState();
   const machines = useMemo(() => (IS_WEB ? [] : machineList(prefs).map((p) => p.name)), [prefs]);
-  const [machine, setMachine] = useState<string | null>(null);
+  const reachable = useReachable();
+  const [machine, setMachine] = useState<string | null>(() => startMachine(asked, lastMachine, reachable));
   const [place, setPlace] = useState<Place>({ folder: null, home: null });
   const [placed, setPlaced] = useState(false);
   const [view, setView] = useState<View>({ kind: initial === "clone" || initial === "create" ? initial : "start" });
@@ -139,6 +171,11 @@ function AddProjectDialog({ initial, onClose, onStep }: { initial: AddWay; onClo
       live = false;
     };
   }, [machine, prefs.projectsFolder]);
+
+  // The next add starts where this one is.
+  useEffect(() => {
+    lastMachine = machine;
+  }, [machine]);
 
   const back = useCallback(() => setView({ kind: "start" }), []);
   const onBack = fromStart ? back : null;

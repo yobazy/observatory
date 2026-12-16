@@ -25,7 +25,7 @@ import { FolderGroup, fileInto, LOOSE } from "./SidebarFolder";
 import { carriedTags } from "../nebula/threadtags";
 import { FolderGlyph } from "./ProjectOrganize";
 import { ContextMenu, type MenuItem } from "./Menu";
-import type { AddWay } from "./AddProjectDialog";
+import { useAddMenuItems, type AddWay } from "./AddProjectDialog";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { reorderKey, useReorder } from "./useReorder";
 import { LeadMark, LinkDot, TopLeadRow } from "./SidebarLead";
@@ -55,7 +55,7 @@ export function Sidebar({
   onHide,
   onNewTask,
 }: {
-  onAddProject: (way?: AddWay) => void;
+  onAddProject: (way?: AddWay, machine?: string | null) => void;
   onHide: () => void;
   onNewTask: (worktree?: string) => void;
 }) {
@@ -180,6 +180,7 @@ export function Sidebar({
   };
 
   const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null);
+  const addItems = useAddMenuItems(onAddProject);
   const [folderMenu, setFolderMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
   const [folderDialog, setFolderDialog] = useState<TextDialogSpec | ConfirmDialogSpec | null>(null);
   const openFolderMenu = (e: React.MouseEvent, folder: ProjectFolder) => {
@@ -443,11 +444,7 @@ export function Sidebar({
         <ContextMenu
           {...addMenu}
           label="Add a project"
-          items={[
-            { label: "Browse folder…", run: () => onAddProject("browse") },
-            { label: "Clone from URL…", run: () => onAddProject("clone") },
-            { label: "Create new project…", run: () => onAddProject("create") },
-          ]}
+          items={addItems}
           onClose={() => setAddMenu(null)}
         />
       )}
