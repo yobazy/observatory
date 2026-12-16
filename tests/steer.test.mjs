@@ -23,6 +23,12 @@ test('the chord table: ↵ does the default and ⌥↵ the other, by what the ag
   }
 });
 
+test('a "/" or "!" line in the box stops the turn first rather than steering', () => {
+  assert.deepEqual(chordAction({ ...working, command: true }, keys(true)), { box: 'interrupt' });
+  assert.deepEqual(chordAction({ ...working, command: true }, keys(false)), { box: 'queue' });
+  assert.equal(chordPreview({ ...working, command: true }), 'Interrupt & send');
+});
+
 test('⇧⌥↵ sends the first queued message, whatever is in the box', () => {
   assert.deepEqual(chordAction({ ...working, hasHead: true }, keys(true, true)), { head: 'steer' });
   assert.deepEqual(chordAction({ ...working, hasHead: true, hasDraft: false }, keys(true, true)), { head: 'steer' });

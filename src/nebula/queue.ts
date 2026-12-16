@@ -5,7 +5,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp, stopTurn, takerFor } from "./actions";
-import { isPreview, onAgentStatus, readSettings } from "./client";
+import { isPreview, onAgentStatus, readSettings, sendInput } from "./client";
+import { findQuestion, readScreen } from "./screen";
 import { trackedCommand } from "./command";
 import * as gate from "./queuegate";
 import { moveQueued } from "./steer";
@@ -111,7 +112,28 @@ export function noteTyped(agentId: string, data = "") {
   lastTyped.set(agentId, Date.now());
 }
 
-async function type(agent: Agent, text: string, select: boolean) {
+/** Whether `a`'s terminal shows a question with choices right now. */
+async function asking(a: Agent): Promise<boolean> {
+  const lines = await readScreen(a).catch(() => null);
+  return !!lines && !!findQuestion(lines);
+}
+
+/** Type `text` into a live agent mid-turn, as deliverPrompt does, but
+ *  looking at its screen first and again before the Enter: a permission
+ *  prompt can come up at any moment while it works, and an Enter landing in
+ *  one would pick its highlighted choice. With one up, nothing more is
+ *  typed and this throws. */
+async function deliverGuarded(a: Agent, text: string) {
+  const asked = () => new Error(`${a.name} just asked you something. Your message wasn't sent.`);
+  if (await asking(a)) throw asked();
+  const session = { Agent: a.id };
+  await sendInput(session, text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
+  await new Promise((r) => setTimeout(r, 150));
+  if (await asking(a)) throw asked();
+  await sendInput(session, "\r");
+}
+
+async function type(agent: Agent, text: string, select: boolean, guarded = false) {
   sending.set(agent.id, Date.now());
   // Stamped before typing: a turn that starts and ends before followUp
   // returns still counts as after it.
@@ -120,7 +142,9 @@ async function type(agent: Agent, text: string, select: boolean) {
   const command = trackedCommand(agent.kind, text);
   const run = command === null ? null : startRun(agent.id, command);
   try {
-    await followUp(agent, text, { select });
+    // Mid-turn, into a live agent: watching for a prompt coming up.
+    if (guarded && agent.alive) await deliverGuarded(agent, text);
+    else await followUp(agent, text, { select });
   } catch (e) {
     if (run) endRun(agent.id, run);
     if (before === undefined) lastSent.delete(agent.id);
@@ -249,13 +273,14 @@ export async function sendQueued(agent: Agent, id: string, turnEndedAt: number |
   if (!item) return;
   const now = getState().agents[agent.id] ?? agent;
   if (item.editing) throw new Error("It's open to edit");
+  if (!gate.due(item, Date.now())) throw new Error("It's held until the limit resets");
   if (now.status === "needs_feedback") throw new Error(`${now.name} is waiting on a choice`);
   if (how === "send" && !canSendQueued(now, turnEndedAt)) throw new Error(`${now.name} isn't at its prompt`);
   sentAt.set(id, Date.now());
   write(agent.id, items.filter((q) => q.id !== id));
   try {
     if (how === "interrupt") await interrupt(now);
-    await type(now, item.text, false);
+    await type(now, item.text, false, how !== "send");
   } catch (e) {
     sentAt.delete(id);
     write(agent.id, [item, ...(getState().queue[agent.id] ?? [])]);
@@ -281,7 +306,7 @@ export async function sendNow(agent: Agent, text: string, how: "steer" | "interr
   const now = getState().agents[agent.id] ?? agent;
   if (now.status === "needs_feedback" && !cleared) throw new Error(`${now.name} is waiting on a choice`);
   if (how === "interrupt") await interrupt(now);
-  await type(now, text, false);
+  await type(now, text, false, true);
 }
 
 /** Whether a queued prompt for `a` can go now, by hand: it's at its prompt,
@@ -325,22 +350,29 @@ async function sendNext(agentId: string) {
     await new Promise((r) => setTimeout(r, 1_200));
   } finally {
     sending.delete(agentId);
-    mark(agentId, next.id, "sending", false);
   }
-  const ending = await endingFor(getState().agents[agentId] ?? first, next);
+  // Still marked as going through the last checks, so it can't be opened
+  // to edit between them and the send; unmarked if it doesn't go after all.
+  const ending = await endingFor(getState().agents[agentId] ?? first, next).catch(() => undefined);
   const now = getState().agents[agentId];
   const [still, ...rest] = getState().queue[agentId] ?? [];
-  // It started another turn meanwhile, or the item was removed.
-  if (!now || still?.id !== next.id) return;
-  if (!gate.readyForNext(now, sends(agentId)) && !(ending !== undefined && gate.reads(now, ending, sends(agentId)))) return;
-  sentAt.set(next.id, Date.now());
+  const go =
+    !!now && still?.id === next.id && !still.editing && (gate.readyForNext(now, sends(agentId)) || (ending !== undefined && gate.reads(now, ending, sends(agentId))));
+  if (!go || !now) {
+    // It started another turn meanwhile, or the item was removed or opened.
+    mark(agentId, next.id, "sending", false);
+    return;
+  }
+  // What it says now: an edit saved before it was marked counts.
+  const { sending: _s, ...item } = still;
+  sentAt.set(item.id, Date.now());
   write(agentId, rest);
   try {
-    await type(now, next.text, false);
+    await type(now, item.text, false);
     flash(`Sent the queued prompt to ${now.name}`);
   } catch (e) {
-    sentAt.delete(next.id);
-    write(agentId, [next, ...(getState().queue[agentId] ?? [])]);
+    sentAt.delete(item.id);
+    write(agentId, [item, ...(getState().queue[agentId] ?? [])]);
     flash(`Couldn't send the queued prompt: ${e instanceof Error ? e.message : String(e)}`);
   }
 }

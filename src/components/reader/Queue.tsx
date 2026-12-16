@@ -55,7 +55,13 @@ export function QueueList(p: {
     <div className="rd-queue">
       {queue.length > 1 && (
         <div className="rd-queue-head">
-          <button className="link-btn rd-queue-fold" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <button
+            className="link-btn rd-queue-fold"
+            // Folding away a message open to edit would lose what's typed in it.
+            disabled={!!editing}
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+          >
             <span className="rd-queue-chev" aria-hidden>
               ›
             </span>

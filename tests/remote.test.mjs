@@ -98,6 +98,15 @@ test("an action on pc's thread goes to pc: reply, archive, restart, attach, the 
   assert.deepEqual(routeOf('git_status', { path: '/home/me/code/render/src', base: null }, i), { machine: 'pc' });
 });
 
+test("a long paste for pc's thread is saved and read back on pc, where its agent can read the file", () => {
+  const i = routeIndex(both());
+  assert.deepEqual(routeOf('paste_save', { thread: 'a9', text: 'x' }, i), { machine: 'pc' });
+  // Its path is in pc's app folder, not in any checkout: the thread says where.
+  assert.deepEqual(routeOf('paste_read', { thread: 'a9', path: '/home/me/.local/share/app/pastes/a9/paste-1.txt', max: 0 }, i), { machine: 'pc' });
+  assert.equal(routeOf('paste_save', { thread: 'a1', text: 'x' }, i), null);
+  assert.equal(routeOf('paste_read', { thread: 'a1', path: '/Users/me/Library/Application Support/app/pastes/a1/paste-1.txt', max: 0 }, i), null);
+});
+
 test("the Mac's own things, and the app's own connection, stay here", () => {
   const i = routeIndex(both());
   assert.equal(routeOf('send_input', { session: { Agent: 'a1' }, data: 'y' }, i), null);
