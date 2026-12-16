@@ -178,3 +178,8 @@
 - S146: a pipeline banner's click is read as the window coming forward within 10 minutes of it (desktop Tauri notifications report no click); a real click action would need the notification plugin's desktop actions.
 - S147: Run now learns that a workflow can't be run from here (no webhook, or off) only on the first click, since n8n can't be asked ahead; the reason is kept for the session, not across restarts.
 - S147: a Webhook trigger with its own auth (header or basic) answers 401/403 to Run now's fallback; the app has no way to give that credential.
+- S148: pipeline pushes have no switch of their own in Settings › Notifications (they follow only the quiet hours); add one beside "waiting" and "stopped".
+- S148: a Mac running both the app and `observatory serve` reads the same n8n twice (one `n8n.json`, one Keychain key), so a failure can banner on the Mac and push to the phone.
+- S148: a pipeline push tapped in the web view opens its home, not the Waiting tab where the row is (sw.js only knows threads).
+- S148: the iPhone app's Next, with only pipelines left, opens Tasks rather than the pipeline's own sheet.
+- S148: the phone's brief card (BriefCard, briefView.ts) doesn't list the brief's failed pipelines; only its push and title say them.

@@ -1,6 +1,9 @@
 // The home screen's lists, worked out from the World: what needs you first,
 // then each project with its threads in the desktop's order (threadOrder.ts,
-// shared). A search narrows both. Pure, so its tests run under Node.
+// shared). A search narrows both. And (S148) each machine's failing n8n
+// pipelines, which need you beside them: the shared pipelineFailures.ts
+// rule over the machine's `n8n_snapshot`, less what it has dismissed
+// (`n8n_dismissed`). Pure, so its tests run under Node.
 import type { Agent, AgentStatus, Project, Worktree } from "@shared/nebula/types";
 import { threadOrder } from "@shared/nebula/threadOrder";
 import { byPriority, rank } from "@shared/nebula/priority";
@@ -8,6 +11,8 @@ import type { World } from "./reducer";
 import type { RosterLead, TopLeadPref } from "./leads";
 import type { Idea } from "@shared/nebula/ideaList";
 import type { AssistantStatus } from "./assistantStatus";
+import { needsYou as failingPipelines, sinceFor, timesWords, type Dismissed, type PipelineFailure } from "@shared/nebula/pipelineFailures";
+import type { N8nInstance, N8nSnapshot } from "@shared/nebula/n8nTypes";
 
 /** The desktop's own ordering prefs (read_desktop_prefs): priorities set on
  *  the Mac apply here too. */
@@ -128,4 +133,47 @@ export function statusWord(s: AgentStatus): string {
     case "disconnected":
       return "Offline";
   }
+}
+
+/** A failing pipeline on a machine, as Next and Tasks list it. */
+export interface PipelineRow {
+  /** Unique across machines: `<host>/<workflow>`. */
+  key: string;
+  hostId: string;
+  hostName: string;
+  /** The machine's n8n instance, for its commands. */
+  instanceId: string;
+  /** Its address, for links into its editor. */
+  base: string;
+  failure: PipelineFailure;
+}
+
+/** What a machine's n8n came to on its last read. */
+export interface MachinePipelines {
+  hostId: string;
+  hostName: string;
+  instance: N8nInstance;
+  snapshot: N8nSnapshot | null;
+  dismissed: Dismissed;
+}
+
+/** The pipelines that need you, on every machine, newest failure first. */
+export function pipelineRows(machines: readonly MachinePipelines[]): PipelineRow[] {
+  return machines
+    .flatMap((m) =>
+      failingPipelines(m.snapshot, m.dismissed, sinceFor(m.instance.addedAt)).map((failure) => ({
+        key: `${m.hostId}/${failure.workflowId}`,
+        hostId: m.hostId,
+        hostName: m.hostName,
+        instanceId: m.instance.id,
+        base: m.instance.baseUrl,
+        failure,
+      })),
+    )
+    .sort((a, b) => b.failure.at - a.failure.at);
+}
+
+/** A row in a line: "Pipeline · Ingest failed ×3 · Fetch feed". */
+export function pipelineLine(f: PipelineFailure): string {
+  return [`Pipeline · ${f.name} ${timesWords(f)}`, f.node].filter(Boolean).join(" · ");
 }

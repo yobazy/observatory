@@ -211,18 +211,48 @@ impl N8n {
     }
 }
 
-/// The instance and a connection to it with its key.
-fn connect(id: &str) -> Result<(Entry, Conn), String> {
-    let g = global();
-    let entry = g
-        .entries()
-        .into_iter()
-        .find(|e| e.id == id)
-        .ok_or("That n8n isn't connected any more.")?;
-    let key =
-        store::key(&g.dir, id).ok_or("n8n's key is missing. Replace it in Settings › n8n.")?;
-    let conn = Conn::new(entry.base_url.clone(), key);
-    Ok((entry, conn))
+impl N8n {
+    /// The instance and a connection to it with its key.
+    fn conn_for(&self, id: &str) -> Result<(Entry, Conn), String> {
+        let entry = self
+            .entries()
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or("That n8n isn't connected any more.")?;
+        let key = store::key(&self.dir, id)
+            .ok_or("n8n's key is missing. Replace it in Settings › n8n.")?;
+        let conn = Conn::new(entry.base_url.clone(), key);
+        Ok((entry, conn))
+    }
+
+    /// Retry a failed run; the new run's id, when n8n gives it.
+    pub fn retry_run(&self, id: &str, execution_id: &str) -> Result<Option<String>, String> {
+        let (entry, conn) = self.conn_for(id)?;
+        let got = retry(&conn, execution_id, &idempotency());
+        self.acted(&entry, got)
+    }
+
+    /// Run a workflow now (see `run`).
+    pub fn run_now(&self, id: &str, workflow_id: &str) -> Result<RunAnswer, String> {
+        let (entry, conn) = self.conn_for(id)?;
+        let w = self
+            .workflow(id, workflow_id)
+            .ok_or("That workflow isn't in n8n's last read. Refresh, then try again.")?;
+        let got = run(&conn, &w, &idempotency());
+        self.acted(&entry, got)
+    }
+
+    /// Turn a workflow on or off; n8n's reason when it won't.
+    pub fn turn(&self, id: &str, workflow_id: &str, on: bool) -> Result<(), String> {
+        let (entry, conn) = self.conn_for(id)?;
+        let got = set_on(&conn, workflow_id, on);
+        let done = got.is_ok();
+        let out = self.acted(&entry, got);
+        if done {
+            self.show_on(id, workflow_id, on);
+        }
+        out
+    }
 }
 
 // ---- Commands ----
@@ -230,40 +260,17 @@ fn connect(id: &str) -> Result<(Entry, Conn), String> {
 /// Retry a failed run; the new run's id, when n8n gives it.
 #[tauri::command]
 pub async fn n8n_retry(id: String, execution_id: String) -> Result<Option<String>, String> {
-    blocking(move || {
-        let (entry, conn) = connect(&id)?;
-        let got = retry(&conn, &execution_id, &idempotency());
-        global().acted(&entry, got)
-    })
-    .await
+    blocking(move || global().retry_run(&id, &execution_id)).await
 }
 
 /// Run a workflow now (see `run`).
 #[tauri::command]
 pub async fn n8n_run(id: String, workflow_id: String) -> Result<RunAnswer, String> {
-    blocking(move || {
-        let (entry, conn) = connect(&id)?;
-        let w = global()
-            .workflow(&id, &workflow_id)
-            .ok_or("That workflow isn't in n8n's last read. Refresh, then try again.")?;
-        let got = run(&conn, &w, &idempotency());
-        global().acted(&entry, got)
-    })
-    .await
+    blocking(move || global().run_now(&id, &workflow_id)).await
 }
 
 /// Turn a workflow on or off; n8n's reason when it won't.
 #[tauri::command]
 pub async fn n8n_set_on(id: String, workflow_id: String, on: bool) -> Result<(), String> {
-    blocking(move || {
-        let (entry, conn) = connect(&id)?;
-        let got = set_on(&conn, &workflow_id, on);
-        let done = got.is_ok();
-        let out = global().acted(&entry, got);
-        if done {
-            global().show_on(&id, &workflow_id, on);
-        }
-        out
-    })
-    .await
+    blocking(move || global().turn(&id, &workflow_id, on)).await
 }

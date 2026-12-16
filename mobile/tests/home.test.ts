@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildHome } from "@/nebula/home";
+import { buildHome, pipelineLine, pipelineRows, type MachinePipelines } from "@/nebula/home";
+import type { N8nExecution, N8nSnapshot } from "@shared/nebula/n8nTypes";
 import { EMPTY, type World } from "@/nebula/reducer";
 import { agent, project, worktree } from "./fixtures";
 
@@ -49,5 +50,58 @@ describe("the home lists", () => {
 
   it("an empty project shows only when not searching, or when its name matches", () => {
     expect(buildHome(world(), {}, "empty").projects.map((s) => s.project.name)).toEqual(["empty"]);
+  });
+});
+
+/** pc's n8n as `n8n_snapshot` gives it: Ingest failing twice since its last
+ *  success, Digest fine. */
+const run = (id: string, status: string, at: string, failedNode?: string): N8nExecution => ({
+  id,
+  status,
+  startedAt: at,
+  stoppedAt: at,
+  durationMs: 1000,
+  ...(failedNode ? { failedNode, error: `${failedNode} said no` } : {}),
+});
+const snap = (ingest: N8nExecution[]): N8nSnapshot => ({
+  id: "pc_5678",
+  baseUrl: "https://pc.example.ts.net:5678",
+  health: "ok",
+  checkedAt: Date.parse("2026-12-16T09:00:00Z"),
+  readAt: Date.parse("2026-12-16T09:00:00Z"),
+  retryAt: null,
+  workflows: [
+    { id: "wf1", name: "Ingest", on: true, hasWebhook: false, executions: ingest },
+    { id: "wf2", name: "Digest", on: true, hasWebhook: false, executions: [run("d1", "success", "2026-12-16T08:00:00Z")] },
+  ],
+});
+const failing = [run("e9", "error", "2026-12-16T08:50:00Z", "Fetch feed"), run("e8", "error", "2026-12-16T08:20:00Z", "Fetch feed"), run("e7", "success", "2026-12-16T07:00:00Z")];
+const pc = (snapshot: N8nSnapshot, dismissed: Record<string, string> = {}): MachinePipelines => ({
+  hostId: "h1",
+  hostName: "pc",
+  instance: { id: "pc_5678", baseUrl: "https://pc.example.ts.net:5678", addedAt: Date.parse("2026-12-16T00:00:00Z"), health: "ok", checkedAt: null },
+  snapshot,
+  dismissed,
+});
+
+describe("failing pipelines in Next (S148)", () => {
+  it("a failing workflow on a machine needs you, folded, in one line", () => {
+    const rows = pipelineRows([pc(snap(failing))]);
+    expect(rows.map((r) => [r.key, r.instanceId, r.failure.latestId, r.failure.count])).toEqual([["h1/wf1", "pc_5678", "e9", 2]]);
+    expect(pipelineLine(rows[0].failure)).toBe("Pipeline · Ingest failed ×2 · Fetch feed");
+  });
+
+  it("a dismissal n8n_dismissed returns drops the row, until a newer failure", () => {
+    // What the serve answers to n8n_dismissed after n8n_dismiss.
+    const dismissed = { wf1: "e9" };
+    expect(pipelineRows([pc(snap(failing), dismissed)])).toEqual([]);
+    const again = [run("e10", "error", "2026-12-16T08:58:00Z", "Parse"), ...failing];
+    const rows = pipelineRows([pc(snap(again), dismissed)]);
+    expect(rows.map((r) => [r.failure.latestId, pipelineLine(r.failure)])).toEqual([["e10", "Pipeline · Ingest failed ×3 · Parse"]]);
+  });
+
+  it("a workflow that succeeds again, or a machine with no read yet, has no row", () => {
+    expect(pipelineRows([pc(snap([run("e11", "success", "2026-12-16T08:59:00Z"), ...failing]))])).toEqual([]);
+    expect(pipelineRows([{ ...pc(snap(failing)), snapshot: null }])).toEqual([]);
   });
 });

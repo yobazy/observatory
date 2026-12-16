@@ -31,9 +31,10 @@ fn status(status: u16, body: &str) -> Result<Reply, String> {
     })
 }
 
-/// n8n as the fixtures have it, answering the paths the reader asks for.
+/// n8n as the fixtures have it, answering the paths the reader asks for
+/// (the serve's tests read through it too, S148).
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
     asked: RefCell<Vec<String>>,
     /// Every answer is this one instead, when set.
     all: Option<Result<Reply, String>>,
