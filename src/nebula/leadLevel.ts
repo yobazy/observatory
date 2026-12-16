@@ -81,3 +81,12 @@ export function overLevel(power: LeadPower, level: LeadLevel): string | null {
   if (level >= need) return null;
   return `this lead is at ${levelName(level)} (${level}); ${DOING[power]} needs ${levelName(need)} (${need})`;
 }
+
+/** The longest foreground command a lead may run, in ms: the guard refuses a
+ *  Bash timeout past it (`nebula ask --timeout 120` still fits). Mirrors
+ *  `MAX_WAIT_MS` in src-tauri/src/scope_guard/long_wait.rs. */
+export const LEAD_MAX_WAIT_MS = 180_000;
+
+/** Every lead, at any level, and the top lead: events, my messages and other
+ *  threads' questions wait on its turn, so slow work never runs in it. */
+export const STAY_QUICK = `Stay reachable. While one of your commands runs, Observatory's events, my messages and other threads' \`nebula ask\` questions all wait, and to me you look hung. Keep each command quick, a minute or so. Anything slower (a loop over every branch or worktree, a build, tests, a sweep through many files) goes to a task, or runs with run_in_background so you can carry on and read its output when it ends. Observatory refuses a foreground command given a timeout over ${LEAD_MAX_WAIT_MS / 60_000} minutes.`;

@@ -211,3 +211,22 @@ fn the_hook_command_is_inert_for_other_sessions_and_asks_when_it_cannot_run() {
     let printed: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(printed["hookSpecificOutput"]["permissionDecision"], "ask");
 }
+
+#[test]
+fn long_foreground_commands_are_refused_so_the_lead_stays_reachable() {
+    let g = guard(3);
+    let call = |input| g.judge("Bash", &input);
+    assert!(is_deny(&call(
+        json!({ "command": "for b in $(git branch); do ./integ.sh $b; done", "timeout": 600000 })
+    )));
+    // Claude Code's default, a nebula ask's wait and the background all fit.
+    assert_eq!(call(json!({ "command": "git status" })), Verdict::Allow);
+    assert_eq!(
+        call(json!({ "command": "nebula ask Lead \"x\" --timeout 120", "timeout": 150000 })),
+        Verdict::Allow
+    );
+    assert_eq!(
+        call(json!({ "command": "npm test", "timeout": 600000, "run_in_background": true })),
+        Verdict::Allow
+    );
+}
