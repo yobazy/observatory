@@ -228,9 +228,11 @@ async fn a_paired_device_gets_the_snapshot_and_an_unpaired_one_is_refused() {
     assert!(!got.to_string().contains(KEY));
 }
 
-/// n8n answering Connect's test call.
+/// n8n answering Connect's test call. Only the off-macOS test below uses it.
+#[cfg(not(target_os = "macos"))]
 struct Answers;
 
+#[cfg(not(target_os = "macos"))]
 impl crate::n8n::client::Fetch for Answers {
     fn get(&self, _path: &str) -> Result<crate::n8n::client::Reply, String> {
         Ok(crate::n8n::client::Reply {
