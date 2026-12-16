@@ -18,6 +18,9 @@
 # every 10 minutes and, on AC power, rebuilds at low priority when it moved.
 # A build waits while the app is open, with a notification, and goes in when
 # you quit it.
+#
+# OBSERVATORY_DEV_BRANCH=<branch> follows another branch instead of main,
+# say to try a change before it merges; the LaunchAgent keeps to it.
 set -euo pipefail
 
 main() {
@@ -27,6 +30,7 @@ main() {
   STAGED="$STATE/staged/Observatory Dev.app"
   APP="/Applications/Observatory Dev.app"
   LOG="$HOME/Library/Logs/Observatory Dev.log"
+  BRANCH="${OBSERVATORY_DEV_BRANCH:-main}"
   LABEL=dev.bazil.observatory.devbuild
   PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
   mkdir -p "$STATE" "$(dirname "$LOG")"
@@ -73,8 +77,8 @@ lock() {
 install() {
   local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
   if [[ ! -e "$SRC/.git" ]]; then
-    git -C "$clone" fetch -q origin main
-    git -C "$clone" worktree add -q --detach "$SRC" origin/main
+    git -C "$clone" fetch -q origin "$BRANCH"
+    git -C "$clone" worktree add -q --detach "$SRC" "origin/$BRANCH"
     log "build worktree at $SRC, from $clone"
   fi
   build_main force || fail "the first build didn't work: see $LOG"
@@ -90,7 +94,10 @@ install() {
   <key>ProgramArguments</key>
   <array><string>/bin/bash</string><string>$SRC/scripts/dev-app.sh</string><string>tick</string></array>
   <key>EnvironmentVariables</key>
-  <dict><key>PATH</key><string>$PATH</string></dict>
+  <dict>
+    <key>PATH</key><string>$PATH</string>
+    <key>OBSERVATORY_DEV_BRANCH</key><string>$BRANCH</string>
+  </dict>
   <key>StartInterval</key><integer>600</integer>
   <key>ProcessType</key><string>Background</string>
   <key>LowPriorityIO</key><true/>
@@ -121,13 +128,13 @@ tick() {
 build_main() {
   [[ -e "$SRC/.git" ]] || fail "not set up yet: run scripts/dev-app.sh"
   lock || { log "a build is already running"; return 1; }
-  git -C "$SRC" fetch -q origin main
-  local sha; sha="$(git -C "$SRC" rev-parse --short origin/main)"
+  git -C "$SRC" fetch -q origin "$BRANCH"
+  local sha; sha="$(git -C "$SRC" rev-parse --short "origin/$BRANCH")"
   if [[ "${1:-}" != force ]]; then
     [[ "$sha" == "$(cat "$STATE/built" 2>/dev/null)" ]] && return 1
     [[ "$sha" == "$(cat "$STATE/failed" 2>/dev/null)" ]] && return 1
   fi
-  log "building main at $sha"
+  log "building $BRANCH at $sha"
   if ! compile "$sha" >>"$LOG" 2>&1; then
     echo "$sha" >"$STATE/failed"
     log "couldn't build $sha; the output is above in $LOG"
@@ -145,7 +152,7 @@ build_main() {
 compile() {
   local sha="$1"
   cd "$SRC" || return 1
-  git checkout -q --detach origin/main || return 1
+  git checkout -q --detach "origin/$BRANCH" || return 1
   # npm ci only when the lockfile changed: otherwise it's the slow part.
   local deps; deps="$(shasum package-lock.json | cut -d' ' -f1)"
   if [[ ! -d node_modules || "$deps" != "$(cat "$STATE/deps" 2>/dev/null)" ]]; then
