@@ -26,6 +26,7 @@ fn app(name: &str) -> (App, PathBuf) {
         apns: None,
         updates: None,
         metrics: Arc::new(dir.join("metrics")),
+        n8n: crate::n8n::global(),
     };
     (app, dir)
 }

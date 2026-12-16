@@ -4,13 +4,16 @@
 // across projects; Usage and Settings are the app's own views. The bar
 // hides while a thread is open and while the keyboard is up. Pull down on
 // Threads or Waiting to connect afresh. Only the web build at phone width
-// mounts this.
+// mounts this. Waiting lists the serve's failing n8n pipelines too (S148).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { refreshNow } from "../nebula/client";
 import { findQuestion, lastRows, readScreen } from "../nebula/screen";
 import type { Agent } from "../nebula/types";
 import { SideThreadRow } from "../components/SideThreadRow";
+import { PipelineFailures } from "../components/PipelineFailureRow";
+import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
+import { useN8n } from "../nebula/n8nLoad";
 import type { PhonePane } from "./phone";
 import "./tabs.css";
 
@@ -38,6 +41,8 @@ export function PhoneTabs({ pane, onNewTask }: { pane: PhonePane; onNewTask: () 
   const keyboard = useKeyboardUp();
   const shown = pane === "list" && tab !== null && !keyboard;
   const waiting = useMemo(() => waitingAgents(state).sort((a, b) => b.status_changed_at - a.status_changed_at), [state]);
+  const pipes = usePipelineFailures();
+  const badge = waiting.length + pipes.rows.length;
 
   // The bar takes a row of the app's grid while it shows (tabs.css).
   useEffect(() => {
@@ -86,9 +91,9 @@ export function PhoneTabs({ pane, onNewTask }: { pane: PhonePane; onNewTask: () 
             >
               <span className="phone-tab-icon">
                 <TabGlyph tab={t.id} />
-                {t.id === "waiting" && waiting.length > 0 && (
-                  <span className="phone-tab-badge" aria-label={`${waiting.length} waiting`}>
-                    {waiting.length}
+                {t.id === "waiting" && badge > 0 && (
+                  <span className="phone-tab-badge" aria-label={`${badge} waiting`}>
+                    {badge}
                   </span>
                 )}
               </span>
@@ -106,12 +111,20 @@ export function PhoneTabs({ pane, onNewTask }: { pane: PhonePane; onNewTask: () 
  *  comes here again. */
 function WaitingScreen({ agents }: { agents: Agent[] }) {
   const questions = useQuestions(agents);
+  const pipes = usePipelineFailures();
+  const n8n = useN8n();
   return (
     <section className="phone-waiting" aria-label="Waiting on you">
       <header className="phone-screen-head">
         <h1>Waiting</h1>
+        {n8n.available && n8n.instances?.length ? (
+          <button type="button" className="btn btn-sm phone-head-link" onClick={() => setState({ view: "pipelines" })}>
+            Pipelines
+          </button>
+        ) : null}
       </header>
       <div className="phone-waiting-list">
+        <PipelineFailures rows={pipes.rows} base={pipes.base} now={Date.now()} />
         {agents.length ? (
           <ul>
             {agents.map((a) => (
@@ -121,7 +134,7 @@ function WaitingScreen({ agents }: { agents: Agent[] }) {
               </li>
             ))}
           </ul>
-        ) : (
+        ) : pipes.rows.length ? null : (
           <p className="phone-empty">Nothing is waiting on you.</p>
         )}
       </div>

@@ -91,6 +91,10 @@ fn res<T: Serialize, E: Serialize>(result: Result<T, E>) -> Reply {
 }
 
 pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
+    // This machine's n8n, for the phone (S148, n8n.rs).
+    if let Some(reply) = super::n8n::call(cmd, a, s.n8n).await {
+        return reply;
+    }
     let shared = super::shared();
     match cmd {
         // Kept alive by the page, so a dead connection shows quickly.

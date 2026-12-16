@@ -491,6 +491,25 @@ app's list at once, with the task as its first prompt.
   worktrees get no hooks without the app there, and pc has no way to pair with the Mac's serve
   except from the app.
 
+## n8n pipelines (S148)
+
+The serve reads this machine's own n8n instance, as the Mac app reads the Mac's (S145): every 60 s,
+every 15 s while a Pipelines page is open, and backing off while it can't be reached. The phone
+connects it in the web view's Settings › n8n: the address and key go once, inside `n8n_connect` over
+the page's or the paired app's socket, are tested with one call, and are kept here (`n8n.json`
+beside `desktop.json`, the key apart in `n8n-keys.json`, mode 0600). No answer or log line carries
+the key; the other commands take the instance's id.
+
+- Commands: `n8n_connect`, `n8n_remove`, `n8n_instances`, `n8n_snapshot`, `n8n_watch`,
+  `n8n_refresh`, `n8n_retry`, `n8n_run`, `n8n_set_on`, `n8n_dismiss`, `n8n_dismissed`. Each read
+  also goes to every socket as `observatory://n8n`.
+- Dismissed failures are kept here (`n8n-dismissed.json`), so the web view and the iPhone app
+  agree. The Mac app keeps its own.
+- A newly failed run pushes once per workflow per read (Web Push and Apple notifications), never
+  for what was failing when it was connected or the serve started. In the quiet hours it's held
+  for the morning brief instead ("1 pipeline failed"). A tap opens the iPhone app on Tasks, where
+  failing pipelines list above Ready for you; the web view lists them on Waiting.
+
 ## Trying it without tailscale serve
 
 The server needs the `Tailscale-User-Login` header, so a plain browser on the machine gets

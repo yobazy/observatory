@@ -25,6 +25,7 @@ fn app(name: &str) -> App {
         apns: None,
         updates: None,
         metrics: Arc::new(std::env::temp_dir().join("obs-spawn-metrics")),
+        n8n: crate::n8n::global(),
     }
 }
 

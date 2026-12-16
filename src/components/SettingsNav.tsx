@@ -6,10 +6,11 @@ import { Fragment, type ReactNode } from "react";
 import { DEFAULTS_PAGE, SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
 import { setState } from "../nebula/store";
 import { SectionGlyph } from "./SettingsGlyphs";
-import { IS_WEB } from "../web/platform";
+import { useN8n } from "../nebula/n8nLoad";
 
-/** The sections this build shows: the web build has no n8n until S148. */
-const NAV = IS_WEB ? SETTINGS_NAV.map((g) => ({ ...g, tabs: g.tabs.filter((t) => t !== "n8n") })).filter((g) => g.tabs.length) : SETTINGS_NAV;
+/** The sections shown: n8n only where there's one to connect (a web
+ *  build's serve older than S148 has none). */
+const WITHOUT_N8N = SETTINGS_NAV.map((g) => ({ ...g, tabs: g.tabs.filter((t) => t !== "n8n") })).filter((g) => g.tabs.length);
 
 /** A Projects page's value in the narrow select. */
 const PAGE = "page:";
@@ -34,6 +35,7 @@ export function SettingsNav(p: {
   page: string;
 }) {
   const { tab, filtering, scope, found, changed } = p;
+  const NAV = useN8n().available ? SETTINGS_NAV : WITHOUT_N8N;
   const total = Object.values(changed).reduce((a, b) => a + b, 0);
   const count = (t: SettingsTab) => (filtering ? (found?.[t] ?? 0) : (changed[t] ?? 0));
   const isOn = (t: SettingsTab) => (filtering ? scope === t : tab === t);

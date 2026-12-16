@@ -266,3 +266,22 @@
 .feed-item.is-pipeline .feed-text.is-bad {
   flex: 1 1 0;
 }
+
+/* A phone has no hover (S148): a failure's Retry and Dismiss show under it. */
+@media (hover: none) {
+  .feed-item.is-pipeline > .feed-actions {
+    position: static;
+    visibility: visible;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0 10px 10px;
+  }
+  .feed-item.is-pipeline > .feed-actions .feed-act {
+    height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .feed-item.is-pipeline .feed-top > :is(.feed-kind, .feed-age) {
+    visibility: visible;
+  }
+}
