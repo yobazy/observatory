@@ -1991,7 +1991,7 @@ Acceptance criteria:
 - Given a pending retry with id e42 and a snapshot without e42, then still pending; with e42 running, pending; with e42 success, settled; given 61 s, then given up; given a webhook run, then the first execution of that workflow after the click settles it (unit tests).
 - Given the sandbox and the fake n8n: Retry on a failed run before, during ("Retrying…") and after (row green, Inbox row gone); Run now through the webhook fallback; a workflow switched off and on; a refused switch rolled back with its toast (screenshots).
 
-Status: todo
+Status: done
 
 ### S148: Pipelines and their failures on the phone, with a push from pc
 Type: feature · Risk: high (three surfaces, a push path, and the key crossing from the phone to pc) · Blocked by: S147
