@@ -41,7 +41,7 @@ const MAX_TEXT: usize = 300;
 const MAX_LOG: u64 = 512 * 1024;
 
 fn build() -> &'static str {
-    if cfg!(debug_assertions) {
+    if crate::app_dirs::DEV {
         "dev"
     } else {
         "app"

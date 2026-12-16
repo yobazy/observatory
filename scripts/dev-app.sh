@@ -1,0 +1,222 @@
+#!/usr/bin/env bash
+# Observatory Dev: main, installed beside the released app on this Mac and
+# rebuilt after each merge, so you use what landed without cutting a release.
+#
+#   scripts/dev-app.sh           build main now, install it, and rebuild after each merge
+#   scripts/dev-app.sh now       build main now; if it's open, restart it into the build
+#   scripts/dev-app.sh status    what's installed, what's waiting, the end of the log
+#   scripts/dev-app.sh stop      stop rebuilding (the app stays installed)
+#
+# It's an app of its own: its own name, bundle id and a warm-tinted icon
+# (tauri.dev.conf.json), built with the `dev-channel` feature, so it keeps to
+# the dev side of app_dirs::DEV: its own prefs, moments, hooks and guard
+# folder, and it leaves the phone's server and updates to the released app.
+# It talks to your real daemon.
+#
+# It builds in a worktree of this clone (under ~/Library/Application Support/
+# Observatory Dev), never in your checkout. A LaunchAgent looks at origin/main
+# every 10 minutes and, on AC power, rebuilds at low priority when it moved.
+# A build waits while the app is open, with a notification, and goes in when
+# you quit it.
+set -euo pipefail
+
+main() {
+  [[ "$(uname)" == Darwin ]] || fail "Observatory Dev is a Mac app; run this on the Mac."
+  STATE="$HOME/Library/Application Support/Observatory Dev"
+  SRC="$STATE/src"
+  STAGED="$STATE/staged/Observatory Dev.app"
+  APP="/Applications/Observatory Dev.app"
+  LOG="$HOME/Library/Logs/Observatory Dev.log"
+  LABEL=dev.bazil.observatory.devbuild
+  PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+  mkdir -p "$STATE" "$(dirname "$LOG")"
+
+  case "${1:-install}" in
+    install) install ;;
+    now)
+      build_main force || fail "no build: see $LOG"
+      swap_in restart
+      ;;
+    tick) tick ;;
+    status) status ;;
+    stop)
+      launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+      rm -f "$PLIST"
+      echo "Stopped rebuilding. $APP stays; delete it to remove it."
+      ;;
+    -h | --help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) fail "unknown command: $1 (try -h)" ;;
+  esac
+}
+
+fail() { echo "dev-app: $*" >&2; exit 1; }
+log() {
+  echo "$(date '+%F %T') $*" >>"$LOG"
+  if [[ -t 2 ]]; then echo "$*" >&2; fi
+}
+running() { pgrep -f "/Observatory Dev.app/Contents/MacOS/" >/dev/null; }
+notify() { osascript -e "display notification \"$1\" with title \"Observatory Dev\"" >/dev/null 2>&1 || true; }
+on_ac() { pmset -g batt | grep -q "AC Power"; }
+
+# One build at a time, whether the LaunchAgent or you started it.
+lock() {
+  if ! mkdir "$STATE/lock" 2>/dev/null; then
+    # A lock left by a build that died (a restart mid-build) doesn't count.
+    local pid; pid="$(cat "$STATE/lock/pid" 2>/dev/null || true)"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then return 1; fi
+    rm -rf "$STATE/lock"; mkdir "$STATE/lock"
+  fi
+  echo $$ >"$STATE/lock/pid"
+  trap 'rm -rf "$STATE/lock"' EXIT
+}
+
+install() {
+  local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
+  if [[ ! -e "$SRC/.git" ]]; then
+    git -C "$clone" fetch -q origin main
+    git -C "$clone" worktree add -q --detach "$SRC" origin/main
+    log "build worktree at $SRC, from $clone"
+  fi
+  build_main force || fail "the first build didn't work: see $LOG"
+  swap_in
+  # The LaunchAgent runs the worktree's copy of this script, so a change to
+  # it on main applies from the next build on.
+  cat >"$PLIST" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$SRC/scripts/dev-app.sh</string><string>tick</string></array>
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>$PATH</string></dict>
+  <key>StartInterval</key><integer>600</integer>
+  <key>ProcessType</key><string>Background</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+  <key>StandardOutPath</key><string>$LOG</string>
+  <key>StandardErrorPath</key><string>$LOG</string>
+</dict>
+</plist>
+PLIST
+  launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$PLIST"
+  echo "Observatory Dev is in /Applications, and rebuilds from main after each merge."
+  echo "  scripts/dev-app.sh status   what's installed"
+  echo "  scripts/dev-app.sh stop     stop rebuilding"
+}
+
+# The LaunchAgent's turn: put a waiting build in once the app is closed, then
+# build main if it moved.
+tick() {
+  if [[ -d "$STAGED" ]] && ! running; then swap_in; fi
+  on_ac || return 0
+  build_main || return 0
+  swap_in
+}
+
+# Build origin/main into $STAGED, unless it's built already, or failed to
+# (`force` builds anyway). Status 1 when there's nothing new or it failed.
+build_main() {
+  [[ -e "$SRC/.git" ]] || fail "not set up yet: run scripts/dev-app.sh"
+  lock || { log "a build is already running"; return 1; }
+  git -C "$SRC" fetch -q origin main
+  local sha; sha="$(git -C "$SRC" rev-parse --short origin/main)"
+  if [[ "${1:-}" != force ]]; then
+    [[ "$sha" == "$(cat "$STATE/built" 2>/dev/null)" ]] && return 1
+    [[ "$sha" == "$(cat "$STATE/failed" 2>/dev/null)" ]] && return 1
+  fi
+  log "building main at $sha"
+  if ! compile "$sha" >>"$LOG" 2>&1; then
+    echo "$sha" >"$STATE/failed"
+    log "couldn't build $sha; the output is above in $LOG"
+    notify "Couldn't build main at $sha. The log is in ~/Library/Logs."
+    return 1
+  fi
+  rm -rf "$STATE/staged" && mkdir -p "$STATE/staged"
+  ditto "$SRC/src-tauri/target/release/bundle/macos/Observatory Dev.app" "$STAGED"
+  echo "$sha" >"$STATE/built"
+  rm -f "$STATE/failed"
+  log "built $sha"
+}
+
+# Every step says if it failed: `set -e` is off inside `if`.
+compile() {
+  local sha="$1"
+  cd "$SRC" || return 1
+  git checkout -q --detach origin/main || return 1
+  # npm ci only when the lockfile changed: otherwise it's the slow part.
+  local deps; deps="$(shasum package-lock.json | cut -d' ' -f1)"
+  if [[ ! -d node_modules || "$deps" != "$(cat "$STATE/deps" 2>/dev/null)" ]]; then
+    npm ci --no-audit --no-fund || return 1
+    echo "$deps" >"$STATE/deps"
+  fi
+  # The tinted icon: the app's own, at sunset.
+  mkdir -p src-tauri/icons/dev
+  sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
+    src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
+  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev || return 1
+  # Full optimization (LTO, one codegen unit) is for releases; without it
+  # this builds in a fraction of the time. Never notarized: it only runs here.
+  local vars=(-u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER
+    VITE_OBSERVATORY_CHANNEL=dev "VITE_OBSERVATORY_COMMIT=$sha"
+    CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16)
+  # Signed with your Developer ID when there is one, so macOS keeps the
+  # permissions you gave it from one build to the next; ad hoc otherwise.
+  local identity; identity="$(security find-identity -v -p codesigning \
+    | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+  [[ -n "$identity" ]] && vars+=("APPLE_SIGNING_IDENTITY=$identity")
+  env "${vars[@]}" nice -n 10 npx tauri build --ci --bundles app --features dev-channel \
+    --config src-tauri/tauri.dev.conf.json
+}
+
+# Put the staged build in /Applications. While the app is open it waits, and
+# says so, unless asked to restart it.
+swap_in() {
+  [[ -d "$STAGED" ]] || return 0
+  local sha; sha="$(cat "$STATE/built")"
+  if running; then
+    if [[ "${1:-}" != restart ]]; then
+      # Once per build, not every 10 minutes.
+      if [[ "$sha" != "$(cat "$STATE/notified" 2>/dev/null)" ]]; then
+        notify "main at $sha is ready. Quit Observatory Dev to switch to it."
+        echo "$sha" >"$STATE/notified"
+      fi
+      return 0
+    fi
+    osascript -e 'tell application id "dev.bazil.observatory.devbuild" to quit' >/dev/null 2>&1 || true
+    for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 0.5; done
+    running && pkill -f "/Observatory Dev.app/Contents/MacOS/" || true
+    sleep 0.5
+  fi
+  rm -rf "$APP"
+  mv "$STAGED" "$APP"
+  echo "$sha" >"$STATE/installed"
+  log "installed $sha"
+  [[ "${1:-}" == restart ]] && open "$APP"
+  return 0
+}
+
+status() {
+  if [[ -d "$APP" ]]; then
+    echo "Installed: main at $(cat "$STATE/installed" 2>/dev/null || echo "?")"
+  else
+    echo "Not installed."
+  fi
+  if [[ -d "$STAGED" ]]; then echo "Waiting to go in: main at $(cat "$STATE/built") (quit Observatory Dev)"; fi
+  if [[ -f "$STATE/failed" ]]; then echo "Last failed build: main at $(cat "$STATE/failed")"; fi
+  if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+    echo "Rebuilding after each merge: on"
+  else
+    echo "Rebuilding after each merge: off"
+  fi
+  echo "Log: $LOG"
+  tail -n 5 "$LOG" 2>/dev/null || true
+}
+
+# The LaunchAgent runs this file from the build worktree, which a build checks
+# out anew: reading it all before running keeps bash from reading the new one
+# half way through.
+main "$@"
+exit

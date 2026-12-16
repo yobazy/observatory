@@ -33,7 +33,7 @@ const PRE_TIMEOUT: u64 = 10;
 const REQUEST_TIMEOUT: u64 = 90;
 
 fn build() -> &'static str {
-    if cfg!(debug_assertions) {
+    if crate::app_dirs::DEV {
         "dev"
     } else {
         "app"

@@ -14,6 +14,32 @@ npm run tauri build    # .app in src-tauri/target/release/bundle/macos
 The app connects to the daemon the TUI uses (`nebula` starts it; the app offers to as well). To
 work on it without touching your sessions, use the sandbox below instead.
 
+## Using main before it's released: Observatory Dev
+
+`scripts/dev-app.sh` installs **Observatory Dev**, main built for this Mac, beside the released
+app, and rebuilds it after each merge, so you use what landed without cutting a release.
+
+```sh
+scripts/dev-app.sh          # build main, install it in /Applications, rebuild after each merge
+scripts/dev-app.sh now      # build main now and restart the app into it
+scripts/dev-app.sh status   # what's installed, what's waiting, the end of the log
+scripts/dev-app.sh stop     # stop rebuilding
+```
+
+It's an app of its own (`src-tauri/tauri.dev.conf.json`): its own name, bundle id and a
+warm-tinted icon, so macOS keeps its window state, storage and notifications apart from the
+released app's. It's built with the `dev-channel` feature, which puts it on the dev side of
+`app_dirs::DEV` with `npm run tauri dev`: its own prefs, moments, hooks and guard folder. It never
+updates itself from releases or takes over the phone's server. It talks to your real daemon.
+
+A LaunchAgent checks origin/main every 10 minutes and, on AC power, builds at low priority in a
+worktree under `~/Library/Application Support/Observatory Dev`, never in your checkout. Without
+LTO a build is much faster than a release. A new build waits while the app is open, says so once,
+and goes in when you quit it. The log is `~/Library/Logs/Observatory Dev.log`. Settings › Updates
+shows the commit it was built from.
+
+`observatory://` links go to whichever of the two apps macOS picked for them.
+
 ## Version pinning
 
 The daemon only accepts clients built with its exact `PROTOCOL_VERSION`. `nebula-core` is pinned

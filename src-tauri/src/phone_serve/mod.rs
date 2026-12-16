@@ -394,9 +394,9 @@ fn turn_on() -> Result<(), String> {
 /// At the app's start: a server the switch looks after that runs an older
 /// build (serve-mac.sh's, or this app's before an update replaced it) is
 /// handed to this app's binary, so the phone and pc reach the same version
-/// as the window. A release build only: a dev build leaves the real one be.
+/// as the window. The installed app only: a dev build leaves the real one be.
 pub fn take_over_on_start() {
-    if cfg!(debug_assertions) {
+    if crate::app_dirs::DEV {
         return;
     }
     std::thread::spawn(|| {
