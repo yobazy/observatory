@@ -1,0 +1,273 @@
+{
+ "id": "1",
+ "finished": false,
+ "mode": "manual",
+ "retryOf": null,
+ "retrySuccessId": null,
+ "status": "error",
+ "createdAt": "2026-12-16T05:59:14.410Z",
+ "startedAt": "2026-12-16T05:59:14.414Z",
+ "stoppedAt": "2026-12-16T05:59:15.894Z",
+ "deletedAt": null,
+ "workflowId": "0UCiEFK3EIKCpk4W",
+ "waitTill": null,
+ "storedAt": "db",
+ "tracingContext": null,
+ "deduplicationKey": null,
+ "jsonSizeBytes": 4807,
+ "binaryDataSizeBytes": 0,
+ "workflowVersionId": "05c8bc1e-b50f-4c04-b0f6-87a0591c2197",
+ "usedPrivateCredentials": false,
+ "data": {
+  "version": 1,
+  "startData": {
+   "destinationNode": {
+    "nodeName": "Parse items",
+    "mode": "inclusive"
+   },
+   "runNodeFilter": [
+    "Start",
+    "Fetch feed",
+    "Parse items"
+   ],
+   "triggerNodeType": "n8n-nodes-base.manualTrigger"
+  },
+  "resultData": {
+   "error": {
+    "name": "WrappedExecutionError",
+    "level": "info",
+    "shouldReport": false,
+    "description": "TypeError",
+    "tags": {},
+    "lineNumber": 1,
+    "message": "Cannot read properties of undefined (reading 'title') [line 1]",
+    "stack": "WrappedExecutionError: Cannot read properties of undefined (reading 'title') [line 1]\n    at throwExecutionError (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/nodes/Code/throw-execution-error.ts:9:9)\n    at JsTaskRunnerSandbox.runCodeAllItems (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/nodes/Code/JsTaskRunnerSandbox.ts:46:23)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at ExecuteContext.execute (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/nodes/Code/Code.node.ts:218:8)\n    at WorkflowExecute.executeNode (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1200:8)\n    at WorkflowExecute.runNode (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1502:11)\n    at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2702:27\n    at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:3031:11"
+   },
+   "runData": {
+    "Start": [
+     {
+      "startTime": 1797400754423,
+      "executionIndex": 0,
+      "source": [],
+      "hints": [],
+      "executionTime": 2,
+      "executionStatus": "success",
+      "data": {
+       "main": [
+        [
+         {
+          "json": {},
+          "pairedItem": {
+           "item": 0
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Fetch feed": [
+     {
+      "startTime": 1797400754425,
+      "executionIndex": 1,
+      "source": [
+       {
+        "previousNode": "Start",
+        "previousNodeOutput": 0,
+        "previousNodeRun": 0
+       }
+      ],
+      "hints": [],
+      "executionTime": 1444,
+      "executionStatus": "success",
+      "data": {
+       "main": [
+        [
+         {
+          "json": {
+           "title": "ok"
+          },
+          "pairedItem": {
+           "item": 0
+          }
+         }
+        ]
+       ]
+      }
+     }
+    ],
+    "Parse items": [
+     {
+      "startTime": 1797400755869,
+      "executionIndex": 2,
+      "source": [
+       {
+        "previousNode": "Fetch feed",
+        "previousNodeOutput": 0,
+        "previousNodeRun": 0
+       }
+      ],
+      "hints": [],
+      "executionTime": 24,
+      "executionStatus": "error",
+      "error": {
+       "name": "WrappedExecutionError",
+       "level": "info",
+       "shouldReport": false,
+       "description": "TypeError",
+       "tags": {},
+       "lineNumber": 1,
+       "message": "Cannot read properties of undefined (reading 'title') [line 1]",
+       "stack": "WrappedExecutionError: Cannot read properties of undefined (reading 'title') [line 1]\n    at throwExecutionError (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/nodes/Code/throw-execution-error.ts:9:9)\n    at JsTaskRunnerSandbox.runCodeAllItems (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/nodes/Code/JsTaskRunnerSandbox.ts:46:23)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at ExecuteContext.execute (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-nodes-base@file++++home+runner+_work+n8n+n8n+packages+nodes-base/node_modules/n8n-nodes-base/nodes/Code/Code.node.ts:218:8)\n    at WorkflowExecute.executeNode (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1200:8)\n    at WorkflowExecute.runNode (/usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:1502:11)\n    at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:2702:27\n    at /usr/local/lib/node_modules/n8n/node_modules/.pnpm/n8n-core@file++++home+runner+_work+n8n+n8n+packages+core/node_modules/n8n-core/src/execution-engine/workflow-execute.ts:3031:11"
+      }
+     }
+    ]
+   },
+   "lastNodeExecuted": "Parse items"
+  },
+  "executionData": {
+   "contextData": {},
+   "nodeExecutionStack": [
+    {
+     "node": {
+      "id": "a3",
+      "name": "Parse items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+       440,
+       0
+      ],
+      "parameters": {
+       "mode": "runOnceForAllItems",
+       "language": "javaScript",
+       "jsCode": "const x = undefined; return [{json:{t: x.title}}];",
+       "notice": ""
+      }
+     },
+     "data": {
+      "main": [
+       [
+        {
+         "json": {
+          "title": "ok"
+         },
+         "pairedItem": {
+          "item": 0
+         }
+        }
+       ]
+      ]
+     },
+     "source": {
+      "main": [
+       {
+        "previousNode": "Fetch feed",
+        "previousNodeOutput": 0,
+        "previousNodeRun": 0
+       }
+      ]
+     }
+    }
+   ],
+   "metadata": {},
+   "waitingExecution": {},
+   "waitingExecutionSource": {},
+   "runtimeData": {
+    "version": 1,
+    "establishedAt": 1797400754420,
+    "source": "manual",
+    "triggerNode": {
+     "name": "Start",
+     "type": "n8n-nodes-base.manualTrigger"
+    },
+    "redaction": {
+     "version": 2,
+     "production": false,
+     "manual": false
+    }
+   }
+  },
+  "resumeToken": "<redacted>"
+ },
+ "customData": {},
+ "workflowData": {
+  "id": "0UCiEFK3EIKCpk4W",
+  "name": "zz Observatory fixture (delete me)",
+  "nodes": [
+   {
+    "id": "a1",
+    "name": "Start",
+    "type": "n8n-nodes-base.manualTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "notice": ""
+    }
+   },
+   {
+    "id": "a2",
+    "name": "Fetch feed",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "return [{json:{title:\"ok\"}}];",
+     "notice": ""
+    }
+   },
+   {
+    "id": "a3",
+    "name": "Parse items",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "const x = undefined; return [{json:{t: x.title}}];",
+     "notice": ""
+    }
+   }
+  ],
+  "connections": {
+   "Start": {
+    "main": [
+     [
+      {
+       "node": "Fetch feed",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Fetch feed": {
+    "main": [
+     [
+      {
+       "node": "Parse items",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1"
+  },
+  "nodeGroups": []
+ }
+}

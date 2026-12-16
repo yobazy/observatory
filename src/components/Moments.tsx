@@ -13,13 +13,15 @@ import {
 import { getState, sortedProjects, useAppState } from "../nebula/store";
 import { MomentMarks, markedPng } from "./MomentMarks";
 import { usePresence } from "./usePresence";
+import { useRunOn } from "./RunOnField";
 
 type Saved = Extract<MarkState, { kind: "saved" }>;
 
 /** After ⇧⌘M (moments.ts): the screenshot fills the window to box what you
  *  mean on (MomentMarks.tsx), and this card says the moment's saved and its
  *  path copied, and takes a line on what you noticed. ↵ saves both, ⌘↵
- *  starts a task on it in the background, Esc goes without either. */
+ *  starts a task on it in the background, on this Mac or another machine
+ *  (the moment copied there), Esc goes without either. */
 export function MomentCard() {
   const mark = useMark();
   const state = useAppState();
@@ -30,6 +32,15 @@ export function MomentCard() {
   const [boxes, setBoxes] = useState<MomentBox[]>([]);
   const [top, setTop] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  // Where the task runs, as New task picks it (RunOnField.tsx): where the
+  // project's last task ran, else Settings' "New tasks run on".
+  const runOn = useRunOn(state, state.projects[project], null);
+  const canStart = !!project && !runOn.cantRun;
+  const start = () => {
+    if (!canStart) return;
+    runOn.remember();
+    void taskMoment(project, note, marks(), runOn.runProject ? { machine: runOn.machine, projectId: runOn.runProject } : undefined);
+  };
 
   // The saved moment stays on screen while it leaves.
   const open = mark.kind === "saved";
@@ -45,6 +56,7 @@ export function MomentCard() {
       setBoxes([]);
       setTop(false);
       setProject(momentProject(getState()) ?? "");
+      runOn.pick(undefined);
       field.current?.focus();
     }
     if (mark.kind !== "error") return;
@@ -134,16 +146,19 @@ export function MomentCard() {
           spellCheck={false}
           onChange={(e) => setNote(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && e.metaKey && project) {
+            if (e.key === "Enter" && e.metaKey && canStart) {
               e.preventDefault();
-              void taskMoment(project, note, marks());
+              start();
             }
           }}
         />
         <div className="moment-actions">
           <select
             value={project}
-            onChange={(e) => setProject(e.target.value)}
+            onChange={(e) => {
+              setProject(e.target.value);
+              runOn.pick(undefined);
+            }}
             aria-label="Project for the task"
             title="Where “Start task” starts one"
           >
@@ -156,6 +171,22 @@ export function MomentCard() {
               </option>
             ))}
           </select>
+          {runOn.choices.length > 1 && (
+            <select
+              className="moment-machine"
+              value={runOn.machine ?? ""}
+              onChange={(e) => runOn.pick(e.target.value || null)}
+              aria-label="Machine for the task"
+              title={runOn.cantRun ?? "Where “Start task” runs: the moment is copied there for it"}
+            >
+              {runOn.choices.map((c) => (
+                <option key={c.machine ?? ""} value={c.machine ?? ""} disabled={!c.ready || !c.projectId}>
+                  {c.label}
+                  {!c.ready ? " · unreachable" : !c.projectId ? " · not set up" : ""}
+                </option>
+              ))}
+            </select>
+          )}
           {boxes.length > 0 && (
             <button type="button" className="link-btn moment-boxes" onClick={undo} title="Take back the last box (⌘Z)">
               {boxes.length} {boxes.length === 1 ? "box" : "boxes"} · Undo
@@ -181,9 +212,12 @@ export function MomentCard() {
           <button
             type="button"
             className="btn btn-sm btn-primary"
-            disabled={!project}
-            onClick={() => void taskMoment(project, note, marks())}
-            title="Start an agent that fixes this in its own worktree and opens a PR for a second agent to review and merge. You stay where you are (⌘↵)"
+            disabled={!canStart}
+            onClick={start}
+            title={
+              runOn.cantRun ??
+              `Start an agent${runOn.machine ? ` on ${runOn.machine}` : ""} that fixes this in its own worktree and opens a PR for a second agent to review and merge. You stay where you are (⌘↵)`
+            }
           >
             Start task
           </button>

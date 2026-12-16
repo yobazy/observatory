@@ -6,9 +6,12 @@
 import { Tabs } from "expo-router/js-tabs";
 import { SPRING } from "@/lib/joy";
 import { TabBar } from "@/components/TabBar";
+import { usePipelinesFeed } from "@/nebula/pipelines";
 import { C } from "@/theme";
 
 export default function TabsLayout() {
+  // Each machine's failing pipelines (S148), for Tasks and Next.
+  usePipelinesFeed();
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}

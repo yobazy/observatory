@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { withoutToken } from "../../nebula/drafts";
 import { stopTurn } from "../../nebula/actions";
 import { isIdle, type Queued } from "../../nebula/queue";
+import { due } from "../../nebula/queuegate";
 import { flash } from "../../nebula/store";
 import { declineOf } from "../../nebula/approvals";
 import { onEdgeLine, recallStep, type Recall } from "../../nebula/promptHistory";
@@ -87,9 +88,19 @@ export function Composer(p: {
   const { draft } = d;
   const root = useRef<HTMLDivElement>(null);
   const recall = useRef<Recall | null>(null);
-  const state: SendState = { working: p.working, canSend, interrupts: p.interrupts, hasDraft: !!p.outgoing, hasHead: !!p.head };
-  const headCommand = !!p.head && isCommand(p.head.text);
-  const offers = sendModes(state).alt !== null || !!p.head;
+  // Only a queued message that could go now: not one held for a limit's
+  // reset, open to edit, or already on its way.
+  const head = p.head && due(p.head) && !p.head.editing && !p.head.sending ? p.head : null;
+  const state: SendState = {
+    working: p.working,
+    canSend,
+    interrupts: p.interrupts,
+    hasDraft: !!p.outgoing,
+    hasHead: !!head,
+    command: isCommand(p.outgoing),
+  };
+  const headCommand = !!head && isCommand(head.text);
+  const offers = sendModes(state).alt !== null || !!head;
   const held = useChordHeld(root, offers && !waiting && !blocked);
   const preview = held ? chordPreview(state) : null;
   const lit = !!preview && !p.outgoing;

@@ -177,18 +177,18 @@ export function momentBranch(dir: string): string {
  *  moments' tasks may be running beside it, so it checks for a PR already
  *  covering the same thing, and the reviewer brings the PR up to date with
  *  whatever merged first. */
-export function momentPrompt(dir: string, note: string, boxed = false): string {
+export function momentPrompt(dir: string, note: string, boxed = false, machine: string | null = null): string {
   const branch = momentBranch(dir);
   const look = boxed
     ? "look at marked.png, where I boxed what I mean (screenshot.png is the same without the boxes; moment.json's marks has them in its pixels),"
     : "look at screenshot.png";
   return [
     note.trim() || (boxed ? "Look into what I boxed in Observatory." : "Look into what I marked in Observatory."),
-    `I marked this moment in Observatory: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen, and my note) and ${look} before you start.`,
+    `I marked this moment in Observatory${machine ? ` on my Mac, and it was copied here to ${machine}` : ""}: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen, and my note) and ${look} before you start.`,
     "Other agents may be working on other moments at the same time, in this project. If it needs a change, take it all the way:\n" +
       "1. Check `gh pr list` first. If an open PR already covers this, add what you found to it as a comment and stop there.\n" +
       `2. Before you edit anything, run \`git fetch origin\` and then \`nebula worktree ${branch} --base origin/<default branch>\` to move into your own worktree. Use that exact name, since it's unique to this moment. Other sessions share this checkout, so don't switch its branch.\n` +
-      `3. If the project has \`scripts/drive\` (Observatory does), see it yourself rather than asking me: \`scripts/drive replay ${dir}\` puts this moment back on screen in the sandbox app, and \`scripts/drive run -\` takes a whole list of steps on stdin, one per line (\`click …\`, \`wait …\`, \`shot before\`, \`shot after\`), in one call. Use the always-on PC when \`ssh pc\` answers: push your branch, then \`scripts/pc up\` and \`scripts/pc drive …\`. Use the Mac (\`scripts/sandbox.sh up\`, then \`scripts/drive …\`) for video or anything only macOS does. Reproduce it before you change anything, check the fix the same way, and put the before and after screenshots in the PR.\n` +
+      `3. If the project has \`scripts/drive\` (Observatory does), see it yourself rather than asking me: \`scripts/drive replay ${dir}\` puts this moment back on screen in the sandbox app, and \`scripts/drive run -\` takes a whole list of steps on stdin, one per line (\`click …\`, \`wait …\`, \`shot before\`, \`shot after\`), in one call. ${machine ? `You're on ${machine}, so run \`scripts/sandbox.sh up\` and \`scripts/drive …\` here.` : "Use the always-on PC when \`ssh pc\` answers: push your branch, then \`scripts/pc up\` and \`scripts/pc drive …\`."} Use the Mac (\`scripts/sandbox.sh up\`, then \`scripts/drive …\`) for video or anything only macOS does. Reproduce it before you change anything, check the fix the same way, and put the before and after screenshots in the PR.\n` +
       "4. Make the change, run the checks this project's CLAUDE.md or README asks for, and commit.\n" +
       "5. Push the branch and open a PR.\n" +
       '6. Hand the review to a separate agent: `nebula spawn "Review PR #<number> (<url>) as a fresh reviewer: read the diff, look for correctness bugs and breaks in this project\'s rules. Other PRs may have merged since it was opened: if it is behind or conflicts, merge the default branch into it (not a rebase, so a plain push works), resolve the conflicts and push. Then run its checks. If it holds up, merge it with gh pr merge. If not, or the conflicts are not clear-cut, leave a PR comment saying what is wrong and don\'t merge. If anything needs me, say after a dash why only I can do each item."`\n' +
@@ -212,9 +212,30 @@ export function momentProject(s: State): string | null {
   return s.selectedProject && s.projects[s.selectedProject] ? s.selectedProject : null;
 }
 
-/** Start a task on the moment just saved, in `projectId`'s main checkout,
- *  without leaving what you're looking at: the notice says it started. */
-export async function taskMoment(projectId: string, note: string, marks?: MomentMarks) {
+/** A copy of the moment's folder on `machine`, where `projectId` (that
+ *  machine's project) is: its files go over that machine's connection
+ *  (moments.rs `receive_moment`), and the copy's path comes back. */
+async function sendMoment(dir: string, machine: string, projectId: string): Promise<string> {
+  try {
+    const bundle = await invoke<{ name: string; files: Record<string, string> }>("moment_bundle", { dir });
+    // `project` names the machine it goes to (remoteRoute.ts).
+    return await invoke<string>("receive_moment", { project: projectId, name: bundle.name, files: bundle.files });
+  } catch (e) {
+    throw new Error(`couldn't copy the moment to ${machine}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
+/** Where a moment's task runs: another machine, and the project there
+ *  (the listed one's twin). Unset, this Mac and the listed project. */
+export interface MomentRun {
+  machine: string | null;
+  projectId: string;
+}
+
+/** Start a task on the moment just saved, in `projectId`'s main checkout
+ *  (or on `run`'s machine, with the moment copied there), without leaving
+ *  what you're looking at: the notice says it started. */
+export async function taskMoment(projectId: string, note: string, marks?: MomentMarks, run?: MomentRun) {
   const m = mark;
   if (m.kind !== "saved") return;
   setMark({ kind: "idle" });
@@ -225,13 +246,17 @@ export async function taskMoment(projectId: string, note: string, marks?: Moment
   }
   const s = getState();
   const project = s.projects[projectId];
-  const main = Object.values(s.worktrees).find((w) => w.project_id === projectId && w.is_main);
+  const runId = run?.projectId ?? projectId;
+  const machine = run?.machine ?? null;
+  const where = machine ? ` on ${machine}` : "";
+  const main = Object.values(s.worktrees).find((w) => w.project_id === runId && w.is_main);
   if (!project || !main) {
-    flash("Couldn't start a task: that project has no main checkout", 6000);
+    flash(`Couldn't start a task: that project has no main checkout${where}`, 6000);
     return;
   }
   try {
     await annotate(m.dir, note, marks);
+    const dir = machine ? await sendMoment(m.dir, machine, runId) : m.dir;
     // Imported here so the tests, which load this file in node, don't need the daemon client.
     const { createAgent, defaultKind } = await import("./actions.ts");
     const { readSettings } = await import("./client.ts");
@@ -239,10 +264,10 @@ export async function taskMoment(projectId: string, note: string, marks?: Moment
     const { withAskLine } = await import("./leadAsk.ts");
     const { byYou } = await import("./lineage.ts");
     const settings = await readSettings();
-    const prompt = withAskLine(momentPrompt(m.dir, note, drew(marks)), askLineNow(projectId));
+    const prompt = withAskLine(momentPrompt(dir, note, drew(marks), machine), askLineNow(projectId));
     const id = await createAgent({ worktree: main.id, kind: defaultKind(settings), settings, prompt, select: false, origin: byYou() });
     if (!id) throw new Error("the daemon didn't start it");
-    flash(`Started a task in ${project.name}`, 3000);
+    flash(`Started a task in ${project.name}${where}`, 3000);
   } catch (e) {
     flash(`Couldn't start a task: ${e instanceof Error ? e.message : String(e)}`, 6000);
   }

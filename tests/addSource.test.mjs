@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cloneSource, folderCandidates, freeFolderName, nameProblem, relativeTo, tildify } from '../src/nebula/addSource.ts';
+import { browseEntries, cloneSource, folderCandidates, freeFolderName, nameProblem, relativeTo, startMachine, tildify } from '../src/nebula/addSource.ts';
 
 test('a git URL in each of its forms clones into a folder named for the repo', () => {
   const cases = [
@@ -50,4 +50,20 @@ test('paths show with the home folder as ~ and repos relative to the folder scan
   assert.equal(tildify('/Users/meg/x', '/Users/me'), '/Users/meg/x');
   assert.equal(tildify('/srv/x', null), '/srv/x');
   assert.equal(relativeTo('/w/clients/', '/w/clients/acme/shop'), 'acme/shop');
+});
+
+test('the add dialog starts on the machine asked for, else the last one picked while it can be reached', () => {
+  assert.equal(startMachine('pc', null, ['pc']), 'pc');
+  assert.equal(startMachine(null, 'pc', ['pc']), null);
+  assert.equal(startMachine(undefined, 'pc', ['pc']), 'pc');
+  assert.equal(startMachine(undefined, 'pc', []), null);
+  assert.equal(startMachine(undefined, null, ['pc']), null);
+});
+
+test('Browse folder is one entry with only this Mac, and one per reachable machine otherwise', () => {
+  assert.deepEqual(browseEntries([], 'This Mac'), [{ label: 'Browse folder…', machine: null }]);
+  assert.deepEqual(browseEntries(['pc'], 'This Mac'), [
+    { label: 'Browse folder on This Mac…', machine: null },
+    { label: 'Browse folder on pc…', machine: 'pc' },
+  ]);
 });

@@ -6,6 +6,11 @@ import { Fragment, type ReactNode } from "react";
 import { DEFAULTS_PAGE, SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
 import { setState } from "../nebula/store";
 import { SectionGlyph } from "./SettingsGlyphs";
+import { useN8n } from "../nebula/n8nLoad";
+
+/** The sections shown: n8n only where there's one to connect (a web
+ *  build's serve older than S148 has none). */
+const WITHOUT_N8N = SETTINGS_NAV.map((g) => ({ ...g, tabs: g.tabs.filter((t) => t !== "n8n") })).filter((g) => g.tabs.length);
 
 /** A Projects page's value in the narrow select. */
 const PAGE = "page:";
@@ -30,6 +35,7 @@ export function SettingsNav(p: {
   page: string;
 }) {
   const { tab, filtering, scope, found, changed } = p;
+  const NAV = useN8n().available ? SETTINGS_NAV : WITHOUT_N8N;
   const total = Object.values(changed).reduce((a, b) => a + b, 0);
   const count = (t: SettingsTab) => (filtering ? (found?.[t] ?? 0) : (changed[t] ?? 0));
   const isOn = (t: SettingsTab) => (filtering ? scope === t : tab === t);
@@ -61,7 +67,7 @@ export function SettingsNav(p: {
         }}
       >
         {filtering && <option value="">Every section</option>}
-        {SETTINGS_NAV.map((g) => (
+        {NAV.map((g) => (
           <optgroup key={g.title} label={g.title}>
             {g.tabs.map((t) =>
               t === "Projects" && !filtering ? (
@@ -81,7 +87,7 @@ export function SettingsNav(p: {
         ))}
       </select>
       <div className="settings-nav-list">
-        {SETTINGS_NAV.map((g) => (
+        {NAV.map((g) => (
           <div key={g.title} className="settings-nav-group" role="group" aria-label={g.title}>
             <h3 className="settings-nav-head" aria-hidden>
               {g.title}

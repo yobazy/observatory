@@ -1,0 +1,11 @@
+{
+ "id": "2",
+ "mode": "retry",
+ "startedAt": "2026-12-16T05:59:32.000Z",
+ "workflowId": "0UCiEFK3EIKCpk4W",
+ "finished": false,
+ "retryOf": "1",
+ "status": "error",
+ "customData": {},
+ "storedAt": "db"
+}

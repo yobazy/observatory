@@ -9,23 +9,7 @@ import { ChangedRows, Group, Rows, Setting, Switch } from "./SettingsKit";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { AutomationsSettings, DispatchSettings } from "./SettingsDispatch";
-import {
-  AGENTS_HEAD,
-  dataRows,
-  EXPERIMENTAL,
-  harnessRows,
-  loadSettings,
-  MACHINE_ROWS,
-  SESSIONS,
-  TUI_APPEARANCE,
-  TUI_BEHAVIOUR,
-  TUI_SOUNDS,
-  WORKTREES,
-  writeProjectSetting,
-  writeSetting,
-  type Row,
-  type Settings,
-} from "../nebula/settings";
+import { AGENTS_HEAD, dataRows, EXPERIMENTAL, harnessRows, loadSettings, MACHINE_ROWS, SESSIONS, TUI_APPEARANCE, TUI_BEHAVIOUR, TUI_SOUNDS, WORKTREES, writeProjectSetting, writeSetting, type Row, type Settings } from "../nebula/settings";
 import { savePrefs } from "../nebula/theme";
 import { ColorTheme, ModeSetting, ThemeSetting } from "./SettingsTheme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
@@ -53,6 +37,7 @@ import { PrivacySettings } from "./SettingsPrivacy";
 import { PhonePushes, QuietHours, Sounds } from "./SettingsNotify";
 import { Empty, Pending, useLoadPhase } from "./Marks";
 import { ReadView } from "./SettingsReadView";
+import { SettingsN8n } from "./SettingsN8n";
 
 const TABS = SETTINGS_TABS;
 type Tab = SettingsTab;
@@ -175,6 +160,8 @@ export function SettingsView() {
         <MachinesPane />
         <Group title="Over ssh">{rows(MACHINE_ROWS)}</Group>
       </>
+    ) : t === "n8n" ? (
+      <SettingsN8n />
     ) : t === "Updates" ? (
       <Updates />
     ) : t === "Notifications" ? (

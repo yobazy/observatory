@@ -228,6 +228,7 @@ fn exactly_one_brief_a_day_after_quiet_hours() {
             finished: vec![item("blog", "Draft post")],
             waiting: vec![item("tools", "Sync config")],
             top: None,
+            failed: vec![],
         })]
     );
     assert_eq!(

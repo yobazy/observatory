@@ -30,6 +30,10 @@ import { UsageView } from "./components/Usage";
 import { MetricsView } from "./components/MetricsView";
 import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
+import { PipelinesView } from "./components/Pipelines";
+import { useN8nFeed } from "./nebula/n8nLoad";
+import { usePipelineNotices } from "./nebula/pipelineFailuresLoad";
+import { usePipelineActionsFeed } from "./nebula/pipelineActions";
 import { IdeasView } from "./components/Ideas";
 import { MatrixView } from "./components/Matrix";
 import { StagesView } from "./components/Stages";
@@ -209,7 +213,7 @@ export default function App() {
   // A lead's thread shows as its project's chat (S29).
   const chatLead = useChatLead();
 
-  const openAddProject = useCallback((way: AddWay = "start") => openAdd(way), []);
+  const openAddProject = useCallback((way: AddWay = "start", machine?: string | null) => openAdd(way, machine), []);
 
   useEffect(() => {
     void start();
@@ -231,6 +235,9 @@ export default function App() {
   useBrain();
   useUsagePolling();
   useAutomationsPolling();
+  useN8nFeed();
+  usePipelineNotices();
+  usePipelineActionsFeed();
   useActivityPolling();
   useTheme();
   useRunWatch();
@@ -519,6 +526,7 @@ export default function App() {
           {view === "metrics" && <MetricsView />}
           {view === "activity" && <ActivityView />}
           {view === "automations" && <AutomationsView />}
+          {view === "pipelines" && <PipelinesView />}
           {view === "ideas" && <IdeasView onStart={startIdea} onDispatch={dispatchIdeas} />}
           {view === "matrix" && <MatrixView onStart={startIdea} onDispatch={dispatchIdeas} />}
           {view === "stages" && <StagesView />}

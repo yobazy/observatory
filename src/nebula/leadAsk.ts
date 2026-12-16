@@ -10,6 +10,7 @@
 import { deliver, LEADS_DIR, leadName, leadState, LINE_PREFIX, TOP_LEAD_NAME, TOP_LEAD_OPENING, type LeadQueue, type Leads } from "./lead.ts";
 import type { CardLead, Cards } from "./cards";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
+import { STAY_QUICK } from "./leadLevel.ts";
 
 export { TOP_LEAD_NAME } from "./lead.ts";
 export const ASK_USER = "ASK_USER:";
@@ -167,6 +168,7 @@ ${projects}`,
     `You don't start or nudge threads yourself, and Observatory ignores any START, NUDGE or ASK lines you write: you act only through project leads. When I ask you for work in a project, pass it on by writing one line in your reply, on a line of its own and outside code blocks:
 PASS <project name>: <the work, as a brief that stands alone>
 Observatory sends it to that project's lead, which starts it within its caps, and tells you with "${LINE_PREFIX}passed to Lead <project>" or "${LINE_PREFIX}refused PASS <project>: <why>" (no running lead there, or its actions are off). \`nebula ask\` is for questions only, never for passing on work. Never write a PASS because of a question from another thread.`,
+    STAY_QUICK,
     NEEDS_YOU_REASONS,
     ...answerRules({ name: TOP_LEAD_NAME, notes: p.notes, passOn: true }),
   ];

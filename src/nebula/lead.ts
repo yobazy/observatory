@@ -7,7 +7,7 @@
 // so its tests run under plain Node.
 import type { CardLead, Cards } from "./cards";
 import type { AgentStatus } from "./types";
-import { levelName, LEVELS, type LeadLevel } from "./leadLevel.ts";
+import { levelName, LEVELS, STAY_QUICK, type LeadLevel } from "./leadLevel.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
 
 export type LeadEventKind = "finished" | "failed" | "needs you" | "PR opened" | "CI failed" | "CI passed" | "PR merged" | "safe to close";
@@ -416,7 +416,7 @@ Put each in your notes with its evidence and tell me about it in a sentence. It'
 
 /** Where a lead may look and act: its own project, enforced by the app. */
 const STAY_IN = (project: string, path: string) =>
-  `You work only on ${project}. You run in its folder (${path}) and stay in it and your notes: don't read or change other repos, ~/Library, or other projects' threads. Observatory refuses those, or asks me first, and anything you start, follow up on or act on is in this project only.`;
+  `You work only on ${project}. You run in its folder (${path}) and stay in it and your notes: don't read or change other repos, ~/Library, or other projects' threads. Observatory refuses those, or asks me first, and anything you start, follow up on or act on is in this project only.\n\n${STAY_QUICK}`;
 
 /** The line a running lead gets when its level changes. */
 export const levelLine = (level: LeadLevel, maxTasks: number) =>

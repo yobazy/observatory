@@ -18,6 +18,8 @@ pub(super) struct Attachment {
     #[serde(rename = "type")]
     pub(super) kind: Option<String>,
     pub(super) prompt: Option<Value>,
+    /// "prompt" for what you typed in, "task-notification" for the CLI's own.
+    pub(super) command_mode: Option<String>,
     added_names: Option<Value>,
     readded_names: Option<Value>,
     removed_names: Option<Value>,

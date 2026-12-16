@@ -1,0 +1,287 @@
+/* The Pipelines page (Pipelines.tsx, PipelineRow.tsx) and Settings › n8n
+   (SettingsN8n.tsx): one row per n8n workflow, opened to its runs. */
+.pipe-health.is-ok {
+  color: var(--st-done);
+}
+.pipe-health.is-warn {
+  color: var(--amber);
+}
+.pipe-health.is-bad {
+  color: var(--st-error);
+}
+.pipe-list {
+  /* The rows' columns: chevron and name, On/Off, the runs' dots, the latest
+     run, Run now. */
+  --pipe-cols: minmax(220px, 2.4fr) 40px 76px minmax(170px, 1.4fr) 84px;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.pipe-row {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.pipe-head {
+  display: grid;
+  grid-template-columns: var(--pipe-cols);
+  align-items: center;
+  column-gap: 12px;
+  width: 100%;
+  padding: 8px 12px 8px 4px;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: default;
+  transition: background var(--t-micro) var(--ease-quick);
+}
+.pipe-head:hover {
+  background: var(--raised);
+}
+.pipe-toggle {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.pipe-switch {
+  justify-self: start;
+  transform: scale(0.85);
+  transform-origin: left center;
+}
+.pipe-switch:disabled {
+  opacity: 0.7;
+}
+.pipe-run-now {
+  justify-self: end;
+  white-space: nowrap;
+}
+/* Why Run now can't, or that a run started here is still going. */
+.pipe-note {
+  margin: -2px 0 0;
+  padding: 0 12px 8px 25px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pipe-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+}
+.pipe-link:hover {
+  text-decoration: underline;
+}
+.pipe-toggle:focus-visible,
+.pipe-link:focus-visible,
+.pipe-run:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--r-sm);
+}
+.pipe-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pipe-dots {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.pipe-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--st-idle);
+}
+.pipe-dot.is-ok {
+  background: var(--st-done);
+}
+.pipe-dot.is-bad {
+  background: var(--st-error);
+}
+.pipe-dot.is-busy {
+  background: var(--st-running);
+}
+.pipe-latest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pipe-status {
+  font-size: 12px;
+  font-weight: 600;
+}
+.pipe-latest.is-ok .pipe-status {
+  color: var(--st-done);
+}
+.pipe-latest.is-bad .pipe-status {
+  color: var(--st-error);
+}
+.pipe-latest.is-busy .pipe-status {
+  color: var(--st-running);
+}
+.pipe-when {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pipe-runs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0 12px 10px 25px;
+  list-style: none;
+}
+.pipe-none {
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.pipe-run-item {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pipe-run-item > .pipe-run {
+  flex: 1;
+  min-width: 0;
+}
+.pipe-retry-btn {
+  flex: none;
+}
+.pipe-run {
+  display: grid;
+  grid-template-columns: 8px 1fr auto;
+  align-items: baseline;
+  column-gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  transition: background var(--t-micro) var(--ease-quick);
+}
+.pipe-run:hover {
+  background: var(--raised);
+}
+.pipe-run-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pipe-retry {
+  color: var(--faint);
+}
+.pipe-failed {
+  color: var(--st-error);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.pipe-open {
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity var(--t-micro) var(--ease-quick);
+}
+.pipe-run:hover .pipe-open,
+.pipe-run:focus-visible .pipe-open {
+  opacity: 1;
+}
+
+/* Settings › n8n. */
+.n8n-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.n8n-form .setting-input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.n8n-saved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12.5px;
+}
+.n8n-url {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.n8n-key {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--st-done);
+  font-size: 11px;
+}
+.n8n-error {
+  margin: 6px 0 0;
+  color: var(--st-error);
+  font-size: 12.5px;
+}
+
+/* A failing pipeline in the Inbox and Needs you (S146): its glyph in the
+   plate's place, in the error tone; its group's heading too. */
+.pipe-fail-glyph {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--st-error);
+}
+.feed-group.is-pipelines > .feed-day {
+  color: var(--st-error);
+}
+/* A retry from the Inbox under way: said in its row, not only on hover. */
+.feed-kind.is-retrying {
+  color: var(--st-running);
+}
+/* Its node and error run long: cut with an ellipsis, all of it on hover. */
+.feed-item.is-pipeline .feed-text.is-bad {
+  flex: 1 1 0;
+}
+
+/* A phone has no hover (S148): a failure's Retry and Dismiss show under it. */
+@media (hover: none) {
+  .feed-item.is-pipeline > .feed-actions {
+    position: static;
+    visibility: visible;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0 10px 10px;
+  }
+  .feed-item.is-pipeline > .feed-actions .feed-act {
+    height: 32px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  .feed-item.is-pipeline .feed-top > :is(.feed-kind, .feed-age) {
+    visibility: visible;
+  }
+}

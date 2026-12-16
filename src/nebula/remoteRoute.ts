@@ -58,7 +58,7 @@ const PATH_ARGS = ["path", "root", "repo", "cwd", "folder", "paths", "roots", "r
 const HERE_ONLY = new Set([
   "show_main_window", "update_tray", "set_dock_icon", "open_board", "browser_open", "browser_place", "browser_go",
   "browser_navigate", "browser_zoom", "browser_close", "browser_find", "browser_poll", "browser_logs",
-  "browser_clear_logs", "browser_comment", "snapshot", "pick_shot", "mockup_open", "mockup_place", "mockup_poll", "mockup_pins", "save_moment", "annotate_moment", "moment_screenshot", "moments_dir",
+  "browser_clear_logs", "browser_comment", "snapshot", "pick_shot", "mockup_open", "mockup_place", "mockup_poll", "mockup_pins", "save_moment", "annotate_moment", "moment_screenshot", "moments_dir", "moment_bundle",
   "save_markup", "open_in_editor", "open_in_app", "list_editors", "open_worktree", "keep_awake", "control_reply",
   "automations_report", "automations_kickstart", "automations_status", "automations_log_preview", "watch_files",
   "unwatch_files", "read_preview_bytes", "open_machine", "machine_check",
@@ -88,6 +88,19 @@ function named(cmd: string, args: Record<string, unknown>, index: RouteIndex): (
         if ("session" in body) bySession(body.session);
       }
     }
+    return out;
+  }
+  // A long paste is saved, and read back, on the machine its thread runs on
+  // (pastes.rs): the reply carries the file's path for the agent there to
+  // read. The path is in that machine's app folder, which no checkout holds.
+  if (cmd === "paste_save" || cmd === "paste_read") {
+    byId(args.thread);
+    return out;
+  }
+  // A moment marked here, copied to the machine its task starts on
+  // (moments.ts `sendMoment`): it goes where the project is.
+  if (cmd === "receive_moment") {
+    byId(args.project);
     return out;
   }
   if ("session" in args) bySession(args.session);

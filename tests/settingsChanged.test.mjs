@@ -148,6 +148,8 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'pair-phone',
     'paired-devices',
     'phone-updates',
+    // The n8n instance (S145): kept by the machine (n8n/store.rs), its key in the Keychain.
+    'n8n-instance',
     'pair-machine',
     'updates',
     'metrics-view',

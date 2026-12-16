@@ -120,6 +120,7 @@ fn app(name: &str, updates: Option<PathBuf>) -> App {
         apns: None,
         updates: updates.map(Arc::new),
         metrics: Arc::new(temp(&format!("{name}-metrics"))),
+        n8n: crate::n8n::global(),
     }
 }
 

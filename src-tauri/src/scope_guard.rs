@@ -7,7 +7,6 @@
 //! An agent the file doesn't name is let through as before.
 //!
 //! A project lead (S31):
-//!
 //! - Reading inside the project (its checkout and worktrees) or the lead's
 //!   notes folder is fine; anywhere else asks, and `~/Library` is refused.
 //! - Writing is only for its notes. A lead never edits the project's files:
@@ -17,12 +16,12 @@
 //!   it within its level; paths under your home outside the project ask.
 //! - `observatory://` links are refused at Watch, and need `from=` above it,
 //!   so the app knows which lead sent them.
+//! - A foreground command with a timeout past three minutes is refused (`long_wait.rs`).
 //!
 //! The top lead keeps a lead's rules, except that it reads anywhere (but
 //! `~/Library`) and may start tasks in any project.
 //!
 //! A task thread (S32):
-//!
 //! - Reads anywhere in its project, and edits anywhere in its own worktree;
 //!   edits elsewhere in the project ask.
 //! - Reads, edits and paths outside the project ask, `~/Library` is refused,
@@ -50,6 +49,7 @@ use crate::traffic;
 mod folders;
 #[cfg(test)]
 mod lead_tests;
+mod long_wait;
 mod notes;
 mod shell_paths;
 mod shell_split;
@@ -278,7 +278,7 @@ impl Guard {
             "NotebookRead" => self.reading(s("notebook_path")),
             "Edit" | "Write" | "MultiEdit" => self.writing(s("file_path")),
             "NotebookEdit" => self.writing(s("notebook_path")),
-            "Bash" => self.shell(s("command").unwrap_or("")),
+            "Bash" => long_wait::or(input, || self.shell(s("command").unwrap_or(""))),
             _ => Verdict::Allow,
         }
     }

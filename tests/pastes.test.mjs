@@ -1,6 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MISSING, fileRef, goesToFile, keepPastes, pasteLabel, pastesBlock, pastesFor, withPastes } from '../src/nebula/pastes.ts';
+import { MISSING, fileRef, goesToFile, keepPastes, onPastes, pasteLabel, pastesBlock, pastesFor, withPastes } from '../src/nebula/pastes.ts';
+
+test("a save that finishes after its box closed still reaches the thread's next box", () => {
+  const heard = [];
+  const off = onPastes((id) => heard.push(id));
+  keepPastes('t9', [{ id: 'a', path: null, lines: 600, chars: 9000 }]);
+  // The box closed and opened again; the old box's save lands now.
+  keepPastes('t9', pastesFor('t9').map((p) => ({ ...p, path: '/tmp/a.txt' })));
+  off();
+  assert.deepEqual(heard, ['t9', 't9']);
+  assert.equal(pastesFor('t9')[0].path, '/tmp/a.txt');
+  keepPastes('t9', []);
+});
 
 const lines = (n, width = 10) => Array.from({ length: n }, (_, i) => `${i}`.padEnd(width, 'x')).join('\n');
 

@@ -44,6 +44,7 @@ import { sidebarList } from "../nebula/hiddenProjects";
 import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
 import { openThreads } from "../nebula/threadsNav";
 import { useDoRows } from "./PaletteDo";
+import { getN8n } from "../nebula/n8nLoad";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -163,6 +164,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("activity", "Activity: what's running in your projects", () => setState({ view: "activity" }), "⌥⌘U");
   act("metrics", "Metrics: how you use Observatory, desktop and phone", () => setState({ view: "metrics" }));
   act("automations", "Automations: your background jobs and their health", () => setState({ view: "automations" }));
+  if (getN8n().available) act("pipelines", "Pipelines: your n8n workflows and their latest runs", () => setState({ view: "pipelines" }));
   act("new-idea", "New idea: write one down for later", ctx.newIdea, "⌘I");
   act("ideas", "Ideas: what you've written down to start later", () => setState({ view: "ideas" }), "⇧⌘I");
   act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages" }), "⇧⌘L");
