@@ -32,6 +32,7 @@ import { ActivityView } from "./components/Activity";
 import { AutomationsView } from "./components/Automations";
 import { PipelinesView } from "./components/Pipelines";
 import { useN8nFeed } from "./nebula/n8nLoad";
+import { usePipelineNotices } from "./nebula/pipelineFailuresLoad";
 import { IdeasView } from "./components/Ideas";
 import { MatrixView } from "./components/Matrix";
 import { StagesView } from "./components/Stages";
@@ -233,6 +234,7 @@ export default function App() {
   useUsagePolling();
   useAutomationsPolling();
   useN8nFeed();
+  usePipelineNotices();
   useActivityPolling();
   useTheme();
   useRunWatch();

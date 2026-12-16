@@ -5,13 +5,14 @@
 import type { Agent } from "./types.ts";
 import type { PrState } from "./prs.ts";
 import { stateWord, type StateExtras, type StateKind } from "./statusShape.ts";
+import type { PipelineFailure } from "./pipelineFailures.ts";
 
 export type ThreadsTab = "active" | "needs" | "working" | "done" | "archived";
 export type ThreadsSort = "status" | "activity" | "name" | "project" | "branch" | "machine" | "pr";
 
 export const TABS: { id: ThreadsTab; label: string; detail: string }[] = [
   { id: "active", label: "Active", detail: "Every thread that isn't archived" },
-  { id: "needs", label: "Needs you", detail: "Waiting on your answer" },
+  { id: "needs", label: "Needs you", detail: "Waiting on your answer, and pipelines that failed" },
   { id: "working", label: "Working", detail: "Mid-turn right now" },
   { id: "done", label: "Done", detail: "Finished their turn, newest first" },
   { id: "archived", label: "Archived", detail: "Put away; their history is kept" },
@@ -46,6 +47,9 @@ export interface PageStore {
   /** What the state word needs from outside the store: statusReason() and
    *  the ✅ verdict. */
   extras?: (a: Agent) => Pick<StateExtras, "reason" | "safe">;
+  /** n8n workflows whose last run failed (pipelineFailures.ts, S146): they
+   *  need you too, in no project. */
+  pipelines?: PipelineFailure[];
 }
 
 export interface ThreadRow {
@@ -133,12 +137,19 @@ export function rows(s: PageStore, tab: ThreadsTab, sort: ThreadsSort, filter: T
     .sort((a, b) => Number(b.kind === "needs") - Number(a.kind === "needs") || by(a, b) || newest(a, b));
 }
 
-/** How many threads each tab holds, under the same filter. */
+/** How many threads each tab holds, under the same filter. Needs you counts
+ *  the failing pipelines too, when no project is picked (they're in none). */
 export function counts(s: PageStore, filter: ThreadsFilter): Record<ThreadsTab, number> {
   const all = matching(s, filter);
   const out = {} as Record<ThreadsTab, number>;
   for (const { id } of TABS) out[id] = all.filter((r) => inTab(r.agent, id)).length;
+  out.needs += pipelinesShown(s, filter).length;
   return out;
+}
+
+/** The failing pipelines the Needs you tab lists above its threads. */
+export function pipelinesShown(s: PageStore, filter: ThreadsFilter): PipelineFailure[] {
+  return filter.project ? [] : (s.pipelines ?? []);
 }
 
 export interface ThreadGroup {

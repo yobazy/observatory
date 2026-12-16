@@ -13,6 +13,9 @@
 //   html     a 200 web page, as a proxy's error page in n8n's place
 //
 // Switch modes while it runs: `curl -X POST localhost:5679/__fake/mode?to=down`.
+// Make a workflow fail, then recover (S146), each run stamped now:
+//   curl -X POST 'localhost:5679/__fake/fail?workflow=wf3&times=3&node=Store&error=relation%20missing'
+//   curl -X POST 'localhost:5679/__fake/succeed?workflow=wf3'
 // Run times are moved so the newest started 6 minutes ago, unless --fixed.
 import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
@@ -51,6 +54,29 @@ function moved(value) {
   );
 }
 
+/** Runs added while it runs (/__fake/fail, /__fake/succeed), newest first,
+ *  each with its detail as `GET /executions/{id}?includeData=true` gives it. */
+const added = [];
+let nextId = 2001;
+
+function addRun(workflowId, status, node, error) {
+  const now = Date.now();
+  const run = {
+    id: nextId++,
+    finished: status === "success",
+    mode: "trigger",
+    retryOf: null,
+    retrySuccessId: null,
+    status,
+    startedAt: new Date(now - 1500).toISOString(),
+    stoppedAt: new Date(now).toISOString(),
+    workflowId,
+    waitTill: null,
+  };
+  const resultData = status === "success" ? { runData: {} } : { runData: {}, lastNodeExecuted: node, error: { message: error, name: "NodeOperationError", node: { name: node } } };
+  added.unshift({ run, detail: { ...run, data: { startData: {}, resultData } } });
+}
+
 function send(res, status, body, type = "application/json") {
   res.writeHead(status, { "content-type": type });
   res.end(typeof body === "string" ? body : JSON.stringify(body));
@@ -71,11 +97,14 @@ function api(url, res) {
   if (path === "/executions") {
     const wf = url.searchParams.get("workflowId");
     const limit = Number(url.searchParams.get("limit") || 20);
-    const data = json("executions.json").data.filter((e) => !wf || e.workflowId === wf).slice(0, limit);
-    return send(res, 200, moved({ data, nextCursor: null }));
+    const data = moved(json("executions.json").data);
+    const all = [...added.map((a) => a.run), ...data].filter((e) => !wf || e.workflowId === wf).slice(0, limit);
+    return send(res, 200, { data: all, nextCursor: null });
   }
   const one = path.match(/^\/executions\/(\w+)$/);
   if (one) {
+    const extra = added.find((a) => String(a.run.id) === one[1]);
+    if (extra) return send(res, 200, extra.detail);
     const file = `execution-${one[1]}.json`;
     if (existsSync(FIXTURES + file)) return send(res, 200, moved(json(file)));
     const listed = json("executions.json").data.find((e) => String(e.id) === one[1]);
@@ -92,6 +121,17 @@ createServer((req, res) => {
     mode = to;
     console.log(`fake n8n: mode ${mode}`);
     return send(res, 200, { mode });
+  }
+  if (req.method === "POST" && (url.pathname === "/__fake/fail" || url.pathname === "/__fake/succeed")) {
+    const wf = url.searchParams.get("workflow");
+    if (!wf) return send(res, 400, { message: "workflow is the workflow's id, as wf3" });
+    const failing = url.pathname === "/__fake/fail";
+    const times = failing ? Math.max(1, Math.min(10, Number(url.searchParams.get("times") || 1))) : 1;
+    const node = url.searchParams.get("node") || "Store";
+    const error = url.searchParams.get("error") || "The service refused the connection";
+    for (let i = 0; i < times; i++) addRun(wf, failing ? "error" : "success", node, error);
+    console.log(`fake n8n: ${wf} ${failing ? `failed ×${times} at ${node}` : "succeeded"}`);
+    return send(res, 200, { added: times });
   }
   // Where Observatory's links into n8n's editor land.
   if (url.pathname.startsWith("/workflow/")) {
