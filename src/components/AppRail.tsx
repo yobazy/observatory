@@ -11,6 +11,7 @@ import { dirtyWorktrees } from "../nebula/uncommitted";
 import { useSidebarPrefs, type ListPage } from "../nebula/sidebarLayout";
 import { ActivityGlyph } from "./Activity";
 import { AutomationsRailButton } from "./Automations";
+import { PipelinesRailButton } from "./Pipelines";
 import { ForkGlyph } from "./Inbox";
 import { IdeasRailButton } from "./Ideas";
 import { MatrixRailButton } from "./Matrix";
@@ -119,6 +120,7 @@ export function AppRail({
           <ActivityGlyph />
         </RailButton>
         <AutomationsRailButton />
+        <PipelinesRailButton />
         <UsageRailButton />
       </div>
       <div className="rail-group rail-foot">

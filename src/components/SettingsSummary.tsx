@@ -10,11 +10,14 @@ import { useCards } from "../nebula/cards";
 import { useUpdateState } from "../nebula/updates";
 import { metricsHub } from "../nebula/metricsDesktop";
 import { H24 } from "./SettingsNotify";
+import { firstInstance, useN8n } from "../nebula/n8nLoad";
 
 export function SettingsPage({ tab, settings, children }: { tab: SettingsTab; settings: Settings; children: ReactNode }) {
   const { prefs, projects, agents } = useAppState();
   const cards = useCards();
   const update = useUpdateState();
+  const n8n = useN8n();
+  const inst = firstInstance(n8n);
   const line = summaryFor(tab, prefs, {
     settings,
     projects: Object.keys(projects),
@@ -24,6 +27,7 @@ export function SettingsPage({ tab, settings, children }: { tab: SettingsTab; se
     metricsHub: metricsHub(prefs)?.name ?? null,
     experimental: EXPERIMENTAL.filter((r) => r.type === "bool" && value(settings, r) === true).map((r) => r.label),
     h24: H24,
+    n8n: { instance: inst, snapshot: inst ? (n8n.snapshots[inst.id] ?? null) : null, now: Date.now() },
   });
   return (
     <>

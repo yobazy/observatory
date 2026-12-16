@@ -15,6 +15,7 @@ npm run tauri dev      # full app (needs nebula daemon running)
 npm run dev            # frontend only (mock data via src/nebula/mock.ts)
 npm test               # node --test tests/*.test.mjs
 npm run build          # tsc + vite build (type check)
+node scripts/fake-n8n.mjs  # a fake n8n on :5679 for Settings › n8n and Pipelines (key test-key; --mode ok|bad-key|down|html)
 ```
 
 ## Worked example (illustration)
