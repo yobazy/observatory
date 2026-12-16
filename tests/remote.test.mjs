@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERE, offline, onMachine, onThisMac, placed, placeSnapshot, repoKey, twins, unreachableText } from '../src/nebula/remote.ts';
+import { HERE, offline, onMachine, onThisMac, placed, placeSnapshot, repoKey, twins, unpairedByName, unreachableText } from '../src/nebula/remote.ts';
 import { machineOfPath, routeIndex, routeOf } from '../src/nebula/remoteRoute.ts';
 
 const project = (id, repo_path) => ({ id, name: repo_path.split('/').pop(), repo_path, sort_order: 0 });
@@ -60,6 +60,29 @@ test('a project cloned on both machines is one project: its twin is found by rep
   const s = placeSnapshot(placeSnapshot(empty, null, macSnap), 'pc', pcSnap);
   assert.deepEqual([...twins(s)], [['p9', 'p1']]);
   assert.equal(repoKey('/home/me/code/Shop/'), 'shop');
+});
+
+test("a project in a differently named folder joins this Mac's once both are known to be the same GitHub repo", () => {
+  const s = placeSnapshot(
+    placeSnapshot(empty, null, { ...macSnap, projects: [project('p1', '/Users/me/code/nebula-desktop'), project('p2', '/Users/me/code/blog')] }),
+    'pc',
+    { ...pcSnap, projects: [project('p9', '/home/me/code/observatory'), project('p8', '/home/me/code/blog-v2')] },
+  );
+  assert.deepEqual([...twins(s)], []);
+  // Only one side known yet: still apart.
+  assert.deepEqual([...twins({ ...s, repoOf: { p9: 'yobazy/observatory' } })], []);
+  const repoOf = { p1: 'yobazy/observatory', p9: 'yobazy/observatory', p2: 'me/blog', p8: 'me/other' };
+  assert.deepEqual([...twins({ ...s, repoOf })], [['p9', 'p1']]);
+});
+
+test("only projects with no same-named folder on another machine are asked for their GitHub repo", () => {
+  assert.deepEqual(unpairedByName(placeSnapshot(empty, null, macSnap)), []);
+  const s = placeSnapshot(
+    placeSnapshot(empty, null, { ...macSnap, projects: [project('p1', '/Users/me/code/shop'), project('p2', '/Users/me/code/nebula-desktop')] }),
+    'pc',
+    pcSnap,
+  );
+  assert.deepEqual(unpairedByName(s).map((p) => p.id).sort(), ['p2', 'p8']);
 });
 
 test('the machine filter: everything, this Mac, or one machine', () => {

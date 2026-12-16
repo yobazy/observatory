@@ -40,6 +40,19 @@ test('a project on both machines is its own on this Mac and its twin on pc', () 
   assert.equal(projectOn(s, 'gone', null), null);
 });
 
+test("a project whose folder has another name on pc is found there by its GitHub repo, a same-named folder first", () => {
+  const s = known();
+  s.projects.p3 = project('p3', '/Users/dev/code/nebula-desktop');
+  s.projects.q3 = project('q3', '/home/dev/code/observatory');
+  s.machineOf.q3 = 'pc';
+  assert.equal(projectOn(s, 'p3', 'pc'), null);
+  s.repoOf = { p3: 'yobazy/observatory', q3: 'yobazy/observatory', p1: 'me/shop', q2: 'me/shop' };
+  assert.equal(projectOn(s, 'p3', 'pc'), 'q3');
+  assert.equal(projectOn(s, 'q3', null), 'p3');
+  // q1's folder is called shop, as p1's is: it wins over q2, the same repo by gh.
+  assert.equal(projectOn(s, 'p1', 'pc'), 'q1');
+});
+
 test('the choices are this Mac first, then each machine, ready while its connection is up', () => {
   const choices = runOnChoices(known('unreachable'), 'p1', ['pc']);
   assert.deepEqual(choices, [

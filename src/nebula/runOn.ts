@@ -9,7 +9,7 @@
 // project a host lacks offers to set it up there.
 //
 // The pure part, kept apart so tests can load it without the store.
-import { HERE, repoKey, type HubLink, type Tables } from "./remote.ts";
+import { HERE, repoKey, sameRepo, type HubLink, type RepoOf, type Tables } from "./remote.ts";
 
 export interface RunOnPrefs {
   /** Where each project's last new task ran, by its repo folder's name
@@ -34,20 +34,25 @@ export interface RunOnChoice {
   projectId: string | null;
 }
 
-type Known = Pick<Tables, "projects" | "machineOf"> & { hubs: Record<string, HubLink> };
+type Known = Pick<Tables, "projects" | "machineOf"> & { hubs: Record<string, HubLink>; repoOf?: RepoOf };
 
 const machineOfId = (s: Pick<Tables, "machineOf">, id: string) => s.machineOf[id] ?? null;
 
 /** The project the list shows as `listedId` on `machine` (null: this Mac):
  *  itself when it's there, else the one there with the same repo folder
- *  name, else null. */
-export function projectOn(s: Pick<Tables, "projects" | "machineOf">, listedId: string, machine: string | null): string | null {
+ *  name or GitHub repo, else null. */
+export function projectOn(
+  s: Pick<Tables, "projects" | "machineOf"> & { repoOf?: RepoOf },
+  listedId: string,
+  machine: string | null,
+): string | null {
   const listed = s.projects[listedId];
   if (!listed) return null;
   if (machineOfId(s, listedId) === machine) return listedId;
-  const key = repoKey(listed.repo_path);
-  const there = Object.values(s.projects).filter((p) => machineOfId(s, p.id) === machine && repoKey(p.repo_path) === key);
-  return there.sort((a, b) => a.sort_order - b.sort_order)[0]?.id ?? null;
+  const there = Object.values(s.projects).filter((p) => machineOfId(s, p.id) === machine && sameRepo(s.repoOf, p, listed));
+  // A folder of the same name first, then by the machine's own order.
+  const named = (p: { repo_path: string }) => Number(repoKey(p.repo_path) !== repoKey(listed.repo_path));
+  return there.sort((a, b) => named(a) - named(b) || a.sort_order - b.sort_order)[0]?.id ?? null;
 }
 
 /** This Mac, then each other machine, with the project on each. */
