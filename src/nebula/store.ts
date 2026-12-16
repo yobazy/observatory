@@ -18,7 +18,7 @@ import type { ShelfItem } from "./shelf";
 import type { MockComment } from "./comments";
 import type { AgentUrl, PortReach } from "./serving";
 import type { Live, Reason } from "./programStatus";
-import { HERE, onMachine, twins, type HubLink } from "./remote.ts";
+import { HERE, onMachine, twins, type HubLink, type RepoOf } from "./remote.ts";
 import { clearNotice, flash, holdNotice } from "./notices.ts";
 import { needsYou } from "./inboxFeed.ts";
 
@@ -155,6 +155,9 @@ export interface State {
   /** The machine each project, checkout, thread and shell is on, by id, when
    *  it isn't this Mac (remote.ts, S44). */
   machineOf: Record<string, string>;
+  /** Each project's GitHub repo, so copies in differently named folders
+   *  still list as one (remote.ts `RepoOf`, repoIds.ts). */
+  repoOf: RepoOf;
   /** Each other machine's connection, by name (hubs.ts). */
   hubs: Record<string, HubLink>;
   /** The list's machine filter: "here" (this Mac), a machine's name, or
@@ -242,6 +245,7 @@ let state: State = {
   settingsRow: null,
   settingsProject: null,
   machineOf: {},
+  repoOf: {},
   hubs: {},
   machineFilter: loadMachineFilter(),
   theme: "default",
@@ -445,15 +449,15 @@ export function withoutWorktree(s: State, id: string): Partial<State> {
 // ---- derived views ----
 
 const NO_TWINS = new Map<string, string>();
-let twinsFor: { projects: State["projects"]; machineOf: State["machineOf"]; twins: Map<string, string> } | null = null;
+let twinsFor: { projects: State["projects"]; machineOf: State["machineOf"]; repoOf?: RepoOf; twins: Map<string, string> } | null = null;
 
 /** Another machine's projects this Mac has too, to this Mac's (remote.ts):
  *  the list shows them as one. */
-export function projectTwins(s: Pick<State, "projects" | "machineOf">): Map<string, string> {
+export function projectTwins(s: Pick<State, "projects" | "machineOf"> & { repoOf?: RepoOf }): Map<string, string> {
   // A state with no other machine (or a test's, without the field) has none.
   if (!s.machineOf || !Object.keys(s.machineOf).length) return NO_TWINS;
-  if (!twinsFor || twinsFor.projects !== s.projects || twinsFor.machineOf !== s.machineOf)
-    twinsFor = { projects: s.projects, machineOf: s.machineOf, twins: twins(s) };
+  if (!twinsFor || twinsFor.projects !== s.projects || twinsFor.machineOf !== s.machineOf || twinsFor.repoOf !== s.repoOf)
+    twinsFor = { projects: s.projects, machineOf: s.machineOf, repoOf: s.repoOf, twins: twins(s) };
   return twinsFor.twins;
 }
 

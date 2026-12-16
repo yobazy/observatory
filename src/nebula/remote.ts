@@ -73,20 +73,54 @@ export function repoKey(path: string): string {
   return path.replace(/[\\/]+$/, "").split(/[\\/]/).pop()?.toLowerCase() ?? "";
 }
 
+/** Each project's GitHub repo, `owner/repo` in lower case, by its id, where
+ *  its machine could say (repoIds.ts). gh follows a rename, so a checkout
+ *  whose origin still has a repo's old name gives the new one. */
+export type RepoOf = Record<string, string>;
+
+/** Whether two projects are copies of one repo: the same folder name, or
+ *  the same GitHub repo when both are known (a folder named before a rename). */
+export function sameRepo(repoOf: RepoOf | undefined, a: Pick<Project, "id" | "repo_path">, b: Pick<Project, "id" | "repo_path">): boolean {
+  if (repoKey(a.repo_path) === repoKey(b.repo_path)) return true;
+  const ra = repoOf?.[a.id];
+  return !!ra && ra === repoOf?.[b.id];
+}
+
 /** Each other machine's project that this Mac has too (same repo folder
- *  name), by its id, to the id of this Mac's: the list shows one project
- *  with both machines' threads under it. Two of pc's with the same name as
- *  one here both join it. */
-export function twins(s: Pick<Tables, "projects" | "machineOf">): Map<string, string> {
+ *  name, else same GitHub repo), by its id, to the id of this Mac's: the list
+ *  shows one project with both machines' threads under it. Two of pc's with
+ *  the same name as one here both join it. */
+export function twins(s: Pick<Tables, "projects" | "machineOf"> & { repoOf?: RepoOf }): Map<string, string> {
   const here = new Map<string, string>();
-  for (const p of Object.values(s.projects)) if (!s.machineOf[p.id]) here.set(repoKey(p.repo_path), p.id);
+  const byRepo = new Map<string, string>();
+  for (const p of Object.values(s.projects)) {
+    if (s.machineOf[p.id]) continue;
+    here.set(repoKey(p.repo_path), p.id);
+    const repo = s.repoOf?.[p.id];
+    if (repo) byRepo.set(repo, p.id);
+  }
   const out = new Map<string, string>();
   for (const p of Object.values(s.projects)) {
     if (!s.machineOf[p.id]) continue;
-    const twin = here.get(repoKey(p.repo_path));
+    const repo = s.repoOf?.[p.id];
+    const twin = here.get(repoKey(p.repo_path)) ?? (repo ? byRepo.get(repo) : undefined);
     if (twin) out.set(p.id, twin);
   }
   return out;
+}
+
+/** The projects whose GitHub repo is worth asking for: while another
+ *  machine is in the list, each one no other machine has a folder of the same
+ *  name for (a pair by name needs nothing more). */
+export function unpairedByName(s: Pick<Tables, "projects" | "machineOf">): Project[] {
+  const rows = Object.values(s.projects);
+  if (!rows.some((p) => s.machineOf[p.id])) return [];
+  const on = new Map<string, Set<string>>();
+  for (const p of rows) {
+    const key = repoKey(p.repo_path);
+    on.set(key, (on.get(key) ?? new Set()).add(s.machineOf[p.id] ?? ""));
+  }
+  return rows.filter((p) => on.get(repoKey(p.repo_path))!.size < 2);
 }
 
 /** What a machine filter keeps: "here" is this Mac, a name that machine,

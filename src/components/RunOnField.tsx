@@ -14,6 +14,7 @@ import { machineList } from "../nebula/machines";
 import { IS_WEB } from "../web/platform";
 import { savePrefs } from "../nebula/theme";
 import { addProjectOn, homeFolderOn, retryHub } from "../nebula/hubs";
+import { repoOn } from "../nebula/repoIds";
 import { unreachableText, type HubLink } from "../nebula/remote";
 import { cardFor, draftCard, saveCard } from "../nebula/cards";
 import {
@@ -148,6 +149,13 @@ export function RunOnField({
   );
 }
 
+/** Whether the folder on `machine` is a clone of the project's GitHub repo. */
+async function sameGitHubRepo(machine: string | null, folder: string, project: Project): Promise<boolean> {
+  const here = getState().machineOf[project.id] ?? null;
+  const [a, b] = await Promise.all([repoOn(machine, folder), repoOn(here, project.repo_path)].map((p) => p.catch(() => null)));
+  return !!a && a.toLowerCase() === b?.toLowerCase();
+}
+
 /** "Not set up on pc": clone it there, or add a folder that's there. */
 export function NotSetUp({ machine, project }: { machine: string | null; project: Project }) {
   const where = machine ?? "This Mac";
@@ -186,9 +194,10 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     setError(null);
     try {
       await addProjectOn(machine, folder);
-      // Copies are matched by their folder's name (remote.ts `twins`).
-      if (folderName(folder).toLowerCase() !== name.toLowerCase())
-        setError(`Added on ${where}, but as its own project: its folder isn't called ${name}, which is how copies are matched.`);
+      // Copies are matched by their folder's name, else their GitHub repo
+      // (remote.ts `twins`).
+      if (folderName(folder).toLowerCase() !== name.toLowerCase() && !(await sameGitHubRepo(machine, folder, project)))
+        setError(`Added on ${where}, but as its own project: its folder isn't called ${name} and it isn't a clone of the same GitHub repo.`);
       else flash(`${project.name} is set up on ${where} now.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
