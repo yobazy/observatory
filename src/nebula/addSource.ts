@@ -110,3 +110,17 @@ export function progressLine(phase: string | null | undefined, percent: number |
   if (!phase) return "Starting the clone…";
   return percent == null ? phase : `${phase} · ${percent}%`;
 }
+
+/** The machine the add dialog starts on: the one asked for, else the one
+ *  picked last time while it's still reachable, else here (null). */
+export function startMachine(asked: string | null | undefined, last: string | null, reachable: string[]): string | null {
+  if (asked !== undefined) return asked;
+  return last !== null && reachable.includes(last) ? last : null;
+}
+
+/** Browse folder's entries in the ＋ menu: one when there's only here,
+ *  else one per machine that can be reached, here first. */
+export function browseEntries(reachable: string[], here: string): { label: string; machine: string | null }[] {
+  if (!reachable.length) return [{ label: "Browse folder…", machine: null }];
+  return [null, ...reachable].map((m) => ({ label: `Browse folder on ${m ?? here}…`, machine: m }));
+}
