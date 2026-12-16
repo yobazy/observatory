@@ -1972,7 +1972,7 @@ Acceptance criteria:
 - Given the Threads page store with two waiting threads and two failing workflows, then Needs you counts 4 (unit test).
 - Given the sandbox and the fake n8n set to fail a workflow three times: the Inbox before and after (the folded "×3" row), the Needs you count and status bar, Dismiss removing the row; the fake then serving a success clears it (screenshots).
 
-Status: todo
+Status: done
 
 ### S147: Retry a failed run, run a workflow now, and turn it on or off
 Type: feature · Risk: medium (it acts on real pipelines, and the run endpoint is only partly documented) · Blocked by: S146
