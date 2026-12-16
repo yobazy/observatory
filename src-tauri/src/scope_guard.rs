@@ -1014,7 +1014,7 @@ const LEAD_MARK: &str = "_observatoryLead";
 const MARK: &str = "_observatoryScope";
 
 fn build() -> &'static str {
-    if cfg!(debug_assertions) {
+    if crate::app_dirs::DEV {
         "dev"
     } else {
         "app"
@@ -1022,10 +1022,10 @@ fn build() -> &'static str {
 }
 
 /// The app's folder for the guard's files: `~/.config/observatory`, or its
-/// `dev` folder for a debug build (the sandbox), so the two never mix.
+/// `dev` folder for a dev build (app_dirs::DEV), so the two never mix.
 pub fn guard_dir() -> PathBuf {
     let dir = home().join(".config/observatory");
-    if cfg!(debug_assertions) {
+    if crate::app_dirs::DEV {
         dir.join("dev")
     } else {
         dir

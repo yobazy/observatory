@@ -8,7 +8,7 @@ import { isPreview } from "../nebula/client";
 import { IS_WEB } from "../web/platform";
 import { useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
-import { checkForUpdates, restartToUpdate, useUpdated, useUpdateState } from "../nebula/updates";
+import { checkForUpdates, DEV_APP, restartToUpdate, useUpdated, useUpdateState } from "../nebula/updates";
 import { installMode, type InstallMode } from "../nebula/quietUpdate";
 
 const MODES: { id: InstallMode; label: string }[] = [
@@ -25,8 +25,9 @@ export function Updates() {
   useEffect(() => {
     if (!isPreview()) void getVersion().then(setVersion).catch(() => {});
   }, []);
-  const status =
-    update.kind === "checking"
+  const status = DEV_APP
+    ? `Built from main at ${import.meta.env.VITE_OBSERVATORY_COMMIT ?? "?"}, and rebuilt after each merge (scripts/dev-app.sh). Quit it to switch to a new build.`
+    : update.kind === "checking"
       ? "Checking…"
       : update.kind === "downloading"
         ? `Downloading ${update.version}${update.percent != null ? ` (${update.percent}%)` : ""}…`
@@ -46,7 +47,7 @@ export function Updates() {
     <Group>
       <Setting id="updates">
         <div className="setting-text">
-          <span className="setting-label">Observatory {version ?? updated?.version ?? ""}</span>
+          <span className="setting-label">Observatory {DEV_APP ? "Dev " : ""}{version ?? updated?.version ?? ""}</span>
           <span className="setting-hint is-shown">{status}</span>
           {notes.length > 0 && (
             <ul className="update-notes update-notes-settings">
@@ -56,7 +57,7 @@ export function Updates() {
             </ul>
           )}
         </div>
-        {update.kind === "ready" ? (
+        {DEV_APP ? null : update.kind === "ready" ? (
           <button className="btn btn-primary" onClick={() => void restartToUpdate()}>
             Restart now
           </button>
@@ -71,7 +72,7 @@ export function Updates() {
         )}
       </Setting>
       {/* The web build's hub updates by rebuilding, not from the page. */}
-      {!IS_WEB && (
+      {!IS_WEB && !DEV_APP && (
         <Setting id="install-updates">
           <div className="setting-text">
             <span className="setting-label" id="install-updates-label">

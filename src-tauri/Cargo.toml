@@ -15,6 +15,11 @@ license = "Apache-2.0"
 name = "observatory_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+# Observatory Dev (scripts/dev-app.sh): an optimized build that keeps to the
+# dev side of app_dirs::DEV, apart from the installed app.
+dev-channel = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

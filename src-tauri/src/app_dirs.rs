@@ -1,7 +1,8 @@
 //! Where the app keeps its own files (desktop.json, the usage log, moments).
-//! A debug build (`npm run tauri dev`, the sandbox) keeps them in a `dev`
-//! folder inside the installed app's, so trying a change never rewrites the
-//! prefs, log or moments of the copy you actually use.
+//! A dev build keeps them in a `dev` folder inside the installed app's, so
+//! trying a change never rewrites the prefs, log or moments of the copy you
+//! actually use. Dev builds are debug ones (`npm run tauri dev`, the sandbox)
+//! and Observatory Dev, built from main by scripts/dev-app.sh.
 //!
 //! The folders are the ones Tauri's path resolver gives (the platform's
 //! config, data and cache folders, then the bundle identifier), worked out
@@ -13,6 +14,10 @@ use std::path::PathBuf;
 /// tauri.conf.json's `identifier`; a test keeps the two the same.
 const IDENTIFIER: &str = "dev.bazil.observatory";
 
+/// A dev build: its files, hooks and guard folder stay apart from the
+/// installed app's, and it leaves the phone's server to the installed app.
+pub const DEV: bool = cfg!(any(debug_assertions, feature = "dev-channel"));
+
 /// `dir`, or its `dev` folder for a debug build.
 fn scoped(dir: PathBuf, dev: bool) -> PathBuf {
     if dev {
@@ -23,7 +28,7 @@ fn scoped(dir: PathBuf, dev: bool) -> PathBuf {
 }
 
 fn under(base: Option<PathBuf>, what: &str) -> Result<PathBuf, String> {
-    base.map(|d| scoped(d.join(IDENTIFIER), cfg!(debug_assertions)))
+    base.map(|d| scoped(d.join(IDENTIFIER), DEV))
         .ok_or_else(|| format!("No {what} folder for this user"))
 }
 
@@ -55,5 +60,15 @@ mod tests {
         let conf: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         assert_eq!(conf["identifier"], IDENTIFIER);
+    }
+
+    #[test]
+    fn observatory_dev_is_an_app_of_its_own() {
+        let dev: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.dev.conf.json")).unwrap();
+        let id = dev["identifier"].as_str().unwrap();
+        assert!(id.starts_with(IDENTIFIER) && id != IDENTIFIER);
+        assert_eq!(dev["productName"], "Observatory Dev");
+        assert_eq!(dev["bundle"]["createUpdaterArtifacts"], false);
     }
 }

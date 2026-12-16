@@ -18,6 +18,10 @@ import { installMode, landed, mayRelaunch, relaunchTarget, updatedTo, type Insta
 import { captureCheckpoint, dropCheckpoint, restoreCheckpoint, saveCheckpoint, takeCheckpoint } from "./checkpoint";
 import { quietNow, watchQuietMoment } from "./quietUpdateRunner";
 
+/** Observatory Dev (scripts/dev-app.sh): rebuilt from main after each merge,
+ *  so it never installs a release over itself. */
+export const DEV_APP = import.meta.env.VITE_OBSERVATORY_CHANNEL === "dev";
+
 export type UpdateState =
   | { kind: "idle" }
   | { kind: "checking" }
@@ -89,6 +93,10 @@ export function useUpdated(): Installed | null {
 export async function checkForUpdates(manual = false): Promise<void> {
   if (isPreview()) {
     if (manual) flash("Updates are checked in the app, not the browser preview.");
+    return;
+  }
+  if (DEV_APP) {
+    if (manual) flash("Observatory Dev rebuilds itself from main after each merge, not from releases.");
     return;
   }
   // Once one is installed, or while one is on its way, there's nothing to do.
@@ -225,7 +233,7 @@ export function useUpdateCheck() {
       });
       return quietly();
     }
-    if (isPreview() || import.meta.env.DEV) return;
+    if (isPreview() || import.meta.env.DEV || DEV_APP) return;
     const stopQuiet = quietly();
     const first = setTimeout(() => void checkForUpdates(), FIRST_CHECK_MS);
     const every = setInterval(() => void checkForUpdates(), CHECK_EVERY_MS);
