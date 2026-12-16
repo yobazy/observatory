@@ -15,6 +15,9 @@ npm run tauri dev      # full app (needs nebula daemon running)
 npm run dev            # frontend only (mock data via src/nebula/mock.ts)
 npm test               # node --test tests/*.test.mjs
 npm run build          # tsc + vite build (type check)
+node scripts/fake-n8n.mjs  # a fake n8n on :5679 for Settings › n8n and Pipelines (key test-key; --mode ok|bad-key|down|html)
+curl -X POST 'localhost:5679/__fake/fail?workflow=wf3&times=3'  # make it fail a workflow (then /__fake/succeed?workflow=wf3)
+curl -X POST 'localhost:5679/__fake/flag?workflow=wf2&flag=noTrigger'  # S147: webhookOnly (wf1), v1 (wf3) or noTrigger; &off=1 clears; GET /__fake/calls lists webhook calls
 ```
 
 ## Worked example (illustration)
@@ -1914,3 +1917,96 @@ Acceptance criteria:
 - Given the browser preview, a card answered in the Read view and then the Decisions panel's Resolved (screenshot).
 
 Status: built in #392, merged 2026-12-15. Every desktop send of a decision answer records through one path: `resolvedStore.ts`'s `recordResolved` over the pure `resolvedOf` and `answeredList` in `nebula/resolvedDecisions.ts`, with the same 5 s dedupe. That covers Decisions' sends, a Read view card's picks (tapped, preselected or typed "1 b") and the earlier-decisions tray (`readerAnswer`), so Resolved shows them all, alike. Calls: a Read view message that picks nothing isn't recorded; queued, steered and interrupted sends count; an answer only to earlier decisions names that decision's question in both places. Not checked: macOS WebKit, the Tauri window, the real daemon (Chromium preview only).
+
+## Pipelines from n8n (S145 to S148)
+
+Asked 2026-12-16: an n8n connector, so the user can see and tune their ingestion pipelines without leaving the app. n8n runs self-hosted in Docker on pc (fetch → parse → transform → store, with AI steps on pc's Ollama) and keeps its visual editor; Observatory does **not** become a pipeline editor. It shows how each pipeline is doing, flags failures the way it surfaces threads that need you, and hands you to n8n's editor for anything more. This is a deliberate exception to the design principle at the top ("no code for any specific … tool"): the user asked for it by name, as for GitHub (`src-tauri/src/gh.rs`, `gh/`), and it is built the same way, as its own module. Orca's connectors (bots with Slack, Linear, GitHub, Sentry and webhooks) were read for ideas only, chiefly the instance health states; nothing from its code. S142 to S144 are taken on another branch.
+
+**Decided before writing (not to reopen).** (1B) A failed run needs you on the desktop (Inbox, the Needs you count, the status bar, a Mac notification) **and** on the phone in this round (the phone web view, the iPhone app's Next, a push from pc's serve), all respecting quiet hours. (2A) A failure stops needing you when a later execution of the same workflow succeeds (a retry counts) or when you dismiss it; repeated failures of one workflow fold into one row with a count ("×5") and the latest error. (3A) Workflows are turned on and off from Observatory: `POST /workflows/{id}/publish` and `/unpublish` (n8n 2.x), falling back to the deprecated `/activate` and `/deactivate` on a 404. (4A) It ships to main once reviewed and is built and tested entirely against recorded fixtures and a fake n8n; the real instance's URL doesn't exist yet, and nothing about it goes in tests. The key is stored the way machine-pairing tokens are (`machine_pair.rs` `mod store`), never in the repo, a log, the webview or a process's arguments. One instance in the UI; the stored shape is a list so more can come later.
+
+**n8n's public API, as documented (docs.n8n.io, 2026-12-16).** Base `/api/v1`, header `X-N8N-API-KEY`. `GET /workflows` → `{data:[{id,name,active,activeVersionId,nodes,isArchived,…}], nextCursor}`; on = `activeVersionId != null`, else `active` (deprecated). `GET /executions` (`workflowId`, `status`, `limit`, `cursor`, `includeData`) → `{data:[{id,status,mode,startedAt,stoppedAt,workflowId,retryOf,retrySuccessId,…}], nextCursor}`, status one of canceled, crashed, error, new, running, success, unknown, waiting. The failed node and error are **not documented**: expected in `GET /executions/{id}?includeData=true` at `data.resultData.lastNodeExecuted`, `data.resultData.error.{message,node.name}` and per node in `data.resultData.runData[<node>][i].error`; parse defensively and check against the live instance once it exists. `POST /executions/{id}/retry` → the new execution. `POST /workflows/{id}/run` is confirmed in n8n 3.6.4's own OpenAPI spec (`/api/v1/openapi.yml`, read on pc 2026-12-16): its body **requires** `runData` (object) and `destinationNode: {nodeName, mode: inclusive|exclusive}`, it answers `{executionId}` as soon as the run starts, and `409` when the trigger needs an outside event (a Webhook trigger); then the trigger's production URL (`<base>/webhook/<path>`) runs it instead. `run` and `retry` accept an `Idempotency-Key` header. pc runs n8n 3.6.4 at `https://pc.taila3582d.ts.net:5678` (tailnet only); publish/unpublish exist there and activate/deactivate are deprecated. The editor link `<base>/workflow/<workflowId>/executions/<executionId>` is unverified and lives in one function.
+
+**Waves.** One after another on the `n8n-connector` branch, each built on the one before it; they share the n8n module and the Pipelines page.
+- Wave 1: S145.
+- Wave 2: S146.
+- Wave 3: S147.
+- Wave 4: S148.
+
+Every story: checks from CLAUDE.md pass, the line ratchet holds (new UI goes in new files; `InboxFeed.tsx` and the Settings pages are near 600 lines), no network in tests (docs/testing.md), before/after screenshots from `scripts/drive run` against the sandbox and `scripts/fake-n8n.mjs`, `types.ts` untouched (n8n's shapes go in their own `src/nebula/n8nTypes.ts`), and no key in any fixture, log line, screenshot or argv.
+
+### S145: Connect an n8n instance and see its pipelines
+Type: feature · Risk: medium (a stored secret, though through the reviewed pairing-token pattern) · Blocked by: none
+As a user, I want to add my n8n instance (URL and API key) in Settings and see a Pipelines page listing its workflows, on or off, with each one's latest runs and, for a failed run, the node that failed and its error, so that I can tell how my pipelines are doing without opening n8n.
+Notes:
+- **Rust module `src-tauri/src/n8n/`:** `store.rs`, `client.rs`, `parse.rs`, `poll.rs`, fixtures in `src-tauri/src/n8n/fixtures/`. Wire it like `gh`.
+- **Store:** the key goes through `machine_pair.rs`'s `mod store` pattern under its own Keychain service (`observatory-n8n`) on macOS (`/usr/bin/security -i`, key on stdin) and its own 0600 JSON file in `app_dirs::config_dir()` elsewhere. The instance list (`n8n.json`: `[{id, baseUrl, addedAt, health, checkedAt}]`) is stored apart from the key, so pages render without reading the secret. The key never crosses to the webview: `n8n_connect(url, key)` takes it in, every later command takes only the instance id. Settings shows "Key saved", Replace and Remove (Remove deletes key and entry).
+- **Client:** curl with its config on stdin (`curl -q -K -`, as `fetch_within` does), the header written into that config, so the key is in no argv. The struct holding the key redacts it in `Debug`. The URL is trimmed of a trailing `/` and of `/api/v1` if pasted; only http and https are accepted.
+- **Reads:** workflows (following `nextCursor`, at most 10 pages), not archived; for each, `GET /executions?workflowId=…&limit=5`; for each failed (`error` or `crashed`) execution not yet seen, one `GET /executions/{id}?includeData=true` for the failed node and error, cached by id (a finished execution doesn't change). Normalise to `{id, name, on, hasWebhook, executions:[{id, status, startedAt, stoppedAt, durationMs, failedNode?, error?, retryOf?}]}` in Rust. An error message is cut to 300 characters.
+- **Health** (pure, `parse.rs` or `health.rs`): `ok`; `bad_key` on 401/403 for reads (polling stops until the key is replaced); `unreachable` on network errors, 5xx or an HTML page instead of JSON (back off with jitter from 1 s doubling to 30 s, honour `Retry-After` up to 5 minutes); `stale` when the last read failed but earlier data exists (kept on screen, marked "as of 14:02").
+- **Polling:** every 60 s while an instance is connected, every 15 s while the Pipelines page is open. Results go to the webview as an event and a `n8n_snapshot(id)` command.
+- **Pipelines page** (`src/components/Pipelines.tsx`, plus `PipelineRow.tsx`): opens from the rail next to Automations and from ⌘K "Pipelines". Header: the instance's host and its health ("Connected · checked 30 s ago", "Key refused, replace it in Settings", "Can't reach n8n · retrying in 8 s", "Showing 14:02, last read failed"). One row per workflow: name, an On/Off pill (read-only in this story), its last 5 runs as dots, and the latest run's status, start ("today 09:14"), duration ("4.2 s", "running 12 s"). Expanding a row lists the runs; a failed run shows "Failed at <node>: <error>". Clicking a run opens it in n8n's editor in the browser through `editorUrl(base, workflowId, executionId)` in `src/nebula/n8n.ts`, the only place that pattern is written. No instance: the S136 empty state ("Connect n8n to see your pipelines here", one button to Settings).
+- **Settings › n8n** (`src/components/SettingsN8n.tsx`, an entry in `SettingsNav.tsx`): URL and key fields, Connect (tests with `GET /workflows?limit=1` before saving; a 401 says "n8n refused that key", an unreachable host says so and saves nothing), then the S134 one-line summary ("Connected to pc.…ts.net · 12 workflows · checked 1 min ago").
+- **Fake n8n:** `scripts/fake-n8n.mjs` serves the fixtures on a local port, checks the key (`test-key`), and answers in modes (`--mode ok|bad-key|down|html`) so the sandbox can show every health state. Fixtures: workflows (two pages), executions normal, failed with node and error, crashed with no data, running, 401 body, an HTML error page.
+- The web build without Tauri (phone web view) hides Pipelines and Settings › n8n until S148.
+Acceptance criteria:
+- Given each fixture, then the normalised workflows and executions match (on from `activeVersionId` and from `active` alone; failed node and error from `resultData.error`; from `runData` when only that has it; a crashed run with no data has neither and doesn't error; two pages joined) (`cargo test`).
+- Given 401, 403, a refused connection, a 503 with `Retry-After: 120`, an HTML 200, then `bad_key`, `bad_key`, `unreachable`, `unreachable` waiting 120 s, `unreachable`; given backoff attempts 1 to 8, then delays within jitter of 1, 2, 4, 8, 16, 30, 30, 30 s (`cargo test`).
+- Given a client request built for key `k-secret`, then the argv has no `k-secret`, the stdin config has the header, and `format!("{:?}")` of the instance has no `k-secret` (`cargo test`).
+- Given the non-macOS store, then the key file is mode 0600 and `n8n.json` has no key (`cargo test` in a temp dir).
+- Given `editorUrl("https://h/", "w1", "e9")`, then `https://h/workflow/w1/executions/e9` (unit test).
+- Given the sandbox and the fake n8n: Settings before and after connecting; a wrong key's refusal; the Pipelines page with an on and an off workflow, a failed run expanded to its node and error; the page with the fake in `down` mode showing stale data (screenshots).
+
+Status: done
+
+### S146: A failed pipeline run needs you on the desktop
+Type: feature · Risk: medium (it changes the Needs you count the whole app leans on) · Blocked by: S145
+As a user, I want a failed pipeline run to show where threads that need me show, with a notification, folded per workflow and gone once the workflow succeeds again, so that I notice a broken pipeline the same way I notice a waiting thread.
+Notes:
+- **Pure logic `src/nebula/pipelineFailures.ts`:** `needsYou(snapshot, dismissed, since)` → one row per workflow whose latest finished execution failed (`error` or `crashed`; `canceled` is something you did and doesn't count): workflow name, count of consecutive failures since its last success ("×5"), the latest failure's id, node, error and time. A workflow whose latest finished execution is a success has no row (a retry's success counts, `retryOf` or not). `dismiss(workflowId, latestFailedId)` hides that row until a newer failure arrives. Dismissals in localStorage, like `queue.ts`. At connect, only failures from the last 24 h show.
+- **Inbox** (`inboxFeed.ts` gets the rows; a new `PipelineFailureRow.tsx` renders them, not inside `InboxFeed.tsx`): "Pipeline · <workflow> failed ×5 · <node>: <error>" with its age; clicking opens the latest failed execution in n8n's editor (`editorUrl`); Dismiss on hover.
+- **Counts:** the Threads page's Needs you count (`threadsPage.ts`) and the status bar's count include these rows; the Needs you tab lists them in a "Pipelines" group above threads.
+- **Notification:** one Mac notification per newly seen failed execution ("<workflow> failed at <node>"), at most one per workflow per poll, none for failures already present at connect, none in quiet hours (`src/nebula/quiet.ts`; a failure seen in quiet hours waits in the Inbox, not re-notified after). Clicking it opens the Inbox on the row. Pure `toNotify(prev, next, now, quiet)` decides.
+Acceptance criteria:
+- Given runs fail, fail, fail for workflow A and success, fail for B, then A's row reads ×3 and B's ×1; given A then succeeds (a retry), then A has no row; given a `canceled` run last, then the earlier verdict holds (unit tests).
+- Given B dismissed, then no row; given a newer failure of B, then the row is back with ×2 (unit tests).
+- Given a poll adding two failures of A and one of B, then two notifications; given the same snapshot again, none; given quiet hours, none and the rows still there (unit tests).
+- Given the Threads page store with two waiting threads and two failing workflows, then Needs you counts 4 (unit test).
+- Given the sandbox and the fake n8n set to fail a workflow three times: the Inbox before and after (the folded "×3" row), the Needs you count and status bar, Dismiss removing the row; the fake then serving a success clears it (screenshots).
+
+Status: done
+
+### S147: Retry a failed run, run a workflow now, and turn it on or off
+Type: feature · Risk: medium (it acts on real pipelines, and the run endpoint is only partly documented) · Blocked by: S146
+As a user, I want to retry a failed run, run a workflow by hand and turn a workflow on or off from Observatory, so that after fixing something in n8n's editor I can check it from where I noticed the failure.
+Notes:
+- **Retry:** on a failed run in Pipelines and on the Inbox row. `POST /executions/{id}/retry` with `{loadWorkflow: true}` (so the retry uses the workflow as you've just fixed it), giving the new execution's id.
+- **Run now:** on each workflow row. `POST /workflows/{id}/run` with `{runData: {}, destinationNode: {nodeName: <end node>, mode: "inclusive"}}`, where the end node is the workflow's node with no outgoing `connections` (with several, the last in `nodes` order; a known limit, in LATER.md), and an `Idempotency-Key` per click; the answer's `executionId` is the run to watch. On 409 (the trigger needs an outside event), 404 or 405 (an older n8n), the production URL of the workflow's Webhook trigger (`n8n-nodes-base.webhook`, its `path` and `httpMethod`, default GET), only when the workflow is on; when neither applies the button is disabled with "Add a Webhook trigger to run it from here" (or "Turn it on to run it through its webhook"). A webhook answers with no execution id, so the run is matched as the workflow's first execution started after the click.
+- **Busy until it shows:** pure `src/nebula/pendingRuns.ts` `settle(pending, snapshot, now)`. The button reads "Retrying…" / "Running…" and polls every 3 s until the matched execution finishes (then its status shows in the row, and a success clears the failure through S146), giving up after 60 s with "Started, still running: see it in n8n" and a link.
+- **On / Off:** the S145 pill becomes a switch. `POST /workflows/{id}/publish` / `unpublish`, on 404 `/activate` / `/deactivate`. Optimistic, rolled back with a toast giving n8n's reason (a workflow with no trigger can't be turned on).
+- **Live fixtures:** `src-tauri/src/n8n/fixtures/live-3.6.4/` holds responses recorded from pc's n8n 3.6.4 (see its README). The parser and client tests also run on them: the failed run gives node `Parse items` and error `Cannot read properties of undefined (reading 'title') [line 1]` with no `error.node`; `/run` answers `{executionId}`; a body without `runData` is a 400; a workflow with no trigger can't be published (400, its message shown in the toast); a retry answers `mode: retry`, `retryOf`. The editor link `/workflow/<id>/executions/<executionId>` is confirmed from n8n's router.
+- An action's 403 says "This key can't <retry / run / turn workflows on>" on that action only and doesn't mark the instance `bad_key`; a 401 does.
+- **Fake n8n:** retry adds a new successful execution with `retryOf`; `/run` answers 400 to a body without `runData` and `destinationNode` (as 3.6.4 does), `{executionId}` otherwise, and 409 for a workflow flagged `webhookOnly` so the webhook fallback shows; publish answers 404 for one flagged `v1` so the fallback shows; the webhook route records the call.
+Acceptance criteria:
+- Given publish answering 404, then the client calls `/activate`; given a workflow whose nodes are Schedule → Fetch → Store, then `/run`'s body names `Store`, inclusive; given `/run` answering 409 and a webhook node `{path: "ingest", httpMethod: "POST"}` on an on workflow, then a POST to `<base>/webhook/ingest`; given no webhook node, then the "Add a Webhook trigger" reason; given an action's 403, then health stays `ok` (`cargo test` against fixture responses).
+- Given a pending retry with id e42 and a snapshot without e42, then still pending; with e42 running, pending; with e42 success, settled; given 61 s, then given up; given a webhook run, then the first execution of that workflow after the click settles it (unit tests).
+- Given the sandbox and the fake n8n: Retry on a failed run before, during ("Retrying…") and after (row green, Inbox row gone); Run now through the webhook fallback; a workflow switched off and on; a refused switch rolled back with its toast (screenshots).
+
+Status: done
+
+### S148: Pipelines and their failures on the phone, with a push from pc
+Type: feature · Risk: high (three surfaces, a push path, and the key crossing from the phone to pc) · Blocked by: S147
+As a user, I want pc's n8n failures on my phone, in the web view and the iPhone app, with a push when one fails, so that I hear about a broken pipeline when I'm away from the Mac.
+Notes:
+- **Each machine polls its own instance.** pc's serve runs the S145 poll loop for its own `n8n.json` and key (pc's non-macOS 0600 store); the Mac keeps its own in the Keychain. The phone sees pc's.
+- **Serve commands** (`src-tauri/src/serve/commands.rs`): `n8n_connect`, `n8n_remove`, `n8n_instances`, `n8n_snapshot`, `n8n_retry`, `n8n_run`, `n8n_set_on`, `n8n_dismiss`, `n8n_dismissed`, open to paired devices only, as the other commands are. The key goes phone → pc once inside `n8n_connect` over the existing paired connection, is written to pc's store, and is never returned or logged.
+- **Dismissals on pc** live in serve's state (a small JSON beside `n8n.json`), so the phone web view and the iPhone app agree; the Mac's desktop keeps its own.
+- **Phone web view:** the S145/S146/S147 pages and rows over the serve commands (unhide them when the serve answers `n8n_instances`); Settings › n8n writes pc's key through `n8n_connect`.
+- **iPhone app** (`mobile/`): failures from `n8n_snapshot` through the shared `pipelineFailures.ts` join Next needing you (`mobile/src/nebula/home.ts`, `NextNeeding.tsx`) as "Pipeline · <workflow> failed ×3 · <node>"; tap opens the editor URL in Safari, with Retry and Dismiss in its sheet. JS only, no native modules, so the runtime version stays and it ships over the air.
+- **Push** (`serve/pusher.rs`, `push.rs`, APNs and web push): one push per newly seen failed execution, at most one per workflow per poll, none for failures present at connect, held in quiet hours the way `serve/brief.rs` holds them (a held failure goes in the morning brief, not a push). Tapping it opens the app on Next.
+Acceptance criteria:
+- Given the serve with a stored instance and the fake n8n, then `n8n_snapshot` returns its workflows to a paired device and refuses an unpaired one; no response or log line carries the key (`cargo test`).
+- Given a new failure, then the pusher queues one push; the same snapshot again, none; in quiet hours, none and the failure is in the brief's items (`cargo test`).
+- Given a dismissal through the serve, then `n8n_dismissed` returns it and the phone's Next drops the row (Rust test; phone test on `home.ts`).
+- Given the phone web build in the sandbox with the fake n8n: Settings › n8n connecting pc, Pipelines, and the failure row; the iPhone app's web export with the row in Next and its sheet (screenshots).
+
+Status: todo

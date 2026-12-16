@@ -1,0 +1,22 @@
+{
+  "id": 1007,
+  "finished": false,
+  "mode": "webhook",
+  "retryOf": "1003",
+  "retrySuccessId": null,
+  "status": "error",
+  "startedAt": "2026-12-16T08:40:00.000Z",
+  "stoppedAt": "2026-12-16T08:40:01.300Z",
+  "workflowId": "wf1",
+  "waitTill": null,
+  "data": {
+    "startData": {},
+    "resultData": {
+      "runData": {
+        "Webhook": [{ "startTime": 1765874400000, "executionTime": 1, "source": [], "executionStatus": "success", "data": { "main": [[{ "json": {} }]] } }],
+        "Fetch feed": [{ "startTime": 1765874400010, "executionTime": 900, "source": [{ "previousNode": "Webhook" }], "executionStatus": "success", "data": { "main": [[{ "json": { "items": [] } }]] } }],
+        "Parse items": [{ "startTime": 1765874400920, "executionTime": 12, "source": [{ "previousNode": "Fetch feed" }], "executionStatus": "error", "error": { "message": "Cannot read properties of undefined (reading 'title') [line 4]", "name": "TypeError" } }]
+      }
+    }
+  }
+}

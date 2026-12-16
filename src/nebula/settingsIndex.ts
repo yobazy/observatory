@@ -45,6 +45,7 @@ export function settingsEntries(): SettingEntry[] {
     ...hand("Projects"),
     ...hand("Machines"),
     ...fromData(MACHINE_ROWS, "Machines", "Over ssh"),
+    ...hand("n8n"),
     ...hand("Updates"),
     ...hand("Notifications"),
     ...fromData(TUI_SOUNDS, "Notifications", "Terminal app"),

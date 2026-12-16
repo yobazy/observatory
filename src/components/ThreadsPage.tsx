@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from "react";
 import { projectTwins, setState, threadAgents, useAppState, type State } from "../nebula/store";
 import { relativeTime, statusReason } from "../nebula/status";
 import { onVerdicts, verdictOf } from "../nebula/verdicts";
-import { counts, groups, projectChoices, rows, SORTS, TABS, type PageStore, type ThreadRow } from "../nebula/threadsPage";
+import { counts, groups, pipelinesShown, projectChoices, rows, SORTS, TABS, type PageStore, type ThreadRow } from "../nebula/threadsPage";
+import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { openThreads, setThreadsNav, useThreadsNav } from "../nebula/threadsNav";
 import type { Agent } from "../nebula/types";
 import { useOverlayKeys } from "./Overlay";
@@ -20,6 +21,7 @@ import { RailButton } from "./RailButton";
 import { selectAgent } from "./selectAgent";
 import { Empty, newTask } from "./Marks";
 import { Group } from "./Group";
+import { PipelineFailures } from "./PipelineFailureRow";
 import "../threadsPage.css";
 
 /** The page's view of the store; counting needs no state words' extras. */
@@ -56,12 +58,16 @@ export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed
   const rowMenu = useRowMenu(onNewTask);
   const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number; label: string } | null>(null);
 
-  const store = pageStore(state);
+  // Failing n8n pipelines need you too (S146): counted, and listed above
+  // the threads in Needs you.
+  const pipes = usePipelineFailures();
+  const store = { ...pageStore(state), pipelines: pipes.rows };
   const choices = projectChoices(store);
   // A project gone since (deleted, or its last thread) is every project.
   const filter = { project: project && choices.some((c) => c.id === project) ? project : null };
   const n = counts(store, filter);
   const list = rows(store, tab, sort, filter);
+  const failing = tab === "needs" ? pipelinesShown(store, filter) : [];
   const projectName = filter.project ? choices.find((c) => c.id === filter.project)?.name : null;
 
   const menuAt = (e: React.MouseEvent, label: string, items: MenuItem[]) => {
@@ -139,13 +145,16 @@ export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed
       </div>
 
       <div className="usage-body tp-body" id="threads-list" role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
+        <PipelineFailures rows={failing} base={pipes.base} now={Date.now()} />
         {list.length === 0 ? (
-          <Empty icon="threads" mark={tab === "needs" ? "good" : "none"} line={EMPTY[tab]} action={filter.project ? { label: "All projects", run: () => setThreadsNav({ project: null }) } : { label: "New task", keys: "⌘N", run: newTask }} />
+          failing.length ? null : (
+            <Empty icon="threads" mark={tab === "needs" ? "good" : "none"} line={EMPTY[tab]} action={filter.project ? { label: "All projects", run: () => setThreadsNav({ project: null }) } : { label: "New task", keys: "⌘N", run: newTask }} />
+          )
         ) : (
           // Needs you, then Earlier, each folding, the first few showing;
           // a tab with one kind is just its rows.
           groups(list).map((g, _, all) => (
-            <Group key={`${tab}.${g.id}`} id={`threads.${tab}.${g.id}`} title={all.length > 1 ? g.title : undefined} items={g.rows} limit={PAGE_LIMIT} className="tp-group">
+            <Group key={`${tab}.${g.id}`} id={`threads.${tab}.${g.id}`} title={all.length > 1 ? g.title : failing.length ? "Threads" : undefined} items={g.rows} limit={PAGE_LIMIT} className="tp-group">
               {(rows) => (
                 <ul className="tp-rows">
                   {rows.map((r) => (
@@ -167,7 +176,7 @@ export function ThreadsPage({ onNewTask }: { onNewTask: (worktree?: string, seed
 
 const EMPTY: Record<string, string> = {
   active: "No threads yet. Each thread you start, in any project or on any machine, lists here.",
-  needs: "Nothing is waiting on you. Threads that ask you something or finish unread land here.",
+  needs: "Nothing is waiting on you. Threads that ask you something, and pipelines that fail, land here.",
   working: "Nothing is working right now. Threads busy on a turn show here while they run.",
   done: "No finished threads. Threads that end their turn show here, newest first.",
   archived: "Nothing archived. Threads you archive move here, out of the way but kept.",

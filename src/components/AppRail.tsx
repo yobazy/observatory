@@ -6,11 +6,13 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/app-rail/app-rail-layout.ts
 import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { useWaiting } from "../nebula/decisions";
+import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { useBatches } from "../nebula/batch";
 import { dirtyWorktrees } from "../nebula/uncommitted";
 import { useSidebarPrefs, type ListPage } from "../nebula/sidebarLayout";
 import { ActivityGlyph } from "./Activity";
 import { AutomationsRailButton } from "./Automations";
+import { PipelinesRailButton } from "./Pipelines";
 import { ForkGlyph } from "./Inbox";
 import { IdeasRailButton } from "./Ideas";
 import { MatrixRailButton } from "./Matrix";
@@ -41,6 +43,7 @@ export function AppRail({
   const { page } = useSidebarPrefs();
   const view = state.view;
   const waiting = waitingAgents(state).length;
+  const failing = usePipelineFailures().rows.length;
   const decisions = useWaiting()?.length ?? 0;
   const boardOn = useBatches().some((b) => !b.dismissed) || view === "dispatch";
   const dirty = dirtyWorktrees(state);
@@ -63,10 +66,10 @@ export function AppRail({
           label="Inbox"
           keys="⇧⌘S"
           aria="Shift+Meta+S"
-          detail={`${waiting ? `${waiting} waiting on you. ` : ""}Waiting on you, finished while you were away, and follow up, in one feed. ⌘J opens the next one waiting.`}
+          detail={`${waiting ? `${waiting} waiting on you. ` : ""}${failing ? `${failing} ${failing === 1 ? "pipeline" : "pipelines"} failing. ` : ""}Waiting on you, finished while you were away, follow up and failed pipelines, in one feed. ⌘J opens the next one waiting.`}
           on={listShown && page === "inbox"}
           onClick={() => onPage("inbox")}
-          count={waiting}
+          count={waiting + failing}
         >
           <InboxGlyph />
         </RailButton>
@@ -119,6 +122,7 @@ export function AppRail({
           <ActivityGlyph />
         </RailButton>
         <AutomationsRailButton />
+        <PipelinesRailButton />
         <UsageRailButton />
       </div>
       <div className="rail-group rail-foot">

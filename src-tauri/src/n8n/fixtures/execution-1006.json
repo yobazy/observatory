@@ -1,0 +1,13 @@
+{
+  "id": 1006,
+  "finished": false,
+  "mode": "trigger",
+  "retryOf": null,
+  "retrySuccessId": null,
+  "status": "crashed",
+  "startedAt": "2026-12-15T12:00:00.000Z",
+  "stoppedAt": null,
+  "workflowId": "wf2",
+  "waitTill": null,
+  "data": null
+}
