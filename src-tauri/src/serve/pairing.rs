@@ -103,6 +103,15 @@ pub fn hold_socket(device: &str) -> Held {
     Held { key, kick }
 }
 
+/// Close the sockets `device` holds, and no one else's.
+fn kick_device(device: &str) {
+    if let Ok(open) = SOCKETS.lock() {
+        for o in open.iter().filter(|o| o.device == device) {
+            o.kick.notify_one();
+        }
+    }
+}
+
 /// Close the sockets of every device `paired` doesn't hold.
 fn kick_unpaired(paired: &[Device]) {
     if let Ok(open) = SOCKETS.lock() {
@@ -182,7 +191,7 @@ pub async fn route(req: Request, devices: &Devices, now: u64) -> Response {
             let id = &p["/pair/devices/".len()..];
             match devices.revoke(id) {
                 Ok(true) => {
-                    kick_unpaired(&devices.list());
+                    kick_device(id);
                     reply(StatusCode::OK, json!(true))
                 }
                 Ok(false) => reply(
