@@ -3,7 +3,6 @@
 # Never add a file: split it instead.
 src-tauri/src/automations.rs	970
 src-tauri/src/files.rs	682
-src-tauri/src/git.rs	828
 src-tauri/src/link_preview.rs	731
 src-tauri/src/scope_guard.rs	1798
 src-tauri/src/transcript.rs	1766

@@ -5,7 +5,8 @@
 //! schedule what's due: held pushes when the quiet hours end, and on the
 //! assistant's home (S97) the morning brief and the check-ins. The home
 //! sends those under a lease (health/lease.rs, `brief-<daemon>`), so two
-//! serves on one daemon never both do.
+//! serves on one daemon never both do. Each read of this machine's n8n
+//! comes here too, and a pipeline that fails pushes (pipelines.rs, S148).
 
 use super::answer::{self, Kind};
 use super::push::{Change, Events, Note, Targets, Threads};
@@ -32,6 +33,8 @@ pub struct Ctx {
     pub lease: Option<Lease>,
     /// How often the schedule is asked what's due (TICK).
     pub tick: std::time::Duration,
+    /// This machine's n8n reads (S148); none in the tests that don't ask.
+    pub n8n: Option<mpsc::UnboundedReceiver<crate::n8n::Snapshot>>,
 }
 
 impl Ctx {
@@ -185,6 +188,19 @@ async fn turn_of(c: &Change, turns: &crate::turns::TurnsState) -> Option<crate::
         .flatten()
 }
 
+/// The next read of n8n, or never without them.
+async fn next_read(
+    reads: &mut Option<mpsc::UnboundedReceiver<crate::n8n::Snapshot>>,
+) -> Option<crate::n8n::Snapshot> {
+    if let Some(r) = reads {
+        if let Some(snap) = r.recv().await {
+            return Some(snap);
+        }
+    }
+    *reads = None;
+    std::future::pending().await
+}
+
 fn local_now() -> NaiveDateTime {
     chrono::Local::now().naive_local()
 }
@@ -199,6 +215,7 @@ pub async fn watch(targets: Targets) {
         clock: local_now,
         lease: Some(Lease::named(&dir, LEASE, &key, lease::Role::Serve)),
         tick: TICK,
+        n8n: Some(crate::n8n::global().listen()),
     };
     run(targets, ctx).await
 }
@@ -206,6 +223,8 @@ pub async fn watch(targets: Targets) {
 /// `watch`, with the prefs, the clock and the lease from `ctx`.
 pub async fn run(targets: Targets, mut ctx: Ctx) {
     let turns = crate::turns::TurnsState::default();
+    let mut reads = ctx.n8n.take();
+    let mut pipelines = super::pipelines::Seen::default();
     loop {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let state = DaemonState::default();
@@ -237,6 +256,16 @@ pub async fn run(targets: Targets, mut ctx: Ctx) {
                         let role = role_of(&prefs, ctx.holds());
                         let (p, at) = (PushPrefs::read(&prefs), (ctx.clock)());
                         if let Some(n) = super::brief::with(|s| decide(s, &change, note, &p, at, role)) {
+                            targets.send(n);
+                        }
+                    }
+                    Some(snap) = next_read(&mut reads) => {
+                        let prefs = (ctx.prefs)();
+                        let (p, at) = (PushPrefs::read(&prefs), (ctx.clock)());
+                        let ms = chrono::Utc::now().timestamp_millis();
+                        let waiting = threads.waiting();
+                        let notes = super::brief::with(|s| pipelines.heard(snap, &p, at, ms, waiting, s));
+                        for n in notes {
                             targets.send(n);
                         }
                     }

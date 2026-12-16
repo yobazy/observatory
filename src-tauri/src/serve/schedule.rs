@@ -231,6 +231,10 @@ pub struct Brief {
     pub finished: Vec<Item>,
     pub waiting: Vec<Item>,
     pub top: Option<Top>,
+    /// Pipelines that failed in the quiet hours (S148, pipelines.rs): the
+    /// workflow as `project`, the failure as `thread`, its error as `said`.
+    #[serde(default)]
+    pub failed: Vec<Item>,
 }
 
 /// What a tick sends.
@@ -248,6 +252,8 @@ pub enum Out {
 pub struct Schedule {
     pub gathered: Vec<Item>,
     pub held: Vec<Held>,
+    /// Pipeline failures seen in the quiet hours, for the next brief (S148).
+    pub failed: Vec<Item>,
     /// "YYYY-MM-DD HH:MM" of the last check-in time reached.
     pub last_check_in: Option<String>,
     /// The day of the last brief.
@@ -282,9 +288,21 @@ impl Schedule {
         }
     }
 
+    /// Hold a pipeline's failure from the quiet hours for the brief, in
+    /// place of an earlier one of the same workflow (S148).
+    pub fn hold_failure(&mut self, item: Item) {
+        self.failed.retain(|x| x.project != item.project);
+        self.failed.push(item);
+        if self.failed.len() > MAX_ITEMS {
+            self.failed.remove(0);
+        }
+    }
+
     /// What's due at `now.at`: nothing in the quiet hours; else the held
     /// pushes still so, then (on the home) the brief once a day, then the
-    /// latest check-in time passed, if anything finished.
+    /// latest check-in time passed, if anything finished. Pipeline failures
+    /// held through the night go in that day's brief, and are let go once
+    /// no brief is coming for them (the phone lists them meanwhile).
     pub fn tick(&mut self, p: &PushPrefs, now: &Now) -> Vec<Out> {
         let mut out = Vec::new();
         if p.quiet(now.at) {
@@ -297,6 +315,7 @@ impl Schedule {
         }
         if now.role != Role::Home {
             self.gathered.clear();
+            self.failed.clear();
             return out;
         }
         let day = now.at.date().format("%Y-%m-%d").to_string();
@@ -314,10 +333,17 @@ impl Schedule {
                 finished: std::mem::take(&mut self.gathered),
                 waiting,
                 top,
+                failed: std::mem::take(&mut self.failed),
             };
             self.last_brief = Some(day.clone());
             self.brief = Some(brief.clone());
             out.push(Out::Brief(brief));
+        }
+        let brief_coming = p.brief_on
+            && self.last_brief.as_deref() != Some(day.as_str())
+            && m < brief_at + BRIEF_LATE_MINUTES;
+        if !brief_coming {
+            self.failed.clear();
         }
         if let Some(&t) = p.check_ins.iter().rev().find(|&&t| t <= m) {
             let slot = format!("{day} {}", hhmm(t));
@@ -383,6 +409,13 @@ pub fn brief_words(b: &Brief) -> (String, String) {
         let n = b.waiting.len();
         head.push(format!("{n} wait{} on you", if n == 1 { "s" } else { "" }));
     }
+    if !b.failed.is_empty() {
+        let n = b.failed.len();
+        head.push(format!(
+            "{n} pipeline{} failed",
+            if n == 1 { "" } else { "s" }
+        ));
+    }
     let title = if head.is_empty() {
         "Morning: nothing finished, nothing waits on you".to_string()
     } else {
@@ -394,6 +427,9 @@ pub fn brief_words(b: &Brief) -> (String, String) {
     }
     if !b.waiting.is_empty() {
         body.push(format!("Waiting: {}.", projects_counted(&b.waiting)));
+    }
+    if !b.failed.is_empty() {
+        body.push(format!("Failed: {}.", projects_counted(&b.failed)));
     }
     if let Some(t) = &b.top {
         body.push(format!("Top of the Matrix: {}", t.text));

@@ -83,7 +83,10 @@ export async function fetchStatus(wt: Worktree): Promise<GitState> {
       const { mockGitStatus } = await import("./mockGit");
       return mockGitStatus(wt.id, wt.branch);
     }
-    return await invoke<GitStatus>("git_status", { path: wt.path, base: mainBranch(wt) });
+    // Any base asks for "N commits not on main"; git.rs counts them against
+    // the repo's default branch, and only falls back to this name without one.
+    const base = wt.is_main ? null : (mainBranch(wt) ?? "main");
+    return await invoke<GitStatus>("git_status", { path: wt.path, base });
   } catch (e) {
     // git.rs's MISSING.
     if (String(e) === "missing") return { error: "The folder is gone", missing: true };

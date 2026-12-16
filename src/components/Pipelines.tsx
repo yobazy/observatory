@@ -3,7 +3,6 @@
 // a run opens in n8n's own editor, where workflows are changed. Read by the
 // app's Rust side (src-tauri/src/n8n/), every 15 s while this is open.
 import { useEffect, useState } from "react";
-import { IS_WEB } from "../web/platform";
 import { openSettings, setState, useAppState } from "../nebula/store";
 import { firstInstance, refreshN8n, useN8n, useN8nWatch } from "../nebula/n8nLoad";
 import { healthLine, hostOf } from "../nebula/n8n";
@@ -117,16 +116,11 @@ export function PipelinesView() {
   );
 }
 
-/** Pipelines on the app rail, next to Automations. */
+/** Pipelines on the app rail, next to Automations: in the web build only
+ *  once its serve has n8n (S148). */
 export function PipelinesRailButton() {
-  // The web build has no n8n of its own until S148. IS_WEB is fixed at
-  // build time, so the hooks below run the same each render.
-  if (IS_WEB) return null;
-  return <PipelinesButtonOnMac />;
-}
-
-function PipelinesButtonOnMac() {
   const on = useAppState().view === "pipelines";
+  if (!useN8n().available) return null;
   return (
     <RailButton label="Pipelines" detail="Your n8n workflows and their latest runs" on={on} onClick={() => setState({ view: on ? "sessions" : "pipelines" })}>
       <PipelinesGlyph />

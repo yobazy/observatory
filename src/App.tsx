@@ -212,7 +212,7 @@ export default function App() {
   // A lead's thread shows as its project's chat (S29).
   const chatLead = useChatLead();
 
-  const openAddProject = useCallback((way: AddWay = "start") => openAdd(way), []);
+  const openAddProject = useCallback((way: AddWay = "start", machine?: string | null) => openAdd(way, machine), []);
 
   useEffect(() => {
     void start();

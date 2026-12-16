@@ -3,7 +3,12 @@
 // localStorage, like queue.ts), and a Mac notification for each new
 // failure. A banner's click only brings the app forward on macOS, so the
 // next time the window comes forward after one, the Inbox opens on its row.
+// The web build (S148) keeps the dismissals on the serve instead, beside
+// its n8n, so the phone's web view and the iPhone app agree; the serve
+// pushes its failures itself, so the page doesn't notify.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { IS_WEB } from "../web/platform";
 import { firstInstance, getN8n, onN8n, useN8n, type N8nState } from "./n8nLoad";
 import { dismiss, needsYou, readDismissed, sinceFor, toNotify, type Dismissed, type PipelineFailure } from "./pipelineFailures";
 import { isQuietNow } from "./quiet";
@@ -15,6 +20,7 @@ import type { N8nSnapshot } from "./n8nTypes";
 const KEY = "observatory.pipelineDismissed";
 
 let dismissed: Dismissed = (() => {
+  if (IS_WEB) return {};
   try {
     return readDismissed(localStorage.getItem(KEY));
   } catch {
@@ -28,15 +34,50 @@ const onChange = (f: () => void) => {
   return () => subs.delete(f);
 };
 
+function keep(d: Dismissed) {
+  dismissed = d;
+  ping();
+}
+
 /** Hide a workflow's row until it fails again after `latestFailedId`. */
 export function dismissFailure(workflowId: string, latestFailedId: string) {
-  dismissed = dismiss(dismissed, workflowId, latestFailedId);
+  keep(dismiss(dismissed, workflowId, latestFailedId));
+  if (IS_WEB) {
+    const inst = firstInstance(getN8n());
+    if (inst)
+      void invoke<unknown>("n8n_dismiss", { id: inst.id, workflowId, executionId: latestFailedId }).then(
+        (d) => keep(readDismissed(JSON.stringify(d))),
+        () => undefined,
+      );
+    return;
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(dismissed));
   } catch {
     // Without storage it's dismissed until the app quits.
   }
-  ping();
+}
+
+/** The web build: what the serve has dismissed, read again with each read
+ *  of n8n, so a dismissal on the iPhone app shows here too. */
+function useServeDismissed() {
+  useEffect(() => {
+    if (!IS_WEB) return;
+    let asked = "";
+    const hear = () => {
+      const inst = firstInstance(getN8n());
+      if (!inst) return;
+      const at = `${inst.id}@${getN8n().snapshots[inst.id]?.checkedAt ?? 0}`;
+      if (at === asked) return;
+      asked = at;
+      void invoke<unknown>("n8n_dismissed", { id: inst.id }).then(
+        (d) => keep(readDismissed(JSON.stringify(d))),
+        () => undefined,
+      );
+    };
+    hear();
+    return onN8n(hear);
+  }, []);
 }
 
 export interface Failures {
@@ -91,7 +132,9 @@ const CLICK_WINDOW_MS = 10 * 60_000;
 /** Mount once: notifies each new failure, and opens the Inbox on it when
  *  the app is brought forward after its banner. */
 export function usePipelineNotices() {
+  useServeDismissed();
   useEffect(() => {
+    if (IS_WEB) return;
     const seen: Record<string, N8nSnapshot> = {};
     let banner: { workflowId: string; until: number } | null = null;
     const hear = () => {
