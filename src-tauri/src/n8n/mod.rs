@@ -3,18 +3,22 @@
 //! Read from n8n's public API (`/api/v1`, client.rs) on a clock of its own
 //! (poll.rs), normalised here (parse.rs) and judged (health.rs), then held
 //! in memory and sent to the webview as `observatory://n8n`. Observatory
-//! only watches: n8n's own editor is where a workflow is changed.
+//! watches, and retries, runs and turns workflows on or off (actions.rs,
+//! S147): n8n's own editor is where a workflow is changed.
 //!
 //! The key goes in once, through `n8n_connect`, and is kept apart from the
 //! list of instances (store.rs). Every other command takes the instance's
 //! id; nothing hands the key back.
 
+pub mod actions;
 pub mod client;
 pub mod health;
 pub mod parse;
 pub mod poll;
 pub mod store;
 
+#[cfg(test)]
+mod actions_tests;
 #[cfg(test)]
 mod tests;
 
@@ -109,14 +113,18 @@ impl N8n {
         }
     }
 
-    /// Read the instance now, keep what it came to and say it.
-    pub fn read_now(&self, entry: &Entry) -> Option<Snapshot> {
-        let details = self
-            .live
+    /// The failed runs' details read so far, for the next read to keep.
+    fn take_details(&self, id: &str) -> HashMap<String, Failure> {
+        self.live
             .lock()
             .ok()
-            .and_then(|mut m| m.get_mut(&entry.id).map(|l| std::mem::take(&mut l.details)))
-            .unwrap_or_default();
+            .and_then(|mut m| m.get_mut(id).map(|l| std::mem::take(&mut l.details)))
+            .unwrap_or_default()
+    }
+
+    /// Read the instance now, keep what it came to and say it.
+    pub fn read_now(&self, entry: &Entry) -> Option<Snapshot> {
+        let details = self.take_details(&entry.id);
         match store::key(&self.dir, &entry.id) {
             Some(key) => {
                 let conn = Conn::new(entry.base_url.clone(), key);

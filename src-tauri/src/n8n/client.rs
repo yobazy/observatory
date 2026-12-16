@@ -90,23 +90,61 @@ impl Conn {
 
     /// The call for `GET <base>/api/v1<path>`.
     pub fn call(&self, path: &str) -> Call {
-        let url = format!("{}{API}{path}", self.base);
-        Call {
-            argv: ARGV.iter().map(|a| a.to_string()).collect(),
-            stdin: config(&url, &self.key),
-        }
+        Call::new(&Req {
+            method: "GET",
+            url: &format!("{}{API}{path}", self.base),
+            key: Some(&self.key),
+            body: None,
+            idempotency: None,
+        })
+    }
+
+    /// The call for `POST <base>/api/v1<path>`, with a JSON body if any (S147), and
+    /// an `Idempotency-Key` when one is given, so a click sent twice starts
+    /// one run.
+    pub fn post_call(&self, path: &str, body: Option<&str>, idempotency: Option<&str>) -> Call {
+        Call::new(&Req {
+            method: "POST",
+            url: &format!("{}{API}{path}", self.base),
+            key: Some(&self.key),
+            body,
+            idempotency,
+        })
+    }
+
+    /// The call for a workflow's Webhook trigger, `<method> <base><path>`
+    /// (S147). It's n8n's production URL, open to whoever has it, so the
+    /// key isn't sent with it.
+    pub fn webhook_call(&self, method: &str, path: &str) -> Call {
+        let body = matches!(method, "POST" | "PUT" | "PATCH").then_some("{}");
+        Call::new(&Req {
+            method,
+            url: &format!("{}{path}", self.base),
+            key: None,
+            body,
+            idempotency: None,
+        })
     }
 }
 
-/// curl's config for one GET, read from its stdin.
-fn config(url: &str, key: &str) -> String {
-    let proto = if url.starts_with("https://") {
+/// One request, as curl's config says it.
+struct Req<'a> {
+    method: &'a str,
+    url: &'a str,
+    key: Option<&'a str>,
+    body: Option<&'a str>,
+    idempotency: Option<&'a str>,
+}
+
+/// curl's config for one call, read from its stdin.
+fn config(r: &Req) -> String {
+    let proto = if r.url.starts_with("https://") {
         "=https"
     } else {
         "=http"
     };
-    [
-        format!("url = {}", quote(url)),
+    let mut lines = vec![
+        format!("url = {}", quote(r.url)),
         "silent".into(),
         format!("max-time = {TIMEOUT_SECS}"),
         "max-redirs = 0".into(),
@@ -116,15 +154,35 @@ fn config(url: &str, key: &str) -> String {
             quote(&format!("observatory/{}", env!("CARGO_PKG_VERSION")))
         ),
         format!("header = {}", quote("Accept: application/json")),
-        format!("header = {}", quote(&format!("X-N8N-API-KEY: {key}"))),
-        // After the body: Retry-After (empty when none), then the status.
-        format!(
-            "write-out = {}",
-            quote("\n%header{retry-after}\n%{http_code}")
-        ),
-    ]
-    .join("\n")
-        + "\n"
+    ];
+    if r.method != "GET" {
+        lines.push(format!("request = {}", quote(r.method)));
+    }
+    if let Some(body) = r.body {
+        lines.push(format!(
+            "header = {}",
+            quote("Content-Type: application/json")
+        ));
+        lines.push(format!("data-binary = {}", quote(body)));
+    }
+    if let Some(k) = r.idempotency {
+        lines.push(format!(
+            "header = {}",
+            quote(&format!("Idempotency-Key: {k}"))
+        ));
+    }
+    if let Some(key) = r.key {
+        lines.push(format!(
+            "header = {}",
+            quote(&format!("X-N8N-API-KEY: {key}"))
+        ));
+    }
+    // After the body: Retry-After (empty when none), then the status.
+    lines.push(format!(
+        "write-out = {}",
+        quote("\n%header{retry-after}\n%{http_code}")
+    ));
+    lines.join("\n") + "\n"
 }
 
 /// What n8n answered.
@@ -144,6 +202,13 @@ pub struct Call {
 }
 
 impl Call {
+    fn new(r: &Req) -> Call {
+        Call {
+            argv: ARGV.iter().map(|a| a.to_string()).collect(),
+            stdin: config(r),
+        }
+    }
+
     /// Run it. An error when nothing answered (refused, timed out, no route).
     pub fn send(&self) -> Result<Reply, String> {
         // -q first: no ~/.curlrc, which could send the key elsewhere.
@@ -186,6 +251,32 @@ pub trait Fetch {
 impl Fetch for Conn {
     fn get(&self, path: &str) -> Result<Reply, String> {
         self.call(path).send()
+    }
+}
+
+/// Anything that takes the calls that act on n8n (S147): a POST to the API,
+/// and a call to a workflow's webhook.
+pub trait Post {
+    fn post(
+        &self,
+        path: &str,
+        body: Option<&str>,
+        idempotency: Option<&str>,
+    ) -> Result<Reply, String>;
+    fn webhook(&self, method: &str, path: &str) -> Result<Reply, String>;
+}
+
+impl Post for Conn {
+    fn post(
+        &self,
+        path: &str,
+        body: Option<&str>,
+        idempotency: Option<&str>,
+    ) -> Result<Reply, String> {
+        self.post_call(path, body, idempotency).send()
+    }
+    fn webhook(&self, method: &str, path: &str) -> Result<Reply, String> {
+        self.webhook_call(method, path).send()
     }
 }
 

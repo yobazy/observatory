@@ -17,6 +17,7 @@ npm test               # node --test tests/*.test.mjs
 npm run build          # tsc + vite build (type check)
 node scripts/fake-n8n.mjs  # a fake n8n on :5679 for Settings › n8n and Pipelines (key test-key; --mode ok|bad-key|down|html)
 curl -X POST 'localhost:5679/__fake/fail?workflow=wf3&times=3'  # make it fail a workflow (then /__fake/succeed?workflow=wf3)
+curl -X POST 'localhost:5679/__fake/flag?workflow=wf2&flag=noTrigger'  # S147: webhookOnly (wf1), v1 (wf3) or noTrigger; &off=1 clears; GET /__fake/calls lists webhook calls
 ```
 
 ## Worked example (illustration)
