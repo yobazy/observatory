@@ -76,6 +76,14 @@ test('a task started from a moment points the agent at it', () => {
   assert.ok(momentPrompt('/m/x', '').startsWith('Look into what I marked'));
 });
 
+test("a moment's task on another machine is pointed at the copy there, and drives the sandbox there", () => {
+  const p = mod.momentPrompt('/home/me/.local/share/app/moments/x', 'fix it', false, 'pc');
+  assert.ok(p.includes('copied here to pc: /home/me/.local/share/app/moments/x'));
+  assert.ok(p.includes("You're on pc, so run `scripts/sandbox.sh up`"));
+  assert.ok(!p.includes('scripts/pc up'));
+  assert.ok(mod.momentPrompt('/m/x', 'fix it').includes('scripts/pc up'));
+});
+
 test('a moment task works in its own worktree and ends in a PR a second agent reviews', () => {
   const p = mod.momentPrompt('/m/x', 'fix it');
   assert.ok(p.indexOf('nebula worktree') < p.indexOf('open a PR'));

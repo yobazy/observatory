@@ -7,10 +7,15 @@
 //! `screenshot.png` of the window. Its path goes on the
 //! clipboard. Boxes drawn on the screenshot afterwards go into
 //! `moment.json`'s `marks`, and the screenshot with them drawn in into
-//! `marked.png`. Nothing leaves this Mac.
+//! `marked.png`. Nothing leaves this Mac, unless a task on it is started on
+//! another machine: then its files are copied there (`moment_bundle` here,
+//! `receive_moment` there, through that machine's serve), for the thread
+//! there to read.
 
+use base64::Engine;
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -264,6 +269,85 @@ pub fn moments_dir() -> Result<PathBuf, String> {
     Ok(root)
 }
 
+/// A moment's files, the only ones handed to another machine.
+const FILES: &[&str] = &["moment.json", "thread.json", "screenshot.png", "marked.png"];
+
+#[derive(Serialize)]
+pub struct Bundle {
+    name: String,
+    /// By file name: JSON as its text, pictures as PNG data URLs.
+    files: BTreeMap<String, String>,
+}
+
+/// A saved moment's files, to send to another machine's `receive_moment`.
+#[tauri::command]
+pub fn moment_bundle(dir: PathBuf) -> Result<Bundle, String> {
+    let dir = saved(&dir)?;
+    let name = dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .ok_or("not a saved moment")?;
+    let mut files = BTreeMap::new();
+    for file in FILES {
+        let Ok(bytes) = fs::read(dir.join(file)) else {
+            continue;
+        };
+        let text = if file.ends_with(".png") {
+            format!(
+                "data:image/png;base64,{}",
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            )
+        } else {
+            String::from_utf8(bytes).map_err(|e| e.to_string())?
+        };
+        files.insert((*file).to_string(), text);
+    }
+    if !files.contains_key("moment.json") {
+        return Err("the moment has no moment.json".into());
+    }
+    Ok(Bundle { name, files })
+}
+
+/// Write a moment sent from another machine into `root`, under its own
+/// name: only a moment's files, JSON that parses and pictures that are PNGs.
+fn receive_in(
+    root: &Path,
+    name: &str,
+    files: &BTreeMap<String, String>,
+) -> Result<PathBuf, String> {
+    let name = folder_name(name).ok_or("bad moment name")?;
+    if !files.contains_key("moment.json") {
+        return Err("the moment has no moment.json".into());
+    }
+    let mut out = Vec::new();
+    for (file, text) in files {
+        if !FILES.contains(&file.as_str()) {
+            return Err(format!("{file} isn't one of a moment's files"));
+        }
+        let bytes = if file.ends_with(".png") {
+            crate::markup::png_bytes(text)?
+        } else {
+            serde_json::from_str::<Value>(text).map_err(|e| format!("{file}: {e}"))?;
+            text.clone().into_bytes()
+        };
+        out.push((file, bytes));
+    }
+    let dir = root.join(name);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    for (file, bytes) in out {
+        fs::write(dir.join(file), bytes).map_err(|e| e.to_string())?;
+    }
+    prune(root, KEEP);
+    Ok(dir)
+}
+
+/// A moment marked on another machine, saved here for a task started here
+/// on it to read: where it went.
+#[tauri::command]
+pub fn receive_moment(name: String, files: BTreeMap<String, String>) -> Result<PathBuf, String> {
+    receive_in(&root()?, &name, &files)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -289,6 +373,45 @@ mod tests {
         assert_eq!(m["note"], "the reply box");
         assert_eq!(m["marks"], boxes);
         assert_eq!(m["marked"], "marked.png");
+    }
+
+    #[test]
+    fn a_received_moment_keeps_only_a_moments_files() {
+        let root = std::env::temp_dir().join(format!("moments-in-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let png = format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\nrest")
+        );
+        let files = |extra: &[(&str, &str)]| -> BTreeMap<String, String> {
+            let mut f = BTreeMap::from([
+                ("moment.json".to_string(), r#"{"note":"hi"}"#.to_string()),
+                ("screenshot.png".to_string(), png.clone()),
+            ]);
+            f.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
+            f
+        };
+        let dir = receive_in(&root, "2026-12-16T17:14:39.250Z", &files(&[])).unwrap();
+        assert_eq!(dir, root.join("2026-12-16T17-14-39-250Z"));
+        assert_eq!(
+            fs::read_to_string(dir.join("moment.json")).unwrap(),
+            r#"{"note":"hi"}"#
+        );
+        assert!(fs::read(dir.join("screenshot.png"))
+            .unwrap()
+            .starts_with(b"\x89PNG"));
+        // Nothing but a moment's own files, and each what it says it is.
+        assert!(receive_in(&root, "b", &files(&[("../x.json", "{}")])).is_err());
+        assert!(receive_in(&root, "b", &files(&[("thread.json", "not json")])).is_err());
+        assert!(receive_in(
+            &root,
+            "b",
+            &files(&[("marked.png", "data:image/png;base64,aGk=")])
+        )
+        .is_err());
+        assert!(receive_in(&root, "b", &BTreeMap::new()).is_err());
+        assert!(!root.join("b").exists());
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
