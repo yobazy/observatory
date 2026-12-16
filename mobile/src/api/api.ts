@@ -8,7 +8,8 @@
 //   POST /push/apns {deviceToken, sandbox?} → {apns}       (next round; also
 //                                    DELETE /push/apns, POST /push/apns/test)
 //   POST /transcribe (the recording as the body)  → {text}
-//   POST /upload, GET /preview/…                            (later)
+//   POST /upload?name=… (the file as the body) → {path}   (photos, videos)
+//   GET /preview/…                                          (later)
 //   wss://<address>/ws             the app's commands and events (socket.ts)
 //
 // Every request but /pair carries `Authorization: Bearer <token>`. A token
@@ -171,6 +172,21 @@ export async function unregisterApns(host: Host): Promise<void> {
 /** Ask the machine to buzz this phone now. */
 export async function testApns(host: Host): Promise<void> {
   await call(`${base(host)}/push/apns/test`, { method: "POST", headers: authHeaders(host) }, "Test notification");
+}
+
+/** A photo or video for a reply: saved in the machine's temp folder,
+ *  where the thread's agent can read it (serve/uploads.rs); the path it
+ *  was saved at. A phone video can be large, so it may take minutes. */
+export async function upload(host: Host, file: Blob, name: string): Promise<string> {
+  const res = await call(
+    `${base(host)}/upload?name=${encodeURIComponent(name)}`,
+    { method: "POST", headers: { ...authHeaders(host), "Content-Type": file.type || "application/octet-stream" }, body: file },
+    "Attach",
+    10 * 60_000,
+  );
+  const body = (await res.json()) as { path?: unknown };
+  if (typeof body.path !== "string") throw new Error("Attach: the machine didn't say where it saved the file");
+  return body.path;
 }
 
 /** Dictation: a recording (m4a from iOS) to the machine's Whisper, by way of
