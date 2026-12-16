@@ -6,12 +6,13 @@
 // name and its time, then where it lives (its project, and its branch when
 // that isn't its main checkout's) and what it asks or its turn did, as marks.
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/activity/inbox/ActivityInboxRow.tsx
-import { memo, useCallback, useEffect, useId, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { dismissAway, useAwaySince } from "../nebula/away";
 import { request } from "../nebula/client";
 import { awayAgents, feedGroups, feedTime, inboxFeed, type FeedGroupKey, type FeedKind, type FeedRow } from "../nebula/inboxFeed";
 import { isAutoFollowUp, isFollowUp, followUpAgents, toggleFlag } from "../nebula/organize";
 import { afterClosing } from "../nebula/recentThreads";
+import { isReminder, onReminders, remindersVersion } from "../nebula/reminders";
 import { lastPrompt, relativeTime, statusLabel, statusLine } from "../nebula/status";
 import { flash, projectOfWorktree, setState, threadAgents, useAppState, waitingAgents } from "../nebula/store";
 import { turnMarks } from "../nebula/turnMarks";
@@ -25,7 +26,7 @@ import { AgentDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
 import { useTurn } from "./TurnStrip";
 import { TurnMarks } from "./TurnMarks";
-import { Empty, Pending, ToneMark, useLoadPhase } from "./Marks";
+import { Empty, newTask, Pending, ToneMark, useLoadPhase } from "./Marks";
 
 /** The feed's rows, from the store: also the rail's count. */
 export function useInboxFeed(): FeedRow[] {
@@ -79,6 +80,8 @@ type RowView = {
   flagged: boolean;
   /** Flagged by you, not by the app when a turn ended unseen. */
   yourFlag: boolean;
+  /** Flagged by a reminder that came due (S120). */
+  reminder: boolean;
   priority: Priority | undefined;
 };
 
@@ -86,6 +89,7 @@ export function InboxFeed() {
   const rows = useInboxFeed();
   const state = useAppState();
   const uid = useId();
+  useSyncExternalStore(onReminders, remindersVersion);
   // The clock the rows' ages count from, a minute at a time, so a memoized
   // row still moves on from "4m".
   const now = useMinute();
@@ -115,6 +119,7 @@ export function InboxFeed() {
       selected: sameSession(state.selectedSession, { Agent: agent.id }),
       flagged,
       yourFlag: flagged && !isAutoFollowUp(state, agent.id),
+      reminder: isReminder(agent.id, state.prefs.followUps?.[agent.id]),
       priority: state.prefs.taskPriorities?.[agent.id],
     };
   };
@@ -136,9 +141,10 @@ export function InboxFeed() {
         <Pending phase={load.phase} rows={4} />
       ) : rows.length === 0 ? (
         <Empty
+          icon="inbox"
           mark={state.loaded ? "good" : "none"}
-          line={state.loaded ? "Nothing needs you" : "Loading…"}
-          title={state.loaded ? "Threads waiting on you, finished while you were away, or flagged to follow up show up here." : undefined}
+          line={state.loaded ? "Nothing needs you. Threads waiting on you, finished or flagged to follow up land here." : "Loading…"}
+          action={state.loaded ? { label: "New task", keys: "⌘N", run: newTask } : undefined}
         />
       ) : (
         feedGroups(rows, now, WEEK_START).map((g) => (
@@ -181,6 +187,7 @@ const FeedItem = memo(function FeedItem({
   selected,
   flagged,
   yourFlag,
+  reminder,
   priority,
   answering,
   onAnswer,
@@ -195,7 +202,7 @@ const FeedItem = memo(function FeedItem({
   onAnswer: (id: string) => void;
 }) {
   const failed = agent.status === "terminated";
-  const label = failed && kind !== "waiting" ? "Stopped" : KIND[kind];
+  const label = failed && kind !== "waiting" ? "Stopped" : reminder && kind === "followup" ? "Reminder" : KIND[kind];
   // The edge only where a row went wrong: in the waiting group its heading
   // and the plate's mark already say it waits on you.
   const edge = failed ? " has-edge is-failed" : "";
@@ -221,12 +228,18 @@ const FeedItem = memo(function FeedItem({
               <PriorityMark priority={priority} />
               {agent.name}
             </span>
-            {yourFlag && (
-              <span className="feed-kind is-followup" title="Flagged to follow up">
-                <FlagGlyph />
+            {reminder && kind === "followup" ? (
+              <span className="feed-kind is-reminder" title={`You asked to be reminded, ${new Date(at).toLocaleString()}`}>
+                Reminder
               </span>
+            ) : (
+              yourFlag && (
+                <span className="feed-kind is-followup" title="Flagged to follow up">
+                  <FlagGlyph />
+                </span>
+              )
             )}
-            <span className="sr-only">, {label}</span>
+            {!(reminder && kind === "followup") && <span className="sr-only">, {label}</span>}
             {/* Under a day's heading, the time of day, weekday or date rather
                 than an age that could read as another day. */}
             <span className="feed-age" title={kind === "followup" ? `Flagged ${when}` : when}>

@@ -97,8 +97,14 @@ export function useTurnFiles(work: Map<number, TurnWork>, entries: Entry[], root
 /** What an edit changed, when you ask: its grammar starts loading as the
  *  pointer or focus reaches the button, so it opens coloured. (What a step
  *  printed is StepOutput.) */
-export function StepDetail({ detail, path }: { detail: string; path: string }) {
-  const [open, setOpen] = useState(false);
+export function StepDetail({ detail, path, shown = false }: { detail: string; path: string; shown?: boolean }) {
+  // Verbose (readDetail.ts) opens it; changing that opens or folds it again.
+  const [open, setOpen] = useState(shown);
+  const [level, setLevel] = useState(shown);
+  if (level !== shown) {
+    setLevel(shown);
+    setOpen(shown);
+  }
   const diff = useMemo(() => (open ? parseStepDiff(detail) : null), [detail, open]);
   const warm = () => warmDiff(path);
   return (

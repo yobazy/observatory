@@ -3,7 +3,8 @@
 // split into Quick wins, Big bets, Fill-ins and Time sinks. A dot is in
 // its project's color and carries its place in Do next; hover for its words
 // and breakdown, click to select it in the list. Work in motion (S112) is a
-// hollow ring in its project's color: value for the effort left.
+// hollow ring in its project's color: value for the effort left. One due
+// soon or overdue wears a thin outer ring in the deadline's color.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { dur, ease, reducedMotion } from "../nebula/reducedMotion";
 import { QUADRANT_HINT, QUADRANT_LABEL, SCALES, type Quadrant } from "../nebula/rice";
@@ -19,6 +20,8 @@ export interface Point {
   rank: number;
   /** In motion (S112): drawn as a hollow ring, without a number. */
   ring?: boolean;
+  /** Its deadline's push, drawn as an outer ring. */
+  due?: "overdue" | "due soon" | null;
   text: string;
   project: string;
   quadrant: Quadrant;
@@ -164,6 +167,7 @@ export function MatrixChart({
             role="button"
             aria-label={d.ring ? `In motion: ${d.text}: ${d.breakdown}` : `${d.rank}. ${d.text}: ${d.breakdown}`}
           >
+            {d.due && <circle className={`mx-due-ring is-${d.due === "overdue" ? "overdue" : "soon"}`} r={(d.ring ? 7.5 : d.rank <= 9 ? 10 : 7) + 4} />}
             <circle r={d.ring ? 7.5 : d.rank <= 9 ? 10 : 7} />
             {!d.ring && d.rank <= 9 && (
               <text y="3.8" textAnchor="middle">
@@ -183,6 +187,7 @@ export function MatrixChart({
           <span className="mx-tip-meta">
             {tip.project} · {QUADRANT_LABEL[tip.quadrant]}
             {tip.suggested ? " · suggested" : ""}
+            {tip.due ? ` · ${tip.due}` : ""}
           </span>
           <span className="mx-tip-sum">{tip.breakdown}</span>
         </div>

@@ -239,6 +239,16 @@ test('a reply closes with a verdict, taken out of the card', async () => {
   // The last line counts: a quoted rule earlier doesn't.
   assert.equal(readVerdict('✅ Safe to close, it said.\n\n**🔴 Don\'t close:** unpushed').tone, 'bad');
   assert.equal(readVerdict('✅ Safe to close\n\nmore after'), null);
+  // Bold or plain, with or without a period or a reason.
+  for (const end of ['**✅ Safe to close.**', '**✅ Safe to close**', '✅ Safe to close', '✅ Safe to close.', '✅ Safe to close. Nothing left here.'])
+    assert.equal(readVerdict(`Sent the email.\n\n${end}\n`)?.tone, 'done', end);
+  // Later in its line, too.
+  assert.deepEqual(readVerdict('**Nothing changed. ✅ Safe to close**'), { tone: 'done', text: 'Safe to close' });
+  // A task's DONE report or ASK LEAD line after it isn't the reply's end.
+  assert.equal(readVerdict('Fixed.\n\n**✅ Safe to close.**\n\nDONE done: fixed it | evidence: #12 | blockers: none').tone, 'done');
+  assert.equal(readVerdict('Fixed.\n✅ Safe to close\n`DONE done: fixed it`').tone, 'done');
+  assert.equal(readVerdict('Stuck.\n🟠 Keep open: waiting on the lead\nASK LEAD: which port?').tone, 'wait');
+  assert.equal(readVerdict('DONE done: fixed it'), null);
   const card = readCard(`**Shipped.**
 
 **Details**

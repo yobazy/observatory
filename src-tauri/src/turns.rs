@@ -102,8 +102,8 @@ pub(crate) fn clip(s: &str) -> String {
     }
 }
 
-/// Characters kept of the end of what Claude said.
-const MAX_TAIL: usize = 400;
+/// Characters kept of the end of what Claude said: a verdict and a DONE line after it.
+const MAX_TAIL: usize = 1200;
 
 /// The last `MAX_TAIL` characters of `s`, trimmed.
 fn tail(s: &str) -> String {

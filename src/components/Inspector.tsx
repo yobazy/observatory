@@ -1,10 +1,10 @@
 // The inspector: a panel on the right of the main pane with the open
-// thread's Changes, Files, PR and Servers, so its work can be read beside
-// its reply. ⌥⌘I or the top band's toggle opens it; each window remembers
+// thread's Changes, Files, PR, Servers, Plan and Details under where it runs
+// (machine, repo, branch), so its work can be read beside its reply. ⌥⌘I or the top band's toggle opens it; each window remembers
 // whether it's open, its width and its tab (inspectorStore.ts). In a narrow
 // window it lies over the conversation, and on the phone it's a sheet from
 // the bottom.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePresence } from "./usePresence";
 import { getState, setState, useAppState, worktreeAgents, worktreeTerminals } from "../nebula/store";
 import { changedFiles, type GitStatus } from "../nebula/git";
@@ -16,10 +16,18 @@ import { Resizer } from "./Resizer";
 import { FileTree } from "./FileTree";
 import { InspectorChanges } from "./InspectorChanges";
 import { InspectorPr, InspectorServers } from "./InspectorTabs";
+import { InspectorDetails, InspectorPlan, InspectorWhere } from "./InspectorThread";
 import { selectAgent } from "./Sidebar";
 import { Empty } from "./Marks";
 
-const TAB_LABEL: Record<InspectorTab, string> = { changes: "Changes", files: "Files", pr: "PR", servers: "Servers" };
+const TAB_LABEL: Record<InspectorTab, string> = {
+  changes: "Changes",
+  files: "Files",
+  pr: "PR",
+  servers: "Servers",
+  plan: "Plan",
+  details: "Details",
+};
 
 /** Whether a panel is on screen to show changes in (the main pane shows one
  *  thread, not the grid or the map). */
@@ -128,6 +136,9 @@ function Inspector({
   const git = worktree ? state.git[worktree.id] : undefined;
   const files = git && !("error" in git) ? changedFiles(git) : 0;
   const close = () => setInspector({ open: false });
+  // A narrow panel scrolls its tabs: the one it's on stays in view.
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }), [tab]);
 
   return (
     <>
@@ -148,7 +159,7 @@ function Inspector({
         }}
       >
         <header className="insp-head top-band" data-tauri-drag-region>
-          <nav className="insp-tabs" role="tablist" aria-label="Inspector">
+          <nav ref={tabs} className="insp-tabs" role="tablist" aria-label="Inspector">
             {(Object.keys(TAB_LABEL) as InspectorTab[]).map((t) => (
               <button
                 key={t}
@@ -167,9 +178,10 @@ function Inspector({
             ×
           </button>
         </header>
+        {worktree && <InspectorWhere worktree={worktree} />}
         <div className="insp-body" role="tabpanel" aria-label={TAB_LABEL[tab]}>
           {!worktree ? (
-            <Empty className="insp-empty" line="No thread open" title="Open a thread to see its changes, files, pull request and servers here." />
+            <Empty className="insp-empty" icon="panel" line="No thread open. Open one to see its changes, files, PR, servers, plan and details here." />
           ) : tab === "changes" ? (
             <InspectorChanges worktree={worktree} agent={agent} />
           ) : tab === "files" ? (
@@ -177,6 +189,10 @@ function Inspector({
             <FileTree onOpened={mode === "beside" ? undefined : close} />
           ) : tab === "pr" ? (
             <InspectorPr worktree={worktree} />
+          ) : tab === "plan" ? (
+            <InspectorPlan agent={agent} />
+          ) : tab === "details" ? (
+            <InspectorDetails agent={agent} />
           ) : (
             <InspectorServers worktree={worktree} agent={agent} />
           )}
@@ -224,7 +240,7 @@ export function InspectorToggle() {
   });
   const count = !prefs.open && worktree && now ? unseenCount(seen.get(worktree.id), now, turnOver) : 0;
   const what = count ? (now!.files > 0 ? `${count} ${count === 1 ? "file" : "files"} changed` : `${count} new ${count === 1 ? "commit" : "commits"}`) : "";
-  const label = `${prefs.open ? "Hide" : "Show"} the inspector: changes, files, PR and servers (⌥⌘I)${what ? `. ${what} since you last looked` : ""}`;
+  const label = `${prefs.open ? "Hide" : "Show"} the inspector: changes, files, PR, servers, plan and details (⌥⌘I)${what ? `. ${what} since you last looked` : ""}`;
   return (
     <button
       className={`icon-btn insp-toggle${prefs.open ? " is-on" : ""}`}

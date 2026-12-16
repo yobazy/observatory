@@ -4,6 +4,7 @@ import { settingsEntries } from "../nebula/settingsIndex";
 import { changedCounts, changedRows, resetFor, settingDefaults, type ChangeCtx } from "../nebula/settingsChanged";
 import { useSettingsFind } from "./SettingsFind";
 import { SettingsNav } from "./SettingsNav";
+import { SettingsPage } from "./SettingsSummary";
 import { ChangedRows, Group, Rows, Setting, Switch } from "./SettingsKit";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
@@ -16,7 +17,6 @@ import {
   loadSettings,
   MACHINE_ROWS,
   SESSIONS,
-  THEMES,
   TUI_APPEARANCE,
   TUI_BEHAVIOUR,
   TUI_SOUNDS,
@@ -26,13 +26,15 @@ import {
   type Row,
   type Settings,
 } from "../nebula/settings";
-import { ACCENTS, MODES, resolvedMode, savePrefs, themeName } from "../nebula/theme";
+import { savePrefs } from "../nebula/theme";
+import { ColorTheme, ModeSetting, ThemeSetting } from "./SettingsTheme";
 import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
 import { openLeadChat } from "../nebula/leadCalls";
 import { FromAnyApp } from "./SettingsHotkeys";
 import { chosenEditor, useEditors } from "./Editor";
 import { pickFolder } from "../nebula/client";
 import { Updates } from "./SettingsUpdates";
+import { ClosingThreads, ThreadRows } from "./SettingsThreads";
 import { leadState } from "../nebula/lead";
 import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
 import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
@@ -131,6 +133,7 @@ export function SettingsView() {
       <>
         <Group>{rows(SESSIONS)}</Group>
         <ClosingThreads />
+        <ThreadRows />
         <Group title="Worktrees">
           {rows(WORKTREES)}
           <CodeEditor />
@@ -255,16 +258,13 @@ export function SettingsView() {
                   </section>
                 ))}
                 {nothing && (
-                  <Empty mark={find.searching ? "none" : "good"} line={find.searching
-                    ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”`
-                    : `Every setting ${scope ? `in ${scope} ` : ""}is at its default`} />
+                  <Empty icon={find.searching ? "search" : "gear"} mark={find.searching ? "none" : "good"} action={find.changedOnly ? { label: "Show all settings", run: find.toggleChangedOnly } : undefined} line={find.searching
+                    ? `No ${find.changedOnly ? "changed " : ""}settings ${scope ? `in ${scope} ` : ""}match “${query.trim()}”. Try another word.`
+                    : `Every setting ${scope ? `in ${scope} ` : ""}is at its default. Ones you change gather here.`} />
                 )}
               </>
             ) : (
-              <>
-                <h2 className="settings-section-title">{tab}</h2>
-                {tabContent(tab)}
-              </>
+              <SettingsPage tab={tab} settings={settings}>{tabContent(tab)}</SettingsPage>
             )}
           </div>
         </div>
@@ -277,31 +277,6 @@ const PLACEMENTS = [
   { id: "over", label: "Over the terminal" },
   { id: "beside", label: "Beside it" },
 ] as const;
-
-/** Finished threads that said they're safe to close (autocloseRunner.ts). */
-function ClosingThreads() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="Finished threads">
-      <Setting id="auto-close">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-auto-close">
-            Close safe threads after a day
-          </label>
-          <span className="setting-hint">
-            A thread whose last reply ends ✅ Safe to close is archived once it has sat finished for 24 hours, if
-            nothing was sent to it since. Pinned threads, ones flagged to follow up, and the one you have open stay.
-          </span>
-        </div>
-        <Switch
-          id="set-auto-close"
-          on={prefs.autoCloseSafe !== false}
-          onChange={(on) => void savePrefs({ ...prefs, autoCloseSafe: on ? undefined : false })}
-        />
-      </Setting>
-    </Group>
-  );
-}
 
 /** Previews of files agents make (Preview.tsx): where they open, and what
  *  opens them. */
@@ -766,27 +741,8 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
   return (
     <>
       <Group title="Desktop app">
-        <Setting id="app-mode" search="dark light mode">
-          <div className="setting-text">
-            <span className="setting-label" id="mode-label">
-              Appearance
-            </span>
-            <span className="setting-hint">System follows macOS. Black is pure black, for OLED screens.</span>
-          </div>
-          <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="mode-label">
-            {MODES.map((m) => (
-              <button
-                key={m.id}
-                role="radio"
-                aria-checked={(prefs.mode ?? "system") === m.id}
-                className={(prefs.mode ?? "system") === m.id ? "is-on" : ""}
-                onClick={() => void savePrefs({ ...prefs, mode: m.id })}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </Setting>
+        <ModeSetting />
+        <ThemeSetting />
         <ColorTheme settings={settings} save={save} />
         <Setting id="sidebar-cat">
           <div className="setting-text">
@@ -833,36 +789,6 @@ function MenuBar() {
         <Switch id="set-menubar" on={prefs.keepInMenuBar !== false} onChange={(on) => void savePrefs({ ...prefs, keepInMenuBar: on })} />
       </Setting>
     </Group>
-  );
-}
-
-function ColorTheme({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
-  const { prefs } = useAppState();
-  const theme = themeName(settings.theme);
-  const shade = resolvedMode(prefs.mode) === "light" ? "light" : "dark";
-  return (
-    <Setting id="color-theme" stack>
-      <div className="setting-text">
-        <span className="setting-label" id="accent-label">
-          Color theme
-        </span>
-        <span className="setting-hint">The accent color, shared with the TUI's theme.</span>
-      </div>
-      <div className="swatches" role="radiogroup" aria-labelledby="accent-label">
-        {THEMES.map((t) => (
-          <button
-            key={t}
-            role="radio"
-            aria-checked={theme === t}
-            className={`swatch${theme === t ? " is-on" : ""}`}
-            onClick={() => save("theme", t)}
-          >
-            <span className="swatch-dot" style={{ background: ACCENTS[t][shade] }} aria-hidden />
-            {t}
-          </button>
-        ))}
-      </div>
-    </Setting>
   );
 }
 

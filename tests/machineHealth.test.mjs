@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explain, finished, isTrouble, offersRetry, probeWeb, readAlive, started, stateLabel } from '../src/nebula/machineHealth.ts';
+import { checkedWords, explain, finished, isTrouble, offersRetry, probeWeb, readAlive, readSeen, started, stateLabel } from '../src/nebula/machineHealth.ts';
 
 const asleep = { state: 'asleep', detail: 'no answer in 5 seconds' };
 const off = { state: 'server_off', detail: 'tailscale serve answered (502), but nothing is running behind it' };
@@ -14,13 +14,57 @@ test('the first look, and a Retry, show checking; a routine recheck keeps what s
 });
 
 test('a connected machine that stops answering is reconnecting, then down after a second miss', () => {
-  const first = finished({ state: 'connected', probe: up, busy: true }, asleep);
-  assert.deepEqual(first, { health: { state: 'reconnecting', probe: asleep, busy: false }, again: true });
-  const second = finished(first.health, off);
-  assert.deepEqual(second, { health: { state: 'server_off', probe: off, busy: false }, again: false });
-  assert.deepEqual(finished(second.health, up), { health: { state: 'connected', probe: up, busy: false }, again: false });
+  const first = finished({ state: 'connected', probe: up, busy: true, checkedAt: 1000, seenAt: 1000 }, asleep, 2000);
+  assert.deepEqual(first, { health: { state: 'reconnecting', probe: asleep, busy: false, checkedAt: 2000, seenAt: 1000 }, again: true });
+  const second = finished(first.health, off, 3000);
+  assert.deepEqual(second, { health: { state: 'server_off', probe: off, busy: false, checkedAt: 3000, seenAt: 1000 }, again: false });
+  assert.deepEqual(finished(second.health, up, 4000), {
+    health: { state: 'connected', probe: up, busy: false, checkedAt: 4000, seenAt: 4000 },
+    again: false,
+  });
   // Never connected: straight to what the look found.
-  assert.equal(finished(undefined, asleep).health.state, 'asleep');
+  assert.equal(finished(undefined, asleep, 5000).health.state, 'asleep');
+});
+
+test('a health result says when it was checked, and when the machine was last seen', () => {
+  // Never seen: checked, nothing seen.
+  assert.deepEqual(finished(undefined, asleep, 5000).health, { state: 'asleep', probe: asleep, busy: false, checkedAt: 5000 });
+  assert.deepEqual(finished(undefined, up, 5000).health, { state: 'connected', probe: up, busy: false, checkedAt: 5000, seenAt: 5000 });
+  // A look starting keeps the last one's times, by hand or not.
+  const down = { state: 'asleep', probe: asleep, busy: false, checkedAt: 5000, seenAt: 1000 };
+  assert.deepEqual(started(down, true), { state: 'checking', probe: asleep, busy: true, checkedAt: 5000, seenAt: 1000 });
+  assert.deepEqual(started(down, false), { ...down, busy: true });
+});
+
+test('a machine says when it was checked, and one down over a day when it was last seen', () => {
+  const now = new Date(2026, 11, 15, 9, 30).getTime();
+  const at = (d, h, m) => new Date(2026, 11, d, h, m).getTime();
+  assert.equal(checkedWords(undefined, now), '');
+  assert.equal(checkedWords({ state: 'checking', busy: true }, now), '');
+  assert.equal(checkedWords({ state: 'connected', probe: up, busy: false, checkedAt: at(15, 0, 12), seenAt: at(15, 0, 12) }, now), 'Checked at 12:12 AM');
+  assert.equal(checkedWords({ state: 'connected', probe: up, busy: false, checkedAt: at(15, 0, 12) }, now, true), 'Checked at 00:12');
+  assert.equal(checkedWords({ state: 'connected', probe: up, busy: false, checkedAt: at(14, 21, 5) }, now), 'Checked Dec 14 at 9:05 PM');
+  // Down for under a day: just the check.
+  assert.equal(checkedWords({ state: 'asleep', probe: asleep, busy: false, checkedAt: at(15, 9, 29), seenAt: at(14, 18, 0) }, now), 'Checked at 9:29 AM');
+  // Down for over a day: the day it was last seen first.
+  assert.equal(
+    checkedWords({ state: 'asleep', probe: asleep, busy: false, checkedAt: at(15, 9, 29), seenAt: at(14, 8, 0) }, now),
+    'Seen Dec 14 · checked at 9:29 AM',
+  );
+  // A Retry of it under way keeps the line.
+  assert.equal(
+    checkedWords({ state: 'checking', probe: off, busy: true, checkedAt: at(15, 9, 29), seenAt: at(12, 8, 0) }, now),
+    'Seen Dec 12 · checked at 9:29 AM',
+  );
+});
+
+test('when machines were last seen reads back, and a broken record reads as none', () => {
+  assert.deepEqual(readSeen('{"https://pc.example.ts.net":1765800000000}'), { 'https://pc.example.ts.net': 1765800000000 });
+  assert.deepEqual(readSeen('{"a":1765800000000,"b":"yesterday","c":-4,"d":null}'), { a: 1765800000000 });
+  assert.deepEqual(readSeen(null), {});
+  assert.deepEqual(readSeen('not json'), {});
+  assert.deepEqual(readSeen('[1,2]'), {});
+  assert.deepEqual(readSeen('7'), {});
 });
 
 test('a down machine offers Retry, and keeps it while its Retry looks', () => {

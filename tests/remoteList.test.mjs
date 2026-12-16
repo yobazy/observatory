@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getState, projectAgents, projectWorktrees, setState, sortedProjects } from '../src/nebula/store.ts';
+import { getState, projectAgents, projectWorktrees, setState, sortedProjects, threadListedUnder } from '../src/nebula/store.ts';
 import { placeSnapshot } from '../src/nebula/remote.ts';
 
 const project = (id, repo_path, sort_order = 0) => ({ id, name: repo_path.split('/').pop(), repo_path, sort_order });
@@ -72,4 +72,12 @@ test('opening a thread the filter hides shows every machine again', () => {
   setState({ machineFilter: 'pc' });
   setState({ selectedSession: { Agent: 'b1' } });
   assert.equal(getState().machineFilter, 'pc', 'a thread it shows keeps it');
+});
+
+test("pc's thread in a shared project is listed under this Mac's project, so Active finds it", () => {
+  load();
+  const s = getState();
+  assert.equal(threadListedUnder(s, s.agents.b1), 'p1');
+  assert.equal(threadListedUnder(s, s.agents.b2), 'q2', 'a project only pc has stays its own');
+  assert.equal(threadListedUnder(s, s.agents.a1), 'p1');
 });

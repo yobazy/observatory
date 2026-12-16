@@ -1,5 +1,5 @@
-// Settings › Notifications: the chimes (delight.ts), quiet hours, and what
-// this machine pushes to the phone (S98). Quiet hours hold the app's chimes
+// Settings › Notifications: the chimes (delight.ts), quiet hours on the
+// phone's day strip (S135), and what this machine pushes to the phone (S98). Quiet hours hold the app's chimes
 // and banners and the phone's pushes alike, 22:00 to 08:00 unless changed;
 // the phone's Settings › Notifications sets the rest (what pushes at once,
 // the check-ins, the morning brief), shown here as it reads. The keys and
@@ -7,9 +7,14 @@
 import { savePrefs } from "../nebula/theme";
 import { useAppState } from "../nebula/store";
 import { play } from "../nebula/delight";
-import { briefWords, checkInWords, DAY_NAMES, DAY_SHORT, daysKept, nowWords, patchOf, readPushPrefs, type PrefPatch } from "../nebula/pushPrefs";
+import { briefWords, checkInWords, DAY_NAMES, DAY_SHORT, daysKept, hhmm, nowWords, patchOf, readPushPrefs, type PrefPatch } from "../nebula/pushPrefs";
+import { clock24 } from "../nebula/quietStrip";
 import type { DesktopPrefs } from "../nebula/theme";
 import { Group, Setting, Switch } from "./SettingsKit";
+import { QuietStrip } from "./QuietStrip";
+
+/** Whether this Mac writes times on a 24-hour clock. */
+export const H24 = clock24();
 
 /** `prefs` with a pushPrefs change laid over it. */
 function withPatch(prefs: DesktopPrefs, { prefs: set, removed }: PrefPatch): DesktopPrefs {
@@ -72,7 +77,8 @@ export function Sounds() {
   );
 }
 
-/** Quiet hours: on, from and to, and the nights they start on. */
+/** Quiet hours: on, the day strip with from and to as its handles (and
+ *  typed under it), and the nights they start on. */
 export function QuietHours() {
   const { prefs } = useAppState();
   const p = readPushPrefs(prefs);
@@ -82,33 +88,35 @@ export function QuietHours() {
     <Group title="Quiet hours">
       <Setting id="quiet-hours">
         <div className="setting-text">
-          <span className="setting-label" id="quiet-label">
+          <label className="setting-label" htmlFor="set-quiet">
             Quiet hours
-          </span>
+          </label>
           <span className="setting-hint">
-            No chimes, banners or pushes to the phone between these times. What's waiting on you is pushed when they end; the badge and the menu bar still count.
+            No chimes, banners or pushes to the phone between these times. What's waiting on you is pushed when they end; the badge and the menu bar still count. Drag the night's edges, or type the times.
           </span>
         </div>
-        <div className="setting-inline" role="group" aria-labelledby="quiet-label">
-          <input
-            type="time"
-            className="setting-input time-input"
-            value={p.quietFrom}
-            disabled={!p.quietOn}
-            onChange={(e) => save(patchOf("quietFrom", e.target.value || undefined))}
-            aria-label="From"
-          />
-          <span className="git-muted">to</span>
-          <input
-            type="time"
-            className="setting-input time-input"
-            value={p.quietTo}
-            disabled={!p.quietOn}
-            onChange={(e) => save(patchOf("quietTo", e.target.value || undefined))}
-            aria-label="To"
-          />
-          <Switch id="set-quiet" on={p.quietOn} onChange={(on) => save(patchOf("quietHours", on))} />
-        </div>
+        <Switch id="set-quiet" on={p.quietOn} onChange={(on) => save(patchOf("quietHours", on))} />
+        <QuietStrip p={p} disabled={!p.quietOn} h24={H24} onSave={(key, clock) => save(patchOf(key, hhmm(clock)))}>
+          <div className="setting-inline quiet-times" role="group" aria-label="Quiet hours, typed">
+            <input
+              type="time"
+              className="setting-input time-input"
+              value={p.quietFrom}
+              disabled={!p.quietOn}
+              onChange={(e) => save(patchOf("quietFrom", e.target.value || undefined))}
+              aria-label="From"
+            />
+            <span className="git-muted">to</span>
+            <input
+              type="time"
+              className="setting-input time-input"
+              value={p.quietTo}
+              disabled={!p.quietOn}
+              onChange={(e) => save(patchOf("quietTo", e.target.value || undefined))}
+              aria-label="To"
+            />
+          </div>
+        </QuietStrip>
       </Setting>
       <Setting id="quiet-days">
         <div className="setting-text">

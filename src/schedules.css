@@ -32,8 +32,37 @@
   background: none;
 }
 .sched-task.is-paused .auto-title,
-.sched-task.is-paused .auto-cell {
+.sched-task.is-paused .auto-cell,
+.sched-task.is-paused .auto-cadence {
   color: var(--muted);
+}
+/* A job's name with its label or project beside it, then its cadence:
+   "Every day at 9:00 am · next run tomorrow at 9:00 am" (S129). */
+.auto-title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.auto-title-line .auto-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.auto-title-line .auto-label {
+  flex: 1 1 0;
+  min-width: 60px;
+}
+.auto-cadence {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* Running, Scheduled, Not running are Groups (group.css); Not running sits
+   a little apart. */
+.group.is-stopped {
+  margin-top: 18px;
 }
 .sched-actions {
   display: flex;

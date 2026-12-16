@@ -20,6 +20,7 @@ import { useStandIn } from "../nebula/pane";
 import { cardsOf, focusedCard } from "../nebula/splits";
 import { openView, splitAt, useArrangement } from "../nebula/splitsStore";
 import { currentWell, onWellChange } from "../nebula/sky";
+import { DEFAULT_LOOK, lookOf, mixHex, paletteOf, type Shade } from "../nebula/palettes";
 import { ThreadBand } from "./ThreadBand";
 import { QuickButton } from "./QuickMenu";
 import { ContinueStrip } from "./Continue";
@@ -82,6 +83,16 @@ const LIGHT_THEME = {
 const on = (background: string) => ({ ...THEME, background, cursorAccent: background });
 
 export const terminalTheme = (mode: string) => {
+  // A theme other than Night watch: its own ground and ink, in the well's
+  // shade (styles.css .pane-body::before), over the same hues.
+  const look = getState().prefs.look;
+  if (lookOf(look).id !== DEFAULT_LOOK) {
+    const p = paletteOf(look!, mode as Shade);
+    const light = mode === "light";
+    const ground = light ? p.term : mixHex(p.term, "#000000", 0.7);
+    const base = light ? LIGHT_THEME : THEME;
+    return { ...base, background: ground, foreground: p.text, cursor: p.text, cursorAccent: ground, selectionBackground: mixHex(p.accent, ground, 0.28), ...(light ? { black: p.text, brightWhite: p.text } : {}) };
+  }
   if (mode === "light") return LIGHT_THEME;
   if (mode === "black") return on("#000000");
   // The well moves with the sky, so the terminal has to move with it.
@@ -148,7 +159,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
   // Follow the app's light/dark/black surfaces, and the sky.
   useEffect(() => {
     if (term.current) term.current.options.theme = terminalTheme(state.mode);
-  }, [state.mode]);
+  }, [state.mode, state.prefs.look]);
   useEffect(
     () =>
       onWellChange(() => {

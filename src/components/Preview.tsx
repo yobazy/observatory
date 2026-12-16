@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { isPreview } from "../nebula/client";
+import { openInApp } from "../nebula/openInApp";
 import { flash, flashSetting, useAppState } from "../nebula/store";
 import {
   baseName,
@@ -246,11 +247,10 @@ export function PreviewPane() {
  *  browser, for a page), the code editor picked in Settings, or Finder. Says
  *  so when it can't. */
 export async function openFileIn(path: string, what: "app" | "editor" | "finder") {
+  if (what === "app") return openInApp(path);
   if (isPreview()) return flash(`Would open ${baseName(path)} in the ${what}.`);
   try {
-    const opener = await import("@tauri-apps/plugin-opener");
-    if (what === "finder") await opener.revealItemInDir(path);
-    else if (what === "app") await opener.openPath(path);
+    if (what === "finder") await (await import("@tauri-apps/plugin-opener")).revealItemInDir(path);
     else {
       const app = currentEditor();
       if (!app) return flashSetting("No code editor found. Pick one in Settings › Sessions.", { tab: "Sessions", row: "code-editor" });

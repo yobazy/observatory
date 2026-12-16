@@ -1,11 +1,11 @@
 // The inspector: a panel on the right of the main pane with a thread's
-// changes, files, pull request and servers (Inspector.tsx). Here, what it
+// changes, files, pull request, servers, plan and details (Inspector.tsx). Here, what it
 // remembers per window, how wide it may be, and when its toggle shows a
 // count. No app imports, so tests can reach it.
 
-export type InspectorTab = "changes" | "files" | "pr" | "servers";
+export type InspectorTab = "changes" | "files" | "pr" | "servers" | "plan" | "details";
 
-export const INSPECTOR_TABS: InspectorTab[] = ["changes", "files", "pr", "servers"];
+export const INSPECTOR_TABS: InspectorTab[] = ["changes", "files", "pr", "servers", "plan", "details"];
 
 export interface InspectorPrefs {
   open: boolean;

@@ -27,6 +27,10 @@ use changes::{change_of, patch_of};
 #[path = "transcript_meter.rs"]
 mod meter;
 
+#[path = "transcript_mcp.rs"]
+mod mcp;
+use mcp::Attachment;
+
 #[path = "transcript_subagents.rs"]
 mod subagents;
 
@@ -334,16 +338,6 @@ struct Message {
     content: Option<serde_json::Value>,
     model: Option<String>,
     usage: Option<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-struct Attachment {
-    #[serde(rename = "type")]
-    kind: Option<String>,
-    prompt: Option<serde_json::Value>,
-    /// "prompt" for what you typed in, "task-notification" for the CLI's own.
-    #[serde(rename = "commandMode")]
-    command_mode: Option<String>,
 }
 
 fn clip_to(s: &str, max: usize) -> String {

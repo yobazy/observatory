@@ -59,7 +59,7 @@ export interface State {
   /** Git state per worktree id, from `useGitPolling`. */
   git: Record<string, GitState>;
   /** Which main view fills the space right of the sidebar. */
-  view: "sessions" | "usage" | "activity" | "automations" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages";
+  view: "sessions" | "usage" | "activity" | "automations" | "ideas" | "settings" | "review" | "compare" | "dispatch" | "uncommitted" | "inbox" | "metrics" | "matrix" | "stages" | "threads";
   /** The checkout the review view shows (Review.tsx). */
   review: string | null;
   /** The thread a review was opened from, whose turn tops it. */
@@ -461,6 +461,13 @@ export function projectTwins(s: Pick<State, "projects" | "machineOf">): Map<stri
  *  of it. */
 export const listedProject = (s: Pick<State, "projects" | "machineOf">, projectId: string): string =>
   projectTwins(s).get(projectId) ?? projectId;
+
+/** The project a thread is listed under: another machine's thread goes under
+ *  this Mac's twin of its project, the one the list shows. */
+export function threadListedUnder(s: State, agent: Agent): string | undefined {
+  const p = projectOfWorktree(s, agent.worktree_id);
+  return p && listedProject(s, p.id);
+}
 
 /** Projects by priority, and within one, in the order dragged into
  *  (prefs.projectOrder), the rest after them in the daemon's order. Another

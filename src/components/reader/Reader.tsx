@@ -4,9 +4,9 @@
 // part is a file of its own in this folder.
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { flash, projectOfWorktree, sameFields, useStore, type State } from "../../nebula/store";
-import { isIdle } from "../../nebula/queue";
 import { actOf, doingLine, failedStep, heldAtPrompt, liveStep, type Entry } from "../../nebula/transcript";
-import { turnWork, workShows, workedLine } from "../../nebula/readerTurns";
+import { turnWork, workedLine } from "../../nebula/readerTurns";
+import { readDetailOf, readOpens, workShown } from "../../nebula/readDetail";
 import { dividers } from "../../nebula/chatTime";
 import { colorOf, hueOf } from "../../nebula/projectIcons";
 import { entryPlan, openTodos, replayPlans } from "../../nebula/readerTodos";
@@ -14,7 +14,8 @@ import { subagentsRunning, turnStart } from "../../nebula/subagents";
 import { closeThread } from "../../nebula/verdicts";
 import { setCheckIn, useCheckIn } from "../../nebula/checkinRunner";
 import { useLanded } from "../../nebula/prwatch";
-import { answerText, passageText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
+import { answerText, pointerText, readCard, replyQuote, turnsOf } from "../../nebula/replycard";
+import { messageQuote, quotedText } from "../../nebula/messageQuote";
 import { readAt, readPlan } from "../../nebula/readmark";
 import { readingAt } from "../../nebula/readingPosition";
 import { saveMoment } from "../../nebula/moments";
@@ -44,7 +45,9 @@ import { saveNote, useShip } from "./replyActions";
 import { OpenDecisions } from "./OpenDecisions";
 import { SubagentSheet, useSheets } from "./Subagents";
 import { Actions, useActions, type RowProps } from "./ReaderRows";
+import { AboutSelection } from "./HoverTools";
 import { RowList } from "./RowList";
+import { useEarlierSteps } from "./EarlierSteps";
 import { useAway, useNewRows } from "./useNewRows";
 import { useTurnLeave } from "./useTurnLeave";
 import { useDockInset } from "./useDockInset";
@@ -60,6 +63,7 @@ import { useReaderKeys } from "./useReaderKeys";
 import { NO_TAPS, useDecisions } from "./useDecisions";
 import { openedBySendNext, useSend } from "./useSend";
 import { ReadError, ReaderWhere } from "./ReadState";
+import { OfflineCard, useSendGate } from "./OfflineCard";
 
 const NO_ENTRIES: Entry[] = [];
 
@@ -100,6 +104,7 @@ export function Reader({
   const entries = t?.entries ?? NO_ENTRIES;
   const s = useStore((st) => readerState(st, agent), sameFields);
   const { prefs, queue } = s;
+  const opens = readOpens(readDetailOf(prefs, agent.id)); // Normal, Thinking or Verbose: what starts open.
   const rootPath = root.replace(/\/+$/, "");
   // The project guard's ask (S32): a thread about to leave its project.
   const leaving = question ? leavingProject(question) : null;
@@ -113,8 +118,7 @@ export function Reader({
     () => [...new Set(entries.flatMap((e) => (e.kind === "claude" ? readCard(e.text).images : e.kind === "you" ? picturesIn(e.text).map((p) => p.path) : [])))],
     [entries],
   );
-  const galleryKey = pictures.join("\n");
-  const gallery = useMemo(() => pictures, [galleryKey]);
+  const gallery = useMemo(() => pictures, [pictures.join("\n")]);
   const where = useMemo(() => ({ from: agent.id, root, prUrl: s.prUrl, turnEndedAt, gallery }), [agent.id, root, s.prUrl, turnEndedAt, gallery]);
   const bubbles = prefs.chatBubbles !== false;
   const thread = `${agent.id}:${agent.session_id}`;
@@ -144,7 +148,7 @@ export function Reader({
   // Its pastes, history, steering and permission prompts (useReply.ts).
   const reply = useReply({ agent, thread, entries, d, box, question, onPick, atPrompt, queue });
   const waiting = agent.status === "needs_feedback";
-  const dec = useDecisions(entries, thread, draft, setDraft, queue);
+  const dec = useDecisions(entries, thread, draft, setDraft, queue, prefs.preselectRecommended === true);
   const { latest, latestCard } = dec;
   // A command run outside any turn: the status won't say, so this does.
   const run = s.runs?.[0];
@@ -220,14 +224,16 @@ export function Reader({
   const folded = useMemo(() => {
     const out = new Set<number>();
     if (finding) return out;
-    for (const w of work.values()) if (!(turnOpen[w.prompt] ?? workShows(w, unread))) w.work.forEach((n) => out.add(n));
+    for (const w of work.values()) if (!(turnOpen[w.prompt] ?? workShown(w, unread, opens))) w.work.forEach((n) => out.add(n));
     return out;
-  }, [work, turnOpen, unread, finding]);
+  }, [work, turnOpen, unread, finding, opens]);
+  // The turn under way's earlier runs of steps, behind one line (EarlierSteps.tsx).
+  const earlier = useEarlierSteps({ entries, live: lastLive && !finding, opens, folded, scroller, setTop: scroll.setTop });
   // A turn's work folding away as you watch is drawn a moment longer.
-  const leaves = useTurnLeave(entries, lastLive, work, turnOpen, unread);
+  const leaves = useTurnLeave(entries, lastLive, work, turnOpen, unread, opens);
   // (Opened again mid-fade, it just stays.)
   const going = useMemo(() => new Set([...leaves].filter((n) => folded.has(n))), [leaves, folded]);
-  const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && (!folded.has(e.n) || going.has(e.n))), [entries, foldTo, folded, going]);
+  const shown = useMemo(() => entries.filter((e) => (foldTo === null || e.n >= foldTo) && !earlier.hidden.has(e.n) && (!folded.has(e.n) || going.has(e.n))), [entries, foldTo, folded, going, earlier.hidden]);
   // The New line, over the first row shown from where it starts.
   const mark = useNewRows(t?.entries, unread, away, readerEl);
   const markAt = mark ? (shown.find((e) => e.n >= mark.n && !going.has(e.n))?.n ?? null) : null;
@@ -256,7 +262,7 @@ export function Reader({
   const [pointing, setPointing] = useState<number | null>(null);
   const ghost = !draft && !answerText(dec.picks, "") && !pointed && !dec.showQueued ? answerText(dec.recommended, "") : "";
   const said = withPastes(answerText(dec.picks, draft), reply.pastes.list);
-  const outgoing = pointed && said ? (pointed.passage ? passageText(pointed.quote, said) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
+  const outgoing = pointed && said ? (pointed.passage ? quotedText(pointed.quote, said, pointed.mine) : pointerText(pointed.quote, pointed.shot, said)) : pointed ? "" : said;
   const point = async (e: Entry) => {
     if (pointing !== null) return;
     setPointing(e.n);
@@ -264,6 +270,12 @@ export function Reader({
     setPointing(null);
     if (saved?.noScreenshot) flash(saved.noScreenshot, 6000);
     setPointed({ entry: e.n, quote: reply.clean(replyQuote(e.text)), shot: saved && !saved.noScreenshot ? `${saved.dir}/screenshot.png` : null });
+    box.current?.focus();
+  };
+  // A passage selected in a reply, or a whole message's start (Reply on its
+  // hover toolbar), quoted in the box.
+  const quote = (entry: number, text: string, mine?: boolean) => {
+    setPointed({ entry, quote: reply.clean(text), shot: null, passage: true, mine });
     box.current?.focus();
   };
   // Sending, and Send & next (useSend.ts); the glide takes your message
@@ -296,8 +308,7 @@ export function Reader({
   // measured when what's in the column changes.
   const glide = useGlide(scroller, scroll.pin, bubbles && !still && !onPhone(), agent.id, [t?.entries, shown, outbox, queue?.length, arrival, !!run]);
   glideRef.current = glide;
-  // Behind a queued prompt, a reply still waits its turn.
-  const canSend = isIdle(agent) || (atPrompt && !queue?.length);
+  const gate = useSendGate(agent, atPrompt, queue?.length ?? 0);
   useReaderKeys({
     agent,
     reader: readerEl,
@@ -313,16 +324,18 @@ export function Reader({
     unfold,
     unfoldAll: () => setUnfolded(true),
     toBottom: scroll.toBottom,
-    send: () => void send(!!nextUp),
+    send: () => (gate.blocked ? goNext() : void send(!!nextUp)),
     goNext,
   });
   // What the rows ask of the Read view, as one object that stays put.
   const actions = useActions({
     pick: dec.pick,
+    confirm: () => void send(false),
     close: () => closeThread(agent),
     toggleCheckIn: () => setCheckIn(agent.id, !checkIn.on),
     saveNote: (text: string) => void saveNote(agent, text),
     point: (e: Entry) => void point(e),
+    quote: (e: Entry) => quote(e.n, messageQuote(e.text), e.kind === "you"),
     toggleTurn: (prompt: number, open: boolean) => setTurnOpen((was) => ({ ...was, [prompt]: open })),
     openAgent: sheets.open,
   });
@@ -439,7 +452,7 @@ export function Reader({
                     {t.dropped > 0 && <p className="rd-note">Earlier messages aren't shown; the terminal has them.</p>}
                     {foldTo !== null && <EarlierTurns turns={plan.current!.turns} onOpen={unfold} />}
                     <StepSource.Provider value={agent.session_id ? stepSource : null}>
-                      <RowList shown={shown} leaving={going} rowOf={rowOf} />
+                      <RowList shown={shown} leaving={going} rowOf={rowOf} fold={earlier.fold} opens={opens} />
                     </StepSource.Provider>
                     <Compacting agent={agent} known={t.compactions?.length ?? 0} />
                     {outbox && !landed && (
@@ -492,21 +505,7 @@ export function Reader({
                   </>
                 )}
               </div>
-              {selected && (
-                <button
-                  className="rd-about"
-                  style={{ left: selected.x, top: selected.y }}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setPointed({ entry: selected.entry, quote: reply.clean(selected.text), shot: null, passage: true });
-                    setSelected(null);
-                    window.getSelection()?.removeAllRanges();
-                    box.current?.focus();
-                  }}
-                >
-                  Reply about this
-                </button>
-              )}
+              {selected && <AboutSelection at={selected} onQuote={quote} onDone={() => setSelected(null)} />}
               {scroll.behind && (
                 <div className="rd-latest-at">
                   <button className="rd-latest" onClick={() => scroll.toBottom("smooth")}>
@@ -534,7 +533,7 @@ export function Reader({
                   onDismiss={dec.dismiss}
                 />
               )}
-              {ready && !waiting && (
+              {ready && !waiting && !gate.lost && (
                 <ContinueOffers
                   agent={agent}
                   limit={t.limit}
@@ -546,6 +545,7 @@ export function Reader({
                   turnEndedAt={turnEndedAt}
                 />
               )}
+              {gate.lost && <OfflineCard {...gate.lost} />}
               <Composer
                 agent={agent}
                 root={root}
@@ -566,7 +566,7 @@ export function Reader({
                 ghost={ghost}
                 takeGhost={() => dec.tap(dec.recommended)}
                 outgoing={outgoing}
-                canSend={canSend}
+                gate={gate}
                 atPrompt={atPrompt}
                 messageTo={bubbles ? (s.home?.name ?? agent.name) : null}
                 send={(thenNext, how) => void send(thenNext, how)}

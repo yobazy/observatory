@@ -6,6 +6,7 @@
 // Rows that aren't a value (Updates, the usage log's file, leads, the
 // shortcut list) have none and never show as changed. Kept free of the app
 // so its tests run under plain Node.
+import { lookOf } from "./palettes.ts";
 import type { DesktopPrefs } from "./theme";
 import type { Row, Settings } from "./settings";
 import type { SettingEntry } from "./settingsRows";
@@ -90,6 +91,7 @@ const cardField = (read: (c: ProjectCard) => unknown, def: unknown, patch: Parti
 const HAND: Record<string, Default> = {
   // Appearance
   "app-mode": pref("mode", "system"),
+  "app-theme": pref("look", "night", (p) => lookOf(p.look).id),
   "color-theme": {
     read: (c) => (typeof c.settings.theme === "string" && c.settings.theme.trim() ? c.settings.theme.trim().toLowerCase() : "default"),
     def: "default",
@@ -103,6 +105,7 @@ const HAND: Record<string, Default> = {
   "terminal-font": pref("terminalFont", TERM_FONTS[0].id, (p) => (TERM_FONTS.find((f) => f.id === p.terminalFont) ?? TERM_FONTS[0]).id),
   // Sessions
   "auto-close": pref("autoCloseSafe", true),
+  "made-under-rows": pref("madeUnderRows", true),
   "code-editor": pref("editor", ""),
   cleanup: cleanup("on", false),
   "cleanup-merged": cleanup("merged", true),
@@ -113,6 +116,8 @@ const HAND: Record<string, Default> = {
   "reader-text-size": pref("readerText", "medium"),
   "reader-width": pref("readerWidth", "reading"),
   "chat-bubbles": pref("chatBubbles", true),
+  "read-detail": pref("readDetail", "normal"),
+  "preselect-recommended": pref("preselectRecommended", false),
   "notes-folder": pref("notesFolder", ""),
   "preview-placement": pref("previewPlacement", "over"),
   "preview-hover": pref("previewOnHover", true),

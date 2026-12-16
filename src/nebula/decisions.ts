@@ -190,3 +190,20 @@ function listen(l: () => void) {
 export function useWaiting(): Waiting[] | null {
   return useSyncExternalStore(listen, () => list);
 }
+
+/** Whether `agent`'s latest reply waits on you to decide something, as
+ *  Decisions has it: null until its turn as it stands has been read. One
+ *  Decisions doesn't read (quiet two weeks, an answer queued) asks nothing. */
+export function asksNow(agent: Agent): boolean | null {
+  const s = getState();
+  if (!canAnswer(agent, !!s.queue[agent.id]?.length, Date.now())) return false;
+  const f = found.get(agent.id);
+  if (!list || !f || f.at !== agent.status_changed_at || f.status !== agent.status) return null;
+  return list.some((w) => w.agent.id === agent.id);
+}
+
+/** asksNow, kept up to date as Decisions reads. */
+export function useAsks(agent: Agent): boolean | null {
+  useWaiting();
+  return asksNow(agent);
+}

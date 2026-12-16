@@ -4,13 +4,14 @@
 //! row), and a usage limit as the log's last word (the card over the box).
 //! The health watcher (health/context.rs) reads the same facts for what the
 //! machine does on its own; these go with the transcript, so the phone and a
-//! thread the watcher doesn't follow have them too.
+//! thread the watcher doesn't follow have them too. Its MCP servers ride
+//! along (transcript_mcp.rs).
 
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::VecDeque;
 
-use super::{result_text, Line};
+use super::{mcp, result_text, Line};
 use crate::health::context::is_limit_text;
 
 /// Compactions kept: one per recap entry, and those are few.
@@ -62,6 +63,7 @@ pub(super) struct Meter {
     context: Option<Context>,
     compactions: VecDeque<Compaction>,
     limit: Option<Limit>,
+    mcp: mcp::Servers,
 }
 
 /// What a read of the transcript says of them, beside its entries.
@@ -74,6 +76,8 @@ pub(super) struct Said {
     compactions: Vec<Compaction>,
     #[serde(skip_serializing_if = "Option::is_none")]
     limit: Option<Limit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mcp: Option<mcp::Said>,
 }
 
 fn num(v: Option<&Value>, key: &str) -> u64 {
@@ -88,6 +92,11 @@ impl Meter {
         let msg = l.message.as_ref();
         let content = msg.and_then(|m| m.content.as_ref());
         match l.kind.as_deref() {
+            Some("attachment") => {
+                if let Some(a) = &l.attachment {
+                    self.mcp.read(a, ms);
+                }
+            }
             Some("system") if l.subtype.as_deref() == Some("compact_boundary") => {
                 let meta = l.compact_metadata.as_ref();
                 self.compactions.push_back(Compaction {
@@ -175,6 +184,7 @@ impl Meter {
                 .cloned()
                 .collect(),
             limit: self.limit.clone(),
+            mcp: self.mcp.said(),
         }
     }
 }

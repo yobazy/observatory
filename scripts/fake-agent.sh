@@ -7,6 +7,40 @@ hook() { # $1 = hook event name
   echo "{\"session_id\":\"fake-$$\",\"cwd\":\"$PWD\",\"prompt\":\"$2\"}" | bash -c "$cmd" >/dev/null 2>&1
 }
 printf '\e[1;38;5;111mfake agent\e[0m in %s\n' "$PWD"
+# Every hook command for an event (and tool, by each group's matcher), one
+# per line, in the order Claude Code runs them.
+hooks_of() { # $1 = hook event name, $2 = tool name
+  python3 -c "import json,re,sys
+d=json.load(open('.claude/settings.local.json'))
+for g in d.get('hooks',{}).get('$1',[]):
+    m=g.get('matcher') or '*'
+    if m!='*' and not re.fullmatch(m,'$2'): continue
+    for h in g.get('hooks',[]): print(h.get('command',''))" 2>/dev/null
+}
+# Claude Code's session env file: SessionStart hooks add export lines to
+# $CLAUDE_ENV_FILE, and each Bash call reads it first (Observatory's puts its
+# agent token and the observatory command there, S138).
+export CLAUDE_ENV_FILE
+CLAUDE_ENV_FILE=$(mktemp "${TMPDIR:-/tmp}/fake-env.XXXXXX")
+trap 'rm -f "$CLAUDE_ENV_FILE"' EXIT
+while IFS= read -r cmd; do
+  [ -n "$cmd" ] && echo "{\"session_id\":\"fake-$$\",\"cwd\":\"$PWD\",\"source\":\"startup\"}" | bash -c "$cmd" >/dev/null 2>&1
+done < <(hooks_of SessionStart)
+# A Bash call, as Claude Code makes one: each PreToolUse hook may refuse or
+# ask (it says why), else the command runs after the env file.
+bash_call() { # $1 = the command
+  local cmd out input
+  input=$(python3 -c 'import json,sys,os;print(json.dumps({"session_id":"fake","cwd":os.getcwd(),"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1")
+  while IFS= read -r cmd; do
+    [ -n "$cmd" ] || continue
+    out=$(echo "$input" | bash -c "$cmd" 2>/dev/null)
+    case "$out" in *'"permissionDecision":"deny"'*|*'"permissionDecision":"ask"'*)
+      python3 -c 'import json,sys;o=json.loads(sys.argv[1])["hookSpecificOutput"];print(o["permissionDecision"]+": "+o["permissionDecisionReason"])' "$out"
+      return 1 ;;
+    esac
+  done < <(hooks_of PreToolUse Bash)
+  bash -c ". \"\$CLAUDE_ENV_FILE\"; $1" 2>&1
+}
 # Where its log goes: the sandbox's own CLAUDE_CONFIG_DIR (sandbox.sh), or,
 # for a daemon started before sandbox.sh set it, the same place.
 logdir() {
@@ -234,6 +268,38 @@ reply() { # $1 = a prompt, typed or given at start
       mkdir -p "$dir"
       python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD"
       echo "done."; hook Stop ;;
+    # Those two, then a turn under way for 90 s with five runs of steps, for
+    # the Read view's "› N earlier steps" fold.
+    working*)
+      hook UserPromptSubmit "$line"
+      dir="${CLAUDE_CONFIG_DIR:-$(cd "$(dirname "$0")/.." && pwd)/.sandbox/claude}/projects/sandbox"
+      mkdir -p "$dir"
+      stamp=$(python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD" working)
+      sleep 90
+      python3 "$(dirname "$0")/fake-steps.py" "$dir/fake-$$.jsonl" "$line" "$PWD" working-done "$stamp"
+      echo "done."; hook Stop ;;
+    # A Bash call through the hooks: "run observatory spawn --on pc ...".
+    run\ *)
+      hook UserPromptSubmit "$line"
+      echo "⏺ Bash(${line#run })"
+      said=$(bash_call "${line#run }")
+      printf '%s\n' "$said" | sed 's/^/  ⎿  /'
+      log_said "$line" "$said"
+      hook Stop ;;
+    # Claude Code's own /model and /effort, as 2.1.347 takes them at its
+    # prompt: no turn and no hooks, a line saying what it set, the command
+    # logged as Claude Code logs one, and each one kept in fake-commands.log
+    # beside the thread's log, so a check can read what the app typed.
+    /model\ * | /effort\ *)
+      name="${line%% *}" args="${line#* }"
+      if [ "$name" = /model ]; then echo "  ⎿  Set model to $args and saved as your default for new sessions"
+      else echo "  ⎿  Set effort level to $args (saved as your default for new sessions)"; fi
+      printf '%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$line" >>"$(logdir)/fake-commands.log"
+      python3 -c 'import json,sys,time
+t=time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())
+name,args=sys.argv[1],sys.argv[2]
+for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</command-message>\n<command-args>{args}</command-args>", "<local-command-stdout>Set "+name[1:]+" to "+args+"</local-command-stdout>"):
+    print(json.dumps({"type":"user","isMeta":c.startswith("<local"),"timestamp":t,"message":{"role":"user","content":c}}))' "$name" "$args" >>"$(logdir)/fake-$$.jsonl" ;;
     # A reply ending on a close verdict, logged where the app reads it.
     safe*) verdict "$line" "✅ Safe to close" ;;
     keep*) verdict "$line" "🟠 Keep open: waiting on you" ;;
@@ -253,7 +319,7 @@ reply() { # $1 = a prompt, typed or given at start
 # A task it starts on: the prompts above work as tasks too, so scripts/drive
 # can start one without typing into a terminal.
 case "$1" in
-  ask* | menu* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt*) reply "$1" ;;
+  ask* | menu* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
 while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do reply "$line"; done

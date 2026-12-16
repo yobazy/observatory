@@ -3627,8 +3627,8 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .mark.is-ask {
   color: var(--st-waiting);
 }
-/* An empty state (Marks.tsx Empty): a mark, one short line, one next step.
-   As a slot, a dashed place where a card would sit. */
+/* An empty state (Marks.tsx Empty): an icon (or a mark), one sentence, one
+   next step as a button. As a slot, a dashed place where a card would sit. */
 .empty {
   display: flex;
   align-items: center;
@@ -3644,15 +3644,11 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   align-items: center;
   gap: 6px;
 }
-.empty-act::before {
-  content: "·";
-  margin-right: 2px;
-  color: var(--faint);
-}
 .empty.is-slot {
   justify-content: center;
-  height: 44px;
-  padding: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  text-align: center;
   border: 1px dashed color-mix(in srgb, var(--line) 80%, transparent);
   border-radius: var(--r-md);
   font-size: 11.5px;
@@ -3665,6 +3661,39 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 .empty.inbox-empty {
   justify-content: center;
+}
+/* With an icon: the page's picture over the sentence and its button, set in
+   the middle of the place that's empty. */
+.empty.has-icon {
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 24px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+.empty.has-icon .empty-line {
+  max-width: 42ch;
+  text-wrap: balance;
+}
+.empty.has-icon .empty-act {
+  margin-top: 2px;
+}
+.empty-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--faint);
+}
+.empty-icon.is-good {
+  color: var(--st-done);
+}
+.empty-icon.is-bad {
+  color: var(--st-error);
+}
+.empty-icon.is-ask {
+  color: var(--st-waiting);
 }
 
 .tiles {
@@ -4184,6 +4213,13 @@ td.task-last {
   margin: 10px 0 0;
   font-size: 17px;
   font-weight: 600;
+}
+/* How the page stands, in one sentence under its title (SettingsSummary.tsx). */
+.settings-summary {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
 }
 /* A group of rows: its title above a rounded card, a hairline between rows
    (SettingsKit.tsx). The card's body sits a pixel up, so the first row's line
@@ -4808,6 +4844,104 @@ td.task-last {
   width: 12px;
   height: 12px;
   border-radius: 50%;
+}
+/* Settings › Theme (SettingsTheme.tsx): each theme as a small window in
+   its own colors. */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+.look {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--t-micro) var(--ease-smooth), border-color var(--t-micro) var(--ease-smooth);
+}
+.look:hover {
+  background: var(--shade-hover);
+}
+.look.is-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.look:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.look-preview {
+  display: flex;
+  height: 64px;
+  margin-bottom: 6px;
+  border: 1px solid;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.look-side {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 40%;
+  padding: 7px 6px;
+  border-right: 1px solid;
+}
+.look-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+}
+.look-line {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.85;
+}
+.look-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 3px;
+}
+.look-row .look-line {
+  flex: none;
+}
+.look-dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+}
+.look-bubble {
+  height: 12px;
+  width: 70%;
+  margin-left: auto;
+  border-radius: 5px;
+}
+.look-button {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  width: 22px;
+  height: 7px;
+  border-radius: 4px;
+}
+.look-name {
+  font-weight: 600;
+}
+.look-note {
+  color: var(--muted);
+  font-size: 12px;
 }
 .shortcuts {
   margin: 0;
@@ -6998,15 +7132,50 @@ button.pr-chip:focus-visible {
   color: var(--faint);
   font-size: 11.5px;
 }
-/* Folded, a failed run keeps the last line it printed under its header. */
-.rd-steps-why {
+/* What failed in a run: one line in the error colour under its header,
+   opening to each failed call and what it printed. */
+.rd-steps-warn {
   margin: 2px 0 0 18px;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--st-error) 80%, var(--faint));
+}
+.rd-steps-warn > summary {
+  cursor: default;
+  list-style: none;
+  width: fit-content;
+  max-width: 100%;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: color-mix(in srgb, var(--st-error) 75%, var(--faint));
+}
+.rd-steps-warn > summary::-webkit-details-marker {
+  display: none;
+}
+.rd-steps-warn > summary:hover {
+  color: var(--st-error);
+}
+.rd-steps-warn ul {
+  list-style: none;
+  margin: 6px 0 2px 6px;
+  padding: 2px 0 2px 14px;
+  border-left: 1px solid color-mix(in srgb, var(--st-error) 35%, var(--line));
+  display: grid;
+  gap: 4px;
+  color: var(--faint);
+}
+.rd-steps-warn li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.rd-warn-target {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
+  color: var(--muted);
 }
 /* A call Stop cut short: neither done nor failed. */
 .ts-mark.is-cut {
@@ -7647,6 +7816,31 @@ button.rd-sub:focus-visible .rd-sub-open {
   transform: rotate(90deg);
 }
 .rd-worked:hover {
+  color: var(--muted);
+}
+/* The turn under way's earlier runs of steps, folded over its latest
+   (EarlierSteps.tsx): a line like a run's own header. */
+.rd-earlier-steps {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.rd-earlier-steps::before {
+  content: "›";
+  display: inline-block;
+  width: 14px;
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+  margin-right: 4px;
+}
+.rd-earlier-steps:hover {
   color: var(--muted);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -8565,16 +8759,24 @@ button.rd-sub:focus-visible .rd-sub-open {
   color: var(--faint);
   font-size: 12px;
 }
-.palette-item .palette-age + kbd {
+/* What a row is, on its right: "Thread · observatory · 2h", "Command". */
+.palette-meta {
+  flex: none;
+  margin-left: auto;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.palette-item .palette-meta + kbd {
   margin-left: 0;
 }
 .palette-label {
   font-weight: 550;
   white-space: nowrap;
-}
-.palette-kind {
-  color: var(--muted);
-  font-weight: 450;
 }
 .palette-detail {
   flex: 1;
@@ -11208,24 +11410,14 @@ button.board-main:hover .board-title {
   background: var(--st-error);
 }
 .auto-list {
-  /* The rows' columns, shared with the names over them. */
-  --auto-cols: 9px 8px minmax(140px, 1.3fr) minmax(110px, 1fr) minmax(100px, 0.8fr) minmax(100px, 0.8fr) minmax(140px, 1.4fr);
+  /* The rows' columns: the job and its cadence, last run, health. */
+  --auto-cols: 9px 8px minmax(220px, 2.6fr) minmax(110px, 0.8fr) minmax(160px, 1.4fr);
   display: flex;
   flex-direction: column;
   margin: 0;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--line);
-}
-/* The columns' names once, on the rows' grid (.auto-head). */
-.auto-cols {
-  display: grid;
-  grid-template-columns: var(--auto-cols);
-  column-gap: 12px;
-  padding: 7px 12px 7px 4px;
-  border-bottom: 1px solid var(--line);
-  color: var(--faint);
-  font-size: 11.5px;
 }
 .auto-job {
   border-bottom: 1px solid var(--line);
@@ -12195,9 +12387,6 @@ button.board-main:hover .board-title {
   flex: 1;
   justify-content: center;
 }
-.inbox-rail .inbox-later-head {
-  margin: 12px 8px 4px;
-}
 .inbox-row {
   display: grid;
   gap: 2px;
@@ -12475,14 +12664,6 @@ button.board-main:hover .board-title {
 .inbox-item.is-later:focus-within > :not(.inbox-head),
 .inbox-item.is-later:focus-within .inbox-name {
   opacity: 1;
-}
-.inbox-later-head {
-  margin: 8px 0 -6px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 .inbox-head .inbox-later-btn {
   margin-left: auto;
@@ -15454,6 +15635,12 @@ button.status-row:focus-visible {
 .palette-foot kbd {
   margin-right: 4px;
 }
+.palette-foot > span:not(.palette-foot-where) {
+  white-space: nowrap;
+}
+.palette-cut {
+  margin-left: auto;
+}
 .palette-foot-where,
 .find-count {
   margin-right: auto;
@@ -16498,13 +16685,11 @@ button.status-row:focus-visible {
   display: none;
 }
 
-/* A thread in one line: its plate carries its status, and its name its
-   weight. A second line, smaller and fainter, only when it's worth reading. */
+/* A thread in the river: its plate carries its status, and its name its
+   weight. Its second line, its state word then its latest line, smaller and
+   fainter. */
 .row.is-compact {
   padding: 5px 10px;
-}
-.row.is-one-line {
-  align-items: center;
 }
 .row.is-compact .row-main {
   gap: 1px;
@@ -16783,6 +16968,10 @@ button.status-row:focus-visible {
 }
 .feed-kind.is-failed {
   --k: var(--st-error);
+}
+/* A thread back from Remind me (S120). */
+.feed-kind.is-reminder {
+  --k: var(--accent);
 }
 /* A flagged row's one mark: the flag, no box. */
 .feed-kind.is-followup {

@@ -10,28 +10,47 @@
   underneath on its own.
 -->
 
-### Updates finish by themselves
+### Six themes
 
-An update that has downloaded now installs at a quiet moment: when you're away from the Mac, with nothing typed, no dialog open and no terminal in use. The app saves where you were first (the view, the open thread and its cards, scroll, unsent drafts, the window's place) and reopens there, without taking focus if it was in the background. Afterwards a note says "Updated to 0.x.y · What's new". Settings › Updates › Install updates switches back to Ask me first. This is the first release that has it, so you'll see it working on the next update.
+Night watch, Graphite, Dusk, Moss, Ember and Tide, on the desktop and the iPhone. Settings › Appearance.
 
-### Run free never asks
+### See every thread and what it's doing
 
-A Run free project's Claude threads now start in Claude Code's bypass mode, so nothing stops to ask, not even writes to `.claude/` or git hooks. The hard limits still hold: the Library folder, keys and sign-ins, `sudo`, deleting outside the checkout, force-pushing main, and changes to your shell, git and Claude settings are refused. Run free also works anywhere in your home folder, and a new project picks its level when it's added.
+- A new **Threads** page shows every thread in tabs: Active, Needs you, Working, Done and Archived. You can sort and filter them by project.
+- Each row starts with its state as a coloured word: Needs you, Working, Ready for review, Done. Unread has its own dot.
+- Hover an idle thread's dot to mark it done, with Undo. The pictures it made show under its row.
+- Long lists fold behind a count and show the first five. Decisions you've answered collect under a folded **Resolved**, whether you answered in the Decisions panel or in the thread.
 
-### Everything moves on springs
+### The reply box knows its thread
 
-Dialogs, menus, popovers, pages, toasts and hover cards now leave as smoothly as they arrive. Rows glide when they join, leave or reorder, one selection fill slides between rows, status dots change color smoothly ("done" bounces once, "waiting" wiggles), and presses give at once. With Reduce motion on, it all becomes short fades.
+- A strip under the reply box shows the thread's permission mode, its model and effort, and how much context is left. Click any of them to change it, with each choice explained.
+- When you start a new thread, a **model · effort** button next to Start picks them for that thread only. Your default stays the same.
+- Long pastes become a file, ↑ brings back earlier prompts, and you can steer a thread while it's working.
+- If the thread's machine is offline, the reply box says so and waits.
 
-### A calmer sidebar and Inbox
+### Reading a thread
 
-- Inbox rows are two lines: who and when, then the project, a branch chip when it isn't main, and the last turn as marks (tests, build, pushed, PR, merged, files edited). They're grouped under Waiting on you, Today, Yesterday, This week and Earlier.
-- Thread rows in Projects are one line, with their status as a mark on the plate.
-- A branch's stats are chips: files changed, +N and −N, ↑ to push, ↓ behind.
+- Hover any message to react, reply with a quote, copy it, or get a reminder later (in an hour, this evening, tomorrow morning).
+- While a thread is working, its earlier steps fold behind "› N earlier steps", and a failed step reads as one warning line.
+- **Normal**, **Thinking** or **Verbose** decides how much of the work shows. Set it in Settings › Reading & previews, or for one thread from its ⋯ menu.
+- Diffs are in colour, with the changed words marked. The view stays fast on long threads and keeps your place in each one.
 
-### Pick folders on another machine
+### Decisions you can answer at a glance
 
-Adding a project on pc from the Mac or the phone opens a folder browser instead of a path box: crumbs, Home and Programming shortcuts, and `git` and `project` marks on folders. The button names what it'll do ("Add observatory"), and Go to… still takes a typed path.
+Each option says what picking it will do, and Confirm waits until you've picked one. "3 of 9 ‹ ›" steps through the open decisions.
 
-### The Matrix sees work in motion
+### Find what your threads made
 
-Threads already moving (working, waiting on you, unread, or with an open PR) show in a new In motion list and as rings on the chart, scored by the effort you have left. A started idea whose thread merges moves to Landed, and Do next warns when a project already has several threads moving.
+⌘K finds the pictures, mockups and files your threads made, and says what each result is. ⌘↩ opens one in its app. The app only opens files inside your projects, the temp folders and its own folder, and it never opens a program.
+
+### A thread can start a thread on another machine
+
+An agent can run `observatory spawn --on pc --project <name> "<task>"` to start a thread on another machine you've paired, using the pairing you already have. `--model` and `--effort` choose how that thread runs.
+
+### And smaller things
+
+- Every Settings page opens with one sentence on how things stand.
+- Quiet hours are a day strip with handles, and each machine says when it was last checked.
+- Scheduled jobs read as sentences, grouped into Running, Scheduled and Not running.
+- The inspector opens on the thread's machine, repo and branch, with Plan and Details tabs.
+- Empty places say what will show there, with a button to start.

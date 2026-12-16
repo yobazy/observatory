@@ -75,6 +75,7 @@ import { nextInQueue } from "./nebula/triage";
 import { openQueued } from "./components/TriageQueue";
 import { ReviewView } from "./components/Review";
 import { UncommittedView } from "./components/Uncommitted";
+import { ThreadsPage } from "./components/ThreadsPage";
 import { CompareView } from "./components/Compare";
 import { GridView } from "./components/Grid";
 import { MapView } from "./components/MapView";
@@ -93,7 +94,7 @@ import { previousThread, trackRecent } from "./nebula/recentThreads";
 import { HoverCard } from "./components/Preview";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
-import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock, useSky } from "./appHooks";
+import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";
 import { FindInFiles, QuickOpen } from "./components/QuickOpen";
 import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
@@ -249,7 +250,6 @@ export default function App() {
   useRecentTracking();
   useProjectLogos();
   useMinuteClock();
-  useSky();
   useLeaveUsageOnSelect();
   useEffect(trackRecent, []);
   const { view, preview, prefs } = useAppState();
@@ -522,6 +522,7 @@ export default function App() {
           {view === "inbox" && <InboxView />}
           {view === "review" && <ReviewView key={getState().review ?? ""} />}
           {view === "uncommitted" && <UncommittedView />}
+          {view === "threads" && <ThreadsPage onNewTask={openLaunch} />}
           {view === "compare" && <CompareView />}
           {view === "dispatch" && <DispatchBoard onOpenList={() => openDispatch()} />}
         </ViewStage>

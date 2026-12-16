@@ -104,8 +104,9 @@ export function InspectorChanges({ worktree, agent }: { worktree: Worktree; agen
         ) : diff.files.length === 0 ? (
           <Empty
             className="insp-empty"
+            icon="file"
             mark="good"
-            line={scope === "uncommitted" ? "Nothing uncommitted" : `No changes since ${base}`}
+            line={scope === "uncommitted" ? "Nothing uncommitted. Files a thread edits show here until they're committed." : `No changes since ${base}. What this branch changes shows here.`}
             action={scope === "uncommitted" && base ? { label: "Show branch", run: () => setScope("branch") } : undefined}
           />
         ) : (

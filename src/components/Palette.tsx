@@ -3,7 +3,6 @@ import {
   flash,
   getState,
   openSettings,
-  projectOfWorktree,
   setState,
   sortedProjects,
   threadAgents,
@@ -12,10 +11,8 @@ import {
   type State,
 } from "../nebula/store";
 import { request } from "../nebula/client";
-import { relativeTime, statusLabel, statusReason } from "../nebula/status";
 import { rowMatch } from "../nebula/fuzzy";
 import { hitSegments } from "../nebula/fileText";
-import { statusLook, type Look } from "../nebula/statusShape";
 import { StatusDot } from "./StatusDot";
 import { Marked } from "./QuickOpen";
 import { shipKind } from "../nebula/git";
@@ -27,7 +24,6 @@ import { openCompare } from "../nebula/fanout";
 import { currentEditor, openInEditor } from "./Editor";
 import { selectAgent } from "./Sidebar";
 import type { TextDialogSpec } from "./Dialogs";
-import type { Agent } from "../nebula/types";
 import { homeCard } from "../nebula/cards";
 import { afterClosing, recentThreads } from "../nebula/recentThreads";
 import { cleanTag } from "../nebula/folders";
@@ -35,6 +31,7 @@ import { openMiniBoard } from "../nebula/miniBoardBridge";
 import { toggleInspector } from "../nebula/inspectorStore";
 import { isActive, toggleActive } from "../nebula/organize";
 import { carriedTags, threadAnswersTag, threadTagsOf } from "../nebula/threadtags";
+import { madeItems, taskItem, type Item } from "./paletteRows";
 import { Scrim } from "./Scrim";
 import { settingPlace, settingsEntries } from "../nebula/settingsIndex";
 import { scoreSetting } from "../nebula/settingsSearch";
@@ -45,6 +42,7 @@ import { convoQuery } from "../nebula/convoSearch";
 import { ConvoSearch } from "./ConvoSearch";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { foldAllProjects, getSidebarPrefs, openOnPick, setSidebarPrefs } from "../nebula/sidebarLayout";
+import { openThreads } from "../nebula/threadsNav";
 
 export interface PaletteContext {
   newTask: () => void;
@@ -63,30 +61,13 @@ export interface PaletteContext {
   prompt: (d: TextDialogSpec) => void;
 }
 
-interface Item {
-  id: string;
-  group: "Recent" | "Actions" | "Quick commands" | "Tags" | "Tasks" | "Projects" | "Settings";
-  label: string;
-  /** Said before the label, unmatched: "Setting:". */
-  kind?: string;
-  /** A setting's entry, for what its label and place don't say (its hint, other words). */
-  setting?: SettingEntry;
-  detail?: string;
-  keys?: string;
-  /** A task's thread, or a tag looked for across projects: what "#tag" finds. */
-  agentId?: string;
-  /** A thread's status shape and how long it's been in it ("3m"). */
-  look?: Look;
-  age?: string;
-  tag?: string;
-  run: () => void;
-}
-
 /** A listed item, and where the typed query matched its label and detail. */
 type Shown = { item: Item; label?: number[]; detail?: number[] };
 
 /** How many recent threads head the palette before you type. */
 const RECENT_SHOWN = 5;
+/** Most rows a list shows: the best matches, or the first threads. */
+const SHOWN_MAX = 50;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -102,19 +83,21 @@ function currentWorktree(s: State): string | null {
 function build(s: State, ctx: PaletteContext): Item[] {
   const items: Item[] = [];
   const act = (id: string, label: string, run: () => void, keys?: string, detail?: string) =>
-    items.push({ id: `act:${id}`, group: "Actions", label, run, keys, detail });
+    items.push({ id: `act:${id}`, group: "Actions", label, run, keys, detail, meta: "Command" });
 
   // The threads you had open before this one come first, so ⌘K ↩ goes back.
   recentThreads(s)
     .slice(0, RECENT_SHOWN)
     .forEach((a, i) => items.push({ ...taskItem(s, a), id: `recent:${a.id}`, group: "Recent", keys: i === 0 ? "⌘[" : undefined }));
+  // Then the threads waiting on you.
+  const waiting = waitingAgents(s);
+  for (const a of waiting) items.push({ ...taskItem(s, a), id: `needs:${a.id}`, group: "Needs you" });
 
   if (s.selectedProject) act("new", "New task", ctx.newTask, "⌘N");
   act("dispatch", "Dispatch: paste a to-do list", ctx.dispatch, "⇧⌘N");
   act("dispatch-board", "Dispatch board", () => setState({ view: "dispatch" }));
   if (homeCard()) act("home-edit", "Home settings", ctx.editHome);
   act("home-pick", homeCard() ? "Move Home to another folder…" : "Set Home folder…", ctx.pickHome);
-  const waiting = waitingAgents(s);
   if (waiting.length) act("waiting", "Next task waiting on you", () => selectAgent(waiting[0]), "⌘J", `${waiting.length} waiting`);
 
   const sel = s.selectedSession;
@@ -182,6 +165,9 @@ function build(s: State, ctx: PaletteContext): Item[] {
   act("stages", "Stages: every branch by where it is, across projects", () => setState({ view: "stages" }), "⇧⌘L");
   act("matrix", "Matrix: what to do next, across projects, by value for your time", () => setState({ view: "matrix" }), "⇧⌘R");
   act("inbox", "Decisions: every thread waiting on you to decide something", () => setState({ view: "inbox" }), "⌥⌘J");
+  act("threads", "Threads: every thread across projects and machines", () => openThreads());
+  act("threads-working", "Threads: Working", () => openThreads({ tab: "working" }));
+  act("threads-done", "Threads: Done", () => openThreads({ tab: "done" }));
   act("settings", "Settings", () => openSettings(), "⌘,");
   act("add", "Add a project", ctx.addProject, "⌘O");
   act("projects", "Hide or show projects", ctx.toggleProjects, "⌘B");
@@ -197,7 +183,14 @@ function build(s: State, ctx: PaletteContext): Item[] {
   if (quick) {
     const { project, every } = quickFor(quickCommands(s.prefs), quick.repo, quick.session);
     for (const c of [...project, ...every])
-      items.push({ id: `quick:${c.id}`, group: "Quick commands", label: `Quick: ${c.name}`, detail: quickDetail(c), run: () => void runQuick(c, quick.ref) });
+      items.push({
+        id: `quick:${c.id}`,
+        group: "Quick commands",
+        label: `Quick: ${c.name}`,
+        detail: quickDetail(c),
+        meta: "Quick command",
+        run: () => void runQuick(c, quick.ref),
+      });
   }
 
   const agents = threadAgents(s)
@@ -216,6 +209,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
       group: "Tags",
       label: `Threads tagged #${t}, in every project`,
       detail: `${carrying.length} ${carrying.length === 1 ? "thread" : "threads"} in ${where.size} ${where.size === 1 ? "project" : "projects"}`,
+      meta: "Tag",
       tag: t,
       run: () => {
         ctx.showProjects();
@@ -228,6 +222,8 @@ function build(s: State, ctx: PaletteContext): Item[] {
     });
   }
   for (const a of agents) items.push(taskItem(s, a));
+  // What the threads made: found once you type.
+  items.push(...madeItems(s));
 
   // ⌘1–9 as the sidebar counts them: no hidden project, nor one in a folded folder.
   const keyed = sidebarList(sortedProjects(s), s.prefs).keyed;
@@ -238,6 +234,7 @@ function build(s: State, ctx: PaletteContext): Item[] {
       group: "Projects",
       label: p.name,
       detail: p.repo_path.replace(/^\/Users\/[^/]+/, "~"),
+      meta: "Project",
       keys: i >= 0 && i < 9 ? `⌘${i + 1}` : undefined,
       run: () => {
         setSidebarPrefs((sp) => openOnPick(sp, p.id));
@@ -252,10 +249,10 @@ function build(s: State, ctx: PaletteContext): Item[] {
     items.push({
       id: `setting:${e.id}`,
       group: "Settings",
-      kind: "Setting:",
       label: e.label,
       detail: settingPlace(e).replace(" › ", " · "),
       setting: e,
+      meta: "Setting",
       run: () => openSettings({ tab: e.tab, row: e.id }),
     });
   }
@@ -271,22 +268,19 @@ function settingMatch(q: string, e: SettingEntry): ReturnType<typeof rowMatch> {
   return rowMatch(q, e.label, settingPlace(e).replace(" › ", " · ")) ?? { score: 1, label: [], detail: [] };
 }
 
-function taskItem(s: State, a: Agent): Item {
-  const wt = s.worktrees[a.worktree_id];
-  const project = projectOfWorktree(s, a.worktree_id);
-  const where = [project?.name, wt && !wt.is_main ? wt.branch : null].filter(Boolean).join(" · ");
-  const tags = threadTagsOf(s.prefs, a.id).map((t) => `#${t}`);
-  return {
-    id: `task:${a.id}`,
-    group: "Tasks",
-    label: a.name,
-    detail: [statusLabel(a), where, ...(tags.length ? [tags.join(" ")] : [])].join(" · "),
-    agentId: a.id,
-    look: statusLook(a, statusReason(a)),
-    age: relativeTime(a.status_changed_at),
-    run: () => selectAgent(a),
-  };
+/** How `item` matches `q`: its label and detail, and the words it's found
+ *  by but doesn't show (`find`), whose hits aren't marked. */
+function itemMatch(q: string, item: Item): ReturnType<typeof rowMatch> {
+  if (item.setting) return settingMatch(q, item.setting);
+  if (!item.find) return rowMatch(q, item.label, item.detail);
+  const detail = item.detail ?? "";
+  const m = rowMatch(q, item.label, detail ? `${detail} · ${item.find}` : item.find);
+  const shown = [...detail].length;
+  return m && { ...m, detail: m.detail.filter((i) => i < shown) };
 }
+
+/** The first `max` of `rows`, and whether some were left out. */
+const firstOf = <T,>(rows: T[], max = SHOWN_MAX) => ({ rows: rows.slice(0, max), cut: rows.length > max });
 
 /** ⌘K: every task, project and action in one list you can type to filter. */
 export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => void }) {
@@ -300,33 +294,40 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
   const convo = convoQuery(query);
   const convoKeys = useRef<((e: React.KeyboardEvent<HTMLInputElement>) => boolean) | null>(null);
 
-  // What's listed, each with the characters its match landed on.
-  const shown = useMemo((): Shown[] => {
+  // What's listed, each with the characters its match landed on, and
+  // whether a list was cut short.
+  const { rows: shown, cut } = useMemo((): { rows: Shown[]; cut: boolean } => {
     const q = query.trim();
-    if (convoQuery(q) !== null) return [];
+    if (convoQuery(q) !== null) return { rows: [], cut: false };
+    // Before you type: Recent, then what needs you, then the rest; the
+    // threads waiting on you aren't listed twice.
     if (!q) {
-      let tasks = 0;
-      return all
-        .filter((i) => i.group !== "Tags" && i.group !== "Settings" && (i.group !== "Tasks" || tasks++ < 40))
-        .map((item) => ({ item }));
+      const needs = new Set(all.filter((i) => i.group === "Needs you").map((i) => i.agentId));
+      const tasks = firstOf(all.filter((i) => i.group === "Tasks" && !needs.has(i.agentId)));
+      const listed = new Set(tasks.rows);
+      return {
+        rows: all.filter((i) => !["Tags", "Settings", "Made", "Tasks"].includes(i.group) || listed.has(i)).map((item) => ({ item })),
+        cut: tasks.cut,
+      };
     }
     // "#tag": the tags that start so, then every project's threads carrying one.
     if (q.startsWith("#")) {
       const want = cleanTag(q);
       const prefs = getState().prefs;
-      return all
-        .filter((i) => (i.tag ? !want || i.tag.startsWith(want) : i.group === "Tasks" && i.agentId && (!want || threadAnswersTag(prefs, i.agentId, want))))
-        .slice(0, 60)
-        .map((item) => ({ item }));
+      const { rows, cut } = firstOf(
+        all.filter((i) => (i.tag ? !want || i.tag.startsWith(want) : i.group === "Tasks" && i.agentId && (!want || threadAnswersTag(prefs, i.agentId, want)))),
+      );
+      return { rows: rows.map((item) => ({ item })), cut };
     }
     // Typing searches every task once; the recent ones are among them.
-    return all
-      .filter((i) => i.group !== "Recent")
-      .map((item) => ({ item, m: item.setting ? settingMatch(q, item.setting) : rowMatch(q, item.label, item.detail) }))
-      .filter((r) => r.m)
-      .sort((a, b) => b.m!.score - a.m!.score)
-      .slice(0, 60)
-      .map(({ item, m }) => ({ item, label: m!.label, detail: m!.detail }));
+    const { rows, cut } = firstOf(
+      all
+        .filter((i) => i.group !== "Recent" && i.group !== "Needs you")
+        .map((item) => ({ item, m: itemMatch(q, item) }))
+        .filter((r) => r.m)
+        .sort((a, b) => b.m!.score - a.m!.score),
+    );
+    return { rows: rows.map(({ item, m }) => ({ item, label: m!.label, detail: m!.detail })), cut };
   }, [all, query]);
 
   // Focus comes back to where it was (the terminal, usually) on close.
@@ -342,10 +343,11 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
     list.current?.querySelector(".is-hover")?.scrollIntoView({ block: "nearest" });
   }, [hover]);
 
-  const pick = (item: Item | undefined) => {
+  // ⌘↩ (or ⌘-click): a thread in its own window, a file in its own app.
+  const pick = (item: Item | undefined, apart = false) => {
     if (!item) return;
     onClose();
-    item.run();
+    (apart && item.openNew ? item.openNew : item.run)();
   };
 
   let lastGroup = "";
@@ -374,7 +376,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
             if (e.key === "Tab" && convo === null) setQuery(`?${query}`);
             else if (e.key === "ArrowDown") setHover((h) => Math.max(0, Math.min(h + 1, shown.length - 1)));
             else if (e.key === "ArrowUp") setHover((h) => Math.max(h - 1, 0));
-            else if (e.key === "Enter") pick(shown[hover]?.item);
+            else if (e.key === "Enter") pick(shown[hover]?.item, e.metaKey || e.ctrlKey);
             else if (e.key === "Escape") onClose();
             else return;
             e.preventDefault();
@@ -395,11 +397,10 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
                   aria-selected={i === hover}
                   className={`palette-item${i === hover ? " is-hover" : ""}`}
                   onMouseMove={() => setHover(i)}
-                  onClick={() => pick(item)}
+                  onClick={(e) => pick(item, e.metaKey || e.ctrlKey)}
                 >
                   {item.look ? <StatusDot look={item.look} /> : <span className="palette-dot" aria-hidden />}
                   <span className="palette-label">
-                    {item.kind && <span className="palette-kind">{item.kind} </span>}
                     <Marked parts={hitSegments(item.label, label ?? [])} />
                   </span>
                   {item.detail && (
@@ -407,7 +408,7 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
                       <Marked parts={hitSegments(item.detail, detail ?? [])} />
                     </span>
                   )}
-                  {item.age && <span className="palette-age">{item.age}</span>}
+                  <span className="palette-meta">{item.meta}</span>
                   {item.keys && <kbd>{item.keys}</kbd>}
                 </div>
               </li>
@@ -419,15 +420,19 @@ export function Palette({ ctx, onClose }: { ctx: PaletteContext; onClose: () => 
           <span>
             <kbd>↵</kbd> Open
           </span>
+          {convo === null && (
+            <span>
+              <kbd>⌘↵</kbd> Open in new window
+            </span>
+          )}
           <span>
-            <kbd>Esc</kbd> Close
-          </span>
-          <span>
-            <kbd>↑↓</kbd> Move
+            <kbd>Esc</kbd>
+            {convo !== null && " Close"}
           </span>
           <span>
             <kbd>Tab</kbd> {convo === null ? "Search conversations" : "Scope"}
           </span>
+          {convo === null && cut && <span className="palette-cut">Showing the best {SHOWN_MAX}.</span>}
         </footer>
       </div>
     </Scrim>

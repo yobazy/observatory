@@ -1,11 +1,14 @@
-// The desktop app's look: nebula's shared `theme` setting picks the accent
-// (the same ten names the TUI cycles, so changing it in either app changes
-// both), and a desktop-only mode picks the surfaces.
+// The desktop app's look: a theme (palettes.ts, shared with the iPhone app)
+// picks the surfaces, text and its own accent; a desktop-only mode picks its
+// shade; and nebula's shared `theme` setting can swap the accent (the same
+// ten names the TUI cycles, so changing it in either app changes both).
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { loadSettings } from "./settings";
 import { getState, setState, subscribe } from "./store";
+import { DEFAULT_LOOK, lookOf, paletteOf, type Palette } from "./palettes";
+import { followClock } from "./sky";
 import type { FolderPrefs } from "./folders";
 import type { ProjectIconChoice } from "./projectIcons";
 import type { PriorityPrefs } from "./priority";
@@ -25,6 +28,7 @@ import type { QuickEntryPrefs } from "./quickEntry";
 import type { NotePrefs } from "./branchNotes";
 import type { HiddenPrefs } from "./hiddenProjects";
 import type { PushPrefKeys } from "./pushPrefs";
+import type { ReadDetail } from "./readDetail";
 
 export type Mode = "system" | "dark" | "black" | "light";
 export const MODES: { id: Mode; label: string }[] = [
@@ -69,6 +73,8 @@ export interface DesktopPrefs
     HiddenPrefs,
     PushPrefKeys {
   mode?: Mode;
+  /** The theme, a palettes.ts LOOKS id; Night watch when unset. */
+  look?: string;
   /** The sidebar cat (`Pet.tsx`); on unless turned off. */
   pet?: boolean;
   /** Closing the window keeps the app in the menu bar (desktop.ts); on
@@ -110,6 +116,17 @@ export interface DesktopPrefs
   /** The Read view as a chat (S101): your messages as bubbles in the
    *  project's colour, times as dividers. On unless off. */
   chatBubbles?: boolean;
+  /** How much of the work the Read view shows (S137, readDetail.ts);
+   *  Normal when unset. */
+  readDetail?: ReadDetail;
+  /** A thread's own level, set from its band's ⋯, by agent id. */
+  threadReadDetail?: Record<string, ReadDetail>;
+  /** Under each thread's row in the sidebar, the newest pictures it made
+   *  (S127, RowMade.tsx); on unless off. */
+  madeUnderRows?: boolean;
+  /** A decision's recommended option starts picked, so Confirm is on at
+   *  once (S124). Off unless on. */
+  preselectRecommended?: boolean;
   /** Where Save as note writes a reply (notes.rs), such as an Obsidian vault. */
   notesFolder?: string;
   /** Where Add a project clones and creates new projects (S88); unset, ~/Programming or home. */
@@ -296,15 +313,49 @@ export function resolvedMode(mode: Mode | undefined): Exclude<Mode, "system"> {
   return mode;
 }
 
+/** The surfaces and text a theme other than Night watch sets on the
+ *  document; Night watch's are styles.css's own. */
+const PALETTE_VARS: [keyof Palette, string][] = [
+  ["night", "--night"],
+  ["panel", "--panel"],
+  ["raised", "--raised"],
+  ["line", "--line"],
+  ["term", "--term"],
+  ["bubble", "--bubble"],
+  ["text", "--text"],
+  ["muted", "--muted"],
+  ["faint", "--faint"],
+];
+
+let stopSky: (() => void) | null = null;
+
 function apply() {
   const { prefs, theme } = getState();
   const mode = resolvedMode(prefs.mode);
-  const accent = ACCENTS[themeName(theme)];
+  const look = lookOf(prefs.look);
+  const own = look.id !== DEFAULT_LOOK;
+  const palette = paletteOf(look.id, mode);
+  const accentName = themeName(theme);
   const root = document.documentElement;
   root.dataset.mode = mode;
-  root.dataset.accent = themeName(theme);
-  root.style.setProperty("--accent", mode === "light" ? accent.light : accent.dark);
-  root.style.setProperty("--accent-ink", mode === "light" ? "#ffffff" : "#121726");
+  root.dataset.look = look.id;
+  root.dataset.accent = accentName;
+  // Night watch's night blue follows the clock in its dark shade (sky.ts).
+  // Stopped before a theme's own surfaces go on, since stopping clears them,
+  // and started after Night watch's are cleared, so its colors stay.
+  const sky = mode === "dark" && !own;
+  if (!sky && stopSky) {
+    stopSky();
+    stopSky = null;
+  }
+  for (const [key, name] of PALETTE_VARS) {
+    if (own) root.style.setProperty(name, palette[key]);
+    else if (!stopSky) root.style.removeProperty(name);
+  }
+  if (sky && !stopSky) stopSky = followClock();
+  const accent = accentName === "default" ? palette.accent : ACCENTS[accentName][mode === "light" ? "light" : "dark"];
+  root.style.setProperty("--accent", accent);
+  root.style.setProperty("--accent-ink", mode === "light" ? "#ffffff" : own ? palette.panel : "#121726");
   root.style.colorScheme = mode === "light" ? "light" : "dark";
   if (getState().mode !== mode) setState({ mode });
 }
@@ -335,7 +386,7 @@ export function useTheme() {
     let last = "";
     const offStore = subscribe(() => {
       const { prefs, theme } = getState();
-      const key = `${prefs.mode}|${theme}`;
+      const key = `${prefs.mode}|${prefs.look}|${theme}`;
       if (key !== last) {
         last = key;
         apply();

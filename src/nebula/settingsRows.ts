@@ -85,7 +85,8 @@ const rows = (tab: SettingsTab, group: string | undefined, list: Hand[]): Settin
 export const HAND_ROWS: SettingEntry[] = [
   ...rows("Appearance", "Desktop app", [
     { id: "app-mode", label: "Appearance", hint: "System follows macOS. Black is pure black, for OLED screens.", keywords: ["dark", "light", "black", "mode", "theme"] },
-    { id: "color-theme", label: "Color theme", hint: "The accent color, shared with the TUI's theme.", keywords: ["accent", "colour"] },
+    { id: "app-theme", label: "Theme", hint: "The window's colors, in the appearance above. The iPhone app has the same themes, in its own Settings.", keywords: ["theme", "colors", "colours", "palette", "look", "graphite", "dusk", "moss", "ember", "tide"] },
+    { id: "color-theme", label: "Accent", hint: "Default is the theme's own. The others are shared with the TUI's theme.", keywords: ["accent", "colour", "color theme"] },
     { id: "sidebar-cat", label: "Sidebar cat", hint: "A pixel cat that plays at the bottom of the sidebar, and one that keeps a working thread company in the Read view.", keywords: ["pet"] },
     { id: "status-bar", label: "Status bar", hint: "A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon." },
     { id: "one-column-sidebar", label: "One-column sidebar", hint: "Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.", keywords: ["layout", "river", "rail"] },
@@ -97,6 +98,9 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Sessions", "Finished threads", [
     { id: "auto-close", label: "Close safe threads after a day", hint: "A thread whose last reply ends Safe to close is archived once it has sat finished for 24 hours.", keywords: ["archive"] },
+  ]),
+  ...rows("Sessions", "Thread rows", [
+    { id: "made-under-rows", label: "Show what threads made under them", hint: "The newest pictures a thread made, small under its row in the sidebar.", keywords: ["thumbnails", "pictures", "images", "screenshots"] },
   ]),
   ...rows("Sessions", "Worktrees", [
     { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
@@ -115,6 +119,8 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "reader-text-size", label: "Text size", hint: "How large replies read when a thread is shown as Read.", keywords: ["font"] },
     { id: "reader-width", label: "Width", hint: "A column kept to a comfortable line length, or the whole pane." },
     { id: "chat-bubbles", label: "Chat bubbles", hint: "Your messages in the project's colour and replies in soft bubbles, with the time only where time has passed.", keywords: ["messages", "colour", "color", "time"] },
+    { id: "read-detail", label: "Detail", hint: "How much of the work a thread shows as Read: Normal, Thinking or Verbose. A thread's ⋯ can set its own.", keywords: ["normal", "thinking", "verbose", "steps", "tool calls", "output"] },
+    { id: "preselect-recommended", label: "Preselect the recommended option", hint: "A decision starts with the reply's own pick picked, so Confirm sends it at once. Off, Confirm waits for you to pick.", keywords: ["decision", "confirm", "default", "pick"] },
     { id: "notes-folder", label: "Notes folder", hint: "Where Save as note on a reply writes it, as Markdown: an Obsidian vault, or any folder.", keywords: ["obsidian", "vault"] },
   ]),
   ...rows("Reading & previews", "Previews", [

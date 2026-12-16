@@ -30,7 +30,7 @@ export function ThreadTerm({ agent, focused, onFocus }: { agent: Agent; focused:
 
   useEffect(() => {
     if (term.current) term.current.options.theme = terminalTheme(mode);
-  }, [mode]);
+  }, [mode, prefs.look]);
 
   useEffect(() => {
     if (!host.current || !connected) return;

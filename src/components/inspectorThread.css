@@ -1,0 +1,161 @@
+/* The inspector's head and its Plan and Details tabs (InspectorThread.tsx). */
+
+/* Six tabs in a 320px panel: smaller and closer together than the band's
+   own. Past that they scroll, the one it's on kept in view. */
+.inspector .insp-head {
+  gap: 2px;
+  padding-left: 4px;
+}
+.insp-head .insp-tabs {
+  gap: 0;
+}
+.insp-tabs .band-tab {
+  gap: 3px;
+  padding: 0 5px;
+  font-size: 12px;
+}
+.insp-tabs .insp-tab-count {
+  min-width: 14px;
+  padding: 0 3px;
+}
+
+.insp-where {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 14px 9px;
+  border-bottom: 1px solid var(--line);
+}
+.insp-where-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.insp-where .machine-tag {
+  margin-left: 0;
+}
+.insp-where-here {
+  flex: none;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.insp-where-here::after {
+  content: "·";
+  margin-left: 6px;
+  color: var(--faint);
+}
+.insp-where-repo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.insp-where-glyph {
+  flex: none;
+  color: var(--faint);
+}
+.insp-where-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font: 12px var(--mono);
+  user-select: text;
+}
+.insp-where-copy {
+  flex: none;
+  margin-left: auto;
+}
+.insp-where-path {
+  margin: 0;
+  color: var(--faint);
+  font: 11px/1.45 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.insp-plan-count,
+.insp-plan-when {
+  flex: none;
+  margin: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.insp-plan .rd-todos {
+  align-self: stretch;
+  margin: 0;
+}
+
+.insp-details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 14px;
+  align-self: stretch;
+  margin: 0;
+}
+.insp-detail {
+  display: contents;
+}
+.insp-detail dt {
+  color: var(--faint);
+}
+.insp-detail dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.insp-mcp {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.insp-mcp-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.insp-mcp-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--st-done);
+}
+.insp-mcp-row.is-connecting .insp-mcp-dot {
+  background: var(--st-running);
+}
+.insp-mcp-row.is-needs-auth .insp-mcp-dot {
+  background: var(--amber);
+}
+.insp-mcp-row.is-failed .insp-mcp-dot {
+  background: var(--st-error);
+}
+.insp-mcp-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.insp-mcp-state {
+  flex: none;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.insp-mcp-row.is-failed .insp-mcp-state {
+  color: var(--st-error);
+}
+.insp-mcp-row.is-needs-auth .insp-mcp-state {
+  color: var(--amber);
+}

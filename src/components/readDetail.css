@@ -1,0 +1,104 @@
+/* Settings › Read view › Detail (SettingsReadDetail.tsx): each level drawn as
+   a tiny thread in the theme's own colors, on the .look cards Theme uses. */
+.rdl-looks {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+}
+.rdl-preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  height: 76px;
+  margin-bottom: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--night);
+  overflow: hidden;
+}
+.rdl-line {
+  display: block;
+  flex: none;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--faint);
+  opacity: 0.85;
+}
+.rdl-line.is-reply {
+  background: var(--text);
+  opacity: 0.7;
+}
+/* Your message, at the right. */
+.rdl-you {
+  flex: none;
+  width: 45%;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 4px;
+  background: var(--raised);
+}
+/* A run of steps folded to a line: a chevron and its sentence. */
+.rdl-step {
+  position: relative;
+  flex: none;
+  width: 60%;
+  height: 3px;
+  margin-left: 7px;
+  border-radius: 2px;
+  background: var(--muted);
+  opacity: 0.8;
+}
+.rdl-step::before {
+  content: "";
+  position: absolute;
+  left: -7px;
+  top: -1px;
+  width: 3px;
+  height: 3px;
+  border-right: 1px solid var(--muted);
+  border-bottom: 1px solid var(--muted);
+  transform: rotate(-45deg);
+}
+.rdl-step.is-open::before {
+  transform: rotate(45deg);
+  top: -2px;
+}
+/* Each call under an open run, with its check. */
+.rdl-call {
+  position: relative;
+  flex: none;
+  width: 50%;
+  height: 3px;
+  margin-left: 14px;
+  border-radius: 2px;
+  background: var(--faint);
+}
+.rdl-call::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: -0.5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--st-done);
+}
+/* A call's output, in its box. */
+.rdl-out {
+  flex: none;
+  height: 10px;
+  margin-left: 14px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--term);
+}
+/* What it thought, open: faint lines with a rule at their left. */
+.rdl-thought {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 3px;
+  margin-left: 2px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}

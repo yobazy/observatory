@@ -59,6 +59,14 @@ export const SCALES: Record<Field, Step[]> = {
 
 export const FIELDS: Field[] = ["reach", "impact", "confidence", "effort"];
 export const FIELD_LABEL: Record<Field, string> = { reach: "Reach", impact: "Impact", confidence: "Confidence", effort: "Effort" };
+/** What each field measures, on hover: a step's words alone ("a hunch")
+ *  don't say of what. */
+export const FIELD_ASKS: Record<Field, string> = {
+  reach: "Who it helps",
+  impact: "How much it helps them",
+  confidence: "How sure you are it pays off as hoped",
+  effort: "Your own time on it, not the agent's",
+};
 
 /** Reach when neither the idea nor its project has one. */
 export const DEFAULT_REACH = 1;

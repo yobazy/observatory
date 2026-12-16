@@ -28,12 +28,13 @@
 //! - Reads, edits and paths outside the project ask, `~/Library` is refused,
 //!   except in your note folders (`notes.rs`), which take both, and reads
 //!   of Observatory's own moments, which a moment task is told to read.
-//! - `nebula spawn` only in its own project, and `nebula ask`/`send` only to
-//!   threads in its project (or `Lead`, the top lead). Work elsewhere goes
-//!   through the top lead, which each reason says.
+//! - `nebula spawn` (and `observatory spawn`, on another machine) only in
+//!   its own project, and `nebula ask`/`send` only to threads in its project
+//!   (or `Lead`, the top lead). Work elsewhere goes through the top lead,
+//!   which each reason says.
 //! - A card with "Keep threads to this project" off lets its threads through.
 //!
-//! Each `nebula spawn` the guard lets through gets a line in `spawns.log`,
+//! Each spawn the guard lets through gets a line in `spawns.log`,
 //! beside `scopes.json`, so the app can tell who started the new thread.
 //!
 //! The older `--lead-guard` hook (S31, in a lead's main checkout only) still
@@ -51,8 +52,12 @@ mod folders;
 mod lead_tests;
 mod notes;
 mod shell_paths;
+mod shell_split;
+#[cfg(test)]
+mod spawn_on_tests;
 
 use folders::{SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
+pub(crate) use shell_split::{segments, subcommand, words};
 
 /// The flag S31's per-lead hook runs the guard with.
 pub const FLAG: &str = "--lead-guard";
@@ -205,7 +210,7 @@ impl Guard {
         for (i, w) in words.iter().enumerate() {
             let next = subcommand(&words[i + 1..]);
             let name = w.rsplit('/').next().unwrap_or(w);
-            if name == "nebula" {
+            if name == "nebula" || (name == "observatory" && next == Some("spawn")) {
                 if let Some(sub) = next {
                     // The top lead starts tasks in any project (3B).
                     let starts = sub == "spawn"
@@ -218,7 +223,7 @@ impl Guard {
                                 == Some("spawn"));
                     if !NEBULA_OK.contains(&sub) && !(self.top && starts) {
                         return Verdict::Deny(format!(
-                            "A lead doesn't run `nebula {sub}`: Observatory starts and sends for it, within its level. Write an action line instead."
+                            "A lead doesn't run `{name} {sub}`: Observatory starts and sends for it, within its level. Write an action line instead."
                         ));
                     }
                 }
@@ -279,100 +284,7 @@ impl Guard {
     }
 }
 
-/// A command's words, near enough: split on spaces and shell operators,
-/// quotes dropped.
-pub(crate) fn words(command: &str) -> Vec<String> {
-    command
-        .split(|c: char| {
-            c.is_whitespace() || matches!(c, ';' | '|' | '&' | '(' | ')' | '<' | '>' | '`')
-        })
-        .map(|w| w.trim_matches(|c| c == '"' || c == '\''))
-        .filter(|w| !w.is_empty())
-        .map(String::from)
-        .collect()
-}
-
-/// The subcommand in a program's arguments: the first word that isn't a
-/// flag, skipping `-C <dir>` and `-c <key=value>` as git takes them.
-pub(crate) fn subcommand(args: &[String]) -> Option<&str> {
-    let mut i = 0;
-    while let Some(a) = args.get(i) {
-        if a == "-C" || a == "-c" {
-            i += 2;
-        } else if a.starts_with('-') {
-            i += 1;
-        } else {
-            return Some(a);
-        }
-    }
-    None
-}
-
-// ---- reading a command more closely ----
-
-/// A command line as the shell splits it: one list of words per simple
-/// command (`a && b; c | d` is four), quotes kept together and taken off.
-pub(crate) fn segments(command: &str) -> Vec<Vec<String>> {
-    let mut out = Vec::new();
-    let mut seg: Vec<String> = Vec::new();
-    let mut word = String::new();
-    let mut in_word = false;
-    let mut chars = command.chars().peekable();
-    let mut quote: Option<char> = None;
-    while let Some(c) = chars.next() {
-        match quote {
-            Some('\'') if c == '\'' => quote = None,
-            Some('"') if c == '"' => quote = None,
-            Some('"') if c == '\\' => {
-                if let Some(n) = chars.next() {
-                    word.push(n);
-                }
-            }
-            Some(_) => word.push(c),
-            None => match c {
-                '\'' | '"' => {
-                    quote = Some(c);
-                    in_word = true;
-                }
-                '\\' => {
-                    if let Some(n) = chars.next() {
-                        word.push(n);
-                        in_word = true;
-                    }
-                }
-                ';' | '|' | '&' | '(' | ')' | '\n' | '`' => {
-                    if in_word {
-                        seg.push(std::mem::take(&mut word));
-                        in_word = false;
-                    }
-                    if !seg.is_empty() {
-                        out.push(std::mem::take(&mut seg));
-                    }
-                }
-                c if c.is_whitespace() => {
-                    if in_word {
-                        seg.push(std::mem::take(&mut word));
-                        in_word = false;
-                    }
-                }
-                c => {
-                    word.push(c);
-                    in_word = true;
-                }
-            },
-        }
-    }
-    if in_word {
-        seg.push(word);
-    }
-    if !seg.is_empty() {
-        out.push(seg);
-    }
-    out
-}
-
-/// nebula's flags that take a value, as `spawn`, `ask` and `orchestrator`
-/// take them.
+/// The flags that take a value, as nebula's `spawn`, `ask` and `orchestrator` and `observatory spawn` take them.
 const NEBULA_VALUED: &[&str] = &[
     "--kind",
     "--worktree",
@@ -382,27 +294,33 @@ const NEBULA_VALUED: &[&str] = &[
     "--bytes",
     "--tab",
     "--model",
+    "--effort",
+    "--on",
 ];
 
 /// One `nebula …` in a command: its subcommand (`orchestrator spawn` reads as
 /// `spawn`), the project it names, and its other words.
 #[derive(Debug, PartialEq, Eq)]
 struct NebulaCall {
+    /// `nebula`, or `observatory` for its `spawn`.
+    via: String,
     sub: String,
     project: Option<String>,
     args: Vec<String>,
 }
 
-/// Every `nebula …` in a command.
+/// Every `nebula …` in a command, and `observatory spawn` (S138), which
+/// starts a thread on another machine and is judged as `nebula spawn` is.
 fn nebula_calls(command: &str) -> Vec<NebulaCall> {
     let mut out = Vec::new();
     for seg in segments(command) {
         let Some(at) = seg
             .iter()
-            .position(|w| w.rsplit('/').next() == Some("nebula"))
+            .position(|w| matches!(w.rsplit('/').next(), Some("nebula" | "observatory")))
         else {
             continue;
         };
+        let via = seg[at].rsplit('/').next().unwrap_or_default().to_string();
         let mut rest = seg[at + 1..].iter();
         let Some(mut sub) = rest.next().cloned() else {
             continue;
@@ -410,6 +328,9 @@ fn nebula_calls(command: &str) -> Vec<NebulaCall> {
         if sub == "orchestrator" {
             let Some(s) = rest.next() else { continue };
             sub = s.clone();
+        }
+        if via == "observatory" && sub != "spawn" {
+            continue;
         }
         let mut project = None;
         let mut args = Vec::new();
@@ -427,7 +348,12 @@ fn nebula_calls(command: &str) -> Vec<NebulaCall> {
                 args.push(w.clone());
             }
         }
-        out.push(NebulaCall { sub, project, args });
+        out.push(NebulaCall {
+            via,
+            sub,
+            project,
+            args,
+        });
     }
     out
 }
@@ -731,7 +657,8 @@ impl TaskGuard<'_> {
             let v = match call.sub.as_str() {
                 "spawn" => match call.project.as_deref() {
                     Some(p) if !self.mine(p) => Verdict::Deny(self.leaving(format!(
-                        "`nebula spawn --project {p}` would start a thread outside {}.",
+                        "`{} spawn --project {p}` would start a thread outside {}.",
+                        call.via,
                         self.project()
                     ))),
                     _ => Verdict::Allow,
@@ -1216,6 +1143,8 @@ fn sync(dir: &Path, exe: &str, scopes: &Scopes, worktrees: &[String]) -> Result<
         .iter()
         .filter_map(|w| rewrite(Path::new(w), build(), Some(&command)).err())
         .collect();
+    // And how its threads get `observatory spawn` and their token (S138).
+    crate::spawn_on::sync_env_hook(worktrees, build(), exe);
     match failed.first() {
         None => Ok(()),
         Some(first) if failed.len() == 1 => Err(first.clone()),
@@ -1243,7 +1172,7 @@ mod tests {
 
     // ---- S32: every thread kept to its project ----
 
-    fn scope(id: &str, kind: Kind, project: &str, worktree: &str) -> Scope {
+    pub(super) fn scope(id: &str, kind: Kind, project: &str, worktree: &str) -> Scope {
         let repo = format!("/Users/me/code/{project}");
         Scope {
             id: id.into(),
@@ -1265,7 +1194,7 @@ mod tests {
         }
     }
 
-    fn fleet() -> Scopes {
+    pub(super) fn fleet() -> Scopes {
         let mut lead = scope("lead-shop", Kind::Lead, "shop", "main");
         lead.name = "Lead shop".into();
         let mut top = scope("top", Kind::Top, "home", "main");
@@ -1281,9 +1210,9 @@ mod tests {
         }
     }
 
-    const HOME: &str = "/Users/me";
+    pub(super) const HOME: &str = "/Users/me";
 
-    fn call(id: &str, tool: &str, input: Value) -> Verdict {
+    pub(super) fn call(id: &str, tool: &str, input: Value) -> Verdict {
         let all = fleet();
         let me = all.get(id).unwrap();
         let c = json!({ "tool_name": tool, "tool_input": input, "cwd": me.worktree_path });
@@ -1830,6 +1759,7 @@ mod tests {
         assert_eq!(
             nebula_calls("/opt/bin/nebula orchestrator spawn --project=api --worktree x do it"),
             vec![NebulaCall {
+                via: "nebula".into(),
                 sub: "spawn".into(),
                 project: Some("api".into()),
                 args: vec!["do".into(), "it".into()],

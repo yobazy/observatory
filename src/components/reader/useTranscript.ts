@@ -7,6 +7,7 @@ import { useStandIn } from "../../nebula/pane";
 import { merge, type Transcript } from "../../nebula/transcript";
 import { keepMeter } from "../../nebula/contextGauge";
 import { waitingFrom } from "../../nebula/subagents";
+import { noteMadeFrom } from "../../nebula/madeStore";
 import { LOADING_CUE_MS, NOTHING_SAID, readError, readerView, type ReaderView } from "../../nebula/readerView";
 import type { Agent } from "../../nebula/types";
 
@@ -80,7 +81,7 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
         const end = entries.length ? entries[entries.length - 1].n : null;
         const waiting = waitingFrom(entries);
         last.current = { session, from: end === null || waiting === null ? end : Math.min(end, waiting) };
-        // The gauge, compactions and limit keep their objects too while unchanged.
+        // The gauge, compactions, limit and servers keep their objects too while unchanged.
         const meter = keepMeter(prev, t);
         const same =
           prev &&
@@ -89,7 +90,8 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
           (t.turnEndedAt ?? null) === (prev.turnEndedAt ?? null) &&
           meter.context === prev.context &&
           meter.compactions === prev.compactions &&
-          meter.limit === prev.limit;
+          meter.limit === prev.limit &&
+          meter.mcp === prev.mcp;
         if (same && !was.missing && !was.error) return was;
         return { session, got: same ? prev : { entries, dropped: t.dropped, turnEndedAt: t.turnEndedAt, ...meter }, missing: false, error: null };
       });
@@ -105,6 +107,12 @@ export function useTranscriptRead(agent: Agent): TranscriptRead {
       window.clearInterval(timer);
     };
   }, [session, agent.id, agent.kind, agent.status, agent.status_changed_at]);
+
+  // The files its replies name, for ⌘K's Made (madeStore.ts).
+  const entries = now.got?.entries;
+  useEffect(() => {
+    if (entries) noteMadeFrom(agent, entries);
+  }, [entries, agent.id]);
 
   // Fast reads paint nothing; a slow one says it's reading after a moment.
   const waiting = !!session && !now.got && !now.missing && !now.error;

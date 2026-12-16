@@ -10,12 +10,13 @@ import type { EntryPlan } from "../../nebula/readerTodos";
 import type { ChangedFile } from "../../nebula/readerFiles";
 import type { Subagent } from "../../nebula/subagents";
 import type { TCompaction } from "../../nebula/contextGauge";
+import type { ReadOpens } from "../../nebula/readDetail";
 import { fullTime } from "../../nebula/readerTurns";
 import { picturesIn } from "../../nebula/drafts";
 import { Stamp, TimeDivider, WorkedFor } from "../ReaderTime";
 import { Seen as SeenNote } from "../ReaderArrival";
 import { Compacted } from "../HealthParts";
-import { Md, copy } from "./Md";
+import { Md } from "./Md";
 import { Pictures } from "./Media";
 import { Reply, Revealed, type CheckInView, type Ship } from "./Cards";
 import { Steps, Thought } from "./Steps";
@@ -23,16 +24,21 @@ import { TurnFiles } from "./Diffs";
 import { OpenedPrs } from "./OpenedPr";
 import { SubagentPrompt } from "./SubagentRow";
 import { AnsweredLines } from "./Answered";
+import { MarkChips, MessageTools } from "./HoverTools";
 import type { Answered } from "../../nebula/approvals";
 
 /** What a row can ask of the Read view. The same object through every
  *  render (useActions), so passing it doesn't redraw a row. */
 export interface RowActions {
   pick: (n: number, letter: string) => void;
+  /** Sends the picks on the latest reply: its Confirm. */
+  confirm: () => void;
   close: () => void;
   toggleCheckIn: () => void;
   saveNote: (text: string) => void;
   point: (e: Entry) => void;
+  /** Quote the message in the reply box (its hover toolbar's Reply). */
+  quote: (e: Entry) => void;
   toggleTurn: (prompt: number, open: boolean) => void;
   openAgent: (sub: Subagent) => void;
 }
@@ -40,10 +46,12 @@ export interface RowActions {
 const nothing = () => {};
 export const Actions = createContext<RowActions>({
   pick: nothing,
+  confirm: nothing,
   close: nothing,
   toggleCheckIn: nothing,
   saveNote: nothing,
   point: nothing,
+  quote: nothing,
   toggleTurn: nothing,
   openAgent: nothing,
 });
@@ -83,6 +91,8 @@ export interface RowProps {
   prs?: string[] | null;
   /** Permission prompts you answered from here while it was last. */
   answered?: Answered[] | null;
+  /** What starts open at the Read view's level (readDetail.ts); Normal's when absent. */
+  detail?: ReadOpens;
   // Your message.
   /** Your message as it lands: the Sending bubble's place to take. */
   glide?: string;
@@ -149,7 +159,7 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
         </p>
       )}
       {p.divider && <TimeDivider label={p.divider} />}
-      {e.thought && e.kind !== "you" && <Thought thought={e.thought} />}
+      {e.thought && e.kind !== "you" && <Thought thought={e.thought} open={!!p.detail?.thought} />}
       {e.kind === "you" ? (
         p.plain ? (
           p.first ? <SubagentPrompt text={e.text} /> : <div className="rd-you">{e.text}</div>
@@ -180,8 +190,8 @@ export const EntryRow = memo(function EntryRow(p: RowProps) {
   );
 }, sameRow);
 
-/** Your message, with its pictures, its time, Seen, and the line its
- *  turn's work folds behind. */
+/** Your message, with its pictures, its hover toolbar, its time, its
+ *  marks, Seen, and the line its turn's work folds behind. */
 function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, worked }: RowProps) {
   const act = useContext(Actions);
   return (
@@ -189,61 +199,55 @@ function YouRow({ entry: e, agentId, fresh, bubbles, glide, seen, seenSince, wor
       <div data-n={e.n} data-glide={glide} className={`rd-you${fresh && !glide ? " is-new" : ""}`} title={bubbles ? fullTime(e.at) : undefined}>
         {e.text}
         <Pictures paths={picturesIn(e.text).map((p) => p.path)} from={agentId} />
+        <MessageTools entry={e} agentId={agentId} mine onReply={() => act.quote(e)} onSaveNote={() => act.saveNote(e.text)} />
       </div>
       {!bubbles && <Stamp at={e.at} className="rd-time rd-you-time" />}
+      <MarkChips agentId={agentId} n={e.n} mine />
       {bubbles && <SeenNote show={!!seen} since={seenSince ?? null} />}
       {worked && <WorkedFor line={worked.line} open={worked.open} onToggle={(open) => act.toggleTurn(e.n, open)} />}
     </>
   );
 }
 
-/** A reply: its card or prose, faded in when new, with Copy, Save as note
- *  and Point at this under it. */
+/** A reply: its card or prose, faded in when new, with its hover toolbar
+ *  (HoverTools.tsx) and the marks set on it under it. */
 function ReplyRow(p: RowProps) {
   const act = useContext(Actions);
   const e = p.entry;
   return (
-    <Revealed data-n={e.n} on={p.fresh} whole={p.bubbles} className={`rd-reply${p.pointed ? " is-pointed" : ""}${p.fresh ? " is-new" : ""}`}>
-      <Reply
-        ship={p.ship}
-        text={e.text}
-        from={p.agentId}
-        live={!!p.live}
-        sent={!!p.sent}
-        picks={p.picks ?? NO_PICKS}
-        onPick={act.pick}
-        onClose={p.closable ? act.close : undefined}
-        landed={p.landed}
-        checkIn={p.checkIn}
-        thread={p.thread}
-        marks={p.marks}
-        changed={p.changed}
-        flashKey={p.flashKey}
-      />
-      <div className="rd-tools">
-        <Stamp at={e.at} />
-        <button className="rd-point" onClick={() => copy(e.text, "the reply")} title="Copy this reply as Markdown. To copy part of it, select that part and press ⌘C">
-          Copy
-        </button>
-        <button
-          className="rd-point"
-          onClick={() => act.saveNote(e.text)}
-          title={p.notesFolder ? `Save this reply as a Markdown note in ${p.notesFolder}` : "Save this reply as a Markdown note, in a folder you pick in Settings"}
-        >
-          Save as note
-        </button>
-        {!p.waiting && (
-          <button
-            className={`rd-point${p.pointing ? " is-busy" : ""}`}
-            disabled={p.pointBusy}
-            onClick={() => act.point(e)}
-            title="Take a screenshot of this reply and tell the agent what to change about it"
-          >
-            {p.pointing ? "Capturing…" : "Point at this"}
-          </button>
-        )}
-      </div>
-    </Revealed>
+    <>
+      <Revealed data-n={e.n} on={p.fresh} whole={p.bubbles} className={`rd-reply${p.pointed ? " is-pointed" : ""}${p.fresh ? " is-new" : ""}`}>
+        <Reply
+          ship={p.ship}
+          text={e.text}
+          from={p.agentId}
+          live={!!p.live}
+          sent={!!p.sent}
+          picks={p.picks ?? NO_PICKS}
+          onPick={act.pick}
+          onConfirm={act.confirm}
+          onClose={p.closable ? act.close : undefined}
+          landed={p.landed}
+          checkIn={p.checkIn}
+          thread={p.thread}
+          marks={p.marks}
+          changed={p.changed}
+          flashKey={p.flashKey}
+        />
+        <MessageTools
+          entry={e}
+          agentId={p.agentId}
+          stamp
+          onReply={() => act.quote(e)}
+          onSaveNote={() => act.saveNote(e.text)}
+          notesFolder={p.notesFolder}
+          onPoint={p.waiting ? undefined : () => act.point(e)}
+          pointing={p.pointing}
+          pointBusy={p.pointBusy}
+        />
+      </Revealed>
+      <MarkChips agentId={p.agentId} n={e.n} />
+    </>
   );
 }
 
@@ -259,6 +263,8 @@ function StepsRow(p: RowProps) {
       plan={p.plan ?? null}
       subsRunning={!!p.subsRunning}
       thisTurn={!!p.thisTurn}
+      open={!!p.detail?.steps}
+      outputs={!!p.detail?.output}
       onOpenAgent={p.opens ? act.openAgent : undefined}
     />
   );

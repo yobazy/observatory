@@ -20,10 +20,11 @@ import { LABEL, chordAction, chordPreview, isCommand, sendModes, sendTitle, type
 import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import type { TContext } from "../../nebula/contextGauge";
+import type { Gate } from "../../nebula/offlineThread";
 import { Attached } from "../ReaderAttach";
 import { StopButton } from "../ReaderArrival";
 import { QuickButton } from "../QuickMenu";
-import { ContextGauge } from "./ContextGauge";
+import { StripMenus } from "./StripMenus";
 import { ReplyBox } from "./ReplyBox";
 import { AskWithWords } from "./Answered";
 import { PasteChips, type PasteBox } from "./Pastes";
@@ -61,12 +62,14 @@ export function Composer(p: {
   ghost: string;
   takeGhost: () => void;
   outgoing: string;
-  canSend: boolean;
+  /** Whether a reply sends now or queues, or why it can't go at all (its
+   *  machine is out of reach: the box waits, saying so). */
+  gate: Gate;
   atPrompt: boolean;
   /** Your message is a thread's ("Message storefront"), with chat bubbles. */
   messageTo: string | null;
   send: (thenNext: boolean, how?: SendHow) => void;
-  /** How full its context is, for the gauge beside the box. */
+  /** How full its context is, for the strip under the box. */
   context?: TContext;
   /** What you sent before, oldest first, for ↑. */
   history: string[];
@@ -81,6 +84,7 @@ export function Composer(p: {
   onLit: (lit: boolean) => void;
 }) {
   const { agent, d, box, waiting, question, pastes } = p;
+  const { canSend, blocked } = p.gate;
   const { draft } = d;
   const root = useRef<HTMLDivElement>(null);
   const recall = useRef<Recall | null>(null);
@@ -89,7 +93,7 @@ export function Composer(p: {
   const head = p.head && due(p.head) && !p.head.editing && !p.head.sending ? p.head : null;
   const state: SendState = {
     working: p.working,
-    canSend: p.canSend,
+    canSend,
     interrupts: p.interrupts,
     hasDraft: !!p.outgoing,
     hasHead: !!head,
@@ -97,7 +101,7 @@ export function Composer(p: {
   };
   const headCommand = !!head && isCommand(head.text);
   const offers = sendModes(state).alt !== null || !!head;
-  const held = useChordHeld(root, offers && !waiting);
+  const held = useChordHeld(root, offers && !waiting && !blocked);
   const preview = held ? chordPreview(state) : null;
   const lit = !!preview && !p.outgoing;
   useEffect(() => p.onLit(lit), [lit]);
@@ -232,8 +236,11 @@ export function Composer(p: {
             onCaret={d.setCaret}
             onPaste={pastes.onPaste}
             onKeyDown={onKey}
+            disabled={!!blocked}
             placeholder={
-              p.ghost
+              blocked
+                ? blocked
+                : p.ghost
                 ? `${p.ghost}    Tab to use it`
                 : p.pointed
                   ? p.pointed.passage
@@ -247,14 +254,13 @@ export function Composer(p: {
                         ? p.messageTo
                           ? `Message ${p.messageTo}`
                           : `Reply to ${agent.name}`
-                        : p.canSend
+                        : canSend
                           ? `Reply to ${agent.name}. Its agents keep working`
                           : p.working
                             ? `Queue a reply for when ${agent.name} is done, or ⌥↵ to steer it in now`
                             : `Queue a reply for when ${agent.name} is done`
             }
           />
-          <ContextGauge context={p.context} agent={agent.id} />
           {preview ? (
             <button
               className="btn btn-primary rd-steer-preview"
@@ -270,24 +276,25 @@ export function Composer(p: {
           ) : (
             <button
               className="btn btn-primary"
-              disabled={!p.outgoing}
+              disabled={!p.outgoing || !!blocked}
               // The second press of a double-click lands on Stop, once the
               // first has sent: it's ignored there (StopButton) and here.
               onClick={(e) => e.detail <= 1 && p.send(false)}
-              title={sendTitle(state)}
+              title={blocked ?? sendTitle(state)}
             >
-              {p.canSend ? "Send" : "Queue"}
+              {canSend || blocked ? "Send" : "Queue"}
             </button>
           )}
           {p.nextName && (
             <button
               className="link-btn rd-sendnext"
-              onClick={() => p.send(true)}
-              title={`${p.outgoing ? `${p.canSend ? "Send" : "Queue"} this, then open` : "Open"} ${p.nextName}, the next thread waiting on you (⌘↵)`}
+              onClick={() => (blocked ? p.goNext() : p.send(true))}
+              title={`${p.outgoing && !blocked ? `${canSend ? "Send" : "Queue"} this, then open` : "Open"} ${p.nextName}, the next thread waiting on you (⌘↵)`}
             >
-              {p.outgoing ? (p.canSend ? "Send & next" : "Queue & next") : "Next"} <span className="rd-sendnext-name">→ {p.nextName}</span> <kbd>⌘↵</kbd>
+              {p.outgoing && !blocked ? (canSend ? "Send & next" : "Queue & next") : "Next"} <span className="rd-sendnext-name">→ {p.nextName}</span> <kbd>⌘↵</kbd>
             </button>
           )}
+          <StripMenus agent={agent} context={p.context} box={box} blocked={!!blocked} />
         </>
       )}
     </div>

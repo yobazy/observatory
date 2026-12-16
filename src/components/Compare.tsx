@@ -31,7 +31,7 @@ export function CompareView() {
             </button>
           </div>
         </header>
-        <Empty line="This comparison is closed" />
+        <Empty icon="branch" line="This comparison is closed. Any attempts you kept are back in your threads." action={{ label: "Back to threads", run: () => setState({ view: "sessions" }) }} />
       </section>
     );
   }
@@ -92,7 +92,7 @@ export function CompareView() {
         </div>
       </header>
       {attempts.length === 0 ? (
-        <Empty line="These attempts have all been deleted" />
+        <Empty icon="branch" line="These attempts have all been deleted. Ungroup to close this comparison." action={{ label: "Ungroup", run: () => { forget(group.id); setState({ view: "sessions" }); } }} />
       ) : (
         <div className="compare-grid">
           {attempts.map((wt) => {

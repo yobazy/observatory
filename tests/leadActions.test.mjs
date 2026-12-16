@@ -14,6 +14,7 @@ globalThis.localStorage = stubStorage();
 
 const {
   answerAsk,
+  archiveRefusal,
   askKey,
   decide,
   isAnswered,
@@ -28,10 +29,11 @@ const {
   runPasses,
   startedState,
   validBranch,
+  withoutActions,
   DEFAULT_MAX_TASKS,
   MAX_NUDGES,
 } = await import('../src/nebula/leadActions.ts');
-const { carryUnknown, ciOf, deliver, leadEvents, leadPrompt, RULES_END } = await import('../src/nebula/lead.ts');
+const { bugReportLine, carryUnknown, ciOf, deliver, isObservatory, leadEvents, leadPrompt, RULES_END } = await import('../src/nebula/lead.ts');
 const { askCount, callState } = await import('../src/nebula/leadChat.ts');
 const { topLeadPrompt } = await import('../src/nebula/leadAsk.ts');
 
@@ -425,4 +427,79 @@ test("A started task whose thread is gone from the loaded store is closed and ho
   assert.deepEqual(startedState(task, undefined, null, { loaded: false, now }), { label: 'running', busy: true });
   // Archived: closed.
   assert.deepEqual(startedState(task, { status: 'finished', archived: true }, null, { now }), { label: 'closed', busy: false });
+});
+
+const ENDS = ['**✅ Safe to close.**', '**✅ Safe to close**', '✅ Safe to close', '✅ Safe to close. Nothing left in this thread.'];
+
+test('Given a thread at rest whose latest reply ends with ✅ Safe to close, bold or plain, with or without a period, a reason or a DONE line after, archiveRefusal() lets ARCHIVE through', () => {
+  for (const end of ENDS) {
+    assert.equal(archiveRefusal('finished', `Sent both emails.\n\n${end}`), null, end);
+    assert.equal(archiveRefusal('finished', `Sent both emails.\n\n${end}\n\nDONE done: sent them | evidence: drafts | blockers: none`), null, end);
+  }
+  // Its CLI exited since, or it's parked waiting: it still said so.
+  assert.equal(archiveRefusal('terminated', '**✅ Safe to close.**'), null);
+  assert.equal(archiveRefusal('disconnected', '✅ Safe to close'), null);
+});
+
+test("Given a thread still working, an unreadable log or a reply that doesn't end with ✅ Safe to close, archiveRefusal() says which, quoting the reply's end", () => {
+  assert.equal(archiveRefusal('running', '✅ Safe to close'), "it's still working");
+  assert.equal(archiveRefusal('finished', null), "couldn't read its last reply on this machine");
+  assert.equal(archiveRefusal('finished', ''), 'its last reply is empty');
+  assert.equal(archiveRefusal('finished', 'Done.\n**🟠 Keep open:** the branch isn\'t pushed.'), 'its last reply ends "**🟠 Keep open:** the branch isn\'t pushed.", not ✅ Safe to close');
+  assert.match(archiveRefusal('finished', 'x'.repeat(200)), /^its last reply ends "x{79}…", not ✅ Safe to close$/);
+});
+
+test("Given ARCHIVE, decide() goes by the thread's fresh reading: safe goes through, and a refusal carries what was read", async () => {
+  const ARCHIVE = { kind: 'archive', agentId: 'a1', why: 'it said ✅ Safe to close' };
+  assert.deepEqual(decide(ARCHIVE, ctx({ threads: { a1: { projectId: 'p1', safe: true } } })), { ok: true });
+  assert.deepEqual(decide(ARCHIVE, ctx({ threads: { a1: { projectId: 'p1', safe: false } } })), { ok: false, reason: "it hasn't said ✅ Safe to close" });
+  const why = archiveRefusal('finished', 'Hm.\n🔴 Don\'t close: unpushed');
+  assert.deepEqual(decide(ARCHIVE, ctx({ threads: { a1: { projectId: 'p1', safe: false, unsafe: why } } })), { ok: false, reason: why });
+  // Carried out: archived, and the lead hears it.
+  const archived = [];
+  const done = await runActions([ARCHIVE], {
+    context: () => ctx({ threads: { a1: { projectId: 'p1', safe: archiveRefusal('finished', 'Sent.\n\n**✅ Safe to close.**') === null } } }),
+    name: () => 'Job Search Follow-Up Emails',
+    archive: (id) => archived.push(id),
+  });
+  assert.deepEqual(archived, ['a1']);
+  assert.deepEqual(done.reports.map(reportLine), ['[observatory] archived a1']);
+  assert.deepEqual(done.lines, ['Archived Job Search Follow-Up Emails']);
+});
+
+test("Given a REPORT line, parseActions() reads it with or without its colon, the chat leaves it out, and decide() sends it to Observatory's running lead at any level", async () => {
+  assert.deepEqual(parseActions('Filed it.\nREPORT: ARCHIVE refused for a1 though it said ✅ Safe to close\n- REPORT the card is blank'), [
+    { kind: 'report', text: 'ARCHIVE refused for a1 though it said ✅ Safe to close' },
+    { kind: 'report', text: 'the card is blank' },
+  ]);
+  assert.deepEqual(parseActions('REPORT:'), []);
+  assert.deepEqual(parseActions('```\nREPORT: in a fence\n```'), []);
+  assert.equal(withoutActions('Filed it.\nREPORT: ARCHIVE refused'), 'Filed it.');
+  const REPORT = { kind: 'report', text: 'ARCHIVE refused for a1' };
+  const to = { agentId: 'obs1', running: true };
+  for (const level of [1, 2, 3, 4]) assert.deepEqual(decide(REPORT, ctx({ level, reportTo: to })), { ok: true });
+  assert.equal(decide(REPORT, ctx({ reportTo: null })).reason, 'Observatory has no lead to report to; tell the user');
+  assert.equal(decide(REPORT, ctx({ reportTo: { ...to, running: false } })).reason, "Observatory's lead isn't running; tell the user");
+  assert.equal(decide(REPORT, ctx({ reportTo: { ...to, agentId: 'lead1' } })).reason, "you're Observatory's lead: keep it in your notes");
+  const sent = [];
+  const done = await runActions([REPORT], { context: () => ctx({ reportTo: to }), report: async (text) => (sent.push(text), 'Lead Observatory') });
+  assert.deepEqual(sent, ['ARCHIVE refused for a1']);
+  assert.deepEqual(done.reports.map(reportLine), ['[observatory] reported the bug to Lead Observatory']);
+  assert.deepEqual(done.lines, ['Reported a bug to Lead Observatory: ARCHIVE refused for a1']);
+  const refused = await runActions([REPORT], { context: () => ctx({ reportTo: null }) });
+  assert.deepEqual(refused.reports.map(reportLine), ["[observatory] refused REPORT: Observatory has no lead to report to; tell the user"]);
+  assert.equal(bugReportLine('Lead career-ops', 'lead9', 'ARCHIVE\nrefused'), '[observatory] bug report from Lead career-ops (agent lead9): ARCHIVE refused');
+});
+
+test("Given leadPrompt(), every level is told REPORT, and only Observatory's own lead is told what reports look like", () => {
+  for (const level of [1, 2, 3, 4]) {
+    const p = leadPrompt({ project: 'career-ops', path: '/data/repos/career-ops', notes: 'n.md', level });
+    assert.match(p, /^REPORT: <what you did, what Observatory said or did, what you expected, and the agent ids>$/m, `level ${level}`);
+    assert.ok(!p.includes('bug report from Lead <project>'));
+  }
+  const obs = leadPrompt({ project: 'Observatory', path: '/data/repos/observatory', notes: 'n.md', level: 3 });
+  assert.match(obs, /^\[observatory\] bug report from Lead <project> \(agent <id>\): <what happened>$/m);
+  assert.match(obs, /don't START anything for it unless I say so/);
+  assert.ok(isObservatory({ name: 'obs', repo_path: '/Users/b/code/observatory' }) && isObservatory({ name: 'Observatory', repo_path: '/x/y' }));
+  assert.ok(!isObservatory({ name: 'career-ops', repo_path: '/data/repos/career-ops' }) && !isObservatory({ name: 'x', repo_path: '/r/observatory-site' }));
 });

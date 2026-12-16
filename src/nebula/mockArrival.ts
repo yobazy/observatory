@@ -14,12 +14,15 @@ const typed = new Map<string, string>();
 const sent = new Map<string, { text: string; at: number }>();
 
 /** Something typed into a demo thread: text is kept until Enter sends it.
- *  Returns how long the turn it starts runs, or null when it starts none. */
+ *  Returns how long the turn it starts runs, null when it starts none, or 0
+ *  for a command the CLI takes without one. */
 export function mockTyped(id: string, data: string): number | null {
   if (data === "\r") {
     const text = typed.get(id);
     typed.delete(id);
     if (!text) return null;
+    // Claude Code's /model and /effort set it at the prompt: no turn (0).
+    if (/^\/(model|effort) /.test(text)) return 0;
     sent.set(id, { text, at: Date.now() });
     return ARRIVAL_MS.reply;
   }

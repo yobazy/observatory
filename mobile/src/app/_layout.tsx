@@ -1,9 +1,9 @@
-// The app's frame: dark, native stack navigation over the tabs (S75), and
+// The app's frame: the theme picked (theme.ts), native stack navigation over the tabs (S75), and
 // the paired machines read from the keychain at start. A machine's thread,
 // terminal, changes and files sit on this stack, above the tab bar.
 import { useEffect } from "react";
 import { View } from "react-native";
-import { DarkTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { boot } from "@/nebula/boot";
@@ -11,11 +11,12 @@ import { Toast } from "@/components/Toast";
 import { ThreadSettings } from "@/components/ThreadSettings";
 import { useMetricsNav } from "@/metrics/phone";
 import { useStatusHaptics } from "@/lib/motion";
-import { C } from "@/theme";
+import { C, isLight } from "@/theme";
 
+const base = isLight ? DefaultTheme : DarkTheme;
 const theme = {
-  ...DarkTheme,
-  colors: { ...DarkTheme.colors, background: C.night, card: C.panel, text: C.text, border: C.line, primary: C.accent, notification: C.waiting },
+  ...base,
+  colors: { ...base.colors, background: C.night, card: C.panel, text: C.text, border: C.line, primary: C.accent, notification: C.waiting },
 };
 
 export default function Layout() {
@@ -27,7 +28,7 @@ export default function Layout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider value={theme}>
-        <StatusBar style="light" />
+        <StatusBar style={isLight ? "dark" : "light"} />
         <View style={{ flex: 1, backgroundColor: C.night }}>
           <Stack
             screenOptions={{

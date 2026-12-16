@@ -9,7 +9,7 @@
 // and projects (S95: Every thread and each project's page), Assistant (S97:
 // the machine it lives on, or off), and App
 // (its version, what it's running, Check for updates, and the workflow
-// metrics, S79; Celebrations, S82). A machine on an older Observatory says
+// metrics, S79; Celebrations, S82), and Appearance (the desktop's themes). A machine on an older Observatory says
 // so on its row, with how to update it (olderServer.ts). (The edit sheet waits for the menu's to
 // close: iOS shows one modal at a time.) Calm-down round 1: rows as iOS
 // Settings draws them, each with a small coloured tile (icons/), what
@@ -32,6 +32,7 @@ import { CelebrationsSetting } from "@/components/CelebrationsSetting";
 import { UsageRow } from "@/components/UsageLine";
 import { SessionsSetting } from "@/components/Health";
 import { AssistantSetting } from "@/components/AssistantSetting";
+import { ThemeSetting } from "@/components/ThemeSetting";
 import { haptic } from "@/lib/haptics";
 import { IconLine, IconRow, Toggle } from "@/components/SettingRows";
 import { TINT } from "@/components/icons";
@@ -158,6 +159,11 @@ export default function Hosts() {
         <IconRow icon="list" tint={TINT.purple} label="Every thread" onPress={() => router.push("/every")} />
         <IconLine />
         <IconRow icon="stack" tint={TINT.teal} label="Projects" onPress={() => router.push("/projects-settings")} />
+      </Section>
+
+      {/* The desktop's themes, in Dark, Black or Light. */}
+      <Section title="Appearance">
+        <ThemeSetting />
       </Section>
 
       <Section title="Usage">

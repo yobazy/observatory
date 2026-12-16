@@ -16,6 +16,7 @@ import { careLabel, withCare, type CareLevel } from "./care";
 import { withContinued } from "./continuation";
 import { withHidden } from "./hiddenProjects";
 import { withNote } from "./branchNotes";
+import { withThreadDetail, type ReadDetail } from "./readDetail";
 import type { Agent } from "./types";
 
 /** `ids` with `id` taken out and put back at `to`. */
@@ -183,6 +184,11 @@ export function unpinTask(agent: Agent) {
   }));
 }
 
+/** A thread's own Read view detail, from its band's ⋯ (readDetail.ts). */
+export function setThreadDetail(agentId: string, level: ReadDetail) {
+  return save((prefs) => withThreadDetail(prefs, agentId, level));
+}
+
 export function setTaskColor(agentId: string, name: string | null) {
   return save((prefs) => {
     const taskColors = { ...prefs.taskColors };
@@ -326,6 +332,16 @@ export function toggleFollowUp(agentId: string) {
     if (followUps[agentId] !== undefined) delete followUps[agentId];
     else followUps[agentId] = Date.now();
     return { ...prefs, followUps, autoFollowUps };
+  });
+}
+
+/** Flag a task for follow-up as of `at`, yours, whether or not it was
+ *  flagged: newest, it goes to the top of Follow up (a reminder, S120). */
+export function flagFollowUp(agentId: string, at = Date.now()) {
+  return save((prefs) => {
+    const autoFollowUps = { ...prefs.autoFollowUps };
+    delete autoFollowUps[agentId];
+    return { ...prefs, followUps: { ...prefs.followUps, [agentId]: at }, autoFollowUps };
   });
 }
 

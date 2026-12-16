@@ -1,33 +1,86 @@
-// Night watch, the desktop's dark palette (src/styles.css): night blue
-// stepping lighter toward what you touch, ivory text, and status as the only
-// loud color, where only what needs you is loud.
-import { Platform } from "react-native";
+// The desktop's themes (src/nebula/palettes.ts): each a set of surfaces,
+// text and its own accent, in Dark, Black or Light, picked in Settings ›
+// Appearance (ThemeSetting.tsx). Status stays the only loud color, where only
+// what needs you is loud, and follows only the shade. Screens build their
+// StyleSheets from C when they load, so the choice is read once, at launch,
+// and changing it restarts the app.
+import { Appearance, Platform } from "react-native";
+import { lookOf, mixHex, paletteOf, type Shade } from "@shared/nebula/palettes";
 import type { AgentStatus } from "@shared/nebula/types";
 import type { Level } from "@shared/nebula/planLimits";
+import { lookStore } from "@/lib/lookStore";
 
-export const C = {
-  night: "#0f1320",
-  panel: "#121726",
-  raised: "#1e2538",
-  line: "#1f2638",
-  term: "#0d1120",
-  text: "#efeadf",
-  muted: "#b7b3a8",
-  faint: "#8f8c86",
-  accent: "#f0a28b",
-  accentInk: "#121726",
-  waiting: "#f2917b",
-  running: "#a0b6ff",
-  done: "#8fd6b4",
-  idle: "#7f879c",
-  error: "#e0708f",
-  amber: "#f2b84b",
-  /** A reply's bubble in a chat (S105): the desktop's night `--bubble`. */
-  bubble: "#22262f",
-  /** A row's pressed state. */
-  press: "#182035",
-  scrim: "rgba(4, 6, 12, 0.6)",
+export type AppearanceChoice = "system" | Shade;
+export const APPEARANCES: { id: AppearanceChoice; label: string }[] = [
+  { id: "system", label: "System" },
+  { id: "dark", label: "Dark" },
+  { id: "black", label: "Black" },
+  { id: "light", label: "Light" },
+];
+export const LOOK_KEY = "observatory.look";
+export const APPEARANCE_KEY = "observatory.appearance";
+
+/** A stored appearance as one of the four; anything else is System. */
+export function appearanceOf(v: unknown): AppearanceChoice {
+  return v === "dark" || v === "black" || v === "light" ? v : "system";
+}
+
+/** The shade an appearance comes to, System by what iOS says. */
+export function shadeOf(choice: AppearanceChoice, os: string | null | undefined): Shade {
+  return choice === "system" ? (os === "light" ? "light" : "dark") : choice;
+}
+
+/** The desktop's status colors (styles.css): night's, and a step darker on
+ *  light so they hold contrast. */
+const STATUS = {
+  dark: { waiting: "#f2917b", running: "#a0b6ff", done: "#8fd6b4", idle: "#7f879c", error: "#e0708f", amber: "#f2b84b" },
+  light: { waiting: "#b5482c", running: "#4a5fc4", done: "#1d7a57", idle: "#8a8d99", error: "#b8365f", amber: "#96600a" },
 };
+
+/** Every color the app draws with, for a theme in a shade. */
+export function colorsFor(look: string, shade: Shade) {
+  const p = paletteOf(look, shade);
+  const light = shade === "light";
+  return {
+    night: p.night,
+    panel: p.panel,
+    raised: p.raised,
+    line: p.line,
+    term: p.term,
+    text: p.text,
+    muted: p.muted,
+    faint: p.faint,
+    accent: p.accent,
+    /** Words on the accent: ink on a dark theme's pale accent, white on a
+     *  light one's deep accent. */
+    accentInk: light ? "#ffffff" : p.panel,
+    ...(light ? STATUS.light : STATUS.dark),
+    /** A reply's bubble in a chat (S105): the desktop's `--bubble`. */
+    bubble: p.bubble,
+    /** A row's pressed state: halfway from a panel to what's raised. */
+    press: mixHex(p.raised, p.panel, 0.5),
+    scrim: shade === "black" ? "rgba(0, 0, 0, 0.7)" : light ? "rgba(18, 23, 38, 0.3)" : "rgba(4, 6, 12, 0.6)",
+  };
+}
+
+/** The theme chosen, as it was at launch. */
+export const LOOK = lookOf(lookStore.get(LOOK_KEY)).id;
+export const APPEARANCE = appearanceOf(lookStore.get(APPEARANCE_KEY));
+
+/** The app's own windows (keyboards, alerts, the status bar's default) take
+ *  the shade picked; System lifts that, so iOS says what it is. */
+function launchShade(): Shade {
+  try {
+    Appearance.setColorScheme?.(APPEARANCE === "system" ? "auto" : APPEARANCE === "light" ? "light" : "dark");
+  } catch {
+    // No native Appearance (the tests): the stored choice still counts.
+  }
+  return shadeOf(APPEARANCE, Appearance.getColorScheme?.());
+}
+export const SHADE: Shade = launchShade();
+export const isLight = SHADE === "light";
+
+export const C = colorsFor(LOOK, SHADE);
 
 export const STATUS_COLOR: Record<AgentStatus, string> = {
   needs_feedback: C.waiting,

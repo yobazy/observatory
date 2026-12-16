@@ -71,8 +71,9 @@ export function DoNext({
           </ol>
         ) : (
           <Empty
-            line={unscored.length ? "Nothing scored yet" : "No open ideas"}
-            title={unscored.length ? "Pick a row below and give it an impact, a confidence and an effort, or Suggest scores." : undefined}
+            icon="matrix"
+            line={unscored.length ? "Nothing scored yet. Give a row below an impact, confidence and effort to rank it." : "No open ideas. Ideas you write show here, ranked by value for your time."}
+            title={unscored.length ? "Or Suggest scores, and keep the ones that look right." : undefined}
             action={unscored.length ? undefined : { label: "Open Ideas", keys: "⇧⌘I", run: () => setState({ view: "ideas" }) }}
           />
         )}

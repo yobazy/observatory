@@ -3,11 +3,12 @@
 import { isAttached, readSettings, request, send, sendInput } from "./client";
 import { sizeFor } from "./screen";
 import { defaultAgentName } from "./status";
-import { defaultKind, launchSetting as launchModel } from "./harnesses";
+import { defaultKind } from "./harnesses";
 import { flash, getState, setState, type State } from "./store";
 import { remoteOf, type GitStatus, type ShipKind } from "./git";
 import { BOOTING_MS } from "./queuegate";
-import { createAgentFields, type LaunchOptions } from "./launch.ts";
+import { createAgentFields } from "./launch.ts";
+import { launchFor, type Picked } from "./startModel.ts";
 import { adoptWorktreeOf, preflightTrust } from "./worktrees";
 import { recordStart, type Origin } from "./lineage";
 import type { Agent, AgentKind, AgentPreset } from "./types";
@@ -31,8 +32,9 @@ export async function createAgent(opts: {
   prompt: string | null;
   preset?: AgentPreset;
   select?: boolean;
-  /** This task's own model and effort, over the preset's and Settings'. */
-  launch?: LaunchOptions;
+  /** This thread's own model and effort, over the preset's and Settings'
+   *  (startModel.ts): New task's pick. */
+  launch?: Picked;
   origin?: Origin;
   /** The GitHub issue or pull request it works on: the thread's menu opens it. */
   issueUrl?: string | null;
@@ -47,10 +49,7 @@ export async function createAgent(opts: {
   const { settings, preset, pr } = opts;
   const kind = preset?.kind ?? opts.kind;
   // What nebula passes to the CLI today (launch.ts): model and effort.
-  const fields = createAgentFields(kind, {
-    model: opts.launch?.model ?? preset?.model ?? launchModel(settings, kind, "model"),
-    effort: opts.launch?.effort ?? preset?.effort ?? launchModel(settings, kind, "effort"),
-  });
+  const fields = createAgentFields(kind, launchFor(kind, settings, preset, opts.launch));
   // A PR's worktree may not exist yet, so its trust prompt shows as before.
   const s = getState();
   const prTree = pr && Object.values(s.worktrees).find((w) => w.project_id === pr.project && w.branch === pr.head);

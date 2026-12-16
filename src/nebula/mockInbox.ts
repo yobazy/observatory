@@ -20,8 +20,14 @@ const OLDER: [string, string, string, number, string, boolean][] = [
   ["i5", "wm3", "Retry Webhook Docs", 9 * day, "document how invoice webhooks retry", false],
 ];
 
-export const INBOX_AGENTS = (agent: Make): Agent[] =>
-  OLDER.map(([id, wt, name, ago, prompt, unseen]) => agent(id, wt, name, "finished", ago, [prompt], { unseen }));
+/** And one that stopped with an error in storefront, so the project open at
+ *  launch shows every state word its rows can say (S122). */
+const FAILED: Parameters<Make> = ["i6", "w2", "Refund Retries", "terminated", 30, ["retry failed refunds with the same idempotency key"]];
+
+export const INBOX_AGENTS = (agent: Make): Agent[] => [
+  ...OLDER.map(([id, wt, name, ago, prompt, unseen]) => agent(id, wt, name, "finished", ago, [prompt], { unseen })),
+  agent(...FAILED),
+];
 
 /** Their latest turns, for the Inbox's marks. */
 export function inboxTurn(id: string, root: string, step: (tool: string, target: string, ok?: boolean | null) => Step): Omit<Turn, "number" | "dropped" | "interrupted"> | null {

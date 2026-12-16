@@ -7,8 +7,8 @@ import { recentProjects, type Visit } from "./recentList.ts";
 export type ListChip = "pinned" | "recent" | "active";
 export const LIST_CHIPS: ListChip[] = ["pinned", "recent", "active"];
 
-/** How many projects Recent lists. */
-export const RECENT_SHOWN = 7;
+/** How many projects Recent shows before "Show N more" (Group.tsx). */
+export const RECENT_SHOWN = 5;
 
 export type ChipInputs = {
   /** Pinned project ids (the river's pin). */
@@ -20,9 +20,10 @@ export type ChipInputs = {
 };
 
 /** The projects a chip lists: pinned and active ones in the list's own
- *  order, recent ones newest first with the one you're in among them. */
+ *  order, recent ones newest first with the one you're in among them, every
+ *  one remembered (the list shows the first few, then "Show N more"). */
 export function chipProjects(chip: ListChip, projects: Project[], i: ChipInputs): Project[] {
-  if (chip === "recent") return recentProjects(i.visits, projects, i.current, RECENT_SHOWN).map((r) => r.project);
+  if (chip === "recent") return recentProjects(i.visits, projects, i.current, Infinity).map((r) => r.project);
   if (chip === "pinned") return projects.filter((p) => i.pinned.includes(p.id));
   return projects.filter((p) => (i.active[p.id] ?? 0) > 0);
 }

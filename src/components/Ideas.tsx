@@ -189,7 +189,11 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           </section>
         ))}
         {!shown.length && (ideas.length > 0 || show === "done") && (
-          <Empty line={query || focus ? "No idea matches" : show === "done" ? "Nothing done yet" : ""} />
+          <Empty
+            icon="bulb"
+            line={query || focus ? "No idea matches. Try other words, or another project." : show === "done" ? "Nothing done yet. Ideas you start or mark done move here." : "Every idea is done. Write a new one above and it shows here."}
+            action={query ? { label: "Clear search", run: () => setQuery("") } : show === "done" ? { label: "Show open ideas", run: () => setShow("open") } : undefined}
+          />
         )}
       </div>
 

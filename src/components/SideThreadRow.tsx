@@ -1,13 +1,13 @@
 // A thread's row under the Active chip, in the same two calm lines as a
-// project's thread rows: its name and age, then its status shape, agent, project and
-// what it's doing. Only the open thread is shaded; one marked active has the
+// project's thread rows: its name and age (and a dot for a turn you haven't
+// read), then its state word, agent, project and what it's doing. Only the open thread is shaded; one marked active has the
 // cyan edge. Its `data-agent` lets the hover card (HoverPreview.tsx) find it.
 import type { ReactNode } from "react";
 import { projectOfWorktree, useAppState } from "../nebula/store";
-import { harnessLabel, relativeTime, statusLabel } from "../nebula/status";
+import { harnessLabel, relativeTime } from "../nebula/status";
 import { isActive } from "../nebula/organize";
 import { sameSession, type Agent } from "../nebula/types";
-import { AgentDot } from "./StatusDot";
+import { StateWord, UnreadDot } from "./StateWord";
 import { ProjectDot } from "./SidebarParts";
 import { RowMeter } from "./HealthParts";
 import { selectAgent } from "./selectAgent";
@@ -56,9 +56,13 @@ export function SideThreadRow({
       </span>
       <span className="side-row-age" title={ageTitle}>
         {relativeTime(at ?? agent.status_changed_at)}
+        <UnreadDot agent={agent} />
       </span>
       <span className={`side-row-sub${error ? " is-error" : ""}`}>
-        <AgentDot agent={agent} label={statusLabel(agent)} />
+        <StateWord agent={agent} />
+        <span className="row-detail-separator" aria-hidden>
+          ·
+        </span>
         <span className="side-row-agent">{harnessLabel(agent)}</span>
         {(project || text) && (
           <span className="row-detail-separator" aria-hidden>

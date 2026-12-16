@@ -1,7 +1,8 @@
 // The river sidebar's own controls: the buttons on a project's row (new
 // task, pin). The By project / By status switch and the rail of project icons
 // ⌘B used to shrink it to are the app rail's Threads and Inbox now (AppRail.tsx).
-import { projectWorktrees, useAppState } from "../nebula/store";
+import { projectAgents, projectWorktrees, useAppState } from "../nebula/store";
+import { openThreads } from "../nebula/threadsNav";
 import type { Project } from "../nebula/types";
 import { togglePinned, useSidebarPrefs } from "../nebula/sidebarLayout";
 
@@ -11,14 +12,26 @@ function mainWorktree(state: ReturnType<typeof useAppState>, projectId: string):
   return (wts.find((w) => w.is_main) ?? wts[0])?.id;
 }
 
-/** On a project's row, shown on hover: start a task there without opening
- *  it first, and pin it (kept open beside the one you're in, and under Pinned). */
+/** On a project's row, shown on hover: its threads in progress on the
+ *  Threads page (the hover hides the row's dots, which do that otherwise),
+ *  start a task there without opening it first, and pin it (kept open beside
+ *  the one you're in, and under Pinned). */
 export function RiverActions({ project, onNewTask }: { project: Project; onNewTask: (worktree?: string) => void }) {
   const state = useAppState();
   const { pinned } = useSidebarPrefs();
   const on = pinned.includes(project.id);
+  const working = projectAgents(state, project.id).filter((a) => a.status === "running").length;
   return (
     <span className="river-actions">
+      {working > 0 && (
+        <button
+          className="river-working"
+          title={`${working} in progress in ${project.name}: see them on the Threads page`}
+          onClick={() => openThreads({ tab: "working", project: project.id })}
+        >
+          {working} working
+        </button>
+      )}
       <button
         className="icon-btn river-new"
         title={`New task in ${project.name} (⌘N starts one in the project you're in)`}

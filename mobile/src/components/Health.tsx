@@ -29,6 +29,7 @@ import { haptic } from "@/lib/haptics";
 import { IconLine, IconRow } from "./SettingRows";
 import { TINT } from "./icons";
 import { C, R, T } from "@/theme";
+import { alpha } from "@/lib/colors";
 
 const COLOR: Record<ContextLevel, string> = { ok: C.muted, warn: C.amber, high: C.error };
 
@@ -186,8 +187,8 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: R.card,
     borderWidth: 1,
-    borderColor: "rgba(242, 184, 75, 0.35)",
-    backgroundColor: "rgba(242, 184, 75, 0.08)",
+    borderColor: alpha(C.amber, 0.35),
+    backgroundColor: alpha(C.amber, 0.08),
     marginTop: 10,
   },
   cardOff: { borderColor: C.line, backgroundColor: C.raised },

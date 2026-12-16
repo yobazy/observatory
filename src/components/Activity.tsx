@@ -288,7 +288,7 @@ export function ActivityView() {
 
       <div className="usage-body" ref={body} onMouseEnter={() => setLooking(true)} onMouseLeave={() => setLooking(false)}>
         {error && <p className="usage-empty" role="alert">Couldn't read what's running: {error}</p>}
-        {processes && !projects.length && <Empty line="Nothing running in your projects" />}
+        {processes && !projects.length && <Empty icon="pulse" line="Nothing running in your projects. Dev servers and tools your threads start show here." action={{ label: "Refresh", run: () => void refreshActivity() }} />}
         {projects.length > 0 && (
           <ul className="act-projects">
             {projects.map((g) => {

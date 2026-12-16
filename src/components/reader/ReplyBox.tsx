@@ -14,6 +14,8 @@ export function ReplyBox(p: {
   onType: (text: string, caret: number) => void;
   onCaret: (at: number) => void;
   placeholder: string;
+  /** Nothing can be sent from it now: what's in it stays, greyed. */
+  disabled?: boolean;
   label?: string;
   /** The Read view's own box, which other parts of the app look for. */
   composer?: boolean;
@@ -26,7 +28,7 @@ export function ReplyBox(p: {
   const [pickShut, setPickShut] = useState<string | null>(null);
   const token = useMemo(() => (pickShut === text ? null : tokenAt(text, p.caret)), [text, p.caret, pickShut]);
   const offered = usePicks(p.root, token);
-  const picking = !!token && offered.length > 0;
+  const picking = !p.disabled && !!token && offered.length > 0;
   useEffect(() => setPickAt(0), [token?.kind, token?.query]);
   const pickIt = (pk: Pick) => {
     if (!token) return;
@@ -45,6 +47,7 @@ export function ReplyBox(p: {
         data-composer={p.composer || undefined}
         rows={2}
         value={text}
+        disabled={p.disabled}
         placeholder={p.placeholder}
         aria-label={p.label ?? "Reply"}
         aria-autocomplete="list"

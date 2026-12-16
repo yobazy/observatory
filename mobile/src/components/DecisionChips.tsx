@@ -15,6 +15,7 @@
 import { memo, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { DECLINE, type Ask, type Card } from "@shared/nebula/replycard";
+import { optionText as wholeOption } from "@shared/nebula/askOptions";
 import { alpha } from "@/lib/colors";
 import { askFit, CHIP_BREAK, chipTexts, lineChars, optionText, type ChipText } from "@/nebula/decisionView";
 import type { Picks } from "@/nebula/replyCards";
@@ -99,9 +100,9 @@ export function Options({
   const texts = useMemo<ChipText[]>(
     () =>
       short
-        ? chipTexts(ask.options.map((o) => o.label))
+        ? chipTexts(ask.options.map(wholeOption))
         : ask.options.map((o) => {
-            const t = optionText(o.label);
+            const t = optionText(wholeOption(o));
             return { short: t, cut: t.length > CHIP_BREAK };
           }),
     [ask.options, short],
@@ -138,7 +139,7 @@ export function Options({
               style={[styles.chip, !text && styles.chipLetter, isStar && !on && styles.chipStar, on && (answered ? styles.chipSent : styles.chipOn), !on && answered && styles.chipDim]}
               accessibilityRole="button"
               accessibilityState={{ selected: on, disabled: !canTap }}
-              accessibilityLabel={`${ask.n} ${o.letter}: ${plain(o.label)}${isStar ? ", its pick" : ""}${on && answered ? ", sent" : ""}`}
+              accessibilityLabel={`${ask.n} ${o.letter}: ${plain(wholeOption(o))}${isStar ? ", its pick" : ""}${on && answered ? ", sent" : ""}`}
               accessibilityHint={texts[i].cut ? "Hold to read all of it" : undefined}
             >
               <Text style={[styles.letter, on && !answered && styles.onInk]}>
@@ -170,17 +171,17 @@ export function Options({
       </View>
       {whole ? (
         peek ? (
-          <Pressable onPress={() => hold(peek)} style={styles.whole} accessibilityRole="button" accessibilityLabel={`${whole.letter}: ${plain(whole.label)}. Tap to close`}>
+          <Pressable onPress={() => hold(peek)} style={styles.whole} accessibilityRole="button" accessibilityLabel={`${whole.letter}: ${plain(wholeOption(whole))}. Tap to close`}>
             <Text style={styles.wholeText}>
               <Text style={styles.letter}>{whole.letter} </Text>
-              <Inline text={whole.label} />
+              <Inline text={wholeOption(whole)} />
             </Text>
           </Pressable>
         ) : (
           <View style={[styles.whole, styles.wholePicked]}>
             <Text style={styles.wholeText}>
               <Text style={styles.letter}>{whole.letter} </Text>
-              <Inline text={optionText(whole.label)} />
+              <Inline text={optionText(wholeOption(whole))} />
             </Text>
           </View>
         )

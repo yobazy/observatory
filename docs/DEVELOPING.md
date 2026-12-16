@@ -64,6 +64,8 @@ the GIF).
 - `src/nebula/usageData.ts`: pricing and attribution; `npm run test:usage` runs its tests (Node 22+).
 - `src-tauri/src/scope_guard.rs` and `traffic.rs`: each thread's project guard, and the log of agents
   talking to each other (`src/nebula/traffic.ts` reads it).
+- `src-tauri/src/spawn_on/` and `serve/spawn.rs`: `observatory spawn`, a thread starting a thread
+  on another machine (docs/SERVE.md).
 - `src-tauri/src/settings.rs`: writes nebula's settings the way the TUI does.
 - `src-tauri/src/control.rs` and `src/nebula/control.ts`: the socket `scripts/drive` talks to, in
   dev builds.
