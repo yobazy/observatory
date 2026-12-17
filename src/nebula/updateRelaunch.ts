@@ -1,104 +1,11 @@
-// Updates that apply themselves (S115): once a new version is installed, the
-// app relaunches into it at a quiet moment, without asking, and opens again
-// where you were. This is the part that decides: when a moment is quiet, what
-// the checkpoint saved before the relaunch holds, and reading it back. No app
-// imports, so its tests run under plain Node; quietUpdateRunner.ts watches the
-// window and checkpoint.ts saves and restores.
+// Restarting into an update: once you've said Update and it has downloaded,
+// the app relaunches and opens again where you were. This is the part that
+// decides what the checkpoint saved before the relaunch holds, reading it
+// back, and whether the relaunch landed. No app imports, so its tests run
+// under plain Node; checkpoint.ts saves and restores.
 
-/** No key, click or mouse move this long (anywhere on the Mac, where it can
- *  say; else in the window): you've stepped away. */
-export const IDLE_MS = 2 * 60_000;
-/** Typing into a terminal this recently: you may be mid-command. */
-export const TERMINAL_MS = 2 * 60_000;
-/** Never this soon after a launch: the app is still settling. */
-export const LAUNCH_MS = 60_000;
-/** A window resize this recent is still going on. */
-export const RESIZE_MS = 2_000;
 /** A checkpoint older than this is left from a relaunch that never came. */
 export const CHECKPOINT_MS = 10 * 60_000;
-
-export type InstallMode = "quiet" | "ask";
-
-/** Settings › Updates › Install updates: at a quiet moment unless you chose
- *  to be asked. */
-export function installMode(prefs: { installUpdates?: string }): InstallMode {
-  return prefs.installUpdates === "ask" ? "ask" : "quiet";
-}
-
-/** What the window says about this moment. Times are ms, as Date.now(). */
-export interface Moment {
-  now: number;
-  launchedAt: number;
-  /** The window can't be seen: closed to the menu bar, minimised or covered. */
-  hidden: boolean;
-  /** The window has focus but the page doesn't: the in-app browser or a
-   *  mockup (child webviews) has it, and they say nothing of their input. */
-  elsewhere: boolean;
-  /** How long the Mac has had no key, click or mouse move (macOS); null
-   *  where it can't say, and then the window's own input counts. */
-  systemIdleMs: number | null;
-  /** The last key, click, pointer move or scroll anywhere in the window. */
-  lastInputAt: number;
-  /** The last key typed into an in-app terminal. */
-  lastTerminalAt: number;
-  lastResizeAt: number;
-  /** A button is held: a drag (a split, a column, a card) may be on. */
-  pointerDown: boolean;
-  /** Every place unsent text could be, on screen or not. */
-  composers: Composer[];
-  /** A dialog, sheet, menu or palette is showing, or a native file picker is open. */
-  dialogOpen: boolean;
-}
-
-/** Somewhere text waits to be sent: a reply box or composer in the page,
- *  the field you're in, Quick entry's box, or a thread's saved draft. */
-export interface Composer {
-  kind: "box" | "field" | "quick" | "draft";
-  text: string;
-  /** On screen now: rendered in the page, or Quick entry's window open. */
-  shown: boolean;
-}
-
-/** Whether text you're writing could be cut off. Only a composer on screen
- *  counts: a saved draft in a thread that isn't showing is kept across the
- *  relaunch by the checkpoint and is back in its box after. */
-export function writing(composers: Composer[]): boolean {
-  return composers.some((c) => c.shown && c.text.trim() !== "");
-}
-
-export type Wait = "launching" | "dragging" | "unsent" | "dialog" | "terminal" | "in use";
-export type Verdict = { go: "now" } | { go: "wait"; why: Wait };
-
-/** Whether to relaunch now. Every rule has to pass; when in doubt, wait. */
-export function quietMoment(m: Moment): Verdict {
-  const wait = (why: Wait): Verdict => ({ go: "wait", why });
-  if (m.now - m.launchedAt < LAUNCH_MS) return wait("launching");
-  if (m.pointerDown || m.now - m.lastResizeAt < RESIZE_MS) return wait("dragging");
-  if (writing(m.composers)) return wait("unsent");
-  if (m.dialogOpen) return wait("dialog");
-  if (m.now - m.lastTerminalAt < TERMINAL_MS) return wait("terminal");
-  if (m.elsewhere) return wait("in use");
-  // Only away, never just behind another app: a relaunch can bring the app
-  // to the front, and it mustn't take focus from what you're doing.
-  const idle = (m.systemIdleMs ?? m.now - m.lastInputAt) >= IDLE_MS;
-  return m.hidden || idle ? { go: "now" } : wait("in use");
-}
-
-// ---- one try per version ----
-
-/** What became of automatic relaunches, kept across launches: the version
- *  last relaunched into by itself, and one that didn't take. */
-export interface Tries {
-  tried: string | null;
-  failed: string | null;
-}
-
-/** An update relaunches by itself once at most: a relaunch that came back on
- *  the old version (a bundle that didn't change, a latest.json ahead of the
- *  release) would otherwise download, install and relaunch again and again. */
-export function mayRelaunch(version: string, tries: Tries): boolean {
-  return tries.tried !== version && tries.failed !== version;
-}
 
 /** At launch, after a relaunch aimed at `target`: whether `current` is it.
  *  Null when there was no relaunch, or no version to compare (the preview). */

@@ -21,7 +21,7 @@ import {
 import { setState, threadAgents, useAppState, type State } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { IS_WEB } from "../web/platform";
-import { restartToUpdate, useUpdateState } from "../nebula/updates";
+import { downloadUpdate, restartToUpdate, useUpdateOffer } from "../nebula/updates";
 import { useAwakeHeld } from "../nebula/awake";
 import { ContextMenu } from "./Menu";
 import { selectAgent } from "./Sidebar";
@@ -372,12 +372,31 @@ function NebulaItem({ state }: { state: State }) {
 
 /** Pinned right, and only there when something needs doing. */
 function Attention({ state }: { state: State }) {
-  const update = useUpdateState();
+  const update = useUpdateOffer();
   const hold = useMemo(
     () => budgetHold(budgets(state)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.usage, state.prefs, state.minute],
   );
+  if (update.kind === "available")
+    return (
+      <button className="status-attention" onClick={() => void downloadUpdate()} title="Downloads it, then restarts. Your agents keep running.">
+        Update to {update.version}
+      </button>
+    );
+  if (update.kind === "downloading")
+    return (
+      <span className="status-attention" role="status">
+        Downloading {update.version}
+        {update.percent != null ? ` · ${update.percent}%` : "…"}
+      </span>
+    );
+  if (update.kind === "preparing")
+    return (
+      <span className="status-attention" role="status">
+        Preparing your update…
+      </span>
+    );
   if (update.kind === "ready")
     return (
       <button className="status-attention" onClick={() => void restartToUpdate()} title="Your agents keep running while the app restarts.">

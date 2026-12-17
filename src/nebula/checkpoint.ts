@@ -1,7 +1,7 @@
 // The checkpoint an update's relaunch saves first, and the next launch puts
 // back (S115): the view, the selection and the open worktree's cards, the
 // inspector, the preview, unsent drafts and where each Read view was
-// scrolled. What it holds and how it reads back is quietUpdate.ts; the file
+// scrolled. What it holds and how it reads back is updateRelaunch.ts; the file
 // itself is relaunch.rs's, so it's on disk before the app goes.
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
@@ -12,8 +12,8 @@ import { parseLayouts } from "./splits";
 import { getInspector, setInspector } from "./inspectorStore";
 import { readInspector } from "./inspector";
 import type { PreviewState } from "./preview";
-import { liveSelection, readCheckpoint, scrollSpot, type Checkpoint, type ScrollSpot } from "./quietUpdate";
-import { actedSince, watchInput } from "./quietUpdateRunner";
+import { liveSelection, readCheckpoint, scrollSpot, type Checkpoint, type ScrollSpot } from "./updateRelaunch";
+import { actedSince, watchInput } from "./userInput";
 
 /** The browser preview's stand-in for relaunch.json. */
 const PREVIEW_KEY = "observatory.relaunchCheckpoint";

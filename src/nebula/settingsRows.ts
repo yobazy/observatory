@@ -265,12 +265,6 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Updates", "Updates", [
     { id: "updates", label: "Check for updates", hint: "The version you're on, and whether a newer one is ready.", keywords: ["version", "upgrade", "release"] },
-    {
-      id: "install-updates",
-      label: "Install updates",
-      hint: "A new version restarts the app by itself once the window is closed or you've stepped away from the Mac, and opens where you were; or it waits for Restart now.",
-      keywords: ["automatic", "auto update", "restart", "relaunch", "quiet", "ask"],
-    },
   ]),
   ...rows("Notifications", "Sounds", [
     { id: "sounds", label: "Sounds", hint: "A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it.", keywords: ["volume", "chime", "notification sound"] },

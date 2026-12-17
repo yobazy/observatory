@@ -16,7 +16,6 @@ import { leadState } from "./lead.ts";
 import { quickCommands } from "./quickCommands.ts";
 import { machineList } from "./machines.ts";
 import { HERE } from "./remote.ts";
-import { installMode } from "./quietUpdate.ts";
 import { daysWords, minutesOf, readPushPrefs } from "./pushPrefs.ts";
 import { defaultDetail } from "./readDetail.ts";
 import { clockWords as stripClock } from "./quietStrip.ts";
@@ -169,22 +168,20 @@ function machines(prefs: DesktopPrefs): string {
   return `${listWords(["This Mac", ...shown])}; new tasks run on ${first} when it's reachable.`;
 }
 
-function updates(prefs: DesktopPrefs, s: SummaryState): string {
-  const head = installMode(prefs) === "ask" ? "Updates wait for you to restart" : "Updates install themselves at a quiet moment";
+function updates(s: SummaryState): string {
+  const head = "Updates ask before they download";
   const u = s.update;
-  const now =
-    u.kind === "ready"
-      ? `${u.version} is installed and waiting`
-      : u.kind === "downloading"
-        ? `${u.version} is downloading`
-        : u.kind === "checking"
-          ? "checking now"
-          : u.kind === "current"
-            ? "you're on the latest version"
-            : u.kind === "error"
-              ? "the last check failed"
-              : "checked every few hours";
-  return `${head}; ${now}.`;
+  const now: Record<UpdateState["kind"], string> = {
+    idle: "checked every few hours",
+    checking: "checking now",
+    current: "you're on the latest version",
+    available: `${"version" in u ? u.version : ""} is available`,
+    downloading: `${"version" in u ? u.version : ""} is downloading`,
+    preparing: `restarting into ${"version" in u ? u.version : ""}`,
+    ready: `${"version" in u ? u.version : ""} is installed and waiting`,
+    error: "the last check failed",
+  };
+  return `${head}; ${now[u.kind]}.`;
 }
 
 function notifications(prefs: DesktopPrefs, s: SummaryState): string {
@@ -243,7 +240,7 @@ export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: Summary
     case "n8n":
       return n8nLine(state.n8n?.instance ?? null, state.n8n?.snapshot ?? null, state.n8n?.now ?? 0);
     case "Updates":
-      return updates(prefs, state);
+      return updates(state);
     case "Notifications":
       return notifications(prefs, state);
     case "Privacy":
