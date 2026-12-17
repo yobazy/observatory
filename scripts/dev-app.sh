@@ -390,6 +390,10 @@ APPLESCRIPT
   osacompile -o "$app" "$tmp/live.applescript"
   (cd "$clone" && { [[ -f src-tauri/icons/dev/icon.icns ]] || dev_icon; }) &&
     cp "$clone/src-tauri/icons/dev/icon.icns" "$app/Contents/Resources/applet.icns"
+  # The applet's own icon (Assets.car) would win over that one.
+  rm -f "$app/Contents/Resources/Assets.car"
+  plutil -remove CFBundleIconName "$app/Contents/Info.plist" 2>/dev/null || true
+  codesign --force -s - "$app" 2>/dev/null || true
   touch "$app"
   rm -rf "$tmp"
   echo "Observatory Live is in /Applications: it runs scripts/dev-app.sh live from $clone."
