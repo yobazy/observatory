@@ -10,6 +10,7 @@ import {
   closeCardById,
   dropView,
   focusCardById,
+  openView,
   focusToward,
   resizeAt,
   setNarrow,
@@ -77,7 +78,7 @@ export function PaneCanvas({
   const where = selfCards(visible, focusedCard(arr), self, canRead);
   const other = (c: Card): Agent | undefined => (c.thread && c.thread !== self ? state.agents[c.thread] : undefined);
   const toTerminal = () => {
-    if (where.term) focusCardById(where.term);
+    openView("terminal");
     requestAnimationFrame(() => document.querySelector<HTMLElement>(".self-term .xterm-helper-textarea")?.focus());
   };
 

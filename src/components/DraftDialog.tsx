@@ -1,6 +1,7 @@
 // Draft a commit message or a PR's title and body from the diff, with your
 // own agent CLI headless and read-only (drafting.ts, drafting.rs). The draft
 // is yours to edit; it's only used when you press the button that uses it.
+import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
@@ -153,8 +154,7 @@ export function DraftDialog({
             className="btn"
             disabled={!!busy || !ready}
             onClick={() =>
-              void navigator.clipboard
-                .writeText(kind === "commit" ? body : `${title}\n\n${body}`)
+              void writeClipboard(kind === "commit" ? body : `${title}\n\n${body}`)
                 .then(() => flash("Copied the draft"))
                 .catch(() => flash("Couldn't copy it; select the text instead."))
             }

@@ -7,7 +7,8 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import "@xterm/xterm/css/xterm.css";
-import { onExit, onPty, send, sendInput } from "../nebula/client";
+import { onExit, onPty, send } from "../nebula/client";
+import { typeInto } from "../nebula/typeInto";
 import { getState, useAppState } from "../nebula/store";
 import { gridFont, whenLoaded } from "../nebula/termfont";
 import type { Agent } from "../nebula/types";
@@ -65,14 +66,14 @@ export function ThreadTerm({ agent, focused, onFocus }: { agent: Agent; focused:
 
     t.attachCustomKeyEventHandler((e) => {
       if (e.type === "keydown" && e.key === "Enter" && e.shiftKey) {
-        void sendInput(ref, "\x1b\r");
+        typeInto(ref, "\x1b\r");
         return false;
       }
       return true;
     });
     const offData = t.onData((data) => {
       noteTyped(agent.id);
-      void sendInput(ref, data);
+      typeInto(ref, data);
     });
     const focusIn = () => focusRef.current();
     t.textarea?.addEventListener("focus", focusIn);

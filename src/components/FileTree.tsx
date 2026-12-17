@@ -2,6 +2,7 @@
 // Coloured by git status, the files the task has shown
 // marked, filterable by name, and kept current by files.rs's watcher. Only
 // the rows in view are drawn, so a big repo scrolls smoothly.
+import { writeClipboard } from "../nebula/clipboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { allFiles, currentRoot, fileStatuses, listDir, openFile, watchFiles } from "../nebula/files";
 import {
@@ -172,7 +173,7 @@ export function FileTree({ onOpened }: { onOpened?: () => void }) {
       {
         label: "Copy path",
         run: () =>
-          void navigator.clipboard.writeText(full).then(
+          void writeClipboard(full).then(
             () => flash("Copied the path", 1500),
             () => flash("Couldn't copy that"),
           ),

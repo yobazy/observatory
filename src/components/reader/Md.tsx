@@ -1,6 +1,7 @@
 // A reply's Markdown on screen: links that open outside, code blocks with
 // their own Copy and Run, paths that open in the preview, "#75" as a link
 // to that PR. Shared by the Read view, the Inbox and the project chat.
+import { writeClipboard } from "../../nebula/clipboard";
 import { createContext, memo, useContext, useEffect, useMemo, useRef, type MouseEvent } from "react";
 import { marked, type Token } from "marked";
 import DOMPurify from "dompurify";
@@ -94,7 +95,7 @@ async function findFiles(root: HTMLElement, cwd: string, from: string, fresh: bo
 
 /** Put `text` on the clipboard and say so. */
 export function copy(text: string, what: string) {
-  navigator.clipboard.writeText(text).then(
+  writeClipboard(text).then(
     () => flash(`Copied ${what}`, 1500),
     () => flash("Couldn't copy that", 4000),
   );

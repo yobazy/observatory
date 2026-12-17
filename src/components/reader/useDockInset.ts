@@ -32,12 +32,20 @@ export function useDockInset(reader: RefObject<HTMLElement | null>, dock: RefObj
       if (next !== inset) pane.style.setProperty("--rd-inset", `${(inset = next)}px`);
       if (bar !== track) pane.style.setProperty("--rd-track", `${(track = bar)}px`);
     };
-    const watch = new ResizeObserver(measure);
+    // The frame after a resize: the inset resizes the scroller beside the
+    // dock, and done inside the watcher that's a resize loop to the browser,
+    // which leaves the scroller's own watchers a frame behind what's drawn.
+    let due = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(due);
+      due = requestAnimationFrame(measure);
+    });
     watch.observe(pane);
     watch.observe(under);
     measure();
     return () => {
       watch.disconnect();
+      cancelAnimationFrame(due);
       pane.style.removeProperty("--rd-inset");
       pane.style.removeProperty("--rd-track");
     };
