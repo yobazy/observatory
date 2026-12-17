@@ -29,6 +29,12 @@ async function run(kind: "setup" | "archive", wt: Worktree): Promise<HookRun | n
   });
 }
 
+/** Whether a new worktree in `projectId` has a setup script to run. */
+export function hasSetup(projectId: string): boolean {
+  const card = allCards()[projectId];
+  return !!card?.setupCommand?.trim() || card?.useOrcaYaml === true;
+}
+
 /** Run the project's setup script in a worktree it just made. */
 export async function runSetup(wt: Worktree): Promise<void> {
   const r = await run("setup", wt).catch((e) => ({ ok: false, code: null, timed_out: false, log: "", tail: String(e) }) as HookRun);

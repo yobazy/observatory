@@ -45,6 +45,8 @@ export async function createAgent(opts: {
    *  CreatePrAgent checks `head` out in a worktree of its own (a fork's
    *  fetched as `pull/N/head`), or takes the one already on it. */
   pr?: { project: string; url: string; head: string };
+  /** Its name, in place of the one it gives itself from the task. */
+  name?: string;
 }): Promise<string | null> {
   const { settings, preset, pr } = opts;
   const kind = preset?.kind ?? opts.kind;
@@ -65,12 +67,12 @@ export async function createAgent(opts: {
     .filter((a) => a.worktree_id === worktree)
     .map((a) => a.name);
   const common = {
-    name: defaultAgentName(taken),
+    name: opts.name?.trim() || defaultAgentName(taken),
     kind,
     custom_harness: preset?.custom_harness ?? null,
     model: fields.model,
     effort: fields.effort,
-    auto_title: true,
+    auto_title: !opts.name?.trim(),
     starting_prompt: composed || null,
   };
 

@@ -12,7 +12,7 @@ import type { AgentKind, Worktree } from "./types";
 
 /** Create a worktree on `branch` and note that the app made it. Resolves
  *  with its id. */
-export async function newWorktree(project: string, branch: string, base: string | null): Promise<string> {
+export async function newWorktree(project: string, branch: string, base: string | null, opts: { setup?: boolean } = {}): Promise<string> {
   // Main brought up to origin first, so the work starts from what's merged (S87).
   await import("./mainSyncRunner").then((m) => m.syncBeforeNewTask(project)).catch(() => {});
   const created = await request("CreateWorktree", { project, branch, base });
@@ -20,20 +20,20 @@ export async function newWorktree(project: string, branch: string, base: string 
   const id = created.Worktree;
   // The project's shared files go in before the thread starts, so it finds
   // its .env; with none, nothing here holds the thread up.
-  if (hasSharedFiles(project)) await adopt(id);
-  else void adopt(id);
+  if (hasSharedFiles(project)) await adopt(id, opts.setup);
+  else void adopt(id, opts.setup);
   return id;
 }
 
 /** Note a worktree the app had nebula make, put the project's shared files
- *  in it, then run its setup script in the background: the thread starts
- *  meanwhile. */
-async function adopt(id: string) {
+ *  in it, then run its setup script in the background (unless New task
+ *  skipped it): the thread starts meanwhile. */
+async function adopt(id: string, setup = true) {
   markCreated(id);
   const wt = await worktreeRow(id);
   if (!wt) return;
   await placeSharedFiles(wt);
-  void runSetup(wt);
+  if (setup) void runSetup(wt);
 }
 
 /** The same for the worktree CreatePrAgent made along with `agentId`, once
