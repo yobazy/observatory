@@ -366,7 +366,7 @@ live_start() {
   [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
   OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
-    --config src-tauri/tauri.dev.conf.json --config "$config" >"$live_log" 2>&1 &
+    --config src-tauri/tauri.dev.conf.json --config "$config" </dev/null >"$live_log" 2>&1 &
   echo $! >"$STATE/live.pid"
   echo "Observatory Dev is starting live from $clone (the first build takes a few minutes)."
   echo "  log: $live_log"
