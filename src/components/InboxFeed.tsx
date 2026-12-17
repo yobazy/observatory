@@ -134,7 +134,7 @@ export function InboxFeed() {
     <section className={`feed${load.fresh ? " is-loaded" : ""}`} aria-label="Inbox" aria-busy={load.phase !== "content" || undefined}>
       <header className="feed-head">
         <h2 title="Everything waiting on you, finished while you were away, or flagged to follow up, in every project, and pipelines that failed. Waiting comes first, then the newest.">
-          Inbox <span className="projects-count">{total}</span>
+          Inbox <span className="projects-count">{total} {total === 1 ? "item" : "items"}</span>
         </h2>
         {away && (
           <button className="link-btn feed-clear" onClick={dismissAway} title="Take what finished while you were away out of the Inbox. Those flagged to follow up stay.">

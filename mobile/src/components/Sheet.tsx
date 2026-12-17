@@ -68,7 +68,10 @@ export function Sheet({
             useNativeDriver: native,
           }).start(({ finished }) => finished && away && close.current());
         },
-        onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start(),
+        onPanResponderTerminate: () => {
+          if (stillNow()) drag.setValue(0);
+          else Animated.spring(drag, { toValue: 0, ...SPRING.gesture, useNativeDriver: native }).start();
+        },
       }),
     [drag],
   );

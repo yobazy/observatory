@@ -236,7 +236,7 @@ export function InboxView() {
             {found === null
               ? "Reading your threads…"
               : shown.length
-                ? `${shown.length === 1 ? "1 thread waits" : `${shown.length} threads wait`} on you${putOff.length ? `, ${putOff.length} of them later` : ""}`
+                ? `${shown.length === 1 ? "1 thread" : `${shown.length} threads`} with open questions${putOff.length ? `, ${putOff.length} of them later` : ""}`
                 : "No thread is waiting on you."}
           </p>
         </div>

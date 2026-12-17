@@ -54,7 +54,9 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
   const controls = useRef<HTMLDivElement>(null);
-  useOverlayKeys(controls);
+  const composer = useRef<HTMLDivElement>(null);
+  const initialFocus = useRef(ideas.length || focus ? controls : composer);
+  useOverlayKeys(initialFocus.current);
   const today = localDay();
 
   const filtered = filterIdeas(ideas, { query, project: focus, show }, today);
@@ -82,77 +84,79 @@ export function IdeasView({ onStart, onDispatch }: { onStart: (idea: Idea) => vo
           <p className="usage-sub">
             {open.length
               ? [`${open.length} to start`, late && `${late} overdue`, soon && `${soon} due soon`].filter(Boolean).join(" · ")
-              : "Nothing waiting to start"}
+              : ideas.length ? "Nothing waiting to start" : "Write your first idea below"}
           </p>
         </div>
         <div className="usage-controls" ref={controls}>
-          <input
-            className="ideas-search"
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search ideas, or #tag"
-            aria-label="Search ideas"
-            title="Find ideas by their words, or #tag for a tag"
-            spellCheck={false}
-          />
-          <select
-            value={focus ?? ""}
-            onChange={(e) => setIdeasFocus(e.target.value || undefined)}
-            aria-label="Project"
-            title="Show the ideas of one project, or Unsorted"
-          >
-            <option value="">Every project</option>
-            <option value={UNSORTED}>Unsorted</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.repo_path}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <div className="segmented segmented-sm" role="radiogroup" aria-label="Sort by">
-            {(["priority", "deadline", "newest", "score"] as const).map((s) => (
-              <button
-                key={s}
-                role="radio"
-                aria-checked={sort === s}
-                className={sort === s ? "is-on" : ""}
-                onClick={() => setSort(s)}
-                title={
-                  s === "priority"
-                    ? "Overdue first, then High to none, the nearest deadline breaking ties"
-                    : s === "deadline"
-                      ? "Overdue first, then the nearest deadline; ideas without one last"
-                      : s === "newest"
-                        ? "The newest ideas first"
-                        : "By RICE score, as the Matrix ranks them (⇧⌘R); unscored ones last"
-                }
-              >
-                {s === "priority" ? "Priority" : s === "deadline" ? "Deadline" : s === "newest" ? "Newest" : "Score"}
-              </button>
-            ))}
-          </div>
-          <div className="segmented segmented-sm" role="radiogroup" aria-label="Show">
-            {(["open", "done"] as const).map((s) => (
-              <button
-                key={s}
-                role="radio"
-                aria-checked={show === s}
-                className={show === s ? "is-on" : ""}
-                onClick={() => setShow(s)}
-                title={s === "open" ? "Ideas still to start" : "Ideas you've marked done or started as tasks"}
-              >
-                {s === "open" ? "To start" : "Done"}
-              </button>
-            ))}
-          </div>
+          {(ideas.length > 0 || show === "done" || query || focus) && <>
+            <input
+              className="ideas-search"
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search ideas, or #tag"
+              aria-label="Search ideas"
+              title="Find ideas by their words, or #tag for a tag"
+              spellCheck={false}
+            />
+            <select
+              value={focus ?? ""}
+              onChange={(e) => setIdeasFocus(e.target.value || undefined)}
+              aria-label="Project"
+              title="Show the ideas of one project, or Unsorted"
+            >
+              <option value="">Every project</option>
+              <option value={UNSORTED}>Unsorted</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.repo_path}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <div className="segmented segmented-sm" role="radiogroup" aria-label="Sort by">
+              {(["priority", "deadline", "newest", "score"] as const).map((s) => (
+                <button
+                  key={s}
+                  role="radio"
+                  aria-checked={sort === s}
+                  className={sort === s ? "is-on" : ""}
+                  onClick={() => setSort(s)}
+                  title={
+                    s === "priority"
+                      ? "Overdue first, then High to none, the nearest deadline breaking ties"
+                      : s === "deadline"
+                        ? "Overdue first, then the nearest deadline; ideas without one last"
+                        : s === "newest"
+                          ? "The newest ideas first"
+                          : "By RICE score, as the Matrix ranks them (⇧⌘R); unscored ones last"
+                  }
+                >
+                  {s === "priority" ? "Priority" : s === "deadline" ? "Deadline" : s === "newest" ? "Newest" : "Score"}
+                </button>
+              ))}
+            </div>
+            <div className="segmented segmented-sm" role="radiogroup" aria-label="Show">
+              {(["open", "done"] as const).map((s) => (
+                <button
+                  key={s}
+                  role="radio"
+                  aria-checked={show === s}
+                  className={show === s ? "is-on" : ""}
+                  onClick={() => setShow(s)}
+                  title={s === "open" ? "Ideas still to start" : "Ideas you've marked done or started as tasks"}
+                >
+                  {s === "open" ? "To start" : "Done"}
+                </button>
+              ))}
+            </div>
+          </>}
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Done
           </button>
         </div>
       </header>
 
-      <div className="usage-body">
+      <div className="usage-body" ref={composer}>
         {show === "open" && <NewIdea projects={projects} focus={focus} />}
 
         {groups.map((g) => (

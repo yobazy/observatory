@@ -11,6 +11,9 @@
 }
 /* Above the terminal: in the well's top corner, clear of the scrollbar,
    quiet until you reach for it. */
+.canvas .self-term:has(.quick-btn-term) .xterm-host {
+  top: 42px;
+}
 .quick-btn-term {
   position: absolute;
   top: 14px;

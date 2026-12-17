@@ -8,6 +8,7 @@ import {
   ageLabel,
   fitView,
   labelScale,
+  overviewLabels,
   layoutToFit,
   toMapPoint,
   toMapRect,
@@ -33,6 +34,7 @@ import { selectAgent } from "./Sidebar";
 import { hasLog } from "./TurnStrip";
 import { Reader } from "./reader/Reader";
 import { cardAt, edgeBox, HoverCard, useAsleep, useOrbit, useReducedMotion } from "./MapOrbit";
+import { MapHeader } from "./MapHeader";
 import { LABEL, SidePanel, startedByLine, whereLine } from "./MapSide";
 import type { Agent } from "../nebula/types";
 import { Empty, newTask } from "./Marks";
@@ -42,8 +44,7 @@ const POSITIONS_KEY = "observatory.mapPositions";
 const TRAFFIC_MS = 5_000;
 /** How many of the log's entries the strip lists. */
 const STRIP = 20;
-/** Zoomed out past this, thread names show only for the selected, waiting
- *  or hovered ones, so the names that show can be read. */
+/** At overview scale, reserve room for the active label before placing landmarks. */
 const QUIET_BELOW = 0.7;
 /** Room the fit keeps above and below the map, for New task, the stop dock and the zoom buttons. */
 const OVERLAY_ROOM = 54;
@@ -156,6 +157,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
   });
   const selected = (sel && starById.get(sel)) || stars[0] || null;
   const [pending, setPending] = useState<Pending | null>(null);
+  const [details, setDetails] = useState(true);
   const [picking, setPicking] = useState(false);
   const [newText, setNewText] = useState("");
   const [hi, setHi] = useState<string | null>(null);
@@ -335,6 +337,11 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
   // While dragging: what letting go here would do.
   const hover = drag ? mapDrop(drag.id, drag, stars, stopRect()) : null;
   const target = hover?.kind === "handoff" ? hover.to : hover?.kind === "new" ? hover.lead : null;
+  const activeLabel = target ?? hovered ?? selected?.id;
+  const labels = useMemo(
+    () => view.k < QUIET_BELOW ? overviewLabels(stars, view.k, activeLabel) : null,
+    [stars, view.k, activeLabel],
+  );
   const overStop = hover?.kind === "stop";
   const draggingThread = !!drag && starById.get(drag.id)?.kind === "thread";
 
@@ -436,43 +443,20 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
 
   return (
     <section className={`map-view${asleep ? " is-asleep" : ""}${drag ? " is-dragging" : ""}`} aria-label="Map">
-      <header className="pane-head top-band map-head" data-tauri-drag-region>
-        <div className="pane-title" data-tauri-drag-region>
-          <h2 className="pane-name">Map</h2>
-          <span className="pane-meta map-legend">
-            {(["waiting", "running", "done", "idle"] as const).map((k) => (
-              <span key={k}>
-                <i className={`map-key st-${k}`} aria-hidden />
-                {LABEL[k]}
-              </span>
-            ))}
-            <span>
-              <i className="map-key-talk" aria-hidden />
-              Talking now
-            </span>
-          </span>
-        </div>
-        <div className="pane-actions">
-          <button
-            className="btn map-next"
-            onClick={() => {
-              const next = nextWaiting(stars, selected?.id ?? null);
-              if (!next) return say("Nothing is waiting on you");
-              setSel(next);
-              setHi(null);
-            }}
-            title="Select each star waiting on you in turn"
-          >
-            Next waiting · {waitingCount}
-          </button>
-          <button className="btn" onClick={onGrid} title="Up to four terminals at once (⌘G)">
-            Grid
-          </button>
-          <button className="btn" onClick={onExit} title="Back to one terminal (⇧⌘G)">
-            Single view
-          </button>
-        </div>
-      </header>
+      <MapHeader
+        waitingCount={waitingCount}
+        details={details}
+        locked={!!pending || picking}
+        onToggleDetails={() => setDetails((open) => !open)}
+        onGrid={onGrid}
+        onExit={onExit}
+        onNext={() => {
+          const next = nextWaiting(stars, selected?.id ?? null);
+          if (!next) return say("Nothing is waiting on you");
+          setSel(next);
+          setHi(null);
+        }}
+      />
 
       <div className="map-body">
         <div className="map-main">
@@ -569,7 +553,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
                   >
                     {s.state === "waiting" && <span className="map-ring" aria-hidden />}
                     <span className="map-dot" aria-hidden />
-                    <span className="map-label">{s.name}</span>
+                    {(!labels || labels.has(s.id)) && <span className="map-label">{s.name}</span>}
                   </button>
                 );
               })}
@@ -657,7 +641,7 @@ export function MapView({ onExit, onGrid }: { onExit: () => void; onGrid: () => 
           </section>
         </div>
 
-        <aside className="map-side" aria-label="Selected agent">
+        <aside id="map-details" hidden={!details && !pending && !picking} className="map-side" aria-label="Selected agent">
           {pending && (
             <PendingBox
               pending={pending}

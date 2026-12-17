@@ -475,3 +475,24 @@ export function zoomAt(v: View, factor: number, sx: number, sy: number): View {
 /** Labels keep at least their size on screen when zoomed out: what to
  *  multiply them by in map pixels. */
 export const labelScale = (k: number) => 1 / Math.min(1, k);
+
+/** At fit zoom the dots shrink faster than their text. Reserve the active
+ * label first, then add stationary landmarks only where their labels fit.
+ * Orbiting threads keep their accessible name and reveal it on focus. */
+export function overviewLabels(stars: Star[], scale: number, active?: string): Set<string> {
+  const visible = new Set<string>();
+  const taken: { x: number; y: number; half: number }[] = [];
+  const current = stars.find((s) => s.id === active);
+  const landmarks = stars.filter((s) => s.kind !== "thread" && s !== current);
+  if (current) landmarks.unshift(current);
+  const dotScale = Math.min(labelScale(scale), 1.7) * scale;
+  for (const s of landmarks) {
+    const x = s.x * scale;
+    const y = s.y * scale + (s.kind === "top" ? 27 : s.kind === "lead" ? 24 : 20) * dotScale;
+    const half = s.kind === "thread" ? 70 : 85;
+    if (taken.some((r) => Math.abs(r.y - y) < 22 && Math.abs(r.x - x) < r.half + half + 4)) continue;
+    taken.push({ x, y, half });
+    visible.add(s.id);
+  }
+  return visible;
+}

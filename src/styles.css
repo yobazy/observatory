@@ -682,6 +682,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 /* ---------- sidebar ---------- */
 
 .sidebar {
+  container: sidebar / inline-size;
   display: flex;
   flex-direction: column;
   background: var(--grain), var(--night);
@@ -1159,6 +1160,20 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.project-line .project-name:has(> span) {
+  display: inline-flex;
+}
+.project-line .project-name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.project-line .project-name > span:last-child {
+  flex: none;
+}
+@container sidebar (max-width: 249px) {
+  .project-line { gap: 5px; }
+  .project-line .load-meter { display: none; }
+}
 .project-key {
   opacity: 0;
 }
@@ -1247,6 +1262,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 /* ---------- sessions column ---------- */
 
 .sessions {
+  container: sessions / inline-size;
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -1283,6 +1299,27 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .sessions-head {
   gap: 8px;
   padding: 0 10px 0 calc(14px + var(--lights-pad, 0px));
+}
+/* Use a second line before controls can squeeze out the project title. */
+@container sessions (max-width: 395px) {
+  .sessions-head.top-band {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 5px;
+    gap: 4px;
+  }
+  .sessions-title { flex-basis: 100%; }
+  .sessions-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  .sessions-actions > :first-child { margin-right: auto; }
+  .sessions:not(.is-compact) .band-head,
+  .sessions:not(.is-compact) .band-actions { flex-wrap: wrap; gap: 3px; }
+  .sessions:not(.is-compact) .band-title { flex-basis: 100%; }
+}
+@container sessions (max-width: 319px) {
+  .sessions-head .sessions-actions { gap: 2px; }
+  .sessions-head .sessions-actions .btn:not(.btn-sm) { padding-inline: 6px; }
+  .sessions:not(.is-compact) .band-actions { gap: 1px; }
+  .sessions:not(.is-compact) .band-actions .btn { padding-inline: 4px; margin-right: 0; }
 }
 /* The name keeps room for a few letters; the plate and path go first. */
 .sessions-title {
@@ -1871,6 +1908,23 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .app:not(.is-phone) .thread-band .pane-meta > .pill {
     display: none;
   }
+}
+.app:not(.is-phone) .thread-band {
+  flex-wrap: wrap;
+  height: auto;
+  gap: 4px;
+  padding-block: 5px;
+}
+@container band (max-width: 560px) {
+  .app:not(.is-phone) .thread-band .pane-title { flex-basis: 100%; }
+  .app:not(.is-phone) .thread-band .band-tab { padding-inline: 5px; }
+  .app:not(.is-phone) .thread-band .pane-actions { flex-wrap: wrap; }
+}
+@container band (min-width: 561px) {
+  .app:not(.is-phone) .thread-band .pane-title { flex: 1 1 140px; }
+}
+@container band (max-width: 740px) {
+  .app:not(.is-phone) .thread-band .band-live { display: none; }
 }
 @container band (max-width: 480px) {
   .band-live {
@@ -3574,6 +3628,14 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 /* An overlay view's top band: its title and a line on what it holds, then
    its controls. The line gives way first. */
+.stages .usage-head, .ideas .usage-head {
+  height: auto;
+  padding-block: 5px;
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+:is(.stages, .ideas) .usage-head > div:first-child { min-width: 80px; }
+:is(.stages, .ideas) .usage-controls { max-width: 100%; flex-wrap: wrap; }
 .usage-head {
   gap: 16px;
   padding: 0 12px 0 calc(20px + var(--lights-pad, 0px));
@@ -5988,11 +6050,11 @@ button.pr-chip:focus-visible {
   padding: 4px 7px;
   text-align: left;
 }
+.qa-choice kbd { align-self: flex-start; }
 .qa-choice span {
   min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .qa-choice:hover:not(:disabled) {
   border-color: var(--st-waiting);
@@ -14606,11 +14668,6 @@ button.care-mark.is-inherited {
 .map-layer.is-far .map-halo > span {
   display: none;
 }
-/* Far out, only the thread names worth reading show: the selected one, a
-   waiting one, the one under the pointer or a drop target. */
-.map-layer.is-far .map-star.is-thread:not(.is-selected, .st-waiting, .is-target, :hover) .map-label {
-  display: none;
-}
 .map-star.is-placeholder .map-label {
   color: var(--faint);
   font-weight: 500;
@@ -14863,6 +14920,13 @@ button.care-mark.is-inherited {
   color: var(--text);
 }
 
+.map-head.top-band {
+  height: auto;
+  flex-wrap: wrap;
+  padding-block: 5px;
+}
+.map-head .pane-actions { max-width: 100%; flex-wrap: wrap; }
+.map-side[hidden] { display: none; }
 .map-side {
   flex: 0 0 min(420px, 46%);
   min-width: 0;
@@ -16666,8 +16730,7 @@ button.status-row:focus-visible {
   width: 24px;
   height: 24px;
 }
-.river-item:hover > .river-actions,
-.river-item:focus-within > .river-actions {
+.river-item:has(> :is(.project-row, .river-actions, .river-chev-btn):is(:hover, :focus-within)) > .river-actions {
   opacity: 1;
   visibility: visible;
   transition: opacity 120ms;
@@ -16675,32 +16738,35 @@ button.status-row:focus-visible {
 .river-item > .project-row .project-meta {
   transition: opacity 120ms;
 }
-.river-item:hover > .project-row .project-meta,
-.river-item:focus-within > .project-row .project-meta {
+.river-item:has(> :is(.project-row, .river-actions, .river-chev-btn):is(:hover, :focus-within)) > .project-row .project-meta {
   opacity: 0;
 }
-/* While the buttons are out, the row's own marks keep clear of them: the
-   name gives way, so its tag and its lead's face never sit under
-   "2 working". The fading dots leave the line, so they don't push in too. */
+/* Swap the indicators and actions in the same slot, including on keyboard focus. */
+.river-item {
+  container: project / inline-size;
+  --action-slot: 86px;
+}
 .river-item > .project-row .project-line {
   position: relative;
+  gap: 5px;
+  padding-right: var(--action-slot);
 }
-.river-item:is(:hover, :focus-within) > .project-row .project-line {
-  padding-right: 52px;
-}
-.river-item:is(:hover, :focus-within):has(> .river-actions .river-working) > .project-row .project-line {
-  padding-right: 128px;
-}
-.river-item:is(:hover, :focus-within) > .project-row .project-meta {
+.river-item > .project-row .project-meta {
   position: absolute;
   inset: 0 0 0 auto;
+  justify-content: flex-end;
+  max-width: var(--action-slot);
+}
+@container project (max-width: 339px) {
+  .river-actions .river-working { padding: 0 3px; min-width: 22px; }
+  .river-working span { display: none; }
+}
+@container project (min-width: 340px) {
+  .river-item:has(> .river-actions .river-working) > .project-row .project-line { --action-slot: 136px; }
 }
 .river-pin.is-on {
-  display: inline-flex;
   color: var(--amber);
 }
-/* A pinned project's pin stays out, so its pips move over for it: folded,
-   they're what says something waits or works in it. */
 .river-item:has(> .river-actions .river-pin.is-on) > .project-row .project-meta {
   margin-right: 24px;
 }
@@ -16708,11 +16774,8 @@ button.status-row:focus-visible {
   opacity: 1;
   visibility: visible;
 }
-.river-item > .river-actions:has(.river-pin.is-on) > :first-child {
+.river-item:not(:has(> :is(.project-row, .river-actions, .river-chev-btn):is(:hover, :focus-within))) > .river-actions:has(.river-pin.is-on) > :not(.river-pin) {
   visibility: hidden;
-}
-.river-item:hover > .river-actions:has(.river-pin.is-on) > :first-child {
-  visibility: visible;
 }
 /* The project's list, compact, under its row. */
 .river-tasks .sessions.is-compact {
@@ -16838,6 +16901,17 @@ button.status-row:focus-visible {
 .rail-btn > svg {
   width: 16px;
   height: 16px;
+}
+.rail-hint {
+  position: fixed;
+  left: 44px;
+  z-index: 1000;
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  background: var(--text);
+  color: var(--night);
+  font-size: 12px;
 }
 .rail-btn:hover {
   background: var(--shade-hover);
@@ -17237,6 +17311,7 @@ button.status-row:focus-visible {
 }
 /* A branch's buttons sit over the end of its row in the narrow list, shown
    on hover, rather than pushing the row wider than the sidebar. */
+.sessions.is-compact .band-note { display: none; }
 .sessions.is-compact .band-head {
   position: relative;
 }

@@ -180,6 +180,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       allowProposedApi: true,
       cursorBlink: true,
       theme: terminalTheme(getState().mode),
+      minimumContrastRatio: 4.5,
       linkHandler: osc8Links,
     });
     const f = new FitAddon();

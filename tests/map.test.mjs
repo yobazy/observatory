@@ -244,3 +244,14 @@ test('Given a zoomed and panned view, then screen points convert to map points i
   assert.equal(labelScale(0.5), 2);
   assert.equal(labelScale(2), 1);
 });
+
+test('overview gives the focused label priority without dropping distant leads', async () => {
+  const { overviewLabels } = await import('../src/nebula/map.ts');
+  const stars = [
+    { id: 'lead', kind: 'lead', x: 0, y: 0 },
+    { id: 'task', kind: 'thread', x: 30, y: 5 },
+    { id: 'other', kind: 'lead', x: 400, y: 0 },
+  ];
+  assert.deepEqual([...overviewLabels(stars, 0.5, 'task')], ['task', 'other']);
+  assert.deepEqual([...overviewLabels(stars, 0.5, 'lead')], ['lead', 'other']);
+});

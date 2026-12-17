@@ -185,7 +185,10 @@ export function AutomationsView() {
             action={{ label: "Set prefixes", run: () => openSettings({ tab: "Dispatch & automations", row: "automation-labels" }) }}
           />
         )}
-        {cadenceGroups(jobs).map((g) => (
+        {[
+          ...(failing ? [{ id: "failing", title: "Failing", jobs: jobs.filter((j) => j.health === "failing") }] : []),
+          ...cadenceGroups(jobs.filter((j) => j.health !== "failing")),
+        ].map((g) => (
           <Group key={g.id} id={`automations.${g.id}`} title={g.title} items={g.jobs} className={g.id === "not running" ? "is-stopped" : undefined}>
             {(rows) => (
               <ul className="auto-list">

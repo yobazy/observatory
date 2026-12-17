@@ -1,11 +1,13 @@
 // iOS's segmented control, drawn: two or three choices side by side.
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, useWindowDimensions, Pressable, StyleSheet, Text, View } from "react-native";
 import { haptic } from "@/lib/haptics";
 import { C } from "@/theme";
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange(v: T): void }) {
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale > 1.3;
   return (
-    <View style={styles.wrap} accessibilityRole="tablist">
+    <View style={[styles.wrap, stacked && { flexDirection: "column" }]} accessibilityRole="tablist">
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -18,9 +20,9 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
               haptic.tap();
               onChange(o.id);
             }}
-            style={[styles.seg, on && styles.on]}
+            style={[styles.seg, !stacked && { flex: 1 }, on && styles.on]}
           >
-            <Text style={[styles.label, on && { color: C.text, fontWeight: "600" }]} numberOfLines={1}>
+            <Text style={[styles.label, on && { color: C.text, fontWeight: "600" }]}>
               {o.label}
             </Text>
           </Pressable>
@@ -32,7 +34,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: "row", backgroundColor: C.panel, borderRadius: 9, padding: 2 },
-  seg: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 6, borderRadius: 7 },
+  seg: { minHeight: Platform.OS === "android" ? 48 : 44, alignItems: "center", justifyContent: "center", paddingVertical: 6, borderRadius: 7 },
   on: { backgroundColor: C.raised },
-  label: { color: C.muted, fontSize: 14 },
+  label: { textAlign: "center", color: C.muted, fontSize: 14 },
 });

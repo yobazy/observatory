@@ -79,6 +79,7 @@ const ALL = "";
 export function StagesView() {
   const state = useAppState();
   const [project, setProject] = useState(ALL);
+  const [lane, setLane] = useState("");
   const [tag, setTag] = useState(ALL);
   const [dialog, setDialog] = useState<ConfirmDialogSpec | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -158,6 +159,10 @@ export function StagesView() {
               ))}
             </select>
           )}
+          <select aria-label="Focus stage" value={lane} onChange={(e) => setLane(e.target.value)}>
+            <option value="">All stages</option>
+            {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label} ({n(s.id)})</option>)}
+          </select>
           <button className="btn btn-sm" onClick={() => setState({ view: "sessions" })} title="Back to sessions (Esc)">
             Done
           </button>
@@ -171,8 +176,8 @@ export function StagesView() {
           action={{ label: "New task", keys: "⌘N", run: newTask }}
         />
       ) : (
-        <div className="st-board">
-          {STAGES.map((s) => (
+        <div className="st-board" style={lane ? { gridTemplateColumns: "1fr" } : undefined}>
+          {STAGES.filter((s) => !lane || s.id === lane).map((s) => (
             <section key={s.id} className={`st-col is-${s.id}`} aria-label={`${s.label}, ${n(s.id)}`}>
               <h2 className="st-col-head" title={s.hint}>
                 <span className="st-col-name">{s.label}</span>

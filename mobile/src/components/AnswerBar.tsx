@@ -7,7 +7,7 @@
 // goes is taken at the tap and shows in the thread at once. Decisions round
 // 2: the card's "Send ★ its picks" held with Undo gives way to this bar's
 // Send (sent now, not again) and to ✕ (not sent).
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ScrollView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { typedAnswers, type Card } from "@shared/nebula/replycard";
 import type { Agent } from "@shared/nebula/types";
 import { draftKey, draftOf, useDraft } from "@/nebula/drafts";
@@ -92,33 +92,35 @@ export function AnswerBar({
   return (
     <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
       {line ? (
-        <View style={styles.sendRow}>
-          <Pressable
-            onPress={() => {
-              haptic.tap();
-              undoLater(heldId);
-              clearTaps(key);
-            }}
-            hitSlop={8}
-            style={styles.clear}
-            accessibilityRole="button"
-            accessibilityLabel="Clear the picks"
-          >
-            <Text style={styles.clearText}>✕</Text>
-          </Pressable>
-          <Press
-            onPress={send}
-            disabled={!canSend}
-            style={[styles.big, !canSend && { opacity: 0.5 }]}
-            accessibilityRole="button"
-            accessibilityLabel={`${sendWord} ${line}${note.trim() ? " with your note" : ""}`}
-          >
-            <Text style={styles.bigText} numberOfLines={1}>
-              {sendWord} {line}
-              {note.trim() ? <Text style={styles.withNote}>  + note</Text> : null}
-            </Text>
-          </Press>
-        </View>
+        <>
+          <ScrollView style={{ maxHeight: 96 }} nestedScrollEnabled>
+            <Text style={styles.summary}>{line}{note.trim() ? " · With note" : ""}</Text>
+          </ScrollView>
+          <View style={styles.sendRow}>
+            <Pressable
+              onPress={() => {
+                haptic.tap();
+                undoLater(heldId);
+                clearTaps(key);
+              }}
+              hitSlop={8}
+              style={styles.clear}
+              accessibilityRole="button"
+              accessibilityLabel="Clear the picks"
+            >
+              <Text style={styles.clearText}>✕</Text>
+            </Pressable>
+            <Press
+              onPress={send}
+              disabled={!canSend}
+              style={[styles.big, !canSend && { opacity: 0.5 }]}
+              accessibilityRole="button"
+              accessibilityLabel={`${sendWord} ${line}${note.trim() ? " with your note" : ""}`}
+            >
+              <Text style={styles.bigText}>{sendWord}</Text>
+            </Press>
+          </View>
+        </>
       ) : null}
       <View style={styles.row}>
         <TextInput
@@ -149,7 +151,7 @@ const styles = StyleSheet.create({
   clearText: { color: C.muted, fontSize: 16, fontWeight: "700" },
   big: { flex: 1, minHeight: TAP, borderRadius: R.pill, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   bigText: { color: C.accentInk, fontSize: 16, fontWeight: "800" },
-  withNote: { fontWeight: "600", fontSize: 14 },
+  summary: { color: C.text, fontWeight: "600", fontSize: 15 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   input: {
     flex: 1,

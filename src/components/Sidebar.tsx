@@ -336,7 +336,7 @@ export function Sidebar({
                 e.currentTarget.blur();
               }
             }}
-            placeholder={`Filter ${projects.length} projects`}
+            placeholder="Filter"
             aria-label="Filter projects"
             aria-keyshortcuts="Alt+Meta+P"
             title="Filter projects (⌥⌘P)"
@@ -498,6 +498,8 @@ function ProjectRow({
   const missing = !!missingProjects[project.id];
   const tags = prefs.projectTags?.[project.repo_path] ?? [];
   const synced = useSyncLine(project.repo_path);
+  // Keep a distinguishing suffix visible for repositories with the same prefix.
+  const parts = /^(.{10,})([a-zA-Z0-9_-]{5})$/u.exec(project.name);
 
   return (
     <button
@@ -520,7 +522,10 @@ function ProjectRow({
         {/* Room for the chevron, which is a button of its own over it. */}
         {open !== undefined && <span className="river-chev" aria-hidden />}
         <ProjectIcon project={project} />
-        <span className="project-name">{project.name}</span><MachineTag id={project.id} />
+        <span className="project-name">
+          {parts ? <><span>{parts[1]}</span><span>{parts[2]}</span></> : project.name}
+        </span>
+        <MachineTag id={project.id} />
         <PriorityMark priority={prefs.projectPriorities?.[project.repo_path]} />
         <LeadMark projectId={project.id} />
         {live && <span className="live-dot" title="Dev server running" aria-label="Dev server running" />}

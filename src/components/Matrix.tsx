@@ -238,6 +238,9 @@ export function MatrixView({ onStart, onDispatch }: { onStart: (idea: Idea) => v
       ) : (
         <div className="usage-body mx-body">
           <div className="mx-left">
+            {!rows.length && unscored.length > 0 && (
+              <p>Choose an unscored idea and set impact, confidence and effort to place it on the matrix.</p>
+            )}
             <MatrixChart points={[...points, ...rings]} split={at} selected={cursorEntry?.key ?? null} onSelect={setCursor} />
             <p
               className="mx-legend"

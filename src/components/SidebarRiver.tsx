@@ -26,10 +26,11 @@ export function RiverActions({ project, onNewTask }: { project: Project; onNewTa
       {working > 0 && (
         <button
           className="river-working"
+          aria-label={`${working} working in ${project.name}`}
           title={`${working} in progress in ${project.name}: see them on the Threads page`}
           onClick={() => openThreads({ tab: "working", project: project.id })}
         >
-          {working} working
+          {working > 99 ? "99+" : working}<span> working</span>
         </button>
       )}
       <button

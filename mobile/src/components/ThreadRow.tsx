@@ -38,6 +38,7 @@ export const ThreadRow = memo(function ThreadRow({
 }) {
   const { agent, project, worktree } = row;
   const sending = useSendMark(hostId, agent.id);
+  const delivery = sending === "failed" ? "Not sent" : sending === "held" ? "Queued" : sending ? "Sending" : "";
   const last = why ? null : agent.recent_prompts[agent.recent_prompts.length - 1]?.text.replace(/\s+/g, " ").trim();
   const where = [showProject ? project?.name : null, worktree && !worktree.is_main ? worktree.branch : null].filter(Boolean).join(" · ");
   return (
@@ -46,7 +47,7 @@ export const ThreadRow = memo(function ThreadRow({
       onLongPress={onLongPress}
       delayLongPress={350}
       accessibilityRole="button"
-      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${why ? `: ${why}` : ""}`}
+      accessibilityLabel={`${agent.name}${machine ? ` on ${machine}` : ""}, ${statusWord(agent.status)}${delivery ? `, ${delivery}` : ""}${why ? `: ${why}` : ""}`}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: C.press }]}
     >
       <View style={styles.dot}>
@@ -54,22 +55,27 @@ export const ThreadRow = memo(function ThreadRow({
       </View>
       <View style={styles.body}>
         <View style={styles.top}>
-          <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={1}>
+          <Text style={[styles.name, agent.unseen && styles.unseen]} numberOfLines={2}>
             {agent.name}
           </Text>
-          {machine ? (
-            <Text style={styles.machine} numberOfLines={1}>
-              {machine}
-            </Text>
-          ) : null}
-          {sending ? (
-            <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
-              {sending === "failed" ? "Not sent" : sending === "held" ? "↑ Queued" : "↑ Sending"}
-            </Text>
-          ) : null}
           <RowMeter hostId={hostId} agentId={agent.id} />
-          <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
+          {!machine && !sending && <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>}
         </View>
+        {machine || sending ? (
+          <View style={styles.details}>
+            {machine ? (
+              <Text style={styles.machine} numberOfLines={1}>
+                {machine}
+              </Text>
+            ) : null}
+            {sending ? (
+              <Text style={[styles.sending, sending === "failed" && { color: C.error }]} accessibilityLabel={sending === "failed" ? "A message not sent" : "A message on its way"}>
+                {delivery}
+              </Text>
+            ) : null}
+            <Text style={styles.age}>{relativeTime(agent.status_changed_at)}</Text>
+          </View>
+        ) : null}
         {why ? (
           <Text style={styles.why} numberOfLines={1}>
             {why}
@@ -94,6 +100,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", paddingVertical: 11, paddingRight: 16, paddingLeft: 8, minHeight: 56 },
   dot: { width: 30, alignItems: "center", paddingTop: 1 },
   body: { flex: 1, gap: 3 },
+  details: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6 },
   top: { flexDirection: "row", alignItems: "center", gap: 8 },
   name: { color: C.text, fontSize: 16, fontWeight: "500", flexShrink: 1, marginRight: "auto" },
   machine: {
