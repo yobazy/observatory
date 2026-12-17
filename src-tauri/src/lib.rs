@@ -14,6 +14,7 @@ mod codex_log;
 mod control;
 mod convo_search;
 mod daemon;
+mod dev_build;
 mod dock;
 mod drafting;
 mod editor;
@@ -255,6 +256,8 @@ pub fn run() {
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
         .invoke_handler(tauri::generate_handler![
+            dev_build::dev_build_status,
+            dev_build::import_and_restart,
             scope_guard::scopes_sync,
             traffic::traffic_read,
             traffic::traffic_write,

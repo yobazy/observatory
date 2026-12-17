@@ -1,3 +1,4 @@
+import { DevBuild } from "./DevBuild";
 import { useMemo, useRef, useState, useEffect } from "react";
 import {
   STATUS_ORDER,
@@ -437,6 +438,7 @@ export function Sidebar({
           </>
         )}
       </PreviewArea>
+      <DevBuild />
 
       {projectMenu.element}
       {folderMenu && <ContextMenu {...folderMenu} onClose={() => setFolderMenu(null)} />}

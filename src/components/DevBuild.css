@@ -1,0 +1,23 @@
+.dev-build {
+  flex: none;
+  max-height: 45%;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  padding: 8px 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dev-build summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.dev-build summary span {
+  float: right;
+  color: var(--accent);
+}
+.dev-build p, .dev-build pre {
+  margin: 6px 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}

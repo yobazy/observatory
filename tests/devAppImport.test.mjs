@@ -116,3 +116,33 @@ test("import leaves the phone's server alone when the released app runs it", mac
   assert.match(out.stdout, /nothing at .*WebKit\/dev\.bazil\.observatory$/m);
   h.done();
 });
+
+test("sidebar import backs up Dev and reopens it after copying", (t) => {
+  const h = setup([]);
+  t.after(h.done);
+  const bin = path.join(h.root, "bin");
+  for (const [name, command] of [["uname", "echo Darwin"], ["open", 'echo "$1" >"$HOME/reopened"']]) {
+    const file = path.join(bin, name);
+    put(file, `#!/bin/sh\n${command}\n`);
+    chmodSync(file, 0o755);
+  }
+  const app = path.join(h.home, "Observatory Dev.app");
+  mkdirSync(app, { recursive: true });
+  const source = path.join(support(h.home), "desktop.json");
+  const dest = path.join(support(h.home), "dev/desktop.json");
+  put(source, "release");
+  put(dest, "previous");
+  const helper = readFileSync(script, "utf8").replace('APP="/Applications/', 'APP="$HOME/');
+  const out = spawnSync("/bin/bash", ["-c", helper, "dev-app", "import-restart", "99999999"], {
+    encoding: "utf8",
+    env: { HOME: h.home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin` },
+  });
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(out.stdout.trim(), "ready");
+  assert.equal(readFileSync(source, "utf8"), "release");
+  assert.equal(readFileSync(dest, "utf8"), "release");
+  const backups = path.join(h.home, "Library/Application Support/Observatory Dev/import-backup");
+  const [backup] = readdirSync(backups);
+  assert.equal(readFileSync(path.join(backups, backup, "Application Support/desktop.json"), "utf8"), "previous");
+  assert.equal(readFileSync(path.join(h.home, "reopened"), "utf8").trim(), app);
+});

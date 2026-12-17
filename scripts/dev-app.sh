@@ -40,6 +40,7 @@ set -euo pipefail
 
 main() {
   [[ "$(uname)" == Darwin ]] || fail "Observatory Dev is a Mac app; run this on the Mac."
+  LOCKED=no
   STATE="$HOME/Library/Application Support/Observatory Dev"
   SRC="$STATE/src"
   STAGED="$STATE/staged/Observatory Dev.app"
@@ -61,6 +62,7 @@ main() {
     tick) tick ;;
     status) status ;;
     import) import_state ;;
+    import-restart) import_restart "$2" ;;
     stop)
       launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
       rm -f "$PLIST"
@@ -109,6 +111,7 @@ lock() {
     rm -rf "$STATE/lock"; mkdir "$STATE/lock"
   fi
   echo $$ >"$STATE/lock/pid"
+  LOCKED=yes
   trap 'rm -rf "$STATE/lock"' EXIT
 }
 
@@ -155,6 +158,7 @@ PLIST
 # The LaunchAgent's turn: put a waiting build in once the app is closed, then
 # build main if it moved.
 tick() {
+  lock || return 0
   if [[ -d "$STAGED" ]] && ! running; then swap_in; fi
   on_ac || return 0
   build_main || return 0
@@ -165,7 +169,7 @@ tick() {
 # (`force` builds anyway). Status 1 when there's nothing new or it failed.
 build_main() {
   [[ -e "$SRC/.git" ]] || fail "not set up yet: run scripts/dev-app.sh"
-  lock || { log "a build is already running"; return 1; }
+  [[ "${LOCKED:-}" == yes ]] || lock || { log "a build is already running"; return 1; }
   git -C "$SRC" fetch -q origin "$BRANCH"
   local sha; sha="$(git -C "$SRC" rev-parse --short "origin/$BRANCH")"
   if [[ "${1:-}" != force ]]; then
@@ -247,10 +251,36 @@ swap_in() {
   return 0
 }
 
+# The sidebar waits for the first line before exiting. Keep the updater
+# lock through the import so a staged build can't swap in during the copy.
+import_restart() {
+  local parent="$1"
+  [[ -z "$(app_pids Observatory)" ]] || { echo "Quit Observatory first, then try again."; return 1; }
+  [[ -f "$HOME/Library/Application Support/$ID/desktop.json" ]] || { echo "No Observatory preferences found to import."; return 1; }
+  [[ -d "$APP" ]] || { echo "Observatory Dev is missing from Applications."; return 1; }
+  lock || { echo "A build is running. Try again when it finishes."; return 1; }
+  exec 3>&1 >>"$LOG" 2>&1
+  echo ready >&3
+  exec 3>&-
+  for _ in {1..300}; do
+    kill -0 "$parent" 2>/dev/null || break
+    sleep 0.1
+  done
+  if kill -0 "$parent" 2>/dev/null; then
+    echo "Import cancelled. Dev did not quit." >"$STATE/import-result"
+    return 1
+  fi
+  trap 'rm -rf "$STATE/lock"; open "$APP"' EXIT
+  echo "Import failed. See the build log." >"$STATE/import-result"
+  import_state
+  echo "Import complete." >"$STATE/import-result"
+}
+
 # What the released app keeps, copied to where Observatory Dev keeps it.
 import_state() {
   [[ -z "$(app_pids Observatory)" ]] || fail "Observatory is open. Quit it first, so its files hold still."
   running && fail "Observatory Dev is open. Quit it first, or it writes over what's copied."
+  local copy_failed=no
   local backup; backup="$STATE/import-backup/$(date +%Y%m%d-%H%M%S)"
   local support="$HOME/Library/Application Support/$ID" caches="$HOME/Library/Caches/$ID"
   echo "Copying the released app's state into Observatory Dev's:"
@@ -275,6 +305,7 @@ import_state() {
   done
   if [[ -d "$backup" ]]; then echo "What Observatory Dev had there is in $backup."; fi
   restart_serve
+  [[ "$copy_failed" == no ]] || fail "Some items could not be copied. Check the backup at $backup."
   echo "Open Observatory Dev: it starts where the released app left off."
 }
 
@@ -296,7 +327,7 @@ copy_in() {
   for item in "$from"/* "$from"/.[!.]*; do
     [[ -e "$item" && "$item" != "$to" ]] || continue
     if [[ -f "$item" && ! -L "$item" ]] || [[ "$what" == all && -d "$item" ]]; then
-      if cp -pR "$item" "$to/"; then names+=("$(basename "$item")"); else echo "  couldn't copy $item" >&2; fi
+      if cp -pR "$item" "$to/"; then names+=("$(basename "$item")"); else echo "  couldn't copy $item" >&2; copy_failed=yes; fi
     fi
   done
   echo "  $from -> $to: ${#names[@]} copied"
