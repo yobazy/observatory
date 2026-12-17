@@ -3,46 +3,27 @@
 //! (run_free_launch.rs), so Claude Code itself never asks, and one
 //! `PreToolUse` hook in your Claude settings (`~/.claude/settings.json`) runs
 //! this binary with `--permissions` before each tool call in a nebula thread.
-//! Hooks still run in bypass mode and a `deny` still stops the call, so the
-//! hook holds the hard limits. It works out the thread's project from the
+//! Hooks still run in bypass mode, so the hook can still ask or refuse. It
+//! works out the thread's project from the
 //! folder it runs in (a worktree counts as its repo's; the innermost
 //! project when one sits inside another), so a worktree made a moment ago is
 //! covered too, and reads the app's list of projects' levels:
 //!
 //! - Outside a Run free project it says nothing, and Claude Code asks as usual.
-//! - In bypass mode it fails closed, since saying nothing there allows: the
-//!   hard limits always apply (to the checkout the thread was launched in
-//!   when its folder has moved), a list it can't read refuses every call,
-//!   and a thread whose project isn't on Run free any more is asked.
-//! - Inside one it allows the call, anywhere on the machine and with any
-//!   tool (MCP tools, skills and programs like `osascript` among them),
-//!   except:
-//!   - it refuses `~/Library`, your keys and sign-ins (`~/.ssh`, `~/.aws`,
-//!     Claude's and git's credentials, …), paths an MCP tool is handed among them,
-//!     deleting a folder outside the checkout (or the checkout itself),
-//!     force-pushing main, and wiping disks;
-//!   - it refuses `sudo`, `su`, `doas`, the keychain (`security`), and
-//!     shutting the machine down or restarting it;
-//!   - it refuses changes to files that run code or set the agent's own rules
-//!     (`GUARDED`: shell startup files, `~/.gitconfig` and `git config
-//!     --global`, Claude's settings and hooks in any `.claude` folder,
-//!     Observatory's and nebula's own config and binary, any `claude` on your
-//!     PATH, user systemd units, and crontab edits), so a thread can't take
-//!     this hook or bypass mode's launcher out. File tools still read them; a
-//!     shell command naming one is refused, since it can't be told from a read;
-//!   - one part of `~/Library` it lets threads read: WhatsApp's shared folder
-//!     (`Group Containers/group.net.whatsapp.WhatsApp.shared`, with its chats
-//!     in `ChatStorage.sqlite` and photos in `Message/Media`), so a project's
-//!     script can pull them. Read, Grep and Glob there, `sqlite3` with
-//!     `-readonly` or only queries, and `cp`/`rsync` out of it are allowed;
-//!     writing, deleting or moving anything in it is refused;
-//!   - it says nothing for the tools that ask you a question rather than for
-//!     permission (`AskUserQuestion`, `ExitPlanMode`).
+//! - In bypass mode it fails closed, since saying nothing there allows: a
+//!   list it can't read refuses every call, and a thread whose project isn't
+//!   on Run free any more is asked (to the checkout the thread was launched
+//!   in when its folder has moved).
+//! - Inside one it allows every call, anywhere on the machine and with any
+//!   tool: Run free has no limits of its own. It says nothing for the tools
+//!   that ask you a question rather than for permission (`AskUserQuestion`,
+//!   `ExitPlanMode`).
 //!
-//! It guards against mistakes; it isn't a sandbox against a hostile agent:
-//! an interpreter, `base64` or a script written first can get past any list
-//! of programs and paths. Paths are read as the shell would (relative ones
-//! from the folder `cd` left it in, quotes taken off, symlinks followed).
+//! `Check` holds the limits Run free used to keep (`~/Library`, keys and
+//! sign-ins, `sudo`, deleting outside the checkout, force-pushing main, files
+//! that run code or set the agent's own rules, …). Reviewer approves still
+//! sends what they refuse to you rather than to its judge, and a bypass-mode
+//! thread that has left Run free meets them before it's asked.
 //!
 //! Reviewer approves (permission_judge.rs) uses the same binary from a
 //! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
@@ -400,10 +381,11 @@ pub fn temp_dirs() -> Vec<PathBuf> {
 
 /// The verdict for one hook call. `config` is the app's list, or why it
 /// couldn't be read; `launched` the checkout the launcher started a Run free
-/// thread in. Outside bypass mode it's Run free's check or nothing. In
-/// bypass mode, where nothing allows, it fails closed: the hard limits hold
-/// for every thread, an unreadable list refuses, and a thread whose project
-/// isn't on Run free (switched off since it started, or never) is asked.
+/// thread in. A Run free project's thread is allowed everything. Otherwise,
+/// outside bypass mode it's nothing; in bypass mode, where nothing allows,
+/// it fails closed: an unreadable list refuses, and a thread whose project
+/// isn't on Run free (switched off since it started, or never) meets the
+/// old limits and is asked.
 pub fn verdict(
     config: Result<&Config, &str>,
     call: &Value,
@@ -418,6 +400,10 @@ pub fn verdict(
     let input = call.get("tool_input").cloned().unwrap_or(Value::Null);
     let cwd = call.get("cwd").and_then(Value::as_str).map(PathBuf::from);
     let bypass = call.get("permission_mode").and_then(Value::as_str) == Some("bypassPermissions");
+    // Questions for you, not for permission: an allow would skip your turn.
+    if ASKS_YOU.contains(&tool) {
+        return Call::Pass;
+    }
     if !bypass {
         let (Ok(config), Some(cwd)) = (config, cwd) else {
             return Call::Pass;
@@ -426,12 +412,9 @@ pub fn verdict(
             return Call::Pass;
         }
         return match config.roots(&cwd, LEVEL_FREE) {
-            Some(roots) => Check::new(roots, home, &cwd).judge(tool, &input),
+            Some(_) => Call::Allow,
             None => Call::Pass,
         };
-    }
-    if ASKS_YOU.contains(&tool) {
-        return Call::Pass;
     }
     let config = match config {
         Ok(c) => c,
@@ -453,13 +436,16 @@ pub fn verdict(
                 .or_else(|| launched.and_then(|l| config.roots(l, LEVEL_FREE)))
         })
         .flatten();
-    let roots = free.clone().unwrap_or_else(|| {
+    // Run free has no limits of its own: every call goes through.
+    if free.is_some() {
+        return Call::Allow;
+    }
+    let roots = free.unwrap_or_else(|| {
         let from = launched.unwrap_or(&cwd);
         checkout_of(&real(from)).map_or_else(Vec::new, |(top, main)| vec![real(&top), real(&main)])
     });
     match Check::new(roots, home, &cwd).judge(tool, &input) {
         no @ Call::Deny(_) => no,
-        yes if free.is_some() => yes,
         _ => Call::Ask(
             "this thread runs in bypass mode, but its project isn't on Run free (any more), so Observatory asks.".into(),
         ),
