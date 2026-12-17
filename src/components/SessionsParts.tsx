@@ -10,8 +10,6 @@ import { newThreadCare, permissionsOf } from "../nebula/threadCare";
 import type { Agent, Project } from "../nebula/types";
 import { BandMore } from "./TopBand";
 import { Plate } from "./Plate";
-import { useLeads } from "../nebula/leadCalls";
-import { LeadPetButton } from "./ProjectChat";
 import { fanOutOf, openCompare } from "../nebula/fanout";
 import { useSessionCosts } from "../nebula/budget";
 import { money, sessionKey } from "../nebula/usage";
@@ -51,13 +49,10 @@ export function ShellGlyph() {
   );
 }
 
-/** The project's lead (S29), as its pet in the header: a click opens the
- *  project's chat. A project without a running lead has none; its menu's
- *  Lead… starts one. */
-export function ProjectLeadPet({ projectId }: { projectId: string }) {
-  const lead = useLeads().find((l) => l.projectId === projectId);
-  return lead ? <LeadPetButton lead={lead} /> : null;
-}
+/** The project's leads (S29), as pets in the header, one per machine it has
+ *  a lead on: a click opens that lead's chat. A project without a running
+ *  lead has none; its menu's Lead… starts one. */
+export { ProjectLeadPets as ProjectLeadPet } from "./LeadWhere";
 
 /** The project's plate: moved by every prompt across its threads, and
  *  drifting while any of them runs. */

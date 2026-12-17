@@ -8,6 +8,7 @@ import { byPriority, rank } from "./priority.ts";
 import { threadOrder } from "./threadOrder.ts";
 import { allCards } from "./cards.ts";
 import { leadIds, withoutLeads } from "./lead.ts";
+import { withFoundLeads } from "./leadChat.ts";
 import { DEFAULTS_PAGE, FOLDER_PAGE_ROWS, PROJECT_DEFAULT_ROWS } from "./settingsRows.ts";
 import type { PrState } from "./prs";
 import type { Queued } from "./queue";
@@ -537,8 +538,9 @@ export function urgency(a: Agent): number {
   return 3;
 }
 
-/** Every lead's thread, the top lead's too (S17, S26). */
-export const leadThreads = (s: Pick<State, "prefs">): Set<string> => leadIds(allCards(), s.prefs?.topLead);
+/** Every lead's thread, the top lead's too (S17, S26), and those another machine's app started. */
+export const leadThreads = (s: Pick<State, "prefs"> & Partial<Pick<State, "agents" | "worktrees" | "projects" | "machineOf">>): Set<string> =>
+  withFoundLeads(leadIds(allCards(), s.prefs?.topLead), s);
 
 /** Every thread but the leads': a lead is its project's chat (S29), so it's
  *  never listed or counted as a thread. Archived ones too. */

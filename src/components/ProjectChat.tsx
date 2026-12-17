@@ -19,6 +19,7 @@ import type { Agent } from "../nebula/types";
 import { avatarStatusLabel, LeadAvatar, tintVars, type AvatarStatus } from "./LeadAvatar";
 import { Md, Reply, useReveal, useTranscript, Where } from "./reader";
 import { LevelPicker } from "./LeadCard";
+import { LeadWhere } from "./LeadWhere";
 import { openLeadSettings } from "./LeadDialog";
 import { reducedMotion } from "../nebula/reducedMotion";
 
@@ -31,7 +32,6 @@ import { reducedMotion } from "../nebula/reducedMotion";
 // Needs you and its verdict, or prose), so the lead is answered the same way.
 
 const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
-
 
 /** The tint a lead's row and chat are drawn in, as the `--t` they read. */
 const tintStyle = (lead: LeadEntry) => tintVars(lead.pet);
@@ -86,7 +86,7 @@ export function LeadPetButton({ lead }: { lead: LeadEntry }) {
   const on = useChatLead()?.agentId === lead.agentId;
   const prompt = useAppState().agents[lead.agentId]?.status === "needs_feedback";
   const why = prompt ? "Waiting on a prompt in its terminal" : call.why === "ask" ? `${call.count === 1 ? "A question" : `${call.count} questions`} for you` : call.why === "unread" ? "An unread reply" : null;
-  const label = `Chat with ${lead.name}${why ? `: ${why.toLowerCase()}` : ""}`;
+  const label = `Chat with ${lead.where ? lead.title : lead.name}${why ? `: ${why.toLowerCase()}` : ""}`;
   return (
     <button
       type="button"
@@ -307,7 +307,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             <span className="sr-only">, {avatarStatusLabel(status).toLowerCase()}</span>
           </h1>
           <p className="chat-meta">
-            <b>{top ? "Top lead" : "Lead"}</b>
+            <LeadWhere lead={lead} />
             {lead.model ? ` · ${lead.model}` : ""} · {dollars(cost)} today
             {" · "}
             <button type="button" className="link-btn chat-raw" onClick={() => openLeadTerminal(agent.id)} title="The lead's raw session, as a thread's terminal">

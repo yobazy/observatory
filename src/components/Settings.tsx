@@ -348,7 +348,7 @@ function Previews() {
  *  offered after, so a lead can be started from here too. */
 function ProjectLeadsList() {
   const cards = useCards();
-  const { projects, agents } = useAppState();
+  const { projects, agents, machineOf } = useAppState();
   const all = Object.values(projects).sort((a, b) => a.name.localeCompare(b.name));
   const rows = all.flatMap((p) => {
     const lead = cards[p.id]?.lead;
@@ -373,7 +373,7 @@ function ProjectLeadsList() {
               <li key={r.id} className="lead-row">
                 <LeadAvatar pet={petOf(r.lead, r.name)} size={28} />
                 <span className="lead-row-name">
-                  <span>{r.name}</span>
+                  <span>{machineOf[r.id] ? `${r.name} on ${machineOf[r.id]}` : r.name}</span>
                   <LeadStateMark state={state} small />
                 </span>
                 <LevelPicker

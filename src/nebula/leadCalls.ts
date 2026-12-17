@@ -8,9 +8,9 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
 import { isPreview, send } from "./client";
-import { callState, lastReply, leadsOf, markSeenInChat, seenInChat, type Call, type LeadEntry, type LeadReply } from "./leadChat";
+import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { askKey, isAnswered, leadActs, useLeadActs } from "./leadActions";
-import { getState, setState, subscribe, useAppState, type State } from "./store";
+import { getState, listedProject, setState, subscribe, useAppState, type State } from "./store";
 import type { Transcript } from "./transcript";
 import type { Agent } from "./types";
 
@@ -53,13 +53,15 @@ export function useLeadReply(agentId: string): LeadReply | null {
 export const watchLeadCalls = watch;
 
 /** Open a lead's chat (S29): its thread selected, shown as the chat. A
- *  project's lead brings its project up; the top lead leaves the project
- *  list where it is. */
+ *  project's lead brings its project up (as the list shows it: another
+ *  machine's lead brings up this Mac's twin); the top lead leaves the
+ *  project list where it is. */
 export function openLeadChat(agentId: string) {
   terminal = null;
   notify();
   const s = getState();
-  const projectId = s.worktrees[s.agents[agentId]?.worktree_id ?? ""]?.project_id;
+  const own = s.worktrees[s.agents[agentId]?.worktree_id ?? ""]?.project_id;
+  const projectId = own && listedProject(s, own);
   const top = s.prefs.topLead?.agentId === agentId;
   setState({ view: "sessions", selectedSession: { Agent: agentId }, ...(!top && projectId ? { selectedProject: projectId } : {}) });
 }
@@ -104,7 +106,15 @@ async function readReply(a: Agent): Promise<LeadReply | null> {
   return lastReply(t?.entries);
 }
 
-const leadsIn = (s: Pick<State, "agents" | "projects" | "prefs">, cards = allCards()) => leadsOf(cards, s.prefs.topLead, s.agents, s.projects);
+/** Where each lead runs and the project it's listed under (S44). */
+const placesOf = (s: Pick<State, "agents" | "worktrees" | "projects" | "machineOf" | "repoOf">): LeadPlaces => ({
+  machineOf: s.machineOf,
+  listed: (id) => listedProject(s, id),
+  found: foundLeadsCached(s),
+});
+
+const leadsIn = (s: Pick<State, "agents" | "worktrees" | "projects" | "prefs" | "machineOf" | "repoOf">, cards = allCards()) =>
+  leadsOf(cards, s.prefs.topLead, s.agents, s.projects, placesOf(s));
 
 function callsFor(leads: LeadEntry[], agents: State["agents"]): Record<string, Call> {
   const out: Record<string, Call> = {};
@@ -126,8 +136,11 @@ function callsFor(leads: LeadEntry[], agents: State["agents"]): Record<string, C
 /** The running leads, the top lead first. */
 export function useLeads(): LeadEntry[] {
   const cards = useCards();
-  const { agents, projects, prefs } = useAppState();
-  return useMemo(() => leadsOf(cards, prefs.topLead, agents, projects), [cards, agents, projects, prefs.topLead]);
+  const { agents, projects, prefs, worktrees, machineOf, repoOf } = useAppState();
+  return useMemo(
+    () => leadsOf(cards, prefs.topLead, agents, projects, placesOf({ agents, worktrees, projects, machineOf, repoOf })),
+    [cards, agents, projects, prefs.topLead, worktrees, machineOf, repoOf],
+  );
 }
 
 /** Whether each running lead is calling you, by its thread's id. */

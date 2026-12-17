@@ -4,35 +4,42 @@
 import { useMemo } from "react";
 import { useAppState } from "../nebula/store";
 import { openLeadChat, useLeadCalls, useLeads } from "../nebula/leadCalls";
-import { petLabel, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
+import { leadsUnder, petLabel, QUIET, type Call, type LeadEntry } from "../nebula/leadChat";
 import { LeadAvatar } from "./LeadAvatar";
 import { ChatRow } from "./ProjectChat";
 
-/** A project's running lead, after its name: its face (S30), which hops
- *  with a count when the lead has something for you, and a click opens
- *  the project's chat (S29). Inside the row's button, so it's a span; the
- *  pet in the project's header reaches it by keyboard. */
+/** A project's running leads, after its name, one per machine it has a
+ *  lead on (S44 twins): each its face (S30), which hops with a count when
+ *  the lead has something for you, and a click opens its chat (S29). Inside
+ *  the row's button, so they're spans; the pets in the project's header
+ *  reach them by keyboard. */
 export function LeadMark({ projectId }: { projectId: string }) {
   const leads = useLeads();
-  const lead = leads.find((l) => l.projectId === projectId);
-  const mine = useMemo(() => (lead ? [lead] : []), [lead]);
+  const mine = useMemo(() => leadsUnder(leads, projectId), [leads, projectId]);
   const calls = useLeadCalls(mine);
-  if (!lead) return null;
-  const call = calls[lead.agentId] ?? QUIET;
   return (
-    <span
-      className={`lead-pet${call.calling ? " is-calling" : ""}`}
-      onClick={(e) => {
-        e.stopPropagation();
-        openLeadChat(lead.agentId);
-      }}
-      title={`${leadTitle(lead, call)}\nClick to chat with it.`}
-      aria-label={leadTitle(lead, call)}
-      role="img"
-    >
-      <LeadAvatar pet={lead.pet} size={20} />
-      {call.calling && <span className="lead-badge">{call.count}</span>}
-    </span>
+    <>
+      {mine.map((lead) => {
+        const call = calls[lead.agentId] ?? QUIET;
+        return (
+          <span
+            key={lead.agentId}
+            className={`lead-pet${call.calling ? " is-calling" : ""}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              openLeadChat(lead.agentId);
+            }}
+            title={`${leadTitle(lead, call)}\nClick to chat with it.`}
+            aria-label={leadTitle(lead, call)}
+            role="img"
+          >
+            <LeadAvatar pet={lead.pet} size={20} />
+            {call.calling && <span className="lead-badge">{call.count}</span>}
+            {lead.where && <small className="lead-where">{lead.where}</small>}
+          </span>
+        );
+      })}
+    </>
   );
 }
 

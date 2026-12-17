@@ -17532,3 +17532,27 @@ button.status-row:focus-visible {
   margin-top: -6px;
   font-size: 12px;
 }
+
+/* Where a lead runs (LeadWhere.tsx), when its project has leads on more
+   than one machine or it runs on another: a small label under its face in
+   the header, and after it in the project's row. */
+.lead-where-pet {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+.lead-where {
+  font: 600 9px/1 var(--ui);
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.lead-where-pet .lead-where {
+  margin-top: -3px;
+}
+.project-line .lead-pet .lead-where {
+  margin-left: 3px;
+  align-self: center;
+  line-height: 1;
+}
