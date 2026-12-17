@@ -12,7 +12,7 @@ src/components/DispatchBoard.tsx	699
 src/components/Inbox.tsx	666
 src/components/MapView.tsx	783
 src/components/Preview.tsx	785
-src/components/ProjectChat.tsx	705
+src/components/ProjectChat.tsx	677
 src/components/Settings.tsx	813
 src/nebula/batch.ts	677
 src/nebula/leadActions.ts	608
