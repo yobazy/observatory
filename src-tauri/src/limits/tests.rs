@@ -2,7 +2,8 @@ use super::claude::{
     classify, curl_config, fingerprint, parse_creds, parse_usage, plan_name, split_output,
     usage_url, user_agent, Creds,
 };
-use super::codex::{last_windows, provider};
+use super::codex::{choose, last_windows, provider};
+use super::codex_live::parse as parse_live;
 use super::*;
 
 /// 2026-12-12T12:00:00Z.
@@ -315,6 +316,49 @@ fn codex_is_read_from_its_newest_session_log_or_said_to_be_unavailable() {
 }
 
 #[test]
+fn codex_asked_live_gives_the_accounts_windows_and_plan() {
+    let reply: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/codex_rate_limits_read.json")).unwrap();
+    let live = parse_live(&reply, NOW / 1000).unwrap();
+    let p = choose(Some(&live), None, None, NOW);
+    assert_eq!(p.status, Status::Ok);
+    assert_eq!(p.plan.as_deref(), Some("team"));
+    assert_eq!(p.windows.session, w(34.0, 300, Some(1_797_090_000_000)));
+    assert_eq!(p.windows.weekly, w(61.0, 10_080, Some(1_797_078_600_000)));
+    assert_eq!(p.updated_at, NOW);
+    // An API key login has no plan windows.
+    assert_eq!(
+        parse_live(&serde_json::json!({"rateLimits": null}), 0),
+        None
+    );
+}
+
+#[test]
+fn codex_shows_the_newer_of_the_live_reading_and_the_logs() {
+    let reply: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/codex_rate_limits_read.json")).unwrap();
+    let logs = || last_windows(include_str!("fixtures/codex_session.jsonl"));
+    // Asked after the log's turn (11:30): the live numbers.
+    let live = parse_live(&reply, NOW / 1000).unwrap();
+    assert_eq!(
+        choose(Some(&live), logs(), None, NOW).windows.session,
+        w(34.0, 300, Some(1_797_090_000_000))
+    );
+    // A turn here since the last ask: the log's.
+    let old = parse_live(&reply, NOW / 1000 - 3_600).unwrap();
+    assert_eq!(
+        choose(Some(&old), logs(), None, NOW).windows.session,
+        w(22.0, 300, Some(1_797_090_000_000))
+    );
+    // Neither: unavailable, saying why the ask failed.
+    let none = choose(None, None, Some("Couldn't start Codex"), NOW);
+    assert_eq!(
+        (none.status, none.error.as_deref()),
+        (Status::Unavailable, Some("Couldn't start Codex"))
+    );
+}
+
+#[test]
 fn the_report_is_camel_case_with_the_windows_beside_the_provider() {
     let p = settle(
         None,
@@ -329,4 +373,12 @@ fn the_report_is_camel_case_with_the_windows_beside_the_provider() {
     assert_eq!(v["session"]["resetsAt"], 1_797_088_320_000u64);
     assert_eq!(v["fableWeekly"]["windowMinutes"], 10_080);
     assert_eq!(v["updatedAt"], NOW);
+}
+
+/// Asks the real Codex on this machine: `cargo test -- --ignored codex_answers`.
+#[test]
+#[ignore]
+fn codex_answers_live_on_this_machine() {
+    let reply = super::codex_live::ask(crate::router::login_path()).unwrap();
+    assert!(parse_live(&reply, NOW / 1000).is_some(), "{reply}");
 }

@@ -1,7 +1,8 @@
 //! Plan limits (S73): how much of each subscription's 5-hour session and
 //! week is used, and when each resets, for the bottom bar and the phone, as
 //! Orca's status bar shows them. Claude's come from its OAuth usage endpoint
-//! (claude.rs), Codex's from its own session logs (codex.rs).
+//! (claude.rs), Codex's from Codex itself (codex_live.rs), else its own
+//! session logs (codex.rs).
 //!
 //! The server side of Orca's refresh rules lives here: a provider is fetched
 //! at most once per 5 minutes, whoever asks (a refresh click included); a
@@ -12,6 +13,7 @@
 
 mod claude;
 mod codex;
+mod codex_live;
 #[cfg(test)]
 mod tests;
 
@@ -169,6 +171,10 @@ impl Gate {
 struct Cache {
     claude: Option<Provider>,
     gate: Gate,
+    /// Codex's last live reading, and why the last ask failed.
+    codex: Option<codex::Reading>,
+    codex_why: Option<String>,
+    codex_gate: Gate,
 }
 
 /// The last read of each provider, shared by every window and phone.
@@ -223,11 +229,42 @@ pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, S
         cache.claude = Some(next);
         cache.gate = gate;
     }
+    if (refresh || cache.codex.is_none()) && cache.codex_gate.due(now_ms(), 0) {
+        let asked =
+            tauri::async_runtime::spawn_blocking(|| codex_live::ask(crate::router::login_path()))
+                .await
+                .map_err(|e| e.to_string())?;
+        let now = now_ms();
+        match asked.and_then(|r| {
+            codex_live::parse(&r, now / 1000)
+                .ok_or_else(|| "This Codex login has no ChatGPT plan limits.".to_string())
+        }) {
+            Ok(reading) => {
+                cache.codex = Some(reading);
+                cache.codex_why = None;
+                cache.codex_gate.succeeded(now);
+            }
+            Err(why) => {
+                cache
+                    .codex_gate
+                    .failed(now, &Failure::Other(why.clone()), 0);
+                cache.codex_why = Some(why);
+            }
+        }
+    }
     let claude = cache.claude.clone().expect("read above");
+    let (live, why) = (cache.codex.clone(), cache.codex_why.clone());
     drop(cache);
-    let codex = tauri::async_runtime::spawn_blocking(|| codex::read(&codex::home(), now_ms()))
-        .await
-        .map_err(|e| e.to_string())?;
+    let codex = tauri::async_runtime::spawn_blocking(move || {
+        codex::choose(
+            live.as_ref(),
+            codex::from_logs(&codex::home()),
+            why.as_deref(),
+            now_ms(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?;
     Ok(Report {
         providers: vec![claude, codex],
     })
