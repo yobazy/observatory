@@ -40,6 +40,9 @@ shows the commit it was built from.
 
 `observatory://` links go to whichever of the two apps macOS picked for them.
 
+pc's phone server follows main the same way, from a systemd timer: `scripts/serve-pc.sh`, in
+[SERVE.md](SERVE.md#rebuilt-from-main-after-each-merge).
+
 ## Version pinning
 
 The daemon only accepts clients built with its exact `PROTOCOL_VERSION`. `nebula-core` is pinned

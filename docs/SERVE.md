@@ -78,6 +78,53 @@ systemctl --user enable --now observatory-serve
 loginctl enable-linger "$USER"   # keep user services running without a login
 ```
 
+### Rebuilt from main after each merge
+
+On pc the unit runs installed copies, not the clone's build, so a build in progress never touches
+the running server: `ExecStart=%h/.local/share/observatory-serve/observatory serve --web
+%h/.local/share/observatory-serve/web …`, built from the clone at `/data/services/observatory`
+(on main). `scripts/serve-pc.sh` keeps them on main, the way `scripts/dev-app.sh` keeps
+Observatory Dev on the Mac:
+
+```sh
+cd /data/services/observatory
+scripts/serve-pc.sh            # rebuild after each merge, from a timer
+scripts/serve-pc.sh now        # build main now, put it in and restart the server
+scripts/serve-pc.sh status     # what's installed, what failed, the end of the log
+scripts/serve-pc.sh rollback   # put the previous build back, and skip this commit
+scripts/serve-pc.sh stop       # stop rebuilding (the server keeps running)
+```
+
+It writes two units of its own, `observatory-serve-update.service` and `.timer`, and touches no
+other. Every 10 minutes the timer fetches origin/main in the clone and, when it moved past what's
+installed:
+
+1. Fast-forwards the clone, only if it's on main with no changes; otherwise it leaves it alone
+   and says why.
+2. Builds at low priority (`nice`, idle I/O): `npm ci` when the lockfile changed, `npm run build`
+   (the Rust build embeds it), `npm run build:web`, `cargo build --release --locked`. A plain
+   release build, never the `dev-channel` feature, which would move the server's prefs, and the
+   phone's pairings with them, to a `dev/` folder.
+3. Copies the binary and `dist-web/` in beside the running ones as `.new`, keeps the current ones
+   as `observatory.prev` and `web.prev`, and renames the new ones in (the running binary is
+   busy, so it's never written to).
+4. Restarts `observatory-serve` and waits up to 30 s for it to be active and answering on
+   127.0.0.1:7420 (any HTTP answer counts: without `tailscale serve`'s headers it's a 403).
+
+A build that fails leaves the running server alone. A server that doesn't come back gets the
+previous build again and is restarted on it. Either way that commit is noted and not tried again;
+the next merge is. `rollback` does the same by hand when a build runs but misbehaves. One update
+runs at a time (a lock in `~/.local/state/observatory-serve-update`, which also holds what's
+installed and what failed). The log is the journal, `journalctl --user -u
+observatory-serve-update`, and the last build's full output is `build.log` in that folder.
+
+The timer runs the clone's copy of the script, so a change to it on main applies from the next
+tick. Under systemd and over a plain `ssh pc`, cargo isn't on PATH: the script adds
+`~/.cargo/bin`, and the unit's PATH has it too (node and npm are pc's system ones, in
+`/usr/bin`). `OBSERVATORY_SERVE_DIR`, `OBSERVATORY_SERVE_PORT` and `OBSERVATORY_SERVE_UNIT` move
+the install folder, the port it checks and the unit it restarts; `install` writes them into the
+unit.
+
 ### Behind tailscale serve
 
 Pick an HTTPS port that `tailscale serve status` doesn't already list:
