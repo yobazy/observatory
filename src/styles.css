@@ -3282,12 +3282,6 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 /* ---------- usage ---------- */
 
-.update-ready {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 10px 8px;
-}
 .update-whats-new {
   align-self: center;
   border: 0;

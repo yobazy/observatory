@@ -1,5 +1,5 @@
 //! The checkpoint an update saves just before it relaunches the app
-//! (quietUpdate.ts, checkpoint.ts): what the page showed, and where the
+//! (updateRelaunch.ts, checkpoint.ts): what the page showed, and where the
 //! window was, so the new version opens where you were. One file beside
 //! desktop.json, read by the next launch and then removed. Written here
 //! rather than in the page's storage so it is on disk before the relaunch.
@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
 
 /// Older than this, a checkpoint is left from a relaunch that never came;
-/// quietUpdate.ts's CHECKPOINT_MS.
+/// updateRelaunch.ts's CHECKPOINT_MS.
 const FRESH_MS: u64 = 10 * 60_000;
 
 /// The main window's place and state, in logical pixels.
@@ -138,30 +138,6 @@ pub fn drop_relaunch_checkpoint() {
     if let Ok(path) = path() {
         let _ = std::fs::remove_file(path);
     }
-}
-
-/// How long the Mac has had no key, click or mouse move, in seconds: the
-/// quiet moment's idle time (quietUpdate.ts). None where it can't say.
-#[tauri::command]
-pub fn system_idle_secs() -> Option<f64> {
-    idle_secs()
-}
-
-#[cfg(target_os = "macos")]
-fn idle_secs() -> Option<f64> {
-    #[link(name = "CoreGraphics", kind = "framework")]
-    unsafe extern "C" {
-        fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
-    }
-    // kCGEventSourceStateCombinedSessionState (0), kCGAnyInputEventType (~0).
-    // SAFETY: a plain C call with no pointers; it only reads the event state.
-    let secs = unsafe { CGEventSourceSecondsSinceLastEventType(0, u32::MAX) };
-    (secs.is_finite() && secs >= 0.0).then_some(secs)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn idle_secs() -> Option<f64> {
-    None
 }
 
 /// Where the main window opens after a relaunch: where it was. None on any

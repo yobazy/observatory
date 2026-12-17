@@ -214,8 +214,6 @@ const HAND: Record<string, Default> = {
     reset: () => ({ kind: "prefs", prefs: { briefOn: undefined, briefAt: undefined } }),
   },
   "menu-bar": pref("keepInMenuBar", true),
-  // Updates
-  "install-updates": pref("installUpdates", "quiet"),
   // Privacy
   metrics: pref("keepMetrics", true),
   "metrics-to": { read: (c) => c.prefs.metricsTo ?? null, def: null, reset: () => ({ kind: "prefs", prefs: { metricsTo: undefined } }) },
