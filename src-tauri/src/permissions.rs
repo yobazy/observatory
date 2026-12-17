@@ -400,6 +400,10 @@ pub fn verdict(
     let input = call.get("tool_input").cloned().unwrap_or(Value::Null);
     let cwd = call.get("cwd").and_then(Value::as_str).map(PathBuf::from);
     let bypass = call.get("permission_mode").and_then(Value::as_str) == Some("bypassPermissions");
+    // Questions for you, not for permission: an allow would skip your turn.
+    if ASKS_YOU.contains(&tool) {
+        return Call::Pass;
+    }
     if !bypass {
         let (Ok(config), Some(cwd)) = (config, cwd) else {
             return Call::Pass;
@@ -411,9 +415,6 @@ pub fn verdict(
             Some(_) => Call::Allow,
             None => Call::Pass,
         };
-    }
-    if ASKS_YOU.contains(&tool) {
-        return Call::Pass;
     }
     let config = match config {
         Ok(c) => c,

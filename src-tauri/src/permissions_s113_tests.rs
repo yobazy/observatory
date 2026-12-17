@@ -409,6 +409,9 @@ fn run_free_allows_every_call_with_no_limits_of_its_own() {
         assert_eq!(v("Read", json!({ "file_path": ssh })), Call::Allow);
         let zshrc = m.home.join(".zshrc").display().to_string();
         assert_eq!(v("Write", json!({ "file_path": zshrc })), Call::Allow);
+        // Questions still wait for you in either mode.
+        assert_eq!(v("AskUserQuestion", json!({})), Call::Pass);
+        assert_eq!(v("ExitPlanMode", json!({})), Call::Pass);
     }
     let _ = std::fs::remove_dir_all(&m.d);
 }
