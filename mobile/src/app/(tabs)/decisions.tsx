@@ -241,7 +241,7 @@ export default function Decisions() {
         groups={
           held
             ? [
-                [{ label: "Put away", detail: "Stays away until it asks something new", onPress: () => putAway(held) }],
+                [{ label: "Put away", note: "Stays away until it asks something new", onPress: () => putAway(held) }],
                 ...threadActions(held.hostId, held.agent, { here: "list", machine: hosts.find((h) => h.id === held.hostId)?.machine ?? held.hostName }),
               ]
             : []

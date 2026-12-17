@@ -147,7 +147,7 @@ Home and Settings say to pair it again.
   hello and desktop prefs under its host id; thread ids only mean something on their own machine,
   so lists, drafts and questions key by `hostId/agentId`. Projects grouped across machines as Orca
   does (`src/nebula/projectGroups.ts`: GitHub owner/repo, else the canonical remote, else one per
-  machine; `fleet.ts` asks each project's origin once) and their threads in one order
+  machine; `fleet.ts` asks each project's origin once) and their threads, a machine at a time when a project is on several (`machineBlocks.ts`), each in one order
   (`src/nebula/projectThreads.ts`); the screen reader for questions (xterm headless); New task's
   requests and steps (`newTask.ts`, `startTask.ts`, `worktrees.ts`).
 - A lead's thread opens as its project's chat, as on the desktop (`components/LeadChat.tsx`;

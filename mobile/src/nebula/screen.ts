@@ -13,7 +13,8 @@ import { guessSize, listed } from "./terminalAsk";
 import { sizeFor } from "./termSize";
 import { track } from "@/metrics/track";
 
-/** The grid the agent's PTY was last drawn for: what its output says
+/** The grid the agent's PTY was last drawn for: the size the server sends
+ *  with its output, else (an older server) what the output itself says
  *  (guessSize(): the width of the last full-width rule it drew), else the
  *  size the phone's own terminal gave it, else the desktop's default
  *  (termSize.ts). Read at another width, a prompt drawn the width of the
@@ -26,8 +27,8 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
   if (!tail) return null;
   const noted = sizeFor(hostId, agent.id);
   const guess = guessSize(tail.data);
-  const cols = guess.cols ?? noted.cols;
-  const rows = guess.rows ?? noted.rows;
+  const cols = tail.cols || guess.cols || noted.cols;
+  const rows = tail.rows || guess.rows || noted.rows;
   const term = new Terminal({ cols, rows, scrollback: 200, allowProposedApi: true });
   try {
     await new Promise<void>((r) => term.write(tail.data, r));
