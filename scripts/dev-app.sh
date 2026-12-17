@@ -7,6 +7,17 @@
 #   scripts/dev-app.sh status    what's installed, what's waiting, the end of the log
 #   scripts/dev-app.sh stop      stop rebuilding (the app stays installed)
 #   scripts/dev-app.sh import    copy the released app's prefs, phones and window state into Dev's
+#   scripts/dev-app.sh live      run Observatory Dev live from this checkout, and stop the rebuilds
+#   scripts/dev-app.sh live stop stop the live one
+#
+# Live: `npm run tauri dev` from this checkout, in the background. A change to
+# the interface shows in a second, a change to the Rust restarts the app, and
+# it has devtools (right-click, Inspect). It's a debug build, so it keeps
+# Observatory Dev's prefs, moments and phones (app_dirs.rs) and leaves the
+# phone's server to the installed apps. Its window state (WebKit's storage)
+# is its own, ~/Library/WebKit/observatory; the first `live` copies Dev's in.
+# Whatever this checkout holds is what runs: an edit that breaks it shows the
+# error screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
 #
 # It's an app of its own: its own name, bundle id and a warm-tinted icon
 # (tauri.dev.conf.json), built with the `dev-channel` feature, so it keeps to
@@ -62,16 +73,26 @@ main() {
     status) status ;;
     import) import_state ;;
     stop)
-      launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
-      rm -f "$PLIST"
+      stop_rebuilding
       echo "Stopped rebuilding. $APP stays; delete it to remove it."
       ;;
-    -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+    live)
+      case "${2:-start}" in
+        start) live_start ;;
+        stop) live_stop ;;
+        *) fail "unknown: live $2 (live, or live stop)" ;;
+      esac
+      ;;
+    -h | --help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) fail "unknown command: $1 (try -h)" ;;
   esac
 }
 
 fail() { echo "dev-app: $*" >&2; exit 1; }
+stop_rebuilding() {
+  launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+  rm -f "$PLIST"
+}
 log() {
   echo "$(date '+%F %T') $*" >>"$LOG"
   if [[ -t 2 ]]; then echo "$*" >&2; fi
@@ -303,6 +324,68 @@ copy_in() {
   if ((${#names[@]})); then printf "    %s\n" "${names[@]}"; fi
 }
 
+# ---- live ----
+
+LIVE_PORT=1440
+live_pid() {
+  local pid; pid="$(cat "$STATE/live.pid" 2>/dev/null || true)"
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then echo "$pid"; fi
+}
+
+live_start() {
+  local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
+  [[ "$clone" != "$SRC" ]] || fail "run live from your own checkout, not the build worktree"
+  if [[ -n "$(live_pid)" ]]; then
+    echo "Live already: pid $(live_pid). scripts/dev-app.sh live stop to stop it."
+    return
+  fi
+  if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+    stop_rebuilding
+    echo "Stopped the rebuilds after each merge: live takes their place."
+  fi
+  # Its window state, once: Dev's (what import brought over), if it has none.
+  local from to
+  from="$HOME/Library/WebKit/$ID.devbuild"
+  to="$HOME/Library/WebKit/observatory"
+  if [[ -d "$from" && ! -e "$STATE/live-storage" ]]; then
+    if [[ -d "$to" ]]; then
+      mkdir -p "$STATE/import-backup"
+      mv "$to" "$STATE/import-backup/webkit-live-$(date +%Y%m%d-%H%M%S)"
+    fi
+    cp -R "$from" "$to"
+    touch "$STATE/live-storage"
+    echo "Copied Observatory Dev's window state in."
+  fi
+  local live_log="$HOME/Library/Logs/Observatory Dev live.log"
+  cd "$clone"
+  [[ -d node_modules ]] || npm ci
+  local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
+  OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
+    --config src-tauri/tauri.dev.conf.json --config "$config" >"$live_log" 2>&1 &
+  echo $! >"$STATE/live.pid"
+  echo "Observatory Dev is starting live from $clone (the first build takes a few minutes)."
+  echo "  log: $live_log"
+  echo "  scripts/dev-app.sh live stop   to stop it"
+}
+
+# npm starts tauri, which starts vite and the app: all of them, deepest first.
+killtree() {
+  local child
+  for child in $(pgrep -P "$1"); do killtree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+
+live_stop() {
+  local pid; pid="$(live_pid)"
+  if [[ -n "$pid" ]]; then
+    killtree "$pid"
+    echo "Stopped live Observatory Dev."
+  else
+    echo "Live Observatory Dev isn't running."
+  fi
+  rm -f "$STATE/live.pid"
+}
+
 status() {
   if [[ -d "$APP" ]]; then
     echo "Installed: main at $(cat "$STATE/installed" 2>/dev/null || echo "?")"
@@ -316,6 +399,7 @@ status() {
   else
     echo "Rebuilding after each merge: off"
   fi
+  if [[ -n "$(live_pid)" ]]; then echo "Live: running (pid $(live_pid))"; else echo "Live: off"; fi
   echo "Log: $LOG"
   tail -n 5 "$LOG" 2>/dev/null || true
 }
