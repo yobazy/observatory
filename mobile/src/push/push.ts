@@ -12,7 +12,8 @@ import { registerApns, unregisterApns } from "@/api/api";
 import { updateHost, type Host } from "@/api/hosts";
 import { getApp, liveOf, setApp, subscribe } from "@/nebula/store";
 import { threadHref } from "@/nebula/routes";
-import { errText } from "@/nebula/client";
+import { draftKey, putBack } from "@/nebula/drafts";
+import { enqueue } from "@/nebula/outbox";
 import { toast } from "@/nebula/toast";
 import { NEEDS_YOU_CATEGORY, OPEN_ACTION, REPLY_ACTION, badgeCount, hostFor, intentOf, screenOf, targetOf, type Intent } from "./route";
 
@@ -63,6 +64,10 @@ let shownThread: string | null = null;
 export function setShownThread(key: string | null) {
   shownThread = key;
 }
+/** It left the screen: unless another thread has taken its place since. */
+export function clearShownThread(key: string) {
+  if (shownThread === key) shownThread = null;
+}
 export const currentThread = () => shownThread;
 
 async function respond(r: Notifications.NotificationResponse) {
@@ -81,17 +86,18 @@ async function act(intent: Intent) {
   const { thread, machine } = intent.target;
   const from = hostFor(getApp().hosts, machine);
   if (!from) return void router.push({ pathname: "/thread/[id]", params: machine ? { id: thread, machine } : { id: thread } });
-  router.push(threadHref(from.id, thread));
+  // Already on it: a second copy would leave Back doing nothing.
+  if (currentThread() !== `${from.id}/${thread}`) router.push(threadHref(from.id, thread));
   if (intent.kind !== "reply") return;
   const agent = await waitForThread(from.id, thread);
-  if (!agent) return toast(`That thread isn't on ${from.name}`);
-  try {
-    const { reply } = await import("@/nebula/screen");
-    await reply(from.id, agent, intent.text);
-    toast(`Replied to ${agent.name}`);
-  } catch (e) {
-    toast(errText(e));
+  // The words are never lost, and never typed into a prompt, where their
+  // Enter would pick whatever is marked: they wait in its reply box.
+  if (!agent || agent.status === "needs_feedback") {
+    putBack(draftKey(from.id, thread), intent.text);
+    return toast(agent ? `${agent.name} is asking you something: answer it first. Your reply is in its box.` : `Couldn't reach that thread on ${from.name}. Your reply is in its box.`, 6_000);
   }
+  // The outbox says how it goes, and keeps it if it doesn't.
+  enqueue(from.id, agent, intent.text, { policy: "now", via: "push" });
 }
 
 function waitForThread(hostId: string, id: string, ms = 15_000) {

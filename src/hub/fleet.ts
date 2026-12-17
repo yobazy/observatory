@@ -44,13 +44,20 @@ export interface FleetOptions<H extends FleetHost> {
   /** Wire more onto a machine's socket as it's made; returns the unwiring. */
   wire?(host: H, socket: FleetSocket): () => void;
   now?(): number;
+  /** How long before its daemon is asked for again (the tests). */
+  daemonRetryMs?: number;
 }
 
 interface Conn<H> {
   host: H;
   socket: FleetSocket;
   offs: (() => void)[];
+  /** Its daemon asked for again while the socket stays up. */
+  again: ReturnType<typeof setTimeout> | null;
 }
+
+/** nebula restarting under a server that stays up: asked for this often. */
+const DAEMON_RETRY_MS = 3_000;
 
 /** Same machine, same way in: anything else needs a new socket. */
 const sameWay = (a: FleetHost, b: FleetHost) => a.address === b.address && a.token === b.token && !!a.sameOrigin === !!b.sameOrigin;
@@ -138,7 +145,7 @@ export class Fleet<H extends FleetHost> {
   private open(host: H) {
     const s = this.opts.make(host);
     const id = host.id;
-    const conn: Conn<H> = { host, socket: s, offs: [] };
+    const conn: Conn<H> = { host, socket: s, offs: [], again: null };
     this.conns.set(id, conn);
     const now = () => (this.opts.now ?? Date.now)();
     conn.offs = [
@@ -155,6 +162,7 @@ export class Fleet<H extends FleetHost> {
       s.on("nebula://link", (p) => {
         const link = p as LinkState;
         this.update(id, (l) => ({ ...l, world: withLink(l.world, link), reason: link.state === "disconnected" ? link.reason : l.reason }));
+        if (link.state === "disconnected") this.daemonSoon(id, s);
       }),
       s.onState((st, reason) => {
         this.update(id, (l) => ({
@@ -172,6 +180,19 @@ export class Fleet<H extends FleetHost> {
     if (!this.paused) s.start();
   }
 
+  /** The socket is up but its daemon isn't: ask again in a moment, until it
+   *  answers or the socket goes (its own return asks then). */
+  private daemonSoon(id: string, s: FleetSocket) {
+    const c = this.conns.get(id);
+    if (!c || c.socket !== s || c.again || this.live[id]?.socket !== "up") return;
+    c.again = setTimeout(() => {
+      c.again = null;
+      const l = this.live[id];
+      if (this.conns.get(id) !== c || l?.socket !== "up" || l.world.link.state === "connected") return;
+      void this.connectDaemon(id, s, false);
+    }, this.opts.daemonRetryMs ?? DAEMON_RETRY_MS);
+  }
+
   /** Open (or, `replace`, reopen for a fresh Snapshot) the socket's daemon
    *  connection. */
   private async connectDaemon(id: string, s: FleetSocket, replace: boolean): Promise<void> {
@@ -182,6 +203,7 @@ export class Fleet<H extends FleetHost> {
       if (!replace && reason === "already connected") return this.connectDaemon(id, s, true);
       if (this.conns.get(id)?.socket !== s || this.live[id]?.socket !== "up") return;
       this.update(id, (l) => ({ ...l, world: withLink(l.world, { state: "disconnected", reason }), reason }));
+      this.daemonSoon(id, s);
     }
   }
 
@@ -189,6 +211,7 @@ export class Fleet<H extends FleetHost> {
     const c = this.conns.get(id);
     if (!c) return;
     this.conns.delete(id);
+    if (c.again) clearTimeout(c.again);
     c.offs.forEach((f) => f());
     c.socket.stop();
   }

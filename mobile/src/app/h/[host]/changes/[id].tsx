@@ -2,7 +2,7 @@
 // with its +/− counts; a tap opens the file's diff, coloured, numbered and
 // scrolling sideways for long lines. Uncommitted, or the whole branch
 // against main.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -42,20 +42,25 @@ export default function ChangesScreen() {
   const [loading, setLoading] = useState(false);
   const base = wt ? baseBranch(hostId, wt) : null;
 
+  // Only the newest ask is shown: the other tab's answer may come in late.
+  const asked = useRef(0);
   const load = useCallback(async () => {
     if (!wt || !up) return;
+    const mine = ++asked.current;
     setLoading(true);
     try {
       const [s, c] = await Promise.all([gitStatus(hostId, wt).catch(() => null), loadChanges(hostId, wt, scope)]);
+      if (mine !== asked.current) return;
       setStatus(s);
       setChanges(c);
       setError("");
     } catch (e) {
-      setError(errText(e));
+      if (mine === asked.current) setError(errText(e));
     } finally {
-      setLoading(false);
+      if (mine === asked.current) setLoading(false);
     }
   }, [hostId, wt, up, scope]);
+  useEffect(() => setChanges(null), [scope]);
   useEffect(() => {
     void load();
   }, [load]);

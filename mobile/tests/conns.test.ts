@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HubSocket, REVOKED_CLOSE } from "@/api/socket";
 import type { Host } from "@/api/hosts";
 import type { Hello } from "@/api/api";
@@ -156,5 +156,34 @@ describe("a connection to every paired machine", () => {
     expect(mac.closed).toBe(true);
     await expect(waiting).rejects.toThrow();
     expect(Object.keys(getApp().live)).toEqual(["pc"]);
+  });
+
+  it("nebula restarting behind a server that stays up is asked for again until it answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const { conns, sock } = setup();
+      const hosts = [host("pc")];
+      setApp({ hosts });
+      conns.sync(hosts);
+      const ws = sock("pc.ts.net:7443");
+      const asks = () => sent(ws).filter((m) => m.cmd === "connect");
+      ws.open();
+      await vi.advanceTimersByTimeAsync(0);
+      ws.reply({ id: asks()[0].id, ok: 7 });
+      ws.reply(snapshot([agent("agent-1", "w1")]));
+      ws.reply({ event: "nebula://link", payload: { state: "disconnected", reason: "nebula went away" } });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(asks()).toHaveLength(2);
+      ws.reply({ id: asks()[1].id, err: "no daemon" });
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(asks()).toHaveLength(3);
+      ws.reply({ id: asks()[2].id, ok: 8 });
+      ws.reply(snapshot([agent("agent-1", "w1")]));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(liveOf(getApp(), "pc").world.link.state).toBe("connected");
+      expect(asks()).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

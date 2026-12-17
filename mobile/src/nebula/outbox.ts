@@ -37,7 +37,7 @@ import { BOOTING_MS } from "@shared/nebula/queuegate";
 import { conn } from "./conns";
 import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
-import { draftOf, setDraft } from "./drafts";
+import { draftOf, putBack, setDraft } from "./drafts";
 import { attachmentsOf, claim, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
 import { shellQuote, withPath } from "@shared/nebula/drafts";
 import { sizeFor } from "./termSize";
@@ -50,9 +50,9 @@ export type OutState = "held" | "sending" | "sent" | "failed";
  *  prompt, and goes when its turn ends (a lead's chat, comments). */
 export type Policy = "now" | "turn";
 /** Where a sending message is: waiting its turn, its machine out of reach,
- *  its photos going up, a card read again, the thread waking, its words
- *  going in, its Enter. */
-export type Step = "queued" | "offline" | "upload" | "check" | "wake" | "type" | "enter";
+ *  its photos going up, its thread at a prompt that typing would answer, a
+ *  card read again, the thread waking, its words going in, its Enter. */
+export type Step = "queued" | "offline" | "upload" | "prompt" | "check" | "wake" | "type" | "enter";
 
 export interface OutItem {
   id: string;
@@ -317,8 +317,7 @@ export function editBack(id: string) {
 function takeBack(it: OutItem) {
   const { id } = it;
   const key = it.box ?? keyOf(it.hostId, it.agentId);
-  const now = draftOf(key).trim();
-  setDraft(key, now ? `${it.draft}\n${now}` : it.draft);
+  putBack(key, it.draft);
   const hs = hooks.get(id) ?? [];
   remove(id);
   // Its photos still going up are the box's again.
@@ -449,6 +448,12 @@ function startNext(key: string) {
     if (next.step !== "offline") patch(next.id, { step: "offline" });
     return;
   }
+  // At a prompt its words and Enter would answer it: it waits for you to.
+  // One whose keys were in flight when the connection dropped is settled first.
+  if (next.unsure === null && a.status === "needs_feedback") {
+    if (next.step !== "prompt") patch(next.id, { step: "prompt" });
+    return;
+  }
   const token = nextToken++;
   inflight.set(key, { id: next.id, token });
   void run(next.id, token).finally(() => {
@@ -560,6 +565,8 @@ async function run(id: string, token: number) {
         if (!mine()) return;
         if (!woke.ok) return void patch(id, { step: "offline" });
       }
+      // The check or the waking took a while: it may have stopped to ask since.
+      if (liveAgent(hostId, agentId)?.status === "needs_feedback") return void patch(id, { step: "prompt" });
       it = patch(id, { step: "type" })!;
       if (!upNow(hostId)) return void patch(id, { step: "offline" });
       typedAt.set(key, timing.now());
@@ -666,6 +673,47 @@ async function wake(hostId: string, agentId: string, mine: () => boolean): Promi
   }
   await timing.wait(2_500);
   return { ok: true, release };
+}
+
+/** The thread started a new log (/clear, a resume): its entries count from
+ *  the start again, so a message's copy may be anywhere in it. */
+export function noteNewLog(hostId: string, agentId: string) {
+  for (const it of outboxOf(hostId, agentId)) if (it.after >= 0) patch(it.id, { after: -1 });
+}
+
+/** What keep.ts writes of a message that hasn't gone. */
+export type KeptItem = Pick<OutItem, "hostId" | "agentId" | "text" | "draft" | "box" | "after" | "card" | "label" | "policy" | "typed" | "unsure" | "error" | "at" | "via"> & { files: number };
+
+const KEPT_FOR_MS = 7 * 24 * 3600_000;
+
+export const onOutbox = (f: () => void) => listen(f);
+
+/** Every message that hasn't gone, to write down. */
+export const unsentItems = (): KeptItem[] =>
+  [...lists.values()]
+    .flat()
+    .filter((i) => i.state !== "sent")
+    .map(({ hostId, agentId, text, draft, box, after, card, label, policy, typed, unsure, error, at, via, attach, state, step }) => ({
+      ...{ hostId, agentId, text, draft, box, after, card, label, policy, typed, error: state === "failed" ? error : null, at, via, files: attach.length },
+      // Its keys were going in as it was written: whether they arrived isn't known.
+      unsure: unsure ?? (state === "sending" && step === "type" ? ("type" as const) : null),
+    }));
+
+/** Messages from before a restart, as "Not sent" with Retry and Edit. */
+export function restoreUnsent(kept: KeptItem[]) {
+  const now = timing.now();
+  for (const { files, unsure, error, ...k } of kept) {
+    if (!k.text.trim() || now - k.at > KEPT_FOR_MS) continue;
+    const key = keyOf(k.hostId, k.agentId);
+    const why =
+      error ??
+      (unsure || k.typed
+        ? "The app closed as it went, so it may be in its terminal's input. Check, then Retry or Edit."
+        : `The app closed before it went.${files ? " Attach its photos again." : ""}`);
+    lists.set(key, [...listOf(key), { ...k, id: `o${nextId++}`, state: "failed", step: null, unsure, error: why, since: now, checked: 0, sentAt: null, attach: [] }]);
+  }
+  if (lists.size) watch();
+  changed();
 }
 
 /** Forget everything (the tests). */

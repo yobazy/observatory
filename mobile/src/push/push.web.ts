@@ -7,6 +7,9 @@ let shown: string | null = null;
 export function setShownThread(id: string | null) {
   shown = id;
 }
+export function clearShownThread(id: string) {
+  if (shown === id) shown = null;
+}
 export const currentThread = () => shown;
 export const shouldOffer = async () => typeof location !== "undefined" && location.search.includes("pushOffer");
 export const declineOffer = async () => {};
