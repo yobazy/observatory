@@ -6,6 +6,10 @@
 // list adds rows in renders of its own), each row that moved is put back
 // where it was and let go on the spring. Scrolling only notes the new places
 // (`rebase`); a drag stops whatever is gliding. Rows off screen don't move.
+// Places are measured from the foot of the list's frame, where the newest
+// row sits, so the keyboard coming or going, the reply box growing a line or
+// the screen sliding in moves no row: only rows that moved within the list
+// glide. A move longer than JUMP of the screen just takes its place.
 // Under Reduce Motion rows simply take their place. JS only: React Native's
 // Animated, read with getBoundingClientRect (the new architecture's
 // synchronous layout, and the DOM's on the web).
@@ -18,6 +22,10 @@ import { native, useReduceMotion } from "@/lib/motion";
 interface Box {
   getBoundingClientRect?(): { top: number; height: number };
 }
+
+/** The longest glide, as a share of the screen's height: past it a move
+ *  reads as the chat jumping. */
+export const JUMP = 0.3;
 
 interface Row {
   node: Box | null;
@@ -40,6 +48,8 @@ export interface Glider {
   alias(id: string, was: string): void;
   row(id: string): Row;
   drop(id: string): void;
+  /** The list's frame, whose foot rows are measured from. */
+  frame(node: Box | null): void;
 }
 
 const rectOf = (n: Box | null) => (n && typeof n.getBoundingClientRect === "function" ? n.getBoundingClientRect() : null);
@@ -50,14 +60,23 @@ const rectOf = (n: Box | null) => (n && typeof n.getBoundingClientRect === "func
 export function makeGlider(still: () => boolean, now: () => number = Date.now, rectMoves = !native): Glider {
   const rows = new Map<string, Row>();
   const aliases = new Map<string, string>();
-  const laid = (r: Row, at: number) => {
+  let frameNode: Box | null = null;
+  // The frame's foot on screen and what of it shows, in the same terms as
+  // the rows: the screen's own when there's no frame.
+  const reference = () => {
+    const f = rectOf(frameNode);
+    const screen = Dimensions.get("window").height;
+    return f ? { foot: f.top + f.height, view: { top: -f.height, bottom: 0 }, screen } : { foot: 0, view: { top: 0, bottom: screen }, screen };
+  };
+  const laid = (r: Row, at: number, foot: number) => {
     const rect = rectOf(r.node);
-    return rect ? { top: rect.top - (rectMoves ? offsetNow(r.run, at) : 0), height: rect.height } : null;
+    return rect ? { top: rect.top - foot - (rectMoves ? offsetNow(r.run, at) : 0), height: rect.height } : null;
   };
   const rebase = () => {
     const at = now();
+    const { foot } = reference();
     for (const r of rows.values()) {
-      const is = laid(r, at);
+      const is = laid(r, at, foot);
       if (is) [r.top, r.height] = [is.top, is.height];
     }
   };
@@ -65,11 +84,12 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
     play() {
       if (still()) return rebase();
       const at = now();
+      const { foot, view, screen } = reference();
       const before = new Map<string, number>();
       const after = new Map<string, { top: number; height: number }>();
       const runs = new Map<string, Run>();
       for (const [id, r] of rows) {
-        const is = laid(r, at);
+        const is = laid(r, at, foot);
         const was = aliases.get(id);
         const old = r.top === null && was !== undefined ? rows.get(was) : undefined;
         // Bottom to bottom with the row it replaces.
@@ -81,7 +101,7 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
         if (is) [r.top, r.height] = [is.top, is.height];
         if (is) aliases.delete(id);
       }
-      const moves = glideOffsets(before, after, { top: 0, bottom: Dimensions.get("window").height }, at, runs);
+      const moves = glideOffsets(before, after, view, at, runs, screen * JUMP);
       for (const [id, from] of moves) {
         const r = rows.get(id)!;
         r.y.stopAnimation();
@@ -109,6 +129,9 @@ export function makeGlider(still: () => boolean, now: () => number = Date.now, r
       let r = rows.get(id);
       if (!r) rows.set(id, (r = { node: null, y: new Animated.Value(0), run: null, top: null, height: 0 }));
       return r;
+    },
+    frame(node) {
+      frameNode = node;
     },
     drop(id) {
       // Only once nothing shows it: a cell drawn anew goes on with the same row.

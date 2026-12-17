@@ -322,8 +322,9 @@ export function LeadChat({
         keyExtractor={(r) => r.key}
         renderItem={({ item }) => <>{item.view()}</>}
         contentContainerStyle={styles.list}
-        ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
-        keyboardDismissMode="interactive"
+        ItemSeparatorComponent={Gap}
+        // Any drag on the conversation puts the keyboard away.
+        keyboardDismissMode="on-drag"
         ListEmptyComponent={
           <Text style={styles.empty}>
             {t === undefined ? `Reading ${assistant ? "the assistant's" : "the lead's"} thread…` : t === null ? "Its conversation shows here once it writes some." : "Nothing said yet."}
@@ -379,7 +380,12 @@ export function LeadChat({
 
 const statusWord = (s: FaceStatus) => (s === "idle" ? "idle" : s === "working" ? "working" : "has something for you");
 
+function Gap() {
+  return <View style={styles.gap} />;
+}
+
 const styles = StyleSheet.create({
+  gap: { height: 12 },
   title: { flexDirection: "row", alignItems: "center", gap: 9, maxWidth: 230, flexShrink: 1 },
   above: { paddingHorizontal: 12, paddingTop: 10 },
   bareHead: {

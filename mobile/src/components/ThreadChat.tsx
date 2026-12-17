@@ -94,9 +94,12 @@ export function ThreadChat({
   const sentOne = out[out.length - 1] ?? went[went.length - 1];
   if (sentOne && arrival.message !== null) glider.alias(String(arrival.message), sentOne.id);
   outWas.current = out;
+  // What the rows show besides their entry, kept as one value between renders.
+  const extra = useMemo(() => [cards, files, tint, times, arrival, seenOn, leaving], [cards, files, tint, times, arrival, seenOn, leaving]);
 
   return (
     <Provider value={glider}>
+    <View style={styles.frame} ref={(n: unknown) => glider.frame(n as Parameters<typeof glider.frame>[0])}>
     <FlatList
       inverted
       onScrollBeginDrag={glider.cancel}
@@ -104,7 +107,7 @@ export function ThreadChat({
       scrollEventThrottle={16}
       data={rows}
       keyExtractor={(e: Row) => ("out" in e ? e.out.id : String(e.n))}
-      extraData={[cards, files, tint, times, arrival]}
+      extraData={extra}
       renderItem={({ item }) =>
         "out" in item ? (
           <GlideRow id={item.out.id}>
@@ -143,8 +146,9 @@ export function ThreadChat({
         )
       }
       contentContainerStyle={styles.list}
-      ItemSeparatorComponent={() => <View style={{ height: 14 }} />}
-      keyboardDismissMode="interactive"
+      ItemSeparatorComponent={Gap}
+      // Any drag on the conversation puts the keyboard away.
+      keyboardDismissMode="on-drag"
       ListHeaderComponent={
         <GlideRow id="foot">
           <AutoContinueCard hostId={hostId} agentId={agent.id} />
@@ -174,8 +178,13 @@ export function ThreadChat({
       }
       ListEmptyComponent={transcript === undefined ? <Skeleton rows={4} kind="bubbles" label="Reading" /> : <Text style={styles.state}>Nothing said yet.</Text>}
     />
+    </View>
     </Provider>
   );
+}
+
+function Gap() {
+  return <View style={styles.gap} />;
 }
 
 /** The message whose Seen is fading out: the one that had it, for as long
@@ -196,7 +205,9 @@ function useLeaving(on: number | null): number | null {
 }
 
 const styles = StyleSheet.create({
+  frame: { flex: 1 },
   list: { paddingHorizontal: 16, paddingVertical: 14 },
+  gap: { height: 14 },
   row: { gap: 10 },
   state: { color: C.faint, fontSize: 13, marginTop: 12, textAlign: "center" },
   dots: { paddingTop: 14 },

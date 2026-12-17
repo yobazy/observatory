@@ -24,13 +24,16 @@ export function offsetNow(run: Run | null | undefined, now: number, omega: numbe
 /** Where each row that moved should glide from, in px on screen (positive
  *  is down): its top before the change less its top after, plus whatever
  *  glide it's still part way through. Only rows on screen (`view` is the
- *  screen's top and bottom) and only moves of half a point or more. */
+ *  screen's top and bottom) and only moves of half a point or more. A move
+ *  longer than `most` reads as a jump, not a glide: then every row simply
+ *  takes its place (a long reply landing, the list laid out anew). */
 export function glideOffsets(
   before: ReadonlyMap<string, number>,
   after: ReadonlyMap<string, { top: number; height: number }>,
   view: { top: number; bottom: number },
   now: number,
   runs: ReadonlyMap<string, Run> = new Map(),
+  most = Infinity,
 ): Map<string, number> {
   const out = new Map<string, number>();
   for (const [id, was] of before) {
@@ -41,6 +44,7 @@ export function glideOffsets(
     const top = Math.min(was, is.top);
     const bottom = Math.max(was, is.top) + is.height;
     if (bottom < view.top || top > view.bottom) continue;
+    if (Math.abs(moved) > most) return new Map();
     out.set(id, moved + offsetNow(runs.get(id), now));
   }
   return out;
