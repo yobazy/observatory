@@ -8,7 +8,8 @@
 //   POST /push/apns {deviceToken, sandbox?} → {apns}       (next round; also
 //                                    DELETE /push/apns, POST /push/apns/test)
 //   POST /transcribe (the recording as the body)  → {text}
-//   POST /upload, GET /preview/…                            (later)
+//   POST /upload?name=…&thread=… (the file as the body)   → {path}
+//   GET  /preview/…                                          a file's bytes
 //   wss://<address>/ws             the app's commands and events (socket.ts)
 //
 // Every request but /pair carries `Authorization: Bearer <token>`. A token
@@ -67,6 +68,33 @@ export function previewUrl(host: Host, path: string, q: { rev?: number; pick?: b
   const url = `${base(host)}/preview${path.split("/").map(encodeURIComponent).join("/")}`;
   const query = [q.rev ? `rev=${q.rev}` : "", q.pick ? "pick=1" : ""].filter(Boolean).join("&");
   return query ? `${url}?${query}` : url;
+}
+
+/** Where a photo or video for `thread`'s reply goes up (serve/uploads.rs):
+ *  saved in that thread's own folder on the machine. */
+export const uploadUrl = (host: Host, name: string, thread: string) =>
+  `${base(host)}/upload?name=${encodeURIComponent(name)}&thread=${encodeURIComponent(thread)}`;
+
+/** The path in the machine's answer to an upload, or why there's none. */
+export function uploadedPath(status: number, body: string): string {
+  if (status === 401) throw new Unpaired();
+  if (status < 200 || status >= 300) {
+    let said = body;
+    try {
+      const v: unknown = JSON.parse(body);
+      if (typeof v === "string") said = v;
+    } catch {
+      // Plain text.
+    }
+    throw new Error(said.trim() || `the upload failed (${status})`);
+  }
+  try {
+    const path = (JSON.parse(body) as { path?: unknown }).path;
+    if (typeof path === "string" && path.startsWith("/")) return path;
+  } catch {
+    // Not JSON: an older machine, or something in the way.
+  }
+  throw new Error("The machine didn't say where it saved it.");
 }
 
 export function authHeaders(host: Host): Record<string, string> {

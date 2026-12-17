@@ -35,6 +35,8 @@ vi.mock("react-native", async () => {
       }),
     },
     StyleSheet: { create: <T>(s: T) => s, hairlineWidth: 0.5 },
+    // theme.ts reads the system appearance at launch: none here.
+    Appearance: { getColorScheme: () => null },
     Platform: { OS: "ios", select: (o: Record<string, unknown>) => o.ios ?? o.default },
   };
 });

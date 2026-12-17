@@ -1,6 +1,8 @@
-//! Files sent up from a page (a photo or video picked on a phone) for a
-//! reply to carry: saved under this machine's temp folder, where a thread's
-//! agent may read them (scope_guard's TEMP_DIRS), and the path given back.
+//! Files sent up from a page or the iPhone app (a photo or video picked or
+//! dropped on a phone) for a reply to carry: saved under this machine's temp
+//! folder, in the thread's own folder when the request names it, where a
+//! thread's agent may read them (scope_guard's TEMP_DIRS), and the path
+//! given back.
 //! Also the web build's `/preview/…`, the files the Mac app's `preview://`
 //! serves.
 
@@ -14,15 +16,12 @@ use tokio::io::AsyncWriteExt;
 /// The most one upload may be: a few minutes of phone video.
 const MAX_BYTES: u64 = 1 << 30;
 
-/// `POST /upload?name=<file name>`, the file as the body: where it was
-/// saved, as `{"path": …}`.
+/// `POST /upload?name=<file name>[&thread=<agent id>]`, the file as the
+/// body: where it was saved, as `{"path": …}`.
 pub async fn upload(req: Request) -> Response {
-    let name = req
-        .uri()
-        .query()
-        .and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("name=")))
-        .map(|n| String::from_utf8_lossy(&crate::preview::percent_decode(n)).into_owned())
-        .unwrap_or_default();
+    let query = req.uri().query().unwrap_or("").to_string();
+    let name = param(&query, "name").unwrap_or_default();
+    let thread = param(&query, "thread");
     // /tmp over macOS's own temp folder, whose long path would fill the
     // reply box the path goes into.
     let tmp = Path::new("/tmp");
@@ -32,6 +31,10 @@ pub async fn upload(req: Request) -> Response {
         std::env::temp_dir()
     }
     .join("observatory-uploads");
+    let dir = match thread.as_deref().map(thread_folder) {
+        Some(Some(folder)) => dir.join(folder),
+        _ => dir,
+    };
     match save(&dir, &name, req.into_body()).await {
         Ok(path) => (
             [(header::CONTENT_TYPE, "application/json")],
@@ -40,6 +43,14 @@ pub async fn upload(req: Request) -> Response {
             .into_response(),
         Err((status, message)) => (status, message).into_response(),
     }
+}
+
+/// A query's `key=` value, percent-decoded.
+fn param(query: &str, key: &str) -> Option<String> {
+    query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(key)?.strip_prefix('='))
+        .map(|n| String::from_utf8_lossy(&crate::preview::percent_decode(n)).into_owned())
 }
 
 async fn save(dir: &Path, name: &str, mut body: Body) -> Result<String, (StatusCode, String)> {
@@ -70,6 +81,17 @@ async fn save(dir: &Path, name: &str, mut body: Body) -> Result<String, (StatusC
     }
     file.flush().await.map_err(failed)?;
     Ok(path.to_string_lossy().into_owned())
+}
+
+/// A thread's own uploads folder, from its agent id: the id's letters,
+/// digits, `_` and `-` only, so it can't name another folder.
+fn thread_folder(id: &str) -> Option<String> {
+    let clean: String = id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || "_-".contains(*c))
+        .take(64)
+        .collect();
+    (!clean.is_empty()).then_some(clean)
 }
 
 /// `n` in base 36: a millisecond stamp in 8 characters.
@@ -158,6 +180,23 @@ mod tests {
         assert_eq!(safe_name(""), "upload");
         assert_eq!(safe_name("a\\b\\c.png"), "c.png");
         assert_eq!(safe_name(&format!("{}.mp4", "x".repeat(200))).len(), 80);
+    }
+
+    #[test]
+    fn query_values_are_read_by_their_whole_key() {
+        let q = "name=IMG%201.jpg&thread=agent-3";
+        assert_eq!(param(q, "name").as_deref(), Some("IMG 1.jpg"));
+        assert_eq!(param(q, "thread").as_deref(), Some("agent-3"));
+        assert_eq!(param("filename=x", "name"), None);
+    }
+
+    #[test]
+    fn a_thread_folder_is_one_plain_name() {
+        assert_eq!(thread_folder("agent-12").as_deref(), Some("agent-12"));
+        assert_eq!(thread_folder("../../etc").as_deref(), Some("etc"));
+        assert_eq!(thread_folder("a/b").as_deref(), Some("ab"));
+        assert_eq!(thread_folder("..."), None);
+        assert_eq!(thread_folder(""), None);
     }
 
     #[test]

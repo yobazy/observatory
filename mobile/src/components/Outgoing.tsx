@@ -5,7 +5,7 @@
 // Edit. Stuck a while before any key went, it offers Cancel (back to the
 // box, unsent) and Retry. The reader and a lead's chat draw it in their own
 // bubble; Home's rows say it in a word. S111: the reader's starts as the box.
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { cancel, canCancel, editBack, retry, STUCK_MS, type OutItem } from "@/nebula/outbox";
 import { outWords } from "@/nebula/outWords";
@@ -15,6 +15,8 @@ import { Appear } from "./Motion";
 import { SentBubble } from "./SendMorph";
 import { takeFrom } from "@/lib/morph";
 import { C } from "@/theme";
+import { wordsOf } from "@/lib/media";
+import { MediaHost } from "./mediaHost";
 
 export { outWords };
 
@@ -113,10 +115,18 @@ export function OutNote({ item }: { item: OutItem }) {
  *  it starts as the box and becomes its bubble; else it rises in. */
 export function OutBubble({ item, tint }: { item: OutItem; tint?: string }) {
   const [from] = useState(() => takeFrom(item.id));
+  // Its pictures and videos show under it (Attach.tsx), the ones still going up with their progress.
+  const media = useContext(MediaHost);
+  const words = media ? wordsOf(item.text) : item.text;
   const body = (
     <>
       <View style={[styles.full, item.state !== "sent" && styles.dim]}>
-        <SentBubble text={item.text} tint={tint} from={from} />
+        {words ? <SentBubble text={words} tint={tint} from={from} /> : null}
+        {media ? (
+          <View style={styles.media}>
+            <media.Media text={item.text} attach={item.attach} />
+          </View>
+        ) : null}
       </View>
       <OutNote item={item} />
     </>
@@ -126,7 +136,8 @@ export function OutBubble({ item, tint }: { item: OutItem; tint?: string }) {
 
 const styles = StyleSheet.create({
   wrap: { alignItems: "flex-end", gap: 4 },
-  full: { alignSelf: "stretch" },
+  full: { alignSelf: "stretch", gap: 4 },
+  media: { alignSelf: "flex-end" },
   dim: { opacity: 0.7 },
   note: { color: C.faint, fontSize: 12, textAlign: "right" },
   sent: { color: C.done },

@@ -1,11 +1,12 @@
 // One entry of a thread's conversation: what you said, what the agent said
 // (markdown), and its tool calls folded into one line that opens on a tap.
 // S105: what you said is a bubble in the project's tint (`tint`).
-import { memo, useState } from "react";
+import { memo, useContext, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { stepCounts, stepsSentence, stepTook, thoughtLine, type Entry, type TStep } from "@shared/nebula/transcript";
 import { Markdown } from "./Markdown";
 import { YouBubble } from "./Bubble";
+import { MediaHost } from "./mediaHost";
 import { C, MONO, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
 
@@ -46,8 +47,13 @@ function Steps({ steps, live }: { steps: TStep[]; live: boolean }) {
   );
 }
 
+/** What you said in a thread, its pictures under it (mediaHost.ts). */
+function ThreadYou({ text, tint }: { text: string; tint?: string }) {
+  return <YouBubble text={text} tint={tint} media={useContext(MediaHost)} />;
+}
+
 export const EntryView = memo(function EntryView({ e, last, tint }: { e: Entry; last: boolean; tint?: string }) {
-  if (e.kind === "you") return <YouBubble text={e.text} tint={tint} />;
+  if (e.kind === "you") return <ThreadYou text={e.text} tint={tint} />;
   if (e.kind === "stopped") return <Text style={styles.note}>Stopped</Text>;
   if (e.kind === "summary") return <Text style={styles.note}>Earlier conversation summarized</Text>;
   return (

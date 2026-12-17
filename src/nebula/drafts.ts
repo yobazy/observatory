@@ -166,6 +166,12 @@ export function fileTarget(on: {
   return on.canRead ? "draft" : "nowhere";
 }
 
+/** A path as a shell reads it: bare when safe, else single-quoted. How a
+ *  drop, the Files list and the phone's attachments put a file in a draft. */
+export function shellQuote(p: string): string {
+  return /^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
+}
+
 /** A file a draft names: its path, and the text that names it there (the
  *  path, or the path single-quoted for a shell, as a drop or the Files list
  *  puts it in). */

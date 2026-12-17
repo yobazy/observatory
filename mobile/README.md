@@ -241,3 +241,14 @@ Notifications: a switch per machine, and Test.
 
 The mic shows when the machine was started with `--whisper` (docs/SERVE.md). It records m4a and
 sends it to `/transcribe`; the words land in the reply box, unsent.
+
+## Photos and videos in a reply
+
++ by a thread's reply box opens the photo library (several at once) or the camera; photos and
+videos dragged onto a thread from Photos or Files go in the same way. Each goes up to the thread's
+machine (`POST /upload`, into `/tmp/observatory-uploads/<thread>/`, where its agent may read it),
+with its progress on its thumbnail, and its path lands in the reply. Out of reach, it waits and
+goes when the machine is back; sent before it's up, the message waits for it (outbox.ts). Pictures
+go up as JPEG (HEIC converted), videos as H.264 at most 1080p, nothing over 1 GB. The drop and the
+HEIC conversion are the app's own native module (`modules/observatory-media`), so they need a build
+from Xcode; an update over the air can't add them.

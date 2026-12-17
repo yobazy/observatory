@@ -5,14 +5,11 @@
 // (with real paths) as its own event, not as an HTML drop.
 import { useEffect } from "react";
 import { isPreview, sendInput } from "./client";
-import { addToDraft, picturesIn } from "./drafts";
+import { addToDraft, picturesIn, shellQuote } from "./drafts";
 import { flash, getState } from "./store";
 import type { SessionRef } from "./types";
 
-/** A path as a shell reads it: bare when safe, else single-quoted. */
-export function shellQuote(p: string): string {
-  return /^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`;
-}
+export { shellQuote };
 
 /** Which session a point in the window drops onto: an element marked
  *  `data-drop-session` under it (the main terminal, a grid tile). */

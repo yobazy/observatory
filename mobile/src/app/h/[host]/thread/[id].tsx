@@ -59,6 +59,9 @@ import { C } from "@/theme";
 import { mineTint } from "@/lib/bubbles";
 import { useProjectHue } from "@/nebula/useProjectHue";
 import { ThreadChat } from "@/components/ThreadChat";
+// Photos and videos into a reply: dropped on the thread, or picked with +.
+import { DropZone } from "@/components/DropZone";
+import { MediaHost, SentMedia } from "@/components/Attach";
 
 /** A lead's thread is its project's chat (S77), as on the desktop. */
 export default function ThreadScreen() {
@@ -125,6 +128,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
     };
   }, [hostId, wt?.id, up, agent?.status_changed_at]);
 
+  const media = useMemo(() => ({ hostId, thread: id, Media: SentMedia }), [hostId, id]);
   // S84: what you sent, from the tap until the transcript has its copy.
   const out = useShownOutbox(hostId, id);
   useEffect(() => noteTranscript(hostId, id, transcript === null ? null : transcript?.entries), [hostId, id, transcript, out]);
@@ -198,6 +202,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           ),
         }}
       />
+      <MediaHost.Provider value={media}>
+      <DropZone hostId={hostId} agentId={agent.id} off={agent.archived}>
       <OfflineBar hosts={[hostId]} />
       <Progress hostId={hostId} agent={agent} worktree={wt} entries={transcript?.entries} pr={pr} up={up} />
       {files.all.length ? (
@@ -237,6 +243,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       ) : (
         <Composer hostId={hostId} agent={agent} bottom={insets.bottom} after={lastN} />
       )}
+      </DropZone>
+      </MediaHost.Provider>
       <Sheet
         open={menu}
         title={agent.name}

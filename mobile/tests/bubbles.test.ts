@@ -7,7 +7,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 // @ts-expect-error: react-native-web has no types of its own; it stands in for react-native here.
 vi.mock("react-native", async () => await import("react-native-web"));
 
-const { StyleSheet } = await import("react-native");
+const { StyleSheet, Text } = await import("react-native");
 const { YouBubble, ReplyBubble, TimeDivider, BUBBLE_RADIUS } = await import("@/components/Bubble");
 const { MINE_PLAIN, hueIn, hslHex, mineTint, projectHue } = await import("@/lib/bubbles");
 const { chatDividers, entryDividers } = await import("@/nebula/chatDividers");
@@ -121,5 +121,26 @@ describe("S105: the assistant's Chat", () => {
     // The colour your messages had in a lead's chat before S105.
     expect(MINE_PLAIN).toBe(mix(C.running, C.raised, 0.18));
     expect(bubbleOf(createElement(YouBubble, { text: "Morning" })).style.backgroundColor).toBe(MINE_PLAIN);
+  });
+});
+
+describe("a message with photos, in a thread", () => {
+  // The thread's screen hands bubbles its machine and how to draw pictures (mediaHost.ts).
+  const Media = ({ text }: { text: string }) => createElement(Text, null, `pictures of: ${text}`);
+  const media = { hostId: "pc", thread: "agent-1", Media };
+  const path = "/tmp/observatory-uploads/agent-1/mj0abc-IMG_0001.jpg";
+
+  it("says its words in the bubble, and shows its pictures under it rather than their paths", () => {
+    const drawn = hosts(createElement(YouBubble, { text: `the header overlaps ${path}`, media }));
+    expect(drawn.some((h) => h.text === "the header overlaps")).toBe(true);
+    expect(drawn.some((h) => h.text === `pictures of: the header overlaps ${path}`)).toBe(true);
+  });
+
+  it("only pictures: no empty bubble, just them", () => {
+    expect(hosts(createElement(YouBubble, { text: path, media })).some((h) => h.style.borderRadius === BUBBLE_RADIUS)).toBe(false);
+  });
+
+  it("outside a thread (a lead's chat), the text stays as it was", () => {
+    expect(hosts(createElement(YouBubble, { text: `see ${path}` })).some((h) => h.text === `see ${path}`)).toBe(true);
   });
 });
