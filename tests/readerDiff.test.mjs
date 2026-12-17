@@ -130,6 +130,19 @@ test("a subagent's edits count in its parent's turn, where its call is", () => {
   ]);
 });
 
+test("a fork's copy of its parent's steps counts once, and its own call doesn't loop", () => {
+  const edit = { tool: 'Edit', target: '/r/a.ts', ok: true, detail: '- x\n+ y', id: 'toolu_e' };
+  const call = { tool: 'Agent', target: 'Fork', ok: true, id: 'toolu_1' };
+  const entries = [{ n: 0, kind: 'steps', text: '', at: 0, steps: [edit, call] }];
+  // The fork's log: the parent's steps, its own call among them, then its own.
+  const own = { tool: 'Edit', target: '/r/b.ts', ok: true, detail: '+ b', id: 'toolu_f' };
+  const subs = new Map([['toolu_1', [{ n: 0, kind: 'steps', text: '', at: 0, steps: [{ ...edit }, { ...call }, own] }]]]);
+  assert.deepEqual(changedFiles(entries, '/r', subs).map((f) => [f.path, f.added, f.removed]), [
+    ['/r/a.ts', 1, 1],
+    ['/r/b.ts', 1, 0],
+  ]);
+});
+
 test('new, deleted and moved files keep what happened to them through later edits', () => {
   const step = (target, detail) => ({ tool: 'Edit', target, ok: true, detail });
   const entries = [{ n: 0, kind: 'steps', text: '', at: 0, steps: [

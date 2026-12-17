@@ -105,7 +105,10 @@ export function fileOps(command: string): FileOp[] {
 }
 
 /** Every file a turn's steps changed, in the order first changed. A
- *  subagent's edits (`subs`, by its call's id) count where its call is. An
+ *  subagent's edits (`subs`, by its call's id) count where its call is. Each
+ *  step counts once, by its id: a fork's log starts with a copy of its
+ *  parent's, its own call included, so its steps would count twice and its
+ *  call lead back to itself, without end (Maximum call stack size). An
  *  edit whose change the log doesn't show as lines (a NotebookEdit, an
  *  empty Write) isn't listed: "+0 −0" would say nothing changed. A new,
  *  deleted or moved file is, lines or not. */
@@ -131,9 +134,14 @@ export function changedFiles(entries: Entry[], root = "", subs?: Map<string, Ent
     f.kind = was?.kind === "added" ? "added" : "renamed";
     return f;
   };
+  const seen = new Set<string>();
   const walk = (list: Entry[]) => {
     for (const e of list)
       for (const s of e.steps) {
+        if (s.id) {
+          if (seen.has(s.id)) continue;
+          seen.add(s.id);
+        }
         const inner = s.id ? subs?.get(s.id) : undefined;
         if (inner) walk(inner);
         if (s.ok === false) continue;
