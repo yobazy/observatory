@@ -9,6 +9,7 @@
 #   scripts/dev-app.sh import    copy the released app's prefs, phones and window state into Dev's
 #   scripts/dev-app.sh live      run Observatory Dev live from this checkout, and stop the rebuilds
 #   scripts/dev-app.sh live stop stop the live one
+#   scripts/dev-app.sh live-app  put "Observatory Live" in /Applications, which runs `live`
 #
 # Live: `npm run tauri dev` from this checkout, in the background. A change to
 # the interface shows in a second, a change to the Rust restarts the app, and
@@ -17,6 +18,12 @@
 # phone's server to the installed apps. Its window state (WebKit's storage
 # for http://localhost:1440, under ~/Library/WebKit/observatory) is its own:
 # the open thread, layouts and the shelf start empty there.
+# Start it from your own Terminal, not over ssh: an app started over ssh
+# can't use your login Keychain, where its key to another machine is kept.
+# It reaches another machine (pc) only once paired with it, in Settings ›
+# Machines, since its page isn't the installed app's tauri://localhost.
+# Agents drive it with OBSERVATORY_CONTROL="$HOME/Library/Application
+# Support/Observatory Dev/live-control.sock" scripts/drive ….
 # Whatever this checkout holds is what runs: an edit that breaks it shows the
 # error screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
 #
@@ -84,7 +91,8 @@ main() {
         *) fail "unknown: live $2 (live, or live stop)" ;;
       esac
       ;;
-    -h | --help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+    live-app) live_app ;;
+    -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) fail "unknown command: $1 (try -h)" ;;
   esac
 }
@@ -353,12 +361,42 @@ live_start() {
   [[ -d node_modules ]] || npm ci
   [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
+  # Its control socket (control.rs), so an agent can drive it: scripts/drive
+  # with OBSERVATORY_CONTROL set to this.
+  export OBSERVATORY_CONTROL="${OBSERVATORY_CONTROL:-$STATE/live-control.sock}"
   OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
     --config src-tauri/tauri.dev.conf.json --config "$config" </dev/null >"$live_log" 2>&1 &
   echo $! >"$STATE/live.pid"
   echo "Observatory Dev is starting live from $clone (the first build takes a few minutes)."
   echo "  log: $live_log"
   echo "  scripts/dev-app.sh live stop   to stop it"
+  echo "  control socket: $OBSERVATORY_CONTROL"
+}
+
+# "Observatory Live" in /Applications: opening it runs `live` from this
+# checkout, as Terminal would. The first time, macOS asks to let it into
+# Documents, where the checkout is. Opened while live runs, it says so.
+live_app() {
+  local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
+  [[ "$clone" != "$SRC" ]] || fail "make it from your own checkout, not the build worktree"
+  local app="/Applications/Observatory Live.app" tmp
+  tmp="$(mktemp -d)"
+  local q="${clone//\"/\\\"}"
+  cat >"$tmp/live.applescript" <<APPLESCRIPT
+set out to do shell script "cd \"$q\" && /bin/zsh -lc 'scripts/dev-app.sh live' 2>&1"
+if out contains "Live already" then display notification "It's running already." with title "Observatory Live"
+APPLESCRIPT
+  rm -rf "$app"
+  osacompile -o "$app" "$tmp/live.applescript"
+  (cd "$clone" && { [[ -f src-tauri/icons/dev/icon.icns ]] || dev_icon; }) &&
+    cp "$clone/src-tauri/icons/dev/icon.icns" "$app/Contents/Resources/applet.icns"
+  # The applet's own icon (Assets.car) would win over that one.
+  rm -f "$app/Contents/Resources/Assets.car"
+  plutil -remove CFBundleIconName "$app/Contents/Info.plist" 2>/dev/null || true
+  codesign --force -s - "$app" 2>/dev/null || true
+  touch "$app"
+  rm -rf "$tmp"
+  echo "Observatory Live is in /Applications: it runs scripts/dev-app.sh live from $clone."
 }
 
 # npm starts tauri, which starts vite and the app: all of them, deepest first.
