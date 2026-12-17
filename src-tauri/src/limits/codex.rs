@@ -1,4 +1,5 @@
-//! Codex's plan limits, from its own session logs: every turn's token_count
+//! Codex's plan limits from its own session logs, the fallback when Codex
+//! can't be asked (codex_live.rs): every turn's token_count
 //! event carries the account's rate-limit windows (usage_sources.rs reads
 //! the same for the Usage view). The newest logs are read from their end,
 //! so this costs a few files, not the history.
@@ -45,8 +46,11 @@ fn newest_logs(dir: &Path) -> Vec<PathBuf> {
     all.into_iter().take(NEWEST).map(|(_, p)| p).collect()
 }
 
+/// Codex's windows and its plan, as one reading reported them.
+pub(crate) type Reading = (Vec<RateWindow>, Option<String>);
+
 /// The last rate-limit windows in one log's text, with its plan when said.
-pub(crate) fn last_windows(text: &str) -> Option<(Vec<RateWindow>, Option<String>)> {
+pub(crate) fn last_windows(text: &str) -> Option<Reading> {
     text.lines().rev().find_map(|line| {
         if !line.contains("rate_limits") {
             return None;
@@ -110,15 +114,37 @@ pub(crate) fn provider(windows: &[RateWindow], plan: Option<String>, now: u64) -
     }
 }
 
-pub(super) fn read(home: &Path, now: u64) -> Provider {
+/// The last windows any of the newest logs reported, with the plan.
+pub(super) fn from_logs(home: &Path) -> Option<Reading> {
     newest_logs(&home.join("sessions"))
         .iter()
         .find_map(|p| last_windows(&tail(p)?))
-        .map(|(w, plan)| provider(&w, plan, now))
-        .unwrap_or_else(|| {
-            Provider::unavailable(
-                "codex",
-                "No Codex session here has reported its limits yet.",
-            )
-        })
+}
+
+/// The bar's Codex: the newer of the live reading (codex_live.rs) and the
+/// logs' (a turn here can be newer than the last ask), else why there's none.
+pub(super) fn choose(
+    live: Option<&Reading>,
+    logs: Option<Reading>,
+    why: Option<&str>,
+    now: u64,
+) -> Provider {
+    let seen = |r: &Reading| r.0.iter().map(|w| w.seen_at).max().unwrap_or(0);
+    let best = match (live, logs) {
+        (Some(l), Some(g)) if seen(&g) > seen(l) => Some(g),
+        (Some(l), _) => Some(l.clone()),
+        (None, g) => g,
+    };
+    match best {
+        Some((w, plan)) => provider(&w, plan, now),
+        None => Provider::unavailable(
+            "codex",
+            why.unwrap_or("No Codex session here has reported its limits yet."),
+        ),
+    }
+}
+
+#[cfg(test)]
+pub(super) fn read(home: &Path, now: u64) -> Provider {
+    choose(None, from_logs(home), None, now)
 }
