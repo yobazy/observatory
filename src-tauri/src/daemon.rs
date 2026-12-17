@@ -187,8 +187,14 @@ fn forward(sink: &dyn Sink, event: ServerEvent) {
             session,
             tail,
         } => {
-            let tail = tail
-                .map(|t| serde_json::json!({ "end_seq": t.end_seq, "data": B64.encode(t.data) }));
+            let tail = tail.map(|t| {
+                serde_json::json!({
+                    "cols": t.cols,
+                    "rows": t.rows,
+                    "end_seq": t.end_seq,
+                    "data": B64.encode(t.data),
+                })
+            });
             sink.emit(
                 EVENT,
                 serde_json::json!({ "OutputTail": { "req_id": req_id, "session": session, "tail": tail } }),

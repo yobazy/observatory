@@ -23,7 +23,7 @@ import { router } from "expo-router";
 import type { Agent } from "@shared/nebula/types";
 import { leavingProject, type Choice, type Question } from "@shared/nebula/question";
 import { answer, readScreen } from "@/nebula/screen";
-import { readAsk, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
+import { readAsk, shownDetail, shownTail, type TerminalAsk } from "@/nebula/terminalAsk";
 import { conn, errText } from "@/nebula/client";
 import { terminalHref } from "@/nebula/routes";
 import { toast } from "@/nebula/toast";
@@ -131,9 +131,9 @@ export function AskPanel({
       {ask.kind === "question" ? (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrolled} keyboardShouldPersistTaps="handled">
           {leaving ? <Text style={styles.leaving}>Leaving {leaving}</Text> : null}
-          {ask.q.detail?.some((l) => l.trim()) ? (
-            <Text style={styles.detail} numberOfLines={compact ? 3 : 8}>
-              {(compact ? ask.q.detail.filter((l) => l.trim()) : ask.q.detail).join("\n").trim()}
+          {shownDetail(ask.q.detail ?? [], compact) ? (
+            <Text style={styles.detail} numberOfLines={compact ? 5 : 8}>
+              {shownDetail(ask.q.detail ?? [], compact)}
             </Text>
           ) : null}
           {ask.q.prompt ? <Text style={[styles.prompt, compact && styles.promptSmall]}>{ask.q.prompt}</Text> : null}
