@@ -22,7 +22,8 @@ use super::lex::{lex, Cmd, Word};
 mod ops;
 #[path = "permissions_shell_words.rs"]
 mod words;
-use super::{follow, Call, Check};
+use super::app::{not_a_reader, reads_only};
+use super::{follow, Call, Check, Place};
 use crate::scope_guard::subcommand;
 use std::path::PathBuf;
 
@@ -159,6 +160,8 @@ struct Walk<'a> {
     /// printed when that's plain (`echo`, `printf`).
     piped_paths: Vec<PathBuf>,
     piped_text: Option<String>,
+    /// What the command being read names in Observatory's own folders.
+    app: Vec<PathBuf>,
     depth: u8,
 }
 
@@ -175,6 +178,7 @@ impl Check {
             ask: None,
             piped_paths: Vec::new(),
             piped_text: None,
+            app: Vec::new(),
             depth: 0,
         };
         match walk.line(command) {
@@ -242,6 +246,7 @@ impl Walk<'_> {
     fn cmd(&mut self, cmd: &Cmd) -> Step {
         let piped_text = std::mem::take(&mut self.piped_text);
         let piped_paths = std::mem::take(&mut self.piped_paths);
+        self.app.clear();
         for r in &cmd.redirects {
             self.path(&r.target, if r.write { Use::Written } else { Use::Named })?;
         }
@@ -277,6 +282,18 @@ impl Walk<'_> {
         }
         let rest: Vec<String> = words[at + 1..].iter().map(|w| w.text.clone()).collect();
         let rest_words = &words[at + 1..];
+        // `xargs` hands it what the command before it named.
+        let handed = found.wrapped.iter().any(|w| w == "xargs");
+        let app = (self.app.iter())
+            .chain(
+                piped_paths
+                    .iter()
+                    .filter(|p| handed && self.check.place(p) == Place::App),
+            )
+            .next();
+        if let Some(p) = app.filter(|_| !reads_only(&name, &rest)) {
+            return Err(not_a_reader(&name, p));
+        }
         self.piped_paths = paths;
         if matches!(name.as_str(), "echo" | "printf")
             && cmd.subs.is_empty()
@@ -514,15 +531,24 @@ impl Walk<'_> {
             }
             if token.starts_with('/') || token.starts_with('~') || token.starts_with("$HOME") {
                 let mut w = self.clone();
-                if let Err(why) = w.path(
+                w.app.clear();
+                let named = w.path(
                     &Word {
                         text: token.into(),
                         var: token.contains('$'),
                         glob: false,
                     },
                     Use::Named,
-                ) {
+                );
+                if let Err(why) = named {
                     return Some(why);
+                }
+                if let Some(p) = w.app.first() {
+                    return Some(format!(
+                        "The code handed in names {}, in Observatory's own folders, which Run \
+                         free only lets reading commands name.",
+                        p.display()
+                    ));
                 }
             }
         }

@@ -36,6 +36,11 @@
 //!     script can pull them. Read, Grep and Glob there, `sqlite3` with
 //!     `-readonly` or only queries, and `cp`/`rsync` out of it are allowed;
 //!     writing, deleting or moving anything in it is refused;
+//!   - and Observatory's own folders there (permissions_app.rs: its prefs,
+//!     permissions log, moments, caches and logs), so a thread can debug the
+//!     app: the file tools read there, and shell commands that only read
+//!     (`cat`, `grep`, `tail`, `ls`, `sed -n`, `cp` out) may name them; any
+//!     other command naming them, and every write, is refused;
 //!   - it says nothing for the tools that ask you a question rather than for
 //!     permission (`AskUserQuestion`, `ExitPlanMode`).
 //!
@@ -51,13 +56,15 @@
 //! (permission_hooks.rs), and they're inert outside nebula threads (they check
 //! `NEBULA_AGENT_ID`) and for leads, which keep their own guard (scope_guard.rs).
 
-use crate::scope_guard::{home, lexical};
+use crate::scope_guard::{app_reads, home, lexical};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use whatsapp::{whatsapp_no, WHATSAPP};
 
+#[path = "permissions_app.rs"]
+mod app;
 #[path = "permissions_lex.rs"]
 mod lex;
 #[path = "permissions_places.rs"]
@@ -172,6 +179,8 @@ enum Place {
     Temp,
     /// WhatsApp's shared folder: the one part of `~/Library` threads may read.
     WhatsApp,
+    /// Observatory's own folders there (permissions_app.rs): read, never changed.
+    App,
     Library,
     Secrets,
     /// Under your home, outside the project.
@@ -264,6 +273,8 @@ impl Check {
     fn place(&self, p: &Path) -> Place {
         if p.starts_with(self.home.join(WHATSAPP)) {
             Place::WhatsApp
+        } else if app_reads(&self.home, p) {
+            Place::App
         } else if p.starts_with(self.home.join("Library")) {
             Place::Library
         } else if is_secret(&self.home, p) {
@@ -304,6 +315,9 @@ impl Check {
         }
         if place == Place::WhatsApp {
             return if writes { whatsapp_no(&p) } else { Call::Allow };
+        }
+        if place == Place::App {
+            return if writes { app::app_no(&p) } else { Call::Allow };
         }
         if writes && self.guarded(&p) {
             return Call::Deny(format!(

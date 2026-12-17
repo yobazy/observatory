@@ -3,10 +3,12 @@
 //! set earlier in the line, brace lists), links followed, and checked as a
 //! path that's named or written.
 
+use super::super::app::only_read;
 use super::super::lex::Word;
 use super::super::places::{glob_meets, sensitive, GUARDED, SECRETS};
 use super::super::{checkout_of, follow, Call, Place};
 use super::{assignment, Cand, Use, Walk};
+use crate::scope_guard::app_pattern;
 use std::path::{Path, PathBuf};
 
 impl Walk<'_> {
@@ -126,6 +128,13 @@ impl Walk<'_> {
                         return Err(why);
                     }
                     exact.push(p.clone());
+                    if place == Place::App {
+                        if how == Use::Written {
+                            return Err(only_read(&p));
+                        }
+                        self.app.push(p);
+                        continue;
+                    }
                     if place == Place::WhatsApp {
                         continue;
                     }
@@ -141,6 +150,12 @@ impl Walk<'_> {
                             p.display()
                         ));
                     }
+                }
+                Cand::Pattern(p) if app_pattern(&self.check.home, &p) => {
+                    if how == Use::Written {
+                        return Err(only_read(&p));
+                    }
+                    self.app.push(p);
                 }
                 Cand::Pattern(p) => {
                     for s in sensitive(&self.check.home, self.check.own()) {

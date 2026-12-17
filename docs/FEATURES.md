@@ -561,7 +561,11 @@ settings can't switch it off, and turns bypass mode's one-time warning off for t
 The project's checkouts and worktrees are trusted for Claude, so its folder-trust prompt doesn't
 show. An Ask me project inside a Run free folder stays Ask me: the innermost project decides.
 
-A hook still checks every call, and it refuses `~/Library` (except reading WhatsApp's folder), your
+A hook still checks every call, and it refuses `~/Library` (except reading WhatsApp's folder, and
+Observatory's own folders there: `Application Support/dev.bazil.observatory` with its `dev/` folder,
+`Application Support/Observatory Dev`, `Caches/dev.bazil.observatory` and `Logs/Observatory*`, which
+the file tools and commands that only read, like `cat`, `grep`, `tail`, `ls` and `sed -n`, may read so
+a thread can debug the app; nothing there is changed, and no other command may name them), your
 keys and sign-ins (`~/.ssh`, `~/.aws`, Claude's and git's credentials, `~/.npmrc`, keyrings, …), `sudo`,
 `su`, the keychain (`security`), shutting the machine down or restarting it, deleting a folder outside
 the checkout (or the checkout itself, or by a glob, `find -delete` or `xargs rm -r` outside it), moving
