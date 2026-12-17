@@ -12,10 +12,17 @@ use std::path::{Path, PathBuf};
 /// The session id of the rollout `cwd`'s thread, started at `since_ms`,
 /// most likely wrote: the earliest to start at or after it there, leaving
 /// out `taken` (other threads' ids).
-pub(crate) fn session_for(root: &Path, cwd: &str, since_ms: i64, taken: &[String]) -> Option<String> {
+pub(crate) fn session_for(
+    root: &Path,
+    cwd: &str,
+    since_ms: i64,
+    taken: &[String],
+) -> Option<String> {
     let since = chrono::DateTime::from_timestamp_millis(since_ms)?;
     // Day folders are named in local time; a day before the UTC one covers any zone.
-    let first_day = (since - chrono::Duration::days(1)).format("%Y/%m/%d").to_string();
+    let first_day = (since - chrono::Duration::days(1))
+        .format("%Y/%m/%d")
+        .to_string();
     let since = since.format("%Y-%m-%dT%H:%M:%S").to_string();
     let cwd = cwd.trim_end_matches('/');
     days(root, &first_day)
@@ -37,7 +44,11 @@ fn days(root: &Path, first: &str) -> Vec<PathBuf> {
     for y in subdirs(root) {
         for m in subdirs(&y) {
             for d in subdirs(&m) {
-                let name = d.strip_prefix(root).ok().and_then(|p| p.to_str()).map(|s| s.replace('\\', "/"));
+                let name = d
+                    .strip_prefix(root)
+                    .ok()
+                    .and_then(|p| p.to_str())
+                    .map(|s| s.replace('\\', "/"));
                 if name.is_some_and(|n| n.as_str() >= first) {
                     out.push(d);
                 }
@@ -61,13 +72,18 @@ fn subdirs(dir: &Path) -> Vec<PathBuf> {
 /// rollout (a `thread_source` other than the user) isn't a thread's own.
 fn meta(path: &Path) -> Option<(String, String, String)> {
     let mut line = String::new();
-    BufReader::new(std::fs::File::open(path).ok()?).read_line(&mut line).ok()?;
+    BufReader::new(std::fs::File::open(path).ok()?)
+        .read_line(&mut line)
+        .ok()?;
     let v: Value = serde_json::from_str(&line).ok()?;
     if v.get("type")?.as_str()? != "session_meta" {
         return None;
     }
     let p = v.get("payload")?;
-    if p.get("thread_source").and_then(|s| s.as_str()).is_some_and(|s| s != "user") {
+    if p.get("thread_source")
+        .and_then(|s| s.as_str())
+        .is_some_and(|s| s != "user")
+    {
         return None;
     }
     let get = |k: &str| p.get(k).and_then(|x| x.as_str()).map(str::to_string);
@@ -76,7 +92,11 @@ fn meta(path: &Path) -> Option<(String, String, String)> {
 
 /// `session_for` in Codex's own sessions folder.
 #[tauri::command]
-pub async fn codex_session_for(cwd: String, since: i64, taken: Vec<String>) -> Result<Option<String>, String> {
+pub async fn codex_session_for(
+    cwd: String,
+    since: i64,
+    taken: Vec<String>,
+) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         crate::codex_log::sessions_root().and_then(|root| session_for(&root, &cwd, since, &taken))
     })
@@ -93,32 +113,80 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let line = serde_json::json!({ "timestamp": at, "type": "session_meta",
             "payload": { "id": id, "timestamp": at, "cwd": cwd, "thread_source": source } });
-        std::fs::write(dir.join(format!("rollout-x-{id}.jsonl")), format!("{line}\n{{}}\n")).unwrap();
+        std::fs::write(
+            dir.join(format!("rollout-x-{id}.jsonl")),
+            format!("{line}\n{{}}\n"),
+        )
+        .unwrap();
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("obs-codex-find-{name}-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("obs-codex-find-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir
     }
 
     fn ms(iso: &str) -> i64 {
-        chrono::DateTime::parse_from_rfc3339(iso).unwrap().timestamp_millis()
+        chrono::DateTime::parse_from_rfc3339(iso)
+            .unwrap()
+            .timestamp_millis()
     }
 
     #[test]
     fn finds_the_first_rollout_in_the_checkout_after_the_thread_started() {
         let dir = scratch("first");
         let root = dir.as_path();
-        rollout(root, "2026/12/16", "before", "2026-12-17T03:00:00.000Z", "/repo", "user");
-        rollout(root, "2026/12/16", "other-dir", "2026-12-17T03:29:00.000Z", "/elsewhere", "user");
-        rollout(root, "2026/12/16", "sub", "2026-12-17T03:29:10.000Z", "/repo", "subagent");
-        rollout(root, "2026/12/16", "mine", "2026-12-17T03:29:30.000Z", "/repo", "user");
-        rollout(root, "2026/12/16", "later", "2026-12-17T03:40:00.000Z", "/repo", "user");
+        rollout(
+            root,
+            "2026/12/16",
+            "before",
+            "2026-12-17T03:00:00.000Z",
+            "/repo",
+            "user",
+        );
+        rollout(
+            root,
+            "2026/12/16",
+            "other-dir",
+            "2026-12-17T03:29:00.000Z",
+            "/elsewhere",
+            "user",
+        );
+        rollout(
+            root,
+            "2026/12/16",
+            "sub",
+            "2026-12-17T03:29:10.000Z",
+            "/repo",
+            "subagent",
+        );
+        rollout(
+            root,
+            "2026/12/16",
+            "mine",
+            "2026-12-17T03:29:30.000Z",
+            "/repo",
+            "user",
+        );
+        rollout(
+            root,
+            "2026/12/16",
+            "later",
+            "2026-12-17T03:40:00.000Z",
+            "/repo",
+            "user",
+        );
         let since = ms("2026-12-17T03:28:56Z");
-        assert_eq!(session_for(root, "/repo/", since, &[]).as_deref(), Some("mine"));
+        assert_eq!(
+            session_for(root, "/repo/", since, &[]).as_deref(),
+            Some("mine")
+        );
         // Another thread has it: the next one is this thread's.
-        assert_eq!(session_for(root, "/repo", since, &["mine".into()]).as_deref(), Some("later"));
+        assert_eq!(
+            session_for(root, "/repo", since, &["mine".into()]).as_deref(),
+            Some("later")
+        );
         assert_eq!(session_for(root, "/nowhere", since, &[]), None);
     }
 
@@ -127,8 +195,25 @@ mod tests {
         let dir = scratch("days");
         let root = dir.as_path();
         // Mis-dated, in a folder two days before: not looked in.
-        rollout(root, "2026/12/14", "old", "2026-12-17T04:00:00.000Z", "/repo", "user");
-        rollout(root, "2026/12/17", "new", "2026-12-17T05:00:00.000Z", "/repo", "user");
-        assert_eq!(session_for(root, "/repo", ms("2026-12-17T03:00:00Z"), &[]).as_deref(), Some("new"));
+        rollout(
+            root,
+            "2026/12/14",
+            "old",
+            "2026-12-17T04:00:00.000Z",
+            "/repo",
+            "user",
+        );
+        rollout(
+            root,
+            "2026/12/17",
+            "new",
+            "2026-12-17T05:00:00.000Z",
+            "/repo",
+            "user",
+        );
+        assert_eq!(
+            session_for(root, "/repo", ms("2026-12-17T03:00:00Z"), &[]).as_deref(),
+            Some("new")
+        );
     }
 }
