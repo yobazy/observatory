@@ -81,6 +81,8 @@ export async function fanOut(opts: {
   kinds: AgentKind[];
   copies: number;
   baseBranch: string | null;
+  /** Run the project's setup script in each new worktree (the default). */
+  setup?: boolean;
   settings: Record<string, unknown>;
   /** The GitHub issue every attempt works on. */
   issueUrl?: string | null;
@@ -92,7 +94,7 @@ export async function fanOut(opts: {
     const branch = freeName(attempt.branch, taken);
     taken.add(branch);
     try {
-      const worktree = await newWorktree(opts.project, branch, opts.baseBranch);
+      const worktree = await newWorktree(opts.project, branch, opts.baseBranch, { setup: opts.setup });
       group.worktrees.push(worktree);
       await createAgent({ worktree, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt, issueUrl: opts.issueUrl });
     } catch (e) {

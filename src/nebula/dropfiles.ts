@@ -11,6 +11,9 @@ import type { SessionRef } from "./types";
 
 export { shellQuote };
 
+/** The event New task's box gets files dropped on it by: `detail` is their paths. */
+export const TASK_DROP = "observatory:task-drop";
+
 /** Which session a point in the window drops onto: an element marked
  *  `data-drop-session` under it (the main terminal, a grid tile). */
 function sessionAt(x: number, y: number): SessionRef | null {
@@ -35,6 +38,12 @@ function setOver(key: string | null) {
 /** Files dropped at (`x`, `y`) in the window: their paths go to the
  *  session there. */
 export function dropFiles(x: number, y: number, paths: string[]) {
+  // On New task's box: into the task, quoted, as a terminal would take them.
+  if (paths.length && document.elementFromPoint(x, y)?.closest("[data-drop-task]")) {
+    if (paths.some((path) => /[\x00-\x1f\x7f]/.test(path))) return flash("A dropped file's name has a control character in it, so it wasn't added");
+    window.dispatchEvent(new CustomEvent(TASK_DROP, { detail: paths }));
+    return;
+  }
   const at = sessionAt(x, y);
   if (!at || !paths.length) return;
   // A control character in a name could end the paste early and run

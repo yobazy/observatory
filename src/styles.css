@@ -17518,3 +17518,23 @@ button.status-row:focus-visible {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* New task's More options (TaskMore.tsx) and Agent's Make default (AgentField.tsx). */
+.task-more > .link-btn {
+  font-size: 12.5px;
+}
+.task-more .fold-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+}
+.task-more .field-check {
+  margin-top: 0;
+}
+.field-aside {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: -6px;
+  font-size: 12px;
+}
