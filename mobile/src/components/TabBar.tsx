@@ -123,8 +123,8 @@ function Badge({ count }: { count: number }) {
   }, [fade, shown]);
   if (!shown && !last) return null;
   return (
-    <Animated.View style={[styles.badgeAt, { opacity: fade }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Text style={styles.badge} maxFontSizeMultiplier={1.3}>
+    <Animated.View style={[styles.badgeAt, styles.badge, { opacity: fade }]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>
         {shown ? count : last}
       </Text>
     </Animated.View>
@@ -181,12 +181,13 @@ function Glyph({ id, color, on }: { id: TabId; color: string; on: boolean }) {
       </View>
     );
   if (id === "decisions")
-    // A card with a tick: something to decide.
+    // A card with a tick: something to decide. The tick's two strokes are
+    // placed so the mark's own box sits at the card's middle (12, 12).
     return (
       <View style={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
         <View style={[{ width: 19, height: 17, borderRadius: 4 }, line, fill]} />
-        <View style={{ position: "absolute", left: 7, top: 11, width: 2, height: 5, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "-45deg" }] }} />
-        <View style={{ position: "absolute", left: 11, top: 7.5, width: 2, height: 9, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "40deg" }] }} />
+        <View style={{ position: "absolute", left: 8.5, top: 11, width: 2, height: 5, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "-45deg" }] }} />
+        <View style={{ position: "absolute", left: 12.5, top: 7.5, width: 2, height: 9, borderRadius: 1, backgroundColor: on ? C.night : color, transform: [{ rotate: "40deg" }] }} />
       </View>
     );
   // Settings: a gear, its teeth four bars across a ring.
@@ -213,22 +214,24 @@ const styles = StyleSheet.create({
   tab: { flex: 1, minHeight: TAP, alignItems: "center", gap: 3, paddingTop: 2 },
   icon: { width: 30, height: 26, alignItems: "center", justifyContent: "center" },
   label: { fontSize: T.tiny, fontWeight: "600" },
-  badgeAt: { position: "absolute", top: -4, left: 19 },
+  // Up and right of the glyph, so its ring touches the icon's corner rather
+  // than cutting a notch out of it.
+  badgeAt: { position: "absolute", top: -7, left: 21 },
+  // The pill is a View and the count a Text inside it: drawn on the Text
+  // itself, the ring took its 1.5 pt off the line's 17, and iOS clipped the
+  // digit's top and foot.
   badge: {
-    color: C.accentInk,
     backgroundColor: C.waiting,
-    fontSize: T.tiny,
-    fontWeight: "700",
-    minWidth: 17,
-    height: 17,
-    lineHeight: 17,
+    minWidth: 18,
+    height: 18,
     borderRadius: 9,
-    overflow: "hidden",
-    textAlign: "center",
     paddingHorizontal: 4,
+    alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1.5,
     borderColor: C.night,
   },
+  badgeText: { color: C.accentInk, fontSize: T.tiny, lineHeight: 13, fontWeight: "700", textAlign: "center", includeFontPadding: false },
   fabAt: { position: "absolute", right: 18 },
   fab: { width: FAB, height: FAB, borderRadius: FAB / 2, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   plusH: { position: "absolute", width: 22, height: 2.6, borderRadius: 1.3, backgroundColor: C.accentInk },
