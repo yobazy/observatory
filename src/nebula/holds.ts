@@ -2,10 +2,12 @@
 // daemon has news of its own: a prompt you answered (working), a wait on
 // you its screen hasn't shown yet (working, waitCheck.ts), a usage
 // limit (waiting on you), a stalled turn (finished), and a status a CLI's
-// own report took over with (programStatusWatch.ts). client.ts runs every
+// own report took over with (programStatusWatch.ts); and a Codex thread's
+// session id found from its log (codexSession.ts). client.ts runs every
 // row it gets through held().
 import { getState, setState } from "./store.ts";
 import { withSessionStatus } from "./sessionStatus.ts";
+import { withFoundSession } from "./codexSession.ts";
 import type { Agent } from "./types";
 
 // Prompts answered from this app, by agent: since when it was waiting.
@@ -57,7 +59,7 @@ export function promptAnswered(a: Agent) {
 export function held(a: Agent): Agent {
   // A status shown over these (programStatusWatch.ts) was set against the
   // status they give, so it's compared with that.
-  return overridden(holds(a));
+  return overridden(holds(withFoundSession(a)));
 }
 
 function overridden(a: Agent): Agent {
