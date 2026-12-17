@@ -208,7 +208,12 @@ or what's wrong: Tailscale missing or logged out, the port taken by another prog
 going elsewhere. A server already there is used, not started twice. When it's the LaunchAgent's
 and runs another binary or version than the app (the one `serve-mac.sh` installed, or the app's own
 before an update replaced it), a release build hands it to the app's own binary when it starts:
-the same label and port, so the phone, pc's `--peer` link and paired devices carry on. A release
+the same label and port, so the phone, pc's `--peer` link and paired devices carry on. Observatory
+Dev (`scripts/dev-app.sh`) does the same, and the released app leaves a server that runs Dev's
+binary be, so the two never take it back and forth: once you open Dev the phone stays on it (turn
+the switch off and on in the released app to take it back; the pane says so). The server reads the
+prefs and paired devices of the app whose binary it is, so run `scripts/dev-app.sh import` before
+moving to Dev, or pair the phone again. A debug build never takes it over. A
 bundles the web page (`Resources/dist-web`), so that server serves it too. A server run by hand, or
 pc's hand-written unit, is never touched. Turning it off boots the LaunchAgent out, removes its plist and takes
 :7443 off `tailscale serve` (only when that address serves this and nothing else).

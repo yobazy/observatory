@@ -15,7 +15,8 @@ use std::path::PathBuf;
 const IDENTIFIER: &str = "dev.bazil.observatory";
 
 /// A dev build: its files, hooks and guard folder stay apart from the
-/// installed app's, and it leaves the phone's server to the installed app.
+/// installed app's. Of them only Observatory Dev runs the phone's server
+/// (phone_serve's module comment says which app takes it).
 pub const DEV: bool = cfg!(any(debug_assertions, feature = "dev-channel"));
 
 /// `dir`, or its `dev` folder for a debug build.

@@ -6,12 +6,27 @@
 #   scripts/dev-app.sh now       build main now; if it's open, restart it into the build
 #   scripts/dev-app.sh status    what's installed, what's waiting, the end of the log
 #   scripts/dev-app.sh stop      stop rebuilding (the app stays installed)
+#   scripts/dev-app.sh import    copy the released app's prefs, phones and window state into Dev's
 #
 # It's an app of its own: its own name, bundle id and a warm-tinted icon
 # (tauri.dev.conf.json), built with the `dev-channel` feature, so it keeps to
 # the dev side of app_dirs::DEV: its own prefs, moments, hooks and guard
-# folder, and it leaves the phone's server and updates to the released app.
-# It talks to your real daemon.
+# folder. It never updates itself from releases. It talks to your real daemon.
+#
+# The phone's server: Observatory Dev takes it over when it starts, as the
+# released app does, and the released app then leaves it to Dev
+# (phone_serve/mod.rs). While it runs Dev's binary, each build that goes in
+# restarts it, so the phone gets the new build too.
+#
+# `import` copies what the released app keeps into Observatory Dev's places,
+# with both apps quit: app_dirs (prefs, moments, paired phones) from
+# ~/Library/Application Support/dev.bazil.observatory into its dev/ folder,
+# and ~/Library/Caches' the same way; the guard's files in ~/.config/observatory
+# into its dev/ folder; and the webview's storage (most of the window's state),
+# ~/Library/WebKit/dev.bazil.observatory, to Dev's bundle id. What Dev had
+# there is moved aside to ~/Library/Application Support/Observatory Dev/
+# import-backup/<time> first, never deleted; the released app's files are
+# only read.
 #
 # It builds in a worktree of this clone (under ~/Library/Application Support/
 # Observatory Dev), never in your checkout. A LaunchAgent looks at origin/main
@@ -31,7 +46,9 @@ main() {
   APP="/Applications/Observatory Dev.app"
   LOG="$HOME/Library/Logs/Observatory Dev.log"
   BRANCH="${OBSERVATORY_DEV_BRANCH:-main}"
-  LABEL=dev.bazil.observatory.devbuild
+  ID=dev.bazil.observatory
+  LABEL=$ID.devbuild
+  SERVE_LABEL=$ID.serve
   PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
   mkdir -p "$STATE" "$(dirname "$LOG")"
 
@@ -43,12 +60,13 @@ main() {
       ;;
     tick) tick ;;
     status) status ;;
+    import) import_state ;;
     stop)
       launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
       rm -f "$PLIST"
       echo "Stopped rebuilding. $APP stays; delete it to remove it."
       ;;
-    -h | --help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) fail "unknown command: $1 (try -h)" ;;
   esac
 }
@@ -58,7 +76,27 @@ log() {
   echo "$(date '+%F %T') $*" >>"$LOG"
   if [[ -t 2 ]]; then echo "$*" >&2; fi
 }
-running() { pgrep -f "/Observatory Dev.app/Contents/MacOS/" >/dev/null; }
+# An app's own processes: its binary with no arguments (or Finder's -psn_),
+# not `observatory serve` or a hook run from the same binary.
+app_pids() {
+  ps -axo pid=,command= | awk -v p="/$1.app/Contents/MacOS/" '{
+    i = index($0, p); if (!i) next
+    n = split(substr($0, i + length(p)), w, " ")
+    if (n == 1 || (n == 2 && w[2] ~ /^-psn_/)) print $1
+  }'
+}
+running() { [[ -n "$(app_pids "Observatory Dev")" ]]; }
+# The phone's server, when its LaunchAgent runs Observatory Dev's binary:
+# restarted, so it runs the build just put in, or reads the prefs just imported.
+restart_serve() {
+  local plist="$HOME/Library/LaunchAgents/$SERVE_LABEL.plist"
+  [[ -f "$plist" ]] && grep -qF "$APP/Contents/MacOS/" "$plist" || return 0
+  if launchctl kickstart -k "gui/$(id -u)/$SERVE_LABEL" >/dev/null 2>&1; then
+    log "restarted the phone's server on Observatory Dev"
+  else
+    log "couldn't restart the phone's server ($SERVE_LABEL)"
+  fi
+}
 notify() { osascript -e "display notification \"$1\" with title \"Observatory Dev\"" >/dev/null 2>&1 || true; }
 on_ac() { pmset -g batt | grep -q "AC Power"; }
 
@@ -174,8 +212,11 @@ compile() {
   local identity; identity="$(security find-identity -v -p codesigning \
     | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
   [[ -n "$identity" ]] && vars+=("APPLE_SIGNING_IDENTITY=$identity")
+  # The web page goes in as a release's does (Resources/dist-web), for the
+  # phone's server when Dev runs it.
   env "${vars[@]}" nice -n 10 npx tauri build --ci --bundles app --features dev-channel \
-    --config src-tauri/tauri.dev.conf.json
+    --config src-tauri/tauri.dev.conf.json \
+    --config '{"build":{"beforeBuildCommand":"npm run build && npm run build:web"},"bundle":{"resources":{"../dist-web/":"dist-web/"}}}'
 }
 
 # Put the staged build in /Applications. While the app is open it waits, and
@@ -194,15 +235,72 @@ swap_in() {
     fi
     osascript -e 'tell application id "dev.bazil.observatory.devbuild" to quit' >/dev/null 2>&1 || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do running || break; sleep 0.5; done
-    running && pkill -f "/Observatory Dev.app/Contents/MacOS/" || true
+    if running; then app_pids "Observatory Dev" | xargs kill 2>/dev/null || true; fi
     sleep 0.5
   fi
   rm -rf "$APP"
   mv "$STAGED" "$APP"
   echo "$sha" >"$STATE/installed"
   log "installed $sha"
+  restart_serve
   [[ "${1:-}" == restart ]] && open "$APP"
   return 0
+}
+
+# What the released app keeps, copied to where Observatory Dev keeps it.
+import_state() {
+  [[ -z "$(app_pids Observatory)" ]] || fail "Observatory is open. Quit it first, so its files hold still."
+  running && fail "Observatory Dev is open. Quit it first, or it writes over what's copied."
+  local backup; backup="$STATE/import-backup/$(date +%Y%m%d-%H%M%S)"
+  local support="$HOME/Library/Application Support/$ID" caches="$HOME/Library/Caches/$ID"
+  echo "Copying the released app's state into Observatory Dev's:"
+  # app_dirs: on a Mac its config and data folders are both Application
+  # Support. Its cache holds only files; the webview's cache folders there
+  # stay behind.
+  copy_in all "$support" "$support/dev" "$backup/Application Support"
+  copy_in files "$caches" "$caches/dev" "$backup/Caches"
+  # The guard's files. bin/ and the socket are made anew; leads/ is shared.
+  copy_in files "$HOME/.config/observatory" "$HOME/.config/observatory/dev" "$backup/guard"
+  # The webview's storage: both apps' pages are tauri://localhost, so the
+  # same origin's localStorage (salt and all) is Dev's as it is.
+  copy_in all "$HOME/Library/WebKit/$ID" "$HOME/Library/WebKit/$LABEL" "$backup/WebKit"
+  # Run free's launcher and its settings name the released app's binary and
+  # folder: made Dev's here, as Dev rewrites them at its first sync anyway.
+  local f
+  for f in "$support/dev/run-free-claude" "$support/dev/run-free-settings.json"; do
+    [[ -f "$f" ]] || continue
+    FROM="$support/" TO="$support/dev/" BIN="$APP/Contents/MacOS/" perl -pi -e '
+      s{\Q$ENV{FROM}\E(?!dev/)}{$ENV{TO}}g;
+      s{[^\x27"\s]*/Observatory\.app/Contents/MacOS/}{$ENV{BIN}}g' "$f"
+  done
+  if [[ -d "$backup" ]]; then echo "What Observatory Dev had there is in $backup."; fi
+  restart_serve
+  echo "Open Observatory Dev: it starts where the released app left off."
+}
+
+# copy_in all|files <from> <to> <backup>: what's in <from> (only its files,
+# or folders too), less <to> when it's inside it, into <to>, once whatever
+# <to> held is moved to <backup>.
+copy_in() {
+  local what="$1" from="$2" to="$3" backup="$4"
+  if [[ ! -d "$from" ]]; then
+    echo "  nothing at $from"
+    return 0
+  fi
+  if [[ -e "$to" ]]; then
+    mkdir -p "$(dirname "$backup")"
+    mv "$to" "$backup"
+  fi
+  mkdir -p "$to"
+  local item names=()
+  for item in "$from"/* "$from"/.[!.]*; do
+    [[ -e "$item" && "$item" != "$to" ]] || continue
+    if [[ -f "$item" && ! -L "$item" ]] || [[ "$what" == all && -d "$item" ]]; then
+      if cp -pR "$item" "$to/"; then names+=("$(basename "$item")"); else echo "  couldn't copy $item" >&2; fi
+    fi
+  done
+  echo "  $from -> $to: ${#names[@]} copied"
+  if ((${#names[@]})); then printf "    %s\n" "${names[@]}"; fi
 }
 
 status() {

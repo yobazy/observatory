@@ -24,13 +24,28 @@ scripts/dev-app.sh          # build main, install it in /Applications, rebuild a
 scripts/dev-app.sh now      # build main now and restart the app into it
 scripts/dev-app.sh status   # what's installed, what's waiting, the end of the log
 scripts/dev-app.sh stop     # stop rebuilding
+scripts/dev-app.sh import   # copy the released app's state into Observatory Dev's (both quit)
 ```
 
 It's an app of its own (`src-tauri/tauri.dev.conf.json`): its own name, bundle id and a
 warm-tinted icon, so macOS keeps its window state, storage and notifications apart from the
 released app's. It's built with the `dev-channel` feature, which puts it on the dev side of
 `app_dirs::DEV` with `npm run tauri dev`: its own prefs, moments, hooks and guard folder. It never
-updates itself from releases or takes over the phone's server. It talks to your real daemon.
+updates itself from releases. It talks to your real daemon.
+
+To make it your main app, quit both and run `scripts/dev-app.sh import`. It copies the released
+app's `app_dirs` (prefs, moments, paired phones) from `~/Library/Application Support/
+dev.bazil.observatory` and the files in `~/Library/Caches/dev.bazil.observatory` into their `dev/`
+folders, the guard's files in `~/.config/observatory` into its `dev/`, and the webview's storage
+(localStorage, most of the window's state) from `~/Library/WebKit/dev.bazil.observatory` to
+`~/Library/WebKit/dev.bazil.observatory.devbuild`. Both apps' pages are `tauri://localhost`, so
+that storage reads the same in Dev. What Dev had is moved to `~/Library/Application Support/
+Observatory Dev/import-backup/<time>` first; the released app's files are only read. Machine
+tokens are in the Keychain, which both apps share.
+
+Unlike a debug build, it runs the phone's server: when it starts it hands the server to its own
+binary as the released app does, and the released app leaves a server that runs Dev's binary be
+(docs/SERVE.md). Each build that goes in restarts that server, so the phone gets it too.
 
 A LaunchAgent checks origin/main every 10 minutes and, on AC power, builds at low priority in a
 worktree under `~/Library/Application Support/Observatory Dev`, never in your checkout. Without

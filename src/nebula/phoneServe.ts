@@ -27,6 +27,8 @@ export interface ServeStatus {
   on: boolean;
   /** Runs another build than this app's: the app hands it to its own. */
   stale: boolean;
+  /** Observatory Dev's binary runs it, and this released app leaves it be. */
+  leftToDev?: boolean;
 }
 
 export type Tone = "up" | "down" | "checking" | "bad" | "off";
@@ -75,7 +77,10 @@ export function serveNotes(s: ServeStatus): { tone: "info" | "warn"; text: strin
     });
   }
   if (s.stale && s.server?.kind === "observatory") {
-    out.push({ tone: "info", text: `Runs an older build (${s.server.version || "unknown version"}); the app swaps in its own when it starts, or turn this off and on.` });
+    out.push({ tone: "info", text: `Runs another build (${s.server.version || "unknown version"}); the app swaps in its own when it starts, or turn this off and on.` });
+  }
+  if (s.leftToDev && isRunning(s)) {
+    out.push({ tone: "info", text: "Observatory Dev runs it, so this app leaves it be. Turn this off and on to run it from this app instead." });
   }
   if (s.service.present && s.service.byScript) out.push({ tone: "info", text: "Started by scripts/serve-mac.sh; this switch looks after it now." });
   else if (s.service.present && !s.service.ours) out.push({ tone: "info", text: `${s.service.name}, set up by hand, runs it; the switch leaves it alone.` });
