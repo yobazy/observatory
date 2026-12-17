@@ -158,7 +158,7 @@ export interface DecideContext {
   prs: ReadonlySet<number>;
   /** Of those, the ones whose checks all passed. */
   green: ReadonlySet<number>;
-  /** The project's worktrees, by branch: whether each is the main checkout,
+  /** The project's worktrees, by name (leadWorktrees.ts): whether each is the main checkout,
    *  its PR merged, it has no uncommitted changes (undefined: unknown), and
    *  a thread is working in it. */
   worktrees: Record<string, { main: boolean; merged: boolean; clean: boolean | undefined; busy: boolean }>;

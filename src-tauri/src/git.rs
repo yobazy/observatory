@@ -34,7 +34,8 @@ pub struct GitStatus {
     /// Tracked lines changed against HEAD (untracked files not counted).
     insertions: u32,
     deletions: u32,
-    /// Commits on this branch that `base` lacks, when a base was given.
+    /// Commits on HEAD that `base` lacks, when a base was given — on a
+    /// detached HEAD too.
     base_ahead: Option<u32>,
     last_commit: Option<LastCommit>,
 }
@@ -189,12 +190,13 @@ fn status(dir: &Path, base: Option<&str>) -> Result<GitStatus, String> {
             });
         }
     }
-    // Only a branch has commits of its own to count; a detached HEAD doesn't.
     // `base` only asks for the count: it's taken against the repo's default
-    // branch, not whatever the main checkout happens to be on.
-    if let (Some(branch), Some(hint)) = (s.branch.as_deref(), base) {
+    // branch, not whatever the main checkout happens to be on. A detached
+    // HEAD is counted too: 0 says the checkout holds nothing main lacks, as
+    // when a merged PR's thread leaves its worktree on the merge commit.
+    if let (Some(hint), Some(_)) = (base, s.head.as_deref()) {
         if let Some((name, base_ref)) = default_base(dir, hint) {
-            if branch != name {
+            if s.branch.as_deref() != Some(name.as_str()) {
                 let range = format!("{base_ref}..HEAD");
                 s.base_ahead = git(dir, &["rev-list", "--count", &range])
                     .ok()

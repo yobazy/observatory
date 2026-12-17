@@ -9,6 +9,8 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createAgent, defaultKind } from "./actions";
+import { worktreeName } from "./branches";
+import { worktreeFacts } from "./leadWorktrees";
 import { byLead, fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
 import { allBatches, globalCap, queueNewTask, workingNow } from "./batch";
@@ -147,7 +149,10 @@ async function lineFor(e: LeadEvent): Promise<string | null> {
   return eventLine({
     kind: e.kind,
     title: a.name,
-    branch: s.worktrees[a.worktree_id]?.branch ?? "?",
+    branch: (() => {
+      const wt = s.worktrees[a.worktree_id];
+      return wt ? worktreeName(wt) : "?";
+    })(),
     agentId: a.id,
     // A CI failure is about its checks, by name.
     need:
@@ -453,7 +458,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     const branches = new Set([
       ...Object.values(s.worktrees)
         .filter((w) => w.project_id === projectId)
-        .map((w) => w.branch),
+        .map((w) => worktreeName(w)),
       ...waiting,
     ]);
     const open = Object.values(s.worktrees).flatMap((w) => {
@@ -463,18 +468,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     const prs = new Set(open.map((p) => p.number));
     const green = new Set(open.filter((p) => p.state === "open" && p.checks === "passing").map((p) => p.number));
     const threads = threadsFor(s, checked);
-    const worktrees: DecideContext["worktrees"] = {};
-    for (const w of Object.values(s.worktrees)) {
-      if (w.project_id !== projectId) continue;
-      const p = s.prs[w.id];
-      const g = s.git[w.id];
-      worktrees[w.branch] = {
-        main: w.is_main,
-        merged: p?.kind === "found" && p.pr.state === "merged",
-        clean: !g || "error" in g ? undefined : g.staged + g.unstaged + g.untracked + g.conflicted === 0,
-        busy: Object.values(s.agents).some((a) => a.worktree_id === w.id && !a.archived && ["fresh", "running", "needs_feedback"].includes(a.status)),
-      };
-    }
+    const worktrees = worktreeFacts(s, projectId);
     return {
       level,
       top: false,
@@ -522,7 +516,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     },
     remove: async (branch) => {
       const s = getState();
-      const wt = inProject((w) => w.branch === branch && !w.is_main);
+      const wt = inProject((w) => worktreeName(w) === branch && !w.is_main);
       if (!wt) throw new Error(`no worktree on ${branch} in this project`);
       const p = s.prs[wt.id];
       const g = s.git[wt.id];

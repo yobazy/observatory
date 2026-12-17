@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, onAgentStatus, request } from "./client";
 import { cleanable } from "./autoclean";
+import { isDetached } from "./branches";
 import { runArchive } from "./workspaceHooks";
 import { flash, getState, projectWorktrees, setState, subscribe } from "./store";
 import type { Worktree } from "./types";
@@ -239,7 +240,8 @@ export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, don
   const clean = !!g && !("error" in g) && g.staged + g.unstaged + g.untracked + g.conflicted === 0;
   if (force || clean) await runArchive(wt);
   await request("DeleteWorktree", { id: wt.id, force });
-  if (!project || isPreview()) {
+  // A detached checkout has no branch to delete with it.
+  if (!project || isPreview() || isDetached(wt)) {
     flash(done);
     return;
   }
