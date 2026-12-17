@@ -34,6 +34,7 @@ const {
   MAX_NUDGES,
 } = await import('../src/nebula/leadActions.ts');
 const { bugReportLine, carryUnknown, ciOf, deliver, isObservatory, leadEvents, leadPrompt, RULES_END } = await import('../src/nebula/lead.ts');
+const { worktreeFacts } = await import('../src/nebula/leadWorktrees.ts');
 const { askCount, callState } = await import('../src/nebula/leadChat.ts');
 const { topLeadPrompt } = await import('../src/nebula/leadAsk.ts');
 
@@ -502,4 +503,27 @@ test("Given leadPrompt(), every level is told REPORT, and only Observatory's own
   assert.match(obs, /don't START anything for it unless I say so/);
   assert.ok(isObservatory({ name: 'obs', repo_path: '/Users/b/code/observatory' }) && isObservatory({ name: 'Observatory', repo_path: '/x/y' }));
   assert.ok(!isObservatory({ name: 'career-ops', repo_path: '/data/repos/career-ops' }) && !isObservatory({ name: 'x', repo_path: '/r/observatory-site' }));
+});
+
+test('Given a moment worktree left detached on its merge commit, worktreeFacts() names it by its folder and counts it merged, so REMOVE <folder> goes through; one holding commits main lacks is refused', () => {
+  const wt = (id, branch, path) => ({ id, project_id: 'p1', path, branch, is_main: false });
+  const clean = { staged: 0, unstaged: 0, untracked: 0, conflicted: 0 };
+  const s = {
+    worktrees: {
+      w1: wt('w1', 'detached @ 2f082e8', '/r-worktrees/phone-attach-media'),
+      w2: wt('w2', 'detached @ abc1234', '/r-worktrees/half-done/'),
+      w3: wt('w3', 'fix-login', '/r-worktrees/fix-login'),
+      w4: { ...wt('w4', 'main', '/r'), is_main: true, project_id: 'p2' },
+    },
+    prs: { w3: { kind: 'found', pr: { state: 'merged' } } },
+    git: { w1: { ...clean, baseAhead: 0 }, w2: { ...clean, baseAhead: 2 }, w3: { ...clean, baseAhead: 0 } },
+    agents: { a1: { worktree_id: 'w1', archived: false, status: 'finished' } },
+  };
+  const worktrees = worktreeFacts(s, 'p1');
+  assert.deepEqual(Object.keys(worktrees).sort(), ['fix-login', 'half-done', 'phone-attach-media']);
+  assert.deepEqual(worktrees['phone-attach-media'], { main: false, merged: true, clean: true, busy: false });
+  const remove = (branch) => decide({ kind: 'remove', branch, why: 'merged' }, ctx({ level: 4, worktrees }));
+  assert.deepEqual(remove('phone-attach-media'), { ok: true });
+  assert.deepEqual(remove('fix-login'), { ok: true });
+  assert.deepEqual(remove('half-done'), { ok: false, reason: "half-done's PR hasn't merged" });
 });

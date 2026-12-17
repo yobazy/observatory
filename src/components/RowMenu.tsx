@@ -25,6 +25,7 @@ import { loadStuck } from "../nebula/stuck";
 import { ContinueDialog, type ContinueAsk } from "./Continue";
 import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
+import { isDetached, worktreeName } from "../nebula/branches";
 
 export type Seed = { task: string; kind: AgentKind };
 
@@ -275,13 +276,24 @@ export function useRowMenu(onDuplicate: (worktree: string, seed: Seed) => void) 
     return items.map((it, i) => (it.label === "Open" && i > 0 ? { ...it, label: "Open worktree" } : it));
   };
 
+  /** What outlives the checkout: its branch, or for one on no branch,
+   *  whether main already has everything it holds. */
+  const keeps = (wt: Worktree) => {
+    if (!isDetached(wt)) return "The branch stays.";
+    const g = getState().git[wt.id];
+    const own = g && !("error" in g) ? g.baseAhead : null;
+    if (own === 0) return "It's on no branch, and main already has every commit in it.";
+    if (own) return `It's on no branch, so its ${own === 1 ? "commit" : `${own} commits`} main lacks will be lost.`;
+    return "It's on no branch, so there's no branch to keep.";
+  };
+
   const confirmDeleteWorktree = (wt: Worktree, force: boolean) =>
     setDialog({
       kind: "confirm",
-      title: `Delete the ${wt.branch} worktree?`,
+      title: `Delete the ${worktreeName(wt)} worktree?`,
       message: force
         ? "It has changes git won't drop on its own. Deleting it anyway loses them."
-        : `The checkout at ${wt.path} and every session in it are removed. The branch stays.`,
+        : `The checkout at ${wt.path} and every session in it are removed. ${keeps(wt)}`,
       confirm: force ? "Delete anyway" : "Delete worktree",
       onConfirm: async () => {
         try {

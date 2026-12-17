@@ -205,10 +205,16 @@ fn commits_not_on_main_ignore_the_branch_the_main_checkout_is_on() {
     run(&dir, &["remote", "set-head", "origin", "trunk"]);
     assert_eq!(status(&wt, Some("old")).unwrap().base_ahead, Some(4));
 
-    // Nothing asked for, nothing counted; and a detached HEAD counts nothing.
+    // Nothing asked for, nothing counted.
     assert_eq!(status(&wt, None).unwrap().base_ahead, None);
+
+    // A detached HEAD counts too: what it holds that the default lacks, and
+    // 0 once it sits on a commit the default has, as a merged PR's checkout
+    // left on the merge commit does.
     run(&wt, &["checkout", "-q", "--detach"]);
-    assert_eq!(status(&wt, Some("main")).unwrap().base_ahead, None);
+    assert_eq!(status(&wt, Some("main")).unwrap().base_ahead, Some(4));
+    run(&wt, &["checkout", "-q", "--detach", "origin/trunk"]);
+    assert_eq!(status(&wt, Some("main")).unwrap().base_ahead, Some(0));
     let _ = std::fs::remove_dir_all(dir.parent().unwrap());
 }
 
