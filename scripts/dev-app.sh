@@ -366,11 +366,16 @@ live_pull() {
   fi
   now="$(git rev-parse --short HEAD)"
   if [[ "$was" == "$now" ]]; then echo "Main is up to date ($now)."; else echo "Pulled main: $was to $now."; fi
-  # New dependencies need installing, under an app that isn't using them.
-  if [[ "$was" != "$now" ]] && ! git diff --quiet "$was" "$now" -- package-lock.json; then
-    [[ -z "$(live_pid)" ]] || live_stop >/dev/null
-    npm ci --no-audit --no-fund >/dev/null || fail "npm ci failed after the pull"
-  fi
+}
+
+# What's installed, brought level with the lockfile when the lockfile is the
+# newer of the two: whoever moved the checkout (this pull, a pull by hand, a
+# branch switch), new dependencies need installing, under an app that isn't
+# using them. npm writes node_modules/.package-lock.json at each install.
+live_deps() {
+  [[ ! -d node_modules || package-lock.json -nt node_modules/.package-lock.json ]] || return 0
+  [[ -z "$(live_pid)" ]] || live_stop >/dev/null
+  npm ci --no-audit --no-fund >/dev/null || fail "npm ci failed"
 }
 
 live_start() {
@@ -379,6 +384,7 @@ live_start() {
   cd "$clone"
   # Opening it is how you update it: running, it reloads what the pull brought.
   live_pull
+  live_deps
   if [[ -n "$(live_pid)" ]]; then
     echo "Live already: pid $(live_pid). scripts/dev-app.sh live stop to stop it."
     return
@@ -388,7 +394,6 @@ live_start() {
     echo "Stopped the rebuilds after each merge: live takes their place."
   fi
   local live_log="$HOME/Library/Logs/Observatory Dev live.log"
-  [[ -d node_modules ]] || npm ci
   [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
   # Its control socket (control.rs), so an agent can drive it: scripts/drive
