@@ -7,6 +7,18 @@
 #   scripts/dev-app.sh status    what's installed, what's waiting, the end of the log
 #   scripts/dev-app.sh stop      stop rebuilding (the app stays installed)
 #   scripts/dev-app.sh import    copy the released app's prefs, phones and window state into Dev's
+#   scripts/dev-app.sh live      run Observatory Dev live from this checkout, and stop the rebuilds
+#   scripts/dev-app.sh live stop stop the live one
+#
+# Live: `npm run tauri dev` from this checkout, in the background. A change to
+# the interface shows in a second, a change to the Rust restarts the app, and
+# it has devtools (right-click, Inspect). It's a debug build, so it keeps
+# Observatory Dev's prefs, moments and phones (app_dirs.rs) and leaves the
+# phone's server to the installed apps. Its window state (WebKit's storage
+# for http://localhost:1440, under ~/Library/WebKit/observatory) is its own:
+# the open thread, layouts and the shelf start empty there.
+# Whatever this checkout holds is what runs: an edit that breaks it shows the
+# error screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
 #
 # It's an app of its own: its own name, bundle id and a warm-tinted icon
 # (tauri.dev.conf.json), built with the `dev-channel` feature, so it keeps to
@@ -62,16 +74,26 @@ main() {
     status) status ;;
     import) import_state ;;
     stop)
-      launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
-      rm -f "$PLIST"
+      stop_rebuilding
       echo "Stopped rebuilding. $APP stays; delete it to remove it."
       ;;
-    -h | --help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+    live)
+      case "${2:-start}" in
+        start) live_start ;;
+        stop) live_stop ;;
+        *) fail "unknown: live $2 (live, or live stop)" ;;
+      esac
+      ;;
+    -h | --help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) fail "unknown command: $1 (try -h)" ;;
   esac
 }
 
 fail() { echo "dev-app: $*" >&2; exit 1; }
+stop_rebuilding() {
+  launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
+  rm -f "$PLIST"
+}
 log() {
   echo "$(date '+%F %T') $*" >>"$LOG"
   if [[ -t 2 ]]; then echo "$*" >&2; fi
@@ -186,6 +208,14 @@ build_main() {
   log "built $sha"
 }
 
+# The tinted icon, in the checkout here: the app's own, at sunset.
+dev_icon() {
+  mkdir -p src-tauri/icons/dev
+  sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
+    src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
+  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev >/dev/null 2>&1 || return 1
+}
+
 # Every step says if it failed: `set -e` is off inside `if`.
 compile() {
   local sha="$1"
@@ -197,11 +227,7 @@ compile() {
     npm ci --no-audit --no-fund || return 1
     echo "$deps" >"$STATE/deps"
   fi
-  # The tinted icon: the app's own, at sunset.
-  mkdir -p src-tauri/icons/dev
-  sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
-    src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
-  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev || return 1
+  dev_icon || return 1
   # Full optimization (LTO, one codegen unit) is for releases; without it
   # this builds in a fraction of the time. Never notarized: it only runs here.
   local vars=(-u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER
@@ -303,6 +329,56 @@ copy_in() {
   if ((${#names[@]})); then printf "    %s\n" "${names[@]}"; fi
 }
 
+# ---- live ----
+
+LIVE_PORT=1440
+live_pid() {
+  local pid; pid="$(cat "$STATE/live.pid" 2>/dev/null || true)"
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then echo "$pid"; fi
+}
+
+live_start() {
+  local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
+  [[ "$clone" != "$SRC" ]] || fail "run live from your own checkout, not the build worktree"
+  if [[ -n "$(live_pid)" ]]; then
+    echo "Live already: pid $(live_pid). scripts/dev-app.sh live stop to stop it."
+    return
+  fi
+  if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
+    stop_rebuilding
+    echo "Stopped the rebuilds after each merge: live takes their place."
+  fi
+  local live_log="$HOME/Library/Logs/Observatory Dev live.log"
+  cd "$clone"
+  [[ -d node_modules ]] || npm ci
+  [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
+  local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
+  OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
+    --config src-tauri/tauri.dev.conf.json --config "$config" </dev/null >"$live_log" 2>&1 &
+  echo $! >"$STATE/live.pid"
+  echo "Observatory Dev is starting live from $clone (the first build takes a few minutes)."
+  echo "  log: $live_log"
+  echo "  scripts/dev-app.sh live stop   to stop it"
+}
+
+# npm starts tauri, which starts vite and the app: all of them, deepest first.
+killtree() {
+  local child
+  for child in $(pgrep -P "$1"); do killtree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+
+live_stop() {
+  local pid; pid="$(live_pid)"
+  if [[ -n "$pid" ]]; then
+    killtree "$pid"
+    echo "Stopped live Observatory Dev."
+  else
+    echo "Live Observatory Dev isn't running."
+  fi
+  rm -f "$STATE/live.pid"
+}
+
 status() {
   if [[ -d "$APP" ]]; then
     echo "Installed: main at $(cat "$STATE/installed" 2>/dev/null || echo "?")"
@@ -316,6 +392,7 @@ status() {
   else
     echo "Rebuilding after each merge: off"
   fi
+  if [[ -n "$(live_pid)" ]]; then echo "Live: running (pid $(live_pid))"; else echo "Live: off"; fi
   echo "Log: $LOG"
   tail -n 5 "$LOG" 2>/dev/null || true
 }
