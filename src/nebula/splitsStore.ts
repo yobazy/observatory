@@ -3,6 +3,7 @@
 // only this app knows (observatory.lastSessions). Threads in one worktree
 // share it: its cards follow whichever of them is open. Here too, what the
 // band, the keys and the cards ask of it.
+import { allLanded } from "./landed";
 import { useSyncExternalStore } from "react";
 import { getState, subscribe as subscribeApp, type State } from "./store";
 import { onPaneRequest, paneMode, rememberPaneMode, shownChanged, tellShown } from "./pane";
@@ -53,7 +54,7 @@ const subscribe = (f: () => void) => {
 
 function save(s: State) {
   // Worktrees that are gone, once nebula has said what exists.
-  if (s.loaded) for (const wt of Object.keys(saved)) if (!(wt in s.worktrees)) delete saved[wt];
+  if (allLanded(s)) for (const wt of Object.keys(saved)) if (!(wt in s.worktrees)) delete saved[wt];
   try {
     localStorage.setItem(KEY, JSON.stringify(saved));
   } catch {

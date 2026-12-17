@@ -34,11 +34,18 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
   const now = useRef(scope);
   now.current = scope;
 
+  // Not the fill: it's sized here, so watching it would set this off again.
+  const watchRows = (box: HTMLElement) => {
+    for (const child of box.children) if (child !== hl.current && child !== mark.current) watch.current?.observe(child);
+  };
+
   const run = (resized: boolean) => {
     const box = mark.current?.parentElement;
     if (!box) return;
-    // Rows added since the last look are watched too.
-    for (const child of box.children) watch.current?.observe(child);
+    // Rows added since the last look are watched too: from the resize watcher
+    // itself, once it's done, or the browser reports a resize loop.
+    if (resized) requestAnimationFrame(() => watchRows(box));
+    else watchRows(box);
     if (resized) list.current!.record(box, now.current);
     const glides = resized ? null : list.current!.pass(box, now.current);
     if (highlight) place(box, glides, resized);
@@ -96,7 +103,7 @@ export function ListMotion({ attr, scope, exit = true, highlight = true }: { att
     const cls = highlight ? "has-slide" : "has-list";
     box.classList.add(cls);
     watch.current = new ResizeObserver(() => run(true));
-    for (const child of box.children) watch.current.observe(child);
+    watchRows(box);
     // The fill sets off for the row you press on at once, on the press:
     // opening a thread is heavy work, and the fill needn't wait for it. The
     // render that opens it finds the fill already on its way.

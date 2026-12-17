@@ -1,5 +1,6 @@
 // Settings groups that came with the Orca batch, kept out of Settings.tsx so
 // that file doesn't grow further.
+import { writeClipboard } from "../nebula/clipboard";
 import { useState } from "react";
 import { savePrefs } from "../nebula/theme";
 import { flash, useAppState } from "../nebula/store";
@@ -349,8 +350,7 @@ export function Handoffs() {
           <button
             className="btn btn-sm"
             onClick={() =>
-              void navigator.clipboard
-                .writeText(HANDOFF_INSTRUCTION)
+              void writeClipboard(HANDOFF_INSTRUCTION)
                 .then(() => {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1800);

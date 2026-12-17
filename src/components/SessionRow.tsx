@@ -79,7 +79,7 @@ export function AgentRow({
         className={`row row-${agent.status}${compact ? " is-compact" : ""}${warm ? ` warm-${warm}` : ""}${selected ? " is-selected" : ""}${isPicked ? " is-picked" : ""}${agent.unseen ? " is-unseen" : ""}${active ? " is-active" : ""}${colorStyle ? " has-color" : ""}`}
         data-agent={agent.id}
         style={colorStyle}
-        onClick={(e) => picks?.click(e, agent.id) || setState({ selectedSession: { Agent: agent.id } })}
+        onClick={(e) => picks?.click(e, agent.id) || setState((s) => ({ selectedProject: s.worktrees[agent.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: agent.id } }))}
         onContextMenu={(e) => onMenu(e, { Agent: agent })}
         aria-pressed={picks?.ids.size ? isPicked : undefined}
         onKeyDown={(e) => {

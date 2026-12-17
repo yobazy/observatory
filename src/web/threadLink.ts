@@ -1,6 +1,7 @@
 // A link to a thread (S48): `/?thread=<agent id>` opens that thread, which is
 // where a notification's tap lands (S45, sw.js). Only the web build: the Mac
 // app has its own deep links (links.ts).
+import { writeClipboard } from "../nebula/clipboard";
 import { useEffect } from "react";
 import { flash, getState, setState, subscribe } from "../nebula/store";
 import { selectAgent } from "../components/selectAgent";
@@ -72,25 +73,10 @@ export function useThreadLink(open: () => void) {
 export async function copyThreadLink(agent: Agent) {
   const link = threadLink(agent);
   try {
-    await navigator.clipboard.writeText(link);
+    await writeClipboard(link);
     flash("Link copied");
   } catch {
-    // Not a secure page, or no clipboard permission: the old way, and
-    // failing that, the link itself to copy by hand.
-    if (copyTheOldWay(link)) flash("Link copied");
-    else flash(link, 8000);
+    // Neither way to copy works here: the link itself, to copy by hand.
+    flash(link, 8000);
   }
-}
-
-function copyTheOldWay(text: string): boolean {
-  const box = document.createElement("textarea");
-  box.value = text;
-  box.setAttribute("readonly", "");
-  box.style.position = "fixed";
-  box.style.opacity = "0";
-  document.body.append(box);
-  box.select();
-  const ok = document.execCommand("copy");
-  box.remove();
-  return ok;
 }

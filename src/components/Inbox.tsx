@@ -1,3 +1,4 @@
+import { useKept } from "./useKept";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flash, setState, useAppState } from "../nebula/store";
 import { enqueue } from "../nebula/queue";
@@ -17,7 +18,6 @@ import { withPreselect } from "../nebula/confirmPick";
 import { stepIn } from "../nebula/decisionStep";
 import { ItemHead, openThread, type KeyHandler, type Keys } from "./InboxHead";
 import { InboxRail, keyOf, recordResolved } from "./InboxRail";
-
 export { ForkGlyph } from "./InboxKeys";
 
 /** Cards put off with Later, until their thread moves on; kept while the
@@ -72,7 +72,7 @@ export function InboxView() {
   // Each thread's picks and typing, so moving away keeps them. Kept by
   // thread rather than by card: a newer reply landing under your picks
   // shows them as changed instead of dropping them unseen.
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [answers, setAnswers] = useKept<Record<string, Answer>>("decisions", {});
   const answerOf = (w: Waiting) => answers[w.agent.id] ?? NO_ANSWER;
   const setAnswer = (k: string, f: (a: Answer) => Answer) => setAnswers((s) => ({ ...s, [k]: f(s[k] ?? NO_ANSWER) }));
   const forget = (w: Waiting) => setAnswers(({ [w.agent.id]: _, ...rest }) => rest);
@@ -194,7 +194,7 @@ export function InboxView() {
       // A focused control takes Enter and Space itself, but an option you
       // just clicked keeps focus, and Enter there means send.
       const control = e.target instanceof Element ? e.target.closest("button, a, summary, [role=button]") : null;
-      if (control && (e.key === " " || (e.key === "Enter" && !control.classList.contains("rd-opt")))) return;
+      if (control && (e.key === " " || (e.key === "Enter" && !control.matches(".rd-opt, .rd-pick")))) return;
       if (e.key === "j" || e.key === "ArrowDown" || e.key === "k" || e.key === "ArrowUp") {
         const to = e.key === "j" || e.key === "ArrowDown" ? step.next : step.prev;
         if (to) moveTo(to);

@@ -326,6 +326,13 @@ export function Sidebar({
             ref={search}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            // A click into it picks what's there, so typing starts a new
+            // filter; a second click puts the caret where you point.
+            onMouseDown={(e) => {
+              if (!query || document.activeElement === e.currentTarget) return;
+              e.preventDefault();
+              e.currentTarget.select();
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && shown[0]) {
                 setState({ selectedProject: shown[0].id });

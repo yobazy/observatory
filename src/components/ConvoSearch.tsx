@@ -1,3 +1,4 @@
+import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, setState, type State } from "../nebula/store";
@@ -63,7 +64,7 @@ function describe(s: State, hit: ConvoHit): Shown {
 }
 
 function copy(text: string, what: string) {
-  navigator.clipboard.writeText(text).then(
+  writeClipboard(text).then(
     () => flash(`Copied ${what}`, 1500),
     () => flash("Couldn't copy that", 4000),
   );

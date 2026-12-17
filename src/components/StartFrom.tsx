@@ -157,9 +157,17 @@ export function FromField({ from }: { from: From }) {
               field.setQuery("");
               setOpen(true);
             }}
+            // After a pick the box still has the focus: a click opens it again.
+            onClick={() => {
+              if (open) return;
+              field.setQuery("");
+              setOpen(true);
+            }}
             onBlur={() => setOpen(false)}
             onChange={(e) => {
-              field.setQuery(e.target.value);
+              // Typing over a pick starts a new search, without the pick's name in it.
+              const typed = e.target.value;
+              field.setQuery(open ? typed : typed.startsWith(picked.label) ? typed.slice(picked.label.length) : typed);
               setOpen(true);
             }}
             onKeyDown={onKeyDown}

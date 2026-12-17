@@ -4,7 +4,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
-import { debugLog, onExit, onPty, promptAnswered, request, send, sendInput } from "../nebula/client";
+import { debugLog, onExit, onPty, promptAnswered, request, send } from "../nebula/client";
+import { typeInto } from "../nebula/typeInto";
 import { getState, useAppState } from "../nebula/store";
 import { sessionKey, type Agent, type SessionRef } from "../nebula/types";
 import { noteTyped, unqueue } from "../nebula/queue";
@@ -220,7 +221,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
     // (what their terminal setup maps it to) instead of a bare CR.
     t.attachCustomKeyEventHandler((e) => {
       if (e.type === "keydown" && e.key === "Enter" && e.shiftKey) {
-        if (current.current) void sendInput(current.current, "\x1b\r");
+        if (current.current) typeInto(current.current, "\x1b\r");
         return false;
       }
       // ⌘↑/⌘↓ page through the scrollback; ⇧⌘↑/⇧⌘↓ go to either end.
@@ -251,7 +252,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
       // The phone's sticky Ctrl, armed in the key row.
       const data = ctrlTyped(typed);
       if ("Agent" in ref) noteTyped(ref.Agent, data);
-      void sendInput(ref, data);
+      typeInto(ref, data);
     });
 
     void whenLoaded(font).finally(() => {

@@ -8,6 +8,7 @@ import { answerLeadAsk, levelFlash, setLeadLevel, startedTasks } from "../nebula
 import { levelOf } from "../nebula/leadLevel";
 import { reportText } from "../nebula/workerReport";
 import { chatItems, chatPreview, leadActivity, liveReply, runStarts, sinceToday, splitAsks, taskStep, type ChatItem, type ChatTask } from "../nebula/projectChat";
+import { draftFor, keepDraft } from "../nebula/drafts";
 import { enqueue } from "../nebula/queue";
 import { answer, findQuestion, readScreen, type Choice, type Question } from "../nebula/screen";
 import { useLanded } from "../nebula/prwatch";
@@ -245,7 +246,6 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const queued = state.queue[agent.id]?.length ?? 0;
   const activity = leadActivity({ status: agent.status, queued, sending: sent.length, onScreen: !!screenAsk });
   const working = activity === "working";
-
   // Kept at the bottom as things land, unless you've scrolled up to read.
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -253,16 +253,16 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const el = log.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [items.length, sent.length, working, t]);
-
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus({ preventScroll: true }), [agent.id]);
 
+  const say = (text: string) => (keepDraft(agent.id, text), input.current && (input.current.value = text));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const typed = input.current?.value.trim() ?? "";
     const words = answerText(picks, typed);
     if (!words) return;
-    input.current!.value = "";
+    say("");
     const was = tapped;
     if (Object.values(picks).some(Boolean)) setTapped({ entry: live, picks, sent: true });
     pinned.current = true;
@@ -275,7 +275,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     } catch (err) {
       setSent((s) => s.filter((m) => m !== mine));
       setTapped(was);
-      input.current!.value = typed;
+      say([typed, draftFor(agent.id)].filter(Boolean).join(" "));
       flash(`Couldn't send it: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
@@ -412,7 +412,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       </div>
       <form className="chat-compose" onSubmit={(e) => void submit(e)} autoComplete="off">
         <input
-          ref={input}
+          ref={input} key={agent.id} defaultValue={draftFor(agent.id)} onChange={(e) => keepDraft(agent.id, e.target.value)}
           placeholder={
             answeringQ && openAsk
               ? `Your answer: ${answeringQ}`

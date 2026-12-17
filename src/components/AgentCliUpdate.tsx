@@ -6,6 +6,7 @@
 // src/renderer/src/components/agent-cli-update/AgentCliUpdateCard.tsx,
 // AgentCliUpdateFailedDialog.tsx and
 // agent-command-failure/AgentCommandFailedChip.tsx.
+import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useRef } from "react";
 import { Scrim } from "./Scrim";
 import { flash } from "../nebula/store";
@@ -99,8 +100,7 @@ function CopyButton({ text, label, small }: { text: string; label: string; small
     <button
       className={small ? "btn btn-sm" : "btn"}
       onClick={() =>
-        void navigator.clipboard
-          .writeText(text)
+        void writeClipboard(text)
           .then(() => flash("Copied"))
           .catch(() => flash("Couldn't copy it; select the text instead."))
       }

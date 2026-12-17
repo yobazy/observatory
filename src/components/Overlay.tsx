@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import { setState } from "../nebula/store";
+import { escTaken } from "./useTopEscape";
 
 /** For a view laid over the sessions and terminal (usage, settings): take
  *  focus from the terminal underneath as it opens — keystrokes must never
@@ -12,7 +13,7 @@ export function useOverlayKeys(focusTarget: RefObject<HTMLElement | null>) {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target;
       const editing = t instanceof HTMLInputElement || t instanceof HTMLSelectElement || t instanceof HTMLTextAreaElement;
-      if (e.key === "Escape" && !editing) setState({ view: "sessions" });
+      if (e.key === "Escape" && !editing && !escTaken(e)) setState({ view: "sessions" });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
