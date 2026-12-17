@@ -7,18 +7,38 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { MINE_PLAIN } from "@/lib/bubbles";
 import { C, T } from "@/theme";
+import { wordsOf } from "@/lib/media";
+import type { MediaHostValue } from "./mediaHost";
 
 export const BUBBLE_RADIUS = 20;
 
-/** What you said: right-aligned, at most four fifths of the width. */
-export function YouBubble({ text, tint = MINE_PLAIN, dim, children }: { text: string; tint?: string; dim?: boolean; children?: ReactNode }) {
+/** What you said: right-aligned, at most four fifths of the width. In a
+ *  thread (`media`, mediaHost.ts), the pictures and videos it carries show
+ *  under it rather than as paths in it. */
+export function YouBubble({
+  text,
+  tint = MINE_PLAIN,
+  dim,
+  children,
+  media,
+}: {
+  text: string;
+  tint?: string;
+  dim?: boolean;
+  children?: ReactNode;
+  media?: MediaHostValue | null;
+}) {
+  const words = media ? wordsOf(text) : text;
   return (
     <View style={styles.youWrap}>
-      <View style={[styles.you, { backgroundColor: tint }, dim ? styles.dim : null]}>
-        <Text style={styles.youText} selectable>
-          {text}
-        </Text>
-      </View>
+      {words ? (
+        <View style={[styles.you, { backgroundColor: tint }, dim ? styles.dim : null]}>
+          <Text style={styles.youText} selectable>
+            {words}
+          </Text>
+        </View>
+      ) : null}
+      {media && words !== text ? <media.Media text={text} /> : null}
       {children}
     </View>
   );

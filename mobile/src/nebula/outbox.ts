@@ -25,6 +25,11 @@
 // while checking the card"), a card's check that an older server can't do
 // is skipped, and one stuck a while before any key went can be cancelled
 // (back to the box, unsent) or tried again.
+//
+// Photos and videos still going up when it's sent (attachments.ts) are the
+// message's: it says "uploading" and waits for them (for their machine, too,
+// when it's out of reach), then goes with their paths after its words. One
+// that fails to go up fails the message; Retry sends it up again.
 import { useEffect, useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt, type Entry } from "@shared/nebula/transcript";
@@ -33,6 +38,8 @@ import { conn } from "./conns";
 import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
 import { draftOf, setDraft } from "./drafts";
+import { attachmentsOf, claim, onAttachments, release, retryAttachments, unsentOf } from "./attachments";
+import { shellQuote, withPath } from "@shared/nebula/drafts";
 import { sizeFor } from "./termSize";
 import { toast } from "./toast";
 import { track } from "@/metrics/track";
@@ -42,9 +49,10 @@ export type OutState = "held" | "sending" | "sent" | "failed";
  *  queues it itself). "turn": held while the thread works or waits on a
  *  prompt, and goes when its turn ends (a lead's chat, comments). */
 export type Policy = "now" | "turn";
-/** Where a sending message is: waiting its turn, its machine out of reach, a
- *  card read again, the thread waking, its words going in, its Enter. */
-export type Step = "queued" | "offline" | "check" | "wake" | "type" | "enter";
+/** Where a sending message is: waiting its turn, its machine out of reach,
+ *  its photos going up, a card read again, the thread waking, its words
+ *  going in, its Enter. */
+export type Step = "queued" | "offline" | "upload" | "check" | "wake" | "type" | "enter";
 
 export interface OutItem {
   id: string;
@@ -79,6 +87,8 @@ export interface OutItem {
   sentAt: number | null;
   /** For the metrics: reader, lead, home, comment, quick. */
   via: string;
+  /** Photos and videos it waits on to go up (attachments.ts); their paths join its text once they're there. */
+  attach: string[];
 }
 
 export interface SendOpts {
@@ -95,6 +105,8 @@ export interface SendOpts {
   onFail?: (error: string) => void;
   /** Edit: put back what isn't words (a card's picks). */
   onEdit?: () => void;
+  /** Photos and videos still going up, which it carries (attachments.ts). */
+  attach?: string[];
 }
 
 /** Hands a message to the outbox for one thread, as the reader or a lead's chat sends. */
@@ -200,7 +212,7 @@ export function noteTurnEnded(hostId: string, agentId: string, at: number | null
  *  the same message. */
 export function enqueue(hostId: string, agent: Pick<Agent, "id" | "status" | "archived" | "status_changed_at">, text: string, opts: SendOpts & { policy: Policy }): OutItem {
   const key = keyOf(hostId, agent.id);
-  const twin = listOf(key).find((i) => pending(i) && i.text === text);
+  const twin = opts.attach?.length ? undefined : listOf(key).find((i) => pending(i) && i.text === text && !i.attach.length);
   if (twin) return twin;
   const live = liveAgent(hostId, agent.id) ?? agent;
   // Held: its thread is busy, or something said before it hasn't gone yet
@@ -227,6 +239,7 @@ export function enqueue(hostId: string, agent: Pick<Agent, "id" | "status" | "ar
     checked: 0,
     sentAt: null,
     via: opts.via ?? (opts.policy === "turn" ? "lead" : "reader"),
+    attach: opts.attach ?? [],
   };
   lists.set(key, [...listOf(key), it]);
   hooks.set(it.id, [{ check: opts.check, onSent: opts.onSent, onFail: opts.onFail, onEdit: opts.onEdit }]);
@@ -250,9 +263,13 @@ export const replyDeliver =
 export function sendFromBox(hostId: string, agentId: string, deliver: Deliver, opts: SendOpts = {}): OutItem | null {
   const key = keyOf(hostId, agentId);
   const said = draftOf(key).trim();
-  if (!said) return null;
+  // Photos still going up are the message's too, and are a message on their own.
+  const attach = unsentOf(key).map((a) => a.id);
+  if (!said && !attach.length) return null;
   setDraft(key, "");
-  return deliver(said, opts);
+  const it = deliver(said, attach.length ? { ...opts, attach } : opts);
+  claim(attach, it.id);
+  return it;
 }
 
 /** Try a failed message again. Its words already in the terminal's input
@@ -265,11 +282,13 @@ export function retry(id: string) {
     const key = keyOf(it.hostId, it.agentId);
     if (inflight.get(key)?.id === id) inflight.delete(key);
   } else if (it.state !== "failed") return;
+  retryAttachments(it.attach);
   patch(id, { state: "sending", step: "queued", error: null, unsure: null, since: timing.now(), checked: 0 });
   pump();
 }
 
-/** Whether Cancel can take it back: nothing of it typed yet, and no key in flight. */
+/** Whether Cancel can take it back: nothing of it typed yet, and no key in
+ *  flight (its photos may still be going up). */
 export const canCancel = (it: OutItem) => (it.state === "sending" || it.state === "held") && !it.typed && it.unsure === null && it.step !== "type" && it.step !== "enter";
 
 /** Take back a message stuck before any key went: out of the outbox, its
@@ -302,6 +321,8 @@ function takeBack(it: OutItem) {
   setDraft(key, now ? `${it.draft}\n${now}` : it.draft);
   const hs = hooks.get(id) ?? [];
   remove(id);
+  // Its photos still going up are the box's again.
+  claim(it.attach, null);
   hs.forEach((h) => h.onEdit?.());
 }
 
@@ -392,6 +413,10 @@ function watch() {
   subscribe(() => {
     if (lists.size) pump();
   });
+  // A photo it waits on going up, or failing to.
+  onAttachments(() => {
+    if (lists.size) pump();
+  });
 }
 
 /** Start the next message for every thread that has one and none in flight. */
@@ -419,6 +444,7 @@ function startNext(key: string) {
     if (!a || !atRest(hostId, a)) return;
     next = joinHeld(key);
   }
+  if (next.attach.length && !gathered(next)) return;
   if (!online(getApp(), hostId) || !a) {
     if (next.step !== "offline") patch(next.id, { step: "offline" });
     return;
@@ -429,6 +455,29 @@ function startNext(key: string) {
     if (inflight.get(key)?.token === token) inflight.delete(key);
     pump();
   });
+}
+
+/** Whether a message's photos are all up: then their paths join its text
+ *  (and what Edit puts back) and it may go. One that failed fails it. */
+function gathered(it: OutItem): boolean {
+  const got = attachmentsOf(it.attach);
+  const failed = got.find((a) => a.state === "failed");
+  if (failed) {
+    fail(it.id, `${failed.name} didn't go up: ${failed.error ?? "it failed"}`);
+    return false;
+  }
+  if (got.some((a) => a.state !== "done")) {
+    const step = online(getApp(), it.hostId) ? "upload" : "offline";
+    if (it.step !== step) patch(it.id, { step });
+    return false;
+  }
+  const paths = got.map((a) => shellQuote(a.path!));
+  const join = (t: string) => paths.reduce(withPath, t);
+  const ids = it.attach;
+  patch(it.id, { text: join(it.text), draft: join(it.draft), attach: [] });
+  // After this try is under way: letting them go pumps again.
+  queueMicrotask(() => release(ids));
+  return true;
 }
 
 /** The held messages at the front go as one, joined as the desktop's queue

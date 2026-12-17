@@ -48,6 +48,8 @@ vi.mock("react-native", async () => {
   });
   const ease = (x: number) => x;
   return {
+    // theme.ts reads the system appearance at launch: none here.
+    Appearance: { getColorScheme: () => null },
     View: host("View"),
     Text: host("Text"),
     Pressable: host("Pressable"),
@@ -156,6 +158,7 @@ const outItem = (state: OutItem["state"]): OutItem => ({
   checked: 0,
   sentAt: state === "sent" ? Date.now() : null,
   via: "reader",
+  attach: [],
 });
 
 interface State {

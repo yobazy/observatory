@@ -62,6 +62,14 @@
           "recordAudioAndroid": true
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Observatory opens your photos only when you attach some to a reply.",
+          "cameraPermission": "Observatory uses the camera only when you take a photo or video for a reply.",
+          "microphonePermission": false
+        }
+      ],
       "expo-asset"
     ],
     "experiments": {

@@ -6,6 +6,8 @@
 // S106: while the turn runs, Send gives way to a round Stop, fading in
 // where it stood, and comes back as the turn ends. S111: the box's frame at
 // the tap is kept, so the message's bubble starts there (lib/morph).
+// + beside the box attaches photos and videos (Attach.tsx): they show over
+// it as they go up, and a reply may be just them.
 import { useEffect, useRef, type ComponentRef } from "react";
 import { draftKey, useDraft } from "@/nebula/drafts";
 import { StyleSheet, Text, TextInput, View } from "react-native";
@@ -23,12 +25,17 @@ import { typeInto } from "./ReplyEntry";
 import { useKeyboardUp } from "@/lib/keyboard";
 import { Fade } from "./Arrival";
 import { frameOf, keepFrom } from "@/lib/morph";
+import { AttachButton, Attached } from "./Attach";
+import { unsentOf, useAttachments } from "@/nebula/attachments";
 
 /** `after`: the transcript's last entry on screen, so its copy of this message is found after it. */
 export function Composer({ hostId, agent, bottom, after }: { hostId: string; agent: Agent; bottom: number; after: number }) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const running = agent.status === "running";
-  const canSend = !!text.trim() && !agent.archived;
+  // Photos still going up count: a reply may be just them.
+  useAttachments();
+  const going = unsentOf(draftKey(hostId, agent.id)).length > 0;
+  const canSend = (!!text.trim() || going) && !agent.archived;
   const dictation = useDictation(hostId) && !agent.archived;
   // On the keyboard the home indicator's room isn't there.
   const keyboard = useKeyboardUp();
@@ -36,7 +43,7 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   const opened = useRef(false);
   const box = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => void (opened.current = true), []);
-  const stopping = running && !text.trim();
+  const stopping = running && !text.trim() && !going;
 
   const send = () => {
     if (agent.archived) return;
@@ -59,7 +66,10 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   };
 
   return (
-    <View style={[styles.bar, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
+    <View style={[styles.wrap, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
+    {agent.archived ? null : <Attached hostId={hostId} agentId={agent.id} draft={text} />}
+    <View style={styles.bar}>
+      {agent.archived ? null : <AttachButton hostId={hostId} agentId={agent.id} />}
       <TextInput
         ref={box}
         value={text}
@@ -92,19 +102,22 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
       )}
       </Fade>
     </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    backgroundColor: C.night,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.line,
+  },
   bar: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: 8,
     paddingHorizontal: 12,
     paddingTop: 8,
-    backgroundColor: C.night,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: C.line,
   },
   input: {
     flex: 1,
