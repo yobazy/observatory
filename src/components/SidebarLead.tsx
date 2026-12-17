@@ -35,7 +35,7 @@ export function LeadMark({ projectId }: { projectId: string }) {
           >
             <LeadAvatar pet={lead.pet} size={20} />
             {call.calling && <span className="lead-badge">{call.count}</span>}
-            {lead.where && <small className="lead-where">{lead.where}</small>}
+            {lead.where && <small className="lead-where">{lead.machine ?? "Mac"}</small>}
           </span>
         );
       })}
