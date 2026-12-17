@@ -414,15 +414,16 @@ live_app() {
   local q="${clone//\"/\\\"}"
   cat >"$tmp/live.applescript" <<APPLESCRIPT
 set out to do shell script "cd \"$q\" && /bin/zsh -lc 'scripts/dev-app.sh live' 2>&1"
-set note to ""
+set said to ""
 repeat with l in paragraphs of out
-  if l starts with "Pulled" or l starts with "Didn't pull" or l starts with "Main is" then set note to l as text
+  if l starts with "Pulled" or l starts with "Didn't pull" or l starts with "Main is" then set said to l as text
 end repeat
-if out contains "Live already" then set note to note & " It was running: it reloads by itself."
-if note is not "" then display notification note with title "Observatory Live"
+if out contains "Live already" then set said to said & " It was running: it reloads by itself."
+if said is not "" then display notification said with title "Observatory Live"
 APPLESCRIPT
+  osacompile -o "$tmp/Observatory Live.app" "$tmp/live.applescript" || fail "couldn't make the app"
   rm -rf "$app"
-  osacompile -o "$app" "$tmp/live.applescript"
+  mv "$tmp/Observatory Live.app" "$app"
   (cd "$clone" && { [[ -f src-tauri/icons/dev/icon.icns ]] || dev_icon; }) &&
     cp "$clone/src-tauri/icons/dev/icon.icns" "$app/Contents/Resources/applet.icns"
   # The applet's own icon (Assets.car) would win over that one.
