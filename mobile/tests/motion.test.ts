@@ -32,7 +32,7 @@ vi.mock("react-native", () => {
 });
 vi.mock("@/lib/motion", () => ({ native: true, useReduceMotion: () => false }));
 
-const { makeGlider } = await import("@/components/Glide");
+const { makeGlider, JUMP } = await import("@/components/Glide");
 
 beforeEach(() => {
   m.springs = [];
@@ -173,6 +173,36 @@ describe("the glide", () => {
     g.rebase();
     g.play();
     expect(m.springs).toEqual([]);
+  });
+
+  it("lets nothing glide when the list's frame moves with its rows (the keyboard, the reply box growing)", () => {
+    const g = makeGlider(() => false, () => 1_000);
+    let foot = 760;
+    g.frame({ getBoundingClientRect: () => ({ top: 100, height: foot - 100 }) });
+    g.row("a").node = { getBoundingClientRect: () => ({ top: foot - 120, height: 50 }) };
+    g.play();
+    foot = 420; // the keyboard came up and the list's foot with it
+    g.play();
+    expect(m.springs).toEqual([]);
+  });
+
+  it("glides a row that moved within the frame", () => {
+    const g = makeGlider(() => false, () => 1_000);
+    let top = 600;
+    g.frame({ getBoundingClientRect: () => ({ top: 100, height: 660 }) });
+    g.row("a").node = { getBoundingClientRect: () => ({ top, height: 50 }) };
+    g.play();
+    top = 540; // your message came in under it
+    g.play();
+    expect(m.springs).toEqual([expect.objectContaining({ from: 60 })]);
+  });
+
+  it("takes its place rather than glide a move that would read as a jump", () => {
+    const view = { top: 0, bottom: 844 };
+    const before = new Map([["a", 500], ["b", 600]]);
+    const after = new Map([["a", { top: 440, height: 50 }], ["b", { top: 200, height: 50 }]]);
+    expect(glideOffsets(before, after, view, 0, new Map(), 844 * JUMP).size).toBe(0);
+    expect(glideOffsets(before, new Map([["a", { top: 440, height: 50 }]]), view, 0, new Map(), 844 * JUMP).get("a")).toBe(60);
   });
 
   it("stops where it is when the list is dragged", () => {

@@ -11,7 +11,7 @@
 // and the time only where time has passed. S106: a reply arrives in steps
 // (ThreadChat): Seen, the pill's word, then the reply landing with a tap.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp, useHost, useLive } from "@/nebula/store";
@@ -213,6 +213,8 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
         </View>
       ) : null}
       {transcript === null ? (
+        // Nothing to scroll: a tap here puts the keyboard away.
+        <Pressable style={styles.fill} onPress={Keyboard.dismiss} accessible={false}>
         <Empty
           title={agent.status === "fresh" || agent.status === "running" ? "Nothing to read yet" : "No conversation to read"}
           body={
@@ -226,6 +228,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
           action={agent.status === "running" ? undefined : "Open the terminal"}
           onAction={() => router.push(terminalHref(hostId, agent.id))}
         />
+        </Pressable>
       ) : null}
       {transcript === null && agent.status === "running" ? (
         <View style={styles.liveAlone}>
@@ -264,6 +267,7 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   title: { alignItems: "center", maxWidth: 210 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 2 },
   dotAt: { alignItems: "center", justifyContent: "center" },
