@@ -6,6 +6,16 @@
 //! outlives the window and the app (service.rs). Then `tailscale serve` puts
 //! it on the tailnet at :7443, never Funnel (tailnet.rs). A server already
 //! there, such as the one serve-mac.sh installed, is adopted, not fought.
+//!
+//! Which app runs it: the released app and Observatory Dev (scripts/dev-app.sh)
+//! each hand the switch's server to their own binary when they start, if it
+//! runs another binary or version. The one exception keeps the two from
+//! taking it back and forth: the released app leaves a server that runs
+//! Observatory Dev's binary be, so once you use Dev the phone stays on it
+//! (turn the switch off and on in the released app to take it back). A
+//! debug build (`npm run tauri dev`, the sandbox) never takes it over.
+//! The server reads the prefs and paired devices of the app whose binary it
+//! is (app_dirs), so Dev's server pairs and pushes from Dev's folder.
 //! Pairing a phone and the paired devices go through that server's own
 //! routes (S55) on 127.0.0.1 (local.rs).
 
@@ -77,6 +87,9 @@ pub struct Status {
     /// (serve-mac.sh's build, or the app before an update): turning it on,
     /// or the app starting, hands it to this app's own.
     pub stale: bool,
+    /// Observatory Dev's binary runs it, and this is the released app, which
+    /// leaves it be.
+    pub left_to_dev: bool,
 }
 
 fn status_now() -> Status {
@@ -123,7 +136,10 @@ fn status_now() -> Status {
     // reaches. One that isn't on the tailnet is adopted by turning it on.
     s.on = (s.service.present && s.service.ours)
         || (matches!(probe, Probe::Observatory { .. }) && s.reachable.is_some());
-    s.stale = server_path().is_some_and(|exe| is_stale(&s.service, &probe, &exe, APP_VERSION));
+    let release = !crate::app_dirs::DEV;
+    s.stale =
+        server_path().is_some_and(|exe| is_stale(&s.service, &probe, &exe, APP_VERSION, release));
+    s.left_to_dev = release && s.service.ours && runs_dev(&s.service);
     s.server = Some(probe);
     s.web = web_build().map(|w| w.display().to_string());
     s.updates_from = env("OBSERVATORY_UPDATES_URL")
@@ -268,10 +284,25 @@ fn web_build() -> Option<PathBuf> {
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// The service runs Observatory Dev's binary (scripts/dev-app.sh's app).
+pub fn runs_dev(service: &Service) -> bool {
+    service
+        .program
+        .as_deref()
+        .is_some_and(|p| p.contains("/Observatory Dev.app/"))
+}
+
 /// Whether the switch's server should be handed to this app's binary: it's
 /// one the switch looks after (never pc's hand-written unit), it answers,
 /// and it runs another binary or an older or newer version than this app.
-pub fn is_stale(service: &Service, probe: &Probe, exe: &Path, version: &str) -> bool {
+/// The released app (`release`) leaves one that runs Observatory Dev's be.
+pub fn is_stale(
+    service: &Service,
+    probe: &Probe,
+    exe: &Path,
+    version: &str,
+    release: bool,
+) -> bool {
     let Probe::Observatory {
         version: running, ..
     } = probe
@@ -280,7 +311,7 @@ pub fn is_stale(service: &Service, probe: &Probe, exe: &Path, version: &str) -> 
     };
     let ours = service.present && service.ours;
     let other_binary = service.program.as_deref() != Some(&*exe.to_string_lossy());
-    ours && (running != version || other_binary)
+    ours && !(release && runs_dev(service)) && (running != version || other_binary)
 }
 
 /// Where the service's binary is: this one, or the copy of a cargo build.
@@ -391,12 +422,14 @@ fn turn_on() -> Result<(), String> {
     steps.serve_problem.map_or(Ok(()), Err)
 }
 
-/// At the app's start: a server the switch looks after that runs an older
-/// build (serve-mac.sh's, or this app's before an update replaced it) is
-/// handed to this app's binary, so the phone and pc reach the same version
-/// as the window. The installed app only: a dev build leaves the real one be.
+/// At the app's start: a server the switch looks after that runs another
+/// build (serve-mac.sh's, the other app's, or this app's before an update
+/// replaced it) is handed to this app's binary, so the phone and pc reach
+/// the same version as the window. The released app and Observatory Dev
+/// only, and the released app not from Dev (`is_stale`): a debug build
+/// leaves the real one be.
 pub fn take_over_on_start() {
-    if crate::app_dirs::DEV {
+    if cfg!(debug_assertions) {
         return;
     }
     std::thread::spawn(|| {
