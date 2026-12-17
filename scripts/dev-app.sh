@@ -9,6 +9,7 @@
 #   scripts/dev-app.sh import    copy the released app's prefs, phones and window state into Dev's
 #   scripts/dev-app.sh live      run Observatory Dev live from this checkout, and stop the rebuilds
 #   scripts/dev-app.sh live stop stop the live one
+#   scripts/dev-app.sh live-app  put "Observatory Live" in /Applications, which runs `live`
 #
 # Live: `npm run tauri dev` from this checkout, in the background. A change to
 # the interface shows in a second, a change to the Rust restarts the app, and
@@ -90,7 +91,8 @@ main() {
         *) fail "unknown: live $2 (live, or live stop)" ;;
       esac
       ;;
-    -h | --help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
+    live-app) live_app ;;
+    -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) fail "unknown command: $1 (try -h)" ;;
   esac
 }
@@ -369,6 +371,28 @@ live_start() {
   echo "  log: $live_log"
   echo "  scripts/dev-app.sh live stop   to stop it"
   echo "  control socket: $OBSERVATORY_CONTROL"
+}
+
+# "Observatory Live" in /Applications: opening it runs `live` from this
+# checkout, as Terminal would. The first time, macOS asks to let it into
+# Documents, where the checkout is. Opened while live runs, it says so.
+live_app() {
+  local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
+  [[ "$clone" != "$SRC" ]] || fail "make it from your own checkout, not the build worktree"
+  local app="/Applications/Observatory Live.app" tmp
+  tmp="$(mktemp -d)"
+  local q="${clone//\"/\\\"}"
+  cat >"$tmp/live.applescript" <<APPLESCRIPT
+set out to do shell script "cd \"$q\" && /bin/zsh -lc 'scripts/dev-app.sh live' 2>&1"
+if out contains "Live already" then display notification "It's running already." with title "Observatory Live"
+APPLESCRIPT
+  rm -rf "$app"
+  osacompile -o "$app" "$tmp/live.applescript"
+  (cd "$clone" && { [[ -f src-tauri/icons/dev/icon.icns ]] || dev_icon; }) &&
+    cp "$clone/src-tauri/icons/dev/icon.icns" "$app/Contents/Resources/applet.icns"
+  touch "$app"
+  rm -rf "$tmp"
+  echo "Observatory Live is in /Applications: it runs scripts/dev-app.sh live from $clone."
 }
 
 # npm starts tauri, which starts vite and the app: all of them, deepest first.
