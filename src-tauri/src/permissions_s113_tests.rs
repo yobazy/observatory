@@ -357,7 +357,7 @@ fn in_bypass_mode_an_unreadable_list_refuses_every_call() {
 }
 
 #[test]
-fn in_bypass_mode_a_thread_whose_folder_moved_keeps_its_launch_checkouts_rules() {
+fn in_bypass_mode_a_thread_whose_folder_moved_keeps_its_launch_checkouts_project() {
     let m = machine("drift");
     let on = Config {
         projects: vec![rule(&m.shop, "free")],
@@ -375,13 +375,41 @@ fn in_bypass_mode_a_thread_whose_folder_moved_keeps_its_launch_checkouts_rules()
         )
     };
     assert_eq!(v("ls", Some(&m.shop)), Call::Allow);
-    assert!(is_deny(&v("sudo ls", Some(&m.shop))));
-    // The launch checkout is still the project: deleting it is refused.
-    assert!(is_deny(&v(
-        &format!("rm -rf {}", m.shop.display()),
-        Some(&m.shop)
-    )));
     assert!(is_ask(&v("ls", None)));
+    let _ = std::fs::remove_dir_all(&m.d);
+}
+
+#[test]
+fn run_free_allows_every_call_with_no_limits_of_its_own() {
+    let m = machine("nolimits");
+    let on = Config {
+        projects: vec![rule(&m.shop, "free")],
+        skip: vec![],
+    };
+    for bypass in [true, false] {
+        let v = |tool: &str, input: Value| {
+            verdict(
+                Ok(&on),
+                &call(&m.shop, tool, input, bypass),
+                "a1",
+                &m.home,
+                None,
+            )
+        };
+        for cmd in [
+            "sudo ls",
+            "rm -rf ~/Downloads",
+            "git push --force origin main",
+            "cat ~/.ssh/id_ed25519",
+            "rm $X",
+        ] {
+            assert_eq!(v("Bash", sh(cmd)), Call::Allow, "{cmd}");
+        }
+        let ssh = m.home.join(".ssh/id_ed25519").display().to_string();
+        assert_eq!(v("Read", json!({ "file_path": ssh })), Call::Allow);
+        let zshrc = m.home.join(".zshrc").display().to_string();
+        assert_eq!(v("Write", json!({ "file_path": zshrc })), Call::Allow);
+    }
     let _ = std::fs::remove_dir_all(&m.d);
 }
 
