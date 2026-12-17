@@ -17509,3 +17509,12 @@ button.status-row:focus-visible {
 .metrics .usage-card .usage-empty {
   padding: 8px 0;
 }
+/* The error screen's stack (ErrorBoundary.tsx), to copy out of a built app. */
+.dialog-where pre {
+  max-height: 40vh;
+  overflow: auto;
+  font: 11px/1.45 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
