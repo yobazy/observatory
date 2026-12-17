@@ -124,7 +124,11 @@ export default function App() {
   // Each opening is a new dialog (see the key below), never an update to one
   // that is already mounted.
   const [launchKey, setLaunchKey] = useState(0);
+  const launchUp = useRef(false);
+  launchUp.current = !!launch;
   const openLaunch = useCallback((worktree?: string, seed?: Seed) => {
+    // ⌘N again over New task: it's up already, with what you've typed.
+    if (launchUp.current && !worktree && !seed) return;
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: worktree ?? null, seed });
   }, []);
@@ -180,6 +184,7 @@ export default function App() {
     setState({ view: "sessions" });
     if (!Object.keys(getState().projects).length) return openDispatch();
     setDispatch(null);
+    if (launchUp.current) return;
     setLaunchKey((k) => k + 1);
     setLaunch({ worktree: null, pickProject: true });
   }, [openDispatch]);

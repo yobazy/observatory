@@ -2,6 +2,7 @@
 // tasks pinned to the top of their branch, task colors, priorities, and tasks
 // marked to come back to. All of it lives in the desktop prefs beside the project
 // icons; the daemon (and so the TUI) keeps its own order.
+import { allLanded } from "./landed";
 import { useEffect } from "react";
 import { onAgentStatus } from "./client";
 import { afterStatus, inFollowUpOrder, settled } from "./followupRules";
@@ -385,7 +386,7 @@ export function useAutoFollowUps() {
       write((prefs) => afterStatus(prefs, agent, from, watching, at));
     });
     const unsub = subscribe(() => {
-      if (getState().loaded) write((prefs) => settled(prefs, getState().agents));
+      if (getState().loaded) write((prefs) => settled(prefs, getState().agents, allLanded(getState())));
     });
     return () => {
       off();

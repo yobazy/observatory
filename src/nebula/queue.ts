@@ -2,6 +2,7 @@
 // typed in as soon as it does ("then run the tests", "then commit"). The
 // daemon has no queue of its own, so this app is what sends them: kept in
 // localStorage across launches, and sent only while the app is open.
+import { allLanded } from "./landed";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp, stopTurn, takerFor } from "./actions";
@@ -395,6 +396,8 @@ export function useQueueRunner() {
       if (!s.loaded || s.link.state !== "connected") return;
       for (const [id, items] of Object.entries(s.queue)) {
         const a = s.agents[id];
+        // On a machine that isn't in yet: not gone, only not here.
+        if (!a && !allLanded(s)) continue;
         if (!a || a.archived) {
           write(id, []);
           flash(`Dropped ${items.length} queued ${items.length === 1 ? "prompt" : "prompts"}: ${a ? `${a.name} was archived` : "its task is gone"}`);

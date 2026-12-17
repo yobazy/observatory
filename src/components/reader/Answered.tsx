@@ -1,6 +1,7 @@
 // Permission prompts in the Read view: the choices, with a field to turn
 // one down in your own words ("Deny and send"), and, once answered, one
 // quiet line in the thread saying what you allowed or denied (approvals.ts).
+import { useKept } from "../useKept";
 import { useEffect, useState } from "react";
 import { answeredIn, answeredLine, declineCopy, onAnswered, type Answered } from "../../nebula/approvals";
 import { findQuestion, readScreen, type Choice, type Question } from "../../nebula/screen";
@@ -26,7 +27,7 @@ export function AskWithWords({
   onPick: (c: Choice) => void;
   onDecline: (c: Choice, words: string) => void;
 }) {
-  const [words, setWords] = useState("");
+  const [words, setWords] = useKept(`deny:${agent.id}:${question.prompt}`, "");
   if (!decline) return <AskChoices question={question} onPick={onPick} />;
   const copy = declineCopy(decline.plan, whoReads(agent));
   const said = words.trim();

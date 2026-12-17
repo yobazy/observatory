@@ -7,6 +7,7 @@ import { useMemo, useRef, useState, type RefObject } from "react";
 import { flash, getState, setState } from "../../nebula/store";
 import { enqueue, putQueue as setQueue, sendNow as typeNow, sendQueued, unqueue, type Queued } from "../../nebula/queue";
 import { MISSING, pastesBlock } from "../../nebula/pastes";
+import { draftFor } from "../../nebula/drafts";
 import { sendAllText, type SendHow } from "../../nebula/steer";
 import { commandOf } from "../../nebula/command";
 import { useWaiting } from "../../nebula/decisions";
@@ -88,7 +89,7 @@ export function useSend(o: {
   };
   const send = async (thenNext = false, how?: SendHow) => {
     const text = o.outgoing;
-    if (sending.current) return;
+    if (sending.current) return text ? flash(`Your last message to ${agent.name} is still going. Press ↵ again once it has.`) : undefined;
     const { stale, latest } = dec;
     // A decision changed after you tapped it: its answer doesn't go, and
     // nothing else does either until you've picked on what's up now. (Once
@@ -143,13 +144,16 @@ export function useSend(o: {
       else if (how === "steer") flash(`Steered ${agent.name}: it reads it at its next step`);
       justSent.set(agent.id, agent.status_changed_at);
       sending.current = false;
-      // Once it's gone, not before: a send that fails puts your reply back here.
-      if (thenNext) goNext();
+      // Once it's gone, not before: a send that fails puts your reply back
+      // here. And only from here: you may have opened another thread since.
+      const sel = getState().selectedSession;
+      if (thenNext && sel && "Agent" in sel && sel.Agent === agent.id) goNext();
     } catch {
       sending.current = false;
       setOutbox(null);
-      // It didn't go: put back what you wrote and picked.
-      o.d.setDraft(was.draft);
+      // It didn't go: put back what you wrote and picked, before anything typed since.
+      const since = draftFor(agent.id);
+      o.d.setDraft(was.draft && since.trim() ? `${was.draft}\n${since}` : was.draft || since);
       dec.setTapped(was.tapped);
       o.setPointed(was.pointed);
       o.pastes.put(was.pastes);
