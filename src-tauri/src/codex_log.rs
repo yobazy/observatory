@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 /// Where Codex keeps its sessions.
-fn sessions_root() -> Option<PathBuf> {
+pub(crate) fn sessions_root() -> Option<PathBuf> {
     let home = match std::env::var_os("CODEX_HOME") {
         Some(dir) => PathBuf::from(dir),
         None => PathBuf::from(std::env::var_os("HOME")?).join(".codex"),

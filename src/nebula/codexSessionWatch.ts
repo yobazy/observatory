@@ -1,0 +1,45 @@
+// Looks for the logs of Codex threads nebula has no session id for
+// (codexSession.ts): the first rollout in the thread's checkout to start
+// after it, that no other thread has (codex_find.rs). The thread's
+// checkout routes the look to the machine it runs on (remoteRoute.ts).
+import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { getState, setState } from "./store";
+import { needsSession, sessionFound, ulidMs } from "./codexSession";
+import type { Agent } from "./types";
+
+const POLL_MS = 5_000;
+/** Agents with a look still out, so a slow one isn't stacked on. */
+const busy = new Set<string>();
+
+async function look(a: Agent) {
+  const s = getState();
+  const cwd = s.worktrees[a.worktree_id]?.path;
+  const since = ulidMs(a.id);
+  if (!cwd || since === null) return;
+  const machine = s.machineOf[a.id] ?? null;
+  const taken = Object.values(s.agents)
+    .filter((o) => o.id !== a.id && o.kind === "codex" && o.session_id && (s.machineOf[o.id] ?? null) === machine)
+    .map((o) => o.session_id as string);
+  const session = await invoke<string | null>("codex_session_for", { cwd, since, taken }).catch(() => null);
+  if (!session) return;
+  sessionFound(a.id, session);
+  setState((st) => {
+    const now = st.agents[a.id];
+    return now && !now.session_id ? { agents: { ...st.agents, [a.id]: { ...now, session_id: session } } } : {};
+  });
+}
+
+/** Mount once. */
+export function useCodexSessionWatch() {
+  useEffect(() => {
+    const t = setInterval(() => {
+      for (const a of Object.values(getState().agents)) {
+        if (!needsSession(a) || busy.has(a.id)) continue;
+        busy.add(a.id);
+        void look(a).finally(() => busy.delete(a.id));
+      }
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, []);
+}

@@ -9,6 +9,7 @@ mod browser;
 mod cards;
 mod cleanup;
 mod cli_files;
+mod codex_find;
 mod codex_log;
 mod control;
 mod convo_search;
@@ -390,6 +391,7 @@ pub fn run() {
             state_commands::thread_edits,
             state_commands::thread_turn,
             state_commands::thread_transcript,
+            codex_find::codex_session_for,
             state_commands::thread_log_path,
             state_commands::subagent_transcript,
             step_output::step_output,

@@ -157,6 +157,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             &shared.transcript,
         )
         .await),
+        // A Codex thread nebula has no session id for (codex_find.rs).
+        "codex_session_for" => res(crate::codex_find::codex_session_for(
+            arg(a, "cwd")?,
+            arg(a, "since")?,
+            arg(a, "taken")?,
+        )
+        .await),
         "step_output" => res(crate::step_output::step_output(
             arg(a, "session")?,
             arg(a, "kind")?,
