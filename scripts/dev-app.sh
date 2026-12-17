@@ -14,8 +14,9 @@
 # the interface shows in a second, a change to the Rust restarts the app, and
 # it has devtools (right-click, Inspect). It's a debug build, so it keeps
 # Observatory Dev's prefs, moments and phones (app_dirs.rs) and leaves the
-# phone's server to the installed apps. Its window state (WebKit's storage)
-# is its own, ~/Library/WebKit/observatory; the first `live` copies Dev's in.
+# phone's server to the installed apps. Its window state (WebKit's storage
+# for http://localhost:1440, under ~/Library/WebKit/observatory) is its own:
+# the open thread, layouts and the shelf start empty there.
 # Whatever this checkout holds is what runs: an edit that breaks it shows the
 # error screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
 #
@@ -212,7 +213,7 @@ dev_icon() {
   mkdir -p src-tauri/icons/dev
   sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
     src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
-  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev >/dev/null || return 1
+  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev >/dev/null 2>&1 || return 1
 }
 
 # Every step says if it failed: `set -e` is off inside `if`.
@@ -346,19 +347,6 @@ live_start() {
   if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
     stop_rebuilding
     echo "Stopped the rebuilds after each merge: live takes their place."
-  fi
-  # Its window state, once: Dev's (what import brought over), if it has none.
-  local from to
-  from="$HOME/Library/WebKit/$ID.devbuild"
-  to="$HOME/Library/WebKit/observatory"
-  if [[ -d "$from" && ! -e "$STATE/live-storage" ]]; then
-    if [[ -d "$to" ]]; then
-      mkdir -p "$STATE/import-backup"
-      mv "$to" "$STATE/import-backup/webkit-live-$(date +%Y%m%d-%H%M%S)"
-    fi
-    cp -R "$from" "$to"
-    touch "$STATE/live-storage"
-    echo "Copied Observatory Dev's window state in."
   fi
   local live_log="$HOME/Library/Logs/Observatory Dev live.log"
   cd "$clone"
