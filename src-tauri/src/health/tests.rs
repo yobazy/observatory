@@ -493,6 +493,35 @@ fn a_continue_is_skipped_when_you_wrote_since_or_turned_it_off() {
     );
 }
 
+#[test]
+fn a_sleeping_codex_thread_is_still_continued_after_the_serve_restarts() {
+    let mut t = thread("c1", "codex");
+    t.alive = false;
+    let stop = super::context::Stop {
+        at: TEN_10S,
+        text: "You've hit your usage limit. Upgrade to Pro, or try again in 2 hours.".into(),
+    };
+    let mut store = Store::default();
+    let (rec, _) = plan::continuation(&store, &t, Some(&stop), TEN, TEN_10S, &ny);
+    let rec = rec.unwrap();
+    assert_eq!(rec.state, "scheduled");
+    store.continues.insert("c1".into(), rec.clone());
+    // A new process: nothing seen on its screen, the thread asleep.
+    let back = plan::asleep_codex_stop(None, store.continues.get("c1"));
+    assert_eq!(back.as_ref(), Some(&stop));
+    let (rec, send) = plan::continuation(&store, &t, back.as_ref(), TEN, rec.at, &ny);
+    assert_eq!((rec.unwrap().state.as_str(), send), ("sent", true));
+    // What this process saw comes first.
+    let seen = super::context::Stop {
+        at: TEN,
+        text: "try again in 1 hour".into(),
+    };
+    assert_eq!(
+        plan::asleep_codex_stop(Some(&seen), store.continues.get("c1")),
+        Some(seen)
+    );
+}
+
 // ---- the terminal ----
 
 #[test]

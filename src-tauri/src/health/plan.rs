@@ -126,6 +126,18 @@ pub fn compacted(store: &mut Store, agent: &str, scan: &Scan, now: i64) {
     }
 }
 
+/// A sleeping Codex thread's stop: the one this process saw on its screen,
+/// else the one the file has for it, so a serve that restarted (pc's does
+/// after each merge) still continues a thread that went to sleep at a limit.
+pub fn asleep_codex_stop(seen: Option<&Stop>, prev: Option<&Continue>) -> Option<Stop> {
+    seen.cloned().or_else(|| {
+        prev.map(|c| Stop {
+            at: c.stop_at,
+            text: c.text.clone(),
+        })
+    })
+}
+
 /// The thread's auto-continue record for its stop (none when it isn't
 /// stopped at a limit, or no reset time can be read), and whether to send
 /// "Continue…" now. `still`: the limit is still its last word.
