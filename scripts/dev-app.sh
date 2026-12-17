@@ -207,6 +207,14 @@ build_main() {
   log "built $sha"
 }
 
+# The tinted icon, in the checkout here: the app's own, at sunset.
+dev_icon() {
+  mkdir -p src-tauri/icons/dev
+  sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
+    src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
+  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev >/dev/null || return 1
+}
+
 # Every step says if it failed: `set -e` is off inside `if`.
 compile() {
   local sha="$1"
@@ -218,11 +226,7 @@ compile() {
     npm ci --no-audit --no-fund || return 1
     echo "$deps" >"$STATE/deps"
   fi
-  # The tinted icon: the app's own, at sunset.
-  mkdir -p src-tauri/icons/dev
-  sed -e 's/#222d4d/#4d2b22/; s/#0b101e/#1e0e0b/; s/#9db4ff/#ffb27d/g; s/#c49bff/#ff8f6b/g' \
-    src-tauri/icons/app-icon.svg >src-tauri/icons/dev/app-icon.svg || return 1
-  npx tauri icon src-tauri/icons/dev/app-icon.svg -o src-tauri/icons/dev || return 1
+  dev_icon || return 1
   # Full optimization (LTO, one codegen unit) is for releases; without it
   # this builds in a fraction of the time. Never notarized: it only runs here.
   local vars=(-u APPLE_ID -u APPLE_PASSWORD -u APPLE_TEAM_ID -u APPLE_API_KEY -u APPLE_API_ISSUER
@@ -359,6 +363,7 @@ live_start() {
   local live_log="$HOME/Library/Logs/Observatory Dev live.log"
   cd "$clone"
   [[ -d node_modules ]] || npm ci
+  [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
   OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
     --config src-tauri/tauri.dev.conf.json --config "$config" >"$live_log" 2>&1 &
