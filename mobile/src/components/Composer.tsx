@@ -8,9 +8,9 @@
 // the tap is kept, so the message's bubble starts there (lib/morph).
 // + beside the box attaches photos and videos (Attach.tsx): they show over
 // it as they go up, and a reply may be just them.
-import { useEffect, useRef, type ComponentRef } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { draftKey, useDraft } from "@/nebula/drafts";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { stopTurn } from "@/nebula/screen";
 import { errText } from "@/nebula/client";
@@ -28,8 +28,28 @@ import { frameOf, keepFrom } from "@/lib/morph";
 import { AttachButton, Attached } from "./Attach";
 import { unsentOf, useAttachments } from "@/nebula/attachments";
 
+/** After a Send, Stop takes no tap for this long. */
+const DOUBLE_TAP_MS = 800;
+const PUT_DOWN_MS = 200;
+
 /** `after`: the transcript's last entry on screen, so its copy of this message is found after it. */
-export function Composer({ hostId, agent, bottom, after }: { hostId: string; agent: Agent; bottom: number; after: number }) {
+export function Composer({
+  hostId,
+  agent,
+  bottom,
+  after,
+  onWriting,
+  asking,
+}: {
+  hostId: string;
+  agent: Agent;
+  bottom: number;
+  after: number;
+  /** The box has the keyboard, or the mic is on: not to be swapped away. */
+  onWriting?(on: boolean): void;
+  /** What waits for the box to be put down, in words. */
+  asking?: string | null;
+}) {
   const [text, setText] = useDraft(draftKey(hostId, agent.id));
   const running = agent.status === "running";
   // Photos still going up count: a reply may be just them.
@@ -44,6 +64,17 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   const box = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => void (opened.current = true), []);
   const stopping = running && !text.trim() && !going;
+  const [focused, setFocused] = useState(false);
+  const [mic, setMic] = useState(false);
+  const busy = focused || mic;
+  useEffect(() => {
+    if (busy) return onWriting?.(true);
+    // A beat after it's put down, so a tap on Send that takes the focus still lands.
+    const t = setTimeout(() => onWriting?.(false), PUT_DOWN_MS);
+    return () => clearTimeout(t);
+  }, [busy]);
+  // Send gives way to Stop where it stood, so the second tap of a double tap would stop the turn.
+  const sentAt = useRef(0);
 
   const send = () => {
     if (agent.archived) return;
@@ -51,11 +82,13 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
     const frame = frameOf(box.current);
     const item = sendFromBox(hostId, agent.id, typeInto(hostId, agent), { after });
     if (!item) return;
+    sentAt.current = Date.now();
     if (frame) keepFrom(item.id, frame);
     haptic.press();
   };
 
   const stop = async () => {
+    if (Date.now() - sentAt.current < DOUBLE_TAP_MS) return;
     haptic.heavy();
     try {
       await stopTurn(hostId, agent);
@@ -68,12 +101,20 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
   return (
     <View style={[styles.wrap, { paddingBottom: (keyboard ? 0 : bottom) + 8 }]}>
     {agent.archived ? null : <Attached hostId={hostId} agentId={agent.id} draft={text} />}
+    {asking ? (
+      <Pressable onPress={Keyboard.dismiss} disabled={mic} style={styles.asking} accessibilityRole="button" accessibilityLabel={`${asking}. Answer`}>
+        <Text style={styles.askingText}>{asking}</Text>
+        {mic ? null : <Text style={styles.answer}>Answer</Text>}
+      </Pressable>
+    ) : null}
     <View style={styles.bar}>
       {agent.archived ? null : <AttachButton hostId={hostId} agentId={agent.id} />}
       <TextInput
         ref={box}
         value={text}
         onChangeText={setText}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         placeholder={agent.archived ? "Archived" : running ? "Queue a follow-up…" : "Reply…"}
         placeholderTextColor={C.faint}
         multiline
@@ -81,7 +122,7 @@ export function Composer({ hostId, agent, bottom, after }: { hostId: string; age
         style={styles.input}
         accessibilityLabel={`Reply to ${agent.name}`}
       />
-      {dictation && <Mic hostId={hostId} onText={(heard) => setText((t) => withHeard(t, heard))} />}
+      {dictation && <Mic hostId={hostId} onText={(heard) => setText((t) => withHeard(t, heard))} onBusy={setMic} />}
       <Fade key={stopping ? "stop" : "send"} on={opened.current}>
       {stopping ? (
         <Press onPress={() => void stop()} hitSlop={4} scaleTo={0.9} style={[styles.btn, styles.stop]} accessibilityRole="button" accessibilityLabel={`Stop ${agent.name}`}>
@@ -119,6 +160,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 8,
   },
+  asking: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 8, minHeight: 36 },
+  askingText: { color: C.waiting, fontSize: 14, fontWeight: "600" },
+  answer: { color: C.accent, fontSize: 15, fontWeight: "700" },
   input: {
     flex: 1,
     color: C.text,

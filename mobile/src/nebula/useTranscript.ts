@@ -6,6 +6,7 @@ import { AppState } from "react-native";
 import type { Agent } from "@shared/nebula/types";
 import { merge, type Transcript } from "@shared/nebula/transcript";
 import { conn } from "./client";
+import { noteNewLog } from "./outbox";
 import { useApp } from "./store";
 
 const EVERY_MS = 2_500;
@@ -17,10 +18,14 @@ export function useTranscript(hostId: string, agent: Agent | undefined): Transcr
   const up = useApp((s) => s.live[hostId]?.socket === "up");
   const id = agent?.id;
   const session = agent?.session_id;
+  // A new session (/clear, a resume) is a new log, read from its start.
+  const had = useRef(session);
   useEffect(() => {
     last.current = null;
     setGot(undefined);
-  }, [hostId, id]);
+    if (id && had.current && session && had.current !== session) noteNewLog(hostId, id);
+    had.current = session;
+  }, [hostId, id, session]);
   useEffect(() => {
     if (!agent || !up) return;
     if (!session) return setGot(null);

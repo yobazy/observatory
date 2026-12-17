@@ -54,11 +54,12 @@ export function threadActions(
         {
           label: "Archive",
           // S95: with Undo, and back if the machine refuses.
-          onPress: () =>
-            void archiveThread(hostId, agent).then((ok) => {
-              if (ok) haptic.ok();
-              if (ok && opts.here !== "list" && router.canGoBack()) router.back();
-            }),
+          // Back at the tap: on a slow link you may have gone elsewhere by
+          // the time it's done. A refusal says so in a toast.
+          onPress: () => {
+            if (opts.here !== "list" && router.canGoBack()) router.back();
+            void archiveThread(hostId, agent).then((ok) => ok && haptic.ok());
+          },
         },
       ]
     : [{ label: "Unarchive", onPress: () => void unarchiveThread(hostId, agent) }];

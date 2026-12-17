@@ -6,7 +6,7 @@
 // (nebula/goToView.ts, ranked by the shared goTo.ts). Each row says on its
 // right whether it needs you or is new, and on which machine. A tap opens it.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { goToLabel } from "@shared/nebula/goTo";
 import { useApp } from "@/nebula/store";
@@ -16,6 +16,7 @@ import { goToRows, goToSections, type GoToRow } from "@/nebula/goToView";
 import { channelHref, threadHref } from "@/nebula/routes";
 import { track } from "@/metrics/track";
 import { haptic } from "@/lib/haptics";
+import { useKeyboardHeight } from "@/lib/keyboard";
 import { Sheet } from "./Sheet";
 import { ProjectMark } from "./ProjectMark";
 import { StatusDot } from "./StatusDot";
@@ -43,25 +44,11 @@ export function GoToButton({ from }: { from: "chat" | "tasks" }) {
       >
         <Glyph id="search" color={C.muted} size={17} bg={C.raised} />
       </Pressable>
-      <Sheet open={open} title="Go to" onClose={() => setOpen(false)}>
+      <Sheet open={open} title="Go to" lift={false} onClose={() => setOpen(false)}>
         {ever ? <GoToBody open={open} onClose={() => setOpen(false)} /> : null}
       </Sheet>
     </>
   );
-}
-
-/** How far the keyboard reaches up the screen, so the list's foot can scroll above it. */
-function useKeyboardHeight(): number {
-  const [h, setH] = useState(0);
-  useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", (e) => setH(e.endCoordinates.height));
-    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setH(0));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return h;
 }
 
 function GoToBody({ open, onClose }: { open: boolean; onClose(): void }) {

@@ -6,9 +6,9 @@
 // as the desktop does; one already a project opens it. After any of them the
 // project is marked on Projects. Projects' "Add to another machine…" opens
 // it with `host` and `clone` set: Clone from URL, its origin filled in.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useIsFocused, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getApp, liveOf, setApp, useApp, useLive } from "@/nebula/store";
 import { usedHost } from "@/nebula/boot";
@@ -80,12 +80,24 @@ export default function AddProject() {
   const projectsFolder = live.prefs.projectsFolder;
   const tilde = (p: string) => (home && (p === home.path || p.startsWith(`${home.path}/`)) ? `~${p.slice(home.path.length)}` : p);
 
+  const focused = useIsFocused();
+  const front = useRef(true);
+  front.current = focused;
+  useEffect(
+    () => () => {
+      front.current = false;
+    },
+    [],
+  );
+
   const done = (id: string, message: string) => {
     haptic.ok();
     if (hostId) {
       usedHost(hostId);
       setApp({ focus: { hostId, projectId: id, note: "Added" } });
     }
+    // You may have gone elsewhere while it cloned: say so, and leave you there.
+    if (!front.current) return toast(message, 6_000, true, { label: "Open", run: () => router.navigate("/projects") });
     toast(message);
     router.dismissTo("/projects");
   };
@@ -93,7 +105,7 @@ export default function AddProject() {
   const register = async (path: string, createMissing: boolean) => {
     const created = await c.request("AddProject", { path, name: null, create_missing: createMissing });
     if (created && "Project" in created) done(created.Project, `Added ${baseName(path)} on ${host?.name ?? "the machine"}`);
-    else router.dismissTo("/projects");
+    else if (front.current) router.dismissTo("/projects");
   };
 
   /** Run `step`, showing `label` meanwhile and its failure under the form. */
@@ -106,6 +118,7 @@ export default function AddProject() {
     } catch (e) {
       haptic.warn();
       setError(errText(e));
+      if (!front.current) toast(errText(e), 6_000);
     } finally {
       setBusy("");
     }

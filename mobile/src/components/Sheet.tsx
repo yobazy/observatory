@@ -12,6 +12,7 @@ import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C, R } from "@/theme";
 import { haptic } from "@/lib/haptics";
+import { useKeyboardHeight } from "@/lib/keyboard";
 
 export interface SheetAction {
   label: string;
@@ -26,13 +27,18 @@ export function Sheet({
   groups,
   onClose,
   children,
+  lift = true,
 }: {
   open: boolean;
   title?: string;
   groups?: SheetAction[][];
   onClose(): void;
   children?: ReactNode;
+  /** Sits on the keyboard while it's up; off for one that makes its own room. */
+  lift?: boolean;
 }) {
+  const up = useKeyboardHeight();
+  const keyboard = lift ? up : 0;
   const insets = useSafeAreaInsets();
   const still = useReduceMotion();
   // Kept on screen while it slides away; `t` is 1 in place, 0 below the edge.
@@ -97,7 +103,7 @@ export function Sheet({
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateY: Animated.add(y, drag) }] }]}
+        style={[styles.sheet, { paddingBottom: keyboard ? keyboard + 12 : Math.max(insets.bottom, 12), transform: [{ translateY: Animated.add(y, drag) }] }]}
         accessibilityViewIsModal
       >
         <View {...grab.panHandlers}>

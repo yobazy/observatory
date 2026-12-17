@@ -11,6 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Updates from "expo-updates";
 import { shouldCheck } from "./appUpdate";
 import { flushMetrics, track } from "@/metrics/track";
+import { keepNow } from "@/nebula/keep";
 
 export const updatesOn = Platform.OS === "ios" && !__DEV__ && Updates.isEnabled;
 
@@ -45,7 +46,7 @@ export function startUpdates() {
 /** Restart into the update, the metrics sent first (S79). */
 export async function restartIntoUpdate() {
   track("action", "update.apply");
-  await flushMetrics();
+  await Promise.all([flushMetrics(), keepNow()]);
   await Updates.reloadAsync();
 }
 

@@ -10,9 +10,9 @@
 // S97: the assistant's chat too (the Chat tab, `bare` there: its own header
 // row in place of the top bar's), with the tasks its replies name under
 // them and a compact row when one finishes or needs you.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { router, Stack } from "expo-router";
+import { router, Stack, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Agent } from "@shared/nebula/types";
 import { lastReply, type LeadEntry } from "@shared/nebula/leadChat";
@@ -32,7 +32,7 @@ import { OutNote } from "./Outgoing";
 import { answerLeadAsk, useAnsweredHere } from "@/nebula/leadAsks";
 import { threadActions } from "@/nebula/threadActions";
 import { toast } from "@/nebula/toast";
-import { setShownThread } from "@/push/push";
+import { clearShownThread, setShownThread } from "@/push/push";
 import { withHeard } from "@/lib/dictation";
 import { haptic } from "@/lib/haptics";
 import { mix } from "@/lib/colors";
@@ -91,10 +91,12 @@ export function LeadChat({
 
   // Its notifications don't show as banners while it's on screen; opening
   // it is seeing it, here and on the desktop.
-  useEffect(() => {
-    setShownThread(`${hostId}/${agent.id}`);
-    return () => setShownThread(null);
-  }, [hostId, agent.id]);
+  useFocusEffect(
+    useCallback(() => {
+      setShownThread(`${hostId}/${agent.id}`);
+      return () => clearShownThread(`${hostId}/${agent.id}`);
+    }, [hostId, agent.id]),
+  );
   useEffect(() => {
     if (agent.unseen && up)
       void conn(hostId)
@@ -305,7 +307,8 @@ export function LeadChat({
   const foot = bare === "tab" ? 0 : insets.bottom;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} // The header above it, which a tab hasn't.
+      keyboardVerticalOffset={Platform.OS === "ios" && bare !== "tab" ? 100 : 0}>
       {bare ? (
         <View style={[styles.bareHead, { paddingTop: bare === "tab" ? insets.top + 6 : 4 }]}>
           {headerTitle()}
