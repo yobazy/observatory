@@ -17,6 +17,12 @@
 # phone's server to the installed apps. Its window state (WebKit's storage
 # for http://localhost:1440, under ~/Library/WebKit/observatory) is its own:
 # the open thread, layouts and the shelf start empty there.
+# Start it from your own Terminal, not over ssh: an app started over ssh
+# can't use your login Keychain, where its key to another machine is kept.
+# It reaches another machine (pc) only once paired with it, in Settings ›
+# Machines, since its page isn't the installed app's tauri://localhost.
+# Agents drive it with OBSERVATORY_CONTROL="$HOME/Library/Application
+# Support/Observatory Dev/live-control.sock" scripts/drive ….
 # Whatever this checkout holds is what runs: an edit that breaks it shows the
 # error screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
 #
@@ -353,12 +359,16 @@ live_start() {
   [[ -d node_modules ]] || npm ci
   [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
+  # Its control socket (control.rs), so an agent can drive it: scripts/drive
+  # with OBSERVATORY_CONTROL set to this.
+  export OBSERVATORY_CONTROL="${OBSERVATORY_CONTROL:-$STATE/live-control.sock}"
   OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
     --config src-tauri/tauri.dev.conf.json --config "$config" </dev/null >"$live_log" 2>&1 &
   echo $! >"$STATE/live.pid"
   echo "Observatory Dev is starting live from $clone (the first build takes a few minutes)."
   echo "  log: $live_log"
   echo "  scripts/dev-app.sh live stop   to stop it"
+  echo "  control socket: $OBSERVATORY_CONTROL"
 }
 
 # npm starts tauri, which starts vite and the app: all of them, deepest first.
