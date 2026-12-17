@@ -7,11 +7,13 @@
 #   scripts/dev-app.sh status    what's installed, what's waiting, the end of the log
 #   scripts/dev-app.sh stop      stop rebuilding (the app stays installed)
 #   scripts/dev-app.sh import    copy the released app's prefs, phones and window state into Dev's
-#   scripts/dev-app.sh live      run Observatory Dev live from this checkout, and stop the rebuilds
+#   scripts/dev-app.sh live      pull main, then run Observatory Dev live from this checkout
 #   scripts/dev-app.sh live stop stop the live one
 #   scripts/dev-app.sh live-app  put "Observatory Live" in /Applications, which runs `live`
 #
-# Live: `npm run tauri dev` from this checkout, in the background. A change to
+# Live: `npm run tauri dev` from this checkout, in the background, after
+# pulling main into it when it's on main with no changes of yours. Run again
+# (or open Observatory Live) while it runs, it pulls, and the app reloads. A change to
 # the interface shows in a second, a change to the Rust restarts the app, and
 # it has devtools (right-click, Inspect). It's a debug build, so it keeps
 # Observatory Dev's prefs, moments and phones (app_dirs.rs) and leaves the
@@ -345,9 +347,38 @@ live_pid() {
   if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then echo "$pid"; fi
 }
 
+# Main into this checkout, when it's on main with no changes of yours: how
+# live gets what merged. Says what it did in one line.
+live_pull() {
+  local branch; branch="$(git symbolic-ref --short -q HEAD || true)"
+  if [[ "$branch" != main ]]; then
+    echo "Didn't pull main: the checkout is on ${branch:-a detached commit}."
+    return
+  fi
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    echo "Didn't pull main: the checkout has changes of yours."
+    return
+  fi
+  local was now; was="$(git rev-parse --short HEAD)"
+  if ! git pull -q --ff-only >/dev/null 2>&1; then
+    echo "Didn't pull main: git pull failed (offline, or main went another way)."
+    return
+  fi
+  now="$(git rev-parse --short HEAD)"
+  if [[ "$was" == "$now" ]]; then echo "Main is up to date ($now)."; else echo "Pulled main: $was to $now."; fi
+  # New dependencies need installing, under an app that isn't using them.
+  if [[ "$was" != "$now" ]] && ! git diff --quiet "$was" "$now" -- package-lock.json; then
+    [[ -z "$(live_pid)" ]] || live_stop >/dev/null
+    npm ci --no-audit --no-fund >/dev/null || fail "npm ci failed after the pull"
+  fi
+}
+
 live_start() {
   local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
   [[ "$clone" != "$SRC" ]] || fail "run live from your own checkout, not the build worktree"
+  cd "$clone"
+  # Opening it is how you update it: running, it reloads what the pull brought.
+  live_pull
   if [[ -n "$(live_pid)" ]]; then
     echo "Live already: pid $(live_pid). scripts/dev-app.sh live stop to stop it."
     return
@@ -357,7 +388,6 @@ live_start() {
     echo "Stopped the rebuilds after each merge: live takes their place."
   fi
   local live_log="$HOME/Library/Logs/Observatory Dev live.log"
-  cd "$clone"
   [[ -d node_modules ]] || npm ci
   [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
@@ -374,8 +404,8 @@ live_start() {
 }
 
 # "Observatory Live" in /Applications: opening it runs `live` from this
-# checkout, as Terminal would. The first time, macOS asks to let it into
-# Documents, where the checkout is. Opened while live runs, it says so.
+# checkout, as Terminal would, and says in a notification what the pull did.
+# The first time, macOS asks to let it into Documents, where the checkout is.
 live_app() {
   local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
   [[ "$clone" != "$SRC" ]] || fail "make it from your own checkout, not the build worktree"
@@ -384,7 +414,12 @@ live_app() {
   local q="${clone//\"/\\\"}"
   cat >"$tmp/live.applescript" <<APPLESCRIPT
 set out to do shell script "cd \"$q\" && /bin/zsh -lc 'scripts/dev-app.sh live' 2>&1"
-if out contains "Live already" then display notification "It's running already." with title "Observatory Live"
+set note to ""
+repeat with l in paragraphs of out
+  if l starts with "Pulled" or l starts with "Didn't pull" or l starts with "Main is" then set note to l as text
+end repeat
+if out contains "Live already" then set note to note & " It was running: it reloads by itself."
+if note is not "" then display notification note with title "Observatory Live"
 APPLESCRIPT
   rm -rf "$app"
   osacompile -o "$app" "$tmp/live.applescript"
