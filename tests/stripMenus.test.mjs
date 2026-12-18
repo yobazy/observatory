@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stripParts } from '../src/nebula/composerStrip.ts';
-import { afterSwitch, confirmWords, modeRows, modelMenu, needsConfirm, settingFor, switchCommand } from '../src/nebula/stripMenus.ts';
+import { afterSwitch, confirmWords, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchCommand } from '../src/nebula/stripMenus.ts';
 
 test("choosing a model or an effort on a Claude thread types Claude Code's own command", () => {
   assert.equal(switchCommand('claude', { what: 'model', value: 'sonnet' }), '/model sonnet');
@@ -39,7 +39,7 @@ test('each mode has its line and number key, and Run free says it waits for new 
   );
 });
 
-test('the model menu numbers its models, then its efforts, each with a line, and warns of the re-read', () => {
+test('the model menu numbers its models, then its efforts, each with a short line, and warns of the re-read', () => {
   const menu = modelMenu({ kind: 'claude', model: 'opus', effort: 'high', ran: 'claude-sonnet-5-5' });
   assert.equal(menu.live, true);
   assert.deepEqual(
@@ -51,14 +51,15 @@ test('the model menu numbers its models, then its efforts, each with a line, and
     menu.efforts.map((r) => [r.key, r.id, r.current]),
     [['5', 'low', false], ['6', 'medium', false], ['7', 'high', true], ['8', 'xhigh', false], ['9', 'max', false]],
   );
-  assert.equal(menu.models[0].line, 'For complex work and everyday tasks.');
-  assert.equal(menu.efforts[4].line, 'The deepest and slowest. Claude Code keeps it for this session only.');
+  assert.equal(menu.models[0].line, 'Complex and everyday work');
+  assert.deepEqual(menu.efforts.map((r) => r.label), ['Low', 'Medium', 'High', 'XHigh', 'Max']);
+  assert.equal(menu.efforts[4].line, 'The deepest and slowest. This session only.');
   assert.ok([...menu.models, ...menu.efforts].every((r) => r.note === null));
   assert.deepEqual(menu.footer, [
-    'Switching re-reads the whole thread, which uses more of your plan.',
-    'Claude Code also keeps it as its default for new sessions.',
-    'To keep your default, start a new thread on this model instead.',
+    'Switching model re-reads the whole thread.',
+    'Claude Code keeps your pick as its new default.',
   ]);
+  assert.equal(menu.hint, 'A re-read uses more of your plan. To keep your default, start a new thread on this model instead.');
 });
 
 test('a Codex thread’s menu offers its efforts for new threads; a CLI with neither has no menu', () => {
@@ -75,9 +76,29 @@ test('a Codex thread’s menu offers its efforts for new threads; a CLI with nei
       ['5', 'xhigh', false, 'Applies to new Codex threads'],
     ],
   );
-  assert.deepEqual(menu.footer, []);
+  assert.deepEqual(menu.footer, ['Applies to new Codex threads'], 'said once under the scale too');
   assert.equal(modelMenu({ kind: 'muse', model: null, effort: null }), null);
   assert.equal(modelMenu({ kind: 'grok', model: 'grok-4', effort: null }), null, 'no setting of its own in nebula');
+});
+
+test('the arrows step through the models, treat the effort scale as one stop, and run along it', () => {
+  // Four models (0–3), then five efforts (4–8) with the third ticked.
+  const menu = [{ rows: 4 }, { rows: 5, scale: true, current: 2 }];
+  assert.equal(moveHover(menu, 0, 'ArrowDown'), 1);
+  assert.equal(moveHover(menu, 3, 'ArrowDown'), 6, 'into the scale at its ticked level');
+  assert.equal(moveHover(menu, 7, 'ArrowDown'), 0, 'and out of it to the top, wherever it stood');
+  assert.equal(moveHover(menu, 7, 'ArrowUp'), 3, 'or back to the last model');
+  assert.equal(moveHover(menu, 0, 'ArrowUp'), 6);
+  assert.equal(moveHover(menu, 6, 'ArrowRight'), 7);
+  assert.equal(moveHover(menu, 8, 'ArrowRight'), 8, 'it stops at the ends');
+  assert.equal(moveHover(menu, 4, 'ArrowLeft'), 4);
+  assert.equal(moveHover(menu, 2, 'ArrowRight'), 2, 'the models have no sideways');
+  // Codex: only the scale.
+  assert.equal(moveHover([{ rows: 5, scale: true, current: 1 }], 3, 'ArrowDown'), 3);
+  assert.equal(moveHover([{ rows: 5, scale: true, current: 1 }], 3, 'ArrowLeft'), 2);
+  // The mode menu: plain rows that wrap.
+  assert.equal(moveHover([{ rows: 3 }], 2, 'ArrowDown'), 0);
+  assert.equal(moveHover([{ rows: 3 }], 0, 'ArrowUp'), 2);
 });
 
 test('a model switch asks first only when more than half the context is used', () => {
