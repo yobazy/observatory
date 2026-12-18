@@ -6,6 +6,7 @@
 import "./navigatorShim";
 import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
+import { promptKeys } from "@shared/nebula/typed";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
@@ -88,12 +89,12 @@ export async function sendChoice(hostId: string, ref: SessionRef, choice: Choice
   }
 }
 
-/** Type a reply and submit it as the desktop's deliverPrompt does: one line
- *  as keystrokes, several as a bracketed paste, then Enter on its own. */
+/** Type a reply and submit it as the desktop's deliverPrompt does: the keys
+ *  its CLI takes as a prompt line, then Enter on its own. */
 export async function deliverPrompt(hostId: string, agent: Agent, prompt: string) {
   const session = { Agent: agent.id };
   const c = conn(hostId);
-  await c.sendInput(session, prompt.includes("\n") ? `\x1b[200~${prompt}\x1b[201~` : prompt);
+  await c.sendInput(session, promptKeys(agent.kind, prompt));
   await new Promise((r) => setTimeout(r, 150));
   await c.sendInput(session, "\r");
 }
