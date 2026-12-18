@@ -22,6 +22,7 @@ import {
   providerName,
   resetTimes,
   resetsIn,
+  rolled,
   sections,
   tightest,
   type ChipMode,
@@ -56,9 +57,11 @@ function spend(t: { cost: number; unpricedTokens: number }): string {
 }
 
 export function UsageItem({ state }: { state: State }) {
-  const { report, error, busy } = useLimits();
+  const { report: read, error, busy } = useLimits();
   const mode: ChipMode = state.prefs.limitsMode ?? "compact";
-  const now = useNow(useMemo(() => resetTimes(report), [report]));
+  const now = useNow(useMemo(() => resetTimes(read), [read]));
+  // A window whose reset has passed shows as started again, not its old number.
+  const report = useMemo(() => rolled(read, now), [read, now]);
   const shown = barProviders(report);
   const anyUrgent = shown.some(isUrgent);
   const title = report
