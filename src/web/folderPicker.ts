@@ -3,12 +3,14 @@
 // on another machine (Add a project's On pc, S88), over that machine's
 // `list_folders` (serve/folders.rs). The folder you're in shows as crumbs
 // (~ › Programming › observatory), its folders as rows with git checkouts
-// and projects marked, Home and Programming to jump to; typing a path is
-// behind Go to…. The button names the folder it picks. Arrows move, Enter
-// opens, Backspace goes up, Esc closes. Plain DOM, so the web shim needs
-// nothing from the app.
+// and projects marked, Home and Programming to jump to. One field at the top
+// filters the folder's rows as you type, and takes a path (from / or ~) to
+// go there, after Orca's RemoteFileBrowser (MIT, Copyright (c) 2026 Lovecast
+// Inc.: src/renderer/src/components/sidebar/host-path-browser). The button
+// names the folder it picks. Arrows move, Enter opens, Backspace goes up,
+// Esc closes. Plain DOM, so the web shim needs nothing from the app.
 import { invoke } from "./socket";
-import { checkoutSet, childPath, crumbs, folderName, parentPath, quickPlaces, typedPath, type Listing } from "../nebula/folderBrowse";
+import { checkoutSet, childPath, crumbs, folderName, matchFolders, parentPath, quickPlaces, typedFilter, typedPath, type Listing } from "../nebula/folderBrowse";
 import "./folderPicker.css";
 
 type Call = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
@@ -66,22 +68,17 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     const h = el("div", "fp-title", title);
     h.id = "fp-title";
     titles.append(h, el("div", "fp-sub", where));
-    const gotoBtn = el("button", "btn btn-sm fp-goto", "Go to…");
-    gotoBtn.type = "button";
-    gotoBtn.setAttribute("aria-expanded", "false");
-    head.append(titles, gotoBtn);
+    head.append(titles);
 
     const typeRow = el("form", "fp-type");
-    typeRow.hidden = true;
     const path = el("input", "fp-path");
     path.type = "text";
     path.autocapitalize = "off";
     path.spellcheck = false;
-    path.placeholder = "~/Programming/observatory";
+    path.placeholder = "Filter, or type a path such as ~/Programming";
     path.setAttribute("autocorrect", "off");
-    path.setAttribute("aria-label", "Folder path");
-    const goBtn = el("button", "btn btn-sm", "Go");
-    typeRow.append(path, goBtn);
+    path.setAttribute("aria-label", "Filter or path");
+    typeRow.append(path);
 
     const places = el("div", "fp-places");
     places.setAttribute("role", "group");
@@ -103,27 +100,33 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     // and goes back where it was after.
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.append(back);
-    box.focus();
+    // The field takes typing at once, except where that would raise a keyboard.
+    (matchMedia("(pointer: coarse)").matches ? box : path).focus();
 
     let home: Listing | null = null;
     let current: Listing | null = null;
     let seq = 0;
+    let filter = "";
+    let typing: ReturnType<typeof setTimeout> | undefined;
     const rows = () => [...list.querySelectorAll<HTMLButtonElement>(".fp-row")];
     const tilde = (p: string) => (home && (p === home.path || p.startsWith(`${home.path}/`)) ? `~${p.slice(home.path.length)}` : p);
 
     const done = (v: string | null) => {
       seq++;
+      clearTimeout(typing);
       back.remove();
       if (before?.isConnected) before.focus();
       resolve(v);
     };
 
-    const typed = () => (typeRow.hidden ? "" : path.value.trim());
-    // A typed path that hasn't been opened yet is the one you mean.
+    // A typed path that hasn't been opened yet is the one you mean; a
+    // filter, or the start of a name in the path's folder, only narrows it.
     const choice = () => {
-      const t = typed();
-      const p = t ? typedPath(t, home?.path ?? null, current?.path ?? null) : null;
-      return p && p !== current?.path ? p : (current?.path ?? null);
+      const t = path.value.trim();
+      const to = typedFilter(t, home?.path ?? null);
+      const p = to.dir ? typedPath(t, home?.path ?? null, null) : null;
+      const part = current && to.dir === current.path && !current.folders.includes(to.filter) && matchFolders(current.folders, to.filter).length;
+      return p && p !== current?.path && !part ? p : (current?.path ?? null);
     };
     const paintUse = () => {
       const p = choice();
@@ -166,7 +169,8 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
       list.replaceChildren();
       list.removeAttribute("aria-busy");
       const git = checkoutSet(got);
-      for (const name of got.folders) {
+      const shown = matchFolders(got.folders, filter);
+      for (const name of shown) {
         const to = childPath(got.path, name);
         const project = o.projectAt?.(to, true);
         const row = el("button", "fp-row");
@@ -180,12 +184,14 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
         row.onclick = () => void go(to);
         list.append(row);
       }
-      if (!got.folders.length) list.append(el("div", "fp-empty", "No folders in here."));
+      if (!shown.length) list.append(el("div", "fp-empty", got.folders.length ? `No folder in here matches “${filter}”.` : "No folders in here."));
       // Up a level, the cursor is on the folder you came from.
       const all = rows();
       const cameFrom = from ? all.find((r) => childPath(got.path, r.querySelector(".fp-name")?.textContent ?? "") === from) : undefined;
       const first = cameFrom ?? all[0];
       if (first) first.tabIndex = 0;
+      // Enter in the field opens the first that matches.
+      if (filter && all[0]) all[0].classList.add("is-first");
       if (document.activeElement !== path) (first ?? use).focus();
     };
 
@@ -206,17 +212,24 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
         acts.append(toHome);
       }
       const type = el("button", "btn btn-sm", "Type a path");
-      type.onclick = () => showType(true, to);
+      type.onclick = () => {
+        path.value = tilde(to ?? "");
+        path.focus();
+        path.select();
+      };
       acts.append(type);
       msg.append(acts);
       list.append(msg);
-      retry.focus();
+      if (document.activeElement !== path) retry.focus();
     };
 
     /** Open `to` (home when none). `fallback`: when it can't be listed, its
-     *  nearest parent that can, else home (where it starts). */
-    const go = async (to?: string, fallback = false) => {
+     *  nearest parent that can, else home (where it starts). `typed`: the
+     *  field led here, so what's in it stays. */
+    const go = async (to?: string, fallback = false, typed = false) => {
       const n = ++seq;
+      clearTimeout(typing);
+      if (!typed) path.value = filter = "";
       const from = current?.path ?? null;
       // Rows that stand in while it lists, once it's taken a moment.
       const wait = setTimeout(() => {
@@ -234,8 +247,6 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
         if (n !== seq) return;
         if (!to && !home) home = got;
         current = got;
-        // Go to…'s box says where you are now, not what was typed to get here.
-        if (!typeRow.hidden) path.value = tilde(got.path);
         paintPlaces();
         paintCrumbs(got.path);
         paintList(got, from);
@@ -243,7 +254,7 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
         if (n !== seq) return;
         if (fallback && to) {
           clearTimeout(wait);
-          return void go(parentPath(to) ?? undefined, true);
+          return void go(parentPath(to) ?? undefined, true, typed);
         }
         current = null;
         if (to) paintCrumbs(to);
@@ -255,17 +266,6 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
       }
     };
 
-    const showType = (on: boolean, value?: string) => {
-      typeRow.hidden = !on;
-      gotoBtn.setAttribute("aria-expanded", String(on));
-      if (on) {
-        path.value = tilde(value ?? current?.path ?? "");
-        path.focus();
-        path.select();
-      }
-      paintUse();
-    };
-
     const move = (by: number | "first" | "last") => {
       const all = rows();
       if (!all.length) return;
@@ -275,13 +275,26 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
       all[i].focus();
     };
 
+    // Enter in the field: the first folder that matches, else the path as typed.
     typeRow.onsubmit = (e) => {
       e.preventDefault();
       const t = path.value.trim();
-      if (t) void go(typedPath(t, home?.path ?? null, current?.path ?? null));
+      if (!t) return;
+      const to = typedFilter(t, home?.path ?? null);
+      const first = current && (!to.dir || to.dir === current.path) && to.filter ? matchFolders(current.folders, to.filter)[0] : undefined;
+      if (first) void go(childPath(current!.path, first));
+      else if (to.dir) void go(typedPath(t, home?.path ?? null, null), false, true);
     };
-    path.oninput = paintUse;
-    gotoBtn.onclick = () => showType(!!typeRow.hidden);
+    // Typing narrows the rows; a path lists its folder once you pause.
+    const narrow = () => {
+      clearTimeout(typing);
+      const to = typedFilter(path.value, home?.path ?? null);
+      filter = to.filter;
+      if (to.dir && to.dir !== current?.path) typing = setTimeout(() => void go(to.dir!, false, true), 250);
+      else if (current) paintList(current, null);
+      paintUse();
+    };
+    path.oninput = narrow;
     box.addEventListener("keydown", (e) => {
       const inField = e.target === path;
       if (e.key === "Tab") {
@@ -296,14 +309,24 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
       } else if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        if (!inField) return done(null);
-        showType(false);
-        (rows()[0] ?? use).focus();
+        if (!inField || !path.value) return done(null);
+        path.value = "";
+        narrow();
       } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         if (!use.disabled) use.click();
       } else if (inField) {
-        return;
+        // Down into the rows; Backspace on nothing goes up, as on a row.
+        if (e.key === "ArrowDown" && rows().length) {
+          e.preventDefault();
+          rows()[0].focus();
+        } else if (e.key === "Backspace" && !path.value && current?.parent) {
+          e.preventDefault();
+          void go(current.parent);
+        }
+      } else if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey && e.key !== " ") {
+        // Typing on a row goes to the field.
+        path.focus();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         move(e.key === "ArrowDown" ? 1 : -1);

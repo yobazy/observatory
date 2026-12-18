@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { childPath, crumbs, folderName, parentPath, quickPlaces, typedPath } from '../src/nebula/folderBrowse.ts';
+import { childPath, crumbs, folderName, matchFolders, parentPath, quickPlaces, typedFilter, typedPath } from '../src/nebula/folderBrowse.ts';
 
 const HOME = '/home/dev';
 
@@ -65,4 +65,23 @@ test('the places to jump to are home, ~/Programming when there is one, and the p
   assert.deepEqual(quickPlaces(home, '/data/code'), [...quickPlaces(home), { label: 'code', path: '/data/code' }]);
   assert.deepEqual(quickPlaces({ ...home, folders: ['Documents'] }, HOME), [{ label: 'Home', path: '/home/dev' }]);
   assert.deepEqual(quickPlaces(null, '/data/code'), []);
+});
+
+test("the field's text filters the folder you are in, and a path lists its folder and filters by what follows", () => {
+  assert.deepEqual(typedFilter(' hav ', HOME), { dir: null, filter: 'hav' });
+  assert.deepEqual(typedFilter('/data/repos/hav', HOME), { dir: '/data/repos', filter: 'hav' });
+  assert.deepEqual(typedFilter('/data/repos/', HOME), { dir: '/data/repos', filter: '' });
+  assert.deepEqual(typedFilter('/da', HOME), { dir: '/', filter: 'da' });
+  assert.deepEqual(typedFilter('~', HOME), { dir: '/home/dev', filter: '' });
+  assert.deepEqual(typedFilter('~/Prog', HOME), { dir: '/home/dev', filter: 'Prog' });
+  // A name with a slash in it isn't a path from / or ~: it only filters.
+  assert.deepEqual(typedFilter('a/b', HOME), { dir: null, filter: 'a/b' });
+  assert.deepEqual(typedFilter('', HOME), { dir: null, filter: '' });
+});
+
+test('folders match a filter in any case, those that start with it first', () => {
+  const folders = ['ad-manager', 'haven', 'Haven-site', 'old-haven', 'observatory'];
+  assert.deepEqual(matchFolders(folders, 'HAV'), ['haven', 'Haven-site', 'old-haven']);
+  assert.deepEqual(matchFolders(folders, ' '), folders);
+  assert.deepEqual(matchFolders(folders, 'zzz'), []);
 });

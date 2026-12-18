@@ -7,7 +7,8 @@
 // (a host that can't run yet keeps its row, with Connect) and
 // new-workspace/project-location/SetProjectLocationDialog.tsx (clone it, or
 // point at a folder that's there), inline in the dialog rather than a second
-// one over it.
+// one over it. Add existing folder… goes straight to that machine's folders,
+// as Orca's Browse folder goes straight to the picker.
 import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { flash, getState, useAppState, type State } from "../nebula/store";
@@ -169,17 +170,18 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  async function cloneDest() {
+    const theirs = Object.values(getState().projects)
+      .filter((p) => (getState().machineOf[p.id] ?? null) === machine)
+      .map((p) => p.repo_path);
+    return cloneFolder(theirs, await homeFolderOn(machine), name);
+  }
+
   // Where a clone would go, and the repo to clone, once either is opened.
   useEffect(() => {
     if (!open) return;
     let live = true;
-    const theirs = Object.values(getState().projects)
-      .filter((p) => (getState().machineOf[p.id] ?? null) === machine)
-      .map((p) => p.repo_path);
-    void homeFolderOn(machine).then((home) => {
-      const dest = cloneFolder(theirs, home, name);
-      if (live && dest) setPath((p) => p || dest);
-    });
+    void cloneDest().then((dest) => live && dest && setPath((p) => p || dest));
     if (open === "clone" && slug === null) {
       const ask = isPreview() ? Promise.resolve("acme/" + name) : invoke<string | null>("gh_repo_slug", { path: project.repo_path });
       void ask.then((sl) => live && setSlug(sl ?? "")).catch(() => live && setSlug(""));
@@ -189,8 +191,7 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     };
   }, [open, machine, project.repo_path]);
 
-  async function add() {
-    const folder = path.trim();
+  async function add(folder = path.trim()) {
     if (!folder.startsWith("/")) return setError(`Write the folder's full path on ${where}, starting with /.`);
     setBusy(true);
     setError(null);
@@ -208,15 +209,23 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     }
   }
 
-  /** Pick it from that machine's folders, rather than typing its path. */
-  async function browse() {
-    const start = path.trim().startsWith("/") ? path.trim().replace(/\/[^/]*\/*$/, "") : "";
+  /** Pick it from that machine's folders, rather than typing its path. An
+   *  existing folder is added as it's picked; a clone's is only filled in. */
+  async function browse(mode = open) {
+    // Where a clone would go, when no path's there yet: beside its other projects.
+    const from = path.trim() || (await cloneDest().catch(() => null)) || "";
+    const start = from.startsWith("/") ? from.replace(/\/[^/]*\/*$/, "") : "";
     const title = `Where ${name} is on ${where}`;
+    const adds = mode === "folder";
     try {
-      const picked = await pickFolderOn(machine, start || undefined, title, { checkoutsLead: true });
+      const picked = await pickFolderOn(machine, start || undefined, title, {
+        checkoutsLead: true,
+        ...(adds && { action: (n: string) => `Add ${n} on ${where}` }),
+      });
       if (!picked) return;
       setPath(picked);
       setError(null);
+      if (adds) await add(picked);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -231,7 +240,14 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
           <button type="button" className={`btn btn-sm${open === "clone" ? " is-on" : ""}`} onClick={() => setOpen("clone")}>
             Clone on {where}
           </button>
-          <button type="button" className={`btn btn-sm${open === "folder" ? " is-on" : ""}`} onClick={() => setOpen("folder")}>
+          <button
+            type="button"
+            className={`btn btn-sm${open === "folder" ? " is-on" : ""}`}
+            onClick={() => {
+              setOpen("folder");
+              void browse("folder");
+            }}
+          >
             Add existing folder…
           </button>
         </span>

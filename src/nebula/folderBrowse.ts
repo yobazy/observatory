@@ -65,6 +65,26 @@ export function typedPath(typed: string, home: string | null, here: string | nul
   return trim(childPath(here, t));
 }
 
+/** What's typed in the browser's one field: a path (from / or ~) names the
+ *  folder to list, up to its last /, and filters it by what follows; any
+ *  other text filters the folder you're in. */
+export function typedFilter(typed: string, home: string | null): { dir: string | null; filter: string } {
+  const t = typed.trim();
+  if (t === "~") return { dir: typedPath(t, home, null), filter: "" };
+  if (!t.startsWith("/") && !t.startsWith("~/")) return { dir: null, filter: t };
+  const cut = t.lastIndexOf("/");
+  return { dir: typedPath(t.slice(0, cut + 1), home, null), filter: t.slice(cut + 1) };
+}
+
+/** `folders` whose name has `filter` in it, in any case: those that start
+ *  with it first. */
+export function matchFolders(folders: string[], filter: string): string[] {
+  const f = filter.trim().toLowerCase();
+  if (!f) return folders;
+  const has = folders.filter((n) => n.toLowerCase().includes(f));
+  return [...has.filter((n) => n.toLowerCase().startsWith(f)), ...has.filter((n) => !n.toLowerCase().startsWith(f))];
+}
+
 /** The places to jump to: home, ~/Programming when there's one, and the
  *  folder new projects go in when it's somewhere else. Each place once. */
 export function quickPlaces(home: Listing | null, projectsFolder?: string | null): Crumb[] {
