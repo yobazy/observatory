@@ -1,5 +1,6 @@
 /* The strip's mode and model menus (StripMenus.tsx): the context menu's
-   panel, opening upward from the strip, with a line under each choice. */
+   panel, opening upward from the strip. A mode has its line under it; a
+   model has a few words beside it, and the efforts are one scale. */
 .strip-menu {
   width: 340px;
   max-width: calc(100vw - 16px);
@@ -122,4 +123,93 @@
   border-color: color-mix(in srgb, var(--accent-ink) 40%, transparent);
   color: inherit;
   opacity: 0.75;
+}
+
+/* A model a row: its words beside its name, cut short when they don't fit. */
+.strip-tight .strip-row {
+  align-items: center;
+  padding: 5px 8px 5px 4px;
+}
+.strip-tight .strip-row-text {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 10px;
+}
+.strip-tight .strip-row-label {
+  flex: none;
+  min-width: 50px;
+}
+.strip-tight .strip-row-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.strip-tight .strip-row-key {
+  margin-top: 0;
+}
+/* The efforts as one scale: a step a level, filled up to the ticked one. */
+.strip-scale {
+  padding: 2px 4px 2px;
+}
+.strip-steps {
+  display: flex;
+  gap: 2px;
+}
+.strip-step {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 7px 3px 5px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+.strip-step.is-hover {
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+  color: var(--text);
+}
+.strip-step-bar {
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  transition: background-color var(--t-micro) var(--ease-smooth);
+}
+.strip-step.is-on .strip-step-bar {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.strip-step.is-current .strip-step-bar {
+  background: var(--accent);
+}
+.strip-step.is-current {
+  color: var(--text);
+  font-weight: 550;
+}
+.strip-step-word {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.strip-scale-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  padding: 2px 4px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.strip-scale-line span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.strip-scale-line kbd {
+  flex: none;
 }
