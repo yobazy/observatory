@@ -80,7 +80,7 @@ import { holdsPrWork } from "./autoclean";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
 import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, safeMark } from "./verdicts";
-import { archiveChecks, fileReport, observatoryLead, threadsFor } from "./leadReportRunner";
+import { archiveChecks, archiveForLead, fileReport, observatoryLead, threadsFor } from "./leadReportRunner";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
 import { followReports, openAsk, sendReply } from "./workerReportRunner";
@@ -509,11 +509,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     },
     reply: (agentId, answer) => sendReply(leadId, agentId, answer),
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
-    archive: (agentId) => {
-      const a = getState().agents[agentId];
-      if (!a) throw new Error("that thread is gone");
-      closeThread(a);
-    },
+    archive: (agentId) => archiveForLead(projectId, agentId),
     remove: async (branch) => {
       const s = getState();
       const wt = inProject((w) => worktreeName(w) === branch && !w.is_main);

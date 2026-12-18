@@ -4,7 +4,7 @@
 //! The token goes to curl on stdin, never as an argument, and is never
 //! logged or answered with: only its fingerprint is kept, to tell a new one.
 
-use super::{settle, Extra, Failure, Gate, Provider, Window, Windows};
+use super::{settle, Extra, Failure, Gate, Provider, Status, Window, Windows};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -404,7 +404,10 @@ pub(super) fn refresh(last: Option<Provider>, mut gate: Gate, now: u64) -> (Prov
         return (Provider::unavailable("claude", NOT_SIGNED_IN), gate);
     };
     let token = fingerprint(&creds.token);
-    if let Some(last) = last.as_ref().filter(|_| !gate.due(now, token)) {
+    // A good read whose window has reset since is stale at once: the 5
+    // minutes between reads don't hold it (a failure's backoff still does).
+    let reset = |p: &Provider| p.status == Status::Ok && p.windows.reset_since(p.updated_at, now);
+    if let Some(last) = last.as_ref().filter(|p| !gate.due(now, token) && !reset(p)) {
         return (last.clone(), gate);
     }
     let read = fetch(&creds.token, now);

@@ -1,12 +1,15 @@
 // leadReport.ts wired to the app: a lead's ARCHIVE reads each thread's reply
-// afresh, and its REPORT goes to Observatory's own lead.
+// afresh and waits on a thread you may still want, and its REPORT goes to
+// Observatory's own lead.
 import { allCards } from "./cards";
 import { bugReportLine, isObservatory, leadName, leadState } from "./lead";
-import type { DecideContext, LeadAction } from "./leadActions";
-import { archiveRefusal } from "./leadReport";
+import { draftFor } from "./drafts";
+import { tasksOf, type DecideContext, type LeadAction } from "./leadActions";
+import { archiveHold, archiveHoldLine, archiveRefusal, type ArchiveFacts } from "./leadReport";
 import { getState, type State } from "./store";
 import { logHandoff } from "./traffic";
-import { readTurnNow, safeMark } from "./verdicts";
+import type { Agent } from "./types";
+import { closeThread, readTurnNow, safeMark } from "./verdicts";
 
 /** Each thread a reply's ARCHIVE lines name in the lead's project, read
  *  now: null when its reply says ✅ Safe to close, else why not. */
@@ -21,6 +24,52 @@ export async function archiveChecks(projectId: string, actions: LeadAction[]): P
     out.set(a.agentId, archiveRefusal(t.status, turn ? (turn.saidEnd ?? turn.said ?? "") : null));
   }
   return out;
+}
+
+/** What archiveHold() goes by, of a thread as it is now. */
+function archiveFacts(projectId: string, a: Agent, now: number): ArchiveFacts {
+  const s = getState();
+  const sel = s.selectedSession;
+  return {
+    own: tasksOf(projectId).some((t) => t.agentId === a.id),
+    open: !!sel && "Agent" in sel && sel.Agent === a.id,
+    pinned: !!s.prefs.pinnedTasks?.[a.worktree_id]?.includes(a.id),
+    flagged: !!s.prefs.followUps?.[a.id] && !s.prefs.autoFollowUps?.[a.id],
+    queued: !!s.queue[a.id]?.length,
+    draft: draftFor(a.id) !== "",
+    rested: now - a.status_changed_at,
+  };
+}
+
+/** Held ARCHIVEs waiting their turn, by thread. */
+const later = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** A lead's ARCHIVE of a thread that said ✅ Safe to close: closed now, or
+ *  (thrown, for the lead to hear) held while you may still want it, and
+ *  closed after its rest if nothing has happened in it since. */
+export function archiveForLead(projectId: string, agentId: string) {
+  const a = getState().agents[agentId];
+  if (!a) throw new Error("that thread is gone");
+  const hold = archiveHold(archiveFacts(projectId, a, Date.now()));
+  if (!hold) return closeThread(a);
+  if (hold.retry !== null) archiveLater(projectId, agentId, a.status_changed_at, hold.retry);
+  throw new Error(archiveHoldLine(hold));
+}
+
+function archiveLater(projectId: string, agentId: string, restedSince: number, wait: number) {
+  clearTimeout(later.get(agentId));
+  later.set(
+    agentId,
+    setTimeout(() => {
+      later.delete(agentId);
+      const a = getState().agents[agentId];
+      // Worked again, closed or gone since: no longer the thread that was asked about.
+      if (!a || a.archived || a.status_changed_at !== restedSince) return;
+      const hold = archiveHold(archiveFacts(projectId, a, Date.now()));
+      if (!hold) closeThread(a);
+      else if (hold.retry !== null) archiveLater(projectId, agentId, restedSince, hold.retry);
+    }, wait),
+  );
 }
 
 /** Every thread as decide() sees it: its project, and whether it said ✅

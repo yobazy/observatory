@@ -12,11 +12,13 @@ import {
   isUrgent,
   leftText,
   level,
+  nextReset,
   percentText,
   planLabel,
   resetDuration,
   resetLabel,
   resetsIn,
+  rolled,
   sections,
   tightest,
   windowLabel,
@@ -162,4 +164,21 @@ test('plans, tooltips and overage read in words', () => {
   );
   assert.equal(extraText({ enabled: true, spent: 12, limit: 50, currency: 'USD' }), '$12.00 of $50.00 extra');
   assert.equal(extraText({ enabled: false, spent: 12, limit: 50, currency: 'USD' }), null);
+});
+
+test('a window whose reset has passed shows as started again at 0 with no countdown, and the soonest reset ahead says when to read again', () => {
+  const spent = prov({ session: win(100, 300, NOW + 10 * MIN), weekly: win(46, 10080, NOW + 2 * DAY), fableWeekly: win(58, 10080, NOW + 2 * DAY) });
+  const report = { providers: [spent] };
+  // Before the reset nothing changes: the same object, so nothing re-renders.
+  assert.equal(rolled(report, NOW + 9 * MIN), report);
+  assert.equal(nextReset(report, NOW), NOW + 10 * MIN);
+  // Once it passes: the session reads 0%, the others stand, the chip follows.
+  const after = rolled(report, NOW + 10 * MIN);
+  assert.deepEqual(after.providers[0].session, win(0, 300, null));
+  assert.deepEqual(after.providers[0].weekly, spent.weekly);
+  assert.equal(chipText(after.providers[0], 'compact', NOW + 10 * MIN), '58% Fable');
+  assert.equal(chipText(spent, 'compact', NOW + 9 * MIN), '100%');
+  assert.equal(nextReset(report, NOW + 10 * MIN), NOW + 2 * DAY);
+  assert.equal(nextReset({ providers: [prov()] }, NOW), null);
+  assert.equal(rolled(null, NOW), null);
 });
