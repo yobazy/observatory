@@ -4,6 +4,17 @@
 // out from what this app writes to the terminal, so a key that moves the
 // cursor or recalls history (arrows, ⌥←, Tab) leaves it unknown, and it's
 // left where it is. Pure, so its tests run under Node.
+import type { AgentKind } from "./types";
+
+/** `text` as the keys that put it on a prompt line, for an Enter of its own
+ *  to send. Claude Code takes one line as plain keystrokes (a paste would
+ *  fold into a "[Pasted text]" placeholder) and several as a bracketed
+ *  paste, so line breaks stay line breaks. Codex always gets the paste: it
+ *  reads keys arriving this fast as one, and the Enter after them as a line
+ *  break in it, so the reply sat in its box unsent. */
+export function promptKeys(kind: AgentKind | undefined, text: string): string {
+  return kind === "codex" || text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text;
+}
 
 /** The line's text, or null when it can't be told from the keys. */
 const lines = new Map<string, string | null>();
