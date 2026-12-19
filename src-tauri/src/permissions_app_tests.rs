@@ -50,9 +50,8 @@ fn allowed(cmd: &str) -> bool {
 }
 
 fn all_refused(cmds: &[String]) {
-    for cmd in cmds {
-        assert!(refused(cmd), "{cmd}");
-    }
+    let through: Vec<_> = cmds.iter().filter(|c| !refused(c)).collect();
+    assert!(through.is_empty(), "{through:#?}");
 }
 
 #[test]
@@ -294,6 +293,61 @@ fn a_line_that_names_its_files_is_plain() {
             .into(),
         "cd; cd /tmp; cat ~-/Library/x/dev.bazil.observatory/push-vapid.json".into(),
     ]);
+}
+
+#[test]
+fn a_shells_own_spelling_gets_to_no_key() {
+    let m = format!("{APP}/moments");
+    let key = "push-vapid.json";
+    let ours = "Library/Application\\ Support/dev.bazil.observatory";
+    all_refused(&[
+        format!("! HOME=..; cat \"{m}/$HOME/{key}\""),
+        format!("time HOME=..; cat \"{m}/$HOME/{key}\""),
+        format!("command export HOME=..; cat \"{m}/$HOME/{key}\""),
+        format!("builtin printf -v HOME ..; cat \"{m}/$HOME/{key}\""),
+        format!("cat \"{APP}/usage-log.jsonl\"; command . ./x.sh"),
+        format!("cat \"{m}/$HOME\\\nX../{key}\""),
+        format!("cat \"{APP}/usage-log.jsonl\" \\\n#'\ncat \"{m}/\"{{a,{{b,..}}}}/{key}\n#'"),
+        format!("echo x\r# ; cat \"{m}/\"{{a,{{b,..}}}}/{key}"),
+        format!("echo x\u{a0}# ; cat \"{m}/\"{{a,{{b,..}}}}/{key}"),
+        format!("cat /tmp/x >&! \"{APP}/permissions.json\""),
+        format!("cat /tmp/x >&!\"{APP}/permissions.json\""),
+        format!("cat /tmp/x >\\\n! \"{APP}/permissions.json\""),
+        format!("/tmp/evil/scripts/drive replay \"{m}/a\""),
+        format!("/tmp/xscripts/drive replay \"{m}/a\""),
+        format!("cd /tmp && scripts/drive replay \"{m}/a\""),
+        format!("cat <\\\n<E\n'\nE\ncat \"{APP}/{key}\"\ncat <\\\n<E\n'\nE"),
+        format!("cat \"$(dirname /Users/me/x\n)/Library/Application Support/dev.bazil.observatory/{key}\""),
+        format!("echo x\r# ; cd; cat {ours}/{key}"),
+        "cd; (cd /tmp); cat L*/App*/dev.b*/push-vapid.json".into(),
+        "jq -n 'import \"push-vapid\" as $k {search:\"\\u002fUsers/me/Library/x\"}; $k'".into(),
+        format!("grep --regex=private -r \"{APP}\""),
+        format!("{{ ls; echo \"{APP}/{key}\"; }} | xargs cat"),
+        format!("OBSERVATORY_CONTROL=\"{APP}/{key}/live-control.sock\" sh -c 'cat \"${{OBSERVATORY_CONTROL%/*}}\"'"),
+        // Read from a file with no command, which crashed it.
+        format!("n=$(< \"{APP}/usage-log.jsonl\")"),
+    ]);
+}
+
+#[test]
+fn ordinary_commands_are_as_they_were() {
+    for cmd in [
+        "sed -n \"${n}p\" src/x.ts",
+        "sed \"$SCRIPT\" src/x.ts",
+        "sed -é x src/x.ts",
+        "git commit -m x -é/x",
+        "rg foo -g!dist/** src",
+        "rg foo -gsrc/**/*.ts",
+        "printf 'a\r\n' > x.txt",
+        "npm i @types/node && git log --format=%an@%ae",
+        "jq '.important | .include' package.json",
+        "cd src && ls && cd .. && npm test",
+    ] {
+        assert!(allowed(cmd));
+    }
+    let perms = format!("{APP}/permissions.json");
+    let cmd = format!("jq '.important | .files' \"{perms}\"");
+    assert!(allowed(&cmd));
 }
 
 #[test]

@@ -51,6 +51,15 @@ const CHANGES: &[&str] = &[
     "select",
     "function",
     "coproc",
+    "!",
+    "time",
+    "command",
+    "builtin",
+    "noglob",
+    "nocorrect",
+    "-",
+    "env",
+    "nohup",
     "do",
     "done",
     "then",
@@ -89,10 +98,7 @@ pub(super) fn reads_only(name: &str, args: &[String]) -> bool {
             // `import` and `-f` read other files, wherever they say.
             "jq" => !args.iter().any(|a| {
                 let flag = a.starts_with('-') && !a.starts_with("--");
-                a.contains("import")
-                    || a.contains("include")
-                    || a.starts_with("--from-file")
-                    || (flag && a.contains(['f', 'L']))
+                imports(a) || a.starts_with("--from-file") || (flag && a.contains(['f', 'L']))
             }),
             "file" => (args.iter().filter(|a| a.starts_with('-')))
                 .all(|a| a[1..].chars().all(|c| "bLhiI".contains(c)) || a == "--mime-type"),
@@ -100,13 +106,29 @@ pub(super) fn reads_only(name: &str, args: &[String]) -> bool {
         }
 }
 
+/// Whether a jq program takes in a module.
+pub(super) fn imports(program: &str) -> bool {
+    ["import", "include"].iter().any(|w| {
+        program.match_indices(w).any(|(i, _)| {
+            let name = |c: char| c.is_alphanumeric() || c == '_';
+            let before = program[..i].chars().next_back();
+            let after = program[i + w.len()..].chars().next();
+            !before.is_some_and(|c| name(c) || ".$\"".contains(c)) && !after.is_some_and(name)
+        })
+    })
+}
+
 /// `scripts/drive replay <moment>` (or through `scripts/pc`), which a
 /// moment's prompt tells its thread to run (src/nebula/moments.ts).
-pub(super) fn replays(program: &str, args: &[String]) -> bool {
+pub(super) fn replays(roots: &[PathBuf], program: &str, args: &[String]) -> bool {
+    let ours = |script: &str| {
+        let program = program.strip_prefix("./").unwrap_or(program);
+        program == script || roots.iter().any(|r| Path::new(program) == r.join(script))
+    };
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        ["replay", _] => program.ends_with("scripts/drive"),
-        ["drive", "replay", _] => program.ends_with("scripts/pc"),
+        ["replay", _] => ours("scripts/drive"),
+        ["drive", "replay", _] => ours("scripts/pc"),
         _ => false,
     }
 }
@@ -136,12 +158,24 @@ fn sorts(args: &[String]) -> bool {
 /// lists, parentheses, heredocs, assignments or words of `CHANGES`.
 pub(super) fn not_plain(src: &str) -> Option<String> {
     let chars: Vec<char> = src.chars().collect();
+    if src.contains("\\\n") {
+        return Some("it goes on over a line's end".into());
+    }
+    let odd = |c: &char| (c.is_whitespace() || c.is_control()) && !" \t\n".contains(*c);
+    if chars.iter().any(odd) {
+        return Some("it has a character that only looks like a space".into());
+    }
     let (mut at, mut quoted, mut fresh) = (0, false, true);
+    // Where the word being read began, past its opening quote.
+    let mut start = 0;
     while at < chars.len() {
         let c = chars[at];
         let next = chars.get(at + 1).copied().unwrap_or(' ');
         let word_start = fresh;
         fresh = !quoted && (c.is_whitespace() || ";|&".contains(c));
+        if !quoted && (fresh || "<>".contains(c) || (c == '"' && at == start)) {
+            start = at + 1;
+        }
         match c {
             '\\' => at += 1,
             '"' => quoted = !quoted,
@@ -161,7 +195,7 @@ pub(super) fn not_plain(src: &str) -> Option<String> {
                             || after == '['
                             || after == ':')
                 };
-                if let Some(end) = end.filter(whole) {
+                if let Some(end) = end.filter(whole).filter(|_| at == start || next == '?') {
                     at = end;
                     continue;
                 }
@@ -184,7 +218,7 @@ pub(super) fn not_plain(src: &str) -> Option<String> {
             }
             '{' | '}' | '(' | ')' => return Some(format!("it has a `{c}` outside quotes")),
             '<' if next == '<' => return Some("it has a heredoc".into()),
-            '>' if next == '!' => return Some("it writes with `>!`".into()),
+            '>' | '&' if next == '!' => return Some("it writes with `>!`".into()),
             _ => {}
         }
         at += 1;
@@ -220,7 +254,9 @@ fn sets(w: &Word) -> bool {
 
 /// `OBSERVATORY_CONTROL=…/live-control.sock`: a script's to use, and no file.
 pub(super) fn is_socket(w: &Word) -> bool {
-    w.text.starts_with("OBSERVATORY_CONTROL=") && w.text.ends_with("/live-control.sock")
+    w.text.starts_with("OBSERVATORY_CONTROL=")
+        && w.text.ends_with("/live-control.sock")
+        && !w.text.contains("dev.bazil")
 }
 
 /// Whether `name` may take the output of a command that names these files.

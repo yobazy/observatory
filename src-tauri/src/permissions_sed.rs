@@ -59,7 +59,7 @@ pub(crate) fn does(args: &[&str]) -> Does {
             }
         } else {
             for (i, c) in a.char_indices().skip(1) {
-                let rest = &a[i + 1..];
+                let rest = &a[i + c.len_utf8()..];
                 match c {
                     'e' => {
                         given = true;

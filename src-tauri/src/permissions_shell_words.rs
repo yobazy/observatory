@@ -124,9 +124,15 @@ impl Walk<'_> {
         }
         for cwd in self.been.iter().filter(|d| !self.cwds.contains(d)) {
             for t in self.fill(&w.text, cwd) {
-                let p = follow(&cwd.join(t), &self.links);
-                if self.check.place(&p) == Place::Library {
-                    return Err(format!("{} can be in ~/Library.", p.display()));
+                let p = follow(&cwd.join(&t), &self.links);
+                let library = self.check.home.join("Library");
+                let globbed =
+                    w.glob && glob_meets(&self.resolve_pattern(cwd, &t), &library) == Some(true);
+                if globbed || matches!(self.check.place(&p), Place::Library | Place::Secrets) {
+                    return Err(format!(
+                        "{} can be in ~/Library, or hold keys.",
+                        p.display()
+                    ));
                 }
             }
         }
@@ -204,7 +210,7 @@ impl Walk<'_> {
                 }
                 Cand::Unknown(tail) => {
                     self.known_head(w)?;
-                    if !tail.contains('\n')
+                    if !w.text.contains("<<")
                         && tail.split('/').any(|c| c.eq_ignore_ascii_case(APP_FOLDER))
                     {
                         return Err(format!("`{}` can reach Observatory's keys.", w.text));
@@ -276,11 +282,11 @@ impl Walk<'_> {
                 .filter(|_| t.len() > 2 && !t.starts_with("--"))
             {
                 match rest.chars().nth(1) {
-                    Some('/' | '~' | '$' | '.') => rest[1..].to_string(),
+                    Some('/' | '~' | '$' | '.') => rest.chars().skip(1).collect(),
                     // After other flags: `-cC/x`, `-uo~/x`.
                     _ => match rest.find(['/', '~']) {
-                        Some(i) => rest[i..].to_string(),
-                        None => continue,
+                        Some(i) if !rest.contains('*') => rest[i..].to_string(),
+                        _ => continue,
                     },
                 }
             } else if t.starts_with('-') || assignment(t).is_some() {

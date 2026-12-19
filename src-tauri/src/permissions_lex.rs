@@ -159,7 +159,8 @@ impl Lexer {
                     self.heredoc_bodies();
                     continue;
                 }
-                c if c.is_whitespace() => self.end_word(),
+                // Any other space (a carriage return) is part of a word.
+                ' ' | '\t' => self.end_word(),
                 '<' | '>' => {
                     self.redirect();
                     continue;
@@ -365,13 +366,19 @@ impl Lexer {
             self.in_word = false;
         }
         self.end_word();
+        // An operator can be split by a line continuation.
+        for n in 1..3 {
+            while (self.peek(n), self.peek(n + 1)) == (Some('\\'), Some('\n')) {
+                self.chars.drain(self.at + n..self.at + n + 2);
+            }
+        }
         let c = self.chars[self.at];
         let rest: String = self.chars[self.at..].iter().take(3).collect();
         let (len, pending) = if rest.starts_with("<<") && self.at < self.arithmetic {
             self.at += 2;
             return;
-        } else if rest.starts_with(">>!") {
-            (3, Pending::Redirect(true)) // zsh's `>>|`
+        } else if [">>!", ">&!", ">&|"].iter().any(|o| rest.starts_with(o)) {
+            (3, Pending::Redirect(true)) // zsh's, as `>>|` is
         } else if rest.starts_with(">!") {
             (2, Pending::Redirect(true))
         } else if rest.starts_with("<<<") {

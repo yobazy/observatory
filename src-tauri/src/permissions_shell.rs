@@ -220,7 +220,7 @@ impl Walk<'_> {
         }
         let cmds = lex(src);
         for (i, cmd) in cmds.iter().enumerate() {
-            self.shown = self.depth == 0 && !cmds.get(i + 1).is_some_and(|c| c.piped);
+            self.shown = self.depth == 0 && !cmds[i + 1..].iter().any(|c| c.piped);
             if self.check.late() {
                 return Err(
                     "Run free took too long to read this command, so it refuses it.".into(),
@@ -294,7 +294,8 @@ impl Walk<'_> {
         }
         let Some(at) = found.at else {
             if let Some(p) = self.app.first() {
-                return Err(not_a_reader(&words[0].text, p));
+                let first = words.first().map_or("<", |w| w.text.as_str());
+                return Err(not_a_reader(first, p));
             }
             self.assign(words);
             return Ok(());

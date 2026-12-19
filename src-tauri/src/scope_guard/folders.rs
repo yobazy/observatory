@@ -143,8 +143,11 @@ pub(crate) fn app_reads(home: &Path, p: &Path) -> bool {
 /// Whether `pattern`, a word with a glob or a variable in it, can match
 /// something in `~/Library` a thread may not read.
 pub(super) fn globs_library(home: &Path, pattern: &Path) -> bool {
-    let meets =
-        in_library(home, pattern) || glob_meets(pattern, &home.join("Library")) == Some(true);
+    let library = home.join("Library");
+    // `~/*` lists it; only what goes into it counts. `/**` is mostly text.
+    let into =
+        pattern.components().count() > library.components().count() && !pattern.starts_with("/**");
+    let meets = in_library(home, pattern) || (into && glob_meets(pattern, &library) == Some(true));
     meets && !app_pattern(home, pattern)
 }
 
@@ -179,7 +182,9 @@ impl TaskGuard<'_> {
         let mut text = command.to_lowercase();
         text.retain(|c| !matches!(c, '\'' | '"' | '\\'));
         let near = in_library(&self.home, &self.cwd)
-            || (text.contains("library") && text.contains("observatory"));
+            || command.contains("$'")
+            || (text.contains("library")
+                && (text.contains("observatory") || text.contains(['*', '?', '['])));
         near.then(|| library_refusal(&self.roots, &self.home, &self.cwd, command))?
     }
 }

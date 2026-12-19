@@ -2,10 +2,10 @@
 //! has the rules), what a sed script does to files, and the few programs that
 //! matter when only `~/Library` does: what the scope guard asks.
 
-use super::super::app::{filters, not_a_reader, plain_wrapper, reads_only, replays};
+use super::super::app::{filters, imports, not_a_reader, plain_wrapper, reads_only, replays};
 use super::super::lex::{Cmd, Word};
 use super::super::{sed, Place};
-use super::{follow, Cand, Found, Step, Use, Walk, SHELLS};
+use super::{assignment, follow, Cand, Found, Step, Use, Walk, SHELLS};
 
 impl Walk<'_> {
     /// What Observatory's own files ask of a command: one that names them
@@ -25,7 +25,7 @@ impl Walk<'_> {
                 && rest_words
                     .last()
                     .is_some_and(|w| self.names_app(w) || w.text.starts_with('-'));
-            if into || !(reads_only(name, rest) || replays(program, rest)) {
+            if into || !(reads_only(name, rest) || self.replays(program, rest)) {
                 return Err(not_a_reader(name, p));
             }
             if let Some(w) = found.wrapped.iter().find(|w| !plain_wrapper(w)) {
@@ -38,20 +38,9 @@ impl Walk<'_> {
         if cmd.piped && !filters(name, rest) {
             self.guesses(format!("`{name}` takes what's piped to it"));
         }
-        if name == "jq" {
-            // A module's folder is in the program: `import "x" as $x {search: "/y"}`.
-            for text in rest.iter().filter(|a| a.contains("search")) {
-                for dir in text.split('"').filter(|t| t.starts_with(['/', '~', '.'])) {
-                    let text = dir.to_string();
-                    self.path(
-                        &Word {
-                            text,
-                            ..Word::default()
-                        },
-                        Use::Named,
-                    )?;
-                }
-            }
+        // A module's folder is in the program, spelled any way it likes.
+        if name == "jq" && rest.iter().any(|a| imports(a) && a.contains("search")) {
+            return Err("This jq program reads a module from a folder it names itself.".into());
         }
         if !matches!(name, "sed" | "gsed") {
             return Ok(());
@@ -78,12 +67,15 @@ impl Walk<'_> {
                 return Err("Run free never runs a sed script that runs commands (`e`).".into());
             }
         }
-        if does.unread
-            && !rest
-                .iter()
-                .any(|a| a.starts_with("-f") || a.starts_with("--fi"))
+        // A script it can't read still names what it names.
+        for t in rest
+            .iter()
+            .filter(|_| does.unread)
+            .flat_map(|a| a.split_whitespace())
         {
-            self.asks("Run free can't read this sed script, so it asks.");
+            if t.starts_with(['/', '~']) {
+                self.path(&word(&t.to_string()), Use::Named)?;
+            }
         }
         Ok(())
     }
@@ -95,13 +87,19 @@ impl Walk<'_> {
         if !self.check.only_library {
             return Self::named(words);
         }
+        // A variable's value counts where it's used, unless it's the app's.
+        let elsewhere = |w: &Word| {
+            assignment(&w.text).is_some() && !w.text.to_lowercase().contains("observatory")
+        };
+        let words: Vec<Word> = words.iter().filter(|w| !elsewhere(w)).cloned().collect();
+        let words = &words[..];
         if matches!(name, "echo" | "printf") && self.shown {
             return Vec::new();
         }
         let given = |w: &Word| {
             let t = &w.text;
-            t.starts_with("--regexp")
-                || t.starts_with("--file")
+            t.starts_with("--reg")
+                || t.starts_with("--fi")
                 || (t.starts_with('-') && !t.starts_with("--") && t.contains(['e', 'f']))
         };
         let greps = matches!(name, "grep" | "egrep" | "fgrep" | "rg");
@@ -130,6 +128,13 @@ impl Walk<'_> {
         for d in dirs {
             self.been.push(follow(&cwd.join(d), &self.links));
         }
+    }
+
+    /// A moment's replay, by the project's own script from its own folder.
+    fn replays(&self, program: &str, rest: &[String]) -> bool {
+        self.been.is_empty()
+            && self.check.place(&self.check.cwd) == Place::Project
+            && replays(&self.check.roots, program, rest)
     }
 
     fn names_app(&self, w: &Word) -> bool {
