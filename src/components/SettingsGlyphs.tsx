@@ -57,6 +57,8 @@ const PATHS: Record<SettingsTab | "Defaults", ReactNode> = {
   ),
   // A key cap: ⌘.
   Shortcuts: <path d="M6 6h4v4H6zM6 6V4.5A1.5 1.5 0 1 0 4.5 6zM10 6V4.5A1.5 1.5 0 1 1 11.5 6zM6 10v1.5A1.5 1.5 0 1 1 4.5 10zM10 10v1.5a1.5 1.5 0 1 0 1.5-1.5z" {...stroke} />,
+  // A prompt and its cursor, with no window round it.
+  "Terminal app": <path d="m2.75 4.25 4 3.75-4 3.75M8.5 12h4.75" {...stroke} />,
   // A flask.
   Experimental: <path d="M6.25 1.75h3.5M6.75 1.75v4.5L2.6 12.6a1 1 0 0 0 .85 1.65h9.1a1 1 0 0 0 .85-1.65L9.25 6.25v-4.5M4.4 9.75h7.2" {...stroke} />,
 };

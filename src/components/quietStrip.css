@@ -2,12 +2,6 @@
    sky in the theme's raised colour, the night band dark in every theme, the
    hours along a ground line, and two handles on quiet hours' edges. Under it,
    the legend and the typed times share a line. */
-.setting > .quiet-strip {
-  grid-column: 1 / -2;
-}
-.setting > .quiet-strip {
-  margin-top: -4px;
-}
 .quiet-strip.is-off {
   opacity: 0.45;
 }
@@ -196,11 +190,4 @@
   .quiet-handle-knob {
     transition: none;
   }
-}
-
-/* The row's hint floats up when something in it has focus; over the strip
-   it would hide what's being dragged, so not for the strip's handles and
-   typed times. */
-.settings-pane:not(.is-filtering) .setting:not(.is-hint-open):has(> .quiet-strip :focus) > .setting-text > .setting-hint {
-  opacity: 0;
 }

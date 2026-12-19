@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { ProjectCard } from "../nebula/cards";
 import { checkSharedPath, suggestSharedFiles } from "../nebula/sharedFiles";
 import { newSuggestions, sharedFilesOf, withMode, withShared, withoutShared, type SharedFile, type SharedMode } from "../nebula/sharedFileList";
-import { Setting } from "./SettingsKit";
+import { More, Setting } from "./SettingsKit";
 
 const MODES: { id: SharedMode; label: string; title: string }[] = [
   { id: "copy", label: "Copy", title: "The worktree gets its own copy" },
@@ -48,9 +48,12 @@ export function SharedFilesRow({ card, root, patch }: { card: ProjectCard; root:
           Shared files
         </label>
         <span className="setting-hint">
-          Files git doesn't carry that each new worktree gets from the main checkout, before its setup script. Copy gives it its own (a copy-on-write
-          clone where the disk allows); Link points at the main checkout's, so one node_modules serves them all. A missing one is skipped and one the
-          worktree has is kept: .observatory/setup.log says which.
+          Files git doesn't carry, such as .env, that each new worktree gets from the main checkout.{" "}
+          <More>
+            Copy gives it its own (a copy-on-write
+            clone where the disk allows); Link points at the main checkout's, so one node_modules serves them all. A missing one is skipped and one the
+            worktree has is kept: .observatory/setup.log says which.
+          </More>
         </span>
       </div>
       {list.length > 0 && (

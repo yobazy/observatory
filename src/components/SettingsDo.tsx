@@ -8,7 +8,7 @@ import { intentWorld } from "../nebula/intentWorld";
 import { getState, useAppState } from "../nebula/store";
 import { savePrefs } from "../nebula/theme";
 import { modelDeps } from "./PaletteDo";
-import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
 
 const TEST_TEXT = "open the matrix";
 
@@ -41,15 +41,18 @@ export function DoCommands() {
             Read commands with a local model
           </label>
           <span className="setting-hint" id="set-do-model-hint">
-            When ⌘K finds no command in what you typed, the model below reads it and offers its guess as a Do row. Your
-            project and thread names go only to this endpoint, and nothing goes when this is off.
+            When ⌘K finds no command in what you typed, the model below reads it and offers its guess as a Do row.{" "}
+            <More>
+              Your
+              project and thread names go only to this endpoint, and nothing goes when this is off.
+            </More>
           </span>
         </div>
         <Switch id="set-do-model" on={settings.on} describedBy="set-do-model-hint" onChange={(on) => save({ on })} />
       </Setting>
       {settings.on && (
         <>
-          <Setting id="do-endpoint">
+          <Setting id="do-endpoint" sub>
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-do-endpoint">
                 Endpoint
@@ -63,7 +66,7 @@ export function DoCommands() {
               onCommit={(endpoint) => save({ endpoint: endpoint || undefined })}
             />
           </Setting>
-          <Setting id="do-model-name">
+          <Setting id="do-model-name" sub>
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-do-model-name">
                 Model
@@ -77,24 +80,27 @@ export function DoCommands() {
               onCommit={(model) => save({ model: model || undefined })}
             />
           </Setting>
-          <Setting id="do-test" stack>
+          <Setting id="do-test" sub stack>
             <div className="setting-text">
               <span className="setting-label">Test the model</span>
-              <span className="setting-hint">Asks it “{TEST_TEXT}” and says what came back and how long it took. The first ask after a while loads the model.</span>
-            </div>
-            <span className="do-test">
-              <button type="button" className="btn btn-sm" disabled={test?.busy} onClick={() => void runTest()}>
+              <span className="setting-hint">Asks it “{TEST_TEXT}” and says what came back and how long it took.{" "}
+              <More>
+                The first ask after a while loads the model.
+                </More></span>
+                </div>
+                <span className="do-test">
+                <button type="button" className="btn btn-sm" disabled={test?.busy} onClick={() => void runTest()}>
                 {test?.busy ? "Asking…" : "Test"}
-              </button>
-              {test?.answer && (
+                </button>
+                {test?.answer && (
                 <span className={`do-test-result${test.answer.kind === "guess" ? " is-ok" : " is-trouble"}`} role="status">
-                  {testLine(test.answer)}
+                {testLine(test.answer)}
                 </span>
-              )}
-            </span>
-          </Setting>
-        </>
-      )}
-    </Group>
-  );
-}
+                )}
+                </span>
+                </Setting>
+                </>
+                )}
+                </Group>
+                );
+                }

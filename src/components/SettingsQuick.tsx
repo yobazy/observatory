@@ -2,7 +2,7 @@
 // Quick buttons send (quickCommands.ts), with add, edit, delete and reorder.
 // Every change saves as it's made, like the rest of Settings.
 import { useEffect, useRef, useState } from "react";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 import { flash, getState, sortedProjects, useAppState } from "../nebula/store";
 import {
   finishQuick,
@@ -58,8 +58,11 @@ export function QuickCommandsSettings() {
           <span className="setting-label">Quick commands</span>
           <span className="setting-hint">
             Prompts and terminal text you send to the thread you're on, from ⌘K (“Quick: …”) or the Quick button above
-            its terminal and beside the Read view's reply box. A prompt sent mid-turn waits for the turn to end. Start one
-            with ! to run it as a shell command in a Claude Code thread.
+            its terminal and beside the Read view's reply box.{" "}
+            <More>
+              A prompt sent mid-turn waits for the turn to end. Start one
+              with ! to run it as a shell command in a Claude Code thread.
+            </More>
           </span>
         </div>
         {list.length === 0 && !editing && <p className="quick-empty">No quick commands yet.</p>}

@@ -11,7 +11,7 @@ import { savePrefs } from "../nebula/theme";
 import { machineList, peersText, withPaired, type Peer } from "../nebula/machines";
 import { pairInput } from "../nebula/machinePair";
 import { retryHub } from "../nebula/hubs";
-import { Setting } from "./SettingsKit";
+import { More, Setting } from "./SettingsKit";
 import "./pairMachine.css";
 
 /** Ask the machine to forget this Mac (when it's paired and reached), and
@@ -53,8 +53,11 @@ export function PairMachine({ here }: { here?: string }) {
       <div className="setting-text">
         <span className="setting-label">Pair with a machine</span>
         <span className="setting-hint">
-          Run <code>observatory pair</code> on it, then give its address and code here, or paste the link it prints. This Mac
-          gets a key of its own there, which that machine can revoke. A development build of the app reaches a machine only this way.
+          Run <code>observatory pair</code> on it, then give its address and code here, or paste the link it prints.{" "}
+          <More>
+            This Mac
+            gets a key of its own there, which that machine can revoke. A development build of the app reaches a machine only this way.
+          </More>
         </span>
       </div>
       <form

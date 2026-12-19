@@ -1,4 +1,3 @@
-import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS, SETTINGS_TABS, type SettingsTab } from "../nebula/settingsRows";
 import { settingsEntries } from "../nebula/settingsIndex";
@@ -6,33 +5,23 @@ import { changedCounts, changedRows, resetFor, settingDefaults, type ChangeCtx }
 import { useSettingsFind } from "./SettingsFind";
 import { SettingsNav } from "./SettingsNav";
 import { SettingsPage } from "./SettingsSummary";
-import { ChangedRows, Group, Rows, Setting, Switch } from "./SettingsKit";
+import { ChangedRows, Group, Rows } from "./SettingsKit";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { AutomationsSettings, DispatchSettings } from "./SettingsDispatch";
-import { AGENTS_HEAD, dataRows, EXPERIMENTAL, harnessRows, loadSettings, MACHINE_ROWS, SESSIONS, TUI_APPEARANCE, TUI_BEHAVIOUR, TUI_SOUNDS, WORKTREES, writeProjectSetting, writeSetting, type Row, type Settings } from "../nebula/settings";
+import { AGENTS_HEAD, dataRows, EXPERIMENTAL, loadSettings, MACHINE_ROWS, SESSIONS, TUI_APPEARANCE, TUI_BEHAVIOUR, TUI_SOUNDS, WORKTREES, writeProjectSetting, writeSetting, type Row, type Settings } from "../nebula/settings";
 import { savePrefs } from "../nebula/theme";
-import { ColorTheme, ModeSetting, ThemeSetting } from "./SettingsTheme";
-import { LINE_HEIGHTS, SIZE_MAX, SIZE_MIN, TERM_FONTS, termFont } from "../nebula/termfont";
-import { openLeadChat } from "../nebula/leadCalls";
 import { Shortcuts } from "./SettingsHotkeys";
-import { chosenEditor, useEditors } from "./Editor";
-import { pickFolder } from "../nebula/client";
 import { Updates } from "./SettingsUpdates";
-import { ClosingThreads, ThreadRows } from "./SettingsThreads";
-import { leadState } from "../nebula/lead";
-import { ASK_LINE_TEMPLATE, countsText, DEFAULT_TOP_MODEL, TOP_LEAD_NAME, TOP_NOTES, type LogCounts } from "../nebula/leadAsk";
-import { answerCounts, defaultTopFolder, levelFlash, openAnswersLog, removeTopLead, setLeadLevel, setTopLeadModel, setTopLeadPet, startTopLead } from "../nebula/leadRunner";
-import { petOf } from "../nebula/leadChat";
-import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
-import { LeadAvatar } from "./LeadAvatar";
-import { LeadStateMark, openLeadSettings } from "./LeadDialog";
-import { ContextMenu } from "./Menu";
+import { ThreadsSettings } from "./SettingsThreads";
+import { Appearance } from "./SettingsAppearance";
+import { LeadsSettings } from "./SettingsLeads";
+import { CodeEditor, MenuBar, Previews } from "./SettingsPreviews";
+import { AgentTable } from "./SettingsHarness";
 import { useCards } from "../nebula/cards";
 import { resetCard } from "../nebula/machineLevelRunner";
 import { ProjectsNav, ProjectsSection, projectsView } from "./SettingsProjects";
-import { levelOf } from "../nebula/leadLevel";
-import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
+import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
 import { SessionHealth } from "./HealthSettings";
 import { QuickCommandsSettings } from "./SettingsQuick";
 import { PrivacySettings } from "./SettingsPrivacy";
@@ -118,17 +107,13 @@ export function SettingsView() {
     ) : t === "Sessions" ? (
       <>
         <Group>{rows(SESSIONS)}</Group>
-        <ClosingThreads />
-        <ThreadRows />
+        <ThreadsSettings />
         <Group title="Worktrees">
           {rows(WORKTREES)}
           <CodeEditor />
+          <WorktreeCleanup />
         </Group>
-        <WorktreeCleanup />
         <Drafting />
-        <Group title="Terminal app" note="only changes how the TUI behaves">
-          {rows(TUI_BEHAVIOUR)}
-        </Group>
       </>
     ) : t === "Reading & previews" ? (
       <>
@@ -143,12 +128,12 @@ export function SettingsView() {
     ) : t === "Agents" ? (
       <>
         <Group title="New tasks">{rows(AGENTS_HEAD)}</Group>
+        <AgentTable settings={settings} save={save} />
         <StartingAgents />
-        <AgentCliUpdates />
-        <StatusHooks />
         <SessionHealth />
+        <StatusHooks />
+        <AgentCliUpdates />
         <Handoffs />
-        {harnessRows().map((h) => <Group key={h.title} title={h.title}>{rows(h.rows)}</Group>)}
       </>
     ) : t === "Quick commands" ? (
       <QuickCommandsSettings />
@@ -171,14 +156,17 @@ export function SettingsView() {
         <QuietHours />
         <PhonePushes />
         <PhoneNotifications or={<MenuBar />} />
-        <Group title="Terminal app" note="only the TUI plays these">
-          {rows(TUI_SOUNDS)}
-        </Group>
       </>
     ) : t === "Privacy" ? (
       <PrivacySettings />
     ) : t === "Shortcuts" ? (
       <Shortcuts />
+    ) : t === "Terminal app" ? (
+      <>
+        <Group title="How it looks">{rows(TUI_APPEARANCE)}</Group>
+        <Group title="How it behaves">{rows(TUI_BEHAVIOUR)}</Group>
+        <Group title="Sounds">{rows(TUI_SOUNDS)}</Group>
+      </>
     ) : (
       <Group>{rows(EXPERIMENTAL)}</Group>
     );
@@ -252,562 +240,11 @@ export function SettingsView() {
                 )}
               </>
             ) : (
-              <SettingsPage tab={tab} settings={settings}>{tabContent(tab)}</SettingsPage>
+              <SettingsPage tab={tab} settings={settings} project={tab === "Projects" && page !== DEFAULTS_PAGE}>{tabContent(tab)}</SettingsPage>
             )}
           </div>
         </div>
       </ChangedRows.Provider>
     </section>
-  );
-}
-
-const PLACEMENTS = [
-  { id: "over", label: "Over the terminal" },
-  { id: "beside", label: "Beside it" },
-] as const;
-
-/** Previews of files agents make (Preview.tsx): where they open, and what
- *  opens them. */
-function Previews() {
-  const { prefs } = useAppState();
-  const placement = prefs.previewPlacement ?? "over";
-  return (
-    <Group title="Previews">
-      <Setting id="preview-placement">
-        <div className="setting-text">
-          <span className="setting-label" id="preview-place-label">
-            Open previews
-          </span>
-          <span className="setting-hint">
-            Clicking a path in a terminal opens the file: an HTML mockup, a Markdown doc, an image.
-          </span>
-        </div>
-        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="preview-place-label">
-          {PLACEMENTS.map((p) => (
-            <button
-              key={p.id}
-              role="radio"
-              aria-checked={placement === p.id}
-              className={placement === p.id ? "is-on" : ""}
-              onClick={() => void savePrefs({ ...prefs, previewPlacement: p.id })}
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting id="preview-hover">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-preview-hover">
-            Preview on hover
-          </label>
-          <span className="setting-hint">Resting the pointer on a path shows a small preview of the file.</span>
-        </div>
-        <Switch
-          id="set-preview-hover"
-          on={prefs.previewOnHover !== false}
-          onChange={(on) => void savePrefs({ ...prefs, previewOnHover: on })}
-        />
-      </Setting>
-      <Setting id="preview-shown-files">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-preview-shown">
-            Open files agents show
-          </label>
-          <span className="setting-hint">
-            When an agent runs <code>nebula open</code> on a file, it opens in the preview.
-          </span>
-        </div>
-        <Switch
-          id="set-preview-shown"
-          on={prefs.previewShownFiles !== false}
-          onChange={(on) => void savePrefs({ ...prefs, previewShownFiles: on })}
-        />
-      </Setting>
-      <Setting id="dev-servers">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-dev-in-app">
-            Open dev servers here
-          </label>
-          <span className="setting-hint">
-            A dev server's address opens in the preview, with its errors a click from the agent. Off, it opens in
-            your browser.
-          </span>
-        </div>
-        <Switch
-          id="set-dev-in-app"
-          on={prefs.devServersInApp !== false}
-          onChange={(on) => void savePrefs({ ...prefs, devServersInApp: on })}
-        />
-      </Setting>
-    </Group>
-  );
-}
-
-/** Every project's lead, one row each: its face, whether it runs, its
- *  level, and Edit… for the rest (LeadDialog). Projects without one are
- *  offered after, so a lead can be started from here too. */
-function ProjectLeadsList() {
-  const cards = useCards();
-  const { projects, agents, machineOf } = useAppState();
-  const all = Object.values(projects).sort((a, b) => a.name.localeCompare(b.name));
-  const rows = all.flatMap((p) => {
-    const lead = cards[p.id]?.lead;
-    return lead ? [{ id: p.id, name: p.name, lead }] : [];
-  });
-  const without = all.filter((p) => !cards[p.id]?.lead);
-  const [adding, setAdding] = useState<{ x: number; y: number } | null>(null);
-  const addBtn = useRef<HTMLButtonElement>(null);
-  return (
-    <Setting id="project-leads" stack search={`personality instructions pet looks like ${rows.map((r) => r.name).join(" ")}`}>
-      <div className="setting-text">
-        <span className="setting-hint">
-          One thread per project that hears of its tasks and answers their questions. The app refuses anything above a lead's level,
-          and keeps it to its own project's folder, threads and worktrees.
-        </span>
-      </div>
-      {rows.length > 0 && (
-        <ul className="lead-rows" aria-label="Project leads">
-          {rows.map((r) => {
-            const state = leadState(r.lead, agents);
-            return (
-              <li key={r.id} className="lead-row">
-                <LeadAvatar pet={petOf(r.lead, r.name)} size={28} />
-                <span className="lead-row-name">
-                  <span>{machineOf[r.id] ? `${r.name} on ${machineOf[r.id]}` : r.name}</span>
-                  <LeadStateMark state={state} small />
-                </span>
-                <LevelPicker
-                  id={`set-lead-level-${r.id}`}
-                  compact
-                  level={levelOf(r.lead)}
-                  onPick={(level) => {
-                    setLeadLevel(r.id, r.lead, level);
-                    flash(levelFlash(r.name, level));
-                  }}
-                />
-                <button className="btn btn-sm" onClick={() => openLeadSettings(r.id)} aria-label={`Edit ${r.name}'s lead`}>
-                  Edit…
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {without.length > 0 && (
-        <div className="setting-inline">
-          <button
-            ref={addBtn}
-            className="btn btn-sm"
-            aria-haspopup="menu"
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setAdding({ x: r.left, y: r.bottom + 4 });
-            }}
-          >
-            {rows.length ? "Add a lead…" : "Start a project's first lead…"}
-          </button>
-          {adding && (
-            <ContextMenu
-              {...adding}
-              label="Projects without a lead"
-              // From the button, so focus comes back to it when the dialog closes.
-              items={without.map((p) => ({ label: p.name, run: () => (addBtn.current?.focus(), openLeadSettings(p.id)) }))}
-              onClose={() => setAdding(null)}
-            />
-          )}
-        </div>
-      )}
-    </Setting>
-  );
-}
-
-/** The top lead over every project, today's answers from the leads, and
- *  the ask line for a CLAUDE.md (leadAsk.ts). */
-function LeadsSettings() {
-  const { prefs, agents } = useAppState();
-  const top = prefs.topLead;
-  const state = leadState(top, agents);
-  const [folder, setFolder] = useState(top?.path ?? "");
-  const [model, setModel] = useState(top?.model || DEFAULT_TOP_MODEL);
-  const [notes, setNotes] = useState(top?.notes || TOP_NOTES);
-  const [busy, setBusy] = useState(false);
-  const [counts, setCounts] = useState<LogCounts | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const agent = top ? agents[top.agentId] : undefined;
-  const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-  useEffect(() => {
-    if (!folder) void defaultTopFolder().then((f) => setFolder((now) => now || f)).catch(() => {});
-    let live = true;
-    const load = () => void answerCounts().then((c) => live && setCounts(c)).catch(() => live && setCounts(null));
-    load();
-    const timer = setInterval(load, 30_000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const start = () => {
-    if (!folder.trim()) return flash("Pick the folder the top lead runs in.");
-    setBusy(true);
-    startTopLead({ path: folder.trim(), model, notes: notes.trim() || TOP_NOTES })
-      .then(() => flash(`Started the top lead as ${TOP_LEAD_NAME}`))
-      .catch((e) => flash(`Couldn't start the top lead: ${errText(e)}`, 6000))
-      .finally(() => setBusy(false));
-  };
-  const pickModel = (next: string) => {
-    setModel(next);
-    if (!top || !next.trim() || next.trim() === top.model) return;
-    setTopLeadModel(top, next)
-      .then(() => flash(state === "running" ? `Restarted the top lead on ${next.trim()}` : `The top lead will use ${next.trim()}`))
-      .catch((e) => flash(`Couldn't switch the top lead's model: ${errText(e)}`));
-  };
-
-  return (
-    <>
-      <Group title="Project leads">
-        <ProjectLeadsList />
-      </Group>
-      <Group title="Top lead">
-        <Setting id="top-lead" stack>
-          <div className="setting-text">
-            <span className="setting-label">
-              Over every project{" "}
-              {state !== "none" && (
-                <LeadStateMark state={state} small />
-              )}
-            </span>
-            <span className="setting-hint">
-              {state === "stopped"
-                ? "Its thread was archived or deleted, so tasks only ask their project's lead. Restart starts a fresh one from its notes."
-                : `One thread over every project, named ${TOP_LEAD_NAME}. Tasks ask it about other projects; it answers facts and past decisions with a source from its notes, the projects' CLAUDE.md and README, memory and your vault, passes a question about one project to that project's lead, and sends anything else back to you. It never acts on a question. Off until you start it; it costs nothing till then.`}
-            </span>
-          </div>
-          <div className="setting-inline top-lead-fields">
-            <label className="card-cap">
-              folder
-              <input
-                className="setting-input"
-                value={folder}
-                onChange={(e) => setFolder(e.target.value)}
-                disabled={state === "running"}
-                spellCheck={false}
-                aria-label="The folder the top lead runs in"
-              />
-            </label>
-            {state !== "running" && (
-              <button
-                className="btn btn-sm"
-                onClick={() => void pickFolder(folder || undefined, "Choose where the top lead runs").then((d) => d && setFolder(d))}
-              >
-                Choose…
-              </button>
-            )}
-          </div>
-          <div className="setting-inline top-lead-fields">
-            <ModelPicker model={model} label="The top lead's model" onPick={pickModel} />
-            <label className="card-cap">
-              notes
-              <input
-                className="setting-input"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                disabled={state === "running"}
-                spellCheck={false}
-                aria-label="The top lead's notes file"
-              />
-            </label>
-          </div>
-          {top && (
-            <div className="setting-inline top-lead-fields">
-              <PetPicker
-                pet={petOf(top, null)}
-                label="What the top lead looks like"
-                onPick={(pet) => void setTopLeadPet(top, pet).then(() => flash(`The top lead is a ${pet.kind} now`))}
-              />
-            </div>
-          )}
-          <div className="setting-inline">
-            {state === "running" && agent && (
-              <button
-                className="link-btn"
-                onClick={() => openLeadChat(agent.id)}
-              >
-                Open its desk
-              </button>
-            )}
-            <button
-              className="btn"
-              disabled={busy}
-              onClick={start}
-              title={state === "running" ? "Archive its thread and start a fresh one from its notes" : undefined}
-            >
-              {busy ? "Starting…" : state === "none" ? "Start the top lead" : "Restart"}
-            </button>
-            {state !== "none" &&
-              (removing ? (
-                <span className="lead-confirm">
-                  Remove the top lead?
-                  <button
-                    className="btn btn-sm btn-danger"
-                    onClick={() => {
-                      setRemoving(false);
-                      void removeTopLead().then(
-                        (how) => flash(how === "archived" ? "The top lead is off, and its thread is archived" : "The top lead is off"),
-                        (e) => flash(`Couldn't archive the top lead's thread, so it's still on: ${errText(e)}`),
-                      );
-                    }}
-                  >
-                    Remove
-                  </button>
-                  <button className="btn btn-sm" autoFocus onClick={() => setRemoving(false)}>
-                    Keep it
-                  </button>
-                </span>
-              ) : (
-                <button className="link-btn hint lead-remove" onClick={() => setRemoving(true)}>
-                  Remove…
-                </button>
-              ))}
-          </div>
-        </Setting>
-      </Group>
-      <Group title="How tasks ask a lead">
-        <Setting id="lead-answers">
-          <div className="setting-text">
-            <span className="setting-label">Answers</span>
-            <span className="setting-hint is-shown">
-              {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."} Every lead writes one line per answer to{" "}
-              <code>answers.log</code> beside its notes.
-            </span>
-          </div>
-          <button
-            className="btn"
-            onClick={() => void openAnswersLog().catch((e) => flash(`Couldn't open the log: ${errText(e)}`))}
-          >
-            Open the log
-          </button>
-        </Setting>
-        <Setting id="ask-line" stack>
-          <div className="setting-text">
-            <span className="setting-label">Ask a lead first</span>
-            <span className="setting-hint">
-              Dispatch's tasks and Start task get this line when a lead is running. For threads you start yourself, put it in a
-              project's <code>CLAUDE.md</code>, with the project's name.
-            </span>
-          </div>
-          <pre className="handoff-text">{ASK_LINE_TEMPLATE}</pre>
-          <div>
-            <button
-              className="btn btn-sm"
-              onClick={() =>
-                void writeClipboard(ASK_LINE_TEMPLATE)
-                  .then(() => {
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1800);
-                  })
-                  .catch(() => flash("Couldn't copy it; select the text instead."))
-              }
-            >
-              {copied ? "Copied" : "Copy the ask line"}
-            </button>
-          </div>
-        </Setting>
-      </Group>
-    </>
-  );
-}
-
-/** What each face is shown setting: a Claude Code turn in miniature, with
- *  the characters that tell faces apart (0O 1lI {} =>). */
-const FONT_SAMPLE = `> why are synonyms ignored?
-
-● Read(src/search/analyzer.ts)
-  ⎿  Read 168 lines
-● Rebuild drops the filter:
-  if (opts.rebuild) f = [];
-  0O 1lI {} => !== +12 −3`;
-
-/** The terminal's type, picked by seeing each face set the same text. */
-function TerminalType() {
-  const { prefs } = useAppState();
-  const font = termFont(prefs);
-  const face = TERM_FONTS.find((f) => f.family === font.family) ?? TERM_FONTS[0];
-  return (
-    <Group title="Terminal text">
-      <Setting id="terminal-size">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-term-size">
-            Size
-          </label>
-          <span className="setting-hint">⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.</span>
-        </div>
-        <div className="stepper">
-          <button
-            className="btn btn-sm"
-            aria-label="Smaller"
-            disabled={font.size <= SIZE_MIN}
-            onClick={() => void savePrefs({ ...prefs, terminalFontSize: font.size - 1 })}
-          >
-            −
-          </button>
-          <output id="set-term-size" className="stepper-value" aria-live="polite">
-            {font.size} pt
-          </output>
-          <button
-            className="btn btn-sm"
-            aria-label="Larger"
-            disabled={font.size >= SIZE_MAX}
-            onClick={() => void savePrefs({ ...prefs, terminalFontSize: font.size + 1 })}
-          >
-            +
-          </button>
-        </div>
-      </Setting>
-      <Setting id="terminal-line-spacing">
-        <div className="setting-text">
-          <span className="setting-label" id="term-line-label">
-            Line spacing
-          </span>
-        </div>
-        <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="term-line-label">
-          {LINE_HEIGHTS.map((l) => (
-            <button
-              key={l.value}
-              role="radio"
-              aria-checked={font.lineHeight === l.value}
-              className={font.lineHeight === l.value ? "is-on" : ""}
-              onClick={() => void savePrefs({ ...prefs, terminalLineHeight: l.value })}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
-      </Setting>
-      <Setting id="terminal-font" stack>
-        <div className="setting-text">
-          <span className="setting-label" id="term-font-label">
-            Font
-          </span>
-          <span className="setting-hint">Each is set in your size and spacing. Picking one changes the terminal now.</span>
-        </div>
-        <div className="font-picks" role="radiogroup" aria-labelledby="term-font-label">
-          {TERM_FONTS.map((f) => (
-            <button
-              key={f.id}
-              role="radio"
-              aria-checked={face.id === f.id}
-              className={`font-pick${face.id === f.id ? " is-on" : ""}`}
-              onClick={() => void savePrefs({ ...prefs, terminalFont: f.id })}
-            >
-              <span className="font-pick-head">
-                <span className="font-pick-name">{f.label}</span>
-                <span className="font-pick-note">{f.note}</span>
-              </span>
-              <span
-                className="font-pick-sample"
-                style={{ fontFamily: f.family, fontSize: font.size, lineHeight: font.lineHeight }}
-                aria-hidden
-              >
-                {FONT_SAMPLE}
-              </span>
-            </button>
-          ))}
-        </div>
-      </Setting>
-    </Group>
-  );
-}
-
-function Appearance({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
-  const { prefs } = useAppState();
-  return (
-    <>
-      <Group title="Desktop app">
-        <ModeSetting />
-        <ThemeSetting />
-        <ColorTheme settings={settings} save={save} />
-        <Setting id="sidebar-cat">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-pet">
-              Pet
-            </label>
-            <span className="setting-hint">Your pet in the window's corner: say what you want and it starts the thread. Drag it to the other side. And a cat that keeps a working thread company in the Read view.</span>
-          </div>
-          <Switch id="set-pet" on={prefs.pet !== false} onChange={(on) => void savePrefs({ ...prefs, pet: on })} />
-        </Setting>
-        <Setting id="status-bar">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-status-bar">
-              Status bar
-            </label>
-            <span className="setting-hint">A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon. Right-click it to pick what it shows.</span>
-          </div>
-          <Switch id="set-status-bar" on={prefs.statusBar !== false} onChange={(on) => void savePrefs({ ...prefs, statusBar: on })} />
-        </Setting>
-        <SidebarLayoutSetting />
-      </Group>
-      <TerminalType />
-      <Group title="Terminal app" note="only changes how the TUI looks">
-        <Rows rows={TUI_APPEARANCE} settings={settings} save={save} />
-      </Group>
-    </>
-  );
-}
-
-/** Closing the window keeps the app in the menu bar (desktop.ts). */
-function MenuBar() {
-  const { prefs } = useAppState();
-  return (
-    <Group title="Menu bar">
-      <Setting id="menu-bar">
-        <div className="setting-text">
-          <label className="setting-label" htmlFor="set-menubar">
-            Keep running in the menu bar
-          </label>
-          <span className="setting-hint">
-            Closing the window hides it. The menu bar icon counts tasks waiting on you; ⌘Q quits.
-          </span>
-        </div>
-        <Switch id="set-menubar" on={prefs.keepInMenuBar !== false} onChange={(on) => void savePrefs({ ...prefs, keepInMenuBar: on })} />
-      </Setting>
-    </Group>
-  );
-}
-
-/** What a branch's </> button opens its checkout in (Editor.tsx). */
-function CodeEditor() {
-  const { prefs } = useAppState();
-  const editors = useEditors();
-  const editor = chosenEditor(editors);
-  return (
-    <Setting id="code-editor">
-      <div className="setting-text">
-        <label className="setting-label" htmlFor="set-editor">
-          Code editor
-        </label>
-        <span className={`setting-hint${editors.length === 0 ? " is-shown" : ""}`}>
-          What a branch's {"</>"} button opens its checkout in.{" "}
-          {editors.length === 0 && "No editor this app knows was found in Applications."}
-        </span>
-      </div>
-      <select
-        id="set-editor"
-        className="setting-input"
-        value={editor ?? ""}
-        disabled={!editors.length}
-        onChange={(e) => void savePrefs({ ...prefs, editor: e.target.value })}
-      >
-        {editors.map((e) => (
-          <option key={e} value={e}>
-            {e}
-          </option>
-        ))}
-      </select>
-    </Setting>
   );
 }

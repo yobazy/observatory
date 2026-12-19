@@ -35,11 +35,11 @@ export function LevelPicker({ id, level, onPick, compact }: { id: string; level:
 /** A lead's model, picked from Haiku, Sonnet and Opus (a saved model that
  *  isn't one of them shows as "Custom: <model>"). What a pick does is the
  *  caller's: the lead dialog waits for Restart, the top lead restarts. */
-export function ModelPicker({ model, label, onPick }: { model: string; label: string; onPick: (model: string) => void }) {
+export function ModelPicker({ model, label, cap = "model", onPick }: { model: string; label: string; cap?: string; onPick: (model: string) => void }) {
   const options = leadModelOptions(model);
   return (
     <label className="card-cap lead-model-pick">
-      model
+      {cap}
       <select className="lead-model" value={model.trim()} onChange={(e) => onPick(e.target.value)} aria-label={label}>
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -53,11 +53,11 @@ export function ModelPicker({ model, label, onPick }: { model: string; label: st
 
 /** Which pixel-pets animal a lead is (S27): its face in the sidebar and
  *  its chat (S30). */
-export function PetPicker({ pet, label, onPick }: { pet: LeadPet; label: string; onPick: (pet: LeadPet) => void }) {
+export function PetPicker({ pet, label, cap = "looks like", onPick }: { pet: LeadPet; label: string; cap?: string; onPick: (pet: LeadPet) => void }) {
   const kinds = [...new Set(PET_CHOICES.map((c) => c.kind))];
   return (
     <label className="card-cap lead-pet-pick">
-      looks like
+      {cap}
       <LeadAvatar pet={pet} size={34} />
       <select
         value={petKey(pet)}

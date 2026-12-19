@@ -269,7 +269,7 @@ test('the request carries the six tools, the names, temperature 0 and /no_think'
   assert.match(system.content, /Projects: garden; blog\n/);
   assert.match(system.content, /Threads \(name, project\): Blog redesign \(blog\); Old docs \(garden\)\n/);
   assert.match(system.content, /Pages: Threads; Threads › Needs you; .*Decisions; .*Map\n/);
-  assert.match(system.content, /Settings tabs: Appearance; .*Shortcuts; Experimental\n/);
+  assert.match(system.content, /Settings tabs: Appearance; .*Experimental; Projects\n/);
   assert.match(system.content, /Open thread: Old docs\n/);
   assert.ok(system.content.endsWith('/no_think'));
 });

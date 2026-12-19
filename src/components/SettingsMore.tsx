@@ -9,7 +9,7 @@ import { previewCleanup } from "../nebula/cleanupRunner";
 import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "../nebula/cleanupPolicy";
 import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
-import { Group, InfoToggle, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { HANDOFF_INSTRUCTION } from "../nebula/handoff";
 export { AgentCliUpdates } from "./SettingsAgentCli";
@@ -23,15 +23,17 @@ export function Drafting() {
   const { prefs } = useAppState();
   return (
     <Group title="Drafting messages">
-      <Setting id="draft-command">
+      <Setting id="draft-command" stack>
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-draft">
             Draft command
           </label>
           <span className="setting-hint">
-            Draft beside Commit & push and Open PR runs this in the worktree with the diff on its input, and puts
-            what it writes in a box for you to edit. Give it tools that only read; <code>--strict-mcp-config</code> keeps
-            your MCP servers out of it.
+            The agent CLI behind Draft, beside Commit & push and Open PR.{" "}
+            <More>
+              It runs in the worktree with the diff on its input, and what it writes is yours to edit. Give it tools that only read; <code>--strict-mcp-config</code> keeps
+              your MCP servers out of it.
+            </More>
           </span>
         </div>
         <TextSetting
@@ -75,23 +77,26 @@ export function WorktreeCleanup() {
   };
   const going = list?.filter((v) => !v.keep) ?? [];
   return (
-    <Group title="Old worktrees">
+    <>
       <Setting id="cleanup">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-cleanup">
             Clean up old worktrees on their own
           </label>
           <span className="setting-hint">
-            Removes a worktree and its branch once it's done with. Never the main checkout, one with a thread still open,
-            uncommitted or unpushed work, a pinned thread, or anything outside the project's worktree folder. You see
-            the list and OK it before the first one goes.
+            Removes a worktree and its branch once it's done with.{" "}
+            <More>
+              Never the main checkout, one with a thread still open,
+              uncommitted or unpushed work, a pinned thread, or anything outside the project's worktree folder. You see
+              the list and OK it before the first one goes.
+            </More>
           </span>
         </div>
         <Switch id="set-cleanup" on={policy.on === true} onChange={(on) => save({ ...policy, on: on || undefined })} />
       </Setting>
       {policy.on && (
         <>
-          <Setting id="cleanup-merged">
+          <Setting id="cleanup-merged" sub>
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-cleanup-merged">
                 When its PR merged
@@ -100,7 +105,7 @@ export function WorktreeCleanup() {
             </div>
             <Switch id="set-cleanup-merged" on={policy.merged !== false} onChange={(on) => save({ ...policy, merged: on ? undefined : false })} />
           </Setting>
-          <Setting id="cleanup-idle">
+          <Setting id="cleanup-idle" sub>
             <div className="setting-text">
               <label className="setting-label" htmlFor="set-cleanup-days">
                 When nobody has touched it for
@@ -126,12 +131,11 @@ export function WorktreeCleanup() {
               days
             </span>
           </Setting>
-          <Setting id="cleanup-keep">
+          <Setting id="cleanup-keep" sub>
             <div className="setting-text">
               <span className="setting-label" id="cleanup-keep-label">
                 Keep one that has
               </span>
-              <InfoToggle />
               <span className="setting-hint">Files git ignores are things like a .env; build output and node_modules don't count.</span>
             </div>
             <div className="segmented segmented-sm" role="radiogroup" aria-labelledby="cleanup-keep-label">
@@ -145,7 +149,7 @@ export function WorktreeCleanup() {
               })}
             </div>
           </Setting>
-          <Setting id="cleanup-list" stack>
+          <Setting id="cleanup-list" sub stack>
             <div className="setting-text">
               <span className="setting-label">
                 {policy.confirmed ? "Running on its own" : "What it would remove now"}
@@ -179,7 +183,7 @@ export function WorktreeCleanup() {
           </Setting>
         </>
       )}
-    </Group>
+    </>
   );
 }
 
@@ -232,8 +236,7 @@ export function StatusHooks() {
         <div className="setting-text">
           <span className="setting-label">Remove Observatory's status hooks</span>
           <span className="setting-hint">
-            Takes Observatory's five entries out of every worktree's <code>.claude/settings.local.json</code> and turns
-            them off. nebula's hooks and your own stay.
+            Turns them off and takes them out of every worktree. nebula's hooks and your own stay.
           </span>
         </div>
         <button className="btn" disabled={busy} onClick={() => void remove()}>
@@ -257,7 +260,7 @@ export function StartingAgents() {
             Trust new worktrees for the agent
           </label>
           <span className="setting-hint">
-            A task&apos;s prompt isn&apos;t held up by a &quot;trust this folder?&quot; menu in a worktree Observatory just made.
+            Skips the &quot;trust this folder?&quot; question in a worktree Observatory just made.
           </span>
           <details className="setting-more">
             <summary>What it writes</summary>
@@ -323,8 +326,11 @@ export function SidebarLayoutSetting() {
           One-column sidebar
         </label>
         <span className="setting-hint">
-          Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side. Either way ⌘B hides the list and
-          leaves the rail.
+          Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.{" "}
+          <More>
+            Either way ⌘B hides the list and
+            leaves the rail.
+          </More>
         </span>
       </div>
       <Switch id="set-river" on={layout === "river"} onChange={(on) => setSidebarPrefs({ layout: on ? "river" : "columns" })} />

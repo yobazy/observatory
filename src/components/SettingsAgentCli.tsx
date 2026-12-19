@@ -5,7 +5,7 @@ import { savePrefs } from "../nebula/theme";
 import { useAppState } from "../nebula/store";
 import { checkAgentClis, updateAgentCli, useAgentCli } from "../nebula/agentCli";
 import { statusLine } from "../nebula/agentCliCheck";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 
 export function AgentCliUpdates() {
   const { prefs } = useAppState();
@@ -19,10 +19,11 @@ export function AgentCliUpdates() {
             Tell me when an agent CLI has an update
           </label>
           <span className="setting-hint">
-            Soon after launch and then daily, compares the Claude Code, Codex, Pi and OpenCode you have installed with
-            their newest release on npm, and offers to update them the way they were installed (npm, Homebrew or the
-            CLI's own updater). Nothing updates until you click. Running threads keep their version; new threads use
-            the new one.
+            Checks Claude Code, Codex, Pi and OpenCode after launch and daily. Nothing updates until you click.{" "}
+            <More>
+              It offers to update each the way it was installed (npm, Homebrew or the CLI's own updater). Running threads keep their version; new threads use
+              the new one.
+            </More>
           </span>
         </div>
         <Switch id="set-agent-cli-check" on={on} onChange={(v) => void savePrefs({ ...prefs, agentCliCheck: v ? undefined : false })} />

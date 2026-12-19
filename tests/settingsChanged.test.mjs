@@ -98,6 +98,12 @@ test("a project's commands are changed for the project shown, and reset clears t
   assert.deepEqual(resetFor(D, 'project-run', ctx({ settings, repo: '/repos/demo' })), { kind: 'project', repo: '/repos/demo', field: 'run_command' });
 });
 
+test("a helper's own rows count as changed only while it is on, since they show only then", () => {
+  const prefs = { triageStaleDays: 3, parkDays: 30, reviewCommand: 'codex review' };
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs }))], ['review-command']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, triageOn: true } }))].sort(), ['review-command', 'triage-on', 'triage-stale']);
+});
+
 test("cleanup's rules count as changed only while cleanup is on, and resetting one asks for the list again", () => {
   const off = ctx({ prefs: { cleanup: { merged: false, idleDays: 14 } } });
   assert.deepEqual([...changedRows(D, HAND_ROWS, off)], []);
@@ -133,15 +139,15 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'ask-line',
     // Keeping main up to date (S87): kept by the machine (sync/store.rs).
     'main-sync-default',
-    // Drafted from the project's files, or picked by whether it's a git repo:
-    // there's no one default to compare with.
-    'project-description',
-    'project-skills',
-    'project-task-kinds',
+    // Picked by whether it's a git repo: there's no one default to compare with.
     'project-where',
     // S87, by the machine, as above.
     'project-main-sync',
     'project-lead',
+    // Drafted from the project's files.
+    'project-description',
+    'project-skills',
+    'project-task-kinds',
     'project-scheduling',
     // This Mac's phone server (S74) and pairing: the system's state, not a pref.
     'phone-serve',

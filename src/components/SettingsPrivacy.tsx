@@ -8,7 +8,7 @@ import { openInApp } from "../nebula/openInApp";
 import { parsePeers } from "../nebula/machines";
 import { metricsHub, metricsOn } from "../nebula/metricsDesktop";
 import { IS_WEB } from "../web/platform";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 
 export function PrivacySettings() {
   return (
@@ -55,7 +55,7 @@ function WorkflowMetrics() {
                 ? `This machine, and sent to ${hub.name}, which counts them with the phone's.`
                 : peers.length
                   ? "This machine only."
-                  : "This machine only. Add pc under General › Other machines to send them there."}
+                  : "This machine only. Add pc under Machines to send them there."}
           </span>
         </div>
         {!IS_WEB && peers.length > 0 && (
@@ -118,8 +118,7 @@ function UsageLog() {
             Keep a usage log
           </label>
           <span className="setting-hint">
-            Notes what you click, the views and dialogs you open and for how long, the shortcuts you press and the
-            errors you hit, in a file on this Mac. Never what you type. Nothing is sent anywhere.
+            What you click and open, shortcuts and errors, in a file on this Mac. Never what you type, and nothing is sent.
           </span>
         </div>
         <Switch id="set-use-log" on={prefs.keepUseLog === true} onChange={(on) => void savePrefs({ ...prefs, keepUseLog: on })} />
@@ -143,7 +142,10 @@ function UsageLog() {
           <span className="setting-label">Marked moments</span>
           <span className="setting-hint">
             <kbd>⇧⌘M</kbd> saves the last minute of this log, what’s on screen and a picture of it to a folder,
-            and copies its path. Kept in memory until you press it, whether or not the log is on.
+            and copies its path.{" "}
+            <More>
+              Kept in memory until you press it, whether or not the log is on.
+            </More>
           </span>
         </div>
         <button className="btn" onClick={() => void showMoments()}>

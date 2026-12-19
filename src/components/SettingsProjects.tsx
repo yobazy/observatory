@@ -2,15 +2,16 @@
 // project (ProjectPage.tsx), listed down Settings' side under Projects. Which
 // page shows is the store's `settingsProject` (openSettings), else the
 // project you're in.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { homeCard, isFolderKey, type Cards } from "../nebula/cards";
 import type { Settings } from "../nebula/settings";
 import { DEFAULTS_PAGE } from "../nebula/settingsRows";
-import { setState, sortedProjects, type State } from "../nebula/store";
+import { setState, sortedProjects, useAppState, type State } from "../nebula/store";
 import { ProjectPage, type ProjectTarget } from "./ProjectPage";
 import { ProjectDefaults } from "./ProjectPageRows";
 import { ProjectIcon } from "./ProjectIcon";
 import { SectionGlyph } from "./SettingsGlyphs";
+import { ChangedDot } from "./SettingsNav";
 
 /** Every page Projects has: each project, then Home when it's a plain folder. */
 export function projectTargets(app: State, cards: Cards): ProjectTarget[] {
@@ -60,8 +61,23 @@ export function ProjectsSection(p: { page: ProjectTarget | typeof DEFAULTS_PAGE;
   return project ?? <ProjectDefaults />;
 }
 
-/** The entries under Projects down Settings' side: the defaults, then each project. */
+/** Projects listed before Show all: enough for the ones you're in and out of. */
+const LISTED = 6;
+
+/** The entries under Projects down Settings' side: the defaults, then the
+ *  first few projects in the sidebar's order, the one you're in and the one
+ *  on show among them. Show all opens the rest, with a box to find one. */
 export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onTab: boolean; changed: { defaults: number; page: number } }) {
+  const { selectedProject } = useAppState();
+  const [all, setAll] = useState(false);
+  const [find, setFind] = useState("");
+  const words = find.trim().toLowerCase();
+  const kept = new Set([...(p.onTab && p.page ? [p.page] : []), ...(selectedProject ? [selectedProject] : [])]);
+  const extra = p.list.slice(LISTED).filter((t) => kept.has(t.key)).length;
+  const shown = all
+    ? p.list.filter((t) => t.name.toLowerCase().includes(words))
+    : p.list.filter((t, i) => i < LISTED - extra || kept.has(t.key));
+  const open = (key: string) => setState({ settingsTab: "Projects", settingsProject: key });
   const entry = (key: string, label: ReactNode, title: string, n: number) => {
     const on = p.onTab && p.page === key;
     return (
@@ -70,15 +86,10 @@ export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onT
         className={`settings-tab settings-project-tab${on ? " is-on" : ""}`}
         aria-current={on ? "page" : undefined}
         title={title}
-        onClick={() => setState({ settingsTab: "Projects", settingsProject: key })}
+        onClick={() => open(key)}
       >
         <span className="settings-project-name">{label}</span>
-        {on && n > 0 && (
-          <span className="settings-tab-changed">
-            {n}
-            <span className="sr-only"> changed</span>
-          </span>
-        )}
+        {on && n > 0 && <ChangedDot n={n} />}
       </button>
     );
   };
@@ -93,7 +104,22 @@ export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onT
         "What every project follows unless it sets its own",
         p.changed.defaults,
       )}
-      {p.list.map((t) =>
+      {all && (
+        <input
+          type="search"
+          className="setting-input settings-project-find"
+          placeholder="Find a project"
+          aria-label="Find a project"
+          value={find}
+          spellCheck={false}
+          autoFocus
+          onChange={(e) => setFind(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && shown[0]) open(shown[0].key);
+          }}
+        />
+      )}
+      {shown.map((t) =>
         entry(
           t.key,
           <>
@@ -103,6 +129,19 @@ export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onT
           t.folder,
           p.changed.page,
         ),
+      )}
+      {all && !shown.length && <p className="settings-project-none">No project called that.</p>}
+      {p.list.length > LISTED && (
+        <button
+          className="settings-tab settings-project-more"
+          aria-expanded={all}
+          onClick={() => {
+            setAll(!all);
+            setFind("");
+          }}
+        >
+          {all ? "Show fewer" : `Show all ${p.list.length} projects`}
+        </button>
       )}
     </>
   );

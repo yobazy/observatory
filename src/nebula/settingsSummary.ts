@@ -248,6 +248,8 @@ export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: Summary
       return privacy(prefs, state);
     case "Shortcuts":
       return shortcuts(prefs);
+    case "Terminal app":
+      return "The nebula TUI's own settings. Nothing here changes this app.";
     case "Experimental":
       return experimental(state);
   }

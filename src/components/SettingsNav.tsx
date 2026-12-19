@@ -15,6 +15,15 @@ const WITHOUT_N8N = SETTINGS_NAV.map((g) => ({ ...g, tabs: g.tabs.filter((t) => 
 /** A Projects page's value in the narrow select. */
 const PAGE = "page:";
 
+/** A section with rows you've changed: a dot, and how many on hover. */
+export function ChangedDot({ n }: { n: number }) {
+  return (
+    <span className="settings-tab-changed" title={`${n} changed`}>
+      <span className="sr-only">{n} changed</span>
+    </span>
+  );
+}
+
 export function SettingsNav(p: {
   field: ReactNode;
   tab: SettingsTab;
@@ -48,11 +57,11 @@ export function SettingsNav(p: {
           className={`settings-changed-only${p.changedOnly ? " is-on" : ""}`}
           aria-pressed={p.changedOnly}
           disabled={!p.changedOnly && total === 0}
-          title={total === 0 ? "Every setting is at its default" : "Show only the settings you've changed"}
+          title={total === 0 ? "Every setting is at its default" : p.changedOnly ? "Back to every setting" : "Show only the settings you've changed"}
           onClick={p.onChangedOnly}
         >
-          Show changed only
-          {total > 0 && <span className="settings-changed-total">{total}</span>}
+          Changed settings
+          <span className="settings-changed-total">{total}</span>
         </button>
       </div>
       <select
@@ -111,10 +120,7 @@ export function SettingsNav(p: {
                   {filtering
                     ? n > 0 && <span className="settings-tab-count">{n}</span>
                     : n > 0 && (
-                        <span className="settings-tab-changed">
-                          {n}
-                          <span className="sr-only"> changed</span>
-                        </span>
+                        <ChangedDot n={n} />
                       )}
                 </button>
               );

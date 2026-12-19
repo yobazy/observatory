@@ -13,13 +13,16 @@ export const ChangedRows = createContext<{ changed: Set<string>; reset: (id: str
 });
 
 /** One row of Settings, by the id search, ⌘K and links open it by
- *  (settingsRows.ts). Changed from its default, its label gets a dot and the
- *  row a ↺ that shows on hover or focus. */
-export function Setting({ id, stack, search, children }: { id: string; stack?: boolean; search?: string; children: ReactNode }) {
+ *  (settingsRows.ts). Its text is on the left and its control on the right;
+ *  `stack` puts a control that needs the width under the text, `sub` sets a
+ *  row in under the switch that shows it, and `cell` is one control in a
+ *  table (SettingsHarness.tsx), its label kept for screen readers. Changed
+ *  from its default, its label gets a dot and the row a ↺ that shows on
+ *  hover or focus, in the card's own margin so controls still line up. */
+export function Setting({ id, stack, sub, cell, search, children }: { id: string; stack?: boolean; sub?: boolean; cell?: boolean; search?: string; children: ReactNode }) {
   const { changed, reset } = useContext(ChangedRows);
   const on = changed.has(id);
   const label = settingEntry(id)?.label ?? "this setting";
-  const [hintOpen, setHintOpen] = useState(false);
   const hintId = useId();
   const row = useRef<HTMLDivElement>(null);
   // A hand-written row's hint, tied to its control for screen readers, as
@@ -41,11 +44,11 @@ export function Setting({ id, stack, search, children }: { id: string; stack?: b
   return (
     <div
       ref={row}
-      className={`setting${stack ? " setting-stack" : ""}${on ? " is-changed" : ""}${hintOpen ? " is-hint-open" : ""}`}
+      className={`setting${stack ? " setting-stack" : ""}${sub ? " setting-sub" : ""}${cell ? " setting-cell" : ""}${on ? " is-changed" : ""}`}
       data-setting={id}
       data-search={search}
     >
-      <HintToggle.Provider value={{ open: hintOpen, toggle: () => setHintOpen((o) => !o), label }}>{children}</HintToggle.Provider>
+      <RowLabel.Provider value={label}>{children}</RowLabel.Provider>
       {on && (
         <button
           type="button"
@@ -66,33 +69,25 @@ export function Setting({ id, stack, search, children }: { id: string; stack?: b
   );
 }
 
-/** The row's ⓘ, for a label that can't explain itself: it shows the row's
- *  hint in place, and hides it again. */
-const HintToggle = createContext<{ open: boolean; toggle: () => void; label: string } | null>(null);
+/** The row's name, for what's inside it to be called by. */
+const RowLabel = createContext("this setting");
 
-export function InfoToggle() {
-  const at = useContext(HintToggle);
-  if (!at) return null;
+/** The rest of a hint: a row says what it does in a line, and what else
+ *  there is to know waits behind More. Search reads it and shows it. */
+export function More({ children }: { children: ReactNode }) {
+  const label = useContext(RowLabel);
+  const [open, setOpen] = useState(false);
   return (
-    <button
-      type="button"
-      className={`setting-info${at.open ? " is-on" : ""}`}
-      aria-expanded={at.open}
-      aria-label={`About ${at.label}`}
-      title={at.open ? "Hide what it does" : "What it does"}
-      onClick={at.toggle}
-    >
-      <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden>
-        <circle cx="6" cy="6" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.1" />
-        <path d="M6 5.25v3.25" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-        <circle cx="6" cy="3.5" r="0.75" fill="currentColor" />
-      </svg>
-    </button>
+    <>
+      <span className="setting-hint-more" hidden={!open}>
+        {children}{" "}
+      </span>
+      <button type="button" className="setting-more-btn" aria-expanded={open} aria-label={`${open ? "Less" : "More"} about ${label}`} onClick={() => setOpen(!open)}>
+        {open ? "Less" : "More"}
+      </button>
+    </>
   );
 }
-
-/** Rows whose label can't explain itself, by key: they carry an ⓘ. */
-const INFO_ROWS = new Set(["prewarm_agents", "prewarm_sessions", "preset_text", "session_idle_timeout", "show_all_worktrees", "remember_harness"]);
 
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): components/settings/section-layout/SettingsGroup.tsx
 /** A group of rows in a rounded card, its title above it. */
@@ -122,17 +117,18 @@ export function Rows({ rows, settings, save }: { rows: Row[]; settings: Settings
   );
 }
 
-function SettingRow({ row, v, save }: { row: Row; v: unknown; save: (k: string, v: unknown) => void }) {
+/** One row declared as data; with `of` ("Codex"), one control in a table,
+ *  named for what it belongs to. */
+export function SettingRow({ row, v, save, of }: { row: Row; v: unknown; save: (k: string, v: unknown) => void; of?: string }) {
   const id = `set-${row.key}`;
   const hint = `${id}-hint`;
   return (
-    <Setting id={row.key}>
+    <Setting id={row.key} cell={!!of}>
       <div className="setting-text">
         <label className="setting-label" htmlFor={id}>
+          {of && `${of}: `}
           {row.label}
-          {row.tui && <span className="setting-tag">TUI</span>}
         </label>
-        {INFO_ROWS.has(row.key) && <InfoToggle />}
         <span className="setting-hint" id={hint}>
           {row.hint}
         </span>

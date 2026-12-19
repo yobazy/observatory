@@ -69,18 +69,18 @@ export function ThemeSetting() {
         </span>
         <span className="setting-hint">The window’s colors, in the appearance above. The iPhone app has the same themes, in its own Settings.</span>
       </div>
-      <div className="looks" role="radiogroup" aria-labelledby="look-label">
+      <div className="looks theme-looks" role="radiogroup" aria-labelledby="look-label">
         {LOOKS.map((look) => (
           <button
             key={look.id}
             role="radio"
             aria-checked={current === look.id}
+            title={look.note}
             className={`look${current === look.id ? " is-on" : ""}`}
             onClick={() => void savePrefs({ ...prefs, look: look.id })}
           >
             <LookPreview look={look} shade={shade} />
             <span className="look-name">{look.label}</span>
-            <span className="look-note">{look.note}</span>
           </button>
         ))}
       </div>

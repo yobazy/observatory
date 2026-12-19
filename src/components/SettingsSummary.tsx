@@ -12,7 +12,7 @@ import { metricsHub } from "../nebula/metricsDesktop";
 import { H24 } from "./SettingsNotify";
 import { firstInstance, useN8n } from "../nebula/n8nLoad";
 
-export function SettingsPage({ tab, settings, children }: { tab: SettingsTab; settings: Settings; children: ReactNode }) {
+export function SettingsPage({ tab, settings, project, children }: { tab: SettingsTab; settings: Settings; project: boolean; children: ReactNode }) {
   const { prefs, projects, agents } = useAppState();
   const cards = useCards();
   const update = useUpdateState();
@@ -29,9 +29,11 @@ export function SettingsPage({ tab, settings, children }: { tab: SettingsTab; se
     h24: H24,
     n8n: { instance: inst, snapshot: inst ? (n8n.snapshots[inst.id] ?? null) : null, now: Date.now() },
   });
+  // A project's page has its own name at the top (ProjectPage.tsx).
+  if (project) return children;
   return (
     <>
-      <h2 className="settings-section-title">{tab}</h2>
+      <h2 className="settings-section-title">{tab === "Projects" ? "Project defaults" : tab}</h2>
       <p className="settings-summary">{line}</p>
       {children}
     </>

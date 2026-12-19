@@ -31,11 +31,11 @@ export const SESSIONS: Row[] = [
 export const WORKTREES: Row[] = [
   { type: "text", key: "worktree_base_branch", label: "Worktree base branch", hint: "Branch new worktrees start from. Empty is origin's default branch.", def: "", placeholder: "auto" },
   { type: "bool", key: "delete_empty_worktree", label: "Delete emptied worktree", hint: "Deleting a worktree's last session deletes the worktree too, without asking.", def: false },
-  { type: "bool", key: "show_all_worktrees", label: "Show all worktrees", hint: "Every worktree gets a band, even with nothing running in it.", def: true, tui: true },
 ];
 
 /** How the TUI behaves, apart from how it looks. */
 export const TUI_BEHAVIOUR: Row[] = [
+  { type: "bool", key: "quick_prompt_focus", label: "Focus on launch", hint: "The TUI enters a new session's terminal when it starts.", def: false, tui: true },
   { type: "choice", key: "editor", label: "File editor", hint: "What the TUI's file finder and ⌥click open files in. NEBULA_EDITOR overrides it.", def: "vim", options: ["vim", "nvim", "nano", "emacs", "hx"], tui: true },
   { type: "bool", key: "palette_enter_attaches", label: "Search Enter attaches", hint: "Enter in the TUI's / search opens the session in the terminal.", def: true, tui: true },
   { type: "bool", key: "close_finder_on_open", label: "Finder closes on open", hint: "Opening a file closes the TUI's finder, so quitting the editor is one Esc.", def: true, tui: true },
@@ -51,6 +51,7 @@ export const MACHINE_ROWS: Row[] = [
 ];
 
 export const TUI_APPEARANCE: Row[] = [
+  { type: "bool", key: "show_all_worktrees", label: "Show all worktrees", hint: "Every worktree gets a band, even with nothing running in it.", def: true, tui: true },
   { type: "bool", key: "animations", label: "Animations", hint: "Status text sweep and splash motion.", def: true, tui: true },
   { type: "bool", key: "black_background", label: "Black background", hint: "Paint the TUI pure black instead of the terminal's own background.", def: true, tui: true },
   { type: "choice", key: "session_pane", label: "Session pane", hint: "Where the TUI shows the session under the cursor.", def: "right", options: ["right", "bottom"], tui: true },
@@ -64,7 +65,6 @@ export const AGENTS_HEAD: Row[] = [
   // Stored under the TUI's names (settingsStem), and grok is one the TUI offers too.
   { type: "choice", key: "quick_prompt_kind", label: "Default agent", hint: "The harness new tasks start with, here and in the TUI's quick prompt.", def: "claude", options: [...HARNESSES.map(settingsStem), "grok"] },
   { type: "bool", key: "quick_prompt_new_worktree", label: "New worktree by default", hint: "New tasks start on a fresh worktree instead of the project's main branch.", def: false },
-  { type: "bool", key: "quick_prompt_focus", label: "Focus on launch", hint: "The TUI enters a new session's terminal when it starts.", def: false, tui: true },
   { type: "bool", key: "hide_uninstalled_harnesses", label: "Hide missing CLIs", hint: "List only harnesses found on PATH when picking an agent.", def: false },
 ];
 
