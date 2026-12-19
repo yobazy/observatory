@@ -687,6 +687,20 @@ list, a bypass-mode thread's calls are refused until it can (`onFailure: "block"
 would otherwise allow them unchecked. Reviewer approves keeps the old limits: what they'd have
 refused goes to you rather than to the judge.
 
+**Let the lead decide deletes** is a switch under Reviewer approves on a project's page, off until you
+turn it on (it needs a running lead). The reviewer still clears routine calls. When a thread wants to
+delete the project's own files, reset or clean its git state, or drop its local data, the project's
+lead is asked: it gets the thread's latest request, the exact command and the folder, may look around
+with read-only commands, and allows it, refuses it with a reason the thread reads, or leaves it to
+you. You're still asked about keys and `.env` files, sign-ins, sudo and system settings, every push,
+other machines' databases and anything outside the project, and about any command Observatory can't
+fully read (a variable, a script piped in). You're asked as usual, too, when the lead is gone, asleep,
+busy, in another project, unreadable or takes over 45 seconds; nothing is ever allowed by default. An
+answer counts only from that lead's own thread, for the one command it was asked about, and what the
+thread wrote reaches the lead marked as data, so a thread can't approve itself. The list under the
+switch shows each decision, who made it and why. A project on another machine uses that machine's lead,
+switch and list. Restarting the lead keeps the switch on; a different lead needs it turned on again.
+
 Codex and Cursor threads never ask in any project: nebula starts them with their own bypass flags. A
 Claude program you set in nebula yourself is wrapped, not replaced: the launcher runs it instead of
 `claude`, and puts it back when Run free goes. Choosing Run

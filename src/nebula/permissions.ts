@@ -16,6 +16,8 @@ export interface PermissionRule {
   /** Ask me only for a project inside another's folder, so its threads
    *  aren't taken for the outer one's (the innermost project decides). */
   level: "free" | "review" | "ask";
+  /** On Reviewer approves, the lead that decides its deletes (S156). */
+  lead?: string;
 }
 
 export interface PermissionSync {
@@ -35,6 +37,7 @@ export function permissionSync(
   global?: unknown,
 ): PermissionSync {
   const levels = new Map<string, PermissionRule["level"]>();
+  const deciders = new Map<string, string>();
   const asks = new Set<string>();
   // Every project, with a card or not, and Home's plain folder.
   const keys = new Set([...Object.keys(projects), ...Object.keys(cards).filter((k) => k.startsWith(FOLDER))]);
@@ -48,12 +51,17 @@ export function permissionSync(
     }
     // Two cards on one folder: the stricter level wins.
     if (levels.get(root) !== "review") levels.set(root, level);
+    const decides = cards[key]?.leadDecides;
+    if (level === "review" && decides) deciders.set(root, decides);
   }
   // An Ask me project in a looser one's folder, or on the same folder: named.
   const inside = (root: string, outer: string) => root === outer || root.startsWith(outer.endsWith("/") ? outer : `${outer}/`);
   for (const root of asks) if ([...levels.keys()].some((outer) => inside(root, outer))) levels.set(root, "ask");
   return {
-    projects: [...levels.keys()].sort().map((root) => ({ root, level: levels.get(root)! })),
+    projects: [...levels.keys()].sort().map((root) => {
+      const lead = levels.get(root) === "review" ? deciders.get(root) : undefined;
+      return { root, level: levels.get(root)!, ...(lead ? { lead } : {}) };
+    }),
     skip: [...leadIds(cards, top)].sort(),
   };
 }
@@ -115,12 +123,17 @@ export interface PermissionDecision {
   tool: string;
   call: string;
   verdict: "allow" | "deny" | "ask";
-  /** "judge", "rule", "timeout" or "error". */
+  /** "judge", "rule", "lead", "lead-failed", "timeout" or "error". */
   by: string;
+  /** The lead it went to, by agent id. */
+  lead?: string;
   reason: string;
   ms: number;
   cost_usd?: number;
 }
+
+/** How permission_judge.rs starts its reason for a call it kept from the lead. */
+const NOT_A_LEADS = "not a lead's: ";
 
 /** A decision in words for the card's list: what happened, and why. */
 export function decisionWords(d: PermissionDecision): { verdict: string; why: string } {
@@ -128,7 +141,10 @@ export function decisionWords(d: PermissionDecision): { verdict: string; why: st
   const cost = d.cost_usd != null ? `, $${d.cost_usd.toFixed(3)}` : "";
   const took = d.ms > 0 ? ` (${(d.ms / 1000).toFixed(1)} s${cost})` : "";
   let why: string;
-  if (d.by === "rule") why = `Off limits: ${d.reason}`;
+  if (d.by === "rule" && d.reason.startsWith(NOT_A_LEADS)) why = `Yours, not the lead's: ${d.reason.slice(NOT_A_LEADS.length)}`;
+  else if (d.by === "rule") why = `Off limits: ${d.reason}`;
+  else if (d.by === "lead") why = `Lead: ${d.reason || "no reason given"}${took}`;
+  else if (d.by === "lead-failed") why = `The lead couldn't decide: ${d.reason}${took}`;
   else if (d.by === "timeout") why = `The judge was too slow${took}`;
   else if (d.by === "error") why = `The judge failed: ${d.reason}`;
   else why = `${d.reason || "No reason given"}${took}`;

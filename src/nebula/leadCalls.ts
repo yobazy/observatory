@@ -12,6 +12,7 @@ import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, QUIET,
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
 import { splitHeld } from "./leadWake";
+import { isVerdict } from "./leadChecks";
 import { askedByThread } from "./leadDesk";
 import { openAsks } from "./leadOpenAsks";
 import { leadTerminalKept } from "./projectChat";
@@ -39,6 +40,9 @@ let terminal: string | null = null;
 
 /** A lead's latest reply as last read (the chat, or a status change). */
 export function noteReply(agentId: string, reply: LeadReply | null) {
+  // An answer to a permission check (S156) is Observatory's, not yours: what
+  // it last said to you stays its latest.
+  if (reply && isVerdict(reply.text)) return;
   const was = replies[agentId];
   if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou))) return;
   replies = { ...replies, [agentId]: reply };

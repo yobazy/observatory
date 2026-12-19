@@ -1,7 +1,7 @@
 //! Asking the judge (permission_judge.rs): Claude Opus 5.5 through `claude -p`,
 //! with a time limit, and its JSON reply read for the verdict text and cost.
 
-use crate::permission_judge::{cut, Reply, POLICY};
+use crate::permission_judge::{cut, Reply};
 use serde_json::Value;
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
@@ -34,19 +34,19 @@ fn read_reply(out: &str) -> Result<Reply, String> {
     })
 }
 
-/// Ask Opus with `claude -p`: no tools, no saved session, no MCP. The policy
+/// Ask Opus with `claude -p`: no tools, no saved session, no MCP. `policy`
 /// is the whole system prompt, so it's cached across calls, and with no
 /// settings or CLAUDE.md loaded the judge reads about 600 tokens, not 5,000,
 /// and none of your own hooks run for it. It runs outside the thread's
 /// environment too, so nebula doesn't take it for the thread.
-pub fn ask_claude(prompt: &str) -> Result<Reply, String> {
+pub fn ask_claude(policy: &str, prompt: &str) -> Result<Reply, String> {
     let mut cmd = Command::new("claude");
     cmd.args([
         "-p",
         "--model",
         MODEL,
         "--system-prompt",
-        POLICY,
+        policy,
         "--setting-sources",
         "",
         "--tools",
