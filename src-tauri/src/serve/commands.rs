@@ -249,6 +249,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "gh_pr_merge" => {
             res(gh::gh_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?).await)
         }
+        "gh_repo_pr" => res(gh::lead::gh_repo_pr(arg(a, "path")?, arg(a, "number")?).await),
+        "gh_repo_pr_merge" => {
+            res(
+                gh::lead::gh_repo_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?)
+                    .await,
+            )
+        }
         "gh_pr_auto_merge" => res(gh::review::gh_pr_auto_merge(
             arg(a, "path")?,
             arg(a, "url")?,

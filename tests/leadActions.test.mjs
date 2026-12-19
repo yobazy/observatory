@@ -56,8 +56,10 @@ const REPLY = [
   'START bad..branch: a bad branch',
 ].join('\n');
 
-test('Given START, NUDGE and ASK merge lines and the same inside a code fence, then parseActions() returns the three outside it, and lines missing a branch, id or number are dropped', () => {
-  assert.deepEqual(parseActions(REPLY), [
+test('Given START, NUDGE and ASK merge lines and the same inside a code fence, then parseActions() returns the three outside it, and lines missing a branch, id or number come back as unread', () => {
+  const read = parseActions(REPLY);
+  assert.deepEqual(read.filter((a) => a.kind === 'unread').map((a) => a.line), ['START : no branch', 'NUDGE : no id', 'ASK merge #: no number', 'ASK merge 12: no hash', 'START bad..branch: a bad branch']);
+  assert.deepEqual(read.filter((a) => a.kind !== 'unread'), [
     { kind: 'start', branch: 'fix-clipping', brief: "Stop the window's bottom edge clipping the reply box. Run the checks and open a PR." },
     { kind: 'nudge', agentId: 'a1', message: 'CI failed on lint, fix it' },
     { kind: 'ask', what: 'merge', pr: 12, why: 'green, you asked for it' },
@@ -65,8 +67,6 @@ test('Given START, NUDGE and ASK merge lines and the same inside a code fence, t
   assert.deepEqual(parseActions('ASK archive a7: it said ✅ Safe to close'), [
     { kind: 'ask', what: 'archive', agentId: 'a7', why: 'it said ✅ Safe to close' },
   ]);
-  assert.deepEqual(parseActions('NUDGE a1:'), []);
-  assert.deepEqual(parseActions('START fix-it:   '), []);
   assert.deepEqual(parseActions('No actions here.'), []);
   assert.ok(validBranch('lead/fix-clipping'));
   assert.ok(!validBranch('-x') && !validBranch('a..b') && !validBranch('x.lock') && !validBranch('x/'));
@@ -84,8 +84,6 @@ const ctx = (over = {}) => ({
   branches: new Set(['main', 'fix-login']),
   threads: { a1: { projectId: 'p1' }, b1: { projectId: 'p2' }, lead1: { projectId: 'p1' } },
   nudges: () => 0,
-  prs: new Set([12]),
-  green: new Set(),
   worktrees: {},
   ...over,
 });
@@ -147,7 +145,7 @@ test('Given the same finished lead turn seen on two polls, then its actions run 
   };
   poll();
   poll();
-  assert.deepEqual(runs, [3]);
+  assert.deepEqual(runs, [8]);
   // A new reply acts again; a lead mid-turn, archived or with no reply doesn't.
   assert.ok(replyToAct(lead, { n: 9, text: 'x' }, 8));
   assert.equal(replyToAct({ status: 'running', archived: false }, { n: 9, text: 'x' }, 8), null);
@@ -270,7 +268,9 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
   assert.equal(askCount(text, true), 2);
   assert.equal(askCount(text, false), 1, 'with actions off only ASK_USER counts');
   assert.deepEqual(callState({ reply: { n: 4, text, at: 1 }, unseen: false, seen: null, actions: true }), { calling: true, count: 2, why: 'ask' });
-  const run = await runActions(parseActions(text), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id });
+  // GitHub has only #12 open.
+  const askable = async (n) => (n === 12 ? null : `no open PR #${n} in this project`);
+  const run = await runActions(parseActions(text), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id, askable });
   const [ask] = run.asks;
   assert.deepEqual(ask, { kind: 'ask', what: 'merge', pr: 12, why: 'green, you asked for it' });
 
@@ -289,7 +289,7 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
   assert.deepEqual(told, ['[observatory] the user merged #12 (your ASK)', '[observatory] the user said no to merging #12']);
 
   // An ASK for a PR that isn't open in the project isn't shown; it's refused.
-  const gone = await runActions(parseActions('ASK merge #99: green'), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id });
+  const gone = await runActions(parseActions('ASK merge #99: green'), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id, askable });
   assert.deepEqual(gone.asks, []);
   assert.equal(reportLine(gone.reports[0]), '[observatory] refused ASK merge #99: no open PR #99 in this project');
   // Archive asks, both ways.
@@ -302,7 +302,7 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
 
 test("Given a top lead's reply with a START line, then nothing is started", async () => {
   let started = 0;
-  const run = await runActions(parseActions(REPLY), {
+  const run = await runActions(parseActions(REPLY).filter((a) => a.kind !== 'unread'), {
     context: () => ctx({ top: true }),
     start: () => {
       started++;
@@ -321,7 +321,7 @@ test('PASS lines parse, outside code fences, with a project name that may have s
     { kind: 'pass', project: 'shop', brief: 'Add a sold-out badge to the cart. Open a PR.' },
   ]);
   assert.deepEqual(parseActions('- PASS my app: do it'), [{ kind: 'pass', project: 'my app', brief: 'do it' }]);
-  assert.deepEqual(parseActions('PASS : no project\nPASS shop:\npass shop: wrong case'), []);
+  assert.deepEqual(parseActions('PASS : no project\nPASS shop:\npass shop: wrong case').map((a) => [a.kind, a.line]), [['unread', 'PASS : no project'], ['unread', 'PASS shop:']]);
   // A project lead's PASS isn't something it may do.
   assert.equal(decide({ kind: 'pass', project: 'shop', brief: 'x' }, ctx()).reason, 'only the top lead passes work on');
 });
@@ -333,7 +333,7 @@ test("Given a top lead's PASS, it goes to that project's lead through enqueue() 
     { project: 'docs', agentId: 'lead-docs', running: false, level: 3 },
   ];
   const sent = [];
-  // Its START, NUDGE and ASK lines are ignored; only PASS goes.
+  // Its START and NUDGE lines are refused; only PASS goes.
   const text = [
     'START x: y',
     'NUDGE a1: go',
@@ -345,6 +345,8 @@ test("Given a top lead's PASS, it goes to that project's lead through enqueue() 
   const reports = await runPasses(parseActions(text), targets, async (id, line) => sent.push([id, line]));
   assert.deepEqual(sent, [['lead-shop', '[observatory] from the top lead: Add a sold-out badge.']]);
   assert.deepEqual(reports.map(reportLine), [
+    '[observatory] refused START x: the top lead acts only through project leads',
+    '[observatory] refused NUDGE a1: the top lead acts only through project leads',
     '[observatory] passed to Lead shop',
     '[observatory] refused PASS billing: Lead billing is at Watch (1), so it takes no work',
     '[observatory] refused PASS docs: docs has no running lead',
@@ -376,7 +378,7 @@ test('Given leadPrompt() at each level, it states the level and describes only w
   assert.match(on, /^START <branch>: <brief>$/m);
   assert.match(on, /^NUDGE <agent id>: <message>$/m);
   assert.match(on, /^ARCHIVE <agent id>: <why>$/m);
-  assert.match(on, /^REMOVE <branch>: <why>$/m);
+  assert.match(on, /^REMOVE <branch or worktree path>: <why>$/m);
   assert.match(on, /^ASK merge #<number>: <why>$/m);
   assert.ok(!/^(MERGE|RELEASE) /m.test(on), 'merging and releasing are level 4');
   assert.match(on, /do it yourself with them; don't hand it back to me as a link/);
@@ -473,7 +475,6 @@ test("Given a REPORT line, parseActions() reads it with or without its colon, th
     { kind: 'report', text: 'ARCHIVE refused for a1 though it said ✅ Safe to close' },
     { kind: 'report', text: 'the card is blank' },
   ]);
-  assert.deepEqual(parseActions('REPORT:'), []);
   assert.deepEqual(parseActions('```\nREPORT: in a fence\n```'), []);
   assert.equal(withoutActions('Filed it.\nREPORT: ARCHIVE refused'), 'Filed it.');
   const REPORT = { kind: 'report', text: 'ARCHIVE refused for a1' };
@@ -521,7 +522,7 @@ test('Given a moment worktree left detached on its merge commit, worktreeFacts()
   };
   const worktrees = worktreeFacts(s, 'p1');
   assert.deepEqual(Object.keys(worktrees).sort(), ['fix-login', 'half-done', 'phone-attach-media']);
-  assert.deepEqual(worktrees['phone-attach-media'], { main: false, merged: true, clean: true, busy: false });
+  assert.deepEqual(worktrees['phone-attach-media'], { main: false, merged: true, clean: true, busy: false, path: '/r-worktrees/phone-attach-media' });
   const remove = (branch) => decide({ kind: 'remove', branch, why: 'merged' }, ctx({ level: 4, worktrees }));
   assert.deepEqual(remove('phone-attach-media'), { ok: true });
   assert.deepEqual(remove('fix-login'), { ok: true });

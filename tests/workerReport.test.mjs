@@ -163,8 +163,6 @@ const ctx = (over = {}) => ({
   threads: { a1: { projectId: 'p' }, b1: { projectId: 'q' }, old: { projectId: 'p', archived: true } },
   nudges: () => 0,
   asked: (id) => id === 'a1' || id === 'b1' || id === 'old',
-  prs: new Set(),
-  green: new Set(),
   worktrees: {},
   ...over,
 });
@@ -225,4 +223,64 @@ test('a REPLY is sent once through the reply step and reported back', async () =
     '[observatory] sent your answer to a1',
     '[observatory] refused REPLY b1: that thread is in another project',
   ]);
+});
+
+const { goneMarks, LOOK_AGAIN_MS, newsIn, readDue } = await import('../src/nebula/workerReport.ts');
+
+/** A lead-started task watched through `looks` at its thread, [at, agent,
+ *  its PR's state]; what it's escalated as by `until`. */
+function watched(looks, until, rec = { at: 0 }) {
+  for (const [at, agent, pr] of looks) rec = { ...rec, ...goneMarks(rec, agent, pr, at, 30_000) };
+  const agent = looks.at(-1)[1];
+  return escalation({ agent, goneAt: rec.goneAt, closed: rec.closed, reported: !!rec.report }, until);
+}
+const at = (status, archived = false) => ({ status, archived });
+const T0 = 1_000_000;
+
+test('a thread archived on purpose is never lost, its worktree removed after it or not', () => {
+  // As load-management went: finished, archived by its lead 22 s on, its worktree removed later.
+  assert.equal(watched([[T0, at('finished')], [T0 + 22_000, at('finished', true)]], T0 + 3_600_000), null);
+  assert.equal(watched([[T0, at('finished')], [T0 + 22_000, at('finished', true)], [T0 + 26_000, undefined]], T0 + 3_600_000), null);
+  // Archived by you while it still worked: your call, not a loss.
+  assert.equal(watched([[T0, at('running')], [T0 + 5_000, at('running', true)], [T0 + 9_000, undefined]], T0 + 3_600_000), null);
+  // At rest with its PR merged, removed by the app's clean up, never archived.
+  assert.equal(watched([[T0, at('finished'), 'merged'], [T0 + 5_000, undefined]], T0 + 3_600_000), null);
+});
+
+test('a thread that vanishes mid-work is still lost, after the grace', () => {
+  const gone = [[T0, at('running'), 'open'], [T0 + 5_000, undefined]];
+  assert.equal(watched(gone, T0 + 5_000 + ESCALATE_GRACE_MS - 1), null);
+  assert.equal(watched(gone, T0 + 5_000 + ESCALATE_GRACE_MS), 'lost');
+  // Its PR merged, but it was working on something more.
+  assert.equal(watched([[T0, at('running'), 'merged'], [T0 + 5_000, undefined]], T0 + 3_600_000), 'lost');
+  // Finished with its PR still open and no report.
+  assert.equal(watched([[T0, at('finished'), 'open'], [T0 + 5_000, undefined]], T0 + 3_600_000), 'lost');
+  // Brought back from the archive and working again when it went.
+  assert.equal(watched([[T0, at('finished', true)], [T0 + 5_000, at('running')], [T0 + 9_000, undefined]], T0 + 3_600_000), 'lost');
+});
+
+test('a DONE line that reaches the log just after the thread stops is read on a later look', () => {
+  // The first read came too soon: it still held the reply before.
+  const before = 'Running the checks now.';
+  const done = 'All pushed.\n\nDONE done: #441 ready | evidence: CI passed | blockers: none';
+  const first = newsIn(before, undefined, undefined);
+  assert.deepEqual([first.report, first.question], [null, undefined]);
+  const turn = T0;
+  const looks = (tries, at) => ({ turn, tries, at });
+  assert.equal(readDue({ readAt: undefined, turn }, T0), true);
+  assert.equal(readDue({ readAt: turn, turn, looks: looks(1, T0) }, T0 + LOOK_AGAIN_MS[0] - 1), false);
+  assert.equal(readDue({ readAt: turn, turn, looks: looks(1, T0) }, T0 + LOOK_AGAIN_MS[0]), true);
+  assert.deepEqual(newsIn(done, first.key, undefined).report, { outcome: 'done', summary: '#441 ready', evidence: 'CI passed' });
+  // Found (no looks left over), or looked at often enough: not read again until it works again.
+  assert.equal(readDue({ readAt: turn, turn }, T0 + 3_600_000), false);
+  assert.equal(readDue({ readAt: turn, turn, looks: looks(LOOK_AGAIN_MS.length + 1, T0) }, T0 + 3_600_000), false);
+  assert.equal(readDue({ readAt: turn, turn, stirred: true }, T0 + 3_600_000), true);
+  // Every look fits inside the grace before it would be called lost or exited.
+  assert.ok(LOOK_AGAIN_MS.reduce((a, b) => a + b) < ESCALATE_GRACE_MS);
+});
+
+test("after a restart the report already kept isn't passed on again, and a new one is", () => {
+  const kept = { outcome: 'done', summary: 'fixed it', at: 5 };
+  assert.equal(newsIn('DONE done: fixed it', undefined, kept).report, null);
+  assert.equal(newsIn('DONE done: fixed CI too', undefined, kept).report.summary, 'fixed CI too');
 });

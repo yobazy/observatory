@@ -337,6 +337,8 @@ pub fn run() {
             gh::gh_pr_merge,
             gh::gh_pr_ready,
             gh::gh_pr_states,
+            gh::lead::gh_repo_pr,
+            gh::lead::gh_repo_pr_merge,
             gh::review::gh_pr_auto_merge,
             gh::review::gh_pr_cancel_merge,
             gh::review::gh_pr_enqueue,

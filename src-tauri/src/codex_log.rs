@@ -184,6 +184,18 @@ fn range_of(range: &str) -> (i64, i64) {
     }
 }
 
+/// A line of our own between the Claude Code ones: the turn is open, or over.
+fn turn_mark(open: bool) -> String {
+    json!({ "type": "system", "subtype": "codex_turn", "open": open }).to_string()
+}
+
+/// Whether a turn event is about a turn inside another.
+fn is_nested(p: &Value) -> bool {
+    let parent = p.pointer("/turn_attribution/parent_turn_id");
+    let root = str_of(p, "root_turn_id");
+    parent.is_some_and(|v| !v.is_null()) || (!root.is_empty() && root != str_of(p, "turn_id"))
+}
+
 /// The Claude Code lines that tell what `raw` (one Codex log line) does;
 /// none for the many lines that don't matter here.
 pub(crate) fn as_claude(raw: &str) -> Vec<String> {
@@ -228,10 +240,18 @@ pub(crate) fn as_claude(raw: &str) -> Vec<String> {
                 "error": "rate_limit", "message": { "content": [{ "type": "text", "text": str_of(p, "message") }] } })
             .to_string()]
         }
-        "turn_aborted" => vec![user(
-            &at,
-            json!([{ "type": "text", "text": "[Request interrupted by user]" }]),
-        )],
+        // When a turn starts and ends, for `turns.rs`; a subagent's inside
+        // it says nothing of the thread's own.
+        "task_started" | "task_complete" if is_nested(p) => vec![],
+        "task_started" => vec![turn_mark(true)],
+        "task_complete" => vec![turn_mark(false)],
+        "turn_aborted" => vec![
+            user(
+                &at,
+                json!([{ "type": "text", "text": "[Request interrupted by user]" }]),
+            ),
+            turn_mark(false),
+        ],
         "item_completed" => {
             let Some(item) = p.get("item") else {
                 return vec![];

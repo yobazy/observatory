@@ -4,7 +4,7 @@
 // escalates a task that stops without a report: `exited` once its CLI is
 // seen to exit (a SessionEnd hook, or a session ending with an error code;
 // nebula putting an idle session to sleep doesn't count), `lost` once its
-// thread is gone or archived. Replies are read from the same transcript the
+// thread is gone with nothing having closed it. Replies are read from the same transcript the
 // Read view uses, so only Claude Code and Codex tasks can report.
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
@@ -21,11 +21,15 @@ import {
   doneLine,
   escalation,
   escalationLine,
-  parseAskLead,
-  parseDone,
+  goneMarks,
+  LOOK_AGAIN_MS,
+  newsIn,
+  readDue,
   replyMessage,
+  type Looks,
 } from "./workerReport.ts";
 import { enqueue } from "./queue";
+import { stillOpen } from "./leadFinishedRunner";
 
 /** Sessions that ended with an error code, by agent id: when. */
 const crashed = new Map<string, number>();
@@ -33,6 +37,10 @@ let tapped = false;
 const reading = new Set<string>();
 /** Per task, a mark of the reply last read (its length and end). */
 const lastRead = new Map<string, string>();
+/** Per task, the reads of its latest turn that found no report. */
+const looks = new Map<string, Looks>();
+/** Tasks seen working since their last read. */
+const stirred = new Set<string>();
 
 /** Whether a task of `leadId`'s has an ASK LEAD question open to it: a
  *  REPLY needs one. */
@@ -55,7 +63,8 @@ async function lastText(agentId: string): Promise<string | null> {
   const a = getState().agents[agentId];
   if (!a?.session_id || !canReport(a.custom_harness ?? a.kind)) return null;
   if (isPreview()) return null;
-  const t = await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind }).catch(() => null);
+  // Only its newest messages: this is read again while it finds no report.
+  const t = await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind, last: 10, talk: true }).catch(() => null);
   return lastReply(t?.entries)?.text ?? null;
 }
 
@@ -67,8 +76,7 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
     const read = await lastText(id);
     // A status change with nothing new said (a permission prompt before the
     // task wrote anything): the reply read last time isn't passed on again.
-    const key = read ? `${read.length}:${read.slice(-200)}` : "";
-    const text = read && lastRead.get(id) !== key ? read : null;
+    const { key, report, question } = newsIn(read, lastRead.get(id), rec.report);
     if (read) lastRead.set(id, key);
     const s = getState();
     const a = s.agents[id];
@@ -76,18 +84,18 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
     const name = a?.name ?? rec.branch;
     const lines: string[] = [];
     const p: Partial<LeadTask> = { readAt: at };
-    const report = text ? parseDone(text) : null;
     if (report) {
       p.report = { ...report, at: Date.now() };
       p.asked = undefined;
       lines.push(doneLine(name, branch, id, report));
-    } else {
-      const q = text ? parseAskLead(text).at(-1) : undefined;
-      if (q && q !== rec.asked?.question) {
-        p.asked = { question: q, at: Date.now() };
-        lines.push(askLeadLine(name, id, q));
-      }
+    } else if (question && question !== rec.asked?.question) {
+      p.asked = { question, at: Date.now() };
+      lines.push(askLeadLine(name, id, question));
     }
+    const was = looks.get(id);
+    if (report || question) looks.delete(id);
+    // Still at work by its own log: however often it's looked at, there's more to come.
+    else looks.set(id, { turn: at, tries: (await stillOpen(a)) ? 1 : Math.min((was?.turn === at ? was.tries : 0) + 1, LOOK_AGAIN_MS.length + 1), at: Date.now() });
     patch(rec.taskId, p);
     if (lines.length) await tell(rec.leadId, lines);
   } finally {
@@ -119,9 +127,8 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
       continue;
     }
     const p: Partial<LeadTask> = {};
-    const gone = !a || a.archived;
-    if (gone && rec.goneAt === undefined && now - rec.at > ARRIVAL_MS) p.goneAt = now;
-    if (!gone && rec.goneAt !== undefined) p.goneAt = undefined;
+    const pr = a ? s.prs[a.worktree_id] : undefined;
+    Object.assign(p, goneMarks(rec, a, pr?.kind === "found" ? pr.pr.state : undefined, now, ARRIVAL_MS));
     // The later of the two: an old hook exit mustn't hide a newer crash.
     const exits = [sessionExit(id)?.at, crashed.get(id)].filter((t): t is number => t !== undefined);
     // Only an exit in its current turn counts (one before it was woken again
@@ -131,14 +138,21 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
     if (exitedAt !== rec.exitedAt) p.exitedAt = exitedAt;
     if (Object.keys(p).length) patch(rec.taskId, p);
     const view = { ...rec, ...p };
-    // A turn that ended: read its last reply once.
-    if (a && !a.archived && (a.status === "finished" || a.status === "needs_feedback") && rec.readAt !== a.status_changed_at && !reading.has(id)) {
+    // A turn that ended: read its last reply, again while it holds no report
+    // (archived meanwhile or not: what it said still counts).
+    const resting = a?.status === "finished" || a?.status === "needs_feedback";
+    if (a && !resting && !a.archived) {
+      looks.delete(id);
+      stirred.add(id);
+    }
+    if (a && resting && !reading.has(id) && readDue({ readAt: rec.readAt, turn: a.status_changed_at, looks: looks.get(id), stirred: stirred.has(id) }, now)) {
+      stirred.delete(id);
       void readTurn(view, a.status_changed_at, tell);
       continue;
     }
     if (reading.has(id)) continue;
     const stop = escalation(
-      { agent: a, exitedAt: view.exitedAt, goneAt: view.goneAt, reported: !!view.report, reportedAt: view.report?.at, escalated: view.escalated },
+      { agent: a, exitedAt: view.exitedAt, goneAt: view.goneAt, closed: view.closed, reported: !!view.report, reportedAt: view.report?.at, escalated: view.escalated },
       now,
     );
     if (!stop) continue;

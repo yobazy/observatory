@@ -35,6 +35,7 @@ import {
   runningLeads,
   startLead,
   startLeadThread,
+  LINE_PREFIX,
   type LeadEvent,
   type LeadQueue,
   voiceChangedLine,
@@ -61,6 +62,7 @@ import {
   leadActs,
   markActed,
   nudgesWithin,
+  OVERTAKEN,
   parseActions,
   replyToAct,
   reportLine,
@@ -76,7 +78,8 @@ import {
   type LeadTask,
 } from "./leadActions";
 import { latestReply, watchLeadCalls } from "./leadCalls";
-import { cleanUp, mergePr } from "./prs";
+import { cleanUp } from "./prs";
+import { askableForLead, mergeAsked, mergeForLead } from "./leadMergeRunner";
 import { holdsPrWork } from "./autoclean";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
 import type { LeadPet } from "./leadChat";
@@ -87,6 +90,7 @@ import { editQueued, enqueue } from "./queue";
 import { followReports, openAsk, sendReply } from "./workerReportRunner";
 import { deliverLogged, logHandoff } from "./traffic";
 import { lineFor } from "./leadEventLine";
+import { heldFinishes, reallyFinished } from "./leadFinishedRunner";
 import { carriedQuestions } from "./leadDesk";
 import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./leadDeskStore";
 import { oncePerPr, reportWakes, wakes, type Minding } from "./leadWake";
@@ -153,7 +157,7 @@ async function send(leadId: string, all: LeadEvent[]) {
     started: (id) => started.some((t) => t.agentId === id),
     nudged: (id) => leadActs().nudges.some((n) => n.leadId === leadId && n.agentId === id && n.at >= since),
   };
-  const events = oncePerPr(all);
+  const events = oncePerPr(await reallyFinished(all));
   const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
   const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding) }] : []));
   const lead = getState().agents[leadId];
@@ -430,16 +434,17 @@ function holdNow(projectId: string): string | null {
   return hold ? holdText(hold) : null;
 }
 
-/** Carry out the action lines in a lead's reply `n`. */
-async function act(leadId: string, projectId: string, lead: CardLead, n: number, text: string, at?: number) {
-  const actions = parseActions(text);
-  if (!actions.length) return;
+/** Carry out the action lines in a lead's turn, whose last reply is `n`. */
+async function act(leadId: string, projectId: string, lead: CardLead, { n, at, texts, overtaken }: NonNullable<ReturnType<typeof replyToAct>>) {
+  const actions = texts.flatMap(parseActions);
+  const late = overtaken.flatMap(parseActions).map((action): Report => ({ kind: "refused", action, reason: OVERTAKEN }));
+  if (!actions.length) return void (late.length && (await tellReports(leadId, late)));
   // Read afresh: the level may have changed since the card was read.
   const level = levelOf(allCards()[projectId]?.lead ?? lead);
   // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
   const checked = await archiveChecks(projectId, actions);
   // So a START's line says whether it waits, not that nobody has looked.
-  if (actions.some((a) => a.kind === "start" || a.kind === "release")) await readLoad(getState().machineOf[projectId] ?? null, 10_000);
+  if (actions.some((a) => a.kind === "start" || a.kind === "release")) await readLoad(getState().machineOf[projectId] ?? null, 10_000).catch(() => {});
   const context = (): DecideContext => {
     const s = getState();
     const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
@@ -449,12 +454,6 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
         .map((w) => worktreeName(w)),
       ...waiting,
     ]);
-    const open = Object.values(s.worktrees).flatMap((w) => {
-      const p = w.project_id === projectId ? s.prs[w.id] : undefined;
-      return p?.kind === "found" && (p.pr.state === "open" || p.pr.state === "draft") ? [p.pr] : [];
-    });
-    const prs = new Set(open.map((p) => p.number));
-    const green = new Set(open.filter((p) => p.state === "open" && p.checks === "passing").map((p) => p.number));
     const threads = threadsFor(s, checked);
     const worktrees = worktreeFacts(s, projectId);
     return {
@@ -469,14 +468,10 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       threads,
       nudges: (id) => nudgesWithin(leadActs().nudges, id),
       asked: (id) => openAsk(leadId, id),
-      prs,
-      green,
       worktrees,
       reportTo: observatoryLead(),
     };
   };
-  const inProject = (find: (w: State["worktrees"][string]) => boolean) =>
-    Object.values(getState().worktrees).find((w) => w.project_id === projectId && find(w));
   const done = await runActions(actions, {
     context,
     start: (branch, brief) => {
@@ -493,29 +488,24 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
     reply: (agentId, answer) => sendReply(leadId, agentId, answer),
     name: (agentId) => getState().agents[agentId]?.name ?? agentId,
     archive: (agentId) => archiveForLead(projectId, agentId),
-    remove: async (branch) => {
+    remove: async (where) => {
       const s = getState();
-      const wt = inProject((w) => worktreeName(w) === branch && !w.is_main);
-      if (!wt) throw new Error(`no worktree on ${branch} in this project`);
+      const mine = Object.values(s.worktrees).filter((w) => w.project_id === projectId && !w.is_main);
+      const wt = mine.find((w) => w.path.replace(/\/+$/, "") === where) ?? mine.find((w) => worktreeName(w) === where);
+      if (!wt) throw new Error(`no worktree on ${where} in this project`);
       const p = s.prs[wt.id];
       const g = s.git[wt.id];
-      await cleanUp(wt, false, p?.kind === "found" && !!g && !("error" in g) && holdsPrWork(p.pr, g.head), `${leadName(s.projects[projectId]?.name ?? "")} removed ${branch}, whose PR merged`);
+      await cleanUp(wt, false, p?.kind === "found" && !!g && !("error" in g) && holdsPrWork(p.pr, g.head), `${leadName(s.projects[projectId]?.name ?? "")} removed ${worktreeName(wt)}, whose PR merged`);
+      // Its threads went with it, on purpose: none of them is lost.
+      updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.agentId && s.agents[t.agentId]?.worktree_id === wt.id ? { ...t, closed: true } : t)) }));
     },
-    merge: async (number) => {
-      const s = getState();
-      const wt = inProject((w) => {
-        const p = s.prs[w.id];
-        return p?.kind === "found" && p.pr.number === number;
-      });
-      const p = wt ? s.prs[wt.id] : undefined;
-      if (!wt || p?.kind !== "found") throw new Error(`no PR #${number} in this project`);
-      await mergePr(wt, p.pr);
-    },
+    merge: (number) => mergeForLead(projectId, number),
+    askable: (number) => askableForLead(projectId, number),
     report: (text) => fileReport(projectId, leadId, text, tell),
   });
   const outcome = { n, ...(at !== undefined ? { at } : {}), lines: done.lines, asks: done.asks };
   updateLeadActs((x) => ({ outcomes: { ...x.outcomes, [leadId]: outcome }, history: [...x.history, { ...outcome, leadId }] }));
-  await tellReports(leadId, done.reports);
+  await tellReports(leadId, [...late, ...done.reports]);
 }
 
 /** Lead-started tasks that have launched (or failed to) since last told. */
@@ -545,40 +535,44 @@ function followStarts() {
 
 /** Each running lead's finished turn, acted on once. The top lead acts
  *  only through project leads: its PASS lines go on to them, and its other
- *  action lines are ignored. */
+ *  action lines are refused. */
 function actOnTurns() {
   const s = getState();
-  const acted = leadActs().acted;
+  const { acted, actedAt } = leadActs();
   const top = s.prefs.topLead?.agentId;
   const ids = [...Object.values(runningLeads(allCards(), s.agents, s.projects)), ...(top ? [top] : [])];
   for (const leadId of ids) {
-    const reply = replyToAct(s.agents[leadId], latestReply(leadId), acted[leadId]);
+    const reply = replyToAct(s.agents[leadId], latestReply(leadId), acted[leadId], actedAt[leadId]);
     if (!reply) continue;
-    markActed(leadId, reply.n);
+    markActed(leadId, reply.n, reply.at);
     if (leadId === top) {
-      void passOn(leadId, reply.text).catch((e) => flash(`The top lead's PASS didn't go: ${errText(e)}`));
+      void passOn(leadId, reply.texts, reply.overtaken).catch((e) => flash(`The top lead's PASS didn't go: ${errText(e)}`));
       continue;
     }
     const mine = projectLead(leadId);
     if (!mine) continue;
-    void act(leadId, mine.projectId, mine.lead, reply.n, reply.text, latestReply(leadId)?.at).catch((e) => flash(`The lead's actions didn't go: ${errText(e)}`));
+    void act(leadId, mine.projectId, mine.lead, reply).catch((e) => {
+      flash(`The lead's actions didn't go: ${errText(e)}`);
+      void tell(leadId, [`${LINE_PREFIX}couldn't carry out your last action lines: ${errText(e)}. Check what went through before you write them again.`]);
+    });
   }
 }
 
 /** The top lead's PASS lines, forwarded to each project's lead; its other
- *  action lines are ignored. */
-async function passOn(topId: string, text: string) {
+ *  action lines are refused. */
+async function passOn(topId: string, texts: string[], overtaken: string[]) {
   const s = getState();
   const targets: PassTarget[] = Object.entries(allCards()).flatMap(([projectId, card]) => {
     const p = s.projects[projectId];
     if (!card.lead || !p) return [];
     return [{ project: p.name, agentId: card.lead.agentId, running: leadState(card.lead, s.agents) === "running", level: levelOf(card.lead) }];
   });
-  const reports = await runPasses(parseActions(text), targets, async (agentId, line) => {
+  const reports = await runPasses(texts.flatMap(parseActions), targets, async (agentId, line) => {
     await tell(agentId, [line]);
     void logHandoff({ from: topId, to: agentId, text: line });
   });
-  await tell(topId, reports.map(reportLine));
+  const late = overtaken.flatMap(parseActions).map((action): Report => ({ kind: "refused", action, reason: OVERTAKEN }));
+  await tell(topId, [...late, ...reports].map(reportLine));
 }
 
 /** Yes or No on a lead's ASK row in the dialogue. */
@@ -586,19 +580,13 @@ export function answerLeadAsk(leadId: string, n: number, ask: AskAction, yes: bo
   const mine = projectLead(leadId);
   return answerAsk(askKey(leadId, n, ask, at), ask, yes, {
     merge: async (number) => {
-      const s = getState();
-      const wt = Object.values(s.worktrees).find((w) => {
-        const p = w.project_id === mine?.projectId ? s.prs[w.id] : undefined;
-        return p?.kind === "found" && p.pr.number === number;
-      });
-      const p = wt ? s.prs[wt.id] : undefined;
-      if (!wt || p?.kind !== "found") throw new Error(`no PR #${number} in this project`);
-      await mergePr(wt, p.pr);
+      if (!mine) throw new Error("that lead isn't running its project any more");
+      await mergeAsked(mine.projectId, number);
     },
     archive: (agentId) => {
       const a = getState().agents[agentId];
       if (!a) throw new Error("that thread is gone");
-      closeThread(a);
+      return closeThread(a);
     },
     tell: (line) => (noteDid(leadId, [line]), tell(leadId, [line])),
   });
@@ -613,8 +601,8 @@ export function setLeadLevel(projectId: string, lead: CardLead, level: LeadLevel
   if (leadState(lead, getState().agents) !== "running") return;
   const id = lead.agentId;
   // What it said before now isn't acted on.
-  const n = latestReply(id)?.n;
-  if (n !== undefined) markActed(id, n);
+  const last = latestReply(id);
+  if (last) markActed(id, last.n, last.at);
   void tell(id, [levelLine(level, lead.maxTasks ?? DEFAULT_MAX_TASKS)]);
 }
 
@@ -666,6 +654,7 @@ export function useLeadRunner() {
       actOnTurns();
       followStarts();
       followReports(tell);
+      for (const e of heldFinishes()) void inTurn(e.leadId, () => send(e.leadId, [e]));
       const stuck = loadStuck();
       const reviews = loadReviews();
       // A lead hears when a thread says ✅ Safe to close: read the verdicts

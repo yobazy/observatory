@@ -8,6 +8,7 @@ import { COATS, coatFor, FRAMES, type CritterKind } from "../vendor/pixel-pets/f
 import { ASK_USER } from "./leadAsk.ts";
 import { deskLines } from "./leadDesk.ts";
 import { askLines } from "./leadActions.ts";
+import { splitHeld } from "./leadWake.ts";
 import { levelOf, type LeadLevel } from "./leadLevel.ts";
 import { isLeadThread, TOP_LEAD_NAME } from "./lead.ts";
 import type { Entry } from "./transcript";
@@ -211,6 +212,28 @@ export interface LeadReply {
   at: number;
   /** It answers something you said, not an event (leadCalls.ts). */
   toYou?: boolean;
+  /** Everything it has said, itself last (turnReplies()): an action line can come before a tool call, or in a turn nobody read in time. */
+  turn?: TurnReply[];
+}
+
+export interface TurnReply {
+  n: number;
+  text: string;
+  at: number;
+  /** Written to since: only by Observatory, or by someone with words of their own. */
+  since?: "app" | "words";
+}
+
+/** What a thread said, oldest first, each marked with what came after it. */
+export function turnReplies(entries: readonly Pick<Entry, "n" | "kind" | "text" | "at">[] | null | undefined): TurnReply[] {
+  const out: TurnReply[] = [];
+  for (const e of entries ?? []) {
+    if (e.kind === "you") {
+      const by = splitHeld(e.text).words.trim() ? "words" : "app";
+      for (const r of out) if (r.since !== "words") r.since = by;
+    } else if (e.kind === "claude" && e.text.trim()) out.push({ n: e.n, text: e.text, at: e.at });
+  }
+  return out;
 }
 
 /** A thread's latest reply, as the Read view finds it: its last assistant

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
 import { isPreview, send } from "./client";
-import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
+import { callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
 import { splitHeld } from "./leadWake";
@@ -44,7 +44,7 @@ export function noteReply(agentId: string, reply: LeadReply | null) {
   // it last said to you stays its latest.
   if (reply && isVerdict(reply.text)) return;
   const was = replies[agentId];
-  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou))) return;
+  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou) && (was.turn?.length ?? 1) >= (reply.turn?.length ?? 1))) return;
   replies = { ...replies, [agentId]: reply };
   notify();
 }
@@ -134,7 +134,7 @@ async function readReply(a: Agent): Promise<LeadReply | null> {
   if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
   const reply = lastReply(t?.entries);
   const before = reply && [...(t?.entries ?? [])].reverse().find((e) => e.kind === "you" && e.n < reply.n);
-  return reply && { ...reply, toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
+  return reply && { ...reply, turn: turnReplies(t?.entries), toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
 }
 
 /** Where each lead runs and the project it's listed under (S44). */

@@ -48,7 +48,7 @@ pub async fn git_origin(path: PathBuf) -> Option<String> {
         .flatten()
 }
 
-fn origin_of(path: &Path) -> Option<String> {
+pub(crate) fn origin_of(path: &Path) -> Option<String> {
     if !path.is_dir() {
         return None;
     }

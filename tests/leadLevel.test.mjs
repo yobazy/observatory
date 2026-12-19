@@ -15,8 +15,7 @@ const { checkFollowUp, checkNewTask, levelLine, RULES_END } = await import('../s
 const { eventText } = await import('../src/nebula/projectChat.ts');
 
 /** Lead1 runs for p1. a1 is p1's thread at rest saying ✅, a2 p1's still
- *  working, b1 another project's. #12 is green, #13 open with checks
- *  failing; done merged clean, dirty merged with changes, live merged with
+ *  working, b1 another project's; done merged clean, dirty merged with changes, live merged with
  *  a thread at work, wip unmerged. */
 const ctx = (over = {}) => ({
   level: 4,
@@ -29,8 +28,6 @@ const ctx = (over = {}) => ({
   branches: new Set(['main']),
   threads: { a1: { projectId: 'p1', safe: true }, a2: { projectId: 'p1' }, b1: { projectId: 'p2', safe: true }, lead1: { projectId: 'p1' } },
   nudges: () => 0,
-  prs: new Set([12, 13]),
-  green: new Set([12]),
   worktrees: {
     main: { main: true, merged: false, clean: true, busy: false },
     done: { main: false, merged: true, clean: true, busy: false },
@@ -73,7 +70,6 @@ test('Given every action line, then parseActions() reads ARCHIVE, REMOVE, MERGE 
     ['start', 'nudge', 'ask', 'archive', 'remove', 'merge', 'release'],
   );
   assert.deepEqual(ALL[5], { kind: 'merge', pr: 12, why: 'green' });
-  assert.deepEqual(parseActions('MERGE #: x\nREMOVE ../x: y\nRELEASE : z'), []);
   assert.equal(withoutActions('Done.\nMERGE #12: green\nREMOVE done: merged\nRELEASE r1: cut it\nARCHIVE a1: safe'), 'Done.');
 });
 
@@ -104,11 +100,9 @@ test("Given an action aimed at another project, then the app refuses it", () => 
   assert.equal(no({ kind: 'nudge', agentId: 'b1', message: 'x' }), 'that thread is in another project');
   assert.equal(no({ kind: 'archive', agentId: 'b1', why: 'x' }), 'that thread is in another project');
   assert.equal(no({ kind: 'ask', what: 'archive', agentId: 'b1', why: 'x' }), 'that thread is in another project');
-  assert.equal(no({ kind: 'merge', pr: 99, why: 'x' }), 'no open PR #99 in this project');
   assert.equal(no({ kind: 'remove', branch: 'their-branch', why: 'x' }), 'no worktree on their-branch in this project');
   // And within the project, only what's safe.
   assert.equal(no({ kind: 'archive', agentId: 'a2', why: 'x' }), "it hasn't said ✅ Safe to close");
-  assert.equal(no({ kind: 'merge', pr: 13, why: 'x' }), "#13's checks haven't all passed");
   assert.equal(no({ kind: 'remove', branch: 'main', why: 'x' }), "that's the project's main checkout");
   assert.equal(no({ kind: 'remove', branch: 'dirty', why: 'x' }), 'dirty has uncommitted changes');
   assert.equal(no({ kind: 'remove', branch: 'live', why: 'x' }), 'a thread is still working in live');
@@ -152,6 +146,7 @@ test('Given a lead at Merge and release, then its allowed actions are carried ou
     archive: (id) => void did.push(['archive', id]),
     remove: async (branch) => did.push(['remove', branch]),
     merge: async (pr) => did.push(['merge', pr]),
+    askable: async () => null,
   });
   assert.deepEqual(did, [
     ['start', 'fix-it', 'Fix it and open a PR.'],
