@@ -2576,8 +2576,8 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 /* ---------- marked moment (Moments.tsx, MomentMarks.tsx) ---------- */
 
-/* On its own at the window's foot, over the screenshot, outside the
-   notices' stack. */
+/* On its own, outside the notices' stack: in the corner with the app live
+   behind it, or at the window's foot over the picture. */
 .notice.moment-float {
   position: fixed;
   left: 0;
@@ -2600,6 +2600,38 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   gap: 8px;
   width: min(440px, calc(100vw - 32px));
   padding: 12px 14px;
+}
+.notice.moment-card.is-corner {
+  left: auto;
+  right: 16px;
+  bottom: 40px;
+  width: min(400px, calc(100vw - 32px));
+}
+.moment-card.is-corner .moment-actions {
+  flex-wrap: wrap;
+}
+.moment-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.moment-thumb {
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.moment-thumb:hover {
+  border-color: var(--accent);
+}
+.moment-thumb img {
+  display: block;
+  width: 112px;
+  height: 70px;
+  object-fit: cover;
+  object-position: top left;
 }
 .moment-card p {
   margin: 0;

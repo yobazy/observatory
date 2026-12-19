@@ -135,3 +135,30 @@ test("a boxed moment's task looks at marked.png first", () => {
   assert.ok(p.startsWith('Look into what I boxed'));
   assert.ok(p.includes('look at marked.png, where I boxed what I mean'));
 });
+
+test("a moment without a picture sends its task to the window's text", () => {
+  const p = mod.momentPrompt('/m/x', 'fix it', false, null, false);
+  assert.ok(!p.includes('look at screenshot.png'));
+  assert.ok(p.includes("there's no screenshot"));
+});
+
+test('what the pointer was on reads as its tag, classes and words', () => {
+  const el = (tagName, attrs, textContent = '') => ({ tagName, textContent, getAttribute: (k) => attrs[k] ?? null });
+  assert.equal(mod.describe(el('PRE', { class: 'qa-detail' }, ' Bash command\n\ncd /x ')), 'pre.qa-detail "Bash command cd /x"');
+  assert.equal(mod.describe(el('BUTTON', { 'aria-label': 'Send' }, 'ignored')), 'button "Send"');
+  assert.equal(mod.describe(el('DIV', {})), 'div');
+});
+
+test('marking a lot of moments starts two tasks at once, and the rest wait without holding up other work', async () => {
+  const { MOMENTS_LANE } = await import('../src/nebula/newTask.ts');
+  const { laneCapper, newTaskBatch, nextLaunchable } = await import('../src/nebula/batch.ts');
+  const moment = (n) => newTaskBatch({ text: `m${n}`, projectId: 'p1', worktreeId: 'w1', lane: MOMENTS_LANE }, {}, `b${n}`).tasks[0];
+  const other = newTaskBatch({ text: 'other', projectId: 'p1' }, {}, 'b9').tasks[0];
+  const limits = { globalCap: 4, laneCap: laneCapper({}) };
+  const tasks = [moment(1), moment(2), moment(3), other];
+  assert.deepEqual(nextLaunchable(tasks, {}, limits).map((t) => t.text), ['m1', 'm2', 'other']);
+  // One finishes its turn: the third goes.
+  const at = (t, agentId) => ({ ...t, state: 'launched', agentId, launchedAt: 0 });
+  const agents = { a1: { id: 'a1', status: 'finished' }, a2: { id: 'a2', status: 'running' } };
+  assert.deepEqual(nextLaunchable([at(tasks[0], 'a1'), at(tasks[1], 'a2'), tasks[2]], agents, limits).map((t) => t.text), ['m3']);
+});

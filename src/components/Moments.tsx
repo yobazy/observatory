@@ -5,6 +5,7 @@ import {
   momentShot,
   noteMoment,
   taskMoment,
+  tellDraft,
   useMark,
   type MarkState,
   type MomentBox,
@@ -17,11 +18,12 @@ import { useRunOn } from "./RunOnField";
 
 type Saved = Extract<MarkState, { kind: "saved" }>;
 
-/** After ⇧⌘M (moments.ts): the screenshot fills the window to box what you
- *  mean on (MomentMarks.tsx), and this card says the moment's saved and its
- *  path copied, and takes a line on what you noticed. ↵ saves both, ⌘↵
- *  starts a task on it in the background, on this Mac or another machine
- *  (the moment copied there), Esc goes without either. */
+/** After ⇧⌘M (moments.ts): a card in the corner, with the app still yours to
+ *  use behind it, says the moment's saved and its path copied, and takes a
+ *  line on what you noticed. Its picture opens to fill the window and box
+ *  what you mean on (MomentMarks.tsx). ↵ saves both, ⌘↵ queues a task on it,
+ *  on this Mac or another machine (the moment copied there), Esc goes
+ *  without either. Focus goes back to where it was. */
 export function MomentCard() {
   const mark = useMark();
   const state = useAppState();
@@ -30,8 +32,11 @@ export function MomentCard() {
   const [project, setProject] = useState("");
   const [shot, setShot] = useState<HTMLImageElement | null>(null);
   const [boxes, setBoxes] = useState<MomentBox[]>([]);
+  const [drawing, setDrawing] = useState(false);
   const [top, setTop] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const card = useRef<HTMLFormElement>(null);
+  const cameFrom = useRef<HTMLElement | null>(null);
   // Where the task runs, as New task picks it (RunOnField.tsx): where the
   // project's last task ran, else Settings' "New tasks run on".
   const runOn = useRunOn(state, state.projects[project], null);
@@ -48,6 +53,7 @@ export function MomentCard() {
   if (open) last.current = mark;
   const shown = last.current;
   const { mounted, state: presence } = usePresence(open);
+  const picture = usePresence(open && drawing);
 
   useEffect(() => {
     if (mark.kind === "saved") {
@@ -55,9 +61,17 @@ export function MomentCard() {
       setShot(null);
       setBoxes([]);
       setTop(false);
+      setDrawing(false);
       setProject(momentProject(getState()) ?? "");
       runOn.pick(undefined);
+      const was = document.activeElement;
+      if (was instanceof HTMLElement && !card.current?.contains(was)) cameFrom.current = was;
       field.current?.focus();
+    } else if (mark.kind === "idle") {
+      // Back to the terminal or box you were in, unless you've moved on.
+      const now = document.activeElement;
+      if (!now || now === document.body || card.current?.contains(now)) cameFrom.current?.focus();
+      cameFrom.current = null;
     }
     if (mark.kind !== "error") return;
     const t = setTimeout(dismissMoment, 5000);
@@ -88,16 +102,18 @@ export function MomentCard() {
   }, [mounted]);
 
   const undo = () => setBoxes((b) => b.slice(0, -1));
-  // Esc from anywhere while it's open; ⌘Z takes back a box unless it's
-  // undoing typing.
+  // Over the picture, Esc puts it away and ⌘Z takes back a box unless it's
+  // undoing typing. In the corner, Esc is the card's only from inside it:
+  // the app behind keeps its own.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && (drawing || card.current?.contains(document.activeElement))) {
         e.preventDefault();
         e.stopPropagation();
-        dismissMoment();
-      } else if (e.metaKey && !e.shiftKey && e.key === "z" && (document.activeElement !== field.current || !field.current?.value)) {
+        if (drawing) setDrawing(false);
+        else dismissMoment();
+      } else if (drawing && e.metaKey && !e.shiftKey && e.key === "z" && (document.activeElement !== field.current || !field.current?.value)) {
         e.preventDefault();
         e.stopPropagation();
         undo();
@@ -105,9 +121,13 @@ export function MomentCard() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open]);
+  }, [open, drawing]);
 
   const marks = (): Marks | undefined => (shot && boxes.length ? { boxes, png: markedPng(shot, boxes) } : undefined);
+  useEffect(() => {
+    tellDraft(open ? () => ({ note, marks: marks() }) : null);
+    return () => tellDraft(null);
+  });
 
   if (mark.kind === "error")
     return (
@@ -120,9 +140,10 @@ export function MomentCard() {
 
   return (
     <>
-      {shot && <MomentMarks img={shot} boxes={boxes} onBoxes={setBoxes} state={presence} />}
+      {shot && picture.mounted && <MomentMarks img={shot} boxes={boxes} onBoxes={setBoxes} state={picture.state} />}
       <form
-        className={`notice moment-float moment-card${top ? " is-top" : ""}`}
+        ref={card}
+        className={`notice moment-float moment-card${drawing ? (top ? " is-top" : "") : " is-corner"}`}
         data-state={presence}
         inert={!open || undefined}
         role="dialog"
@@ -132,11 +153,18 @@ export function MomentCard() {
           void noteMoment(note, marks());
         }}
       >
-        <p>
-          <strong>Marked.</strong> Its path is copied: paste it wherever you’re reporting this.
-          {shot && " Drag on the screen to box what you mean."}
-          {shown.noScreenshot && <span className="moment-hint"> {shown.noScreenshot}</span>}
-        </p>
+        <div className="moment-head">
+          {shot && !drawing && (
+            <button type="button" className="moment-thumb" onClick={() => setDrawing(true)} aria-label="Box what you mean on the picture" title="Box what you mean on the picture">
+              <img src={shot.src} alt="" draggable={false} />
+            </button>
+          )}
+          <p>
+            <strong>Marked.</strong> Its path is copied.
+            {shot && (drawing ? " Drag on the picture to box what you mean." : boxes.length ? ` ${boxes.length} boxed; click the picture to change that.` : " Click the picture to box what you mean.")}
+            {shown.noScreenshot && <span className="moment-hint"> {shown.noScreenshot}</span>}
+          </p>
+        </div>
         <input
           ref={field}
           className="setting-input"
@@ -187,12 +215,12 @@ export function MomentCard() {
               ))}
             </select>
           )}
-          {boxes.length > 0 && (
+          {drawing && boxes.length > 0 && (
             <button type="button" className="link-btn moment-boxes" onClick={undo} title="Take back the last box (⌘Z)">
               {boxes.length} {boxes.length === 1 ? "box" : "boxes"} · Undo
             </button>
           )}
-          {shot && (
+          {drawing && (
             <button
               type="button"
               className="icon-btn"
@@ -203,9 +231,15 @@ export function MomentCard() {
               {top ? "↓" : "↑"}
             </button>
           )}
-          <button type="button" className="btn btn-sm" onClick={dismissMoment}>
-            Skip
-          </button>
+          {drawing ? (
+            <button type="button" className="btn btn-sm" onClick={() => setDrawing(false)}>
+              Back
+            </button>
+          ) : (
+            <button type="button" className="btn btn-sm" onClick={dismissMoment}>
+              Skip
+            </button>
+          )}
           <button type="submit" className="btn btn-sm">
             Save
           </button>
@@ -216,7 +250,7 @@ export function MomentCard() {
             onClick={start}
             title={
               runOn.cantRun ??
-              `Start an agent${runOn.machine ? ` on ${runOn.machine}` : ""} that fixes this in its own worktree and opens a PR for a second agent to review and merge. You stay where you are (⌘↵)`
+              `Start an agent${runOn.machine ? ` on ${runOn.machine}` : ""} that fixes this in its own worktree and opens a PR for a second agent to review and merge. Two run at once and the rest wait their turn. You stay where you are (⌘↵)`
             }
           >
             Start task
