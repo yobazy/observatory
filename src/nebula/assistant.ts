@@ -55,6 +55,34 @@ export function findAssistant(machines: { hostId: string; world: AssistantWorld;
   return pick ? { hostId: pick.hostId, agent: pick.agent, project: pick.project } : null;
 }
 
+/** Where the desktop looks for it: every machine's things in one world, with
+ *  the machine each came from (none for this one's). */
+export interface JoinedWorld extends AssistantWorld {
+  machineOf: Record<string, string>;
+}
+
+/** The assistant the desktop asks (S158). `on`: this machine's prefs turn it
+ *  on here. Else it's on another: the one `home` names, or when this app
+ *  knows that machine by another name ("pc" may be "linux" here), any other
+ *  machine that has one. `up` says whether a machine can be reached now; while
+ *  it can't, none, so a leftover one here never answers for it. */
+export function desktopAssistant(w: JoinedWorld, o: { on?: boolean; home?: string; up: (machine: string) => boolean }): { agent: Agent; machine: string | null } | null {
+  const at = (machine: string | null) => {
+    const mine = <T>(rows: Record<string, T>) => Object.fromEntries(Object.entries(rows).filter(([id]) => (w.machineOf[id] ?? null) === machine));
+    const found = assistantIn({ projects: mine(w.projects), worktrees: mine(w.worktrees), agents: mine(w.agents) });
+    return found && { agent: found.agent, machine };
+  };
+  if (o.on) return at(null);
+  const others = [...new Set(Object.entries(w.projects).flatMap(([id, p]) => (isAssistant(p) && w.machineOf[id] ? [w.machineOf[id]] : [])))];
+  if (!others.length) return at(null);
+  const named = others.filter((m) => m.toLowerCase() === o.home?.toLowerCase());
+  for (const m of named.length ? named : others) {
+    const found = o.up(m) ? at(m) : null;
+    if (found) return found;
+  }
+  return null;
+}
+
 // ---- the tasks its replies name ----
 
 /** `Started fix-login in garden.`, as its CLAUDE.md has it say. */

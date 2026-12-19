@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { contextMachines, findAssistant, type AssistantAt } from "@shared/nebula/assistant";
-import { validPet, type LeadEntry } from "@shared/nebula/leadChat";
+import { TOP_PET, type LeadEntry } from "@shared/nebula/leadChat";
 import { upNext, type Task } from "@shared/nebula/taskStates";
 import { localDay } from "@shared/nebula/ideaList";
 import { ideaMachinesOf } from "./taskView";
@@ -29,7 +29,8 @@ export async function loadAssistant(hostId: string): Promise<void> {
   if (live) setLive(hostId, { prefs: { ...live.prefs, assistant: readAssistantStatus(st) } });
 }
 
-/** The assistant as a lead, so its chat is the lead chat (S77): a leopard. */
+/** The assistant as a lead, so its chat is the lead chat (S77): the jaguar,
+ *  as the Mac's corner pet (S158). */
 export function assistantLead(agent: Agent): LeadEntry {
   return {
     agentId: agent.id,
@@ -37,9 +38,12 @@ export function assistantLead(agent: Agent): LeadEntry {
     title: "Assistant",
     name: "Assistant",
     model: agent.model ?? "",
-    pet: validPet({ kind: "leopard" })!,
+    pet: TOP_PET,
     acts: false,
     level: null,
+    machine: null,
+    listedAs: null,
+    where: null,
   };
 }
 

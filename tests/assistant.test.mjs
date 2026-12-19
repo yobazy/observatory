@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistantTasks, contextMachines, findAssistant, startedIn, systemRows, withSystemRows } from '../src/nebula/assistant.ts';
+import { assistantTasks, contextMachines, desktopAssistant, findAssistant, startedIn, systemRows, withSystemRows } from '../src/nebula/assistant.ts';
 import { tasksAcross } from '../src/nebula/taskStates.ts';
 import { agent, project, worktree } from './hubFixtures.mjs';
 
@@ -28,6 +28,30 @@ describe('the assistant on the phone', () => {
     pc.agents.a2.archived = true;
     assert.equal(findAssistant([{ hostId: 'pc', world: pc }]).agent.id, 'a1');
     assert.equal(findAssistant([{ hostId: 'pc', world: world([]) }]), null);
+  });
+
+  it('the desktop asks the one on its home machine, and none while that is out of reach', () => {
+    const mac = world([agent('m1', 'wa', { name: 'Assistant', role: 'orchestrator' })]);
+    const there = (rows) => Object.fromEntries(Object.entries(rows).map(([id, r]) => [`pc-${id}`, { ...r, id: `pc-${id}`, ...(r.project_id ? { project_id: `pc-${r.project_id}` } : {}), ...(r.worktree_id ? { worktree_id: `pc-${r.worktree_id}` } : {}) }]));
+    const pc = world([agent('a2', 'wa', { name: 'Assistant', role: 'orchestrator' })]);
+    const joined = {
+      projects: { ...mac.projects, ...there(pc.projects) },
+      worktrees: { ...mac.worktrees, ...there(pc.worktrees) },
+      agents: { ...mac.agents, ...there(pc.agents) },
+    };
+    joined.machineOf = Object.fromEntries(Object.values(joined).flatMap((rows) => Object.keys(rows).filter((id) => id.startsWith('pc-')).map((id) => [id, 'pc'])));
+    const ask = (home, pcUp, { w = joined, on } = {}) => {
+      const got = desktopAssistant(w, { on, home, up: () => pcUp });
+      return got && [got.agent.id, got.machine];
+    };
+    assert.deepEqual(ask('pc', true), ['pc-a2', 'pc']);
+    assert.equal(ask('pc', false), null);
+    // This app may call its home by another name: still the other machine's.
+    assert.deepEqual(ask('linux', true), ['pc-a2', 'pc']);
+    assert.equal(ask('linux', false), null);
+    // Turned on here, or the only one there is: this machine's.
+    assert.deepEqual(ask('Mac', true, { on: true }), ['m1', null]);
+    assert.deepEqual(ask(undefined, false, { w: { ...pc, machineOf: {} } }), ['a2', null]);
   });
 
   it('reads the tasks a reply says it started, outside code', () => {
