@@ -38,6 +38,7 @@ pub fn env_value(env: &[u8], name: &str) -> Option<String> {
 }
 
 /// Linux names a deleted working folder `/x/y (deleted)`.
+#[cfg(any(target_os = "linux", test))]
 pub fn undeleted(p: PathBuf) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_suffix(" (deleted)")) {
         Some(s) => PathBuf::from(s),

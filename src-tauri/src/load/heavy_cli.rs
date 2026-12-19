@@ -329,7 +329,10 @@ fn run(args: &[String]) -> i32 {
     let cwd = std::env::current_dir().unwrap_or_default();
     let step = Step {
         pid: std::process::id(),
-        what: title(&ask.command),
+        what: match ask.kind {
+            Kind::Build => title(&ask.command),
+            Kind::App => "the sandbox app".into(),
+        },
         place: place(&cwd),
         since: turns::now_ms(),
     };

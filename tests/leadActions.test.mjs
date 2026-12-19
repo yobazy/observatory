@@ -253,12 +253,12 @@ test("Given a started, refused, nudged or answered action, then the lead's next 
   // From a run: a refused START and a queued one each report back.
   const ran = await runActions([START, { ...START, branch: 'fix-login' }], {
     context: () => ctx(),
-    start: () => ({ why: '4 threads are running on pc, its limit' }),
+    start: () => ({ why: '4 threads are running on pc, and its limit is 4' }),
     nudge: async () => {},
     name: (id) => id,
   });
   assert.deepEqual(ran.reports.map(reportLine), [
-    '[observatory] queued fix-clipping, waiting: 4 threads are running on pc, its limit',
+    '[observatory] queued fix-clipping, waiting: 4 threads are running on pc, and its limit is 4',
     '[observatory] refused START fix-login: fix-login is already a worktree in this project',
   ]);
   assert.deepEqual(ran.lines, ['Queued fix-clipping']);

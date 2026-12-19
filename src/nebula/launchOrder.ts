@@ -112,14 +112,16 @@ export function launchPlan(
     const machine = room.ofTask(t);
     const lane = t.lane ? (inLane.get(t.lane) ?? 0) : 0;
     const n = running.get(machine) ?? 0;
-    if (t.lane && lane >= Math.max(1, limits.laneCap(t.lane))) {
-      waits.set(t.id, { why: `${are(lane, "task")} running in ${room.laneName(t.lane)}, its limit`, own: true });
+    const cap = t.lane ? Math.max(1, limits.laneCap(t.lane)) : 0;
+    const limit = room.limit(machine);
+    if (t.lane && lane >= cap) {
+      waits.set(t.id, { why: `${are(lane, "task")} running in ${room.laneName(t.lane)}, and its limit is ${cap}`, own: true });
       continue;
     }
     if (!t.loadOverride) {
       const why =
-        n >= room.limit(machine)
-          ? `${are(n, "thread")} running on ${room.name(machine)}, its limit`
+        n >= limit
+          ? `${are(n, "thread")} running on ${room.name(machine)}, and its limit is ${limit}`
           : room.short(machine, t, growing.get(machine) ?? 0);
       if (why) {
         waits.set(t.id, { why, own: false });

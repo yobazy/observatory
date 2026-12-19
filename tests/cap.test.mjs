@@ -23,7 +23,7 @@ test('given a global cap of 4 and 3 sessions working that were started from New 
   const batch = makeBatch({ tasks: [1, 2, 3].map(planTask), at: NOW }, [], cards, 'b1');
   const agents = { n1: agent('n1', 'running'), n2: agent('n2', 'running'), n3: agent('n3', 'running') };
   assert.equal(nextLaunchable(batch.tasks, agents, limits(4), NOW).length, 1);
-  assert.deepEqual(whys(batch.tasks, agents), ['4 threads are running on this machine, its limit', '4 threads are running on this machine, its limit']);
+  assert.deepEqual(whys(batch.tasks, agents), ['4 threads are running on this machine, and its limit is 4', '4 threads are running on this machine, and its limit is 4']);
 
   // Threads that only sit finished, waiting on you, or archived don't take a slot.
   const idle = { ...agents, n2: agent('n2', 'finished'), n3: agent('n3', 'needs_feedback'), n4: agent('n4', 'running', { archived: true }) };
@@ -41,7 +41,7 @@ test('given 4 sessions working, a New task waits in the queue with the reason, a
   const [t] = batch.tasks;
   assert.equal(t.state, 'pending');
   assert.equal(nextLaunchable([t], agents, limits(4), NOW).length, 0, 'waits while all 4 run');
-  assert.deepEqual(whys([t], agents), ['4 threads are running on this machine, its limit']);
+  assert.deepEqual(whys([t], agents), ['4 threads are running on this machine, and its limit is 4']);
 
   const freed = { ...agents, a1: agent('a1', 'finished') };
   const next = nextLaunchable([t], freed, limits(4), NOW);

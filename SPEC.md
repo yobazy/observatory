@@ -2153,10 +2153,10 @@ Acceptance criteria:
 - Given 2 GB available on pc, then no task launches there, its reason is "memory is low on pc (2 GB of 31 GB free)", and a task for this Mac behind it launches (unit test).
 - Given 12 GB free of 512 GB on one project's disk, then its task waits with "disk is low on pc (12 GB of 512 GB free)", and a task whose project is on another disk of pc launches (unit test).
 - Given room for two threads' memory and five tasks, then two launch in one pass, and the three others wait for memory (unit test).
-- Given a limit of 2 and 2 running on pc, then the wait says "2 threads are running on pc, its limit", and threads running on this Mac don't count (unit test).
+- Given a limit of 2 and 2 running on pc, then the wait says "2 threads are running on pc, and its limit is 2", and threads running on this Mac don't count (unit test).
 - Given Start anyway on a task held for memory, then it launches and the rest stay (unit test).
 
-Status: todo
+Status: done (2026-12-19). `tests/machineLoad.test.mjs`, `cap.test.mjs`. In the sandbox app the reading matched `free` and `df`. Not asked of it: threads started by `observatory spawn` and by a schedule, which start when they say.
 
 ### S153: Full builds, test runs and the sandbox app take turns on each machine
 Type: feature · Risk: high (stands in front of every thread's cargo) · Blocked by: none
@@ -2174,7 +2174,7 @@ Acceptance criteria:
 - Given a wait past its limit, then the command isn't run and the exit code is 75 (`cargo test`).
 - Given `cargo fmt` through the thread's `cargo`, then it takes no turn; `cargo +1.98.1 test` does; and a cargo within a step that has a turn doesn't wait for another (`cargo test`).
 
-Status: todo
+Status: done (2026-12-19). `load/turns_tests.rs`. With the built app: two steps held both turns, a third waited, and it ran 1 s after one holder was killed with `kill -9`; `--wait 0` exited 75; SIGTERM reached the command. What sharing cargo's build folder saves is in docs/DEVELOPING.md.
 
 ### S154: A merged or removed worktree's servers stop, and its build output goes
 Type: feature · Risk: high (stops processes and deletes folders) · Blocked by: none
@@ -2193,7 +2193,7 @@ Acceptance criteria:
 - Given a `target` a process has open, then it stays (`cargo test`).
 - Given a machine whose connection dropped, or one taken out of Settings, then nothing is swept (unit test).
 
-Status: todo
+Status: done (2026-12-19). `load/sweep_tests.rs`, `procs_tests.rs`, `tests/sweep.test.mjs`. In the sandbox app, deleting a worktree stopped its thread's server and left two others: the same thread's in another project, and another thread's in that worktree.
 
 ### S155: Every wait says why, and each machine shows its memory and disk
 Type: feature · Risk: normal · Blocked by: S152, S153
@@ -2204,4 +2204,4 @@ Acceptance criteria:
 - Given pc connected, then the Machines popover and Settings › Machines show its memory and disk free; low ones are amber (screenshots).
 - No "for a slot" is left in `src/` (grep).
 
-Status: todo
+Status: done (2026-12-19). Screenshots in `docs/pr-shots/1219-load/`. The iPhone app has no machine health screen, so nothing was added there.

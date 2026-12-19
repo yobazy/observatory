@@ -35,16 +35,24 @@ exec cargo "$@"
     )
 }
 
-/// Whether a `cargo` other than the one in `dir` is on `path`.
-fn has_cargo(path: &std::ffi::OsStr, dir: &Path) -> bool {
-    std::env::split_paths(path).any(|d| d != dir && d.join("cargo").is_file())
+/// Whether a `cargo` other than the one in `dir` is on `path`, or where it's
+/// usually put: an app opened from the Dock has a short PATH, and the
+/// thread's shell adds to it later.
+fn has_cargo(path: &std::ffi::OsStr, home: &Path, dir: &Path) -> bool {
+    std::env::split_paths(path)
+        .chain([
+            home.join(".cargo/bin"),
+            "/opt/homebrew/bin".into(),
+            "/usr/local/bin".into(),
+        ])
+        .any(|d| d != dir && d.join("cargo").is_file())
 }
 
 /// Put it in `dir`, for `exe`, on a machine that has cargo; take it out of
 /// one that doesn't, where it would only look like it did.
 pub fn install(dir: &Path, exe: &Path) -> Result<(), String> {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    install_for(dir, exe, has_cargo(&path, dir))
+    install_for(dir, exe, has_cargo(&path, &crate::scope_guard::home(), dir))
 }
 
 pub fn install_for(dir: &Path, exe: &Path, has: bool) -> Result<(), String> {

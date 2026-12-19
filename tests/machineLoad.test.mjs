@@ -79,7 +79,7 @@ test('one pass starts only as many as the memory holds, counting those just star
 test("each machine's own threads count toward its limit, and the wait says so", () => {
   const t = task('shop');
   const agents = running(['pc-1', 'pc-2', 'mac-1', 'mac-2', 'mac-3']);
-  assert.equal(plan([t], agents, { pc: PC }, 2).why(t), '2 threads are running on pc, its limit');
+  assert.equal(plan([t], agents, { pc: PC }, 2).why(t), '2 threads are running on pc, and its limit is 2');
   assert.deepEqual(plan([t], agents, { pc: PC }, 3).launch, [t.id]);
 });
 
@@ -87,7 +87,7 @@ test('a task held by its own project holds no other, and says which project', ()
   const [a, b, c] = [task('shared'), task('shared'), task('shop')];
   const got = plan([a, b, c], {}, { pc: PC });
   assert.deepEqual(got.launch, [a.id, c.id]);
-  assert.deepEqual(got.waits.get(b.id), { why: '1 task is running in shared, its limit', own: true });
+  assert.deepEqual(got.waits.get(b.id), { why: '1 task is running in shared, and its limit is 1', own: true });
 });
 
 test('Start anyway starts one task whatever is short, and leaves the rest', () => {
@@ -103,7 +103,7 @@ test('a machine that cannot be read goes by the old count of four', () => {
   assert.equal(threadLimit(undefined, null), 4);
   const t = task('shop');
   assert.deepEqual(plan([t], running(['pc-1', 'pc-2', 'pc-3']), { pc: null }).launch, [t.id]);
-  assert.equal(plan([t], running(['pc-1', 'pc-2', 'pc-3', 'pc-4']), { pc: null }).why(t), '4 threads are running on pc, its limit');
+  assert.equal(plan([t], running(['pc-1', 'pc-2', 'pc-3', 'pc-4']), { pc: null }).why(t), '4 threads are running on pc, and its limit is 4');
 });
 
 test("the automatic limit goes by a machine's cores and memory, and a set one is kept", () => {
