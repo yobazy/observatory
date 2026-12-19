@@ -98,7 +98,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Appearance", "Terminal text", [
     { id: "terminal-size", label: "Size", hint: "⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
     { id: "terminal-line-spacing", label: "Line spacing", keywords: ["line height"] },
-    { id: "terminal-font", label: "Font", hint: "Each is set in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
+    { id: "terminal-font", label: "Font", hint: "Shown in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
   ]),
   ...rows("Sessions", "Threads", [
     { id: "auto-close", label: "Close safe threads after a day", hint: "A thread whose last reply ends Safe to close is archived once it has sat finished for 24 hours.", keywords: ["archive"] },
@@ -137,8 +137,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Dispatch & automations", "Helpers", [
     { id: "triage-on", label: "Triage queue", hint: "A cheap model reads the end of each open thread that changed and says in one line what it needs from you.", keywords: ["⌘J"] },
     { id: "triage-command", label: "Triage command", hint: "The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools.", parent: "triage-on" },
-    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is labelled stale without a model call.", parent: "triage-on" },
-    { id: "tagger", label: "Thread tagging", hint: "The agent CLI that tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
+    { id: "tagger", label: "Thread tagging", hint: "Tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
     { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. Each one is a model call." },
     { id: "suggest-command", label: "Suggestions command", hint: "The agent CLI the suggestions come from. Empty uses Haiku.", parent: "suggest-on" },
   ]),
@@ -147,6 +146,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "review-command", label: "Review command", hint: "The reviewer CLI, run headless in the checkout with the prompt on stdin." },
     { id: "park-on", label: "Park idle threads in Ideas", hint: "A thread that finished and sat unchanged becomes an idea in its project, and its session is archived." },
     { id: "park-days", label: "Park after", hint: "How long a thread sits unchanged before it's parked.", parent: "park-on" },
+    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is labelled stale without a model call, in the queue and Stages." },
   ]),
   ...rows("Dispatch & automations", "Automations", [
     { id: "automation-labels", label: "Jobs to list", hint: "Label prefixes of the launchd agents the Automations view shows.", keywords: ["launchd"] },

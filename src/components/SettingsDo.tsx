@@ -42,10 +42,7 @@ export function DoCommands() {
           </label>
           <span className="setting-hint" id="set-do-model-hint">
             When ⌘K finds no command in what you typed, the model below reads it and offers its guess as a Do row.{" "}
-            <More>
-              Your
-              project and thread names go only to this endpoint, and nothing goes when this is off.
-            </More>
+            <More>Your project and thread names go only to this endpoint, and nothing goes when this is off.</More>
           </span>
         </div>
         <Switch id="set-do-model" on={settings.on} describedBy="set-do-model-hint" onChange={(on) => save({ on })} />
@@ -80,27 +77,27 @@ export function DoCommands() {
               onCommit={(model) => save({ model: model || undefined })}
             />
           </Setting>
-          <Setting id="do-test" sub stack>
+          <Setting id="do-test" sub>
             <div className="setting-text">
               <span className="setting-label">Test the model</span>
-              <span className="setting-hint">Asks it “{TEST_TEXT}” and says what came back and how long it took.{" "}
-              <More>
-                The first ask after a while loads the model.
-                </More></span>
-                </div>
-                <span className="do-test">
-                <button type="button" className="btn btn-sm" disabled={test?.busy} onClick={() => void runTest()}>
+              <span className="setting-hint">
+                Asks it “{TEST_TEXT}” and says what came back and how long it took.{" "}
+                <More>The first ask after a while loads the model.</More>
+              </span>
+            </div>
+            <span className="do-test">
+              <button type="button" className="btn btn-sm" disabled={test?.busy} onClick={() => void runTest()}>
                 {test?.busy ? "Asking…" : "Test"}
-                </button>
-                {test?.answer && (
+              </button>
+              {test?.answer && (
                 <span className={`do-test-result${test.answer.kind === "guess" ? " is-ok" : " is-trouble"}`} role="status">
-                {testLine(test.answer)}
+                  {testLine(test.answer)}
                 </span>
-                )}
-                </span>
-                </Setting>
-                </>
-                )}
-                </Group>
-                );
-                }
+              )}
+            </span>
+          </Setting>
+        </>
+      )}
+    </Group>
+  );
+}

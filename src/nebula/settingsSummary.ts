@@ -32,6 +32,8 @@ export interface SummaryState {
   settings: Record<string, unknown>;
   /** The projects in the list, by id, which is also their card's key. */
   projects: string[];
+  /** How many of them Settings lists: the hidden ones are left out. */
+  listed?: number;
   cards: Cards;
   agents: Record<string, { archived: boolean }>;
   update: UpdateState;
@@ -153,7 +155,7 @@ const PERMISSION_WORDS: Record<PermissionLevel, string> = {
 };
 
 function projects(prefs: DesktopPrefs, s: SummaryState): string {
-  const n = s.projects.length;
+  const n = s.listed ?? s.projects.length;
   const perms = PERMISSION_WORDS[permissionOf(prefs.permissionsDefault) ?? PERMISSIONS_DEFAULT];
   const care = careDefaultOf(prefs.careDefault) ?? "standard";
   return `${n ? plural(n, "project") : "No projects yet"}; unless one says otherwise, threads ${perms} with ${care} care.`;

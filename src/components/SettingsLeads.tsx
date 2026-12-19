@@ -262,7 +262,7 @@ export function LeadsSettings() {
         <Setting id="lead-answers">
           <div className="setting-text">
             <span className="setting-label">Answers</span>
-            <span className="setting-hint is-shown">
+            <span className="setting-hint">
               {counts ? `${countsText(counts)}.` : "Couldn't read the answers log."} Every lead writes one line per answer to{" "}
               <code>answers.log</code> beside its notes.
             </span>

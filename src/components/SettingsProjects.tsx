@@ -67,7 +67,7 @@ const LISTED = 6;
 /** The entries under Projects down Settings' side: the defaults, then the
  *  first few projects in the sidebar's order, the one you're in and the one
  *  on show among them. Show all opens the rest, with a box to find one. */
-export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onTab: boolean; changed: { defaults: number; page: number } }) {
+export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; /** The project whose changes are counted (projectsView's target). */ counted?: string; onTab: boolean; changed: { defaults: number; page: number } }) {
   const { selectedProject } = useAppState();
   const [all, setAll] = useState(false);
   const [find, setFind] = useState("");
@@ -89,7 +89,7 @@ export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onT
         onClick={() => open(key)}
       >
         <span className="settings-project-name">{label}</span>
-        {on && n > 0 && <ChangedDot n={n} />}
+        {n > 0 && <ChangedDot n={n} />}
       </button>
     );
   };
@@ -115,7 +115,7 @@ export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onT
           autoFocus
           onChange={(e) => setFind(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && shown[0]) open(shown[0].key);
+            if (e.key === "Enter" && words && shown[0]) open(shown[0].key);
           }}
         />
       )}
@@ -127,7 +127,7 @@ export function ProjectsNav(p: { list: ProjectTarget[]; page: string | null; onT
             <span className="settings-project-label">{t.name}</span>
           </>,
           t.folder,
-          p.changed.page,
+          t.key === p.counted ? p.changed.page : 0,
         ),
       )}
       {all && !shown.length && <p className="settings-project-none">No project called that.</p>}

@@ -48,7 +48,7 @@ function WorkflowMetrics() {
           <label className="setting-label" htmlFor="set-metrics-to">
             Kept on
           </label>
-          <span className="setting-hint is-shown">
+          <span className="setting-hint">
             {IS_WEB
               ? "The machine this page comes from."
               : hub

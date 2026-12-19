@@ -119,7 +119,7 @@ export function CodeEditor() {
         <label className="setting-label" htmlFor="set-editor">
           Code editor
         </label>
-        <span className={`setting-hint${editors.length === 0 ? " is-shown" : ""}`}>
+        <span className="setting-hint">
           What a branch's {"</>"} button opens its checkout in.{" "}
           {editors.length === 0 && "No editor this app knows was found in Applications."}
         </span>

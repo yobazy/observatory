@@ -84,11 +84,10 @@ export function WorktreeCleanup() {
             Clean up old worktrees on their own
           </label>
           <span className="setting-hint">
-            Removes a worktree and its branch once it's done with.{" "}
+            Removes a worktree and its branch once it's done with. You OK the list before the first one goes.{" "}
             <More>
               Never the main checkout, one with a thread still open,
-              uncommitted or unpushed work, a pinned thread, or anything outside the project's worktree folder. You see
-              the list and OK it before the first one goes.
+              uncommitted or unpushed work, a pinned thread, or anything outside the project's worktree folder.
             </More>
           </span>
         </div>
@@ -154,7 +153,7 @@ export function WorktreeCleanup() {
               <span className="setting-label">
                 {policy.confirmed ? "Running on its own" : "What it would remove now"}
               </span>
-              <span className="setting-hint is-shown">
+              <span className="setting-hint">
                 {policy.confirmed
                   ? "Due worktrees go every 10 minutes or so. Check what's due now:"
                   : "Nothing goes until you OK this list. Untick nothing here: change the rules above instead."}

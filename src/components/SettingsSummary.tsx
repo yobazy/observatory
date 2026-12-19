@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import type { SettingsTab } from "../nebula/settingsRows";
 import { summaryFor } from "../nebula/settingsSummary";
 import { EXPERIMENTAL, value, type Settings } from "../nebula/settings";
-import { useAppState } from "../nebula/store";
+import { sortedProjects, useAppState } from "../nebula/store";
 import { useCards } from "../nebula/cards";
 import { useUpdateState } from "../nebula/updates";
 import { metricsHub } from "../nebula/metricsDesktop";
@@ -13,7 +13,8 @@ import { H24 } from "./SettingsNotify";
 import { firstInstance, useN8n } from "../nebula/n8nLoad";
 
 export function SettingsPage({ tab, settings, project, children }: { tab: SettingsTab; settings: Settings; project: boolean; children: ReactNode }) {
-  const { prefs, projects, agents } = useAppState();
+  const app = useAppState();
+  const { prefs, projects, agents } = app;
   const cards = useCards();
   const update = useUpdateState();
   const n8n = useN8n();
@@ -21,6 +22,7 @@ export function SettingsPage({ tab, settings, project, children }: { tab: Settin
   const line = summaryFor(tab, prefs, {
     settings,
     projects: Object.keys(projects),
+    listed: sortedProjects(app).length,
     cards,
     agents,
     update,

@@ -103,13 +103,13 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
         {project ? <ProjectIcon project={project} size={28} /> : <span className="project-page-home" aria-hidden>⌂</span>}
         <div className="project-page-title">
           <h2>{folderHome ? "Home" : name}</h2>
-          <p className="setting-hint is-shown" title={folder}>
+          <p className="setting-hint" title={folder}>
             {tilde(folder)}
           </p>
         </div>
       </header>
       {!saved && (
-        <p className="setting-hint project-page-draft is-shown">
+        <p className="setting-hint project-page-draft">
           {readError
             ? `Couldn't read the folder: ${readError}.`
             : sources
@@ -361,7 +361,7 @@ function ChecksRow({ card, sources, patch }: { card: ProjectCard; sources: CardS
           Run before finished work shows as done, one command per line, then a read-only reviewer reads the result.
         </span>
         {on && prefs.reviewOn !== true && (
-          <span className="setting-hint is-shown">Check before done is off in Settings, so only Careful threads are checked.</span>
+          <span className="setting-hint">Check before done is off in Settings, so only Careful threads are checked.</span>
         )}
       </div>
       <Switch id="proj-checks" on={on} onChange={(v) => patch({ reviewOff: v ? undefined : true })} />
@@ -427,7 +427,7 @@ function HomeRows({ target, card, patch }: { target: ProjectTarget; card: Projec
             Use as Home
           </label>
           <span className="setting-hint">Errands and scheduling run here.</span>
-          {!card.isHome && elsewhere && <span className="setting-hint is-shown">Home moves here from {elsewhere}.</span>}
+          {!card.isHome && elsewhere && <span className="setting-hint">Home moves here from {elsewhere}.</span>}
         </div>
         {folderHome ? (
           <button

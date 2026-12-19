@@ -98,10 +98,14 @@ test("a project's commands are changed for the project shown, and reset clears t
   assert.deepEqual(resetFor(D, 'project-run', ctx({ settings, repo: '/repos/demo' })), { kind: 'project', repo: '/repos/demo', field: 'run_command' });
 });
 
-test("a helper's own rows count as changed only while it is on, since they show only then", () => {
-  const prefs = { triageStaleDays: 3, parkDays: 30, reviewCommand: 'codex review' };
+test("a row folded under a switch counts while that switch is on, whether you turned it on or it came that way", () => {
+  const prefs = { suggestCommand: 'codex exec', parkDays: 30, reviewCommand: 'codex review' };
   assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs }))], ['review-command']);
-  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, triageOn: true } }))].sort(), ['review-command', 'triage-on', 'triage-stale']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, parkOn: true } }))].sort(), ['park-days', 'park-on', 'review-command']);
+  // ⌘K's model is on until you turn it off.
+  const model = { intentModel: { model: 'qwen3:32b' } };
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: model }))], ['do-model-name']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { intentModel: { ...model.intentModel, on: false } } }))], ['do-model']);
 });
 
 test("cleanup's rules count as changed only while cleanup is on, and resetting one asks for the list again", () => {

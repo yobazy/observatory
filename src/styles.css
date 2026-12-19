@@ -4094,10 +4094,17 @@ td.task-last {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  /* The last project clears the pet in the window's corner. */
-  padding: 14px 10px 96px;
-  border-right: 1px solid var(--line);
+  padding: 14px 10px 16px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.settings-tabs:hover {
+  scrollbar-color: var(--line) transparent;
+}
+/* The pet in this corner gets the floor under the list to itself. */
+.app:has(> .cpet.is-left) .settings-tabs {
+  margin-bottom: 64px;
 }
 /* The sections under their headings (SettingsNav.tsx). */
 .settings-nav-group {
@@ -4302,6 +4309,14 @@ td.task-last {
   border-radius: var(--r-md);
   animation: setting-target 3s linear forwards;
 }
+/* Set in under its switch, or a cell of a table: tinted where it is. */
+.setting-sub.is-target {
+  margin-inline: 6px -10px;
+}
+.settings-card .setting-cell.is-target {
+  margin: -5px;
+  padding: 5px;
+}
 @keyframes setting-target {
   0%,
   70% {
@@ -4337,6 +4352,7 @@ td.task-last {
 .settings-pane {
   overflow-y: auto;
   scrollbar-gutter: stable;
+  border-left: 1px solid var(--line);
   padding: 18px max(32px, calc((100% - 720px) / 2)) 64px;
 }
 .settings-section-title {
@@ -4402,7 +4418,7 @@ td.task-last {
   margin-left: 16px;
 }
 /* What a row opens under itself: a strip, a list, a box to type in. */
-.setting > :is(.quiet-strip, .lead-decides, .perm-log, .setting-textarea) {
+.setting > :is(.quiet-strip, .lead-decides, .perm-log, .setting-textarea, .setting-wide) {
   grid-column: 1 / -1;
 }
 .setting-stack {
@@ -4459,8 +4475,10 @@ td.task-last {
     opacity: 1;
   }
 }
-.setting-stack > .setting-reset {
-  top: 10px;
+/* Beside the row's first line where more opens under it. */
+.setting-stack > .setting-reset,
+.setting:has(> :is(.quiet-strip, .lead-decides, .perm-log, .setting-textarea, .setting-wide)) > .setting-reset {
+  top: 12px;
   margin-top: 0;
 }
 /* Narrow (a small window, the phone): the sections become a select over
@@ -4475,7 +4493,7 @@ td.task-last {
   }
   .settings-tabs {
     padding: 10px 14px;
-    border-right: 0;
+    margin-bottom: 0;
     border-bottom: 1px solid var(--line);
     overflow: visible;
   }
@@ -4501,6 +4519,7 @@ td.task-last {
   .settings-pane {
     padding: 4px 14px 28px;
     scrollbar-gutter: auto;
+    border-left: 0;
   }
   .settings-card {
     padding: 0 20px 0 14px;
@@ -4544,7 +4563,7 @@ td.task-last {
    behind More (SettingsKit.tsx), and shows while searching, so a match in it
    is seen. */
 .setting-hint {
-  max-width: 62ch;
+  max-width: 76ch;
 }
 .setting-more-btn {
   padding: 0;
@@ -4884,8 +4903,38 @@ td.task-last {
   color: var(--faint);
   font-size: 12px;
 }
-.agent-line > :last-child {
+/* Each in its own column, whichever of its neighbours search hides. */
+.agent-line > :nth-child(1) {
+  grid-area: 1 / 1;
+}
+.agent-line > :nth-child(2) {
+  grid-area: 1 / 2;
+}
+.agent-line > :nth-child(3) {
+  grid-area: 1 / 3;
+}
+.agent-line > :nth-child(4) {
+  grid-area: 1 / 4;
   justify-self: end;
+}
+@container settings (max-width: 700px) {
+  .agent-table-head {
+    display: none;
+  }
+  .agent-line {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 8px;
+    padding: 10px 0;
+  }
+  .agent-line > :nth-child(2) {
+    grid-area: 2 / 1;
+  }
+  .agent-line > :nth-child(3) {
+    grid-area: 2 / 2;
+  }
+  .agent-line > :nth-child(4) {
+    grid-area: 1 / 2;
+  }
 }
 .agent-name {
   font-weight: 550;
@@ -4910,8 +4959,13 @@ td.task-last {
 .setting-cell.is-changed > .setting-input {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
 }
+/* An agent switched off shows it by its dimmed name; its ↺ is beside the
+   switch, as a row's is. */
+.agent-line:has(.switch:not(.is-on)) > .agent-name {
+  color: var(--faint);
+}
 .setting-cell:has(> .setting-input) > .setting-reset {
-  right: 2px;
+  right: 24px;
 }
 /* Searching, an agent with no match in its line goes whole. */
 .agent-line:not(.agent-table-head):not(:has(.setting:not([data-search-hidden]))) {
@@ -8712,7 +8766,9 @@ button.rd-sub:focus-visible .rd-sub-open {
   width: 100%;
 }
 /* A command is read whole, so it gets the row's width, in the terminal's type. */
-.settings-pane .setting-stack > .setting-input[list] {
+.settings-pane :is(.setting-stack > .setting-input[list], .setting-wide) {
+  box-sizing: border-box;
+  width: 100%;
   font-family: var(--mono);
   font-size: 12px;
 }
@@ -8963,12 +9019,14 @@ button.rd-sub:focus-visible .rd-sub-open {
    the model on pc answered and how long it took. */
 .do-test {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row-reverse wrap;
+  max-width: 260px;
   align-items: center;
   gap: 8px;
 }
 .do-test-result {
-  flex: 1 1 200px;
+  flex: 0 1 auto;
+  text-align: right;
   font-size: 12px;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -13774,7 +13832,7 @@ button.care-mark.is-inherited {
 .lead-sec select,
 .lead-sec input.lead-max,
 .top-lead-fields select {
-  background: var(--night);
+  background-color: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 5px 8px;

@@ -112,6 +112,13 @@ import { doDeps } from "./components/doActions";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
 
+/** Back from Settings to what it covers; false when it isn't open. */
+function fromSettings(): boolean {
+  if (getState().view !== "settings") return false;
+  setState({ view: "sessions" });
+  return true;
+}
+
 export default function App() {
   const [launch, setLaunch] = useState<{
     worktree: string | null;
@@ -341,9 +348,10 @@ export default function App() {
       pickHome: () => void pickHome().catch((e) => flash(`Couldn't open the folder picker: ${e instanceof Error ? e.message : String(e)}`)),
       editHome,
       addProject: () => openAddProject(),
-      toggleProjects: () => setHideProjects((h) => !h),
-      showProjects: () => setHideProjects(false),
-      toggleTasks: () => setHideTasks((h) => !h),
+      // Settings covers both lists: from there, either goes back to them.
+      toggleProjects: () => (fromSettings() ? setHideProjects(false) : setHideProjects((h) => !h)),
+      showProjects: () => (fromSettings(), setHideProjects(false)),
+      toggleTasks: () => (fromSettings() ? setHideTasks(false) : setHideTasks((h) => !h)),
       toggleGrid: () => setGrid((g) => !g),
       toggleMap,
       showMap: () => (setState({ view: "sessions" }), setColumnMode("map")),

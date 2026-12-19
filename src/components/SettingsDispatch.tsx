@@ -15,6 +15,9 @@ import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
 /** router.rs's DEFAULT_COMMAND: no saved session, no tools. */
 const ROUTER_DEFAULT = 'claude -p --no-session-persistence --tools ""';
 
+/** What tagging runs when it's turned on: a cheap model is plenty. */
+const TAGGER_DEFAULT = "claude -p --model haiku --no-session-persistence";
+
 /** The agent CLI Dispatch routes a list with (router.rs), the one that tags
  *  threads (tagging.ts), and how many sessions it runs at once (batch.ts). */
 export function DispatchSettings() {
@@ -150,54 +153,36 @@ export function DispatchSettings() {
                 onCommit={(v) => void savePrefs({ ...prefs, triageCommand: v || undefined })}
               />
             </Setting>
-            <Setting id="triage-stale" sub>
-              <div className="setting-text">
-                <label className="setting-label" htmlFor="set-triage-stale">
-                  Stale after
-                </label>
-                <span className="setting-hint">
-                  A thread unchanged this long is labelled stale without a model call, and folded away at the end of the queue.
-                </span>
-              </div>
-              <select
-                id="set-triage-stale"
-                className="setting-input"
-                value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
-                onChange={(e) => {
-                  const days = Number(e.target.value);
-                  void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
-                }}
-              >
-                {[1, 2, 3, 5, 7, 14, 30].map((n) => (
-                  <option key={n} value={n}>
-                    {n} {n === 1 ? "day" : "days"}
-                    {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
-                  </option>
-                ))}
-              </select>
-            </Setting>
           </>
         )}
-        <Setting id="tagger" stack>
+        <Setting id="tagger">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-tagger">
               Thread tagging
             </label>
             <span className="setting-hint">
-              The agent CLI that tags threads from their project's tags. Empty is off.{" "}
+              Tags untagged threads from their project's tags, every 10 minutes.{" "}
               <More>
-                Runs headless every 10 minutes with the prompt on stdin. A cheap model is plenty. Tags you set by hand are never changed. The
+                The agent CLI below runs headless with the prompt on stdin. A cheap model is plenty. Tags you set by hand are never changed. The
                 Matrix's Suggest scores runs through it too, or Claude Haiku when it's empty.
               </More>
             </span>
           </div>
-          <TextSetting
+          <Switch
             id="set-tagger"
-            value={prefs.tagCommand ?? ""}
-            placeholder="Off"
-            suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
-            onCommit={(v) => void savePrefs({ ...prefs, tagCommand: v || undefined })}
+            on={!!prefs.tagCommand?.trim()}
+            onChange={(on) => void savePrefs({ ...prefs, tagCommand: on ? TAGGER_DEFAULT : undefined })}
           />
+          {prefs.tagCommand?.trim() && (
+            <TextSetting
+              id="set-tagger-command"
+              wide
+              label="Tagging command"
+              value={prefs.tagCommand}
+              suggestions={[TAGGER_DEFAULT, "codex exec --skip-git-repo-check"]}
+              onCommit={(v) => void savePrefs({ ...prefs, tagCommand: v || undefined })}
+            />
+          )}
         </Setting>
         <Setting id="suggest-on">
           <div className="setting-text">
@@ -327,6 +312,32 @@ export function DispatchSettings() {
             </Setting>
           </>
         )}
+        <Setting id="triage-stale">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-triage-stale">
+              Stale after
+            </label>
+            <span className="setting-hint">
+              A thread unchanged this long is labelled stale without a model call, and folded away at the end of the queue.
+            </span>
+          </div>
+          <select
+            id="set-triage-stale"
+            className="setting-input"
+            value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
+            onChange={(e) => {
+              const days = Number(e.target.value);
+              void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
+            }}
+          >
+            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? "day" : "days"}
+                {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </Setting>
       </Group>
     </>
   );

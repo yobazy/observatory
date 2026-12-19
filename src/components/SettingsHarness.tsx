@@ -12,7 +12,7 @@ export function AgentTable({ settings, save }: { settings: Settings; save: (k: s
           <span>Agent</span>
           <span>Model</span>
           <span>Effort</span>
-          <span>Offered</span>
+          <span>Enabled</span>
         </div>
         {harnessRows().map((h) => {
           const cell = (end: string) => {

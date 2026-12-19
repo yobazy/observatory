@@ -5,27 +5,30 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, readSettings } from "./client";
 import { HARNESSES } from "./actions";
+import { LAUNCH } from "./launch";
 import { KIND_LABEL, settingsStem } from "./status";
+import { CLAUDE_MODELS, effortLabel } from "./stripMenus";
 
 export type Settings = Record<string, unknown>;
 
 export type Row =
   | { type: "bool"; key: string; label: string; hint: string; def: boolean; tui?: boolean; invert?: boolean }
-  | { type: "choice"; key: string; label: string; hint: string; def: string; options: string[]; tui?: boolean }
+  | { type: "choice"; key: string; label: string; hint: string; def: string; options: string[]; /** What an option reads as, where its value wouldn't do. */ labels?: Record<string, string>; tui?: boolean }
   | { type: "text"; key: string; label: string; hint: string; def: string; placeholder?: string; suggestions?: string[]; tui?: boolean };
 
 export const SOUNDS = ["off", "bell", "Glass", "Ping", "Pop", "Hero", "Purr", "Tink", "Submarine", "Funk", "Blow", "Bottle", "Frog", "Morse", "Sosumi", "Basso"];
 export const THEMES = ["default", "ocean", "forest", "rose", "amber", "lavender", "coral", "slate", "sand", "mono"];
-const EFFORTS = ["default", "low", "medium", "high", "xhigh", "max"];
+/** Where the CLI's own levels aren't known (launch.ts). */
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // Grouped as Settings shows them rather than as the TUI's tabs: the same
 // keys, written the same way, so either app still edits one file.
 
 export const SESSIONS: Row[] = [
-  { type: "choice", key: "session_idle_timeout", label: "Idle session timeout", hint: "Stop idle sessions in worktrees nobody is looking at. Busy ones are spared.", def: "5m", options: ["off", "1m", "5m", "15m", "30m", "1h"] },
+  { type: "choice", key: "session_idle_timeout", label: "Idle session timeout", hint: "Stop idle sessions in worktrees nobody is looking at. Busy ones are spared.", def: "5m", options: ["off", "1m", "5m", "15m", "30m", "1h"], labels: { off: "Never", "1m": "1 minute", "5m": "5 minutes", "15m": "15 minutes", "30m": "30 minutes", "1h": "1 hour" } },
   { type: "bool", key: "prewarm_agents", label: "Warm spare agent", hint: "Keep a spare CLI booted in the selected worktree so new tasks start instantly.", def: true },
   { type: "bool", key: "prewarm_sessions", label: "Prewarm dead sessions", hint: "Boot a worktree's stopped sessions while it's selected, so attaching is instant.", def: true },
-  { type: "choice", key: "preset_text", label: "Preset text", hint: "Where a new agent preset's text goes: before the task, after it, or both.", def: "prefix", options: ["prefix", "postfix", "prefix & postfix"] },
+  { type: "choice", key: "preset_text", label: "Preset text", hint: "Where a new agent preset's text goes: before the task, after it, or both.", def: "prefix", options: ["prefix", "postfix", "prefix & postfix"], labels: { prefix: "Before the task", postfix: "After the task", "prefix & postfix": "Before and after" } },
 ];
 
 export const WORKTREES: Row[] = [
@@ -42,8 +45,8 @@ export const TUI_BEHAVIOUR: Row[] = [
 ];
 
 export const TUI_SOUNDS: Row[] = [
-  { type: "choice", key: "done_sound", label: "Done sound", hint: "Played when a turn finishes (TUI). Off, the terminal bell, or a macOS sound.", def: "Glass", options: SOUNDS, tui: true },
-  { type: "choice", key: "feedback_sound", label: "Feedback sound", hint: "Played when a turn stops to ask you (TUI). Off also silences its notification.", def: "Sosumi", options: SOUNDS, tui: true },
+  { type: "choice", key: "done_sound", label: "Done sound", hint: "Played when a turn finishes (TUI). Off, the terminal bell, or a macOS sound.", def: "Glass", options: SOUNDS, labels: { off: "Off", bell: "Terminal bell" }, tui: true },
+  { type: "choice", key: "feedback_sound", label: "Feedback sound", hint: "Played when a turn stops to ask you (TUI). Off also silences its notification.", def: "Sosumi", options: SOUNDS, labels: { off: "Off", bell: "Terminal bell" }, tui: true },
 ];
 
 export const MACHINE_ROWS: Row[] = [
@@ -54,8 +57,8 @@ export const TUI_APPEARANCE: Row[] = [
   { type: "bool", key: "show_all_worktrees", label: "Show all worktrees", hint: "Every worktree gets a band, even with nothing running in it.", def: true, tui: true },
   { type: "bool", key: "animations", label: "Animations", hint: "Status text sweep and splash motion.", def: true, tui: true },
   { type: "bool", key: "black_background", label: "Black background", hint: "Paint the TUI pure black instead of the terminal's own background.", def: true, tui: true },
-  { type: "choice", key: "session_pane", label: "Session pane", hint: "Where the TUI shows the session under the cursor.", def: "right", options: ["right", "bottom"], tui: true },
-  { type: "choice", key: "worktree_layout", label: "Worktree layout", hint: "Each worktree's sessions as cards, or as a compact list.", def: "cards", options: ["cards", "list"], tui: true },
+  { type: "choice", key: "session_pane", label: "Session pane", hint: "Where the TUI shows the session under the cursor.", def: "right", options: ["right", "bottom"], labels: { right: "On the right", bottom: "At the bottom" }, tui: true },
+  { type: "choice", key: "worktree_layout", label: "Worktree layout", hint: "Each worktree's sessions as cards, or as a compact list.", def: "cards", options: ["cards", "list"], labels: { cards: "Cards", list: "List" }, tui: true },
   { type: "bool", key: "card_issue_number", label: "Card issue number", hint: "Show the GitHub issue a session started from on its card.", def: true, tui: true },
   { type: "bool", key: "hide_card_marks", label: "Card marks", hint: "Show the ▶, ❯ and › marks on cards.", def: false, invert: true, tui: true },
   { type: "bool", key: "hide_draft_prs", label: "Draft pull requests", hint: "List draft pull requests alongside ready ones.", def: false, invert: true, tui: true },
@@ -63,7 +66,7 @@ export const TUI_APPEARANCE: Row[] = [
 
 export const AGENTS_HEAD: Row[] = [
   // Stored under the TUI's names (settingsStem), and grok is one the TUI offers too.
-  { type: "choice", key: "quick_prompt_kind", label: "Default agent", hint: "The harness new tasks start with, here and in the TUI's quick prompt.", def: "claude", options: [...HARNESSES.map(settingsStem), "grok"] },
+  { type: "choice", key: "quick_prompt_kind", label: "Default agent", hint: "The harness new tasks start with, here and in the TUI's quick prompt.", def: "claude", options: [...HARNESSES.map(settingsStem), "grok"], labels: { ...Object.fromEntries(HARNESSES.map((k) => [settingsStem(k), KIND_LABEL[k]])), grok: "Grok" } },
   { type: "bool", key: "quick_prompt_new_worktree", label: "New worktree by default", hint: "New tasks start on a fresh worktree instead of the project's main branch.", def: false },
   { type: "bool", key: "hide_uninstalled_harnesses", label: "Hide missing CLIs", hint: "List only harnesses found on PATH when picking an agent.", def: false },
 ];
@@ -72,12 +75,13 @@ export const AGENTS_HEAD: Row[] = [
 export function harnessRows(): { title: string; rows: Row[] }[] {
   return HARNESSES.map((k) => {
     const stem = settingsStem(k);
+    const levels = ["default", ...(LAUNCH[k].efforts.length ? LAUNCH[k].efforts : EFFORTS)];
     const rows: Row[] = [
       { type: "bool", key: `${stem}_enabled`, label: "Enabled", hint: `Offer ${KIND_LABEL[k]} when starting a task.`, def: true },
-      { type: "text", key: `${stem}_model`, label: "Model", hint: "The model new sessions launch with. Empty or default is the CLI's own.", def: "default", placeholder: "default" },
+      { type: "text", key: `${stem}_model`, label: "Model", hint: "The model new sessions launch with. Empty or default is the CLI's own.", def: "default", placeholder: "default", ...(k === "claude" ? { suggestions: CLAUDE_MODELS.map((m) => m.id) } : {}) },
     ];
     if (k !== "open_code")
-      rows.push({ type: "text", key: `${stem}_effort`, label: "Effort", hint: "Reasoning effort new sessions launch with.", def: "default", placeholder: "default", suggestions: EFFORTS });
+      rows.push({ type: "choice", key: `${stem}_effort`, label: "Effort", hint: "Reasoning effort new sessions launch with.", def: "default", options: levels, labels: Object.fromEntries(levels.map((l) => [l, effortLabel(l)])) });
     return { title: KIND_LABEL[k], rows };
   });
 }

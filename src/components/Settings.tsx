@@ -67,7 +67,7 @@ export function SettingsView() {
 
   const pane = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const find = useSettingsFind({ pane, body, ready: !!settings, changed });
+  const find = useSettingsFind({ pane, body, ready: !!settings, changed, projects: projectList });
   const { tab, query, filtering, found, scope, openTab, showAll } = find;
 
   const save = async (key: string, v: unknown) => {
@@ -203,6 +203,7 @@ export function SettingsView() {
               <ProjectsNav
                 list={projectList}
                 page={pageKey ?? DEFAULTS_PAGE}
+                counted={target?.key}
                 onTab={tab === "Projects"}
                 changed={{ defaults: defaultsChanged, page: (counts.Projects ?? 0) - defaultsChanged }}
               />

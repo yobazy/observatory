@@ -12,6 +12,10 @@ export const ChangedRows = createContext<{ changed: Set<string>; reset: (id: str
   reset: () => {},
 });
 
+/** A row's first control: not a button in its text, nor its ↺. */
+const controlOf = (row: HTMLElement) =>
+  [...row.querySelectorAll<HTMLElement>("input, select, textarea, button")].find((c) => !c.closest(".setting-text") && !c.classList.contains("setting-reset"));
+
 /** One row of Settings, by the id search, ⌘K and links open it by
  *  (settingsRows.ts). Its text is on the left and its control on the right;
  *  `stack` puts a control that needs the width under the text, `sub` sets a
@@ -22,7 +26,9 @@ export const ChangedRows = createContext<{ changed: Set<string>; reset: (id: str
 export function Setting({ id, stack, sub, cell, search, children }: { id: string; stack?: boolean; sub?: boolean; cell?: boolean; search?: string; children: ReactNode }) {
   const { changed, reset } = useContext(ChangedRows);
   const on = changed.has(id);
-  const label = settingEntry(id)?.label ?? "this setting";
+  const entry = settingEntry(id);
+  // In a table a row goes by what it belongs to as well: "Codex model".
+  const label = entry ? (cell ? `${entry.group} ${entry.label.toLowerCase()}` : entry.label) : "this setting";
   const hintId = useId();
   const row = useRef<HTMLDivElement>(null);
   // A hand-written row's hint, tied to its control for screen readers, as
@@ -36,9 +42,7 @@ export function Setting({ id, stack, sub, cell, search, children }: { id: string
     const hint = el.querySelector<HTMLElement>(":scope > .setting-text > .setting-hint");
     if (!hint) return;
     if (!hint.id) hint.id = hintId;
-    const control = [...el.querySelectorAll<HTMLElement>("input, select, textarea, button")].find(
-      (c) => !c.closest(".setting-text") && !c.classList.contains("setting-reset"),
-    );
+    const control = controlOf(el);
     if (control && !control.hasAttribute("aria-describedby")) control.setAttribute("aria-describedby", hint.id);
   }, [stack, hintId]);
   return (
@@ -57,7 +61,7 @@ export function Setting({ id, stack, sub, cell, search, children }: { id: string
             // The ↺ goes once the row is back at its default: keep the focus in the row.
             const row = e.currentTarget.closest<HTMLElement>(".setting");
             reset(id);
-            requestAnimationFrame(() => row?.querySelector<HTMLElement>("input, select, textarea, button:not(.setting-reset)")?.focus());
+            requestAnimationFrame(() => (row ? controlOf(row) : undefined)?.focus());
           }}
           title="Reset to default"
           aria-label={`Reset ${label} to default`}
@@ -141,7 +145,7 @@ export function SettingRow({ row, v, save, of }: { row: Row; v: unknown; save: (
           {!row.options.includes(String(v)) && <option value={String(v)}>{String(v)}</option>}
           {row.options.map((o) => (
             <option key={o} value={o}>
-              {o}
+              {row.labels?.[o] ?? o}
             </option>
           ))}
         </select>
@@ -184,9 +188,15 @@ export function TextSetting({
   placeholder,
   suggestions,
   describedBy,
+  wide,
+  label,
   onCommit,
 }: {
   id: string;
+  /** Under its row, across it: a command, in the terminal's type. */
+  wide?: boolean;
+  /** Its name, when no label names it. */
+  label?: string;
   /** The hint's id, for screen readers. */
   describedBy?: string;
   value: string;
@@ -207,7 +217,8 @@ export function TextSetting({
       <input
         id={id}
         aria-describedby={describedBy}
-        className="setting-input"
+        aria-label={label}
+        className={`setting-input${wide ? " setting-wide" : ""}`}
         value={text}
         placeholder={placeholder}
         spellCheck={false}

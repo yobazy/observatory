@@ -108,7 +108,7 @@ export function SharedFilesRow({ card, root, patch }: { card: ProjectCard; root:
           Suggest
         </button>
       </form>
-      {error && <span className="setting-hint shared-files-error is-shown">{error}</span>}
+      {error && <span className="setting-hint shared-files-error">{error}</span>}
       {suggested && offers && (
         <span className="project-inline">
           {offers.length ? (
@@ -118,7 +118,7 @@ export function SharedFilesRow({ card, root, patch }: { card: ProjectCard; root:
               </button>
             ))
           ) : (
-            <span className="setting-hint is-shown">
+            <span className="setting-hint">
               {suggested.length ? "All suggested ones are on the list." : "Nothing to suggest: the main checkout has no ignored .env files or node_modules."}
             </span>
           )}
