@@ -24,7 +24,7 @@ const { readLevels, resetCard, setLevel } = await import('../src/nebula/machineL
 const { cardFor, draftCard, saveCard } = await import('../src/nebula/cards.ts');
 
 const repo = '/data/repos/shop';
-const files = [{ path: 'package.json', content: JSON.stringify({ scripts: { test: 'vitest', lint: 'eslint .' } }) }];
+const files = [{ path: 'package.json', text: JSON.stringify({ scripts: { test: 'vitest', lint: 'eslint .' } }) }];
 let n = 0;
 beforeEach(() => {
   // A project of its own for each test, so no card is left from the last.
@@ -51,6 +51,7 @@ beforeEach(() => {
 test("reading a machine's level keeps what the project's files draft, its checks among them", async () => {
   await readLevels();
   const { permissions, ...rest } = cardFor(t.id);
+  assert.ok(rest.checks.length, 'its checks are drafted');
   assert.equal(permissions, 'ask');
   const { permissions: _none, ...draft } = draftCard({ files, isGitRepo: true });
   assert.deepEqual(rest, draft);
