@@ -1,98 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installMode, landed, liveSelection, mayRelaunch, quietMoment, readCheckpoint, relaunchTarget, scrollSpot, updatedTo } from '../src/nebula/quietUpdate.ts';
+import { landed, liveSelection, readCheckpoint, relaunchTarget, scrollSpot, updatedTo } from '../src/nebula/updateRelaunch.ts';
 import { allDrafts, draftFor, keepDraft, onDraftAdded, restoreDraft } from '../src/nebula/drafts.ts';
 
 const MIN = 60_000;
 const T = 1_000_000_000;
-
-/** A window in use: up for an hour, focused, typed into a second ago. */
-const busy = {
-  now: T,
-  launchedAt: T - 60 * MIN,
-  hidden: false,
-  elsewhere: false,
-  systemIdleMs: null,
-  lastInputAt: T - 1000,
-  lastTerminalAt: 0,
-  lastResizeAt: 0,
-  pointerDown: false,
-  composers: [],
-  dialogOpen: false,
-};
-
-// ---- the quiet moment ----
-
-test('a focused window in use waits; two minutes without a key or a click is quiet', () => {
-  assert.deepEqual(quietMoment(busy), { go: 'wait', why: 'in use' });
-  assert.deepEqual(quietMoment({ ...busy, lastInputAt: T - 2 * MIN + 1 }), { go: 'wait', why: 'in use' });
-  assert.deepEqual(quietMoment({ ...busy, lastInputAt: T - 2 * MIN }), { go: 'now' });
-});
-
-test('a window closed to the menu bar, minimised or covered is quiet at once', () => {
-  assert.deepEqual(quietMoment({ ...busy, hidden: true }), { go: 'now' });
-});
-
-test("the Mac's own idle time decides where it can say: working in another app isn't away", () => {
-  // No input in the window for ten minutes, but keys and clicks elsewhere on the Mac.
-  const behind = { ...busy, lastInputAt: T - 10 * MIN };
-  assert.deepEqual(quietMoment({ ...behind, systemIdleMs: 5000 }), { go: 'wait', why: 'in use' });
-  assert.deepEqual(quietMoment({ ...behind, systemIdleMs: 2 * MIN }), { go: 'now' });
-  // Away from the Mac, even though the window was the last thing touched.
-  assert.deepEqual(quietMoment({ ...busy, systemIdleMs: 3 * MIN }), { go: 'now' });
-});
-
-test('the in-app browser or a mockup having focus counts as in use, however idle the page looks', () => {
-  assert.deepEqual(quietMoment({ ...busy, lastInputAt: T - 10 * MIN, elsewhere: true }), { go: 'wait', why: 'in use' });
-});
-
-test('never in the first minute after a launch, even with the window closed', () => {
-  const away = { ...busy, hidden: true, focused: false, lastInputAt: 0 };
-  assert.deepEqual(quietMoment({ ...away, launchedAt: T - 59_000 }), { go: 'wait', why: 'launching' });
-  assert.deepEqual(quietMoment({ ...away, launchedAt: T - 60_000 }), { go: 'now' });
-});
-
-test('text in a composer on screen holds it, however long you have been away', () => {
-  const away = { ...busy, hidden: true, lastInputAt: 0 };
-  const held = { go: 'wait', why: 'unsent' };
-  assert.deepEqual(quietMoment({ ...away, composers: [{ kind: 'box', text: 'half a thought', shown: true }] }), held);
-  assert.deepEqual(quietMoment({ ...away, composers: [{ kind: 'field', text: 'retry', shown: true }] }), held);
-  assert.deepEqual(quietMoment({ ...away, composers: [{ kind: 'quick', text: 'call the bank', shown: true }] }), held);
-});
-
-test("a saved draft in a thread that isn't on screen, or Quick entry's closed with text, lets it through", () => {
-  const away = { ...busy, hidden: true, lastInputAt: 0 };
-  const composers = [
-    { kind: 'draft', text: 'half a thought', shown: false },
-    { kind: 'quick', text: 'call the bank', shown: false },
-    // An empty box on screen, or one holding only spaces.
-    { kind: 'box', text: '  \n', shown: true },
-  ];
-  assert.deepEqual(quietMoment({ ...away, composers }), { go: 'now' });
-});
-
-test('an open dialog, sheet or menu holds it', () => {
-  assert.deepEqual(quietMoment({ ...busy, lastInputAt: 0, dialogOpen: true }), { go: 'wait', why: 'dialog' });
-});
-
-test('a key typed into a terminal in the last two minutes holds it, even with the window closed', () => {
-  const away = { ...busy, hidden: true, lastInputAt: T - 5 * MIN };
-  assert.deepEqual(quietMoment({ ...away, lastTerminalAt: T - 2 * MIN + 1 }), { go: 'wait', why: 'terminal' });
-  assert.deepEqual(quietMoment({ ...away, lastTerminalAt: T - 2 * MIN }), { go: 'now' });
-});
-
-test('a held button or a resize under way holds it', () => {
-  const idle = { ...busy, lastInputAt: 0 };
-  assert.deepEqual(quietMoment({ ...idle, pointerDown: true }), { go: 'wait', why: 'dragging' });
-  assert.deepEqual(quietMoment({ ...idle, lastResizeAt: T - 1000 }), { go: 'wait', why: 'dragging' });
-  assert.deepEqual(quietMoment({ ...idle, lastResizeAt: T - 2000 }), { go: 'now' });
-});
-
-test('updates install at a quiet moment unless Ask me first is chosen', () => {
-  assert.equal(installMode({}), 'quiet');
-  assert.equal(installMode({ installUpdates: 'quiet' }), 'quiet');
-  assert.equal(installMode({ installUpdates: 'ask' }), 'ask');
-});
 
 // ---- the checkpoint ----
 
@@ -100,7 +12,7 @@ const saved = {
   v: 1,
   at: T,
   version: '0.25.0',
-  notes: ['Updates apply themselves at a quiet moment'],
+  notes: ['Updates ask before they download'],
   selectedProject: 'p1',
   selectedSession: { Agent: 'a7' },
   view: 'settings',
@@ -182,15 +94,6 @@ test("the toast names the version installed once it's the one running", () => {
 });
 
 // ---- one try per version ----
-
-test('an update relaunches by itself once, and never again after it failed to take', () => {
-  const none = { tried: null, failed: null };
-  assert.equal(mayRelaunch('0.25.0', none), true);
-  assert.equal(mayRelaunch('0.25.0', { ...none, tried: '0.25.0' }), false);
-  assert.equal(mayRelaunch('0.25.0', { ...none, failed: '0.25.0' }), false);
-  // A newer one gets its own try.
-  assert.equal(mayRelaunch('0.25.1', { tried: '0.25.0', failed: '0.25.0' }), true);
-});
 
 test('a relaunch that comes back on the old version is a failure; on the new one, an update', () => {
   assert.equal(landed('0.25.0', '0.24.0'), 'failed');

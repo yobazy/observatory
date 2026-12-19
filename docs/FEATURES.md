@@ -561,39 +561,13 @@ settings can't switch it off, and turns bypass mode's one-time warning off for t
 The project's checkouts and worktrees are trusted for Claude, so its folder-trust prompt doesn't
 show. An Ask me project inside a Run free folder stays Ask me: the innermost project decides.
 
-A hook still checks every call, and it refuses `~/Library` (except reading WhatsApp's folder), your
-keys and sign-ins (`~/.ssh`, `~/.aws`, Claude's and git's credentials, `~/.npmrc`, keyrings, …), `sudo`,
-`su`, the keychain (`security`), shutting the machine down or restarting it, deleting a folder outside
-the checkout (or the checkout itself, or by a glob, `find -delete` or `xargs rm -r` outside it), moving
-or writing over a folder that holds a guarded file, force-pushing or deleting main (named, by a
-wildcard, `--mirror`, as `HEAD`, or the branch you're on or its upstream, in this checkout or the one
-`git -C` or `cd` names), wiping disks, `crontab` edits, and a nested `claude` told to skip its
-permissions, turn hooks off or use another home. It also refuses changes to files that run code or
-set the agent's own rules, which threads can still read: shell startup files and their plugins
-(`~/.zshrc`, `~/.bashrc`, `~/.bash_aliases`, `~/.oh-my-zsh/custom`, fish's config, …), `~/.gitconfig`
-(and `git config --global`), `~/.claude.json`, Claude's settings, hooks, plugins, agents and skills
-in `~/.claude`, a checkout's `.claude/settings.local.json`, user systemd units and autostart entries,
-Python `.pth` files, Cargo's config, any `claude` on your PATH, and Observatory's and nebula's config
-and binary, so a thread can't take Run free's hook or launcher out; a shell command that names one of
-them is refused too, even to read it. A checkout's own `.claude/settings.json` and `~/.claude/CLAUDE.md`
-stay editable. Commands are read as the shell runs them: comments, heredocs (a quoted one's text is
-data), `$'…'` quoting, keywords and groups (`{ }`, `if`, `for`, functions), wrappers (`env`, `xargs`,
-`timeout`, `script`, `setsid`, `flock`, …), `$(…)`, `sh -c`, `eval`, aliases and text piped into a
-shell; relative paths from where `cd`, `pushd` and `popd` left them; `~`, `$HOME`, `$PWD`, `$(pwd)` and
-variables set earlier in the line filled in; globs and brace lists matched against the guarded places;
-symlinks followed by hand, dangling ones and ones made earlier in the same command too. Paths handed to
-an MCP tool are checked the same way. Code piped into Python, Node, Perl or Ruby, a program named by a
-variable, and a delete or write whose target can't be told asks you. Everything else runs: `osascript`,
-`defaults`, `launchctl`, writes outside your home, other force pushes, MCP tools and skills.
-
-In bypass mode the hook fails closed: it's set to block the call if it fails or runs past its time
-(`onFailure: "block"`, Claude Code 2.1.295 and later), refuses a command it can't finish reading in
-3 s, refuses every call if Observatory can't run or can't read its list, and asks again for a thread
-whose project is switched off Run free while it runs. The hook guards against mistakes and the
-obvious ways round it; it isn't a sandbox against a hostile agent. A denylist can't be made sound:
-an interpreter (`python3 -c`, `node -e`), an encoding (`base64 -d | sh` asks, but a script that
-decodes and runs its own payload doesn't), a script file it writes and then runs, or anything else
-computed at runtime can still get past it.
+Run free has no limits of its own: its hook allows every call, with any tool, anywhere on the
+machine (`sudo`, deletes, force pushes, keys and Claude's own settings among them), so nothing in a
+Run free thread waits on you. The hook is still there for two things: a thread whose project is
+switched off Run free while it runs is asked again, and if Observatory can't run or can't read its
+list, a bypass-mode thread's calls are refused until it can (`onFailure: "block"`), since bypass mode
+would otherwise allow them unchecked. Reviewer approves keeps the old limits: what they'd have
+refused goes to you rather than to the judge.
 
 Codex and Cursor threads never ask in any project: nebula starts them with their own bypass flags. A
 Claude program you set in nebula yourself is wrapped, not replaced: the launcher runs it instead of

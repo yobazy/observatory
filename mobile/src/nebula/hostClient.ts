@@ -16,7 +16,8 @@ import { noteRefusal } from "./olderServer";
 /** Long enough for a slow `git worktree add`, short enough to notice a hung daemon. */
 const REQUEST_TIMEOUT_MS = 60_000;
 
-export type Tail = { end_seq: number; data: Uint8Array } | null;
+/** `cols` and `rows`: the PTY's size, missing from an older server. */
+export type Tail = { cols?: number; rows?: number; end_seq: number; data: Uint8Array } | null;
 
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -211,7 +212,7 @@ export class HostClient {
     }
     if ("OutputTail" in event) {
       const { req_id, tail } = event.OutputTail;
-      this.tails.get(req_id)?.(tail && { end_seq: tail.end_seq, data: decodeBase64(tail.data) });
+      this.tails.get(req_id)?.(tail && { ...tail, data: decodeBase64(tail.data) });
       this.tails.delete(req_id);
       return;
     }

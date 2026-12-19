@@ -370,7 +370,7 @@ REPLY <agent id>: <answer>
   Answers a task you started that asked you something (an [observatory] ASK from … line), once per question. It wakes the task with your answer. With no open question it's refused: use NUDGE. If it's mine to decide, say so in the answer and ask me.
 A task you start on Claude Code or Codex ends with a report: an [observatory] DONE done, DONE blocked or DONE failed line with its summary, evidence and blockers. After a NUDGE it may report again, and the newest report counts. Tasks on other CLIs send none and are never flagged for it. One that stops without a report comes as an [observatory] exited or lost line: look at its branch, then NUDGE it or START it again.
 ARCHIVE <agent id>: <why>
-  Archives one of this project's threads once it says ✅ Safe to close.
+  Archives one of this project's threads once it says ✅ Safe to close. A task you started goes at once. Anyone else's waits until it has sat finished 30 minutes, so I can read it first: Observatory then archives it itself, and leaves one I pinned, flagged, have open or have a draft or queued prompt in.
 REMOVE <branch>: <why>
   Removes a worktree of this project whose PR merged and that has no uncommitted changes.
 ${merge}

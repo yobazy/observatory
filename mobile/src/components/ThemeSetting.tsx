@@ -9,6 +9,7 @@ import { APPEARANCE, APPEARANCES, APPEARANCE_KEY, C, LH, LOOK, LOOK_KEY, R, SHAD
 import { lookStore } from "@/lib/lookStore";
 import { haptic } from "@/lib/haptics";
 import { flushMetrics, track } from "@/metrics/track";
+import { keepNow } from "@/nebula/keep";
 import { toast } from "@/nebula/toast";
 import { RowLine, Segments } from "./SettingRows";
 
@@ -16,7 +17,7 @@ import { RowLine, Segments } from "./SettingRows";
 async function restartInto(key: string, value: string) {
   lookStore.set(key, value);
   track("action", "theme.change");
-  await flushMetrics().catch(() => {});
+  await Promise.all([flushMetrics().catch(() => {}), keepNow()]);
   if (Platform.OS === "web") return void globalThis.location?.reload();
   try {
     await Updates.reloadAsync();

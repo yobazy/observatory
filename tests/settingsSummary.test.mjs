@@ -123,14 +123,16 @@ test('Machines names the other machines and where new tasks run first', () => {
   assert.equal(summaryFor('Machines', { machineList: four }, fresh), "This Mac, pc, mini and 2 more; new tasks run on pc when it's reachable.");
 });
 
-test('Updates says how one installs and where the last check stands', () => {
-  assert.equal(summaryFor('Updates', {}, fresh), 'Updates install themselves at a quiet moment; checked every few hours.');
+test('Updates says they ask first, and where the last check stands', () => {
+  assert.equal(summaryFor('Updates', {}, fresh), 'Updates ask before they download; checked every few hours.');
+  assert.equal(summaryFor('Updates', {}, at({ update: { kind: 'available', version: '0.52.0', notes: [] } })), 'Updates ask before they download; 0.52.0 is available.');
+  assert.equal(summaryFor('Updates', {}, at({ update: { kind: 'preparing', version: '0.52.0', notes: [] } })), 'Updates ask before they download; restarting into 0.52.0.');
   assert.equal(
-    summaryFor('Updates', { installUpdates: 'ask' }, at({ update: { kind: 'ready', version: '0.52.0', notes: [] } })),
-    'Updates wait for you to restart; 0.52.0 is installed and waiting.',
+    summaryFor('Updates', {}, at({ update: { kind: 'ready', version: '0.52.0', notes: [] } })),
+    'Updates ask before they download; 0.52.0 is installed and waiting.',
   );
-  assert.equal(summaryFor('Updates', {}, at({ update: { kind: 'current' } })), "Updates install themselves at a quiet moment; you're on the latest version.");
-  assert.equal(summaryFor('Updates', {}, at({ update: { kind: 'error', message: 'offline' } })), 'Updates install themselves at a quiet moment; the last check failed.');
+  assert.equal(summaryFor('Updates', {}, at({ update: { kind: 'current' } })), "Updates ask before they download; you're on the latest version.");
+  assert.equal(summaryFor('Updates', {}, at({ update: { kind: 'error', message: 'offline' } })), 'Updates ask before they download; the last check failed.');
 });
 
 test('Notifications says whether chimes play and when it is quiet, in 12-hour times', () => {
@@ -184,7 +186,7 @@ test('every tab in the list has a sentence under 120 characters, untouched and w
     quickCommands: [{ id: 'a', name: 'x'.repeat(80), kind: 'prompt', text: 'x', project: 'p' }, { id: 'b', name: 'y', kind: 'prompt', text: 'y' }],
     topLead: { agentId: 'top', model: 'opus', notes: '' }, permissionsDefault: 'review', careDefault: 'careful',
     machineList: [1, 2, 3, 4].map((i) => ({ name: `machine-number-${i}`, url: `https://m${i}.example.ts.net` })),
-    newTasksRunOn: 'machine-number-4', installUpdates: 'ask', sounds: false, quietFrom: '23:45', quietTo: '06:15',
+    newTasksRunOn: 'machine-number-4', sounds: false, quietFrom: '23:45', quietTo: '06:15',
     quietDays: [1, 3, 5], keepUseLog: true, quickEntry: 'Control+Alt+Shift+Command+Space', quickCapture: 'Control+Alt+Shift+Command+N',
   };
   const state = at({

@@ -2,6 +2,7 @@
 // its thread at the top of Follow up, marked "Reminder", and a banner says
 // so (none in quiet hours: notify.ts). The times and the store are
 // reminders.ts's.
+import { allLanded } from "./landed";
 import { useEffect } from "react";
 import { flagFollowUp } from "./organize";
 import { notify } from "./notify";
@@ -19,6 +20,7 @@ async function check() {
       const agent = getState().agents[r.agent];
       // A thread that's gone has nothing to come back to.
       if (!agent) {
+        if (!allLanded(getState())) continue;
         clearReminder(r.agent);
         continue;
       }

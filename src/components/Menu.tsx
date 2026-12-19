@@ -69,10 +69,10 @@ function PopoverMenu({
   // What had the focus: a menu opened from another menu's item gives it
   // back to what opened that one. Its row (band, list item) stands in if it
   // goes meanwhile.
-  const opener = useRef<{ el: Element | null; row: Element | null } | null>(null);
+  const opener = useRef<{ el: Element | null; row: Element | null; under: Element | null } | null>(null);
   if (!opener.current) {
     const el = document.activeElement?.closest(".menu") ? lastOpener : document.activeElement;
-    opener.current = { el, row: el?.closest(".band, .river-item, .feed-item, li, section") ?? null };
+    opener.current = { el, row: el?.closest(".band, .river-item, .feed-item, li, section") ?? null, under: document.elementFromPoint(x, y) };
   }
 
   useLayoutEffect(() => {
@@ -106,17 +106,23 @@ function PopoverMenu({
       if (!menu.current?.contains(e.target as Node)) onClose();
     };
     const close = () => onClose();
+    // Only what it was opened over scrolling away: a thread following its
+    // agent's reply scrolls by itself all the time.
+    const scrolled = (e: Event) => {
+      const under = opener.current?.under;
+      if (!under?.isConnected || (e.target as Node).contains(under)) onClose();
+    };
     window.addEventListener("mousedown", away, true);
     window.addEventListener("contextmenu", away, true);
     window.addEventListener("blur", close);
     window.addEventListener("resize", close);
-    document.addEventListener("scroll", close, true);
+    document.addEventListener("scroll", scrolled, true);
     return () => {
       window.removeEventListener("mousedown", away, true);
       window.removeEventListener("contextmenu", away, true);
       window.removeEventListener("blur", close);
       window.removeEventListener("resize", close);
-      document.removeEventListener("scroll", close, true);
+      document.removeEventListener("scroll", scrolled, true);
     };
   }, [onClose]);
 

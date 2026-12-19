@@ -1,22 +1,19 @@
 // Updates: the app checks GitHub's latest release (tauri.conf.json,
-// plugins.updater) soon after launch and every few hours, downloads a newer
-// version in the background, and installs it over this one. Then, unless
-// Settings says to ask first, it relaunches into it by itself at a quiet
-// moment (S115: quietUpdate.ts decides when), after saving a checkpoint so it
-// opens where you were, and says what's new. Agents run in the daemon, so a
-// relaunch costs only a second. Restart now, in the sidebar or Settings,
-// does the same at once.
+// plugins.updater) soon after launch and every few hours. When there's a
+// newer one it asks first (Update, in the sidebar, the status bar or
+// Settings), then downloads it with its progress showing, installs it, and
+// restarts into it after saving a checkpoint, so it opens where you were and
+// says what's new. Agents run in the daemon, so the restart costs a second.
 import { useEffect, useSyncExternalStore } from "react";
-import { check } from "@tauri-apps/plugin-updater";
+import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { getVersion } from "@tauri-apps/api/app";
 import { flushMetrics, track } from "./metricsDesktop";
 import { isPreview } from "./client";
-import { flash, flashSetting, getState, openSettings } from "./store";
+import { flash, flashSetting, openSettings } from "./store";
 import { IS_WEB } from "../web/platform";
-import { installMode, landed, mayRelaunch, relaunchTarget, updatedTo, type Installed, type Tries } from "./quietUpdate";
+import { landed, relaunchTarget, updatedTo, type Installed } from "./updateRelaunch";
 import { captureCheckpoint, dropCheckpoint, restoreCheckpoint, saveCheckpoint, takeCheckpoint } from "./checkpoint";
-import { quietNow, watchQuietMoment } from "./quietUpdateRunner";
 
 /** Observatory Dev (scripts/dev-app.sh): rebuilt from main after each merge,
  *  so it never installs a release over itself. */
@@ -26,40 +23,40 @@ export type UpdateState =
   | { kind: "idle" }
   | { kind: "checking" }
   | { kind: "current" }
+  /** Found, and waiting for you to say Update. */
+  | { kind: "available"; version: string; notes: string[] }
   | { kind: "downloading"; version: string; notes: string[]; percent: number | null }
+  /** Downloaded and installed; saving the checkpoint and restarting. */
+  | { kind: "preparing"; version: string; notes: string[] }
+  /** Installed, and the restart didn't happen: Restart to update. */
   | { kind: "ready"; version: string; notes: string[] }
   | { kind: "error"; message: string };
 
 const FIRST_CHECK_MS = 15_000;
 const CHECK_EVERY_MS = 6 * 60 * 60_000;
 /** The version installed and its notes, until a launch shows it running:
- *  quitting by hand gets the toast too (quietUpdate.ts updatedTo). */
+ *  quitting by hand gets the toast too (updateRelaunch.ts updatedTo). */
 const INSTALLED_KEY = "observatory.update.installed";
 /** The version a relaunch is for, written just before it: {target, at}. */
 const TARGET_KEY = "observatory.update.relaunch";
-/** One automatic relaunch per version, and none for one that didn't take. */
-const TRIES_KEY = "observatory.update.tries";
+/** The version you closed the Update card on: it stays in Settings, and
+ *  the next one asks again. */
+const DISMISSED_KEY = "observatory.update.dismissed";
 
-function tries(): Tries {
+function readDismissed(): string | null {
   try {
-    const t = JSON.parse(localStorage.getItem(TRIES_KEY) ?? "null");
-    return { tried: typeof t?.tried === "string" ? t.tried : null, failed: typeof t?.failed === "string" ? t.failed : null };
+    return localStorage.getItem(DISMISSED_KEY);
   } catch {
-    return { tried: null, failed: null };
-  }
-}
-
-function keepTries(patch: Partial<Tries>) {
-  try {
-    localStorage.setItem(TRIES_KEY, JSON.stringify({ ...tries(), ...patch }));
-  } catch {
-    // Without storage the checkpoint still says where a relaunch landed.
+    return null;
   }
 }
 
 let state: UpdateState = { kind: "idle" };
 /** The update this launch started on, for Settings' What's new. */
 let applied: Installed | null = null;
+/** The release check() found, kept for Update to download. */
+let found: Update | null = null;
+let dismissed: string | null = readDismissed();
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
   listeners.add(l);
@@ -68,18 +65,30 @@ const subscribe = (l: () => void) => {
 
 function set(next: UpdateState) {
   state = next;
-  if (next.kind === "ready") {
-    try {
-      localStorage.setItem(INSTALLED_KEY, JSON.stringify({ version: next.version, notes: next.notes }));
-    } catch {
-      // The toast after a quit is a nicety; a relaunch's checkpoint has it too.
-    }
-  }
   listeners.forEach((l) => l());
 }
 
 export function useUpdateState(): UpdateState {
   return useSyncExternalStore(subscribe, () => state);
+}
+
+/** An update found and waiting, unless you closed its card: what the
+ *  sidebar and status bar offer. Downloading on shows whatever was closed. */
+export function useUpdateOffer(): UpdateState {
+  const s = useSyncExternalStore(subscribe, () => state);
+  const d = useSyncExternalStore(subscribe, () => dismissed);
+  return s.kind === "available" && s.version === d ? { kind: "idle" } : s;
+}
+
+/** Close the Update card for this version; Settings still offers it. */
+export function dismissUpdate(version: string) {
+  dismissed = version;
+  try {
+    localStorage.setItem(DISMISSED_KEY, version);
+  } catch {
+    // Closed for this launch only.
+  }
+  listeners.forEach((l) => l());
 }
 
 /** The version this launch updated to, and what's new in it; null on any
@@ -88,8 +97,9 @@ export function useUpdated(): Installed | null {
   return useSyncExternalStore(subscribe, () => applied);
 }
 
-/** Look for a newer release and, if there is one, download and install it.
- *  `manual` is a click on "Check for updates": it says what it found. */
+/** Look for a newer release and, if there is one, offer it: nothing
+ *  downloads until you say Update. `manual` is a click on "Check for
+ *  updates": it says what it found. */
 export async function checkForUpdates(manual = false): Promise<void> {
   if (isPreview()) {
     if (manual) flash("Updates are checked in the app, not the browser preview.");
@@ -99,29 +109,19 @@ export async function checkForUpdates(manual = false): Promise<void> {
     if (manual) flash("Observatory Dev rebuilds itself from main after each merge, not from releases.");
     return;
   }
-  // Once one is installed, or while one is on its way, there's nothing to do.
-  if (state.kind === "ready" || state.kind === "downloading" || state.kind === "checking") return;
+  // While one is on its way, or installed, there's nothing to do.
+  if (state.kind === "checking" || state.kind === "downloading" || state.kind === "preparing" || state.kind === "ready") return;
   set({ kind: "checking" });
   try {
     const update = await check();
     if (!update) {
+      found = null;
       set({ kind: "current" });
       if (manual) flash("Observatory is up to date.");
       return;
     }
-    const version = update.version;
-    const notes = noteLines(update.body);
-    let total = 0;
-    let got = 0;
-    set({ kind: "downloading", version, notes, percent: null });
-    await update.downloadAndInstall((e) => {
-      if (e.event === "Started") total = e.data.contentLength ?? 0;
-      else if (e.event === "Progress") {
-        got += e.data.chunkLength;
-        if (total) set({ kind: "downloading", version, notes, percent: Math.min(100, Math.round((got / total) * 100)) });
-      }
-    });
-    set({ kind: "ready", version, notes });
+    found = update;
+    set({ kind: "available", version: update.version, notes: noteLines(update.body) });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     set({ kind: "error", message });
@@ -129,6 +129,46 @@ export async function checkForUpdates(manual = false): Promise<void> {
     // the next one will try again.
     if (manual) flash(`Couldn't check for updates: ${message}`);
   }
+}
+
+/** Update: download the offered release with its progress showing, install
+ *  it, then restart into it. A failed download goes back to the offer. */
+export async function downloadUpdate(): Promise<void> {
+  if (state.kind !== "available") return;
+  const { version, notes } = state;
+  track("action", "update.download");
+  set({ kind: "downloading", version, notes, percent: isPreview() ? 0 : null });
+  if (isPreview()) {
+    // The demo's download: a few seconds of progress, then the restart.
+    for (let p = 10; p <= 100; p += 10) {
+      await new Promise((r) => setTimeout(r, 250));
+      set({ kind: "downloading", version, notes, percent: p });
+    }
+  } else {
+    try {
+      if (!found) throw new Error("the update is no longer there; check again");
+      let total = 0;
+      let got = 0;
+      await found.downloadAndInstall((e) => {
+        if (e.event === "Started") total = e.data.contentLength ?? 0;
+        else if (e.event === "Progress") {
+          got += e.data.chunkLength;
+          if (total) set({ kind: "downloading", version, notes, percent: Math.min(100, Math.round((got / total) * 100)) });
+        }
+      });
+    } catch (e) {
+      set({ kind: "available", version, notes });
+      flashSetting(`Couldn't download ${version}: ${e instanceof Error ? e.message : String(e)}`, { tab: "Updates", row: "updates" });
+      return;
+    }
+  }
+  set({ kind: "preparing", version, notes });
+  try {
+    localStorage.setItem(INSTALLED_KEY, JSON.stringify({ version, notes }));
+  } catch {
+    // The toast after a quit is a nicety; the restart's checkpoint has it too.
+  }
+  if (!(await restartToUpdate())) set({ kind: "ready", version, notes });
 }
 
 /** A release's notes as their bullet points: the release script writes one
@@ -141,18 +181,11 @@ export function noteLines(body: string | undefined): string[] {
     .filter((l) => l && !/^Observatory \d+\.\d+/.test(l));
 }
 
-/** Relaunch into the installed update, saving a checkpoint first so it opens
- *  where you were. `quiet` is the automatic one (quietUpdateRunner.ts): it
- *  relaunches only once the checkpoint is saved, and only if the moment is
- *  still quiet after. False when it failed. */
-export async function restartToUpdate(quiet = false): Promise<boolean> {
-  const ready = state.kind === "ready" ? state : null;
+/** Restart into the installed update, saving a checkpoint first so it opens
+ *  where you were. False when it didn't restart. */
+export async function restartToUpdate(): Promise<boolean> {
+  const ready = state.kind === "preparing" || state.kind === "ready" ? state : null;
   const saved = !!ready && (await saveCheckpoint(captureCheckpoint(ready.version, ready.notes)));
-  if (quiet && !saved) return false;
-  if (quiet && !(await quietNow())) {
-    await dropCheckpoint();
-    return true;
-  }
   try {
     if (ready) {
       try {
@@ -160,12 +193,11 @@ export async function restartToUpdate(quiet = false): Promise<boolean> {
       } catch {
         // The checkpoint names the version too.
       }
-      if (quiet) keepTries({ tried: ready.version });
     }
-    track("action", quiet ? "update.apply.quiet" : "update.apply");
+    track("action", "update.apply");
     await flushMetrics();
     if (isPreview()) {
-      // The demo's relaunch: the page again, without ?update=ready.
+      // The demo's relaunch: the page again, without ?update=available.
       location.replace(location.pathname);
       return true;
     }
@@ -173,7 +205,7 @@ export async function restartToUpdate(quiet = false): Promise<boolean> {
     return true;
   } catch (e) {
     if (saved) await dropCheckpoint();
-    if (!quiet) flash(`Couldn't restart: ${e instanceof Error ? e.message : String(e)}. Quit and reopen Observatory to finish updating.`);
+    flash(`Couldn't restart: ${e instanceof Error ? e.message : String(e)}. Quit and reopen Observatory to finish updating.`);
     return false;
   }
 }
@@ -195,12 +227,11 @@ async function afterLaunch() {
   const cp = await takeCheckpoint();
   if (cp) void restoreCheckpoint(cp);
   const current = isPreview() ? null : await getVersion().catch(() => null);
-  // Back on the old version: the update didn't take. Say so, and don't try
-  // it by itself again (one that comes back the same would loop).
+  // Back on the old version: the update didn't take. Say so; the next check
+  // offers it again.
   const target = aimed ?? cp?.version ?? null;
   if (landed(target, current) === "failed") {
-    keepTries({ failed: target });
-    flashSetting(`Couldn't finish updating to ${target}. Restart now in Settings › Updates tries again.`, { tab: "Updates", row: "updates" });
+    flashSetting(`Couldn't finish updating to ${target}. Check for updates in Settings › Updates to try again.`, { tab: "Updates", row: "updates" });
     return;
   }
   const done = updatedTo(raw, current) ?? (cp && (current === null || cp.version === current) ? { version: cp.version, notes: cp.notes } : null);
@@ -211,34 +242,26 @@ async function afterLaunch() {
   flash(done.notes.length ? `Updated to ${done.version} ·` : `Updated to ${done.version}`, 10_000, done.notes.length ? whatsNew : null);
 }
 
-/** Mount once: checks shortly after launch, then every few hours, and
- *  applies an installed update at a quiet moment. Not in the web build: the
- *  hub updates by rebuilding. */
+/** Mount once: checks shortly after launch, then every few hours. Not in
+ *  the web build: the hub updates by rebuilding. */
 export function useUpdateCheck() {
   useEffect(() => {
     if (IS_WEB) return;
     void afterLaunch();
-    const quietly = () =>
-      watchQuietMoment(
-        () => state.kind === "ready" && installMode(getState().prefs) === "quiet" && mayRelaunch(state.version, tries()),
-        () => restartToUpdate(true),
-      );
-    // `?update=ready` in the browser preview: an update waiting to restart,
-    // which applies itself at a quiet moment as the app's would.
-    if (isPreview() && new URLSearchParams(location.search).get("update") === "ready") {
+    // `?update=available` in the browser preview: an update on offer, whose
+    // Update runs a pretend download and restarts the page.
+    if (isPreview() && new URLSearchParams(location.search).get("update") === "available") {
       set({
-        kind: "ready",
+        kind: "available",
         version: "0.5.2",
         notes: noteLines("- Comment on a mockup, and the agent fixes it\n- A shelf of the files each task has shown\n- Release notes when an update is ready"),
       });
-      return quietly();
+      return;
     }
     if (isPreview() || import.meta.env.DEV || DEV_APP) return;
-    const stopQuiet = quietly();
     const first = setTimeout(() => void checkForUpdates(), FIRST_CHECK_MS);
     const every = setInterval(() => void checkForUpdates(), CHECK_EVERY_MS);
     return () => {
-      stopQuiet();
       clearTimeout(first);
       clearInterval(every);
     };

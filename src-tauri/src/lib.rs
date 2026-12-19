@@ -405,7 +405,6 @@ pub fn run() {
             relaunch::save_relaunch_checkpoint,
             relaunch::take_relaunch_checkpoint,
             relaunch::drop_relaunch_checkpoint,
-            relaunch::system_idle_secs,
             settings::open_worktree,
             spawns::spawn_log_tail,
             nebula_setup::nebula_status,

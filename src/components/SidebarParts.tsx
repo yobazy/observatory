@@ -1,10 +1,9 @@
 // Pieces of the sidebar that stand on their own: the Recent panel, the
 // update button, the status pips and the glyphs.
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef } from "react";
 import { projectAgents, setState, useAppState } from "../nebula/store";
 import { relativeTime } from "../nebula/status";
 import type { Project } from "../nebula/types";
-import { restartToUpdate, useUpdateState } from "../nebula/updates";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { useRecentCount, useVisits } from "../nebula/recent";
 import { RECENT_COUNTS, recentProjects, type RecentCount } from "../nebula/recentList";
@@ -71,40 +70,9 @@ export function RecentPanel({ projects, onMenu }: { projects: Project[]; onMenu:
   );
 }
 
-/** Once a new version is installed: restart into it, and what's in it. */
-export function UpdateReady() {
-  const update = useUpdateState();
-  const [open, setOpen] = useState(false);
-  if (update.kind !== "ready") return null;
-  return (
-    <div className="update-ready">
-      {open && (
-        <ul className="update-notes" id="update-notes">
-          {update.notes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      )}
-      <button
-        className="btn btn-primary"
-        onClick={() => void restartToUpdate()}
-        title="Your agents keep running while the app restarts."
-      >
-        Restart to update to {update.version}
-      </button>
-      {update.notes.length > 0 && (
-        <button
-          className="update-whats-new"
-          aria-expanded={open}
-          aria-controls="update-notes"
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? "Hide what's new" : "What's new"}
-        </button>
-      )}
-    </div>
-  );
-}
+/** The app update card (UpdateCard.tsx), under the name the sidebar
+ *  imports it by. */
+export { UpdateCard as UpdateReady } from "./UpdateCard";
 
 export function GearGlyph() {
   return (

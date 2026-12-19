@@ -109,6 +109,11 @@ export function InboxFeed() {
       }),
     [],
   );
+  // Answered, or moved on by itself: its panel doesn't open again next time.
+  useEffect(() => {
+    const waits = new Set(rows.filter((r) => r.kind === "waiting").map((r) => r.agent.id));
+    setAnswering((open) => ([...open].every((id) => waits.has(id)) ? open : new Set([...open].filter((id) => waits.has(id)))));
+  }, [rows]);
   const mainBranch = useMemo(() => {
     const out: Record<string, string> = {};
     for (const w of Object.values(state.worktrees)) if (w.is_main) out[w.project_id] = w.branch;
@@ -170,7 +175,7 @@ export function InboxFeed() {
                     group={g.key}
                     now={now}
                     {...view(r.agent)}
-                    answering={answering.has(r.agent.id)}
+                    answering={r.kind === "waiting" && answering.has(r.agent.id)}
                     onAnswer={toggleAnswer}
                   />
                 ))}

@@ -56,7 +56,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   const plus: SheetAction[][] = [
     [
       { label: "New task", onPress: () => router.push("/new") },
-      { label: "Add project", detail: "Folder, clone or new", onPress: () => router.push("/add") },
+      { label: "Add project", note: "Folder, clone or new", onPress: () => router.push("/add") },
     ],
     hosts.map((h) => ({
       label: `Terminal on ${h.name}`,

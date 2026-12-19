@@ -2321,6 +2321,24 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
   animation: grow var(--t-view) var(--ease-smooth);
 }
+/* New task with everything open can be taller than the window: it scrolls,
+   with Start kept in view at its foot. */
+.launch-dialog {
+  max-height: calc(88vh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.launch-dialog > * {
+  flex-shrink: 0;
+}
+.launch-dialog > .dialog-foot {
+  position: sticky;
+  z-index: 4;
+  bottom: -20px;
+  margin: 0 -20px -20px;
+  padding: 12px 20px 20px;
+  background: var(--panel);
+}
 .dialog h2 {
   font-size: 16px;
   font-weight: 650;
@@ -3282,12 +3300,6 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 
 /* ---------- usage ---------- */
 
-.update-ready {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 10px 8px;
-}
 .update-whats-new {
   align-self: center;
   border: 0;
@@ -17517,4 +17529,24 @@ button.status-row:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+/* New task's More options (TaskMore.tsx) and Agent's Make default (AgentField.tsx). */
+.task-more > .link-btn {
+  font-size: 12.5px;
+}
+.task-more .fold-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 12px;
+}
+.task-more .field-check {
+  margin-top: 0;
+}
+.field-aside {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: -6px;
+  font-size: 12px;
 }

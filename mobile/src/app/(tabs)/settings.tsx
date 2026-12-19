@@ -51,6 +51,7 @@ export default function Hosts() {
   const hosts = useApp((s) => s.hosts);
   const live = useApp((s) => s.live);
   const [menu, setMenu] = useState<Host | null>(null);
+  const [removing, setRemoving] = useState<Host | null>(null);
   const [editing, setEditing] = useState<Host | null>(null);
   const machines = useMachines();
   const insets = useSafeAreaInsets();
@@ -195,10 +196,7 @@ export default function Hosts() {
                   {
                     label: "Remove from this phone",
                     destructive: true,
-                    onPress: () =>
-                      void disablePush(menu)
-                        .then(() => removeHost(menu.id))
-                        .then((h) => hostsChanged(h)),
+                    onPress: () => setTimeout(() => setRemoving(menu), 350),
                   },
                 ],
               ]
@@ -212,6 +210,32 @@ export default function Hosts() {
             <Text style={styles.olderHow}>{olderWords(menu.name).how}</Text>
           </View>
         ) : null}
+      </Sheet>
+      <Sheet
+        open={!!removing}
+        title={removing ? `Remove ${removing.name} from this phone?` : undefined}
+        onClose={() => setRemoving(null)}
+        groups={
+          removing
+            ? [
+                [
+                  {
+                    label: "Remove",
+                    destructive: true,
+                    onPress: () => {
+                      // Gone here at once; its notifications stop when it's reached.
+                      void disablePush(removing);
+                      void removeHost(removing.id).then(hostsChanged);
+                    },
+                  },
+                ],
+              ]
+            : []
+        }
+      >
+        <View style={styles.older}>
+          <Text style={styles.olderHow}>Its threads leave this phone. Pairing it again needs a new code from it.</Text>
+        </View>
       </Sheet>
       {editing && <EditHost host={editing} onClose={() => setEditing(null)} />}
     </ScrollView>

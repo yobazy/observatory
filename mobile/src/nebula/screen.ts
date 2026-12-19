@@ -6,6 +6,7 @@
 import "./navigatorShim";
 import { Terminal } from "@xterm/headless";
 import type { Agent, SessionRef } from "@shared/nebula/types";
+import { promptKeys } from "@shared/nebula/typed";
 import { findQuestion, type Choice, type Question } from "@shared/nebula/question";
 import { conn } from "./client";
 import { getApp, liveOf } from "./store";
@@ -13,7 +14,8 @@ import { guessSize, listed } from "./terminalAsk";
 import { sizeFor } from "./termSize";
 import { track } from "@/metrics/track";
 
-/** The grid the agent's PTY was last drawn for: what its output says
+/** The grid the agent's PTY was last drawn for: the size the server sends
+ *  with its output, else (an older server) what the output itself says
  *  (guessSize(): the width of the last full-width rule it drew), else the
  *  size the phone's own terminal gave it, else the desktop's default
  *  (termSize.ts). Read at another width, a prompt drawn the width of the
@@ -26,8 +28,8 @@ export async function readScreen(hostId: string, agent: Agent, maxBytes = 48_000
   if (!tail) return null;
   const noted = sizeFor(hostId, agent.id);
   const guess = guessSize(tail.data);
-  const cols = guess.cols ?? noted.cols;
-  const rows = guess.rows ?? noted.rows;
+  const cols = tail.cols || guess.cols || noted.cols;
+  const rows = tail.rows || guess.rows || noted.rows;
   const term = new Terminal({ cols, rows, scrollback: 200, allowProposedApi: true });
   try {
     await new Promise<void>((r) => term.write(tail.data, r));
@@ -87,12 +89,12 @@ export async function sendChoice(hostId: string, ref: SessionRef, choice: Choice
   }
 }
 
-/** Type a reply and submit it as the desktop's deliverPrompt does: one line
- *  as keystrokes, several as a bracketed paste, then Enter on its own. */
+/** Type a reply and submit it as the desktop's deliverPrompt does: the keys
+ *  its CLI takes as a prompt line, then Enter on its own. */
 export async function deliverPrompt(hostId: string, agent: Agent, prompt: string) {
   const session = { Agent: agent.id };
   const c = conn(hostId);
-  await c.sendInput(session, prompt.includes("\n") ? `\x1b[200~${prompt}\x1b[201~` : prompt);
+  await c.sendInput(session, promptKeys(agent.kind, prompt));
   await new Promise((r) => setTimeout(r, 150));
   await c.sendInput(session, "\r");
 }

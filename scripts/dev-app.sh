@@ -366,11 +366,16 @@ live_pull() {
   fi
   now="$(git rev-parse --short HEAD)"
   if [[ "$was" == "$now" ]]; then echo "Main is up to date ($now)."; else echo "Pulled main: $was to $now."; fi
-  # New dependencies need installing, under an app that isn't using them.
-  if [[ "$was" != "$now" ]] && ! git diff --quiet "$was" "$now" -- package-lock.json; then
-    [[ -z "$(live_pid)" ]] || live_stop >/dev/null
-    npm ci --no-audit --no-fund >/dev/null || fail "npm ci failed after the pull"
-  fi
+}
+
+# What's installed, brought level with the lockfile when the lockfile is the
+# newer of the two: whoever moved the checkout (this pull, a pull by hand, a
+# branch switch), new dependencies need installing, under an app that isn't
+# using them. npm writes node_modules/.package-lock.json at each install.
+live_deps() {
+  [[ ! -d node_modules || package-lock.json -nt node_modules/.package-lock.json ]] || return 0
+  [[ -z "$(live_pid)" ]] || live_stop >/dev/null
+  npm ci --no-audit --no-fund >/dev/null || fail "npm ci failed"
 }
 
 live_start() {
@@ -379,6 +384,7 @@ live_start() {
   cd "$clone"
   # Opening it is how you update it: running, it reloads what the pull brought.
   live_pull
+  live_deps
   if [[ -n "$(live_pid)" ]]; then
     echo "Live already: pid $(live_pid). scripts/dev-app.sh live stop to stop it."
     return
@@ -388,7 +394,6 @@ live_start() {
     echo "Stopped the rebuilds after each merge: live takes their place."
   fi
   local live_log="$HOME/Library/Logs/Observatory Dev live.log"
-  [[ -d node_modules ]] || npm ci
   [[ -f src-tauri/icons/dev/32x32.png ]] || dev_icon || fail "couldn't make the Dev icon"
   local config="{\"build\":{\"devUrl\":\"http://localhost:$LIVE_PORT\"}}"
   # Its control socket (control.rs), so an agent can drive it: scripts/drive
@@ -414,15 +419,16 @@ live_app() {
   local q="${clone//\"/\\\"}"
   cat >"$tmp/live.applescript" <<APPLESCRIPT
 set out to do shell script "cd \"$q\" && /bin/zsh -lc 'scripts/dev-app.sh live' 2>&1"
-set note to ""
+set said to ""
 repeat with l in paragraphs of out
-  if l starts with "Pulled" or l starts with "Didn't pull" or l starts with "Main is" then set note to l as text
+  if l starts with "Pulled" or l starts with "Didn't pull" or l starts with "Main is" then set said to l as text
 end repeat
-if out contains "Live already" then set note to note & " It was running: it reloads by itself."
-if note is not "" then display notification note with title "Observatory Live"
+if out contains "Live already" then set said to said & " It was running: it reloads by itself."
+if said is not "" then display notification said with title "Observatory Live"
 APPLESCRIPT
+  osacompile -o "$tmp/Observatory Live.app" "$tmp/live.applescript" || fail "couldn't make the app"
   rm -rf "$app"
-  osacompile -o "$app" "$tmp/live.applescript"
+  mv "$tmp/Observatory Live.app" "$app"
   (cd "$clone" && { [[ -f src-tauri/icons/dev/icon.icns ]] || dev_icon; }) &&
     cp "$clone/src-tauri/icons/dev/icon.icns" "$app/Contents/Resources/applet.icns"
   # The applet's own icon (Assets.car) would win over that one.

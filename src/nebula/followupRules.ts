@@ -46,11 +46,11 @@ export function inFollowUpOrder<R extends { at: number }>(rows: R[], order: Foll
 
 /** The prefs with the app's own flags dropped for tasks you've since acted
  *  on (running again, archived, or gone), or null when none are. */
-export function settled<P extends FollowUpPrefs>(prefs: P, tasks: Record<string, TaskLike>): P | null {
+export function settled<P extends FollowUpPrefs>(prefs: P, tasks: Record<string, TaskLike>, allIn = true): P | null {
   const auto = prefs.autoFollowUps ?? {};
   const done = Object.keys(auto).filter((id) => {
     const t = tasks[id];
-    return !t || t.archived || t.status === "running";
+    return t ? t.archived || t.status === "running" : allIn;
   });
   if (!done.length) return null;
   const followUps = { ...prefs.followUps };

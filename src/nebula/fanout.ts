@@ -2,6 +2,7 @@
 // agents, or the same one more than once — so the attempts can be compared
 // and the best one kept. The daemon sees ordinary worktrees and agents; the
 // grouping is this app's, kept in localStorage.
+import { allLanded } from "./landed";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, request } from "./client";
 import { createAgent } from "./actions";
@@ -81,6 +82,8 @@ export async function fanOut(opts: {
   kinds: AgentKind[];
   copies: number;
   baseBranch: string | null;
+  /** Run the project's setup script in each new worktree (the default). */
+  setup?: boolean;
   settings: Record<string, unknown>;
   /** The GitHub issue every attempt works on. */
   issueUrl?: string | null;
@@ -92,7 +95,7 @@ export async function fanOut(opts: {
     const branch = freeName(attempt.branch, taken);
     taken.add(branch);
     try {
-      const worktree = await newWorktree(opts.project, branch, opts.baseBranch);
+      const worktree = await newWorktree(opts.project, branch, opts.baseBranch, { setup: opts.setup });
       group.worktrees.push(worktree);
       await createAgent({ worktree, kind: attempt.kind, settings: opts.settings, prompt: opts.prompt, issueUrl: opts.issueUrl });
     } catch (e) {
@@ -151,7 +154,7 @@ export function useFanOutPrune() {
 /** Drop groups with nothing left to compare, once the worktrees are known. */
 export function pruneFanOuts() {
   const s = getState();
-  if (!s.loaded) return;
+  if (!allLanded(s)) return;
   const stale = Object.values(s.fanouts).filter((f) => f.worktrees.filter((id) => s.worktrees[id]).length < 2);
   if (!stale.length) return;
   const next = { ...s.fanouts };

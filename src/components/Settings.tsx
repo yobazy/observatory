@@ -1,3 +1,4 @@
+import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULTS_PAGE, PROJECT_DEFAULT_ROWS, SETTINGS_TABS, type SettingsTab } from "../nebula/settingsRows";
 import { settingsEntries } from "../nebula/settingsIndex";
@@ -604,8 +605,7 @@ function LeadsSettings() {
             <button
               className="btn btn-sm"
               onClick={() =>
-                void navigator.clipboard
-                  .writeText(ASK_LINE_TEMPLATE)
+                void writeClipboard(ASK_LINE_TEMPLATE)
                   .then(() => {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1800);

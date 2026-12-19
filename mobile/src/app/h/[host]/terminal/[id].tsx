@@ -36,7 +36,7 @@ export default function Terminal() {
   const { world, socket } = useLive(hostId);
   const name = tab ? (shellPlace(world, world.terminals[id]) ?? world.terminals[id]?.name) : world.agents[id]?.name;
   const [menu, setMenu] = useState(false);
-  const up = socket === "up" && world.loaded;
+  const up = socket === "up" && world.loaded && world.link.state === "connected";
   const insets = useSafeAreaInsets();
   const term = useRef<TerminalHandle>(null);
   const size = useRef<{ cols: number; rows: number } | null>(null);

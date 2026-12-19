@@ -207,6 +207,26 @@ fn a_read_within_five_minutes_of_the_last_answers_from_the_cache() {
 }
 
 #[test]
+fn a_window_whose_reset_has_passed_reads_as_started_again_and_is_due_a_fresh_read() {
+    let read = Windows {
+        session: w(100.0, 300, Some(NOW + 10 * MIN)),
+        weekly: w(46.0, 10_080, Some(NOW + 3_000 * MIN)),
+        ..Windows::default()
+    };
+    // Before the reset: as read, and nothing new to fetch.
+    assert_eq!(read.clone().rolled(NOW + 9 * MIN), read);
+    assert!(!read.reset_since(NOW, NOW + 9 * MIN));
+    // After it: the session is at 0 with no countdown, the week untouched.
+    let after = read.clone().rolled(NOW + 10 * MIN);
+    assert_eq!(after.session, w(0.0, 300, None));
+    assert_eq!(after.weekly, read.weekly);
+    assert!(read.reset_since(NOW, NOW + 10 * MIN));
+    // A read made after that reset isn't stale because of it.
+    assert!(!read.reset_since(NOW + 11 * MIN, NOW + 12 * MIN));
+    assert!(!Windows::default().reset_since(NOW, NOW + MIN));
+}
+
+#[test]
 fn failures_back_off_from_30_seconds_doubling_to_15_minutes_and_a_success_resets_it() {
     let mut g = Gate::default();
     let token = fingerprint("a");

@@ -29,7 +29,7 @@ import type { DesktopPrefs } from "../nebula/theme";
 import { reorderKey, useReorder } from "./useReorder";
 import { AgentRow, PicksContext, type OpenMenu, type Picks } from "./SessionRow";
 import { LooseRows } from "./LooseSand";
-import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, TrashGlyph, ContactSheet, ListMotion } from "./SessionsParts";
+import { BandCost, BranchGlyph, CompareLink, ProjectHeadMenu, ProjectLeadPet, ProjectPlate, ShellGlyph, DeleteWorktreeButton, ContactSheet, ListMotion } from "./SessionsParts";
 import { BranchNoteLine } from "./BranchNote";
 import { GitLine } from "./GitLine";
 import { ShipButton } from "./ShipButton";
@@ -466,12 +466,7 @@ function Band({
               +
             </button>
           )}
-          {/* With no task to right-click, its menu's Delete worktree is out of reach. */}
-          {!compact && empty && !worktree.is_main && (
-            <button className="icon-btn" title="Delete worktree" aria-label={`Delete worktree ${worktree.branch}`} onClick={() => onDelete(worktree)}>
-              <TrashGlyph />
-            </button>
-          )}
+          {!compact && <DeleteWorktreeButton worktree={worktree} empty={empty} onDelete={onDelete} />}
           {compact && <BranchMore worktree={worktree} git={git} onMenu={onMenu} onNewTask={() => onNewTask(worktree.id)} onDraft={() => setDrafting(true)} />}
         </span>
       </header>

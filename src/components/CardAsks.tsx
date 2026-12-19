@@ -117,6 +117,8 @@ export function AskRow({
                 onClick={() => choose(o.letter)}
                 onDoubleClick={() => live && onConfirm?.()}
                 onKeyDown={(e) => {
+                  // ⇧↵ in Decisions sends every answer, not this card's.
+                  if (e.shiftKey && e.currentTarget.closest(".inbox-pane")) return;
                   if (e.key !== "Enter" || !on || !onConfirm || e.nativeEvent.isComposing) return;
                   e.preventDefault();
                   e.stopPropagation();

@@ -5,7 +5,7 @@
 import { useRef, useState } from "react";
 import { launchFor, isPicked, startMenu, startWords, type Picked } from "../nebula/startModel";
 import type { AgentKind } from "../nebula/types";
-import { StripMenu, type Pickable } from "./reader/StripMenus";
+import { StripMenu, type Group } from "./reader/StripMenus";
 import "./startModel.css";
 
 export function StartModel(p: {
@@ -22,9 +22,9 @@ export function StartModel(p: {
   const menu = startMenu(p.kind, now);
   if (!menu) return null;
   const set = (change: Picked) => () => p.onPick({ ...p.picked, ...change });
-  const groups: { head: string | null; rows: Pickable[] }[] = [
-    { head: menu.models.length ? "Model" : null, rows: menu.models.map((r) => ({ ...r, pick: set({ model: r.id }) })) },
-    { head: "Effort", rows: menu.efforts.map((r) => ({ ...r, pick: set({ effort: r.id }) })) },
+  const groups: Group[] = [
+    { head: "Model", tight: true, rows: menu.models.map((r) => ({ ...r, pick: set({ model: r.id }) })) },
+    { head: "Effort", scale: true, rows: menu.efforts.map((r) => ({ ...r, pick: set({ effort: r.id }) })) },
   ].filter((g) => g.rows.length);
   const base = startWords(launchFor(p.kind, p.settings, p.preset));
 

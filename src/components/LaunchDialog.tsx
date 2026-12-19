@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPresets, readSettings, request } from "../nebula/client";
 import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
-import { flash, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
+import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
 import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
 import { capNote, globalCap, queueNewTask, useBatches, workingNow } from "../nebula/batch";
 import { withAskLine } from "../nebula/leadAsk";
-import { newWorktree } from "../nebula/worktrees";
+import { newWorktree, worktreeRow } from "../nebula/worktrees";
 import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
 import { askLineNow } from "../nebula/leadRunner";
 import { kickBatches } from "../nebula/batchRunner";
@@ -15,7 +15,6 @@ import { CARE_LEVELS, careDefaultLabel, careOf, type CareLevel } from "../nebula
 import { useCards } from "../nebula/cards";
 import { newThreadCare } from "../nebula/threadCare";
 import { setThreadCare } from "../nebula/organize";
-import { KIND_LABEL } from "../nebula/status";
 import type { AgentKind, AgentPreset } from "../nebula/types";
 import type { Origin } from "../nebula/lineage";
 import { Scrim } from "./Scrim";
@@ -27,6 +26,14 @@ import { recordStack } from "../nebula/stacks";
 import { FanOutFields } from "./FanOutFields";
 import { StartModel } from "./StartModel";
 import { isPicked, type Picked } from "../nebula/startModel";
+import { AgentField } from "./AgentField";
+import { AlreadyOn, CaptureLinks, NO_EXTRAS, TaskMore, type Extras } from "./TaskMore";
+import { draftFor, threadOnIssue, withDropped } from "../nebula/taskExtras";
+import { useTaskDraft } from "./useTaskDraft";
+import { useTopEscape } from "./useTopEscape";
+import { TASK_DROP } from "../nebula/dropfiles";
+import { hasSetup } from "../nebula/workspaceHooks";
+import { setBranchNote } from "../nebula/organize";
 
 const NEW_WORKTREE = "__new__";
 /** Several new worktrees at once, one attempt each (fanout.ts). */
@@ -70,8 +77,9 @@ export function LaunchDialog({
   useMetricsScreen("new_task");
   const state = useAppState();
   const projects = useMemo(() => sortedProjects(state), [state]);
-  // Derived on every render rather than frozen at mount, so a selection that
-  // changes (or was stale when the dialog opened) can't leave it blank.
+  // The project it opened on: ⌘3 or ⌘J under it mustn't move the task to
+  // another repo. One that's gone falls back to the one that's open now.
+  const [openedOn] = useState(state.selectedProject);
   const [pickedProject, setPickedProject] = useState<string | null>(handoff?.projectId ?? initial?.projectId ?? null);
   // A handed-over task whose project didn't match waits for you to pick one,
   // rather than starting in whichever project happens to be open.
@@ -80,7 +88,7 @@ export function LaunchDialog({
   // which needn't be the one that's open.
   const openedIn = initialWorktree ? state.worktrees[initialWorktree]?.project_id : undefined;
   const projectId =
-    [pickedProject, openedIn && listedProject(state, openedIn), state.selectedProject].find((id) => id && state.projects[id]) ??
+    [pickedProject, openedIn && listedProject(state, openedIn), openedOn, state.selectedProject].find((id) => id && state.projects[id]) ??
     projects[0]?.id ??
     null;
   const project = projectId ? state.projects[projectId] : undefined;
@@ -106,7 +114,12 @@ export function LaunchDialog({
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [copies, setCopies] = useState(1);
   const [preset, setPreset] = useState<string>("");
-  const [task, setTask] = useState(seed?.task ?? handoff?.prompt ?? initial?.task ?? "");
+  // Typed here before and closed unstarted: it's kept for this project.
+  const [task, setTask] = useState(seed?.task ?? handoff?.prompt ?? initial?.task ?? (projectId && !moving ? draftFor(projectId) : ""));
+  const ownWords = !seed && !handoff && !initial && !moving;
+  const draft = useTaskDraft(ownWords, projectId, task);
+  // Name, note, skip setup, start another (TaskMore.tsx).
+  const [extras, setExtras] = useState<Extras>(NO_EXTRAS);
   const [busy, setBusy] = useState(false);
   const [keepOld, setKeepOld] = useState(false);
   // A moved thread keeps its care level.
@@ -138,11 +151,36 @@ export function LaunchDialog({
     taskBox.current?.focus();
   }, [initialWorktree]);
 
+  useTopEscape(() => !busy && dismiss());
+
+  // Files dropped on the task box: their paths go in it (dropfiles.ts).
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+    const onDrop = (e: Event) => setTask((t) => withDropped(t, (e as CustomEvent<string[]>).detail));
+    window.addEventListener(TASK_DROP, onDrop);
+    return () => window.removeEventListener(TASK_DROP, onDrop);
+  }, []);
+
+  /** Closed unstarted: what was typed is kept for next time, unless it came from elsewhere. */
+  function dismiss() {
+    if (ownWords && task.trim()) flash("Kept what you typed: New task opens with it here next time", 3000);
+    onClose();
+  }
+
+  /** Started: forget the draft, and close, or clear for the next one. */
+  function started() {
+    draft.used(extras.another);
+    if (!extras.another) return onClose();
+    setTask("");
+    // The next one isn't about this one's issue, nor on its pull request.
+    issue.unlink();
+    from.field.pick("base");
+    setBranch("");
+    setBranchTouched(false);
+    setExtras({ ...extras, name: "", note: "" });
+    setBusy(false);
+    flash("Started. New task is ready for the next one.", 2500);
+    taskBox.current?.focus();
+  }
 
   const enabled = enabledKinds(settings);
   const chosenPreset = presets.find((p) => p.name === preset);
@@ -161,7 +199,13 @@ export function LaunchDialog({
   const full = capNote(working, globalCap(state.prefs.dispatchCap));
   // A care level belongs to the thread, which a queued task doesn't have yet,
   // so one set here starts now. So do a linked issue and a picked model.
-  const canWait = !!full && !fanning && !chosenPreset && !moving && !care && !isPicked(launchPick) && !issue.linked && from.isDefault && !!task.trim();
+  const canWait =
+    !!full && !fanning && !chosenPreset && !moving && !care && !isPicked(launchPick) && !issue.linked && from.isDefault && !!task.trim() && !extras.name.trim() && !extras.note.trim() && !extras.skipSetup;
+  // A thread already on the linked issue: open it rather than start a second.
+  const already = threadOnIssue(state.agents, issue.linked?.url);
+  const newTree = where === NEW_WORKTREE || fanning;
+
+  const saveIdea = onSaveIdea && ((text: string, at: string | null) => (draft.used(), onSaveIdea(text, at)));
 
   function wait() {
     if (!projectId || !runProject || cantRun || busy || unpicked) return;
@@ -177,7 +221,7 @@ export function LaunchDialog({
     onStarted?.("dispatch");
     kickBatches();
     flash(`Queued in ${project?.name}: it starts when a slot frees. It's on the Dispatch board meanwhile.`, 5000);
-    onClose();
+    started();
   }
 
   async function launch() {
@@ -211,6 +255,7 @@ export function LaunchDialog({
           kinds,
           copies,
           baseBranch: start.via === "worktree" ? start.base : null,
+          setup: !extras.skipSetup,
           settings,
           issueUrl: issue.linked?.url ?? null,
         });
@@ -219,6 +264,7 @@ export function LaunchDialog({
         track("action", "task.start", { ok: true, kind: "fanout", c: group.worktrees.length });
         runOn.remember();
         if (failed.length) flash(`Started ${group.worktrees.length} of ${attempts.length}. ${failed.join("; ")}`);
+        draft.used();
         onClose();
         if (group.worktrees.length > 1) openCompare(group.id);
         return;
@@ -228,7 +274,7 @@ export function LaunchDialog({
       if (plan?.via === "worktree") {
         if (!plan.branch) throw new Error("Name the new branch, or pick an existing one.");
         step = "worktree";
-        worktree = await newWorktree(runProject, plan.branch, plan.base);
+        worktree = await newWorktree(runProject, plan.branch, plan.base, { setup: !extras.skipSetup });
         if (plan.onTopOf) recordStack(worktree, plan.onTopOf);
         track("action", "worktree.new", { ok: true });
       }
@@ -248,10 +294,16 @@ export function LaunchDialog({
         pr: plan?.via === "pr" ? { project: runProject, url: plan.url, head: plan.head } : undefined,
         // Default (unset) takes the project's care, else the app's: Careful asks for draft PRs.
         care: care ?? undefined,
+        name: extras.name,
       });
       trackStart(agent, kind);
       if (care && agent) await setThreadCare(agent, care);
       if (agent) runOn.remember();
+      if (extras.note.trim()) {
+        // A pull request's worktree is the one nebula put the thread in.
+        const wt = await worktreeRow((agent && getState().agents[agent]?.worktree_id) || worktree);
+        if (wt) await setBranchNote(wt.path, extras.note.trim());
+      }
       onStarted?.(agent);
       if (moving) {
         if (keepOld) flash(`Started in ${project?.name}; ${moving.name} is still where it was.`);
@@ -261,7 +313,7 @@ export function LaunchDialog({
             (e) => flash(`Started in ${project?.name}, but couldn't archive ${moving.name}: ${e instanceof Error ? e.message : e}`),
           );
       }
-      onClose();
+      started();
     } catch (e) {
       if (step === "worktree") track("action", "worktree.new", { ok: false });
       track("action", "task.start", { ok: false, step, kind: fanning ? "fanout" : kind });
@@ -280,9 +332,9 @@ export function LaunchDialog({
   if (!project) return null;
 
   return (
-    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+    <Scrim onMouseDown={(e) => e.target === e.currentTarget && !busy && dismiss()}>
       <form
-        className="dialog"
+        className="dialog launch-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="launch-title"
@@ -329,7 +381,7 @@ export function LaunchDialog({
           onChange={(e) => setTask(e.target.value)}
           onKeyDown={(e) => {
             if (issue.onKeyDown(e)) return;
-            if (e.key === "Enter" && e.metaKey) {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
               if (canWait) wait();
               else void launch();
@@ -342,37 +394,13 @@ export function LaunchDialog({
           }
           rows={5}
           aria-label="Task"
+          data-drop-task
           aria-controls={issue.active ? "issue-results" : undefined}
         />
         <IssueResults picker={issue} />
         <IssueLinked picker={issue} />
-        {(onDispatch || (onSaveIdea && pickedProject)) && (
-          <p className="dialog-note">
-            {onDispatch && (
-              <>
-                A list of things to do?{" "}
-                <button type="button" className="link-btn" onClick={() => onDispatch(task)} disabled={busy}>
-                  Paste it into Dispatch
-                </button>
-                {onSaveIdea && pickedProject ? ". " : ""}
-              </>
-            )}
-            {onSaveIdea && pickedProject && (
-              <>
-                Not sure where it goes?{" "}
-                <button
-                  type="button"
-                  className="link-btn"
-                  onClick={() => onSaveIdea(task, null)}
-                  disabled={busy || !task.trim()}
-                  title="Keep it in Ideas without a project, until you know where it goes"
-                >
-                  Save it as an idea in Unsorted
-                </button>
-              </>
-            )}
-          </p>
-        )}
+        {already && <AlreadyOn agent={already} onOpen={onClose} />}
+        <CaptureLinks task={task} busy={busy} onDispatch={onDispatch && ((text) => (draft.used(), onDispatch(text)))} onSaveIdea={pickedProject ? saveIdea : undefined} />
 
         {choices.length > 1 && (
           <RunOnField choices={choices} machine={runOn.machine} onPick={runOn.pick} wanted={runOn.wanted} />
@@ -451,25 +479,7 @@ export function LaunchDialog({
         )}
 
         {!fanning && !chosenPreset && enabled.length > 1 && (
-          <div className="field">
-            <span className="field-label" id="launch-agent">
-              Agent
-            </span>
-            <div className="segmented" role="radiogroup" aria-labelledby="launch-agent">
-              {enabled.map((k) => (
-                <button
-                  type="button"
-                  key={k}
-                  role="radio"
-                  aria-checked={kind === k}
-                  className={kind === k ? "is-on" : ""}
-                  onClick={() => setKind(k)}
-                >
-                  {KIND_LABEL[k]}
-                </button>
-              ))}
-            </div>
-          </div>
+          <AgentField enabled={enabled} kind={kind} setKind={setKind} settings={settings} onSettings={setSettings} />
         )}
 
         {!fanning && (
@@ -494,6 +504,8 @@ export function LaunchDialog({
             </div>
           </div>
         )}
+
+        <TaskMore extras={extras} onChange={setExtras} noteFor={newTree ? effectiveBranch.trim() || null : (worktrees.find((w) => w.id === where)?.branch ?? null)} setup={newTree && hasSetup(runProject ?? projectId!)} />
 
         {moving && (
           <label className="field-check" title={`Off: ${moving.name} is archived once this starts. Its conversation stays there either way.`}>
@@ -529,7 +541,7 @@ export function LaunchDialog({
               disabled={busy}
             />
           )}
-          <button type="button" className="btn" onClick={onClose} disabled={busy}>
+          <button type="button" className="btn" onClick={dismiss} disabled={busy}>
             Cancel
           </button>
           {/* Where the idea goes is said on the button: the project above is
@@ -539,7 +551,7 @@ export function LaunchDialog({
             <button
               type="button"
               className="btn btn-idea"
-              onClick={() => onSaveIdea(task, pickedProject)}
+              onClick={() => saveIdea!(task, pickedProject)}
               disabled={busy || !task.trim()}
               title={
                 pickedProject

@@ -1,3 +1,4 @@
+import { allLanded } from "./landed";
 import { invoke } from "@tauri-apps/api/core";
 import { whilePicking } from "./nativeDialogs";
 import { listen } from "@tauri-apps/api/event";
@@ -404,17 +405,19 @@ export function handle(event: ServerEvent, machine: string | null = null) {
       // Another machine's list landing before this Mac's own can't say what
       // was open here last time is gone: this Mac's Snapshot decides that.
       if (machine && !prev.loaded) return { ...next, snapshots: prev.snapshots + 1 };
+      // On a machine that isn't in yet: kept, with its project, for when it is.
+      const waits = !!sel && !sessionLives && !allLanded({ ...prev, loaded: true });
       return {
         ...next,
         // `loaded` is this Mac's own list; any machine's full list is a Snapshot.
         ...(machine ? {} : { loaded: true }),
         snapshots: prev.snapshots + 1,
         selectedProject:
-          prev.selectedProject && prev.selectedProject in next.projects
+          waits || (prev.selectedProject && prev.selectedProject in next.projects)
             ? prev.selectedProject
             : (s.projects[0]?.id ?? Object.keys(next.projects)[0] ?? null),
         // A session the daemon no longer has would leave the terminal pane attached to nothing.
-        selectedSession: sessionLives ? sel : null,
+        selectedSession: sessionLives || waits ? sel : null,
       };
     });
     updateBadge();

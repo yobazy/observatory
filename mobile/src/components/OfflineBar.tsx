@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 import { useApp } from "@/nebula/store";
-import { retryNow } from "@/nebula/client";
+import { refreshHost, retryNow } from "@/nebula/client";
 import { C } from "@/theme";
 import { mix } from "@/lib/colors";
 import { haptic } from "@/lib/haptics";
@@ -41,10 +41,11 @@ export function OfflineBar({ hosts: only }: { hosts?: string[] }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={away.length ? `${text}. Retry now` : text}
+      accessibilityLabel={`${text}. Retry now`}
       onPress={() => {
         haptic.tap();
         for (const h of away) retryNow(h.id);
+        for (const h of noDaemon) void refreshHost(h.id).catch(() => {});
       }}
       style={styles.bar}
     >

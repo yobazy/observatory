@@ -1,0 +1,73 @@
+/* The app update card in the sidebar (UpdateCard.tsx): Update available,
+   the download's progress, Preparing your update, Ready to install. */
+.update-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 10px 8px;
+  padding: 10px 12px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  animation: rise var(--t-ui) var(--ease-snappy);
+}
+.update-card-close {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+}
+.update-card-close:hover {
+  color: var(--text);
+  background: var(--shade-hover);
+}
+.update-card-title {
+  display: flex;
+  align-items: center;
+  padding-right: 20px;
+  color: var(--text);
+  font-weight: 600;
+}
+.update-card-line {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.update-card-line.is-faint {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+/* The bar grows from its left edge as scaleX, never by width. */
+.update-progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--shade-hover);
+}
+.update-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform var(--t-micro) var(--ease-smooth);
+}
+/* No size from the server: a short band sweeping across. */
+.update-progress-fill.is-unknown {
+  transform: scaleX(0.3);
+  animation: update-sweep 1.2s var(--ease-smooth) infinite;
+}
+@keyframes update-sweep {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 340% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-progress-fill.is-unknown {
+    animation: none;
+    opacity: 0.6;
+  }
+}

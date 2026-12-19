@@ -12,6 +12,7 @@ import { getApp, setApp } from "./store";
 import { startPush } from "@/push/push";
 import { startUpdates } from "@/lib/updater";
 import { startFleet } from "./fleet";
+import { startKeeping } from "./keep";
 import { startMetrics } from "@/metrics/phone";
 
 /** DEV ONLY: the web build's stand-in host, the server the page came from. */
@@ -41,6 +42,8 @@ export async function boot() {
   // The machine the app was on before S75 is the last used one now.
   const last = await currentHostId();
   setApp({ booted: true, hosts, lastHost: hosts.some((h) => h.id === last) ? last : null });
+  // Before anything can be sent: what was typed and unsent last time.
+  await startKeeping(hosts.map((h) => h.id));
   conns.sync(hosts);
   startPush();
   startUpdates();

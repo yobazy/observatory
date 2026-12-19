@@ -4,6 +4,7 @@
 // PDF) that exists on disk turns up in the task's terminal. Kept per agent
 // in localStorage across launches: pinned files first, then the rest by when
 // each was last shown or opened, twenty at most (shelfList.ts).
+import { allLanded } from "./landed";
 import { useEffect } from "react";
 import type { Terminal } from "@xterm/xterm";
 import { getState, setState, subscribe } from "./store";
@@ -103,7 +104,7 @@ export function useShelf() {
     let snapshots = getState().snapshots;
     return subscribe(() => {
       const s = getState();
-      if (s.snapshots === snapshots || !s.loaded) return;
+      if (s.snapshots === snapshots || !allLanded(s)) return;
       snapshots = s.snapshots;
       const kept = Object.fromEntries(Object.entries(s.shelf).filter(([id]) => id in s.agents));
       if (Object.keys(kept).length !== Object.keys(s.shelf).length) {

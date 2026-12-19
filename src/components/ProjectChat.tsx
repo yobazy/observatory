@@ -7,9 +7,11 @@ import { outcomesOf, useLeadActs, type AskAction } from "../nebula/leadActions";
 import { answerLeadAsk, levelFlash, setLeadLevel, startedTasks } from "../nebula/leadRunner";
 import { levelOf } from "../nebula/leadLevel";
 import { reportText } from "../nebula/workerReport";
-import { chatItems, chatPreview, leadActivity, liveReply, runStarts, sinceToday, splitAsks, taskStep, type ChatItem, type ChatTask } from "../nebula/projectChat";
+import { chatItems, chatPreview, leadActivity, liveReply, readsScreen, runStarts, sinceToday, splitAsks, taskStep, type ChatItem, type ChatTask } from "../nebula/projectChat";
+import { draftFor, keepDraft } from "../nebula/drafts";
 import { enqueue } from "../nebula/queue";
-import { answer, findQuestion, readScreen, type Choice, type Question } from "../nebula/screen";
+import { answer, type Choice, type Question } from "../nebula/screen";
+import { useScreenAsk } from "./useScreenAsk";
 import { useLanded } from "../nebula/prwatch";
 import { answersSaid, answerText, readCard } from "../nebula/replycard";
 import { flash, getState, setState, useAppState } from "../nebula/store";
@@ -226,15 +228,18 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     return pr?.kind === "found" ? pr.pr.url : null;
   }, [lead.projectId, state.worktrees, state.prs]);
 
-  // A lead that hasn't said anything yet may be stuck before its first turn,
-  // on a question its hooks can't report: whether to trust a new folder.
-  const screenAsk = useScreenAsk(agent, agent.status === "running" && !items.some((it) => it.kind === "pet"));
+  // The question on the lead's screen, to answer here: the prompt it waits
+  // on, or before its first turn one its hooks can't report (whether to
+  // trust a new folder).
+  const screenAsk = useScreenAsk(agent, readsScreen({ status: agent.status, replied: items.some((it) => it.kind === "pet") }));
   const [answering, setAnswering] = useState(false);
   const pickOnScreen = async (q: Question, c: Choice) => {
     setAnswering(true);
     try {
       await answer(agent, q, c);
       flash(`Answered ${lead.title}: ${c.label}`);
+      // A choice that opens a line to type on is finished in the terminal.
+      if (c.typed) openLeadTerminal(agent.id);
     } catch (err) {
       flash(err instanceof Error ? err.message : String(err));
     } finally {
@@ -245,7 +250,6 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const queued = state.queue[agent.id]?.length ?? 0;
   const activity = leadActivity({ status: agent.status, queued, sending: sent.length, onScreen: !!screenAsk });
   const working = activity === "working";
-
   // Kept at the bottom as things land, unless you've scrolled up to read.
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -253,16 +257,16 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const el = log.current;
     if (el && pinned.current) el.scrollTop = el.scrollHeight;
   }, [items.length, sent.length, working, t]);
-
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus({ preventScroll: true }), [agent.id]);
 
+  const say = (text: string) => (keepDraft(agent.id, text), input.current && (input.current.value = text));
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const typed = input.current?.value.trim() ?? "";
     const words = answerText(picks, typed);
     if (!words) return;
-    input.current!.value = "";
+    say("");
     const was = tapped;
     if (Object.values(picks).some(Boolean)) setTapped({ entry: live, picks, sent: true });
     pinned.current = true;
@@ -275,7 +279,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     } catch (err) {
       setSent((s) => s.filter((m) => m !== mine));
       setTapped(was);
-      input.current!.value = typed;
+      say([typed, draftFor(agent.id)].filter(Boolean).join(" "));
       flash(`Couldn't send it: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
@@ -374,7 +378,8 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           ))}
           {screenAsk && (
             <div className="chat-prompt is-asking" role="group" aria-label={`Answer ${lead.title}`}>
-              <span>{lead.title} is waiting on this in its terminal before it starts:</span>
+              <span>{lead.title} is waiting on this in its terminal{prompted ? "" : " before it starts"}:</span>
+              {screenAsk.detail && <pre className="qa-detail">{screenAsk.detail.join("\n")}</pre>}
               {screenAsk.prompt && <p className="qa-prompt">{screenAsk.prompt}</p>}
               <div className="qa-choices">
                 {screenAsk.choices.map((c) => (
@@ -412,7 +417,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       </div>
       <form className="chat-compose" onSubmit={(e) => void submit(e)} autoComplete="off">
         <input
-          ref={input}
+          ref={input} key={agent.id} defaultValue={draftFor(agent.id)} onChange={(e) => keepDraft(agent.id, e.target.value)}
           placeholder={
             answeringQ && openAsk
               ? `Your answer: ${answeringQ}`
@@ -669,37 +674,4 @@ function useBlink(on: boolean): FaceFrame {
     };
   }, [on]);
   return blink ? "blink" : "sit";
-}
-
-const SCREEN_MS = 2_000;
-
-/** The question on the lead's screen while `on`, read every couple of
- *  seconds; null when there's none. */
-function useScreenAsk(agent: Agent, on: boolean): Question | null {
-  const [q, setQ] = useState<Question | null>(null);
-  useEffect(() => {
-    if (!on || !agent.alive) {
-      setQ(null);
-      return;
-    }
-    let live = true;
-    let timer: ReturnType<typeof setTimeout>;
-    // Each read waits for the last, so a slow daemon can't pile them up.
-    const read = async () => {
-      if (!document.hidden) {
-        const lines = await readScreen(agent).catch(() => null);
-        if (!live) return;
-        setQ(lines ? findQuestion(lines) : null);
-      }
-      timer = setTimeout(read, SCREEN_MS);
-    };
-    void read();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-    // Re-reading on every agent update would restart the poll each time.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agent.id, agent.alive, on]);
-  return q;
 }
