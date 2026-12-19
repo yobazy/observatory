@@ -35,6 +35,12 @@
   border-radius: 14px;
   padding: 0 12px;
 }
+/* Only a word until you reach for it: the box is the one outlined thing here. */
+.rd-compose > .rd-quick:not(:hover, :focus-visible, .is-open) {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
 @media (max-width: 560px) {
   /* No room beside it on a phone: a small button on its own line above. */
   .rd-compose > .rd-quick {

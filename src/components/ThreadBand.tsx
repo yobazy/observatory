@@ -153,7 +153,8 @@ export function ThreadBand({
           )}
           {agent && <CareButton agent={agent} />}
           {agent && <ContextMeter agent={agent.id} />}
-          {agent && <PermissionChip agent={agent} />}
+          {/* The Read view says it under the reply box. */}
+          {agent && !(shown.read && !phone) && <PermissionChip agent={agent} />}
           {where && (
             <span className="band-where" title={about}>
               {where}

@@ -144,7 +144,6 @@ export function ShelfStrip({ agent, worktree, items: shelved }: { agent: Agent; 
   ];
   return (
     <div className="shelf-strip" aria-label="Files this task has shown">
-      <span className="queue-label">Files</span>
       <ul>
         {items.map((item) => (
           <li key={item.path} className={item.pinned ? "is-pinned" : undefined}>

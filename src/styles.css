@@ -1764,6 +1764,14 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 .app:not(.is-phone) .thread-band .band-where {
   display: none;
 }
+/* Its status and tags show whole; the name gives way for them. */
+.app:not(.is-phone) .thread-band .pane-meta {
+  flex: none;
+}
+/* Six plates and "+N", which opens the rest: the name needs the room more. */
+.app:not(.is-phone) .thread-band .band-live {
+  max-width: 168px;
+}
 /* An empty band: still a title bar to drag the window by. */
 .band-gap {
   flex: 1;
@@ -1895,8 +1903,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   .band-wide {
     display: none;
   }
-  /* With its where-line gone, a thread's name gives way (to an ellipsis)
-     rather than its status chip being cut mid-word. */
+  /* The same on the phone, with its where-line gone. */
   .thread-band .pane-meta {
     flex: none;
   }
@@ -6459,6 +6466,15 @@ button.pr-chip:focus-visible {
 .rd-col > .rd-you {
   margin-top: 8px;
 }
+/* The work between messages reads as one list: its lines sit 6px apart, a
+   run's failures 4px under it, and the 16px stays for messages. */
+:is(.rd-col, .rd-leave-in) > :is(.rd-steps, .rd-steps-warn, .rd-thought, .rd-answered, .rd-earlier-steps)
+  + :is(.rd-steps, .rd-steps-warn, .rd-thought, .rd-answered) {
+  margin-top: -10px;
+}
+:is(.rd-col, .rd-leave-in) > .rd-steps + .rd-steps-warn {
+  margin-top: -12px;
+}
 /* The window doesn't select text; what was said in a thread does, so you can
    copy part of a reply. Its buttons and folds stay clicks. */
 .rd-you,
@@ -7140,6 +7156,10 @@ button.pr-chip:focus-visible {
   margin-right: 4px;
   transition: transform var(--dur-fold) var(--ease-fold);
 }
+/* With its 14px mark, a line of work starts where a bubble's words do. */
+.rd-steps summary::before {
+  margin-right: 2px;
+}
 .rd-steps[open] summary::before,
 .rd-fold[open] > summary::before,
 .rd-open[open] > summary::before,
@@ -7150,18 +7170,26 @@ button.pr-chip:focus-visible {
 .rd-steps summary:hover {
   color: var(--muted);
 }
-.rd-steps.has-failed summary {
-  color: color-mix(in srgb, var(--st-error) 70%, var(--faint));
+/* A warning's mark stands where a run's › does, and only it and how many
+   failed are in the error colour. */
+.rd-steps.has-failed summary::before,
+.rd-steps-warn > summary::before {
+  content: "⚠";
+  display: inline-block;
+  width: 14px;
+  margin-right: 2px;
+  font-size: 11px;
+  line-height: 1;
+  text-align: center;
+  color: var(--st-error);
+  transform: none;
 }
-/* The run under way says what it's doing, and pulses while it does. */
+.rd-warn-count {
+  color: color-mix(in srgb, var(--st-error) 80%, var(--faint));
+}
+/* The run under way, a step brighter; the working line is what moves. */
 .rd-steps-say.is-live {
   color: var(--muted);
-  animation: rd-live-pulse 1.6s ease-in-out infinite;
-}
-@keyframes rd-live-pulse {
-  50% {
-    opacity: 0.45;
-  }
 }
 .rd-steps-failed {
   font-variant-numeric: tabular-nums;
@@ -7182,11 +7210,6 @@ button.pr-chip:focus-visible {
 }
 .rd-step-meta .is-bad {
   color: var(--st-error);
-}
-@media (prefers-reduced-motion: reduce) {
-  .rd-steps-say.is-live {
-    animation: none;
-  }
 }
 .rd-steps ul {
   list-style: none;
@@ -7245,12 +7268,11 @@ button.pr-chip:focus-visible {
   color: var(--faint);
   font-size: 11.5px;
 }
-/* What failed in a run: one line in the error colour under its header,
-   opening to each failed call and what it printed. */
+/* What failed in a run: one line under its header, opening to each failed
+   call and what it printed. */
 .rd-steps-warn {
-  margin: 2px 0 0 18px;
   font-size: 13px;
-  color: color-mix(in srgb, var(--st-error) 80%, var(--faint));
+  color: var(--faint);
 }
 .rd-steps-warn > summary {
   cursor: default;
@@ -7265,7 +7287,7 @@ button.pr-chip:focus-visible {
   display: none;
 }
 .rd-steps-warn > summary:hover {
-  color: var(--st-error);
+  color: var(--muted);
 }
 .rd-steps-warn ul {
   list-style: none;
@@ -7856,7 +7878,6 @@ button.rd-sub:focus-visible .rd-sub-open {
   font-size: 13px;
   color: var(--faint);
 }
-.rd-thought + .rd-steps,
 .rd-thought + .rd-reply {
   margin-top: -10px;
 }
@@ -7876,7 +7897,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   font-size: 15px;
   line-height: 1;
   text-align: center;
-  margin-right: 4px;
+  margin-right: 2px;
   transition: transform var(--dur-fold) var(--ease-fold);
 }
 .rd-thought-line.is-open::before {
@@ -7922,7 +7943,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   font-size: 15px;
   line-height: 1;
   text-align: center;
-  margin-right: 4px;
+  margin-right: 2px;
   transition: transform var(--dur-fold) var(--ease-fold);
 }
 .rd-worked.is-open::before {
@@ -7951,7 +7972,7 @@ button.rd-sub:focus-visible .rd-sub-open {
   font-size: 15px;
   line-height: 1;
   text-align: center;
-  margin-right: 4px;
+  margin-right: 2px;
 }
 .rd-earlier-steps:hover {
   color: var(--muted);
@@ -8162,6 +8183,13 @@ button.rd-sub:focus-visible .rd-sub-open {
   user-select: text;
   transition: border-color var(--dur-quick) var(--ease-quick), box-shadow var(--dur-quick) var(--ease-quick);
 }
+/* One line until there's more to say, growing with it, where the browser
+   can; else it keeps its two rows and scrolls. */
+@supports (field-sizing: content) {
+  .rd-compose textarea {
+    field-sizing: content;
+  }
+}
 .rd-compose textarea:focus {
   border-color: color-mix(in srgb, var(--accent) 60%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
@@ -8215,7 +8243,7 @@ button.rd-sub:focus-visible .rd-sub-open {
 }
 .rd-sendnext {
   position: absolute;
-  right: 32px;
+  right: 28px;
   bottom: 12px;
   display: inline-flex;
   align-items: baseline;
@@ -10137,13 +10165,10 @@ th:last-child > .col-grip {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 16px 6px 20px;
+  padding: 4px 16px 4px 10px;
   border-bottom: 1px solid var(--line);
   background: var(--night);
   font-size: 12px;
-}
-.shelf-strip .queue-label {
-  color: var(--muted);
 }
 .shelf-strip ul {
   display: flex;
@@ -10159,12 +10184,10 @@ th:last-child > .col-grip {
   display: flex;
   align-items: center;
   flex: none;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  background: var(--panel);
+  border-radius: var(--r-sm);
 }
-.shelf-strip li:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+.shelf-strip li:is(:hover, :focus-within) {
+  background: var(--raised);
 }
 .shelf-chip {
   display: flex;
@@ -10174,11 +10197,14 @@ th:last-child > .col-grip {
   padding: 2px 4px 2px 10px;
   border: 0;
   background: none;
-  color: var(--text);
+  color: var(--muted);
   font: 500 12px var(--ui);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.shelf-strip li:is(:hover, :focus-within) .shelf-chip {
+  color: var(--text);
 }
 .shelf-mark {
   color: var(--accent);
@@ -10187,10 +10213,11 @@ th:last-child > .col-grip {
 .shelf-mark.is-pin {
   display: inline-grid;
 }
-/* A pinned file stays first: its chip carries the accent's edge. */
-.shelf-strip li.is-pinned {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+/* A file's × waits for the pointer or the keyboard; on touch it's there. */
+@media (hover: hover) {
+  .shelf-strip li:not(:hover, :focus-within) .shelf-x {
+    opacity: 0;
+  }
 }
 .shelf-x {
   padding: 2px 9px 2px 4px;
@@ -10208,9 +10235,9 @@ th:last-child > .col-grip {
 }
 .shelf-all {
   flex: none;
-  padding: 2px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
   background: none;
   color: var(--muted);
   font: inherit;
@@ -10219,7 +10246,7 @@ th:last-child > .col-grip {
 .shelf-all:hover,
 .shelf-all[aria-expanded="true"] {
   color: var(--text);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: var(--raised);
 }
 
 /* Every file a task has shown, under the Files row's "All" (Files.tsx). */
@@ -11917,11 +11944,9 @@ button.board-main:hover .board-title {
 
 /* Decisions earlier replies left open, folded above the reply box. */
 .rd-catchup {
+  /* Over the reply box's right end, no wider than its words. */
   align-self: flex-end;
-  max-width: 76ch;
-  width: calc(100% - 56px);
-  margin: 0 auto 4px;
-  text-align: right;
+  margin: 0 max(28px, calc((100% - var(--rd-measure)) / 2 + 28px)) 4px 0;
   font-size: 12px;
   color: var(--muted);
 }
@@ -12388,6 +12413,9 @@ button.board-main:hover .board-title {
 .reader.is-wide .rd-compose,
 .reader.is-wide .rd-open {
   max-width: none;
+}
+.reader.is-wide .rd-catchup {
+  margin-right: 28px;
 }
 
 /* Code in a reply, and the inspector's diffs, colored by language (highlight.ts). */

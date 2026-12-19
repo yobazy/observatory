@@ -1,12 +1,12 @@
 /* The Read view as a chat (S101, Settings › Read view › Chat bubbles): your
-   messages on the right in a deep tint of the project's colour, replies on
+   messages on the right in a soft tint of the project's colour, replies on
    the left in soft grey, and the time only where time has passed. Steps,
    thinking and diffs stay between the bubbles, unboxed. Reader.tsx sets
    --rd-hue on .reader from the project's colour, else its name's hue. Mixed
    in oklab, not oklch: oklch walks the hue wheel from the colour to the
    navy background, so amber passed through magenta and came out plum. */
 .reader.is-bubbles {
-  --rd-tint: color-mix(in oklab, hsl(var(--rd-hue) 80% 30%) 45%, var(--term));
+  --rd-tint: color-mix(in oklab, hsl(var(--rd-hue) 55% 34%) 34%, var(--term));
   --rd-tint-edge: color-mix(in oklab, hsl(var(--rd-hue) 60% 55%) 40%, transparent);
 }
 /* By day the tint is a pale wash under ink, not a dark one under ivory. */
@@ -46,6 +46,10 @@
 }
 .reader.is-bubbles .rd-reply .md-doc > :first-child {
   margin-top: 0;
+}
+/* The bubble's own padding is the room under the last of it. */
+.reader.is-bubbles .rd-reply .md-doc > :last-child {
+  margin-bottom: 0;
 }
 /* A card is the bubble itself: its parts (Needs you, options, verdict) sit
    inside it, with no box of their own around them. */

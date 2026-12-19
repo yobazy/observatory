@@ -34,54 +34,16 @@
   transition: opacity var(--t-micro) var(--ease-smooth);
 }
 
-/* "• • •" where the reply will go while the agent works, the dots in a
-   wave. The reply grows out of it (useGlide.ts). */
-.rd-waiting {
-  align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: calc(14.5px * 1.5 + 24px);
-  padding: 0 18px;
-  border-radius: 20px;
-  background: var(--bubble);
-  animation: fade var(--dur-word) var(--ease-smooth) both;
-}
-.rd-waiting > span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-  animation: rd-wave 1.2s ease-in-out infinite;
-}
-.rd-waiting > span:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.rd-waiting > span:nth-child(3) {
-  animation-delay: 0.3s;
-}
-/* The reply growing out of it: no rise of its own, and the dots fading as
-   it widens. */
+/* The reply growing out of the working line: no rise of its own. */
 .reader.is-bubbles .rd-col > .rd-reply.is-new[data-grow] {
   animation: none;
-}
-.reader.is-bubbles .rd-col > .rd-reply[data-grow]::after {
-  content: "";
-  position: absolute;
-  top: calc(12px + 14.5px * 0.75 - 3.5px);
-  left: 18px;
-  width: 31px;
-  height: 7px;
-  background: radial-gradient(circle 3.5px at 3.5px 50%, var(--muted) 98%, transparent) 0 0 / 12px 7px repeat-x;
-  pointer-events: none;
-  animation: rd-dots-out var(--t-exit) var(--ease-exit) forwards;
 }
 /* Your message leaving the box: the morph moves it, not its own rise. */
 .reader.is-bubbles .rd-you.is-sending[data-morph] {
   animation: none;
 }
 
-/* The pill sits where the reply will land, on the left. */
+/* The working line sits where the reply will land, on the left. */
 .rd-pill-row {
   display: flex;
   align-items: center;
@@ -125,30 +87,24 @@
 :root[data-mode="light"] .rd-pill-dot {
   background: hsl(var(--rd-hue, 200) 55% 45%);
 }
-/* The words build in one at a time (ReaderArrival.tsx sets the width, on
-   the spring); a label that changes fades out where it stood. */
+/* The words fade in whole as they change (the phone builds them itself,
+   web/motion.css). */
 .rd-pill-words {
   position: relative;
   display: inline-block;
   overflow: hidden;
+  text-overflow: ellipsis;
   vertical-align: middle;
 }
-.rd-pill-line {
-  display: inline-block;
-  white-space: pre;
+:root:not(.is-phone) .rd-pill-word {
+  animation: fade var(--dur-word) var(--ease-smooth);
 }
-.rd-pill-word {
-  opacity: 0;
-  transition: opacity var(--dur-word) var(--ease-smooth);
-}
-.rd-pill-word.is-on {
-  opacity: 1;
-}
-.rd-pill-line.is-out {
-  position: absolute;
-  top: 0;
-  left: 0;
-  animation: rd-word-out var(--dur-word) var(--ease-land) both;
+/* On the desktop it's a line, not a capsule: a bubble's outline here would
+   read as one more message. */
+:root:not(.is-phone) .rd-pill {
+  height: 24px;
+  padding: 0;
+  border: 0;
 }
 .rd-pill-time {
   flex: none;
@@ -180,7 +136,16 @@
   animation-delay: calc(var(--chip-step) * 4);
 }
 
-/* Send turned Stop while the turn runs: round, with a square. */
+/* Send turned Stop while the turn runs: round, with a square, in Send's
+   corner of the box, so the box keeps its width from one to the other. */
+:root:not(.is-phone) .rd-compose > .rd-stop {
+  position: absolute;
+  right: 36px;
+  bottom: 26px;
+}
+:root:not(.is-phone) .rd-compose:has(> :is(.rd-strip, .rd-sendnext)) > .rd-stop {
+  bottom: 46px;
+}
 .rd-stop {
   display: inline-grid;
   place-items: center;
@@ -209,29 +174,6 @@
     transform: translateY(var(--word-rise, 4px));
   }
 }
-@keyframes rd-word-out {
-  to {
-    opacity: 0;
-    transform: translateY(calc(-1 * var(--word-rise, 4px)));
-  }
-}
-@keyframes rd-wave {
-  0%,
-  60%,
-  100% {
-    opacity: 0.45;
-    transform: none;
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-4px);
-  }
-}
-@keyframes rd-dots-out {
-  to {
-    opacity: 0;
-  }
-}
 @keyframes rd-pill-breathe {
   50% {
     opacity: 0.35;
@@ -246,12 +188,6 @@
     --land-rise: 0px;
     --word-rise: 0px;
     --pill-pulse: none;
-  }
-  .rd-pill-words {
-    transition: none;
-  }
-  .rd-waiting > span {
-    animation: none;
   }
 }
 
