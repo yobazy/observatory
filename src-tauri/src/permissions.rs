@@ -23,7 +23,9 @@
 //! sign-ins, `sudo`, deleting outside the checkout, force-pushing main, files
 //! that run code or set the agent's own rules, …). Reviewer approves still
 //! sends what they refuse to you rather than to its judge, and a bypass-mode
-//! thread that has left Run free meets them before it's asked.
+//! thread that has left Run free meets them before it's asked. They let a
+//! thread read two places in `~/Library`: WhatsApp's shared folder, and
+//! Observatory's own folders, to debug the app (permissions_app.rs).
 //!
 //! Reviewer approves (permission_judge.rs) uses the same binary from a
 //! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
@@ -32,13 +34,15 @@
 //! (permission_hooks.rs), and they're inert outside nebula threads (they check
 //! `NEBULA_AGENT_ID`) and for leads, which keep their own guard (scope_guard.rs).
 
-use crate::scope_guard::{home, lexical};
+use crate::scope_guard::{app_reads, home, lexical};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use whatsapp::{whatsapp_no, WHATSAPP};
 
+#[path = "permissions_app.rs"]
+mod app;
 #[path = "permissions_lex.rs"]
 mod lex;
 #[path = "permissions_places.rs"]
@@ -153,6 +157,8 @@ enum Place {
     Temp,
     /// WhatsApp's shared folder: the one part of `~/Library` threads may read.
     WhatsApp,
+    /// Observatory's own folders there (permissions_app.rs): read, never changed.
+    App,
     Library,
     Secrets,
     /// Under your home, outside the project.
@@ -245,6 +251,8 @@ impl Check {
     fn place(&self, p: &Path) -> Place {
         if p.starts_with(self.home.join(WHATSAPP)) {
             Place::WhatsApp
+        } else if app_reads(&self.home, p) {
+            Place::App
         } else if p.starts_with(self.home.join("Library")) {
             Place::Library
         } else if is_secret(&self.home, p) {
@@ -285,6 +293,9 @@ impl Check {
         }
         if place == Place::WhatsApp {
             return if writes { whatsapp_no(&p) } else { Call::Allow };
+        }
+        if place == Place::App {
+            return if writes { app::app_no(&p) } else { Call::Allow };
         }
         if writes && self.guarded(&p) {
             return Call::Deny(format!(

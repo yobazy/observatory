@@ -26,7 +26,7 @@
 //!   edits elsewhere in the project ask.
 //! - Reads, edits and paths outside the project ask, `~/Library` is refused,
 //!   except in your note folders (`notes.rs`), which take both, and reads
-//!   of Observatory's own moments, which a moment task is told to read.
+//!   of Observatory's own folders there (`folders.rs`: prefs, logs, moments).
 //! - `nebula spawn` (and `observatory spawn`, on another machine) only in
 //!   its own project, and `nebula ask`/`send` only to threads in its project
 //!   (or `Lead`, the top lead). Work elsewhere goes through the top lead,
@@ -46,6 +46,8 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::traffic;
 
+#[cfg(test)]
+mod app_tests;
 mod folders;
 #[cfg(test)]
 mod lead_tests;
@@ -56,6 +58,7 @@ mod shell_split;
 #[cfg(test)]
 mod spawn_on_tests;
 
+pub(crate) use folders::{app_pattern, app_reads};
 use folders::{SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
 pub(crate) use shell_split::{segments, subcommand, words};
 
@@ -544,7 +547,7 @@ impl TaskGuard<'_> {
     /// project's folders ask; system and toolchain folders read freely,
     /// scratch and note folders take writes too; anything else asks.
     fn elsewhere(&self, p: &Path, write: bool, remove: bool) -> Verdict {
-        if !write && folders::app_reads(&self.home, p) {
+        if !write && app_reads(&self.home, p) {
             return Verdict::Allow;
         }
         if p.starts_with(self.home.join("Library")) {
@@ -1406,35 +1409,6 @@ mod tests {
         ] {
             assert!(is_deny(&t1_bash(cmd)), "{cmd}");
         }
-    }
-
-    #[test]
-    fn a_task_thread_reads_observatorys_moments_but_writes_none() {
-        let moment =
-            "~/Library/Application Support/dev.bazil.observatory/moments/2026-12-03T23-23-15-614Z";
-        assert_eq!(
-            call(
-                "t1",
-                "Read",
-                json!({ "file_path": format!("{moment}/moment.json") })
-            ),
-            Verdict::Allow
-        );
-        assert_eq!(
-            t1_bash(&format!("cp -R \"{moment}\" /tmp/moment")),
-            Verdict::Allow
-        );
-        assert!(is_deny(&call(
-            "t1",
-            "Write",
-            json!({ "file_path": format!("{moment}/moment.json") })
-        )));
-        assert!(is_deny(&t1_bash(&format!("rm -rf \"{moment}\""))));
-        assert!(is_deny(&call(
-            "t1",
-            "Read",
-            json!({ "file_path": "~/Library/Application Support/dev.bazil.observatory/prefs.json" })
-        )));
     }
 
     #[test]

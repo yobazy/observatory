@@ -569,6 +569,13 @@ list, a bypass-mode thread's calls are refused until it can (`onFailure: "block"
 would otherwise allow them unchecked. Reviewer approves keeps the old limits: what they'd have
 refused goes to you rather than to the judge.
 
+The old limits refuse `~/Library`, and so does keeping a thread to its project, but a thread may read
+Observatory's own folders there, so it can debug the app: `Application Support/dev.bazil.observatory`
+with its `dev/` folder, `Application Support/Observatory Dev`, `Caches/dev.bazil.observatory` and
+`Logs/Observatory*`. The file tools read them, and so do commands that only read (`cat`, `grep`,
+`tail`, `ls`, `sed -n`, `cp` out of them). Nothing in them may be changed, and leads are still refused
+all of `~/Library`.
+
 Codex and Cursor threads never ask in any project: nebula starts them with their own bypass flags. A
 Claude program you set in nebula yourself is wrapped, not replaced: the launcher runs it instead of
 `claude`, and puts it back when Run free goes. Choosing Run
