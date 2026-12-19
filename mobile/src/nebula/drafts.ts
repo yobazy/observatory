@@ -14,6 +14,21 @@ export function setDraft(key: string, text: string) {
   subs.forEach((f) => f());
 }
 
+/** Every box with something in it, and hearing them change (keep.ts). */
+export const allDrafts = () => Object.fromEntries(drafts);
+export const onDrafts = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+/** Boxes as they were before the app restarted; one typed in since stays. */
+export function restoreDrafts(kept: Record<string, string>) {
+  for (const [k, v] of Object.entries(kept)) if (!drafts.has(k)) drafts.set(k, v);
+  subs.forEach((f) => f());
+}
+
+/** Put words back in a box, before anything typed there since. */
+export function putBack(key: string, text: string) {
+  const now = draftOf(key).trim();
+  setDraft(key, now ? `${text}\n${now}` : text);
+}
+
 export const draftOf = (key: string) => drafts.get(key) ?? "";
 
 export function useDraft(key: string): [string, (t: string | ((t: string) => string)) => void] {

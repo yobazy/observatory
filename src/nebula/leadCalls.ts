@@ -10,6 +10,7 @@ import { allCards, useCards } from "./cards";
 import { isPreview, send } from "./client";
 import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { askKey, isAnswered, leadActs, useLeadActs } from "./leadActions";
+import { leadTerminalKept } from "./projectChat";
 import { getState, listedProject, setState, subscribe, useAppState, type State } from "./store";
 import type { Transcript } from "./transcript";
 import type { Agent } from "./types";
@@ -66,11 +67,23 @@ export function openLeadChat(agentId: string) {
   setState({ view: "sessions", selectedSession: { Agent: agentId }, ...(!top && projectId ? { selectedProject: projectId } : {}) });
 }
 
+/** Ends the terminal view once another thread is open (leadTerminalKept). */
+let unwatchTerminal: (() => void) | null = null;
+
 /** "Open terminal" in a lead's chat: its raw session, until the chat is
- *  opened again. */
+ *  opened again or another thread is. */
 export function openLeadTerminal(agentId: string) {
   terminal = agentId;
   notify();
+  unwatchTerminal ??= subscribe(() => {
+    const kept = leadTerminalKept(terminal, getState().selectedSession);
+    if (kept && kept === terminal) return;
+    unwatchTerminal?.();
+    unwatchTerminal = null;
+    if (kept === terminal) return;
+    terminal = kept;
+    notify();
+  });
 }
 
 /** The lead whose chat is open: the selected thread when it's a running

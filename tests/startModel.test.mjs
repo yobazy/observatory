@@ -36,11 +36,11 @@ test('its menu ticks what it would start on, has no running-thread notes, and sa
       ['2', 'Fable', false],
       ['3', 'Sonnet', false],
       ['4', 'Haiku', false],
-      ['5', 'low', false],
-      ['6', 'medium', false],
-      ['7', 'high', true],
-      ['8', 'xhigh', false],
-      ['9', 'max', false],
+      ['5', 'Low', false],
+      ['6', 'Medium', false],
+      ['7', 'High', true],
+      ['8', 'XHigh', false],
+      ['9', 'Max', false],
     ],
   );
   assert.equal(menu.sub, 'For this thread only. New threads still start on Settings › Agents.');

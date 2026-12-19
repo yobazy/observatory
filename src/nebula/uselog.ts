@@ -119,7 +119,9 @@ function nameOf(el: Element): string {
 function clicked(target: Element) {
   const el = target.closest(CLICKABLE);
   if (!el || el.closest("[data-uselog-skip]")) return;
-  const label = el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || "";
+  // A switch or a box says nothing itself: its <label> does.
+  const labelled = (el as HTMLInputElement).labels?.[0]?.textContent;
+  const label = el.getAttribute("aria-label") || el.getAttribute("title") || el.textContent || labelled || "";
   const dialog = el.closest('[role="dialog"], [role="menu"]');
   logUse("click", {
     label: clip(label) || el.tagName.toLowerCase(),
@@ -129,18 +131,21 @@ function clicked(target: Element) {
 
 /** Watch for dialogs coming and going, from anywhere, and how long each stayed. */
 function watchDialogs(): () => void {
-  const open = new Map<Element, number>();
+  // Its name is kept from when it opened: closed, it's gone from the page
+  // and what labels it with it.
+  const open = new Map<Element, { at: number; name: string }>();
   let queued = false;
   const check = () => {
     queued = false;
     const now = new Set(document.querySelectorAll('[role="dialog"]'));
     for (const el of now) if (!open.has(el)) {
-      open.set(el, Date.now());
-      logUse("dialog.open", { name: nameOf(el) });
+      const name = nameOf(el);
+      open.set(el, { at: Date.now(), name });
+      logUse("dialog.open", { name });
     }
-    for (const [el, at] of open) if (!now.has(el)) {
+    for (const [el, { at, name }] of open) if (!now.has(el)) {
       open.delete(el);
-      logUse("dialog.close", { name: nameOf(el), ms: Date.now() - at });
+      logUse("dialog.close", { name, ms: Date.now() - at });
     }
   };
   // Terminals redraw constantly, so a burst of changes is checked once.

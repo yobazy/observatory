@@ -172,6 +172,14 @@ export const isHintLine = (line: string) => {
   return parts.length > 0 && parts.every((p) => HINT.test(p));
 };
 
+/** What a question is about, without the rules a CLI draws round a command:
+ *  on a card, three lines of one were a name, a note and a rule, and never
+ *  the command itself. On a card without its blank lines too. */
+export function shownDetail(detail: string[], compact: boolean): string {
+  const rows = detail.filter((l) => !/^\s*[─━╌╍┄┅┈┉]{3,}\s*$/.test(l));
+  return (compact ? rows.filter((l) => l.trim()) : rows).join("\n").trim();
+}
+
 /** A prompt's last rows for its box: without key hints, and on a card
  *  only the last three. */
 export function shownTail(tail: string[], compact: boolean): string {
@@ -183,9 +191,28 @@ export function shownTail(tail: string[], compact: boolean): string {
 const MIN_RULE = 40;
 // Read as bytes (one character a byte), since that's what comes over the
 // wire: ─ and ━ are E2 94 80 and E2 94 81 in UTF-8, ╭ ╮ ┌ ┐ E2 95 AD, E2 95
-// AE, E2 94 8C, E2 94 90. A rule starts a line, after any colour.
-const RULE = /(?:^|[\r\n]|\x1b\[1?G)(?:\x1b\[[\d;]*m)*((?:\xe2\x95\xad|\xe2\x94\x8c)?(?:\xe2\x94[\x80\x81]){20,}(?:\xe2\x95\xae|\xe2\x94\x90)?)/g;
+// AE, E2 94 8C, E2 94 90. A rule starts a line, after any colour. The rest
+// of its line comes with it: Claude Code writes the thread's name into its
+// bottom rule ("────Fix login ─"), jumping to each word's column.
+const RULE = /(?:^|[\r\n]|\x1b\[1?G)(?:\x1b\[[\d;]*m)*((?:\xe2\x95\xad|\xe2\x94\x8c)?(?:\xe2\x94[\x80\x81]){20,}(?:\xe2\x95\xae|\xe2\x94\x90)?)((?:\x1b\[[\d;]*[mGK]|[^\x00-\x1f])*)/g;
+/** What a full-width line ends in: ─ ━ ╮ ┐. */
+const RULE_END = /(?:\xe2\x94[\x80\x81\x90]|\xe2\x95\xae)$/;
 const MOVE = /\x1b\[(\d+);(\d+)[Hf]/g;
+
+/** How wide a rule is, with what's written into it: null when it doesn't
+ *  end in the rule again, as then it doesn't say where the edge is. */
+function ruleWidth(dashes: string, rest: string): number | null {
+  let col = dashes.length / 3;
+  let last = dashes;
+  for (const [part, to, kind] of rest.matchAll(/\x1b\[([\d;]*)([mGK])|[^\x1b]+/g)) {
+    if (kind === "G") col = Number(to || 1) - 1;
+    if (kind) continue;
+    // One column a character: the bytes that only continue one don't count.
+    col += part.replace(/[\x80-\xbf]/g, "").length;
+    if (part.trim()) last = part.trimEnd();
+  }
+  return RULE_END.test(last) ? col : null;
+}
 
 /** The grid output was drawn for, as far as its bytes say: Claude Code and
  *  its kind draw their rules and boxes the full width from the left edge,
@@ -195,7 +222,10 @@ export function guessSize(bytes: Uint8Array): { cols: number | null; rows: numbe
   let data = "";
   for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
   let cols: number | null = null;
-  for (const m of data.matchAll(RULE)) if (m[1].length / 3 >= MIN_RULE) cols = m[1].length / 3;
+  for (const m of data.matchAll(RULE)) {
+    const width = ruleWidth(m[1], m[2]);
+    if (width && width >= MIN_RULE) cols = width;
+  }
   let rows: number | null = null;
   const clear = Math.max(data.lastIndexOf("\x1b[2J"), data.lastIndexOf("\x1b[H\x1b[J"));
   for (const m of data.slice(Math.max(0, clear)).matchAll(MOVE)) rows = Math.max(rows ?? 0, Number(m[1]));

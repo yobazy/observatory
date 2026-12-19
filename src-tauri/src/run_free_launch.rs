@@ -18,8 +18,8 @@
 //! Observatory gone, slow or saying nothing) starts plain `claude` with
 //! nebula's arguments as they were.
 //!
-//! Hooks still run in bypass mode and a `deny` still stops the call, so
-//! Run free's hook (permissions.rs) keeps the hard limits. The settings file
+//! Hooks still run in bypass mode, so Run free's hook (permissions.rs)
+//! asks again once a thread's project leaves Run free. The settings file
 //! hands Claude the hook again with `disableAllHooks: false`, so a
 //! checkout's settings can't turn it off, and turns bypass mode's one-time
 //! warning off for these launches only.

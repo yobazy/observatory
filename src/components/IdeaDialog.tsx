@@ -5,6 +5,7 @@ import { flash, sortedProjects, useAppState } from "../nebula/store";
 import type { Rice } from "../nebula/rice";
 import { RiceSelects } from "./RiceFields";
 import { Scrim } from "./Scrim";
+import { useTopEscape } from "./useTopEscape";
 
 /** ⌘I: write an idea down without leaving what you're doing. It's filed
  *  under the project you're in unless you pick another, or Unsorted; ↵
@@ -22,11 +23,7 @@ export function IdeaDialog({ onClose }: { onClose: () => void }) {
 
   useEffect(() => box.current?.focus(), []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useTopEscape(onClose);
 
   const save = async () => {
     if (!text.trim() || busy) return;

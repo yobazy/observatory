@@ -10,12 +10,16 @@ import { Animated, Easing, Modal, PanResponder, Pressable, StyleSheet, Text, Vie
 import { DUR, SPRING, releaseVelocity } from "@/lib/joy";
 import { native, stillNow, useReduceMotion } from "@/lib/motion";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { C, R } from "@/theme";
+import { C, LH, R, T } from "@/theme";
 import { haptic } from "@/lib/haptics";
+import { useKeyboardHeight } from "@/lib/keyboard";
 
 export interface SheetAction {
   label: string;
+  /** A word or two at the row's end: ✓, a count, where it opens. */
   detail?: string;
+  /** What it does, in a few words, under the label. */
+  note?: string;
   destructive?: boolean;
   onPress(): void;
 }
@@ -26,13 +30,18 @@ export function Sheet({
   groups,
   onClose,
   children,
+  lift = true,
 }: {
   open: boolean;
   title?: string;
   groups?: SheetAction[][];
   onClose(): void;
   children?: ReactNode;
+  /** Sits on the keyboard while it's up; off for one that makes its own room. */
+  lift?: boolean;
 }) {
+  const up = useKeyboardHeight();
+  const keyboard = lift ? up : 0;
   const insets = useSafeAreaInsets();
   const still = useReduceMotion();
   // Kept on screen while it slides away; `t` is 1 in place, 0 below the edge.
@@ -97,7 +106,7 @@ export function Sheet({
       <View style={{ flex: 1 }} pointerEvents="box-none" />
       <Animated.View
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-        style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12), transform: [{ translateY: Animated.add(y, drag) }] }]}
+        style={[styles.sheet, { paddingBottom: keyboard ? keyboard + 12 : Math.max(insets.bottom, 12), transform: [{ translateY: Animated.add(y, drag) }] }]}
         accessibilityViewIsModal
       >
         <View {...grab.panHandlers}>
@@ -124,8 +133,15 @@ export function Sheet({
                   }}
                   style={({ pressed }) => [styles.row, j > 0 && styles.rowLine, pressed && { backgroundColor: C.press }]}
                 >
-                  <Text style={[styles.label, a.destructive && { color: C.error }]}>{a.label}</Text>
-                  {a.detail ? <Text style={styles.detail}>{a.detail}</Text> : null}
+                  <View style={styles.words}>
+                    <Text style={[styles.label, a.destructive && { color: C.error }]}>{a.label}</Text>
+                    {a.note ? <Text style={styles.note}>{a.note}</Text> : null}
+                  </View>
+                  {a.detail ? (
+                    <Text style={styles.detail} numberOfLines={1}>
+                      {a.detail}
+                    </Text>
+                  ) : null}
                 </Pressable>
               ))}
             </View>
@@ -154,9 +170,11 @@ const styles = StyleSheet.create({
   grabber: { alignSelf: "center", width: 38, height: 5, borderRadius: 3, backgroundColor: C.raised, marginBottom: 10 },
   title: { color: C.muted, fontSize: 13, textAlign: "center", marginBottom: 10, fontWeight: "600" },
   group: { backgroundColor: C.raised, borderRadius: R.card, overflow: "hidden", marginBottom: 10 },
-  row: { minHeight: 52, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  row: { minHeight: 52, paddingHorizontal: 16, paddingVertical: 8, gap: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  words: { flexShrink: 1 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
   label: { color: C.text, fontSize: 17 },
-  detail: { color: C.faint, fontSize: 15 },
+  note: { color: C.faint, fontSize: T.note, lineHeight: LH.note, marginTop: 1 },
+  detail: { color: C.faint, fontSize: 15, flexShrink: 1 },
   cancel: { justifyContent: "center" },
 });

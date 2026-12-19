@@ -1,3 +1,4 @@
+import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { POP_EXIT, useExit } from "./useExit";
@@ -317,7 +318,7 @@ function FilesPanel({
       label: "Copy path",
       separated: true,
       run: () =>
-        void navigator.clipboard.writeText(r.path).then(
+        void writeClipboard(r.path).then(
           () => flash(`Copied ${baseName(r.path)}'s path`),
           () => flash("Couldn't copy the path"),
         ),

@@ -1,19 +1,22 @@
 // The strip under the reply box (ComposerStrip.tsx) with its two menus: the
 // mode opens the project's three levels, the model opens the thread's models
-// and efforts. Each row says what it does, has a number key, and says so
-// when it won't reach this running thread. A model switch on a thread more
-// than half full asks first, since the whole thread is read again. The words
-// and rules are stripMenus.ts's; what a pick does is stripSwitch.ts's.
+// and efforts. Each mode says what it does, has a number key, and says so
+// when it won't reach this running thread. The model menu is kept short: a
+// row a model with a few words beside it, and the efforts as one scale,
+// weakest first, with the pointed-at level's line under it. A model switch
+// on a thread more than half full asks first, since the whole thread is read
+// again. The words and rules are stripMenus.ts's; what a pick does is
+// stripSwitch.ts's.
 //
-// Opened from the strip, the menu takes the keys (digits, ↑↓, ↵, Esc) and
-// gives the focus back to the reply box when it closes.
+// Opened from the strip, the menu takes the keys (digits, ↑↓, ←→ along the
+// scale, ↵, Esc) and gives the focus back to the reply box when it closes.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { projectPermissions, useCards } from "../../nebula/cards";
 import type { Gauge, TContext } from "../../nebula/contextGauge";
 import { leadIds } from "../../nebula/lead";
 import { modelName } from "../../nebula/composerStrip";
-import { afterSwitch, confirmWords, modeRows, modelMenu, needsConfirm, type Change, type MenuRow } from "../../nebula/stripMenus";
+import { OWN_EFFORT, afterSwitch, confirmWords, modeRows, modelMenu, moveHover, needsConfirm, type Change, type MenuRow } from "../../nebula/stripMenus";
 import { setMode, switchThread, useSwitched } from "../../nebula/stripSwitch";
 import { useAppState } from "../../nebula/store";
 import { projectOfAgent } from "../../nebula/threadCare";
@@ -25,6 +28,10 @@ type Open = { which: "mode" | "model"; at: DOMRect; g: Gauge | null };
 
 /** A row with what picking it does. */
 export type Pickable = MenuRow & { pick: () => void; ask?: { title: string; body: string } };
+
+/** A menu's rows under a heading: `tight` puts each row's line beside its
+ *  label, `scale` lays them out as one row of steps, weakest first. */
+export type Group = { head: string | null; rows: Pickable[]; tight?: boolean; scale?: boolean };
 
 export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject<HTMLTextAreaElement | null>; blocked: boolean }) {
   const { agent, context } = p;
@@ -47,8 +54,9 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
 
   let title = "";
   let sub: string | null = null;
-  let groups: { head: string | null; rows: Pickable[] }[] = [];
+  let groups: Group[] = [];
   let footer: string[] = [];
+  let hint: string | null = null;
   if (open?.which === "mode" && project) {
     title = `Mode for ${project.name}`;
     sub = "Every thread in the project follows it.";
@@ -61,10 +69,11 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
     });
     title = `${agent.name} runs on ${now.ran || now.model ? modelName(now.ran ?? now.model!) : "the default model"}`;
     groups = [
-      { head: menu.models.length ? "Model" : null, rows: menu.models.map((r) => pick({ what: "model", value: r.id }, r.label, r)) },
-      { head: "Effort", rows: menu.efforts.map((r) => pick({ what: "effort", value: r.id }, r.id, r)) },
+      { head: "Model", tight: true, rows: menu.models.map((r) => pick({ what: "model", value: r.id }, r.label, r)) },
+      { head: "Effort", scale: true, rows: menu.efforts.map((r) => pick({ what: "effort", value: r.id }, r.id, r)) },
     ].filter((g) => g.rows.length);
     footer = menu.footer;
+    hint = menu.hint;
   }
 
   return (
@@ -75,16 +84,26 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
         onMode={project && !lead ? (at) => setOpen({ which: "mode", at: at.getBoundingClientRect(), g: null }) : undefined}
         onModel={menu && !p.blocked ? (at, g) => setOpen({ which: "model", at: at.getBoundingClientRect(), g }) : undefined}
       />
-      {open && groups.length > 0 && <StripMenu at={open.at} title={title} sub={sub} groups={groups} footer={footer} onClose={close} />}
+      {open && groups.length > 0 && <StripMenu at={open.at} title={title} sub={sub} bare={open.which === "model"} groups={groups} footer={footer} hint={hint} onClose={close} />}
     </>
   );
 }
 
 /** The menu over the strip: rows with their lines and keys, and the
  *  question a row asks before it's picked, kept inside the window above
- *  where it opened (it scrolls when that's short). New task's model choice
- *  opens it too (StartModel.tsx). */
-export function StripMenu(p: { at: DOMRect; title: string; sub: string | null; groups: { head: string | null; rows: Pickable[] }[]; footer: string[]; onClose: () => void }) {
+ *  where it opened (it scrolls when that's short). `bare` leaves the title
+ *  to the button it opened from. New task's model choice opens it too
+ *  (StartModel.tsx). */
+export function StripMenu(p: {
+  at: DOMRect;
+  title: string;
+  sub: string | null;
+  bare?: boolean;
+  groups: Group[];
+  footer: string[];
+  hint?: string | null;
+  onClose: () => void;
+}) {
   const el = useRef<HTMLDivElement>(null);
   const rows = p.groups.flatMap((g) => g.rows);
   const [hover, setHover] = useState(() => Math.max(0, rows.findIndex((r) => r.current)));
@@ -125,9 +144,11 @@ export function StripMenu(p: { at: DOMRect; title: string; sub: string | null; g
     else if (asking) {
       if (e.key === "Enter") choose(asking);
       else return;
-    } else if (e.key === "ArrowDown") setHover((h) => (h + 1) % rows.length);
-    else if (e.key === "ArrowUp") setHover((h) => (h - 1 + rows.length) % rows.length);
-    else if (e.key === "Enter" || e.key === " ") choose(rows[hover]);
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      const key = e.key;
+      const shape = p.groups.map((g) => ({ rows: g.rows.length, scale: g.scale, current: Math.max(0, g.rows.findIndex((r) => r.current)) }));
+      setHover((h) => moveHover(shape, h, key));
+    } else if (e.key === "Enter" || e.key === " ") choose(rows[hover]);
     else {
       const r = rows.find((x) => x.key === e.key);
       if (!r) return;
@@ -162,14 +183,17 @@ export function StripMenu(p: { at: DOMRect; title: string; sub: string | null; g
         </div>
       ) : (
         <>
-          <div className="strip-menu-head">
-            <span className="strip-menu-title">{p.title}</span>
-            {p.sub && <span className="strip-menu-sub">{p.sub}</span>}
-          </div>
+          {!p.bare && (
+            <div className="strip-menu-head">
+              <span className="strip-menu-title">{p.title}</span>
+              {p.sub && <span className="strip-menu-sub">{p.sub}</span>}
+            </div>
+          )}
           {p.groups.map((g, gi) => (
-            <div key={g.head ?? gi} role="group" aria-label={g.head ?? undefined}>
+            <div key={g.head ?? gi} role="group" aria-label={g.head ?? undefined} className={g.tight ? "strip-tight" : undefined}>
               {g.head && <div className="strip-menu-group">{g.head}</div>}
-              {g.rows.map((r) => {
+              {g.scale && <Scale rows={g.rows} from={rows.indexOf(g.rows[0])} hover={hover} onHover={setHover} onPick={choose} />}
+              {(g.scale ? [] : g.rows).map((r) => {
                 const i = rows.indexOf(r);
                 return (
                   <button
@@ -188,7 +212,7 @@ export function StripMenu(p: { at: DOMRect; title: string; sub: string | null; g
                     <span className="strip-row-text">
                       <span className="strip-row-label">{r.label}</span>
                       <span className="strip-row-line">{r.line}</span>
-                      {r.note && <span className="strip-row-note">{r.note}</span>}
+                      {r.note && !g.tight && <span className="strip-row-note">{r.note}</span>}
                     </span>
                     <kbd className="strip-row-key">{r.key}</kbd>
                   </button>
@@ -197,7 +221,7 @@ export function StripMenu(p: { at: DOMRect; title: string; sub: string | null; g
             </div>
           ))}
           {p.footer.length > 0 && (
-            <div className="strip-menu-foot">
+            <div className="strip-menu-foot" title={p.hint ?? undefined}>
               {p.footer.map((f) => (
                 <p key={f}>{f}</p>
               ))}
@@ -207,5 +231,41 @@ export function StripMenu(p: { at: DOMRect; title: string; sub: string | null; g
       )}
     </div>,
     document.body,
+  );
+}
+
+/** A group as one scale: a step a level, weakest first, filled up to the
+ *  ticked one, and under them the line of the level pointed at (else the
+ *  ticked one) with its number key. `from` is its first row's place among
+ *  all the menu's rows. */
+function Scale(p: { rows: Pickable[]; from: number; hover: number; onHover: (i: number) => void; onPick: (r: Pickable) => void }) {
+  const now = p.rows.findIndex((r) => r.current);
+  const at = p.hover - p.from;
+  const shown = p.rows[at] ?? p.rows[now];
+  return (
+    <div className="strip-scale">
+      <div className="strip-steps">
+        {p.rows.map((r, i) => (
+          <button
+            key={r.id}
+            type="button"
+            role="menuitemradio"
+            aria-checked={r.current}
+            aria-label={`${r.label}: ${r.line}`}
+            tabIndex={-1}
+            className={`strip-step${i === at ? " is-hover" : ""}${i <= now ? " is-on" : ""}${r.current ? " is-current" : ""}`}
+            onMouseEnter={() => p.onHover(p.from + i)}
+            onClick={() => p.onPick(r)}
+          >
+            <span className="strip-step-bar" aria-hidden />
+            <span className="strip-step-word">{r.label}</span>
+          </button>
+        ))}
+      </div>
+      <div className="strip-scale-line">
+        <span>{shown ? shown.line : OWN_EFFORT}</span>
+        {shown && <kbd>{shown.key}</kbd>}
+      </div>
+    </div>
   );
 }

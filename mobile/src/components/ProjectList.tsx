@@ -1,7 +1,8 @@
 // Projects (S69, S75): every project across the paired machines, one section
 // each however many machines have it, its machines named under it ("pc ·
-// mac", one not reached greyed), and its threads from every machine in one
-// order, each marked with its machine when the project is on more than one.
+// mac", one not reached greyed), and its threads. On more than one machine
+// they come a machine at a time under its name, its lead's chat first
+// (machineBlocks.ts), never mixed.
 // Search narrows the threads and projects. ⋯ starts a task in it, opens a
 // terminal on one of its machines in its main checkout (S71), adds it to
 // another machine (S68's clone, prefilled with its origin) or removes it
@@ -27,6 +28,7 @@ import { groupThreads, type HostThread } from "@shared/nebula/projectThreads";
 import { setApp, useApp } from "@/nebula/store";
 import { conn, errText, refreshHost } from "@/nebula/client";
 import { forgetOrigins, useMachines, useProjectGroups } from "@/nebula/fleet";
+import { machineBlocks, type MachineBlock } from "@/nebula/machineBlocks";
 import type { Location, ProjectGroup } from "@/nebula/projectGroups";
 import { matches, needsYou } from "@/nebula/home";
 import { channelHref, projectSettingsHref, threadHref } from "@/nebula/routes";
@@ -43,17 +45,21 @@ import { Sheet, type SheetAction } from "./Sheet";
 import { haptic } from "@/lib/haptics";
 import { C, R, T } from "@/theme";
 
+type Lead = { hostId: string; hostName: string; lead: LeadEntry };
 type Section = {
   key: string;
   group: ProjectGroup;
-  many: boolean;
+  /** The project's first section: its header goes above it. */
+  first: boolean;
+  /** The machine this section is for, when the project is on several. */
+  machine: MachineBlock<HostThread, Lead>["machine"];
   waiting: number;
   /** All its threads (shown or not). */
   total: number;
   folded: boolean;
   more: number;
   data: HostThread[];
-  leads: { hostId: string; hostName: string; lead: LeadEntry }[];
+  leads: Lead[];
 };
 
 const FOLDED = "observatory.projectsFolded";
@@ -92,17 +98,20 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
     const q = query.trim();
     const hide = leadKeys(leads);
     return groups
-      .map((group) => {
+      .flatMap((group) => {
         const all = groupThreads(group.locations, machines).filter((r) => !hide.has(r.key));
         const found = q ? all.filter((r) => matches(r, q)) : all;
         const collapsed = isCollapsed(folded, group);
-        const { rows: data, more } = visibleRows(found, { collapsed, searching: !!q, showAll: showAll.has(group.key) });
-        const many = new Set(group.locations.map((l) => l.hostId)).size > 1;
-        const chats = group.locations.flatMap((l) =>
+        const chats: Lead[] = group.locations.flatMap((l) =>
           (leads[l.hostId] ?? []).filter((x) => x.projectId === l.projectId).map((lead) => ({ hostId: l.hostId, hostName: l.hostName, lead })),
         );
         const folds = collapsed && !q;
-        return { key: group.key, group, many, waiting: all.filter((r) => needsYou(r.agent)).length, total: all.length, folded: folds, more, data, leads: q || folds ? [] : chats };
+        const waiting = all.filter((r) => needsYou(r.agent)).length;
+        return machineBlocks(group.locations, folds ? [] : found, q || folds ? [] : chats).map(({ machine, leads, rows }, i) => {
+          const key = machine ? `${group.key}@${machine.hostId}` : group.key;
+          const { rows: data, more } = visibleRows(rows, { collapsed, searching: !!q, showAll: showAll.has(key) });
+          return { key, group, first: i === 0, machine, waiting, total: all.length, folded: folds, more, data, leads };
+        });
       })
       .filter((s) => !q || s.data.length > 0 || words(q).every((w) => s.group.name.toLowerCase().includes(w)));
   }, [groups, machines, query, leads, folded, showAll]);
@@ -113,8 +122,8 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
   // Not for each keystroke of a search, nor while the tab is out of sight.
   const shown = useIsFocused();
   useLayoutOnChange(sections.map((x) => `${x.key}:${x.data?.length ?? 0}`).join(" "), !query.trim() && shown);
-  const focusAt = focus ? sections.findIndex((x) => x.group.locations.some((l) => l.hostId === focus.hostId && l.projectId === focus.projectId)) : -1;
-  const focusKey = focusAt >= 0 ? sections[focusAt].key : null;
+  const focusAt = focus ? sections.findIndex((x) => x.first && x.group.locations.some((l) => l.hostId === focus.hostId && l.projectId === focus.projectId)) : -1;
+  const focusKey = focusAt >= 0 ? sections[focusAt].group.key : null;
   const toFocus = useCallback(() => {
     if (focusAt >= 0) list.current?.scrollToLocation({ sectionIndex: focusAt, itemIndex: 0, viewOffset: 40, animated: true });
   }, [focusAt]);
@@ -237,58 +246,66 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
           </View>
         }
         renderSectionHeader={({ section }) => {
-          const marked = section.key === focusKey;
+          const marked = section.group.key === focusKey;
           return (
             <>
-            <Pressable
-              onPress={() => {
-                haptic.tap();
-                router.push(channelHref(section.group.key));
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={`${section.group.name}, ${section.total} ${section.total === 1 ? "thread" : "threads"}${section.waiting ? `, ${section.waiting} waiting` : ""}. Open its chat, tasks and notes`}
-              // A row held darkens, as the desktop's rows do.
-              style={({ pressed }) => [styles.sectionHead, pressed && { backgroundColor: C.press }]}
-            >
+            {section.first ? (
               <Pressable
                 onPress={() => {
                   haptic.tap();
-                  fold(setCollapsed(folded, section.group, !section.folded));
+                  router.push(channelHref(section.group.key));
                 }}
-                disabled={!!query.trim()}
-                hitSlop={{ top: 14, bottom: 14, left: 16, right: 8 }}
                 accessibilityRole="button"
-                accessibilityState={{ expanded: !section.folded }}
-                accessibilityLabel={`${section.folded ? "Expand" : "Collapse"} ${section.group.name}`}
+                accessibilityLabel={`${section.group.name}, ${section.total} ${section.total === 1 ? "thread" : "threads"}${section.waiting ? `, ${section.waiting} waiting` : ""}. Open its chat, tasks and notes`}
+                // A row held darkens, as the desktop's rows do.
+                style={({ pressed }) => [styles.sectionHead, pressed && { backgroundColor: C.press }]}
               >
-                <Text style={styles.chev}>{section.folded ? "›" : "⌄"}</Text>
-              </Pressable>
-              <ProjectMark name={section.group.name} places={section.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={30} />
-              <View style={styles.titleCol}>
-                <View style={styles.titleRow}>
-                  <Text style={[styles.sectionTitle, marked && { color: C.accent }]} numberOfLines={1}>
-                    {section.group.name}
-                  </Text>
-                  {marked && focus ? <Text style={styles.added}>{focus.note}</Text> : null}
-                  {section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
-                  {section.folded && section.total ? <Text style={styles.count}>{section.total}</Text> : null}
-                </View>
-                <Text style={styles.places} numberOfLines={1} accessibilityLabel={`On ${section.group.locations.map((l) => `${l.hostName}${l.online ? "" : ", not reached"}`).join(" and ")}`}>
-                  {section.group.locations.map((l, i) => (
-                    <Text key={`${l.hostId}-${l.projectId}`} style={!l.online && styles.off}>
-                      {i ? " · " : ""}
-                      {l.hostName}
+                <Pressable
+                  onPress={() => {
+                    haptic.tap();
+                    fold(setCollapsed(folded, section.group, !section.folded));
+                  }}
+                  disabled={!!query.trim()}
+                  hitSlop={{ top: 14, bottom: 14, left: 16, right: 8 }}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: !section.folded }}
+                  accessibilityLabel={`${section.folded ? "Expand" : "Collapse"} ${section.group.name}`}
+                >
+                  <Text style={styles.chev}>{section.folded ? "›" : "⌄"}</Text>
+                </Pressable>
+                <ProjectMark name={section.group.name} places={section.group.locations.map((l) => ({ hostId: l.hostId, path: l.path }))} size={30} />
+                <View style={styles.titleCol}>
+                  <View style={styles.titleRow}>
+                    <Text style={[styles.sectionTitle, marked && { color: C.accent }]} numberOfLines={1}>
+                      {section.group.name}
                     </Text>
-                  ))}
-                </Text>
-              </View>
-              <Pressable onPress={() => setOpen({ kind: "menu", group: section.group })} hitSlop={12} accessibilityLabel={`${section.group.name}: actions`} style={styles.more}>
-                <Text style={styles.moreText}>⋯</Text>
+                    {marked && focus ? <Text style={styles.added}>{focus.note}</Text> : null}
+                    {section.waiting ? <Text style={styles.badge}>{section.waiting}</Text> : null}
+                    {section.folded && section.total ? <Text style={styles.count}>{section.total}</Text> : null}
+                  </View>
+                  <Text style={styles.places} numberOfLines={1} accessibilityLabel={`On ${section.group.locations.map((l) => `${l.hostName}${l.online ? "" : ", not reached"}`).join(" and ")}`}>
+                    {section.group.locations.map((l, i) => (
+                      <Text key={`${l.hostId}-${l.projectId}`} style={!l.online && styles.off}>
+                        {i ? " · " : ""}
+                        {l.hostName}
+                      </Text>
+                    ))}
+                  </Text>
+                </View>
+                <Pressable onPress={() => setOpen({ kind: "menu", group: section.group })} hitSlop={12} accessibilityLabel={`${section.group.name}: actions`} style={styles.more}>
+                  <Text style={styles.moreText}>⋯</Text>
+                </Pressable>
               </Pressable>
-            </Pressable>
+            ) : null}
+            {section.machine ? (
+              <Text style={[styles.machine, !section.first && styles.machineNext]} accessibilityRole="header">
+                {section.machine.name}
+                {section.machine.online ? null : <Text style={styles.machineOff}> · not reached</Text>}
+              </Text>
+            ) : null}
             {section.leads.map((c) => (
               <View key={`${c.hostId}/${c.lead.agentId}`} style={styles.chat}>
-                <LeadChatLink hostId={c.hostId} lead={c.lead} machine={section.many ? c.hostName : undefined} />
+                <LeadChatLink hostId={c.hostId} lead={c.lead} />
               </View>
             ))}
             </>
@@ -300,7 +317,6 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
             <ThreadRow
               row={item}
               hostId={item.hostId}
-              machine={section.many ? item.hostName : undefined}
               onPress={() => openThread(item)}
               onLongPress={() => {
                 haptic.heavy();
@@ -323,7 +339,7 @@ export function ProjectList({ title, bottom, head }: { title: string; bottom: nu
             >
               <Text style={styles.link}>Show {section.more} more</Text>
             </Pressable>
-          ) : section.folded ? null : section.data.length === 0 ? (
+          ) : section.folded || section.machine ? null : section.data.length === 0 ? (
             <View style={styles.noneRow}>
               <Text style={styles.none}>No threads yet</Text>
               {!query && (
@@ -413,6 +429,9 @@ const styles = StyleSheet.create({
   off: { color: C.idle, opacity: 0.6 },
   more: { paddingLeft: 8 },
   moreText: { color: C.muted, fontSize: 20, lineHeight: 20 },
+  machine: { color: C.muted, fontSize: T.note, fontWeight: "700", paddingHorizontal: 20, paddingTop: 2, paddingBottom: 6 },
+  machineNext: { paddingTop: 16 },
+  machineOff: { color: C.faint, fontWeight: "400" },
   chat: { marginBottom: 8 },
   chev: { color: C.faint, fontSize: T.chevron, width: 14, textAlign: "center" },
   count: { color: C.muted, fontSize: 12, fontWeight: "700", backgroundColor: C.raised, borderRadius: 9, overflow: "hidden", minWidth: 18, textAlign: "center", paddingHorizontal: 5 },

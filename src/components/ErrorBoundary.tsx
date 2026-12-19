@@ -1,3 +1,4 @@
+import { writeClipboard } from "../nebula/clipboard";
 import { Component, type ReactNode } from "react";
 import { Scrim } from "./Scrim";
 
@@ -34,7 +35,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
           )}
           <footer className="dialog-foot">
             {where && (
-              <button className="btn" onClick={() => void navigator.clipboard.writeText(`${error.message}\n\n${where}`)}>
+              <button className="btn" onClick={() => void writeClipboard(`${error.message}\n\n${where}`)}>
                 Copy details
               </button>
             )}

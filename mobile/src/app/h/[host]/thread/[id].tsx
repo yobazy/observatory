@@ -12,7 +12,7 @@
 // (ThreadChat): Seen, the pill's word, then the reply landing with a tap.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApp, useHost, useLive } from "@/nebula/store";
 import { conn } from "@/nebula/client";
@@ -27,7 +27,7 @@ import { OfflineBar } from "@/components/OfflineBar";
 import { Sheet } from "@/components/Sheet";
 import { Empty } from "@/components/Empty";
 import { haptic } from "@/lib/haptics";
-import { setShownThread } from "@/push/push";
+import { clearShownThread, setShownThread } from "@/push/push";
 import { quickList, runQuick } from "@/nebula/quick";
 import { LeadChat } from "@/components/LeadChat";
 import { useLeadOf } from "@/nebula/useLeads";
@@ -37,6 +37,7 @@ import { assistantLead } from "@/nebula/assistant";
 import { typeInto } from "@/components/ReplyEntry";
 import { AnswerBar } from "@/components/AnswerBar";
 import { useThreadCards } from "@/nebula/useCards";
+import { useTaps } from "@/nebula/cardPicks";
 // S81: what it made, to preview full screen.
 import { useThreadFiles } from "@/nebula/useThreadFiles";
 import { FileChips } from "@/components/FileChips";
@@ -96,7 +97,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   // every 2 s while it works, for the live line too (round 1).
   const { ask, screen, fresh: askFresh } = useTerminalAsk(hostId, agent, 2_000);
   const cards = useThreadCards(hostId, id, transcript?.entries); // S80
-  const files = useThreadFiles(hostId, id, transcript?.entries, wt?.path); // S81
+  const files = useThreadFiles(hostId, id, transcript?.entries, wt?.path, agent?.status_changed_at); // S81
+  // You're typing or dictating a follow-up: the box stays under you when it
+  // stops to ask, and gives way once you're done, or tap a card's option.
+  const [writing, setWriting] = useState(false);
+  const picking = useTaps(`${hostId}/${id}`)?.n === cards.live && !!cards.card;
+  const hold = writing && !picking;
   const [menu, setMenu] = useState(false);
   const [quick, setQuick] = useState(false);
   const [pr, setPr] = useState<PullRequest | null>(null);
@@ -104,10 +110,12 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
   useEffect(() => void takeStarted(`${hostId}/${id}`), [hostId, id]);
 
   // Its own notifications don't show as banners while it's on screen.
-  useEffect(() => {
-    setShownThread(`${hostId}/${id}`);
-    return () => setShownThread(null);
-  }, [hostId, id]);
+  useFocusEffect(
+    useCallback(() => {
+      setShownThread(`${hostId}/${id}`);
+      return () => clearShownThread(`${hostId}/${id}`);
+    }, [hostId, id]),
+  );
 
   // Opened here counts as seen, as on the desktop.
   useEffect(() => {
@@ -238,13 +246,20 @@ function Thread({ hostId, id }: { hostId: string; id: string }) {
       {transcript === null ? null : (
         <ThreadChat hostId={hostId} agent={agent} transcript={transcript} out={out} cards={cards} files={files} tint={tint} hue={hue} live={live} onLiveSeen={onLiveSeen} />
       )}
-      {ask ? (
+      {ask && !writing ? (
         <AskPanel key={agent.id} hostId={hostId} agent={agent} ask={ask} fresh={askFresh} bottom={insets.bottom} />
-      ) : cards.card && agent.status !== "running" ? (
+      ) : cards.card && agent.status !== "running" && !hold ? (
         // S80: the latest reply asks you to decide: Send 1 A · 2 B.
         <AnswerBar hostId={hostId} agent={agent} at={{ n: cards.live, card: cards.card }} bottom={insets.bottom} deliver={typeInto(hostId, agent)} />
       ) : (
-        <Composer hostId={hostId} agent={agent} bottom={insets.bottom} after={lastN} />
+        <Composer
+          hostId={hostId}
+          agent={agent}
+          bottom={insets.bottom}
+          after={lastN}
+          onWriting={setWriting}
+          asking={ask ? "It's asking you something" : cards.card && agent.status !== "running" ? "It has questions for you" : null}
+        />
       )}
       </DropZone>
       </MediaHost.Provider>

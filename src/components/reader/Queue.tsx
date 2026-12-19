@@ -9,6 +9,7 @@
 // src/renderer/src/components/native-chat/queue/NativeChatQueueHeader.tsx,
 // src/renderer/src/components/native-chat/queue/NativeChatQueuedMessageSendNow.tsx,
 // src/renderer/src/components/native-chat/queue/editing/NativeChatQueuedMessageComposer.tsx
+import { forgetKept, useKept } from "../useKept";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { editQueued, editingQueued, isIdle, moveInQueue, unqueue, type Queued } from "../../nebula/queue";
 import { due } from "../../nebula/queuegate";
@@ -180,14 +181,15 @@ function QueuedText({ text }: { text: string }) {
  *  isn't sent meanwhile, nor anything behind it. */
 function QueuedEditor({ agent, q, root, onAway }: { agent: Agent; q: Queued; root: string; onAway: (text: string) => void }) {
   const box = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(q.text);
-  const [caret, setCaret] = useState(q.text.length);
+  // Kept if you look at another thread meanwhile: Edit opens with it.
+  const [text, setText] = useKept(`queued:${q.id}`, q.text);
+  const [caret, setCaret] = useState(text.length);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
     const el = box.current;
     el?.focus();
-    el?.setSelectionRange(q.text.length, q.text.length);
+    el?.setSelectionRange(text.length, text.length);
     // Closed however it closes (switching threads too): it can go again. A
     // beat later, so a remount on the spot (React's dev checks) isn't one.
     return () => {
@@ -195,11 +197,15 @@ function QueuedEditor({ agent, q, root, onAway }: { agent: Agent; q: Queued; roo
       setTimeout(() => !mounted.current && editingQueued(agent.id, q.id, false), 0);
     };
   }, []);
-  const close = () => editingQueued(agent.id, q.id, false);
+  const close = () => {
+    forgetKept(`queued:${q.id}`);
+    editingQueued(agent.id, q.id, false);
+  };
   const save = () => {
     const said = text.trim();
     if (!said) return;
     if (!editQueued(agent.id, q.id, said)) {
+      forgetKept(`queued:${q.id}`);
       onAway(said);
       flash("This message was already sent or removed. Your edit is in the reply box.", 6000);
       return;

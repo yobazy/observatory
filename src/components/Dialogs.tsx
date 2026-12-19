@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Scrim } from "./Scrim";
+import { useTopEscape } from "./useTopEscape";
 
 export type TextDialogSpec = {
   kind: "text";
@@ -31,11 +32,7 @@ export type ConfirmDialogSpec = {
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function useEscape(onClose: () => void, busy: boolean) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !busy && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, busy]);
+  useTopEscape(() => !busy && onClose());
 }
 
 export function TextDialog({ d, onClose }: { d: TextDialogSpec; onClose: () => void }) {

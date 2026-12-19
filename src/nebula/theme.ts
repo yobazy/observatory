@@ -2,6 +2,7 @@
 // picks the surfaces, text and its own accent; a desktop-only mode picks its
 // shade; and nebula's shared `theme` setting can swap the accent (the same
 // ten names the TUI cycles, so changing it in either app changes both).
+import { notePrefsIn } from "./landed";
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
@@ -375,7 +376,7 @@ export function themeName(t: unknown): string {
  *  them, the shared theme, and the OS appearance. */
 export function useTheme() {
   useEffect(() => {
-    void loadPrefs().then((prefs) => setState({ prefs }));
+    void loadPrefs().then((prefs) => (notePrefsIn(), setState({ prefs })));
     void loadTheme();
     const onFocus = () => {
       void loadTheme();

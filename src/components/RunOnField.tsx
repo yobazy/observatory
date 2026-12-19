@@ -8,6 +8,7 @@
 // new-workspace/project-location/SetProjectLocationDialog.tsx (clone it, or
 // point at a folder that's there), inline in the dialog rather than a second
 // one over it.
+import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { flash, getState, useAppState, type State } from "../nebula/store";
 import { machineList } from "../nebula/machines";
@@ -15,6 +16,7 @@ import { IS_WEB } from "../web/platform";
 import { savePrefs } from "../nebula/theme";
 import { addProjectOn, homeFolderOn, retryHub } from "../nebula/hubs";
 import { repoOn } from "../nebula/repoIds";
+import { pickFolderOn } from "../nebula/addProjectOps";
 import { unreachableText, type HubLink } from "../nebula/remote";
 import { cardFor, draftCard, saveCard } from "../nebula/cards";
 import {
@@ -206,6 +208,20 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
     }
   }
 
+  /** Pick it from that machine's folders, rather than typing its path. */
+  async function browse() {
+    const start = path.trim().startsWith("/") ? path.trim().replace(/\/[^/]*\/*$/, "") : "";
+    const title = `Where ${name} is on ${where}`;
+    try {
+      const picked = await pickFolderOn(machine, start || undefined, title, { checkoutsLead: true });
+      if (!picked) return;
+      setPath(picked);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   const command = cloneCommand(slug || null, path.trim() || `~/${name}`);
   return (
     <div className="run-on-setup" role="group" aria-label={`Not set up on ${where}`}>
@@ -233,7 +249,7 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
               className="btn btn-sm"
               disabled={slug === null}
               onClick={() =>
-                void navigator.clipboard.writeText(command).then(
+                void writeClipboard(command).then(
                   () => {
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1500);
@@ -262,6 +278,9 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
             aria-label={`Folder on ${where}`}
             spellCheck={false}
           />
+          <button type="button" className="btn btn-sm" onClick={() => void browse()} disabled={busy}>
+            Browse…
+          </button>
           <button type="button" className="btn btn-sm" onClick={() => void add()} disabled={busy || !path.trim()}>
             {busy ? "Adding…" : `Add on ${where}`}
           </button>

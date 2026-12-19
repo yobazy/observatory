@@ -17,7 +17,7 @@ export function useDictation(hostId: string | null | undefined): boolean {
   return useApp((s) => !!hostId && s.live[hostId]?.hello?.features?.dictation === true);
 }
 
-export function Mic({ hostId, onText, size = 40 }: { hostId: string; onText(text: string): void; size?: number }) {
+export function Mic({ hostId, onText, onBusy, size = 40 }: { hostId: string; onText(text: string): void; onBusy?(on: boolean): void; size?: number }) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [state, setState] = useState<"idle" | "rec" | "busy">("idle");
   const [since, setSince] = useState(0);
@@ -31,7 +31,20 @@ export function Mic({ hostId, onText, size = 40 }: { hostId: string; onText(text
     [],
   );
 
+  useEffect(() => onBusy?.(state !== "idle"), [state]);
+
+  // Getting ready takes a moment: a second tap meanwhile isn't another start.
+  const starting = useRef(false);
   const start = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      await begin();
+    } finally {
+      starting.current = false;
+    }
+  };
+  const begin = async () => {
     const p = await requestRecordingPermissionsAsync();
     if (!p.granted) {
       haptic.warn();
