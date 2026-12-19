@@ -613,14 +613,17 @@ type, and nothing is sent anywhere. It's there to show where the app gets in you
 one, apart from the installed app's.
 
 **Mark this moment** (`⇧⌘M`): noticed something off? This saves the last minute of those events,
-what's on screen (the view, project, session and its status) and a screenshot of the window to a
-folder under `moments/` beside the log, copies the folder's path, and takes a line on what you
-saw. The screenshot then fills the window: drag on it to box what you mean (⌘Z takes a box back,
-and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
+what's on screen (the view, project, session and its status, the window's text and what the pointer
+was on) and a picture of the window to a folder under `moments/` beside the log, and copies the
+folder's path. A card in the corner takes a line on what you saw, and the app stays yours to use
+meanwhile. Click its picture to fill the window with it and drag to box what you mean (⌘Z takes a
+box back, and the card moves to the top to box what's under it). The boxes go in `marked.png` beside the
 screenshot, and their positions in `moment.json`. Paste the path wherever you're reporting it, or start a task from it: an agent fixes it in its
-own worktree and opens a PR, and a second agent reviews and merges it. The minute is kept in
-memory whether or not the log is on, and only written when you press it. The screenshot needs
-Screen Recording allowed.
+own worktree and opens a PR, and a second agent reviews and merges it. Those tasks wait in
+Dispatch's queue with the rest and run two at a time, so you can mark as many as you like. The
+minute is kept in memory whether or not the log is on, and only written when you press it. The
+picture needs no permission; with Screen Recording allowed it also has the page open in the browser
+tab.
 
 ## The cat
 

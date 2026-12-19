@@ -142,7 +142,7 @@ function UsageLog() {
         <div className="setting-text">
           <span className="setting-label">Marked moments</span>
           <span className="setting-hint">
-            <kbd>⇧⌘M</kbd> saves the last minute of this log, what’s on screen and a screenshot to a folder,
+            <kbd>⇧⌘M</kbd> saves the last minute of this log, what’s on screen and a picture of it to a folder,
             and copies its path. Kept in memory until you press it, whether or not the log is on.
           </span>
         </div>
