@@ -72,17 +72,21 @@ async function record() {
     }
 
     // 1. Three agents at work, and one of them stops.
-    say("Three agents are working. One has a question.");
-    await pause(1000);
+    say("Three agents are working.");
+    await pause(1300);
+    look(1.42, 0, 250);
+    await pause(1100);
     await page.evaluate(() => dispatchEvent(new Event("story:ask")));
-    await pause(1900);
+    await pause(250);
+    say("One stops to ask you something.");
+    await pause(1100);
     // 2. Open it and read what it's asking.
     await click(page.getByText("Cart Sync Retries", { exact: true }).first());
     await page.mouse.move(CLEAR.x, CLEAR.y);
     await pause(350);
     look(1.42, 800, 720);
     await rest();
-    await pause(2900);
+    await pause(2600);
     // 3. Answer it.
     await click(page.locator("button").filter({ hasText: /Back off, then stop/ }).first());
     say("Pick an answer and it gets back to work.");
@@ -90,23 +94,23 @@ async function record() {
     await rest();
     await page.getByText("Failed cart syncs now retry").waitFor({ timeout: 20_000 });
     say("It opens a pull request.");
-    await pause(1300);
-    // 4. The branch's row has the pull request.
+    await pause(1400);
+    // 4. The branch's row has the pull request, its checks still running.
     look(1.42, 0, 250);
     await button(page, "Merge").first().waitFor({ timeout: 20_000 });
-    say("The checks pass, so you merge it.");
-    await pause(1300);
+    say("Its checks pass, so you merge it.");
+    await pause(1200);
     await click(button(page, "Merge").first());
-    await pause(900);
+    await pause(700);
     await click(button(page, "Merge").last());
     // It offers to delete the merged branch's worktree.
-    await pause(1100);
+    await pause(800);
     await click(button(page, "Clean up").last());
     say("Merged and cleaned up. The other two are still working.");
     await pause(400);
     await click(page.getByText("Search Synonyms", { exact: true }).first());
-    look(1);
-    await rest();
+    await page.mouse.move(700, 600);
+    await glide(560, 420, 0.8);
     await pause(2600);
     const length = now();
     await cdp.send("Page.stopScreencast");

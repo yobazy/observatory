@@ -17,6 +17,7 @@ import { longThread } from "./mockThread";
 import { mockTyped, withArrival } from "./mockArrival";
 import { withMockReview } from "./mockReview";
 import { mockGitStatus } from "./mockGit";
+import { storyOn, storyRead } from "./mockStory";
 import { INBOX_AGENTS, inboxTurn, seedInboxFlags } from "./mockInbox";
 
 const now = Date.now();
@@ -913,7 +914,6 @@ export function mockThreadEdits(s: State, sessions: string[]): Record<string, Th
   return out;
 }
 
-
 /** A latest turn for the summary strip, for the threads the demo has a story for. */
 export function mockTurn(s: State, agentId: string): Turn | null {
   const a = s.agents[agentId];
@@ -1037,7 +1037,7 @@ function leadTranscript(s: State, agentId: string): Transcript {
 
 /** The reader's conversation, made from the demo's latest turns. */
 export function mockTranscript(s: State, agentId: string): Transcript | null {
-  if (FRESH_LEADS[agentId]) return null;
+  if (FRESH_LEADS[agentId] || storyOn()) return storyRead(agentId);
   if (LEADS[agentId]) return leadTranscript(s, agentId);
   // A long thread, for the Read view's timestamps, steps, diffs and media.
   if (agentId === "a5") return { entries: longThread(s.worktrees[s.agents.a5?.worktree_id ?? ""]?.path ?? HOME, Math.floor(now / 1000)), dropped: 0 };

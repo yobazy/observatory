@@ -10,7 +10,6 @@
 // inspector's Details. Nothing here runs in the app.
 import { getState } from "./store";
 import { mockTranscript } from "./mock";
-import { storyRead } from "./mockStory";
 import { longThread } from "./mockThread";
 import { stepsThread, workingThread } from "./mockSteps";
 import { contextThread, demoContext } from "./mockContext";
@@ -58,8 +57,6 @@ export function mockRead(agentId: string, from: number | null): Transcript | nul
 }
 
 function read(agentId: string, from: number | null): Transcript | null {
-  const story = storyRead(agentId);
-  if (story) return story;
   const mode = (() => {
     try {
       return agentId === "a5" ? localStorage.getItem("mock.reader") : null;

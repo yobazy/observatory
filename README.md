@@ -1,127 +1,132 @@
 # Observatory
 
-Observatory is a Mac app for running several coding agents at once and answering the ones that
-are waiting on you. It works with Claude Code, Codex and five other agent CLIs.
+Observatory is a Mac app for running several coding agents at once. It shows which ones are working
+and which have stopped to ask you something, and you can answer, review and merge from the same window.
 
 [Download for Mac](https://github.com/yobazy/observatory/releases/latest/download/Observatory.dmg) ·
 [All features](docs/FEATURES.md) ·
 [Release notes](https://github.com/yobazy/observatory/releases)
 
-<a href="docs/demo.mp4"><img src="docs/demo.webp" alt="One of three agents stops with a question about retries. Someone picks an answer, the agent edits two files, runs the tests and opens pull request #131. Its checks pass, and the pull request is merged and its worktree deleted."></a>
+<a href="docs/demo.mp4"><img src="docs/demo.webp" alt="Three agents are working and one stops with a question about retries. Someone picks an answer, and the agent edits two files, runs the tests and opens pull request #131. Its checks pass, and the pull request is merged and its worktree deleted."></a>
 
-<sub>Recorded in the app with a made-up project. Half a minute, no sound. [Open it as a video](docs/demo.mp4) to pause.</sub>
+<sub>The real interface with sample data. No sound. [Open the video](docs/demo.mp4) to pause or go back.</sub>
 
-If you keep a few Claude Code or Codex sessions open in terminal tabs, you have probably found one
-that had been sitting on a permission prompt for twenty minutes. Observatory puts those sessions in
-one window, grouped by project and branch, and marks each one working, waiting or done. You still
-have the real terminal for every session. Claude Code and Codex sessions also open as a conversation.
+It's for developers who already use Claude Code, Codex or a similar command-line agent and want to
+run more than one or two at a time. Each agent session is a **thread**. Threads are grouped by
+project and branch, and each has its own terminal. Claude Code and Codex threads can also be read as
+a conversation, which is what the demo shows.
 
-The agents run under [nebula](https://github.com/AgentSystemLabs/nebula), an open source daemon, so
-closing the window doesn't stop them. nebula's own terminal interface shows the same sessions.
+The agents run in [nebula](https://github.com/AgentSystemLabs/nebula), an open-source background
+service, so they keep going when you close the window. Threads start from Observatory or nebula. A
+session you started in another terminal won't appear.
 
 ## Install
 
 1. [Download the disk image](https://github.com/yobazy/observatory/releases/latest/download/Observatory.dmg)
-   and drag Observatory into Applications. It's signed and notarized, for Apple Silicon and Intel.
-2. Open it. If nebula isn't on your Mac, click **Install nebula**, and the app installs the version it needs.
-3. Press `⌘O` to add a Git repository, then `⌘N` to give an agent a task.
+   and drag Observatory into Applications. It runs on Apple Silicon and Intel.
+2. Open it. If you don't have nebula, click **Install nebula** and the app installs the version it needs.
+3. Press `⌘O` to add a Git repository, then `⌘N` to start a task.
 
-You need at least one agent CLI installed and signed in, such as
-[Claude Code](https://code.claude.com/docs/en/setup). The GitHub CLI, `gh`, is optional. Pull
-requests and issues need it.
+You need at least one agent installed and signed in, such as
+[Claude Code](https://code.claude.com/docs/en/setup). Claude Code is on from the start. Turn on the
+others in Settings › Agents. For pull requests and issues you also need the GitHub CLI, `gh`.
 
-## Answering agents
+### What agents can do without asking
 
-Every thread that's blocked on a prompt or has finished since you last looked is in the **Inbox**.
-`⌘J` opens the next one waiting. A permission prompt's choices show as buttons, and you can turn one
-down and say what to do instead.
+Claude Code asks for permission as it does in a terminal. In each project's
+[settings](docs/FEATURES.md#settings) you can keep that, have a second model approve routine requests
+and pass you the rest, or choose **Run free**, which allows everything, including deletes and force
+pushes.
 
-**Decisions** (`⌥⌘J`) collects the questions agents asked at the end of their replies. Pick an
-answer for each and send them all together.
+Codex and Cursor don't ask. By default, nebula starts them with their permission checks off.
 
-![The Decisions page: five threads with open questions on the left, and one thread's two questions with their options on the right](docs/screenshots/decisions.jpg)
+## Answer questions
 
-In the [conversation view](docs/FEATURES.md#reading-a-thread) a thread opens at what's new. You can
-expand any step to see its diff or output, and quote part of a reply to answer it. A message you
-send while the agent is busy waits for the end of its turn, or goes in right away with `⌥↵`. You can
-also ask for a reminder about a message later, and search everything your past conversations said
-(`⌘K`, then `?`).
+The sidebar marks a thread **Needs you** when it's waiting, and you get a notification. `⌘J` takes you
+to it. The choices in a permission prompt become buttons, and you can refuse one and type what to do
+instead. The **Inbox** lists waiting threads, then the ones that finished while you were away.
 
-## Starting work
+When several threads have questions, open **Decisions** (`⌥⌘J`), choose an answer for each, and send
+them together.
 
-A new task can run in the current checkout or in its own
-[Git worktree](docs/FEATURES.md#sessions), so two agents can change the same repository without
-touching each other's files. You can start it from a GitHub issue, from another branch or from a pull
-request, and have files like `.env` copied in. Give the same task to two agents and you can compare
-what they did and keep one.
+![Decisions, with three threads waiting. Answers are picked for two questions about a Lighthouse score, and Send all is ready.](docs/screenshots/decisions.jpg)
 
-For a longer list, paste it into [Dispatch](docs/FEATURES.md#organizing). It suggests a project for
-each item, you correct it, and it runs a few at a time. Ideas you aren't ready to start can be saved
-from any app, then scored and ranked. A prompt can also
-[run on a schedule](docs/FEATURES.md#running-the-project).
+A [conversation](docs/FEATURES.md#reading-a-thread) opens at the first thing you haven't read. Click a
+step to see its diff or output. Select text to quote it in your reply. If the agent is still working,
+your reply waits for its turn to end. Press `⌥↵` to get it in sooner, which interrupts any agent
+except Claude Code. To search old Claude Code and Codex conversations, press `⌘K` and type `?`.
 
-Each project has a [permission level](docs/FEATURES.md#settings) for its Claude Code threads: ask
-me, let a second model review each request, or allow everything. The last one really is everything,
-including deletes and force pushes.
+## Start tasks
 
-## Checking and merging
+A task runs in your project folder or in a new
+[Git worktree](docs/FEATURES.md#sessions), a separate copy on its own branch, so two agents can work on
+one repository without overwriting each other. You can start from a GitHub issue, a pull request or
+any branch. Worktrees can get a copy of files Git ignores, such as `.env`. You can also give one task
+to several agents, compare the changes and keep the branch you prefer.
 
-The panel beside a conversation has the branch's diff, its files and its pull request, with review
-comments and the end of each failing check's log. Tick the ones that matter and send them to the
-agent. You can comment on lines of a diff the same way.
+[Dispatch](docs/FEATURES.md#organizing) takes a pasted to-do list, suggests a project for each item,
+and runs a few at a time once you've checked it. Other ways to plan work:
 
-![A thread beside its pull request, which has a failing check and four review comments ticked to send to the agent](docs/screenshots/pull-request.jpg)
+- `⌘I` saves an idea for later, and the **Matrix** ranks ideas by value and effort.
+- An [automation](docs/FEATURES.md#running-the-project) runs a saved prompt every day, week or few hours.
+- A project can have a lead, an agent that starts other threads and collects their results.
 
-[Dev servers](docs/FEATURES.md#running-the-project) open in a browser tab inside the app, and you can
-send their console errors to the agent. If an agent makes an HTML mockup, image or document, click
-its path in the terminal to [preview it](docs/FEATURES.md#previews), and pin comments on the page.
-**Merge when ready** asks GitHub to merge once the required checks pass. Merged worktrees are cleaned
-up for you.
+## Review and merge
 
-## Keeping track
+Press `⌥⌘I` to open a panel beside the conversation with the branch's diff, files and pull request.
+Choose review comments and failed checks, and send them to the agent with the end of each log. In
+**Review changes** you can comment on any line.
 
-**Stages** shows every agent branch by how far along it is, from working to merged, and **Map** draws
-the projects and their threads. [Usage](docs/FEATURES.md#agent-usage) adds up tokens and estimated
-cost by agent, project and day from the history files already on your Mac. A budget holds back new
-Dispatch tasks when you reach it. It doesn't stop an agent that's running.
+![A thread beside its pull request. Three review comments and one failed check are selected to send to the agent.](docs/screenshots/pull-request.jpg)
 
-![Usage for the last seven days, by agent and by project](docs/screenshots/usage.jpg)
+If the agent started a dev server, its thread gets a **Browser** tab, and you can send the page's
+console errors back. Click an HTML mockup or an image that an agent made to
+[preview it](docs/FEATURES.md#previews) and pin comments on it.
 
-You can give a project a [lead](docs/FEATURES.md#organizing), an agent that starts and follows other
-threads for you. There are [six themes](docs/FEATURES.md#settings) and
-[a pixel cat](docs/FEATURES.md#the-cat) at the bottom of the sidebar, which you can turn off.
+**Merge** appears when the checks pass. Afterwards Observatory removes the worktree, its threads and
+its local branch, once the threads have stopped and nothing is uncommitted. Pin a thread to keep them.
+[More on Git and pull requests](docs/FEATURES.md#git-and-shipping).
 
-## Other machines and your phone
+## See what's going on
 
-Run [`observatory serve`](docs/SERVE.md) on a machine that stays on, and its projects appear beside
-your Mac's. Work you start there carries on while the Mac sleeps. The same server gives you a web
-page for your phone, over Tailscale. There is an [iPhone app](mobile/README.md) too, which you have
-to build yourself for now.
+**Stages** is a board of your agents' branches, from working to merged. **Activity** lists the
+processes and ports each project is using. [Usage](docs/FEATURES.md#agent-usage) estimates cost by
+agent, project and day from the logs on your Mac. If you set a budget, new Dispatch tasks wait once
+you reach it. Agents already running carry on.
 
-## Which agents it supports
+![Usage for the last seven days by agent and project, with a daily and a weekly budget](docs/screenshots/usage.jpg)
 
-Any agent CLI nebula can start will run here, with a terminal and a status. What else you get depends
-on whether Observatory can read its history:
+There is also a cat. It lives at the bottom of the sidebar, and
+[you can turn it off](docs/FEATURES.md#the-cat).
 
-| | Conversation view | Usage and cost |
-| --- | --- | --- |
-| Claude Code, Codex | Yes | Yes |
-| Pi, OpenCode | Terminal only | Yes |
-| Cursor, Grok, Muse | Terminal only | Not yet |
+## Use another computer or your phone
 
-Permission levels apply to Claude Code only. nebula starts Codex and Cursor with their own prompts
-turned off.
+Observatory can also run agents on a computer you leave on, with no window, so work continues while
+your Mac sleeps. [docs/SERVE.md](docs/SERVE.md) explains how to set that up over Tailscale. Its
+projects then appear in the Mac app, and you can open the same threads in your phone's browser. The
+[iPhone app](mobile/README.md) isn't in the App Store, so you have to build it.
 
-## Building it yourself
+## Supported agents
 
-This installs the build tools, nebula and the app, asking before each:
+| | Terminal | Conversation | Usage |
+| --- | :-: | :-: | :-: |
+| Claude Code | Yes | Yes | Yes |
+| Codex | Yes | Yes | Yes |
+| Pi, OpenCode | Yes | No | Yes |
+| Cursor, Muse | Yes | No | No |
+
+Grok and custom agents you've set up in nebula show in their terminals too, but you start them from
+nebula. For Muse, Grok and custom agents, Observatory can tell that they're running but not always
+that they're waiting.
+
+## Build from source
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/yobazy/observatory/main/scripts/setup.sh | bash
 ```
 
-[docs/DEVELOPING.md](docs/DEVELOPING.md) covers running from source and testing against a sandbox
-instead of your own sessions. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull
-request.
+This installs nebula if it's missing, builds the app and puts it in Applications, replacing the copy
+there. It offers to install Node and Rust if you need them. To work on the app, see
+[docs/DEVELOPING.md](docs/DEVELOPING.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Observatory is licensed under [Apache 2.0](LICENSE).
+[Apache 2.0](LICENSE)

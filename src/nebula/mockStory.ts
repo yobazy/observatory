@@ -3,6 +3,8 @@
 // back to work, its PR's checks pass and you merge it. On with
 // `localStorage["mock.scene"]="story"`; the recorder starts the question with
 // a "story:ask" event, so it isn't asked before the recording is ready.
+// "story-decisions" has two finished threads ask something too, for the
+// Decisions page's picture.
 // Nothing here runs in the app.
 import { getState, setState } from "./store";
 import type { Agent, AgentStatus, Project, SessionRef, Worktree } from "./types";
@@ -17,11 +19,12 @@ const ROOT = `${HOME}/storefront-worktrees/cart-retries`;
 const min = 60_000;
 const t0 = Date.now();
 
-export const storyOn = (): boolean => typeof localStorage !== "undefined" && localStorage.getItem("mock.scene") === "story";
+const scene = (): string | null => (typeof localStorage === "undefined" ? null : localStorage.getItem("mock.scene"));
+export const storyOn = (): boolean => scene()?.startsWith("story") ?? false;
 
-/** When each part shows, in ms after your answer. Past the Read view's 2.5s
- *  poll apart, so each gets seen. */
-const AT = { read: 500, edit: 2_300, test: 4_300, push: 6_100, done: 7_900, checks: 10_600 };
+/** When each part shows, in ms after your answer. Quicker than the Read
+ *  view's 2.5s poll, which shows a few at a time: nobody wants to watch it. */
+const AT = { read: 300, edit: 1_500, test: 2_800, push: 4_000, done: 5_200, checks: 8_800 };
 
 let asked = false;
 let answer: { pick: number; at: number } | null = null;
@@ -143,6 +146,27 @@ const REPLY = `**Failed cart syncs now retry five times, then tell the shopper.*
 
 It waits 1, 2, 4, 8 and 16 seconds between tries. If the last one fails, the items stay in the cart and the page says it isn't saved.`;
 
+/** What the finished threads ask, in the "story-decisions" scene. */
+const ASKS: Record<string, string> = {
+  a7: `**Lighthouse scores the home page 97, up from 81.**
+
+✅ Build passes · 🟠 Not committed
+
+**Needs you**
+1. Commit and push this?  A Commit & push: CI runs on it · B Leave it: the changes stay here for you to look over
+2. The hero video still costs 900 ms. What should happen to it?  A Load it after the page: a still shows first · B Keep it as it is: the score stays at 97
+
+I'd pick **1A, 2A**.`,
+  menu: `**⌘K now finds an order by number, name or email.**
+
+✅ Tests pass · ✅ Pushed
+
+**Needs you**
+1. Should it search archived orders too?  A Yes: results take about 200 ms longer · B No: only open orders show
+
+I'd pick **1B**.`,
+};
+
 /** The other threads' conversations: what was asked, and how far it's got. */
 function other(id: string): Transcript | null {
   const a = THREADS.find((t) => t.id === id);
@@ -164,7 +188,8 @@ function other(id: string): Transcript | null {
       entry(2, "steps", "", [step("Edit", `${root}/src/webhooks/seen.ts`), step("Bash", "npm test -- webhooks", null)]),
     ],
   };
-  return { entries: [entry(0, "you", asked), ...(said[id] ?? [entry(1, "claude", "Done, and the tests pass.")])], dropped: 0 };
+  const done = (scene() === "story-decisions" && ASKS[id]) || "Done, and the tests pass.";
+  return { entries: [entry(0, "you", asked), ...(said[id] ?? [entry(1, "claude", done)])], dropped: 0 };
 }
 
 /** What the thread's log holds now. */

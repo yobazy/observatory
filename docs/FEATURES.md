@@ -635,7 +635,7 @@ top idea when available. The assistant’s home server sends check-ins and the b
 
 Open it with `⌘,`.
 
-![Settings in a narrow window](screenshots/settings.jpg)
+![Settings in light mode: the six themes, then the accents](screenshots/settings.jpg)
 
 Night-blue surfaces with ivory text by default, and the same design by day in Light (ivory pages,
 ink-blue text). Every one of the TUI's settings, written to the same files the same way, so a change in either

@@ -58,11 +58,12 @@ async function stills() {
     await main.locator("button,[role=tab]").filter({ hasText: /^\s*PR\s*$/ }).first().click();
     await still(main, "pull-request", { pane: true });
     await main.keyboard.press("Alt+Meta+i");
-    await rail(main, "Decisions").click();
-    await main.getByText("Sync Retry Backoff").last().click();
-    await still(main, "decisions", { pane: true });
-    await rail(main, "Decisions").click();
     await main.keyboard.press("Meta+u");
+    const budget = main.locator('input[placeholder="none"]');
+    await budget.first().fill("40");
+    await budget.first().press("Enter");
+    await budget.last().fill("300");
+    await budget.last().press("Enter");
     await still(main, "usage", { pane: true });
 
     const story = await open({ "mock.scene": "story", "observatory.paneMode": "read" });
@@ -70,6 +71,13 @@ async function stills() {
     await story.getByText("Cart Sync Retries", { exact: true }).first().click();
     await story.getByText("How should a failed cart sync retry?").first().waitFor();
     await still(story, "cover", { dir: "docs/release" });
+
+    const asks = await open({ "mock.scene": "story-decisions" });
+    await asks.evaluate(() => dispatchEvent(new Event("story:ask")));
+    await rail(asks, "Decisions").click();
+    await asks.getByText("Lighthouse Fixes").last().click();
+    for (const pick of ["Commit & push", "Load it after the page"]) await asks.getByText(pick, { exact: true }).last().click();
+    await still(asks, "decisions", { pane: true });
 
     const light = await open({}, { colorScheme: "light" });
     await light.keyboard.press("Meta+,");
