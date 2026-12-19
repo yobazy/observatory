@@ -2215,3 +2215,27 @@ Acceptance criteria:
 - Given the sandbox daemon with a stand-in lead, then the real hook binary returns allow, deny and nothing (ask) for its three answers, and a busy lead returns nothing at once. Screenshots: the option off, on, and the log.
 
 Status: done
+
+## Your pet in the corner (S157)
+
+### S157: Tell the pet in the corner what you want, and it starts in the right place
+Type: feature · Risk: medium (starts threads) · Blocked by: none
+As a user, I want my pet in the window's corner on every page, and to tell it an idea, a task or a question, so that starting something doesn't mean clicking through projects first.
+
+Asked 2026-12-19, after ChatGPT's desktop pets: "i don't want to be clicking through all these different projects and stuff. sometimes i just want to create a new thread or explore a new idea". Decided the same day: in the app first, floating over other apps later; it replaces the sidebar cat; the worry about "the different models" is not knowing which one does the work. The Read view's cat stays.
+
+Notes:
+- **The pet** (`CornerPet.tsx`) is the top lead's animal, the jaguar unless another was picked, redrawn in pixel-pets on 2026-12-19. It looks up with a count while threads need you, sits with a count when some are ready, and otherwise wanders, sits and naps. It stands at the sidebar's foot; dragging it moves it to the other side. Settings › Appearance › Pet hides it.
+- **Its box** has the threads over it: needs you (the first can be answered there), ready, working, each with the agent and model it runs on. Esc, or a click elsewhere, puts it away and keeps the words.
+- **Where the words go** (`cornerPet.ts`, parsed here, no model asked): a place picked by its chip; else a command ⌘K would run (one that discards work, or matches several things, opens ⌘K); else the project they name; else a question, to the top lead when it runs, whose answer the pet says; else a new idea. The line under the box says which before you send.
+- **The pet is never a model.** The agent and model are beside Send before you send, from Settings unless the words ask for one ("with Codex Astra on medium", "get Opus to …") or you pick one. They're for that thread only. Codex's models come from the list it keeps on this machine (`codex_models.rs`). The words stay in what the thread is told, so a wrong guess loses nothing.
+- **Ideas** run in one `Ideas` project in your projects folder, made the first time, each told to think before building and to keep its files in a folder of its own.
+- A start with a model picked doesn't wait in Dispatch for a slot, since Dispatch can't keep one; New task does the same. Nor does an idea.
+
+Acceptance criteria:
+- Given words naming an agent, a model or an effort, then the thread starts on them; given the same names in a sentence that isn't asking for one, then nothing changes (unit tests on `saidLaunch()`).
+- Given words naming a project, a question, a command or none of these, then they go where the notes say, and a chip wins over the words (unit tests on `petRoute()`).
+- Given the sandbox with no Ideas project, when an idea is sent, then the project is made and the idea's thread starts in it; a second idea uses the same one.
+- Given the box closed with words in it, then they're there when it opens (checked in the preview).
+
+Status: in review

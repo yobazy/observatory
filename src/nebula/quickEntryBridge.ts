@@ -31,12 +31,14 @@ import { trackStart } from "./metricsDesktop";
 import { enqueue } from "./queue";
 import { defaultMachine, rememberMachine, runOnChoices } from "./runOn";
 import { workBase } from "./startFrom";
+import { isPicked, type Picked } from "./startModel";
 import { flash, getState, sortedProjects, subscribe } from "./store";
 import { intentWorld } from "./intentWorld";
 import { runAction, type DoDeps } from "./intentRun";
 import type { Action } from "./intent";
 import { openThread } from "./miniBoardBridge";
 import { savePrefs } from "./theme";
+import type { AgentKind } from "./types";
 import { newWorktree } from "./worktrees";
 import { fallbackProject, LAST_KEY, quickNote, resolveDo, routeOf, type QuickResult, type QuickSend, type QuickTargets } from "./quickEntry";
 
@@ -44,7 +46,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** The top lead's thread when it runs: until S97, the assistant. */
-function assistantAgent() {
+export function assistantAgent() {
   const s = getState();
   const id = s.prefs.topLead?.agentId;
   const a = id ? s.agents[id] : undefined;
@@ -75,14 +77,23 @@ export function quickTargets(): QuickTargets {
   };
 }
 
+/** What a start can ask for over New task's defaults (the corner pet's). */
+export interface StartWith {
+  /** The agent, model and effort, for this thread only. */
+  launch?: Picked & { kind: AgentKind };
+  /** In its main checkout, whatever Settings say: an idea's has no branch. */
+  inMain?: boolean;
+}
+
 /** New task's start in `projectId` with its defaults: the agent's id, or
- *  null when it waits in Dispatch for a slot, as New task's Enter does then. */
-export async function startIn(projectId: string, text: string): Promise<{ agentId: string | null; note: string }> {
+ *  null when it waits in Dispatch for a slot, as New task's Enter does then.
+ *  With a model picked it starts now, since Dispatch can't keep one. */
+export async function startIn(projectId: string, text: string, how: StartWith = {}): Promise<{ agentId: string | null; note: string }> {
   const s = getState();
   const project = s.projects[projectId];
   if (!project) throw new Error("That project is gone.");
   const settings = await readSettings().catch(() => ({}) as Record<string, unknown>);
-  const kind = defaultKind(settings);
+  const kind = how.launch?.kind ?? defaultKind(settings);
   // The machine New task would pick: where it ran last, else Settings'.
   const choices = runOnChoices(s, projectId, machineList(s.prefs).map((p) => p.name));
   const { machine } = defaultMachine(s.prefs, project.repo_path, choices);
@@ -90,10 +101,10 @@ export async function startIn(projectId: string, text: string): Promise<{ agentI
   const runProject = chosen?.projectId;
   if (!runProject) throw new Error(`${project.name} isn't set up on ${chosen?.label ?? "that machine"} yet.`);
   if (!chosen.ready) throw new Error(`${chosen.label} can't be reached, so nothing can start there now.`);
-  const fresh = settings.quick_prompt_new_worktree === true;
+  const fresh = !how.inMain && settings.quick_prompt_new_worktree === true;
   // Every slot taken: it waits in Dispatch's line, as New task's Enter has it.
   const working = workingNow(allBatches().flatMap((b) => b.tasks), s.agents);
-  if (capNote(working, globalCap(s.prefs.dispatchCap))) {
+  if (!how.inMain && !isPicked(how.launch) && capNote(working, globalCap(s.prefs.dispatchCap))) {
     queueNewTask({ text, projectId: runProject, worktreeId: null, branch: fresh ? suggestBranch(text) : "", kind }, allCards());
     kickBatches();
     return { agentId: null, note: `Queued in ${project.name}: it starts when a slot frees.` };
@@ -108,7 +119,7 @@ export async function startIn(projectId: string, text: string): Promise<{ agentI
     worktree = (trees.find((w) => w.is_main) ?? trees.sort((a, b) => a.sort_order - b.sort_order)[0])?.id;
   }
   if (!worktree) throw new Error(`${project.name} has no checkout to start in.`);
-  const agentId = await createAgent({ worktree, kind, settings, prompt: withAskLine(text, askLineNow(projectId)), select: false });
+  const agentId = await createAgent({ worktree, kind, settings, launch: how.launch, prompt: withAskLine(text, askLineNow(projectId)), select: false });
   trackStart(agentId, kind);
   if (!agentId) throw new Error("The daemon didn't return the new task.");
   const remembered = rememberMachine(getState().prefs, project.repo_path, machine);

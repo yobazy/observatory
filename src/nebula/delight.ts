@@ -1,5 +1,5 @@
 // The small pleasures: a soft sound when a turn ends or an agent needs
-// you, the sidebar cat reacting to what happens (a push landing, a merge,
+// you, the pet reacting to what happens (a push landing, a merge,
 // red CI), and quiet hours that hush both, and the banners, at night.
 import { useEffect } from "react";
 import { onAgentStatus } from "./client";

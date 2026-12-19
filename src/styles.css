@@ -5208,20 +5208,9 @@ td.task-last {
   opacity: 1;
 }
 
-/* ---------- sidebar cat ---------- */
+/* ---------- the Read view's cat ---------- */
 
-.pet-yard {
-  position: relative;
-  height: 34px;
-  /* Clips sideways only, so a bubble above the cat's head still shows. */
-  overflow-x: clip;
-  margin: 0 10px;
-  flex: none;
-  /* The ground it walks on. */
-  border-bottom: 1px dashed color-mix(in srgb, var(--line) 80%, transparent);
-}
-.pet-cat,
-.pet-ball {
+.pet-cat {
   position: absolute;
   bottom: 0;
   left: 0;
@@ -5243,28 +5232,12 @@ td.task-last {
   display: inline-block;
   transform: scaleX(-1);
 }
-.pet-ball {
-  bottom: 1px;
-  line-height: 0;
-}
-.pet-scope,
-.pet-star {
+.pet-scope {
   position: absolute;
   bottom: 0;
   left: 0;
   line-height: 0;
   pointer-events: none;
-}
-.pet-star {
-  bottom: 2px;
-  transition: transform 140ms linear;
-}
-.pet-twinkle {
-  position: absolute;
-  top: -9px;
-  right: -3px;
-  color: #ffd76a;
-  font: 700 9px/1 var(--mono);
 }
 .pet-bubble {
   position: absolute;
@@ -5302,8 +5275,7 @@ td.task-last {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pet-cat,
-  .pet-ball {
+  .pet-cat {
     transition: none;
   }
   .pet-bubble {
@@ -13490,16 +13462,6 @@ button.care-mark.is-inherited {
   color: var(--faint);
   font-family: var(--mono);
   font-size: 10.5px;
-}
-
-/* The cat's scope turns toward whatever waits on you. */
-.pet-tube {
-  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-  .pet-tube {
-    transition: none;
-  }
 }
 
 /* A project's lead (lead.ts): a small mark on its card and its sidebar row. */
