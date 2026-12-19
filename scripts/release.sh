@@ -61,6 +61,9 @@ cd "$ROOT"
 conf() { node -p "require('./src-tauri/tauri.conf.json').$1"; }
 NAME="$(conf productName)"
 VERSION="$(conf version)"
+# The version is written in five files; a release built while they disagree
+# would name itself one thing and update as another.
+node scripts/lib/versions.mjs || fail "bump every file above to the same version, then commit"
 KEYCHAIN_SERVICE="$(conf identifier).notary"
 
 # ---- credentials ----
@@ -107,13 +110,18 @@ done
 if [ "$PUBLISH" = 1 ]; then
   command -v gh >/dev/null || fail "--publish needs the GitHub CLI (brew install gh)"
   gh release view "v$VERSION" >/dev/null 2>&1 \
-    && fail "release v$VERSION already exists. Bump the version in tauri.conf.json, Cargo.toml and package.json."
+    && fail "release v$VERSION already exists. Bump the version: node scripts/lib/versions.mjs lists where it's written."
   # The release is tagged at the commit built here, so it must be committed
   # and on GitHub: a DMG built from local edits would match no tag.
   [ -z "$(git status --porcelain)" ] || fail "commit your changes first: the release is tagged at HEAD"
   commit="$(git rev-parse HEAD)"
   git fetch --quiet origin
-  [ -n "$(git branch -r --contains "$commit")" ] || fail "push $(git rev-parse --abbrev-ref HEAD) first: the release is tagged at HEAD"
+  git merge-base --is-ancestor "$commit" origin/main || fail "$(git rev-parse --short HEAD) isn't on origin/main: releases are cut from main, after its checks passed"
+  # Main takes merges without waiting for its own run, so ask how that went.
+  ci="$(gh run list --workflow ci.yml --commit "$commit" --event push --limit 1 --json conclusion --jq '.[0].conclusion // "none yet"')" \
+    || fail "couldn't ask GitHub how CI went on $(git rev-parse --short HEAD)"
+  [ "$ci" = success ] || fail "CI on $(git rev-parse --short HEAD) says: ${ci:-still running}. See it with: gh run list --commit $commit"
+  ok "CI passed on $(git rev-parse --short HEAD)"
   ok "tagging v$VERSION at $(git rev-parse --short HEAD) on $(git rev-parse --abbrev-ref HEAD)"
 fi
 
@@ -252,7 +260,7 @@ page_file="$(mktemp)"
   printf '1. Download **[%s](%s)**.\n' "$dmg" "$download"
   printf '2. Open it and drag %s into Applications.\n' "$NAME"
   printf '3. Open %s. The first time, it installs [nebula](https://github.com/AgentSystemLabs/nebula) for you and starts it. You also want an agent CLI for it to run, such as [Claude Code](https://code.claude.com/docs/en/setup).\n\n' "$NAME"
-  printf 'Already using %s? It updates itself: this version downloads in the background, and **Restart to update** appears at the bottom of the sidebar. Your agents keep running while it restarts.\n\n' "$NAME"
+  printf 'Already using %s? It offers this version at the bottom of the sidebar: click **Update** there, or in Settings › Updates. Your agents keep running while it restarts.\n\n' "$NAME"
   printf '<details>\n<summary>Every change in this version (%s)</summary>\n\n' "$changes"
   cat "$notes_file"
   printf '\n</details>\n'

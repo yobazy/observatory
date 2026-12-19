@@ -726,7 +726,7 @@ export function mockUsage(): UsageReport {
       const r = wobble(h * 31 + i);
       const recent = h < 3 ? 3 : 1;
       if (r > 0.18 * s.weight * recent) return;
-      const scale = s.weight * (0.5 + r) * recent;
+      const scale = (s.weight * (0.5 + r) * recent) / 12;
       buckets.push({
         hour,
         session: s.session,
