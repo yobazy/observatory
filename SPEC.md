@@ -2181,3 +2181,73 @@ Acceptance criteria:
 - Given an answer from the phone, then the Mac's desk shows it answered (manual check with a paired machine).
 
 Status: todo
+
+## A machine's load (S152 to S155)
+The user approved this on 2026-12-19. Measured on pc that day: 16 cores at a load of 1 to 5, 13 of 31 GB of memory available with the swap full, /data 94% full, about 11 GB for one worktree's Rust target, a dev server for a merged PR still holding 1.5 GB, and new tasks held at "4 running, waiting for a slot" while the processor was nearly idle. So the count of threads was the wrong thing to ration. These stories ration what's short: memory, swap and disk for starting threads, and turns for full builds. Nothing changes in nebula's protocol, so `types.ts` stays the same.
+
+### S152: Tasks start by what their machine has free, and a wait says what's short
+Type: feature · Risk: high (decides when every queued task starts) · Blocked by: none
+As a user, I want a queued task to start whenever its machine has the memory and disk for it, so that light work isn't held behind a count, and when it does wait I'm told why.
+Notes:
+- **The reading** (`src-tauri/src/load/`): the command `machine_load`, in the app and in `observatory serve`, gives a machine's cores, memory available and in all, swap free and in all, the free and total space of the disk each asked folder is on, and its heavy steps (S153). Linux reads `/proc/meminfo`, macOS `sysctl`, both `df`. The Mac app asks each machine over its connection (`invokeOn`).
+- **The rules** (`src/nebula/machineLoad.ts`, pure). *Memory* is low when what's available, less 1 GB for each thread started in the last minute (it hasn't grown to its size yet), is under a tenth of the machine's memory (at least 1.5 GB, at most 4 GB); twice that when the swap is 90% full, since then nothing can be pushed out. Full swap alone holds nothing. *Disk* is low when the project's disk has under 4% free (at least 5 GB, at most 20 GB). *Threads*: Settings' "Sessions at once" is now per machine, and starts as **Automatic**: one per core or per 3 GB of memory, whichever is fewer, between 4 and 12.
+- A machine that can't be read (an older server) goes by its thread limit alone, 4 unless set. One that can't be reached holds its tasks and says so, rather than failing them. A reading is at most 2 minutes old, and no task starts before the first one is in or has failed.
+- **The order** (`src/nebula/launchOrder.ts`): each machine has its own room, so a task held on pc never holds one for this Mac, and one held by its project's disk or its project's own limit never holds the next.
+- **Start anyway** on a waiting row starts that task whatever is short.
+Acceptance criteria:
+- Given pc at 13 of 31 GB available with its swap full and 4 threads running, then a fifth task launches (unit test).
+- Given 2 GB available on pc, then no task launches there, its reason is "memory is low on pc (2 GB of 31 GB free)", and a task for this Mac behind it launches (unit test).
+- Given 12 GB free of 512 GB on one project's disk, then its task waits with "disk is low on pc (12 GB of 512 GB free)", and a task whose project is on another disk of pc launches (unit test).
+- Given room for two threads' memory and five tasks, then two launch in one pass, and the three others wait for memory (unit test).
+- Given a limit of 2 and 2 running on pc, then the wait says "2 threads are running on pc, and its limit is 2", and threads running on this Mac don't count (unit test).
+- Given Start anyway on a task held for memory, then it launches and the rest stay (unit test).
+
+Status: done (2026-12-19). `tests/machineLoad.test.mjs`, `cap.test.mjs`. In the sandbox app the reading matched `free` and `df`. Not asked of it: threads started by `observatory spawn` and by a schedule, which start when they say.
+
+### S153: Full builds, test runs and the sandbox app take turns on each machine
+Type: feature · Risk: high (stands in front of every thread's cargo) · Blocked by: none
+As a user, I want heavy steps to queue up, a couple at a time, while threads go on thinking, so that many threads can run without their builds flattening the machine.
+Notes:
+- `observatory heavy [--kind build|app] [--wait MINUTES] -- <command>` (`src-tauri/src/load/turns.rs`, `heavy_cli.rs`) waits for a turn, runs the command and gives its exit code. Builds: one at a time, two on a machine with 24 GB or more. The sandbox app: one, as its folder and socket are one per machine. With no command it lists who has a turn and who waits.
+- **The lock** is the kernel's, on files in `~/.config/observatory/turns`: it's let go when the process holding it ends, however it ends. Waiters hold a ticket the same way, so a dead one is passed over, and go in the order they came.
+- **Never forever:** a wait gives up after 20 minutes (`--wait`, `OBSERVATORY_HEAVY_WAIT`), exits 75 and says who had the turns; nothing ran. It says why it's waiting on stderr when it starts to, when that changes, and every minute.
+- A second build also needs 2 GB past the memory S152 calls low. A first one waits for low memory at most 5 minutes, then goes: with no other build to finish, waiting may free nothing. Either waits for disk while under 5 GB is free.
+- **Threads need not know:** the folder at the front of each Claude Code thread's PATH (S138) gets a `cargo` beside `observatory`, put there only when the machine has cargo. `build`, `test`, `clippy`, `check`, `bench`, `doc`, `install` and `nextest` take a turn; anything else, and cargo run by a step that has one, goes straight through. So does everything with `OBSERVATORY_HEAVY=off`, or when the app has moved. `scripts/sandbox.sh` takes its turns itself.
+Acceptance criteria:
+- Given two builds holding both turns, then a third waits, saying which steps have them, and starts when one ends (`cargo test`).
+- Given a holder that was killed (`kill -9`), then the next waiter gets its turn with no one cleaning up (`cargo test`, with a real process).
+- Given a waiter that died ahead in the line, then the one behind it isn't held by it (`cargo test`).
+- Given a wait past its limit, then the command isn't run and the exit code is 75 (`cargo test`).
+- Given `cargo fmt` through the thread's `cargo`, then it takes no turn; `cargo +1.98.1 test` does; and a cargo within a step that has a turn doesn't wait for another (`cargo test`).
+
+Status: done (2026-12-19). `load/turns_tests.rs`. With the built app: two steps held both turns, a third waited, and it ran 1 s after one holder was killed with `kill -9`; `--wait 0` exited 75; SIGTERM reached the command. What sharing cargo's build folder saves is in docs/DEVELOPING.md.
+
+### S154: A merged or removed worktree's servers stop, and its build output goes
+Type: feature · Risk: high (stops processes and deletes folders) · Blocked by: none
+As a user, I want what a finished thread left running or built to go when its PR merges or its worktree is removed, so that memory and disk come back without me hunting for them.
+Notes:
+- `worktree_sweep` (`src-tauri/src/load/sweep.rs`, `procs.rs`), in the app and the serve. Asked when a worktree leaves the list (however it was removed), with the folder checked to be really gone, and when a PR has merged but its worktree stays (a `.env`, say), by the same rules that clean up merged worktrees: every thread there stopped for a minute, none pinned, none open in front of you.
+- **Whose a process is:** `NEBULA_AGENT_ID` in its environment, which nebula gives each thread and everything the thread starts inherits. Never its name. Its job is the topmost process of that thread's it descends from, below the agent's own session. The job stops when one of its processes listens on a TCP port, or, with the worktree gone, works in that folder.
+- **Left alone:** the agent CLI and what's in its session; a job with a process of another thread's in it; one with a process working in another project or worktree; one whose folder can't be read; nebula, this app and what they run under.
+- It's sent SIGTERM, then SIGKILL after 3 seconds. Both check the process is the one that was judged, by its start time as well as its PID.
+- **Build output** is deleted only in a worktree that passes the checks before a removal (`cleanup.rs`: nothing uncommitted, HEAD where it merged, a linked worktree of the project): `target` (with cargo's own tag file in it), `dist`, `.next`, `.nuxt`, `.turbo`, `.parcel-cache` and `DerivedData` that git ignores as a whole, aren't links, and that no process has open. `node_modules` stays.
+- The note at the bottom says what went: "Stopped vite on :4477 and freed 11 GB".
+Acceptance criteria:
+- Given a server a removed worktree's thread started, then it's stopped, with the wrappers around it (`cargo test`, pure, and one with a real process).
+- Given a server that another project's thread started, or one this thread started in another project's folder, then neither is stopped, whatever its name (`cargo test`).
+- Given a worktree with an uncommitted file, or commits past the merge, then nothing in it is deleted (`cargo test`).
+- Given a `target` a process has open, then it stays (`cargo test`).
+- Given a machine whose connection dropped, or one taken out of Settings, then nothing is swept (unit test).
+
+Status: done (2026-12-19). `load/sweep_tests.rs`, `procs_tests.rs`, `tests/sweep.test.mjs`. In the sandbox app, deleting a worktree stopped its thread's server and left two others: the same thread's in another project, and another thread's in that worktree.
+
+### S155: Every wait says why, and each machine shows its memory and disk
+Type: feature · Risk: normal · Blocked by: S152, S153
+As a user, I want the words wherever something waits to be the real reason, and to see how close a machine is to running out.
+Notes: "waiting for a slot" goes everywhere: the board's rows and chip, the Dispatch dialog's line, the note when a task starts, New task and its button, Quick entry, and a lead's `queued …` line. The status bar's Machines item and Settings › Machines show each machine's memory and disk free, amber when low, and its heavy steps.
+Acceptance criteria:
+- Given a task held for memory on pc, then the board's row reads "Waiting: memory is low on pc (2 GB of 31 GB free)" with Start anyway, and its lead hears "[observatory] queued fix-login, waiting: memory is low on pc (2 GB of 31 GB free)" (unit tests, screenshot).
+- Given pc connected, then the Machines popover and Settings › Machines show its memory and disk free; low ones are amber (screenshots).
+- No "for a slot" is left in `src/` (grep).
+
+Status: done (2026-12-19). Screenshots in `docs/pr-shots/1219-load/`. The iPhone app has no machine health screen, so nothing was added there.

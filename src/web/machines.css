@@ -238,3 +238,23 @@ button.machine.is-here.is-on {
   border-color: var(--accent);
   color: var(--text);
 }
+/* A machine's memory and disk free, and its heavy steps (MachineLoad.tsx). */
+.machine-load {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.machine-load .is-low {
+  color: var(--amber);
+}
+/* In the status bar's popover: a line of its own, under the name. */
+.status-row.has-load {
+  flex-wrap: wrap;
+}
+.status-row > .machine-load {
+  flex-basis: 100%;
+  padding-left: 16px;
+}

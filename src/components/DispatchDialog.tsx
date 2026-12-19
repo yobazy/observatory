@@ -10,6 +10,7 @@ import {
 } from "../nebula/dispatch";
 import { isDispatched, routableItems, useBatches } from "../nebula/batch";
 import { batchSummary, dispatchedLine } from "../nebula/board";
+import { useWaits } from "../nebula/launchRoom";
 import { setState, useAppState } from "../nebula/store";
 import { RouteReview } from "./RouteReview";
 import { Scrim } from "./Scrim";
@@ -19,10 +20,11 @@ import { Scrim } from "./Scrim";
 function DispatchedSummary({ onBoard }: { onBoard: () => void }) {
   const batches = useBatches();
   const { agents, queue } = useAppState();
+  const waits = useWaits();
   const tasks = useMemo(() => batches.filter((b) => !b.dismissed).flatMap((b) => b.tasks), [batches]);
   if (!tasks.length) return null;
   // The board's counts, so a session stopped at its plan says it needs you.
-  const line = dispatchedLine(batchSummary(tasks, agents, (id) => queue[id]?.length ?? 0));
+  const line = dispatchedLine(batchSummary(tasks, agents, (id) => queue[id]?.length ?? 0), waits);
   const stuck = tasks.filter((t) => (t.state === "blocked" || t.state === "failed") && t.note);
   return (
     <div className="dialog-note dispatched" role="status">

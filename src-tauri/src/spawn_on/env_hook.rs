@@ -41,6 +41,8 @@ pub fn exports(token: &str, bin: &Path) -> String {
 pub fn run_cli() -> i32 {
     if let Ok(exe) = std::env::current_exe() {
         let _ = install_script(&bin_dir(), &exe);
+        // Its full builds take turns with other threads' (S153).
+        let _ = crate::load::install_cargo(&bin_dir(), &exe);
     }
     match token() {
         Ok(t) => {

@@ -115,6 +115,32 @@ and logs the cursor, the camera and the captions, and `scripts/demo/index.html` 
 the recording. [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0) renders that
 page to video. It's pinned in `scripts/demo/package.json`, apart from the app's dependencies.
 
+## Building in several worktrees
+
+`scripts/sandbox.sh` and the threads' own `cargo` take turns at full builds (`observatory heavy`),
+so worktrees can be built in side by side without more than two compiling at once.
+
+Each worktree's `src-tauri/target` is a full build of its own unless you share cargo's build folder:
+
+```sh
+export CARGO_BUILD_BUILD_DIR=/data/obs-build   # any folder with room; needs cargo 1.91 or later
+```
+
+Measured on pc on 2026-12-19, clippy for every target and then the tests' build, nothing run:
+
+| | Time | Disk |
+|---|---|---|
+| First worktree, or each one on its own | 148 s | 9.0 GB |
+| The next worktree, sharing the build folder | 52 s | 1.9 GB |
+
+So sharing saves about 7 GB and 96 s for each worktree after the first. Only what cargo
+works with is shared: each worktree's `target` still holds its own app, which a shared
+`CARGO_TARGET_DIR` doesn't keep apart. It isn't set for you, for three reasons: tauri's build script
+puts the app's resources beside the build folder, so releases and `scripts/serve-pc.sh` should go
+without it; two builds sharing it wait for each other; and nothing removes a finished worktree's
+share, so delete the folder now and then. sccache wasn't measured: it isn't installed, and it would
+keep a full `target` per worktree, which is where the disk goes.
+
 ## Layout
 
 - `src-tauri/src/daemon.rs`: the socket connection. It forwards daemon events to the webview,
@@ -126,6 +152,9 @@ page to video. It's pinned in `scripts/demo/package.json`, apart from the app's 
   talking to each other (`src/nebula/traffic.ts` reads it).
 - `src-tauri/src/spawn_on/` and `serve/spawn.rs`: `observatory spawn`, a thread starting a thread
   on another machine (docs/SERVE.md).
+- `src-tauri/src/load/`: a machine's memory and disk, `observatory heavy` (turns at full builds) and
+  the sweep of what finished threads leave behind. `src/nebula/machineLoad.ts` and `launchOrder.ts`
+  decide from the first what starts.
 - `src-tauri/src/settings.rs`: writes nebula's settings the way the TUI does.
 - `src-tauri/src/control.rs` and `src/nebula/control.ts`: the socket `scripts/drive` talks to, in
   dev builds.

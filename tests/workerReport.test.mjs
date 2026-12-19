@@ -189,7 +189,7 @@ test('REPLY needs an open ASK from that task, and answers it once', async () => 
   const sent = [];
   const out = await runActions(parseActions('REPLY a1: Use SQLite.\nREPLY a1: Actually Postgres.'), {
     context: () => ctx({ asked: (id) => id === 'a1' && open }),
-    start: () => ({ full: null }),
+    start: () => ({ why: null }),
     nudge: async () => {},
     reply: async (id, answer) => {
       sent.push(answer);
@@ -211,7 +211,7 @@ test('a REPLY is sent once through the reply step and reported back', async () =
   const sent = [];
   const out = await runActions(parseActions('REPLY a1: Use SQLite.\nREPLY b1: nope'), {
     context: () => ctx(),
-    start: () => ({ full: null }),
+    start: () => ({ why: null }),
     nudge: async () => {},
     reply: async (id, answer) => sent.push([id, answer]),
     name: (id) => (id === 'a1' ? 'Fix login' : id),

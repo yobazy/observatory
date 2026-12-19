@@ -12,6 +12,9 @@ npm run build && npm test
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 ```
 
+A thread's `cargo` waits for a turn when the machine has builds under way, and says so on stderr; exit
+code 75 means it gave up and nothing ran, so run it again later. Don't work around it.
+
 What to test and how, and the file-size ratchet: [docs/testing.md](docs/testing.md).
 
 ## Rules

@@ -24,9 +24,8 @@ const {
   topLine,
   NO_HOLDS,
 } = await import('../src/nebula/budgetHold.ts');
-const { makeBatch, laneCapper, launchTask, allBatches, reloadBatches, startAnyway, updateTask } = await import(
-  '../src/nebula/batch.ts'
-);
+const { makeBatch, launchTask, allBatches, reloadBatches, startAnyway, updateTask } = await import('../src/nebula/batch.ts');
+const { laneCapper } = await import('../src/nebula/launchOrder.ts');
 const { loadCards, saveCard } = await import('../src/nebula/cards.ts');
 
 // ---- fixtures ----

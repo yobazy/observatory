@@ -1,7 +1,7 @@
-// Launches Dispatch's batches (batch.ts) as slots free: watches the agents in
-// the store and starts the next pending task whenever one finishes, within
-// the global cap and each Shared project's own, and not while spend is over
-// a budget (budgetHold.ts). Sent only while the app is open; pending tasks
+// Launches Dispatch's batches (batch.ts) as there's room: starts each pending
+// task its machine has the memory, disk and threads for (launchRoom.ts),
+// within each Shared project's own limit, and not while spend is over a
+// budget (budgetHold.ts). Sent only while the app is open; pending tasks
 // wait in localStorage across launches.
 import { useEffect } from "react";
 import { createAgent, defaultKind, followUp } from "./actions";
@@ -20,9 +20,7 @@ import { play } from "./delight";
 import {
   allBatches,
   batchCounts,
-  globalCap,
   homeSignature,
-  laneCapper,
   launchTask,
   reconcile,
   shouldRetry,
@@ -32,7 +30,10 @@ import {
   type LaunchDeps,
   type Outcome,
 } from "./batch";
-import { holds, launchPick, NO_HOLDS } from "./budgetHold";
+import { holds, launchPick } from "./budgetHold";
+import { waitingWords } from "./launchOrder";
+import { limitsNow, waitsNow } from "./launchRoom";
+import { readLoad } from "./machineLoadWatch";
 
 /** Tasks whose launch request is out from this run of the app. A task left
  *  `launching` and not in here was cut short by a quit: `reconcile` settles it. */
@@ -40,6 +41,8 @@ const inflight = new Set<string>();
 /** Branch names picked by launches still in flight, so two tasks in one
  *  project don't both pick the same one before either worktree exists. */
 const reserved = new Set<string>();
+/** How old a machine's reading may be while tasks wait for it. */
+const READ_MS = 10_000;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 48) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -104,7 +107,7 @@ function settle(batchId: string, t: BatchTask, outcome: Outcome) {
   } else if (outcome.state === "launched") {
     const c = batchCounts(allBatches().flatMap((b) => b.tasks), getState().agents);
     const how = outcome.note === "queued" ? "Queued" : "Started";
-    flash(`${how} “${clip(t.text)}”. Dispatch: ${c.working} working, ${c.waiting} waiting for a slot`);
+    flash(`${how} “${clip(t.text)}”. Dispatch: ${c.working} working${c.waiting ? `, ${waitingWords(c.waiting, waitsNow())}` : ""}`, c.waiting ? 5000 : undefined);
   }
 }
 
@@ -168,20 +171,15 @@ function tick() {
   }
 
   const all = allBatches().flatMap((b) => b.tasks.map((t) => ({ batchId: b.id, t })));
-  const cap = globalCap(s.prefs.dispatchCap ?? prefsLoaded.dispatchCap);
-  // Over a budget, pending tasks wait; what's running carries on. Worked
-  // out only when something is pending: it sums the usage report.
-  const held = all.some((x) => x.t.state === "pending") ? holds(s, cards) : NO_HOLDS;
-  const next = launchPick(
-    all.map((x) => x.t),
-    s.agents,
-    { globalCap: cap, laneCap: laneCapper(cards) },
-    held,
-    now,
-  );
-  for (const t of next) {
-    const batchId = all.find((x) => x.t === t)!.batchId;
-    void launch(batchId, t);
+  // Worked out only when something is pending: the holds sum the usage report.
+  const pending = all.filter((x) => x.t.state === "pending");
+  if (pending.length) {
+    const limits = limitsNow({ ...s, prefs: { ...s.prefs, dispatchCap: s.prefs.dispatchCap ?? prefsLoaded.dispatchCap } }, cards);
+    // What's free moves by itself, so it's read again while tasks wait.
+    for (const m of new Set(pending.map((x) => limits.room!.ofTask(x.t)))) void readLoad(m, READ_MS);
+    // Over a budget, pending tasks wait; what's running carries on.
+    const next = launchPick(all.map((x) => x.t), s.agents, limits, holds(s, cards), now);
+    for (const t of next) void launch(pending.find((x) => x.t === t)!.batchId, t);
   }
   summarize(now);
 }

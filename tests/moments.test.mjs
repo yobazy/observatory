@@ -151,7 +151,8 @@ test('what the pointer was on reads as its tag, classes and words', () => {
 
 test('marking a lot of moments starts two tasks at once, and the rest wait without holding up other work', async () => {
   const { MOMENTS_LANE } = await import('../src/nebula/newTask.ts');
-  const { laneCapper, newTaskBatch, nextLaunchable } = await import('../src/nebula/batch.ts');
+  const { newTaskBatch } = await import('../src/nebula/batch.ts');
+  const { laneCapper, nextLaunchable } = await import('../src/nebula/launchOrder.ts');
   const moment = (n) => newTaskBatch({ text: `m${n}`, projectId: 'p1', worktreeId: 'w1', lane: MOMENTS_LANE }, {}, `b${n}`).tasks[0];
   const other = newTaskBatch({ text: 'other', projectId: 'p1' }, {}, 'b9').tasks[0];
   const limits = { globalCap: 4, laneCap: laneCapper({}) };

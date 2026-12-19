@@ -15,7 +15,9 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
-import { allBatches, capNote, globalCap, queueNewTask, workingNow } from "./batch";
+import { queueNewTask } from "./batch";
+import { waitFor } from "./launchRoom";
+import { readLoad } from "./machineLoadWatch";
 import { kickBatches } from "./batchRunner";
 import { freeName, suggestBranch } from "./branches";
 import { allCards, cardFor } from "./cards";
@@ -76,7 +78,7 @@ export function quickTargets(): QuickTargets {
 }
 
 /** New task's start in `projectId` with its defaults: the agent's id, or
- *  null when it waits in Dispatch for a slot, as New task's Enter does then. */
+ *  null when it waits in Dispatch for room, as New task's Enter does then. */
 export async function startIn(projectId: string, text: string): Promise<{ agentId: string | null; note: string }> {
   const s = getState();
   const project = s.projects[projectId];
@@ -91,12 +93,13 @@ export async function startIn(projectId: string, text: string): Promise<{ agentI
   if (!runProject) throw new Error(`${project.name} isn't set up on ${chosen?.label ?? "that machine"} yet.`);
   if (!chosen.ready) throw new Error(`${chosen.label} can't be reached, so nothing can start there now.`);
   const fresh = settings.quick_prompt_new_worktree === true;
-  // Every slot taken: it waits in Dispatch's line, as New task's Enter has it.
-  const working = workingNow(allBatches().flatMap((b) => b.tasks), s.agents);
-  if (capNote(working, globalCap(s.prefs.dispatchCap))) {
+  // No room there: it waits in Dispatch's line, as New task's Enter has it.
+  await readLoad(s.machineOf[runProject] ?? null, 10_000);
+  const why = waitFor(runProject);
+  if (why) {
     queueNewTask({ text, projectId: runProject, worktreeId: null, branch: fresh ? suggestBranch(text) : "", kind }, allCards());
     kickBatches();
-    return { agentId: null, note: `Queued in ${project.name}: it starts when a slot frees.` };
+    return { agentId: null, note: `Queued in ${project.name}: ${why}.` };
   }
   let worktree: string | undefined;
   if (fresh) {

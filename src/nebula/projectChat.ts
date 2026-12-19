@@ -130,7 +130,8 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   if ((m = body.match(/^sent your answer to ([\w-]+)$/))) return `Answered ${thread(m[1])}`;
   // What the app did with the lead's action lines (S28).
   if ((m = body.match(/^started (\S+) \(agent [\w-]+\)$/))) return `Started ${m[1]}`;
-  if ((m = body.match(/^queued (\S+): (.*)$/))) return `Queued ${m[1]}: ${m[2]}`;
+  // "queued fix-a: 2 running, …" is how it was said before S155.
+  if ((m = body.match(/^queued ([^\s,:]+)(,|:) (.*)$/))) return `Queued ${m[1]}${m[2]} ${m[3]}`;
   if ((m = body.match(/^nudged ([\w-]+)$/))) return `Nudged ${thread(m[1])}`;
   if ((m = body.match(/^refused (START|NUDGE|REPLY|PASS|ASK merge|ASK archive|ARCHIVE|REMOVE|MERGE|RELEASE) (.+?): (.*)$/))) {
     const [, what, target, why] = m;

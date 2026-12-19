@@ -4,7 +4,8 @@
 // usual: only `nextLaunchable()`'s pick is held. Pure, so the tests load it
 // in Node; budget.ts and batchRunner.ts wire it to the store.
 // Value imports name their .ts files: the tests load this module in Node.
-import { nextLaunchable, type BatchTask, type Limits } from "./batch.ts";
+import type { BatchTask } from "./batch.ts";
+import { nextLaunchable, type Limits } from "./launchOrder.ts";
 import { costOf, sessionKey, summarize, type UsageReport } from "./usageData.ts";
 import type { Cards } from "./cards.ts";
 import type { State } from "./store";

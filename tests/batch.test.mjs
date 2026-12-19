@@ -16,10 +16,6 @@ globalThis.localStorage = stubStorage();
 const {
   buildStartingPrompt,
   makeBatch,
-  nextLaunchable,
-  occupies,
-  globalCap,
-  laneCapper,
   launchTask,
   reconcile,
   shouldRetry,
@@ -28,11 +24,11 @@ const {
   allBatches,
   reloadBatches,
   updateTask,
-  DEFAULT_CAP,
   PLAN_POSTFIX,
   HOME_LANE,
   LAUNCH_TIMEOUT_MS,
 } = await import('../src/nebula/batch.ts');
+const { nextLaunchable, occupies, globalCap, laneCapper } = await import('../src/nebula/launchOrder.ts');
 const { handOffPlan, loadRoutedPlan } = await import('../src/nebula/router.ts');
 const { pasteList, dispatchItems, reloadItems } = await import('../src/nebula/dispatch.ts');
 
@@ -145,7 +141,6 @@ function stubDeps(w, over = {}) {
 // ---- the global cap ----
 
 test('given 6 tasks and the default global cap of 4, nextLaunchable returns 4 and 2 stay pending; a finished or terminated session frees exactly one slot', () => {
-  assert.equal(DEFAULT_CAP, 4);
   assert.equal(globalCap(undefined), 4, 'unset is the default');
   assert.equal(globalCap(2), 2, 'editable');
 
