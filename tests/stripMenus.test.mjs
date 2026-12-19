@@ -28,7 +28,7 @@ test('each mode has its line and number key, and Run free says it waits for new 
     [
       ['1', 'Ask me', 'Claude asks before commands and edits.', true, null],
       ['2', 'Reviewer approves', 'A reviewer model answers what Claude would ask you, and passes you the rest.', false, null],
-      ['3', 'Run free', 'Threads never ask, anywhere on the machine, except for fixed limits such as sudo and your keys.', false, 'Applies to new threads in this project'],
+      ['3', 'Run free', 'Threads never ask, anywhere on the machine, and nothing is refused.', false, 'Applies to new threads in this project'],
     ],
   );
   assert.equal(rows[2].free, true);
