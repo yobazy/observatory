@@ -18,12 +18,14 @@
 
 use super::lex::{lex, Cmd, Word};
 
+#[path = "permissions_shell_app.rs"]
+mod app;
 #[path = "permissions_shell_ops.rs"]
 mod ops;
 #[path = "permissions_shell_words.rs"]
 mod words;
-use super::app::{not_a_reader, reads_only};
-use super::{follow, Call, Check, Place};
+use super::app::left_to_guess;
+use super::{follow, Call, Check};
 use crate::scope_guard::subcommand;
 use std::path::PathBuf;
 
@@ -109,6 +111,11 @@ const INTERPRETERS: &[&str] = &[
     "python", "python3", "node", "perl", "ruby", "php", "deno", "bun",
 ];
 
+/// `-c` among a shell's short flags (`-lc`).
+fn short_c(a: &str) -> bool {
+    a.starts_with('-') && !a.starts_with("--") && a.contains('c')
+}
+
 fn base(w: &str) -> &str {
     w.rsplit('/').next().unwrap_or(w)
 }
@@ -160,8 +167,12 @@ struct Walk<'a> {
     /// printed when that's plain (`echo`, `printf`).
     piped_paths: Vec<PathBuf>,
     piped_text: Option<String>,
-    /// What the command being read names in Observatory's own folders.
+    /// What the command being read names of Observatory's own.
     app: Vec<PathBuf>,
+    /// Whether any command in the line did, and what the line leaves to
+    /// guess, which the two together refuse (permissions_app.rs).
+    app_named: bool,
+    guess: Option<String>,
     depth: u8,
 }
 
@@ -179,11 +190,16 @@ impl Check {
             piped_paths: Vec::new(),
             piped_text: None,
             app: Vec::new(),
+            app_named: false,
+            guess: None,
             depth: 0,
         };
         match walk.line(command) {
             Err(why) => Call::Deny(why),
-            Ok(()) => walk.ask.map_or(Call::Allow, Call::Ask),
+            Ok(()) => match walk.guess.filter(|_| walk.app_named) {
+                Some(what) => Call::Deny(left_to_guess(&what)),
+                None => walk.ask.map_or(Call::Allow, Call::Ask),
+            },
         }
     }
 }
@@ -193,8 +209,10 @@ impl Walk<'_> {
         if self.depth > 6 {
             return Err("Run free doesn't read commands nested this deep.".into());
         }
-        if let Some(Call::Deny(why)) = self.check.whatsapp_writes(src) {
-            return Err(why);
+        if !self.check.only_library {
+            if let Some(Call::Deny(why)) = self.check.whatsapp_writes(src) {
+                return Err(why);
+            }
         }
         for cmd in lex(src) {
             if self.check.late() {
@@ -219,11 +237,17 @@ impl Walk<'_> {
         if self.ask.is_none() {
             self.ask = inner.ask;
         }
+        self.app_named |= inner.app_named;
+        self.guess = self.guess.take().or(inner.guess);
         Ok(())
     }
 
     fn asks(&mut self, why: impl Into<String>) {
         self.ask.get_or_insert_with(|| why.into());
+    }
+
+    fn guesses(&mut self, what: impl Into<String>) {
+        self.guess.get_or_insert_with(|| what.into());
     }
 
     fn unknown_cwd(&mut self) {
@@ -250,7 +274,21 @@ impl Walk<'_> {
         for r in &cmd.redirects {
             self.path(&r.target, if r.write { Use::Written } else { Use::Named })?;
         }
-        let words = &cmd.words;
+        let mut words = &cmd.words[..];
+        if self.check.only_library {
+            // `X=~/Library/… prog`: the program's to use, not this command's.
+            let set = words.iter().take_while(|w| assignment(&w.text).is_some());
+            let set = set.count();
+            if set < words.len() {
+                words = &words[set..];
+            }
+        }
+        for w in words.iter().filter(|w| w.var) {
+            let cwd = self.check.cwd.clone();
+            if self.fill(&w.text, &cwd).iter().any(|t| t.contains('$')) {
+                self.guesses(format!("`{}` is only known as it runs", w.text));
+            }
+        }
         let mut paths = Vec::new();
         for w in Self::named(words) {
             paths.extend(self.path(&w, Use::Named)?);
@@ -282,18 +320,7 @@ impl Walk<'_> {
         }
         let rest: Vec<String> = words[at + 1..].iter().map(|w| w.text.clone()).collect();
         let rest_words = &words[at + 1..];
-        // `xargs` hands it what the command before it named.
-        let handed = found.wrapped.iter().any(|w| w == "xargs");
-        let app = (self.app.iter())
-            .chain(
-                piped_paths
-                    .iter()
-                    .filter(|p| handed && self.check.place(p) == Place::App),
-            )
-            .next();
-        if let Some(p) = app.filter(|_| !reads_only(&name, &rest)) {
-            return Err(not_a_reader(&name, p));
-        }
+        self.reads_app(&name, &rest, rest_words, &found, cmd)?;
         self.piped_paths = paths;
         if matches!(name.as_str(), "echo" | "printf")
             && cmd.subs.is_empty()
@@ -434,6 +461,9 @@ impl Walk<'_> {
         input: Option<String>,
         piped_paths: &[PathBuf],
     ) -> Step {
+        if self.check.only_library {
+            return self.library_rules(name, rest, rest_words, input);
+        }
         if let Some((_, why)) = REFUSED.iter().find(|(p, _)| *p == name) {
             return Err(format!("Run free never runs `{name}`: {why}."));
         }
@@ -485,10 +515,7 @@ impl Walk<'_> {
             _ => {}
         }
         if SHELLS.contains(&name) {
-            if let Some(at) = rest
-                .iter()
-                .position(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c'))
-            {
+            if let Some(at) = rest.iter().position(|a| short_c(a)) {
                 if let Some(line) = rest.get(at + 1) {
                     self.nested(&line.clone())?;
                 }
@@ -545,8 +572,8 @@ impl Walk<'_> {
                 }
                 if let Some(p) = w.app.first() {
                     return Some(format!(
-                        "The code handed in names {}, in Observatory's own folders, which Run \
-                         free only lets reading commands name.",
+                        "The code handed in names {}, which is Observatory's own: only plain \
+                         reading commands may name it.",
                         p.display()
                     ));
                 }

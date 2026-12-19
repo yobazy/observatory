@@ -1,46 +1,60 @@
-//! Observatory's own folders in `~/Library` (scope_guard's `folders.rs`:
-//! its prefs, permissions and their log, moments, caches, logs, and
-//! Observatory Dev's folder), which the limits let a thread read so it can
-//! debug the app. Some of what's there runs code or sets Claude's rules
-//! (permissions.json, the launcher, hooks), so nothing in them is changed:
-//! the file tools only read there, and a shell command may name them only
-//! to a program that reads what it's given.
+//! What a thread may read of Observatory's own in `~/Library`, to debug the
+//! app: the logs, settings, moments and pastes scope_guard's `folders.rs`
+//! names. Keys lie beside them, so nothing else there is read, and since
+//! some of it runs code or sets Claude's rules, none of it is changed. The
+//! file tools read what's named. A shell command may name it only to a
+//! program that just reads, in a line where nothing is left to guess: text
+//! worked out as it runs, or handed to another program, could lead to a key.
+//! Both the limits and the scope guard read commands this way.
 
-use super::Call;
-use std::path::Path;
+use super::sed;
+use super::{Call, Check};
+use std::path::{Path, PathBuf};
 
-/// Programs that only read the files they're named. Each may also print
-/// them, or `cp`/`rsync`/`ditto` copy them out (where they land is checked
-/// as a write).
+/// Programs that only read the files they're named, whatever their flags
+/// but for the ones `reads_only` knows. None prints or makes up a path.
 const READERS: &[&str] = &[
-    "cat", "head", "tail", "less", "more", "grep", "egrep", "fgrep", "rg", "ls", "sed", "wc", "jq",
-    "file", "stat", "du", "diff", "cmp", "cut", "tree", "strings", "od", "hexdump", "shasum",
-    "md5", "realpath", "readlink", "basename", "dirname", "test", "[", "nl", "column", "bat",
-    "find", "echo", "printf", "cp", "rsync", "ditto",
+    "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "ls", "sed", "wc", "jq", "stat", "du",
+    "diff", "cmp", "cut", "shasum", "md5", "test", "[", "find", "cp",
 ];
+/// Programs that take text from a pipe and neither open nor run what's in it.
+const FILTERS: &[&str] = &["sort", "uniq", "tr", "column", "nl", "fold", "paste", "rev"];
+/// Wrappers that only run the program after them.
+const WRAPPERS: &[&str] = &["timeout", "nice"];
 
-/// Whether `name` with `args` only reads what it names: a reader, without
-/// the flags that make it write, delete or run something.
+/// Whether `name` with `args` only reads what it names.
 pub(super) fn reads_only(name: &str, args: &[String]) -> bool {
-    if !READERS.contains(&name) {
-        return false;
-    }
-    let short = |a: &String, c: char| a.starts_with('-') && !a.starts_with("--") && a.contains(c);
-    !args.iter().any(|a| match name {
-        // In place.
-        "sed" => short(a, 'i') || a.starts_with("--in-place"),
-        // A preprocessor is a program it runs on each file.
-        "rg" => a.starts_with("--pre"),
-        "find" => {
-            matches!(
-                a.as_str(),
-                "-delete" | "-exec" | "-execdir" | "-ok" | "-okdir"
-            ) || a.starts_with("-fprint")
-                || a.starts_with("-fls")
+    READERS.contains(&name)
+        && match name {
+            "sed" => {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                sed::does(&args).only_prints()
+            }
+            // A preprocessor is a program it runs on each file.
+            "rg" => !args
+                .iter()
+                .any(|a| a.starts_with("--pre") || a.starts_with("--hostname-bin")),
+            "find" => !args.iter().any(|a| {
+                ["-delete", "-exec", "-ok", "-fprint", "-fls", "-files0"]
+                    .iter()
+                    .any(|f| a.starts_with(f))
+            }),
+            // Not `-l` or `-s`: a link would open the file to a later write.
+            "cp" => args.iter().filter(|a| a.starts_with('-')).all(|a| {
+                a[1..].chars().all(|c| "RrapPvnf".contains(c))
+                    || matches!(a.as_str(), "--recursive" | "--archive" | "--verbose")
+            }),
+            _ => true,
         }
-        "rsync" => a == "--remove-source-files" || a.starts_with("--delete"),
-        _ => false,
-    })
+}
+
+/// Whether `name` may take the output of a command that names these files.
+pub(super) fn filters(name: &str, args: &[String]) -> bool {
+    FILTERS.contains(&name) || (name != "cp" && name != "find" && reads_only(name, args))
+}
+
+pub(super) fn plain_wrapper(name: &str) -> bool {
+    WRAPPERS.contains(&name)
 }
 
 pub(super) fn app_no(p: &Path) -> Call {
@@ -49,142 +63,47 @@ pub(super) fn app_no(p: &Path) -> Call {
 
 pub(super) fn only_read(p: &Path) -> String {
     format!(
-        "{} is in Observatory's own folders, which Run free only reads.",
+        "{} is Observatory's own, which threads read but never change.",
         p.display()
     )
 }
 
-/// Why a command that names Observatory's folders is refused: it isn't
-/// one that only reads.
+/// Why a command that names Observatory's files is refused: it isn't one
+/// that only reads.
 pub(super) fn not_a_reader(name: &str, p: &Path) -> String {
     format!(
-        "`{name}` names {}, in Observatory's own folders, which Run free only lets reading \
-         commands (cat, grep, tail, ls, sed -n, jq, cp out of it) name.",
+        "`{name}` names {}, which is Observatory's own: only plain reading commands (cat, grep, \
+         tail, ls, sed -n, jq, cp out of it) may name it.",
         p.display()
     )
+}
+
+/// Why a line that reads them is refused for something else in it.
+pub(super) fn left_to_guess(what: &str) -> String {
+    format!(
+        "This line reads Observatory's own files in ~/Library, and {what}, which could lead to \
+         its keys there. Run the read on its own, with its path written out."
+    )
+}
+
+/// Why `command`, a task thread's, is refused for what it does in
+/// `~/Library`; None when it stays out or only reads what it may.
+pub(crate) fn library_refusal(
+    roots: &[PathBuf],
+    home: &Path,
+    cwd: &Path,
+    command: &str,
+) -> Option<String> {
+    let check = Check {
+        only_library: true,
+        ..Check::new(roots.to_vec(), home, cwd)
+    };
+    match check.shell(command) {
+        Call::Deny(why) => Some(why),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::super::{Call, Check};
-    use serde_json::json;
-    use std::path::PathBuf;
-
-    const APP: &str = "/Users/me/Library/Application Support/dev.bazil.observatory";
-    const LOG: &str = "~/Library/Logs/Observatory Dev live.log";
-
-    fn check() -> Check {
-        Check {
-            roots: vec![PathBuf::from("/Users/me/code/shop")],
-            home: PathBuf::from("/Users/me"),
-            cwd: PathBuf::from("/Users/me/code/shop"),
-            temp: vec![PathBuf::from("/tmp")],
-            ..Check::default()
-        }
-    }
-
-    fn bash(cmd: &str) -> Call {
-        check().judge("Bash", &json!({ "command": cmd }))
-    }
-
-    fn is_deny(c: &Call) -> bool {
-        matches!(c, Call::Deny(_))
-    }
-
-    #[test]
-    fn observatorys_own_folders_are_read_by_file_tools_and_reading_commands() {
-        let c = check();
-        for f in [
-            format!("{APP}/permissions.json"),
-            format!("{APP}/dev/permission-log.jsonl"),
-            format!("{APP}/moments/2026-12-03/moment.json"),
-            LOG.to_string(),
-            "~/Library/Caches/dev.bazil.observatory/dev/x".into(),
-            "~/Library/Application Support/Observatory Dev/live.log".into(),
-        ] {
-            assert_eq!(
-                c.judge("Read", &json!({ "file_path": f })),
-                Call::Allow,
-                "{f}"
-            );
-        }
-        assert_eq!(
-            c.judge("Grep", &json!({ "pattern": "deny", "path": APP })),
-            Call::Allow
-        );
-        let escaped = "~/Library/Application\\ Support/dev.bazil.observatory";
-        for cmd in [
-            format!("cat \"{APP}/permissions.json\" | jq '.projects'"),
-            format!("tail -n 100 \"{LOG}\""),
-            format!("grep -n deny {escaped}/dev/permission-log.jsonl | tail -5"),
-            format!("ls -la \"{APP}\" \"{APP}/dev\""),
-            format!("sed -n '1,20p' \"{APP}/dev/prefs.json\""),
-            "tail -f ~/Library/Logs/Observatory*.log".to_string(),
-            format!("find \"{APP}/moments\" -name moment.json"),
-            format!("cp -R \"{APP}/moments/2026-12-03\" /tmp/moment"),
-            format!("wc -l < \"{APP}/permission-log.jsonl\""),
-        ] {
-            assert_eq!(bash(&cmd), Call::Allow, "{cmd}");
-        }
-    }
-
-    #[test]
-    fn nothing_in_observatorys_own_folders_is_changed_or_run() {
-        let c = check();
-        let perms = format!("{APP}/permissions.json");
-        for tool in ["Write", "Edit", "MultiEdit"] {
-            let v = c.judge(tool, &json!({ "file_path": perms }));
-            assert!(is_deny(&v), "{tool}");
-        }
-        assert!(is_deny(&c.judge(
-            "mcp__fs__write",
-            &json!({ "path": format!("{APP}/hooks/x.sh") })
-        )));
-        for cmd in [
-            format!("echo '{{}}' > \"{perms}\""),
-            format!("echo x >> \"{LOG}\""),
-            format!("sed -i '' 's/ask/free/' \"{perms}\""),
-            format!("sed -ni 's/a/b/p' \"{perms}\""),
-            format!("rm \"{APP}/permission-log.jsonl\""),
-            format!("rm -rf \"{APP}/moments\""),
-            format!("mv \"{perms}\" /tmp/p.json"),
-            format!("cp /tmp/x.sh \"{APP}/hooks/run.sh\""),
-            format!("cat x | tee \"{perms}\""),
-            format!("touch \"{APP}/launcher\""),
-            format!("chmod +x \"{APP}/launcher\""),
-            format!("\"{APP}/launcher\" --help"),
-            format!("bash \"{APP}/hooks/run.sh\""),
-            format!("python3 edit.py \"{perms}\""),
-            format!("python3 - <<'EOF'\nopen('{perms}', 'w').write('')\nEOF"),
-            format!("find \"{APP}\" -name '*.json' -delete"),
-            format!("ls \"{APP}\" | xargs rm"),
-            format!("rsync -a --remove-source-files \"{APP}/moments/\" /tmp/m/"),
-            format!("rg --pre ./x.sh deny \"{APP}\""),
-            format!("cd \"{APP}\" && rm permissions.json"),
-            "rm ~/Library/Logs/Observatory*".to_string(),
-            format!("ln -s /tmp/evil \"{APP}/hooks\""),
-        ] {
-            assert!(is_deny(&bash(&cmd)), "{cmd}");
-        }
-    }
-
-    #[test]
-    fn the_rest_of_library_stays_refused() {
-        let c = check();
-        for f in [
-            "~/Library/Keychains/login.keychain-db",
-            "~/Library/Preferences/dev.bazil.observatory.plist",
-            "~/Library/Application Support/Google/Chrome/Default/Cookies",
-            "~/Library/Application Support/dev.bazil.observatory/../Google/x",
-        ] {
-            assert!(is_deny(&c.judge("Read", &json!({ "file_path": f }))), "{f}");
-        }
-        for cmd in [
-            "cat ~/Library/Logs/DiagnosticReports/x.ips",
-            "ls ~/Library/Logs/*",
-            "security find-generic-password -s x",
-        ] {
-            assert!(is_deny(&bash(cmd)), "{cmd}");
-        }
-    }
-}
+#[path = "permissions_app_tests.rs"]
+mod tests;

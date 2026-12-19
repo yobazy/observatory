@@ -341,7 +341,8 @@ fn grep(n: &str, args: &[&str], out: &mut Vec<PathWord>) {
     }
 }
 
-/// sed: the script is text; the files are written with `-i`, else read.
+/// sed: the script is text but for the files it names (`r`, `w`) and the
+/// commands it runs (`e`); the files are written with `-i`, else read.
 fn sed(args: &[&str], out: &mut Vec<PathWord>) {
     let mut script_given = false;
     let mut in_place = false;
@@ -380,6 +381,12 @@ fn sed(args: &[&str], out: &mut Vec<PathWord>) {
     let role = if in_place { Role::Write } else { Role::Read };
     for f in files.iter().skip(usize::from(!script_given)) {
         push(out, f, role);
+    }
+    let does = crate::permissions::sed::does(args);
+    does.reads.iter().for_each(|f| push(out, f, Role::Read));
+    does.writes.iter().for_each(|f| push(out, f, Role::Write));
+    for c in &does.runs {
+        out.extend(paths(c));
     }
 }
 

@@ -135,7 +135,7 @@ impl Walk<'_> {
                         self.app.push(p);
                         continue;
                     }
-                    if place == Place::WhatsApp {
+                    if place == Place::WhatsApp || self.check.only_library {
                         continue;
                     }
                     if self.check.guarded(&p) {
@@ -158,7 +158,13 @@ impl Walk<'_> {
                     self.app.push(p);
                 }
                 Cand::Pattern(p) => {
-                    for s in sensitive(&self.check.home, self.check.own()) {
+                    self.head(&p)?;
+                    let places = if self.check.only_library {
+                        vec![self.check.home.join("Library")]
+                    } else {
+                        sensitive(&self.check.home, self.check.own())
+                    };
+                    for s in places {
                         match glob_meets(&p, &s) {
                             Some(true) => {
                                 return Err(format!(
@@ -177,7 +183,7 @@ impl Walk<'_> {
                             _ => {}
                         }
                     }
-                    if how == Use::Written && !self.inside(&p) {
+                    if how == Use::Written && !self.check.only_library && !self.inside(&p) {
                         self.asks(format!(
                             "Run free can't tell what {} names outside the checkout, so it asks.",
                             p.display()
@@ -185,6 +191,13 @@ impl Walk<'_> {
                     }
                 }
                 Cand::Unknown(tail) => {
+                    self.known_head(w)?;
+                    if tail.split('/').any(|c| c.eq_ignore_ascii_case(APP_FOLDER)) {
+                        return Err(format!("`{}` can reach Observatory's keys.", w.text));
+                    }
+                    if self.check.only_library {
+                        continue;
+                    }
                     if let Some(name) = names_sensitive(&tail) {
                         return Err(format!(
                             "`{}` can reach {name}, which Run free never touches.",
@@ -201,6 +214,40 @@ impl Walk<'_> {
             }
         }
         Ok(exact)
+    }
+
+    /// A glob's plain folders, which hold whatever it matches.
+    fn head(&self, pattern: &Path) -> Result<(), String> {
+        let head: PathBuf = pattern
+            .components()
+            .take_while(|c| !c.as_os_str().to_string_lossy().contains(['*', '?', '[']))
+            .collect();
+        match self.check.refused(&head, &self.check.place(&head)) {
+            Some(Call::Deny(why)) => Err(why),
+            _ => Ok(()),
+        }
+    }
+
+    /// The same for a word with a part that can't be told: the folders
+    /// before it (`~/Library/x/$F`).
+    fn known_head(&mut self, w: &Word) -> Result<(), String> {
+        for cwd in self.cwds.clone() {
+            for t in self.fill(&w.text, &cwd) {
+                let known = t.split('$').next().unwrap_or_default();
+                let Some((dir, _)) = known.rsplit_once('/') else {
+                    continue;
+                };
+                let p = follow(&cwd.join(format!("{dir}/")), &self.links);
+                let place = self.check.place(&p);
+                if let Some(Call::Deny(why)) = self.check.refused(&p, &place) {
+                    return Err(why);
+                }
+                if place == Place::App {
+                    self.app.push(p);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The words a command names as paths: every word but flags, the value
@@ -234,7 +281,11 @@ impl Walk<'_> {
     }
 }
 
-/// A single-level brace list expanded (`~/{.ssh,x}` → both), at most 32.
+/// The app's folder in `~/Library`, which has its keys beside its logs.
+const APP_FOLDER: &str = "dev.bazil.observatory";
+
+/// A single-level brace list expanded (`~/{.ssh,x}` → both), at most 32, and
+/// as written too when there are more.
 pub(super) fn braces(t: &str) -> Vec<String> {
     let (Some(open), Some(close)) = (t.find('{'), t.find('}')) else {
         return vec![t.to_string()];
@@ -243,12 +294,16 @@ pub(super) fn braces(t: &str) -> Vec<String> {
         return vec![t.to_string()];
     }
     let (head, tail) = (&t[..open], &t[close + 1..]);
-    t[open + 1..close]
+    let mut out: Vec<String> = t[open + 1..close]
         .split(',')
-        .take(32)
+        .take(33)
         .flat_map(|alt| braces(&format!("{head}{alt}{tail}")))
-        .take(32)
-        .collect()
+        .take(33)
+        .collect();
+    if out.len() > 32 {
+        out[32] = t.to_string();
+    }
+    out
 }
 
 /// The refused or guarded name a path's known tail reaches, wherever it
