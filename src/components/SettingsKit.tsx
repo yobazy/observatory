@@ -52,6 +52,7 @@ export function Setting({ id, stack, sub, cell, search, children }: { id: string
       data-setting={id}
       data-search={search}
     >
+      {sub && entry?.parent && <span className="setting-parent">{settingEntry(entry.parent)?.label}</span>}
       <RowLabel.Provider value={label}>{children}</RowLabel.Provider>
       {on && (
         <button
@@ -83,6 +84,8 @@ export function More({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <>
+      {/* A word joiner: More stays on the line of the word before it. */}
+      {"\u2060"}
       <span className="setting-hint-more" hidden={!open}>
         {children}{" "}
       </span>
@@ -153,7 +156,7 @@ export function SettingRow({ row, v, save, of }: { row: Row; v: unknown; save: (
         <TextSetting
           id={id}
           describedBy={hint}
-          value={String(v ?? "")}
+          value={v === "default" && row.def === "default" ? "" : String(v ?? "")}
           placeholder={row.placeholder}
           suggestions={row.suggestions}
           // Cleared means the default: for model and effort that's the TUI's

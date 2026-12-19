@@ -157,7 +157,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
                   <label htmlFor="proj-archive">Archive</label>
                   <TextSetting id="proj-archive" value={card.archiveCommand ?? ""} placeholder="None" onCommit={(v) => patch({ archiveCommand: v || undefined })} />
                 </div>
-                <span className="project-inline">
+                <span className="setting-flag">
                   <Switch id="proj-orca-yaml" on={card.useOrcaYaml === true} onChange={(on) => patch({ useOrcaYaml: on || undefined })} />
                   <label htmlFor="proj-orca-yaml" className="setting-hint">
                     Where one is empty, use orca.yaml's from the main checkout
@@ -203,7 +203,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
                   <label className="setting-label" htmlFor="set-run">
                     Run command
                   </label>
-                  <span className="setting-hint">What Start runs in a worktree, such as npm run dev. Empty uses .nebula.json.</span>
+                  <span className="setting-hint">What Start runs in a worktree. Empty uses .nebula.json.</span>
                 </div>
                 <TextSetting key={`run-${key}`} id="set-run" value={projectSetting(settings, project.repo_path, "run_command")} placeholder=".nebula.json" onCommit={(v) => void commit("run_command", v)} />
               </Setting>
@@ -358,7 +358,7 @@ function ChecksRow({ card, sources, patch }: { card: ProjectCard; sources: CardS
           Checks
         </label>
         <span className="setting-hint">
-          Run before finished work shows as done, one command per line, then a read-only reviewer reads the result.
+          Run before work shows as done, one per line, then a reviewer reads the result.
         </span>
         {on && prefs.reviewOn !== true && (
           <span className="setting-hint">Check before done is off in Settings, so only Careful threads are checked.</span>

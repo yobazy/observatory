@@ -7,7 +7,7 @@ import { flash, useAppState } from "../nebula/store";
 import { syncStatusHooks } from "../nebula/statusHooksRunner";
 import { previewCleanup } from "../nebula/cleanupRunner";
 import { verdictText, type CleanupPolicy, type KeepWhen, type Verdict } from "../nebula/cleanupPolicy";
-import { LAUNCH, NEEDS_ARGS } from "../nebula/launch";
+import { LAUNCH } from "../nebula/launch";
 import { KIND_LABEL } from "../nebula/status";
 import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
@@ -280,8 +280,7 @@ export function StartingAgents() {
         <div className="setting-text">
           <span className="setting-label">What each agent gets at launch</span>
           <span className="setting-hint">
-            nebula passes the model and effort today. Plan mode and permission flags are known for these CLIs but
-            wait on nebula ({NEEDS_ARGS}), so a task that stops at its plan is told so in its prompt instead.
+            nebula passes the model and effort. Plan mode and permission flags wait on nebula, so a task that stops at its plan is told so in its prompt.
           </span>
         </div>
         <details className="setting-more">

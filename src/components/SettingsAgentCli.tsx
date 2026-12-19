@@ -19,7 +19,7 @@ export function AgentCliUpdates() {
             Tell me when an agent CLI has an update
           </label>
           <span className="setting-hint">
-            Checks Claude Code, Codex, Pi and OpenCode after launch and daily. Nothing updates until you click.{" "}
+            Checked after launch and daily. Nothing updates until you click.{" "}
             <More>
               It offers to update each the way it was installed (npm, Homebrew or the CLI's own updater). Running threads keep their version; new threads use
               the new one.

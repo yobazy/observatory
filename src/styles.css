@@ -4103,8 +4103,10 @@ td.task-last {
   scrollbar-color: var(--line) transparent;
 }
 /* The pet in this corner gets the floor under the list to itself. */
-.app:has(> .cpet.is-left) .settings-tabs {
-  margin-bottom: 64px;
+@container settings (min-width: 701px) {
+  .app:has(> .cpet.is-left) .settings-tabs {
+    margin-bottom: 64px;
+  }
 }
 /* The sections under their headings (SettingsNav.tsx). */
 .settings-nav-group {
@@ -4417,6 +4419,20 @@ td.task-last {
 .setting-sub {
   margin-left: 16px;
 }
+/* Found on its own, it says which switch it belongs to instead. */
+.setting-parent {
+  display: none;
+}
+.settings-pane.is-filtering .setting-sub {
+  margin-left: 0;
+}
+.settings-pane.is-filtering .setting-parent {
+  display: block;
+  grid-column: 1 / -1;
+  margin-bottom: -6px;
+  color: var(--faint);
+  font-size: 12px;
+}
 /* What a row opens under itself: a strip, a list, a box to type in. */
 .setting > :is(.quiet-strip, .lead-decides, .perm-log, .setting-textarea, .setting-wide) {
   grid-column: 1 / -1;
@@ -4493,7 +4509,6 @@ td.task-last {
   }
   .settings-tabs {
     padding: 10px 14px;
-    margin-bottom: 0;
     border-bottom: 1px solid var(--line);
     overflow: visible;
   }
@@ -4527,6 +4542,9 @@ td.task-last {
   /* A switch stays beside its text; anything wider goes under it. */
   .settings-card .setting:not(.setting-stack):not(:has(> .switch)) {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-card .setting > :is(.btn, .budget-input) {
+    justify-self: start;
   }
   /* Wider than a phone: the launch table scrolls inside its row. */
   .settings-card .launch-table {
@@ -4577,10 +4595,10 @@ td.task-last {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.settings-pane.is-filtering .setting-hint-more[hidden] {
+.settings-pane.is-searching .setting-hint-more[hidden] {
   display: inline;
 }
-.settings-pane.is-filtering .setting-more-btn {
+.settings-pane.is-searching .setting-more-btn {
   display: none;
 }
 /* The projects that go their own way, under a default. */
@@ -4862,8 +4880,7 @@ td.task-last {
 }
 /* In Settings every control is one height, and a select draws its own
    chevron in place of the system's. */
-.settings-pane :is(.setting-inline, .setting, .hotkey-controls) > .btn:not(.btn-sm),
-.settings-pane .hotkey-rec-btn {
+.settings-pane .setting .btn {
   height: 28px;
   padding-block: 0;
 }
@@ -4880,10 +4897,10 @@ td.task-last {
   height: auto;
   padding: 0;
 }
-.settings-pane select {
+.settings :is(.settings-pane select, .settings-section-pick) {
   appearance: none;
   padding-right: 26px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%238a8f98' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%237c818b' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E");
   background-position: right 10px center;
   background-repeat: no-repeat;
   text-overflow: ellipsis;
@@ -4917,7 +4934,7 @@ td.task-last {
   grid-area: 1 / 4;
   justify-self: end;
 }
-@container settings (max-width: 700px) {
+@container settings (max-width: 860px) {
   .agent-table-head {
     display: none;
   }
@@ -4938,6 +4955,12 @@ td.task-last {
 }
 .agent-name {
   font-weight: 550;
+}
+/* The agent picks this itself: nebula can't pass it one. */
+.agent-none {
+  padding-left: 11px;
+  color: var(--faint);
+  font-size: 12px;
 }
 .settings-card .setting-cell {
   display: block;
@@ -4970,6 +4993,15 @@ td.task-last {
 /* Searching, an agent with no match in its line goes whole. */
 .agent-line:not(.agent-table-head):not(:has(.setting:not([data-search-hidden]))) {
   display: none;
+}
+/* A switch before what it's for, inside a row. */
+.setting-flag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setting-flag > .switch {
+  flex: none;
 }
 /* A few short fields in one row, each by its name. */
 .setting-lines {

@@ -34,7 +34,7 @@ export function useSettingsFind({
   /** The project pages, found by their project's name. */
   projects: { key: string; name: string }[];
 }) {
-  const { settingsTab, settingsRow } = useAppState();
+  const { settingsTab, settingsRow, settingsProject } = useAppState();
   const tab = settingsTabOf(settingsTab);
   const [query, setQuery] = useState("");
   const [changedOnly, setChangedOnly] = useState(false);
@@ -108,6 +108,17 @@ export function useSettingsFind({
   }, [settingsRow, filtering, pane]);
   useEffect(() => () => going.current?.(), []);
 
+  // Another project's page asked for from outside (⌘1–9, a link): show it,
+  // in place of the matches.
+  const pageAsked = useRef(settingsProject);
+  useEffect(() => {
+    if (pageAsked.current === settingsProject) return;
+    pageAsked.current = settingsProject;
+    setQuery("");
+    setScope(null);
+    setChangedOnly(false);
+  }, [settingsProject]);
+
   const openRow = (e: SettingEntry | undefined) => {
     if (!e) return;
     if (!e.id.startsWith(PAGE)) return openSettings({ tab: e.tab, row: e.id });
@@ -178,7 +189,7 @@ export function useSettingsFind({
     if (changedOnly && !searching) setScope(null);
     setChangedOnly(!changedOnly);
   };
-  return { tab, query, searching, filtering, changedOnly, toggleChangedOnly, found, scope, openTab, field, showAll: () => setScope(null) };
+  return { tab, query, searching, filtering, changedOnly, toggleChangedOnly, found, pages: pages.length, scope, openTab, field, showAll: () => setScope(null) };
 }
 
 function SearchBox(p: {

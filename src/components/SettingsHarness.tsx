@@ -6,7 +6,7 @@ import { Group, SettingRow } from "./SettingsKit";
 
 export function AgentTable({ settings, save }: { settings: Settings; save: (k: string, v: unknown) => void }) {
   return (
-    <Group title="Agents" note="empty or default leaves it to the CLI">
+    <Group title="Agents" note="Default leaves it to the agent">
       <div className="agent-table">
         <div className="agent-line agent-table-head" aria-hidden>
           <span>Agent</span>
@@ -17,7 +17,7 @@ export function AgentTable({ settings, save }: { settings: Settings; save: (k: s
         {harnessRows().map((h) => {
           const cell = (end: string) => {
             const row = h.rows.find((r) => r.key.endsWith(end));
-            return row ? <SettingRow row={row} v={value(settings, row)} save={save} of={h.title} /> : <span />;
+            return row ? <SettingRow row={row} v={value(settings, row)} save={save} of={h.title} /> : <span className="agent-none">Its own</span>;
           };
           return (
             <div key={h.title} className="agent-line">

@@ -239,8 +239,10 @@ export function Sidebar({
         if (p) {
           e.preventDefault();
           setSidebarPrefs((s) => openOnPick(s, p.id));
-          // Over the list, Settings shows that project's page.
-          setState(getState().view === "settings" ? { selectedProject: p.id, settingsTab: "Projects", settingsProject: p.id } : { selectedProject: p.id });
+          // It leaves the page over the threads (appHooks.ts): a field being
+          // typed in there saves first, as it does when you click away.
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          setState({ selectedProject: p.id });
         }
       }
     };

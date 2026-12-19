@@ -230,7 +230,9 @@ const HAND: Record<string, Default> = {
 function fromRow(row: Row): Default {
   return {
     read: (c) => {
-      const v = c.settings[row.key] ?? row.def;
+      const set = c.settings[row.key];
+      // Cleared by hand, a model or effort is the default (settings.ts value).
+      const v = set === undefined || set === null || (set === "" && row.def === "default") ? row.def : set;
       return row.type === "bool" ? Boolean(v) : String(v);
     },
     def: row.def,

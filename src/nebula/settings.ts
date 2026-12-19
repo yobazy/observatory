@@ -18,8 +18,6 @@ export type Row =
 
 export const SOUNDS = ["off", "bell", "Glass", "Ping", "Pop", "Hero", "Purr", "Tink", "Submarine", "Funk", "Blow", "Bottle", "Frog", "Morse", "Sosumi", "Basso"];
 export const THEMES = ["default", "ocean", "forest", "rose", "amber", "lavender", "coral", "slate", "sand", "mono"];
-/** Where the CLI's own levels aren't known (launch.ts). */
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // Grouped as Settings shows them rather than as the TUI's tabs: the same
 // keys, written the same way, so either app still edits one file.
@@ -66,28 +64,30 @@ export const TUI_APPEARANCE: Row[] = [
 
 export const AGENTS_HEAD: Row[] = [
   // Stored under the TUI's names (settingsStem), and grok is one the TUI offers too.
-  { type: "choice", key: "quick_prompt_kind", label: "Default agent", hint: "The harness new tasks start with, here and in the TUI's quick prompt.", def: "claude", options: [...HARNESSES.map(settingsStem), "grok"], labels: { ...Object.fromEntries(HARNESSES.map((k) => [settingsStem(k), KIND_LABEL[k]])), grok: "Grok" } },
+  { type: "choice", key: "quick_prompt_kind", label: "Default agent", hint: "The agent new tasks start with, here and in the terminal app.", def: "claude", options: [...HARNESSES.map(settingsStem), "grok"], labels: { ...Object.fromEntries(HARNESSES.map((k) => [settingsStem(k), KIND_LABEL[k]])), grok: "Grok" } },
   { type: "bool", key: "quick_prompt_new_worktree", label: "New worktree by default", hint: "New tasks start on a fresh worktree instead of the project's main branch.", def: false },
-  { type: "bool", key: "hide_uninstalled_harnesses", label: "Hide missing CLIs", hint: "List only harnesses found on PATH when picking an agent.", def: false },
+  { type: "bool", key: "hide_uninstalled_harnesses", label: "Hide missing agents", hint: "Only list agents installed on this machine.", def: false },
 ];
 
 /** Enabled / Model / Effort for each harness, as the Agents tab has them. */
 export function harnessRows(): { title: string; rows: Row[] }[] {
   return HARNESSES.map((k) => {
     const stem = settingsStem(k);
-    const levels = ["default", ...(LAUNCH[k].efforts.length ? LAUNCH[k].efforts : EFFORTS)];
+    const { nebula: passed, efforts } = LAUNCH[k];
+    const levels = ["default", ...efforts];
     const rows: Row[] = [
-      { type: "bool", key: `${stem}_enabled`, label: "Enabled", hint: `Offer ${KIND_LABEL[k]} when starting a task.`, def: true },
-      { type: "text", key: `${stem}_model`, label: "Model", hint: "The model new sessions launch with. Empty or default is the CLI's own.", def: "default", placeholder: "default", ...(k === "claude" ? { suggestions: CLAUDE_MODELS.map((m) => m.id) } : {}) },
+      // On or off as this app reads it when unset (harnesses.ts enabledKinds).
+      { type: "bool", key: `${stem}_enabled`, label: "Enabled", hint: `Offer ${KIND_LABEL[k]} when starting a task.`, def: k === "claude" },
     ];
-    if (k !== "open_code")
-      rows.push({ type: "choice", key: `${stem}_effort`, label: "Effort", hint: "Reasoning effort new sessions launch with.", def: "default", options: levels, labels: Object.fromEntries(levels.map((l) => [l, effortLabel(l)])) });
+    // Only what nebula passes to the CLI today: a field that did nothing would lie.
+    if (passed.model) rows.push({ type: "text", key: `${stem}_model`, label: "Model", hint: "The model new sessions launch with. Empty is the agent's own.", def: "default", placeholder: "Default", ...(k === "claude" ? { suggestions: CLAUDE_MODELS.map((m) => m.id) } : {}) });
+    if (passed.effort) rows.push({ type: "choice", key: `${stem}_effort`, label: "Effort", hint: "Reasoning effort new sessions launch with.", def: "default", options: levels, labels: Object.fromEntries(levels.map((l) => [l, effortLabel(l)])) });
     return { title: KIND_LABEL[k], rows };
   });
 }
 
 export const EXPERIMENTAL: Row[] = [
-  { type: "bool", key: "remember_harness", label: "Remember harness", hint: "A harness and model picked for a session becomes the default for the next one.", def: false },
+  { type: "bool", key: "remember_harness", label: "Remember the last agent", hint: "An agent and model picked for a session becomes the default for the next one.", def: false },
 ];
 
 /** Every row declared as data. */
@@ -107,7 +107,8 @@ export function dataRows(): Row[] {
 
 export function value(s: Settings, row: Row): unknown {
   const v = s[row.key];
-  return v === undefined ? row.def : v;
+  // Cleared by hand, a model or effort is the CLI's own, as it is at launch.
+  return v === undefined || (v === "" && row.def === "default") ? row.def : v;
 }
 
 // ---- reading and writing ----

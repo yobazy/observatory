@@ -171,7 +171,7 @@ export function SettingsView() {
       <Group>{rows(EXPERIMENTAL)}</Group>
     );
 
-  const nothing = found && (scope ? found[scope] === 0 : Object.values(found).every((n) => n === 0));
+  const nothing = found && !find.pages && (scope ? found[scope] === 0 : Object.values(found).every((n) => n === 0));
   return (
     <section className="settings" aria-labelledby="settings-title">
       <header className="usage-head top-band" data-tauri-drag-region>
@@ -211,7 +211,7 @@ export function SettingsView() {
             projectList={projectList}
             page={pageKey ?? DEFAULTS_PAGE}
           />
-          <div className={`settings-pane${filtering ? " is-filtering" : ""}${load.fresh ? " is-loaded" : ""}`} ref={pane} aria-busy={load.phase !== "content" || undefined}>
+          <div className={`settings-pane${filtering ? " is-filtering" : ""}${find.searching ? " is-searching" : ""}${load.fresh ? " is-loaded" : ""}`} ref={pane} aria-busy={load.phase !== "content" || undefined}>
             {!settings || load.phase !== "content" ? (
               <Pending phase={load.phase} rows={8} />
             ) : filtering ? (

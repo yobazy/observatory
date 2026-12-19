@@ -130,23 +130,23 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "dev-servers", label: "Open dev servers here", hint: "A dev server's address opens in the preview. Off, it opens in your browser.", keywords: ["browser", "localhost"] },
   ]),
   ...rows("Dispatch & automations", "Dispatch", [
-    { id: "router", label: "Router", hint: "The agent CLI that turns a pasted list into a plan, run headless with the prompt on stdin." },
+    { id: "router", label: "Router", hint: "The command that turns a pasted list into a plan." },
     { id: "dispatch-cap", label: "Sessions at once", hint: "The most that work at the same time on each machine, however they were started.", keywords: ["limit", "concurrency", "parallel", "memory", "disk", "automatic"] },
     { id: "task-budget", label: "Task budget", hint: "What one thread may spend since your last message to it, in the dollars the usage view shows.", keywords: ["cost", "money", "spend"] },
   ]),
   ...rows("Dispatch & automations", "Helpers", [
     { id: "triage-on", label: "Triage queue", hint: "A cheap model reads the end of each open thread that changed and says in one line what it needs from you.", keywords: ["⌘J"] },
-    { id: "triage-command", label: "Triage command", hint: "The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools.", parent: "triage-on" },
+    { id: "triage-command", label: "Triage command", hint: "The command that reads the threads. Empty uses Haiku with no tools.", parent: "triage-on" },
+    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is stale: last in the queue, and marked in Stages." },
     { id: "tagger", label: "Thread tagging", hint: "Tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
     { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. Each one is a model call." },
-    { id: "suggest-command", label: "Suggestions command", hint: "The agent CLI the suggestions come from. Empty uses Haiku.", parent: "suggest-on" },
+    { id: "suggest-command", label: "Suggestions command", hint: "The command the suggestions come from. Empty uses Haiku.", parent: "suggest-on" },
   ]),
   ...rows("Dispatch & automations", "Finished work", [
     { id: "review-on", label: "Check before done", hint: "When a thread's turn ends with changes, the app runs the project's checks and a read-only reviewer.", keywords: ["review"] },
-    { id: "review-command", label: "Review command", hint: "The reviewer CLI, run headless in the checkout with the prompt on stdin." },
+    { id: "review-command", label: "Review command", hint: "The command that reviews. It runs in the checkout." },
     { id: "park-on", label: "Park idle threads in Ideas", hint: "A thread that finished and sat unchanged becomes an idea in its project, and its session is archived." },
     { id: "park-days", label: "Park after", hint: "How long a thread sits unchanged before it's parked.", parent: "park-on" },
-    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is labelled stale without a model call, in the queue and Stages." },
   ]),
   ...rows("Dispatch & automations", "Automations", [
     { id: "automation-labels", label: "Jobs to list", hint: "Label prefixes of the launchd agents the Automations view shows.", keywords: ["launchd"] },

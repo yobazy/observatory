@@ -53,7 +53,7 @@ function FromDefault({ row }: { row: "permissions-default" | "care-default" }) {
       className="link-btn"
       onClick={() => (row === "care-default" ? openSettings({ tab: "Projects", row: "care-default" }) : openSettings({ tab: "Projects", row: "permissions-default" }))}
     >
-      Change the default
+      Edit default
     </button>
   );
 }

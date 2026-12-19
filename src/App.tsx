@@ -66,7 +66,7 @@ import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
+import { flash, fromSettings, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
@@ -111,13 +111,6 @@ import { CornerPet } from "./components/CornerPet";
 import { doDeps } from "./components/doActions";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
-
-/** Back from Settings to what it covers; false when it isn't open. */
-function fromSettings(): boolean {
-  if (getState().view !== "settings") return false;
-  setState({ view: "sessions" });
-  return true;
-}
 
 export default function App() {
   const [launch, setLaunch] = useState<{

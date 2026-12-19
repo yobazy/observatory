@@ -8,7 +8,7 @@
 // only `model`, `effort` and `starting_prompt`: there's no field for extra
 // launch arguments. So `nebula` on each row says what reaches the CLI through
 // nebula now; the rest is kept as data for when nebula gets an args field
-// (see NEEDS_ARGS). Kept free of the app so its tests run under plain Node.
+//. Kept free of the app so its tests run under plain Node.
 //
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/shared/agent-launch/catalog/tui-agent-config.ts
@@ -54,9 +54,6 @@ export interface LaunchSpec {
   /** What nebula's CreateAgent passes to the CLI today. */
   nebula: { model: boolean; effort: boolean };
 }
-
-/** Said wherever a row's setting can't reach the CLI yet. */
-export const NEEDS_ARGS = "needs nebula args field";
 
 const none = { auto: [], readOnly: [] };
 

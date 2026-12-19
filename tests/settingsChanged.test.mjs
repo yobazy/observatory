@@ -89,6 +89,11 @@ test("the color theme is nebula's theme setting, and the sidebar layout is its o
   assert.deepEqual(resetFor(D, 'one-column-sidebar', ctx()), { kind: 'layout', layout: 'river' });
 });
 
+test("a model cleared by hand is the agent's own, so it isn't changed", () => {
+  assert.equal(changed('claude_model', { settings: { claude_model: '' } }), false);
+  assert.equal(changed('claude_model', { settings: { claude_model: 'opus' } }), true);
+});
+
 test("a project's commands are changed for the project shown, and reset clears that project's", () => {
   const settings = { projects: { '/repos/demo': { run_command: 'npm run dev' } } };
   assert.equal(changed('project-run', { settings, repo: '/repos/demo' }), true);

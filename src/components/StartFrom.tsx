@@ -217,7 +217,7 @@ export function ProjectBaseRow({ repo, card, settings, patch }: { repo: string; 
         <label className="setting-label" htmlFor="proj-base">
           Start new work from
         </label>
-        <span className="setting-hint">The branch New task, Dispatch and the lead cut new worktrees from. New task can still pick another.</span>
+        <span className="setting-hint">The branch new worktrees are cut from. New task can pick another.</span>
       </div>
       <select id="proj-base" className="setting-input" value={card.startFrom ?? ""} onChange={(e) => patch({ startFrom: e.target.value || undefined })}>
         <option value="">Default ({fallback})</option>

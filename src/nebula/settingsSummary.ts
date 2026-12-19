@@ -104,6 +104,7 @@ function reading(prefs: DesktopPrefs): string {
 function dispatch(prefs: DesktopPrefs): string {
   const passes: [string, boolean][] = [
     ["triage", prefs.triageOn === true],
+    ["tagging", !!prefs.tagCommand?.trim()],
     ["the check before done", prefs.reviewOn === true],
     ["parking", prefs.parkOn === true],
   ];

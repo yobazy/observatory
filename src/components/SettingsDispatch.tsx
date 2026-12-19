@@ -31,9 +31,9 @@ export function DispatchSettings() {
               Router
             </label>
             <span className="setting-hint">
-              The agent CLI that turns a pasted list into a plan, run headless.{" "}
+              The command that turns a pasted list into a plan.{" "}
               <More>
-                Codex needs{" "}
+                An agent CLI, run with the prompt on its input. Codex needs{" "}
                 <code>--skip-git-repo-check</code>.
               </More>
             </span>
@@ -142,7 +142,7 @@ export function DispatchSettings() {
                   Triage command
                 </label>
                 <span className="setting-hint">
-                  The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools.
+                  The command that reads the threads. Empty uses Haiku with no tools.
                 </span>
               </div>
               <TextSetting
@@ -155,6 +155,32 @@ export function DispatchSettings() {
             </Setting>
           </>
         )}
+        <Setting id="triage-stale">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-triage-stale">
+              Stale after
+            </label>
+            <span className="setting-hint">
+              A thread unchanged this long is stale: last in the queue, and marked in Stages.
+            </span>
+          </div>
+          <select
+            id="set-triage-stale"
+            className="setting-input"
+            value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
+            onChange={(e) => {
+              const days = Number(e.target.value);
+              void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
+            }}
+          >
+            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? "day" : "days"}
+                {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
+        </Setting>
         <Setting id="tagger">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-tagger">
@@ -163,7 +189,7 @@ export function DispatchSettings() {
             <span className="setting-hint">
               Tags untagged threads from their project's tags, every 10 minutes.{" "}
               <More>
-                The agent CLI below runs headless with the prompt on stdin. A cheap model is plenty. Tags you set by hand are never changed. The
+                The command below gets the prompt on its input. A cheap model is plenty. Tags you set by hand are never changed. The
                 Matrix's Suggest scores runs through it too, or Claude Haiku when it's empty.
               </More>
             </span>
@@ -171,7 +197,7 @@ export function DispatchSettings() {
           <Switch
             id="set-tagger"
             on={!!prefs.tagCommand?.trim()}
-            onChange={(on) => void savePrefs({ ...prefs, tagCommand: on ? TAGGER_DEFAULT : undefined })}
+            onChange={(on) => void savePrefs({ ...prefs, tagCommand: on ? (prefs.tagCommandKept ?? TAGGER_DEFAULT) : undefined, tagCommandKept: on ? undefined : prefs.tagCommand })}
           />
           {prefs.tagCommand?.trim() && (
             <TextSetting
@@ -208,7 +234,7 @@ export function DispatchSettings() {
                   Suggestions command
                 </label>
                 <span className="setting-hint">
-                  The agent CLI the suggestions come from, run headless with the prompt on stdin. Empty uses Haiku.
+                  The command the suggestions come from. Empty uses Haiku.
                 </span>
               </div>
               <TextSetting
@@ -229,7 +255,7 @@ export function DispatchSettings() {
               Check before done
             </label>
             <span className="setting-hint">
-              When a turn ends with changes, the project's checks run and a read-only reviewer reads the work.{" "}
+              When a turn ends with changes, its checks run and a reviewer reads the work.{" "}
               <More>
                 A pass shows it as done and checked; a fail
                 goes back to the thread once. Each review is a model call. Only turns that end while the app is open are checked.
@@ -249,7 +275,7 @@ export function DispatchSettings() {
               Review command
             </label>
             <span className="setting-hint">
-              The reviewer CLI, run headless in the checkout with the prompt on stdin.{" "}
+              The command that reviews. It runs in the checkout.{" "}
               <More>
                 Keep it read-only by its own flags;
                 the app also throws away any verdict from a reviewer that changed files. Empty uses Claude in plan mode.
@@ -312,32 +338,6 @@ export function DispatchSettings() {
             </Setting>
           </>
         )}
-        <Setting id="triage-stale">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-triage-stale">
-              Stale after
-            </label>
-            <span className="setting-hint">
-              A thread unchanged this long is labelled stale without a model call, and folded away at the end of the queue.
-            </span>
-          </div>
-          <select
-            id="set-triage-stale"
-            className="setting-input"
-            value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
-            onChange={(e) => {
-              const days = Number(e.target.value);
-              void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
-            }}
-          >
-            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === 1 ? "day" : "days"}
-                {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
-              </option>
-            ))}
-          </select>
-        </Setting>
       </Group>
     </>
   );
