@@ -12,7 +12,7 @@ import { Group } from "./Group";
 import { AgentDot } from "./StatusDot";
 import { ThreadPlate } from "./Plate";
 
-type Lane = Exclude<Stage, "quiet"> | "failed";
+type Lane = Exclude<Stage, "quiet"> | "failed" | "unread";
 interface Row {
   key: string;
   lane: Lane;
@@ -26,6 +26,7 @@ interface Row {
 const LANES: { id: Lane; label: string }[] = [
   { id: "needs", label: "Waiting on you" },
   { id: "failed", label: "Stopped with an error" },
+  { id: "unread", label: "Finished, not read yet" },
   { id: "working", label: "Working" },
   { id: "review", label: "In review" },
   { id: "ready", label: "Ready to merge" },
@@ -55,7 +56,8 @@ function workOf(s: State, projectId: string, now: number): Work {
     // Under way with nobody on it counts as quiet.
     if (card.stage === "quiet" || (card.idle && !card.pr) || (card.stage === "merged" && now - card.since > DAY)) return [];
     const agent = card.thread ? s.agents[card.thread.id] : undefined;
-    return [{ key: card.worktree, lane: card.stage, title: agent?.name ?? card.branch, branch: agent ? card.branch : null, agent, card, at: card.since }];
+    const lane = card.stage === "needs" && card.thread?.status === "finished" ? "unread" : card.stage;
+    return [{ key: card.worktree, lane, title: agent?.name ?? card.branch, branch: agent ? card.branch : null, agent, card, at: card.since }];
   });
   for (const a of threadAgents(s)) {
     const wt = s.worktrees[a.worktree_id];
