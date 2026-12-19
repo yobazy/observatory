@@ -64,6 +64,8 @@ async function stills() {
     await budget.first().press("Enter");
     await budget.last().fill("300");
     await budget.last().press("Enter");
+    // The notice that a budget is nearly spent.
+    await main.waitForTimeout(8000);
     await still(main, "usage", { pane: true });
 
     const story = await open({ "mock.scene": "story", "observatory.paneMode": "read" });

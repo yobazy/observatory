@@ -249,10 +249,10 @@ changes="$(wc -l <"$notes_file" | tr -d ' ')"
 page_file="$(mktemp)"
 {
   printf '<p align="center">\n  <img src="%s/src-tauri/icons/128x128@2x.png" width="96" height="96" alt="%s icon">\n</p>\n\n' "$raw" "$NAME"
-  printf '<h3 align="center">Run all your coding agents at once, and only look at the ones that need you.</h3>\n\n'
+  printf '<p align="center">A Mac app for running several coding agents at once and answering the ones that stop to ask.</p>\n\n'
   printf '<p align="center">\n  <a href="%s"><img src="%s/docs/release/download.png" width="271" alt="Download %s for macOS"></a>\n</p>\n\n' "$download" "$raw" "$NAME"
   printf '<p align="center"><sub>%s · Apple Silicon and Intel · free and open source</sub></p>\n\n' "$dmg"
-  printf '<img src="%s/docs/release/cover.jpg" width="880" alt="%s: a session waiting on a permission prompt, its choices as buttons above the terminal">\n\n' "$raw" "$NAME"
+  printf '<img src="%s/docs/release/cover.jpg" width="880" alt="%s: three threads in the sidebar, and the one that needs you open with its question and three answers to pick from">\n\n' "$raw" "$NAME"
   printf "## What's new in %s\n\n" "$VERSION"
   # Drop the file's own comment, and point its images at this tag.
   sed -e '/^<!--/,/-->$/d' -e "s#\(src=\"\)docs/#\1$raw/docs/#g" -e "s#\](docs/#]($raw/docs/#g" "$whats_new" | sed -e '/./,$!d'
