@@ -21,7 +21,9 @@ What to test and how, and the file-size ratchet: [docs/testing.md](docs/testing.
   Change them together; `scripts/sandbox.sh e2e` catches drift.
 - Don't bump versions or touch `latest.json`; `scripts/release.sh` handles releases.
 - A reviewer agent on `pc` merges yobazy's PRs into main once checks pass and its review
-  passes. Open a PR as a draft, or label it `hold`, when the user should try it first.
+  passes. Label a PR `hold` when the user should try it first. An open PR is in the user's own app
+  within minutes, held or not (the `live` branch, docs/DEVELOPING.md): keep one that isn't ready to
+  be used a draft.
 - Commit subjects say what the app now does, in plain words ("Remove a project from the list,
   from its menu"), not "feat:" prefixes.
 - Match the surrounding code's style and comment density. Rust is formatted by `cargo fmt`.
