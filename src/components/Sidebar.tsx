@@ -20,6 +20,7 @@ import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shif
 import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
 import { HiddenProjects } from "./HiddenProjects";
+import { MachineSwitch } from "../web/machines";
 import { FolderGroup, fileInto, LOOSE } from "./SidebarFolder";
 import { carriedTags } from "../nebula/threadtags";
 import { FolderGlyph } from "./ProjectOrganize";
@@ -272,6 +273,9 @@ export function Sidebar({
           </button>
         </span>
       </div>
+      {/* Over what it filters, and clear of the pet at the list's foot. On
+          the phone it's in the dock, within thumb's reach. */}
+      {!phone && <MachineSwitch />}
 
       <PreviewArea className="sidebar-scroll">
         <ListMotion attr="agent" scope={inbox ? "inbox" : "threads"} />

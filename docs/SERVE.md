@@ -140,7 +140,7 @@ Screen opens it full screen from then on. `tailscale serve --https=7443 off` tak
 
 Each machine runs its own `observatory serve` against its own nebula daemon, behind its own
 `tailscale serve` address. Tell each about the other with `--peer`, and the page shows a row of
-machine chips under the thread list: this one lit, the others a tap away. A tap loads the other
+machine chips at the top of the sidebar (under the list on a phone): this one lit, the others a tap away. A tap loads the other
 machine's page, so you see its threads; a machine that doesn't answer shows "asleep", one whose
 server is off shows "server off", and either has a Retry instead. Story S46 in [SPEC.md](../SPEC.md).
 
