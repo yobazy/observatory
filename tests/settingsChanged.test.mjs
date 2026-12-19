@@ -8,6 +8,7 @@ const ROWS = [
   { type: 'bool', key: 'prewarm_agents', label: 'Warm spare agent', hint: '', def: true },
   { type: 'bool', key: 'hide_card_marks', label: 'Card marks', hint: '', def: false, invert: true, tui: true },
   { type: 'choice', key: 'session_idle_timeout', label: 'Idle session timeout', hint: '', def: '5m', options: ['off', '1m', '5m'] },
+  { type: 'bool', key: 'pi_enabled', label: 'Enabled', hint: '', def: false, unset: true },
   { type: 'text', key: 'claude_model', label: 'Model', hint: '', def: 'default' },
   { type: 'text', key: 'worktree_base_branch', label: 'Worktree base branch', hint: '', def: '' },
 ];
@@ -89,6 +90,17 @@ test("the color theme is nebula's theme setting, and the sidebar layout is its o
   assert.deepEqual(resetFor(D, 'one-column-sidebar', ctx()), { kind: 'layout', layout: 'river' });
 });
 
+test("putting an agent's Enabled back takes the key out, so the terminal app keeps its own default", () => {
+  assert.equal(changed('pi_enabled', { settings: { pi_enabled: true } }), true);
+  assert.deepEqual(resetFor(D, 'pi_enabled', ctx()), { kind: 'setting', key: 'pi_enabled', value: null });
+  assert.equal(changed('pi_enabled', { settings: { pi_enabled: null } }), false);
+});
+
+test("a model cleared by hand is the agent's own, so it isn't changed", () => {
+  assert.equal(changed('claude_model', { settings: { claude_model: '' } }), false);
+  assert.equal(changed('claude_model', { settings: { claude_model: 'opus' } }), true);
+});
+
 test("a project's commands are changed for the project shown, and reset clears that project's", () => {
   const settings = { projects: { '/repos/demo': { run_command: 'npm run dev' } } };
   assert.equal(changed('project-run', { settings, repo: '/repos/demo' }), true);
@@ -96,6 +108,16 @@ test("a project's commands are changed for the project shown, and reset clears t
   assert.equal(changed('project-run', { settings, repo: '/repos/other' }), false);
   assert.equal(changed('project-run', { settings }), false);
   assert.deepEqual(resetFor(D, 'project-run', ctx({ settings, repo: '/repos/demo' })), { kind: 'project', repo: '/repos/demo', field: 'run_command' });
+});
+
+test("a row folded under a switch counts while that switch is on, whether you turned it on or it came that way", () => {
+  const prefs = { suggestCommand: 'codex exec', parkDays: 30, reviewCommand: 'codex review' };
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs }))], ['review-command']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { ...prefs, parkOn: true } }))].sort(), ['park-days', 'park-on', 'review-command']);
+  // ⌘K's model is on until you turn it off.
+  const model = { intentModel: { model: 'qwen3:32b' } };
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: model }))], ['do-model-name']);
+  assert.deepEqual([...changedRows(D, HAND_ROWS, ctx({ prefs: { intentModel: { ...model.intentModel, on: false } } }))], ['do-model']);
 });
 
 test("cleanup's rules count as changed only while cleanup is on, and resetting one asks for the list again", () => {
@@ -133,15 +155,15 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'ask-line',
     // Keeping main up to date (S87): kept by the machine (sync/store.rs).
     'main-sync-default',
-    // Drafted from the project's files, or picked by whether it's a git repo:
-    // there's no one default to compare with.
-    'project-description',
-    'project-skills',
-    'project-task-kinds',
+    // Picked by whether it's a git repo: there's no one default to compare with.
     'project-where',
     // S87, by the machine, as above.
     'project-main-sync',
     'project-lead',
+    // Drafted from the project's files.
+    'project-description',
+    'project-skills',
+    'project-task-kinds',
     'project-scheduling',
     // This Mac's phone server (S74) and pairing: the system's state, not a pref.
     'phone-serve',
@@ -192,6 +214,7 @@ test('every section is listed once in the nav, and a tab saved before the sectio
   assert.equal(settingsTabOf('General'), 'Sessions');
   assert.equal(settingsTabOf('Project'), 'Projects');
   assert.equal(settingsTabOf('Project commands'), 'Projects');
+  assert.equal(settingsTabOf('Experimental'), 'Terminal app');
   assert.equal(settingsTabOf('Nonsense'), 'Appearance');
 });
 

@@ -227,7 +227,8 @@ export function Sidebar({
       if (!e.metaKey) return;
       if (e.code === "KeyP" && e.altKey) {
         e.preventDefault();
-        // The filter is on Threads: from the Inbox, go there first.
+        // The filter is on Threads: from the Inbox, or Settings over it, go there first.
+        if (getState().view === "settings") setState({ view: "sessions" });
         setSidebarPrefs({ page: "threads" });
         requestAnimationFrame(() => {
           search.current?.focus();
@@ -238,6 +239,9 @@ export function Sidebar({
         if (p) {
           e.preventDefault();
           setSidebarPrefs((s) => openOnPick(s, p.id));
+          // It leaves the page over the threads (appHooks.ts): a field being
+          // typed in there saves first, as it does when you click away.
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
           setState({ selectedProject: p.id });
         }
       }

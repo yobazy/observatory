@@ -7,8 +7,8 @@
 // nebula starts the CLI itself (CreateAgent), and today its request carries
 // only `model`, `effort` and `starting_prompt`: there's no field for extra
 // launch arguments. So `nebula` on each row says what reaches the CLI through
-// nebula now; the rest is kept as data for when nebula gets an args field
-// (see NEEDS_ARGS). Kept free of the app so its tests run under plain Node.
+// nebula now; the rest is kept as data for when nebula gets an args field.
+// Kept free of the app so its tests run under plain Node.
 //
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/shared/agent-launch/catalog/tui-agent-config.ts
@@ -54,9 +54,6 @@ export interface LaunchSpec {
   /** What nebula's CreateAgent passes to the CLI today. */
   nebula: { model: boolean; effort: boolean };
 }
-
-/** Said wherever a row's setting can't reach the CLI yet. */
-export const NEEDS_ARGS = "needs nebula args field";
 
 const none = { auto: [], readOnly: [] };
 
@@ -114,7 +111,7 @@ export const LAUNCH: Record<AgentKind, LaunchSpec> = {
     bin: "pi",
     modelFlag: "--model",
     effort: { flag: "--thinking" },
-    efforts: ["off", "minimal", "low", "medium", "high", "xhigh"],
+    efforts: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
     planArgs: null,
     prompt: { mode: "argv" },
     separator: false,
@@ -126,7 +123,7 @@ export const LAUNCH: Record<AgentKind, LaunchSpec> = {
   muse: {
     kind: "muse",
     bin: "muse",
-    modelFlag: null,
+    modelFlag: "--model",
     effort: null,
     efforts: [],
     planArgs: null,
@@ -135,7 +132,7 @@ export const LAUNCH: Record<AgentKind, LaunchSpec> = {
     prefillFlag: null,
     permissions: none,
     preflightTrust: null,
-    nebula: { model: false, effort: false },
+    nebula: { model: true, effort: false },
   },
   grok: {
     kind: "grok",

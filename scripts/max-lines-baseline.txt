@@ -12,7 +12,6 @@ src/components/DispatchBoard.tsx	684
 src/components/Inbox.tsx	666
 src/components/MapView.tsx	783
 src/components/Preview.tsx	785
-src/components/Settings.tsx	813
 src/nebula/leadActions.ts	608
 src/nebula/leadRunner.ts	703
 src/nebula/mock.ts	1029

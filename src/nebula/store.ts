@@ -354,6 +354,9 @@ export function openSettings(to: { tab?: string; row?: string; project?: string 
   }));
 }
 
+/** Back from Settings to what it covers; false when it isn't open. */
+export const fromSettings = () => getState().view === "settings" && (setState({ view: "sessions" }), true);
+
 /** The Projects page to show for an ask (openSettings). */
 export function settingsPageFor(to: { row?: string; project?: string }, was: string | null): string | null {
   const row = to.row ?? "";

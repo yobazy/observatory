@@ -10,7 +10,7 @@ import { play } from "../nebula/delight";
 import { briefWords, checkInWords, DAY_NAMES, DAY_SHORT, daysKept, hhmm, nowWords, patchOf, readPushPrefs, type PrefPatch } from "../nebula/pushPrefs";
 import { clock24 } from "../nebula/quietStrip";
 import type { DesktopPrefs } from "../nebula/theme";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 import { QuietStrip } from "./QuietStrip";
 
 /** Whether this Mac writes times on a 24-hour clock. */
@@ -34,8 +34,7 @@ export function Sounds() {
             Sounds
           </label>
           <span className="setting-hint">
-            A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it. The TUI plays its
-            own.
+            A soft chime when a turn ends or a task starts waiting on you, unless you're looking at it.
           </span>
         </div>
         <div className="setting-inline">
@@ -92,7 +91,10 @@ export function QuietHours() {
             Quiet hours
           </label>
           <span className="setting-hint">
-            No chimes, banners or pushes to the phone between these times. What's waiting on you is pushed when they end; the badge and the menu bar still count. Drag the night's edges, or type the times.
+            No chimes, banners or pushes to the phone between these times.{" "}
+            <More>
+              What's waiting on you is pushed when they end; the badge and the menu bar still count. Drag the night's edges, or type the times.
+            </More>
           </span>
         </div>
         <Switch id="set-quiet" on={p.quietOn} onChange={(on) => save(patchOf("quietHours", on))} />
