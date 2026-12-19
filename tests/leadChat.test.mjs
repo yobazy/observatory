@@ -208,8 +208,8 @@ test("Another machine's leads are found by their name in the main checkout or a 
 // ---- the avatar ----
 
 test("every pet's avatar keeps its eyes inside the circle, centred", async () => {
-  const { FACE, faceRows } = await import('../src/nebula/leadChat.ts');
-  for (const kind of Object.keys(COATS)) {
+  const { FACE, LEAD_KINDS, faceRows } = await import('../src/nebula/leadChat.ts');
+  for (const kind of LEAD_KINDS) {
     const box = FACE[kind];
     const r = box.size / 2;
     const cx = box.x + r;
@@ -231,6 +231,6 @@ test("every pet's avatar keeps its eyes inside the circle, centred", async () =>
 });
 
 test('an avatar blinks with the same box: its face stays where sit has it', async () => {
-  const { faceRows } = await import('../src/nebula/leadChat.ts');
-  for (const kind of Object.keys(COATS)) assert.equal(faceRows(kind, 'blink').length, faceRows(kind, 'sit').length);
+  const { LEAD_KINDS, faceRows } = await import('../src/nebula/leadChat.ts');
+  for (const kind of LEAD_KINDS) assert.equal(faceRows(kind, 'blink').length, faceRows(kind, 'sit').length);
 });

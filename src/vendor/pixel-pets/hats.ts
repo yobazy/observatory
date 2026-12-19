@@ -1,5 +1,6 @@
 // Copied from pixel-pets (github.com/yobazy/pixel-pets/src/hats.ts). Don't edit here: change pixel-pets, then run its sync.sh.
-import { FRAME_W, spriteBox, type CritterKind } from './frames.ts';
+import { FRAME_W, MORE_ANIMALS, NEW_KINDS, spriteBox, type CritterKind } from './frames.ts';
+import { MORE_HATS, type GlassesId, type MoreHatId, type NeckwearId } from './wardrobe.ts';
 
 /**
  * Hats and seasonal costumes (any chills, 2026-10-23 and 10-25): a pixel hat
@@ -19,7 +20,10 @@ export type HatId =
   | 'cowboy'
   | 'witch'
   | 'pumpkin'
-  | 'horns';
+  | 'horns'
+  | 'knit'
+  // The in-house wardrobe (2026-11-10, wardrobe.ts).
+  | MoreHatId;
 
 /** A hat is a little pixel grid like the frames: "." is nothing, letters are its palette; X is its outline. */
 export type Hat = { rows: string[]; palette: Record<string, string> };
@@ -75,27 +79,79 @@ export const HATS: Record<HatId, Hat> = {
     rows: ['X...........X', 'XRX.......XRX', '.XRX.....XRX.', '.XRRX...XRRX.', '..XRRX.XRRX..'],
     palette: { X: HAT_INK, R: '#D8433A' },
   },
+  // Fall (any chills, 2026-11-10): a rust knit hat with a cream pom-pom and cuff.
+  knit: {
+    rows: ['...XXX...', '..XWWWX..', '..XRRRX..', '.XRDRDRX.', 'XRDRDRDRX', 'XCCCCCCCX'],
+    palette: { X: HAT_INK, W: '#FFF4E4', R: '#D9692A', D: '#B8452A', C: '#F4E6CF' },
+  },
+  ...MORE_HATS,
 };
 
-/** What a pet wears: a hat on its head, and a prop (an emoji) at its paws. */
-export type Outfit = { hat: HatId | null; prop: string | null };
+/** What a pet wears: a hat on its head, and a prop (an emoji) at its paws; glasses and neckwear (wardrobe.ts) if the app offers them. */
+export type Outfit = { hat: HatId | null; prop: string | null; glasses?: GlassesId | null; neck?: NeckwearId | null };
 
 /**
  * Seasons (2026-10-25, owner picked Halloween costumes from a personality
  * brainstorm): for a few days a year every pet wears a costume wherever it
  * sits, unless something already gave it a hat. Local dates, both ends in.
  */
-export type Season = 'halloween';
+export type Season = 'halloween' | 'fall';
 
 export function seasonAt(now: Date = new Date()): Season | null {
   const month = now.getMonth();
   const day = now.getDate();
   if ((month === 9 && day >= 24) || (month === 10 && day === 1)) return 'halloween';
+  // Fall (any chills, 2026-11-10, owner picked Nov 2 to 30): straight after Halloween.
+  if (month === 10) return 'fall';
   return null;
 }
 
 const COSTUME: Record<Season, Record<CritterKind, HatId>> = {
-  halloween: { cat: 'witch', dog: 'pumpkin', turtle: 'witch', frog: 'horns', leopard: 'horns', bobcat: 'witch', jaguar: 'horns' },
+  halloween: {
+    cat: 'witch',
+    dog: 'pumpkin',
+    turtle: 'witch',
+    frog: 'horns',
+    leopard: 'horns',
+    bobcat: 'witch',
+    jaguar: 'horns',
+    // The second wave (2026-11-10), not shown in any app yet.
+    bunny: 'witch',
+    fox: 'horns',
+    hamster: 'pumpkin',
+    penguin: 'witch',
+    owl: 'witch',
+    bear: 'pumpkin',
+    raccoon: 'horns',
+    hedgehog: 'pumpkin',
+    axolotl: 'horns',
+    capybara: 'pumpkin',
+    // Already in costume: a pumpkin on its head, like trick-or-treating.
+    ghost: 'pumpkin',
+    strobe: 'horns',
+  },
+  // Fall (2026-11-10): everyone in the knit hat.
+  fall: {
+    cat: 'knit',
+    dog: 'knit',
+    turtle: 'knit',
+    frog: 'knit',
+    leopard: 'knit',
+    bobcat: 'knit',
+    jaguar: 'knit',
+    bunny: 'knit',
+    fox: 'knit',
+    hamster: 'knit',
+    penguin: 'knit',
+    owl: 'knit',
+    bear: 'knit',
+    raccoon: 'knit',
+    hedgehog: 'knit',
+    axolotl: 'knit',
+    capybara: 'knit',
+    ghost: 'knit',
+    strobe: 'knit',
+  },
 };
 
 /** The season's costume, when the outfit doesn't already have a hat. */
@@ -118,10 +174,11 @@ export const HEAD: Record<CritterKind, { x: number; top: number }> = {
   dog: { x: 13, top: 3 },
   turtle: { x: 22.5, top: 10 },
   frog: { x: 13.5, top: 2 },
-  // Same head as the cat: the big cats are the cat's frames with spots.
+  // The big cats share the sitting cat's brim position.
   leopard: { x: 13.5, top: 4 },
   bobcat: { x: 13.5, top: 4 },
   jaguar: { x: 13.5, top: 4 },
+  ...(Object.fromEntries(NEW_KINDS.map((k) => [k, MORE_ANIMALS[k].head])) as Record<(typeof NEW_KINDS)[number], { x: number; top: number }>),
 };
 
 /** SVG path per palette letter for a hat, the same way frames are drawn. */

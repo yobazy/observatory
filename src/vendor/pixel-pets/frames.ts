@@ -10,6 +10,9 @@
  * front (owner, 2026-10-23).
  */
 
+import { JAGUAR } from './animals/jaguar.ts';
+import { MORE_ANIMALS } from './animals/index.ts';
+
 export const FRAME_W = 27;
 export const FRAME_H = 18;
 
@@ -1038,15 +1041,54 @@ export const LEOPARD: FrameSet = eachFrame(CAT, (_, rows) => join(roundEars(spot
 /** The bobcat (2026-11-03): spotted, with tufted ears and a bobbed tail. */
 export const BOBCAT: FrameSet = eachFrame(CAT, (name, rows) => join(tuftEars(bobTail(name, spots(rows, { every: 6 })))));
 
-/** The jaguar (2026-11-03): heavier, paired spots, rounded ears, the biggest cat (see SIZE). */
-export const JAGUAR: FrameSet = eachFrame(CAT, (_, rows) => join(roundEars(spots(rows, { every: 6, pairs: true }))));
+export { JAGUAR, type JaguarFrame } from './animals/jaguar.ts';
 
 /** The wild cats: premium chillers, for app admins and the first hundred people to join (`set_pet` checks). */
 export const BIG_CATS = ['leopard', 'bobcat', 'jaguar'] as const;
 
-export type CritterKind = 'cat' | 'dog' | 'turtle' | 'frog' | 'leopard' | 'bobcat' | 'jaguar';
+/** A point in frame pixels (x across, y down) on the sitting frame. */
+export type Anchor = { x: number; y: number };
 
-export const FRAMES: Record<CritterKind, FrameSet> = { cat: CAT, dog: DOG, turtle: TURTLE, frog: FROG, leopard: LEOPARD, bobcat: BOBCAT, jaguar: JAGUAR };
+/**
+ * Everything about one of the newer animals, kept together in its own file
+ * (src/animals/): frames, coats, how big and fast it is, what it plays with,
+ * and where a hat (`head`, as in HEAD), glasses (`face`, between the eyes) and
+ * a collar (`neck`, under the chin) sit on its sitting frame.
+ */
+export type Animal = {
+  about: string;
+  frames: FrameSet;
+  coats: Coat[];
+  size: number;
+  pace: number;
+  toy: 'ball' | 'fly' | null;
+  hops?: boolean;
+  head: { x: number; top: number };
+  face: Anchor;
+  neck: Anchor;
+};
+
+/** The second wave (2026-11-10): bunny, fox, hamster, penguin, owl, bear, raccoon, hedgehog, axolotl, capybara; and the ghost and the strobe ghost (2026-11-25). */
+export type NewKind = keyof typeof MORE_ANIMALS;
+export const NEW_KINDS = Object.keys(MORE_ANIMALS) as NewKind[];
+export { MORE_ANIMALS };
+
+export type CritterKind = 'cat' | 'dog' | 'turtle' | 'frog' | 'leopard' | 'bobcat' | 'jaguar' | NewKind;
+
+function fromMore<T>(pick: (a: Animal) => T) {
+  return Object.fromEntries(NEW_KINDS.map((k) => [k, pick(MORE_ANIMALS[k])])) as Record<NewKind, T>;
+}
+
+export const FRAMES: Record<CritterKind, FrameSet> & { jaguar: typeof JAGUAR } = {
+  cat: CAT,
+  dog: DOG,
+  turtle: TURTLE,
+  frog: FROG,
+  leopard: LEOPARD,
+  bobcat: BOBCAT,
+  jaguar: JAGUAR,
+  ...fromMore((a) => a.frames),
+};
 
 /**
  * How big each animal draws, relative to the frame (owner, 2026-10-26: "the frog is huge,
@@ -1054,7 +1096,7 @@ export const FRAMES: Record<CritterKind, FrameSet> = { cat: CAT, dog: DOG, turtl
  * It grows or shrinks from the feet up, inside the same footprint, so yards and walks
  * don't change.
  */
-export const SIZE: Record<CritterKind, number> = { cat: 1, dog: 1, turtle: 1, frog: 0.78, leopard: 1.22, bobcat: 1.08, jaguar: 1.3 };
+export const SIZE: Record<CritterKind, number> = { cat: 1, dog: 1, turtle: 1, frog: 0.78, leopard: 1.22, bobcat: 1.08, jaguar: 1.3, ...fromMore((a) => a.size) };
 
 /** The scale an animal actually draws at, and how far to shift it so its feet stay put. */
 export function spriteBox(kind: CritterKind, scale: number) {
@@ -1062,8 +1104,9 @@ export function spriteBox(kind: CritterKind, scale: number) {
   return { s, dx: (FRAME_W * (scale - s)) / 2, dy: FRAME_H * (scale - s) };
 }
 
-/** How fast each animal gets about, relative to the cat. */
-export const PACE: Record<CritterKind, number> = { cat: 1, dog: 1.1, turtle: 0.4, frog: 1.3, leopard: 1.15, bobcat: 1.1, jaguar: 1.05 };
+/** Speed relative to the cat. At 1.6 pt per tick the jaguar's multiplier
+ * matches one drawn column (base scale 4/3, then the animal's size). */
+export const PACE: Record<CritterKind, number> = { cat: 1, dog: 1.1, turtle: 0.4, frog: 1.3, leopard: 1.15, bobcat: 1.1, jaguar: SIZE.jaguar * (4 / 3) / 1.6, ...fromMore((a) => a.pace) };
 
 /** A coat: the fur slots, plus its shade and outline (worked out from the fur once, then written down). Eyes, nose and ears are the same for everyone. */
 export type Coat = { id: string; label: string; O: string; D: string; W: string; S: string; X: string };
@@ -1126,6 +1169,7 @@ export const COATS: Record<CritterKind, Coat[]> = {
     { id: 'jaguar', label: 'Golden', O: '#E0A445', D: '#2E2014', W: '#FBEBD2', S: '#B9863A', X: '#33230F' },
     { id: 'black_jaguar', label: 'Black jaguar', O: '#2A2A30', D: '#151519', W: '#45454E', S: '#3C3C43', X: '#0B0B0E' },
   ],
+  ...fromMore((a) => a.coats),
 };
 
 export const EYE = '#1B2233';

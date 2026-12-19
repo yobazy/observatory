@@ -2,3 +2,5 @@
 export * from './frames.ts';
 export * from './brain.ts';
 export * from './hats.ts';
+export * from './wardrobe.ts';
+export * from './keepsakes.ts';

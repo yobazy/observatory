@@ -734,9 +734,9 @@ function Appearance({ settings, save }: { settings: Settings; save: (k: string, 
         <Setting id="sidebar-cat">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-pet">
-              Sidebar cat
+              Pet
             </label>
-            <span className="setting-hint">A pixel cat that plays at the bottom of the sidebar, and one that keeps a working thread company in the Read view. Click either to say hi.</span>
+            <span className="setting-hint">Your pet in the window's corner: say what you want and it starts the thread. Drag it to the other side. And a cat that keeps a working thread company in the Read view.</span>
           </div>
           <Switch id="set-pet" on={prefs.pet !== false} onChange={(on) => void savePrefs({ ...prefs, pet: on })} />
         </Setting>

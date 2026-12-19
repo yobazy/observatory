@@ -1,6 +1,6 @@
 // The cat on the Read view's working line (WorkCat in Pet.tsx): it acts out
-// the step under way, while the sidebar cat keeps to its own yard. Pure
-// functions, like petBrain, so it can be simulated.
+// the step under way, beside its props. Pure functions, so it can be
+// simulated.
 import type { Act } from "../nebula/transcript";
 import { SCALE, SCOPE_AT, SCOPE_W, type Frame } from "./petBrain.ts";
 

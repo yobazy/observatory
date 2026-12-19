@@ -5,7 +5,7 @@
  * simulated and tested; each app draws it its own way (any chills:
  * components/Critter.tsx). First written for Observatory's sidebar cat.
  */
-import { FRAME_W, PACE, type CritterKind, type FrameName } from './frames.ts';
+import { FRAME_W, MORE_ANIMALS, PACE, type CritterKind, type FrameName, type JaguarFrame } from './frames.ts';
 
 /** Points per frame pixel: 27×18 frames come out 36×24 pt. */
 export const SCALE = 4 / 3;
@@ -34,6 +34,8 @@ export type Critter = {
   /** Ticks left in the current mode. */
   left: number;
   frame: FrameName;
+  /** Optional finer pose. Draw FRAMES.jaguar[detail ?? frame] for the jaguar. */
+  detail?: JaguarFrame;
   step: number;
   bubble: Bubble;
   bubbleLeft: number;
@@ -71,12 +73,18 @@ const rand = (a: number, b: number) => a + Math.floor(Math.random() * (b - a + 1
  * ball for cats and dogs, a fly for frogs; turtles just plod), and whether it
  * hops instead of walking (frogs).
  */
-export type Gait = { pace: number; toy: 'ball' | 'fly' | null; hops?: boolean };
+export type Gait = { pace: number; toy: 'ball' | 'fly' | null; hops?: boolean; jaguar?: boolean };
 export const CAT_GAIT: Gait = { pace: 1, toy: 'ball' };
 
 export function gaitFor(kind: CritterKind): Gait {
+  if (kind === 'jaguar') return { pace: PACE.jaguar, toy: 'ball', jaguar: true };
   if (kind === 'turtle') return { pace: PACE[kind], toy: null };
   if (kind === 'frog') return { pace: PACE[kind], toy: 'fly', hops: true };
+  // hasOwn, not `in`: "toString" is on every object and is not an animal.
+  if (Object.hasOwn(MORE_ANIMALS, kind)) {
+    const a = MORE_ANIMALS[kind as keyof typeof MORE_ANIMALS];
+    return { pace: a.pace, toy: a.toy, hops: a.hops };
+  }
   return { pace: PACE[kind], toy: 'ball' };
 }
 
@@ -96,11 +104,34 @@ const HOP: { frame: FrameName; lift: number }[] = [
 ];
 const AIR_TICKS = HOP.filter((h) => h.lift > 0).length;
 
+// One entry per 140 ms tick. Keep A and B opposite for two-pose renderers.
+const STALK: JaguarFrame[] = [
+  'walkA', 'walkC', 'walkD', 'walkE', 'walkF', 'walkG',
+  'walkB', 'walkH', 'walkI', 'walkJ', 'walkK', 'walkL',
+];
+
+function sequence(...holds: [JaguarFrame, number][]): JaguarFrame[] {
+  return holds.flatMap(([name, ticks]) => Array<JaguarFrame>(ticks).fill(name));
+}
+
+const REST = sequence(
+  ['sit', 3], ['inhale', 3], ['full', 5], ['inhale', 3], ['sit', 2],
+  ['tailLift', 2], ['tailCurl', 3], ['tailLift', 2], ['sit', 2],
+  ['blink', 1], ['sit', 2], ['inhale', 3], ['full', 5], ['inhale', 3],
+  ['sit', 3], ['twitch', 1], ['sit', 2],
+);
+const NAP = sequence(['sleep', 10], ['sleepIn', 4], ['sleepFull', 6], ['sleepIn', 4]);
+const WASH = sequence(['groomA', 4], ['groomMid', 1], ['groomB', 3], ['groomMid', 1]);
+
 /**
  * One tick of getting about at `speed` pt a tick. Walkers step every tick;
  * hoppers only move in the air, further, so they cover the same ground.
  */
-export function stride(gait: Gait, t: number, speed: number): { frame: FrameName; lift: number; dx: number } {
+export function stride(gait: Gait, t: number, speed: number): { frame: FrameName; detail?: JaguarFrame; lift: number; dx: number } {
+  if (gait.jaguar) {
+    const phase = t % STALK.length;
+    return { frame: phase < 6 ? 'walkA' : 'walkB', detail: STALK[phase], lift: 0, dx: speed };
+  }
   if (!gait.hops) return { frame: t % 2 ? 'walkA' : 'walkB', lift: 0, dx: speed };
   const hop = HOP[t % HOP.length];
   return { frame: hop.frame, lift: hop.lift, dx: hop.lift > 0 ? (speed * HOP.length) / AIR_TICKS : 0 };
@@ -112,6 +143,7 @@ export function step(c: Critter, width: number, gait: Gait = CAT_GAIT): Critter 
   const maxX = Math.max(0, width - CRITTER_W);
   // Whatever it's doing, it stays in the yard when the yard narrows.
   const n: Critter = { ...c, x: Math.min(c.x, maxX), step: c.step + 1, left: c.left - 1, idle: c.idle + 1, lift: 0 };
+  delete n.detail;
   if (n.bubbleLeft > 0) n.bubbleLeft -= 1;
   else if (n.bubble !== 'z') n.bubble = null;
 
@@ -155,6 +187,7 @@ export function step(c: Critter, width: number, gait: Gait = CAT_GAIT): Critter 
         n.dir = n.dir === 1 ? -1 : 1;
       }
       n.frame = s.frame;
+      if (s.detail) n.detail = s.detail;
       n.lift = s.lift;
       // A frog finishes its leap before doing anything else.
       if (n.left <= 0 && n.lift === 0) return pickNext(n, width, Math.random(), gait);
@@ -172,7 +205,11 @@ export function step(c: Critter, width: number, gait: Gait = CAT_GAIT): Critter 
       const canMove = Math.max(0, Math.min(maxX, n.x + 3 * gait.pace * n.dir)) !== n.x;
       // Mid-leap, a frog lands before it bats.
       if ((ahead > 6 && canMove) || c.lift > 0) {
-        const s = stride(gait, n.step, 3 * gait.pace);
+        // Chase at two sprite columns per tick, skipping the intervening pose.
+        const s = gait.jaguar
+          ? stride(gait, 2 * n.step, 3.2 * gait.pace)
+          : stride(gait, n.step, 3 * gait.pace);
+        if (s.detail) n.detail = s.detail;
         n.x = Math.max(0, Math.min(maxX, n.x + s.dx * n.dir));
         n.frame = s.frame;
         n.lift = s.lift;
@@ -242,12 +279,18 @@ export function step(c: Critter, width: number, gait: Gait = CAT_GAIT): Critter 
     }
     case 'sit':
     case 'alert': {
-      n.frame = n.mode === 'alert' ? 'lookUp' : n.step % 23 === 0 ? 'blink' : 'sit';
+      if (gait.jaguar && n.mode === 'sit') {
+        n.detail = REST[n.step % REST.length];
+        n.frame = n.detail === 'blink' ? 'blink' : 'sit';
+      } else n.frame = n.mode === 'alert' ? 'lookUp' : n.step % 23 === 0 ? 'blink' : 'sit';
       if (n.left <= 0) return pickNext(n, width, Math.random(), gait);
       return n;
     }
     case 'groom': {
-      n.frame = Math.floor(n.step / 3) % 2 ? 'groomB' : 'groomA';
+      if (gait.jaguar) {
+        n.detail = WASH[n.step % WASH.length];
+        n.frame = n.detail === 'groomB' ? 'groomB' : 'groomA';
+      } else n.frame = Math.floor(n.step / 3) % 2 ? 'groomB' : 'groomA';
       if (n.left <= 0) return pickNext(n, width, Math.random(), gait);
       return n;
     }
@@ -258,6 +301,7 @@ export function step(c: Critter, width: number, gait: Gait = CAT_GAIT): Critter 
     }
     case 'sleep': {
       n.frame = 'sleep';
+      if (gait.jaguar) n.detail = NAP[n.step % NAP.length];
       n.bubble = 'z';
       if (n.left <= 0) {
         n.bubble = null;

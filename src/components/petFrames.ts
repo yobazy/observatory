@@ -1,4 +1,4 @@
-// The sidebar cat's pixel art (Pet.tsx draws it). The cat itself comes from
+// The Read view cat's pixel art (Pet.tsx draws it). The cat itself comes from
 // pixel-pets (src/vendor/pixel-pets, shared with any chills): 27 by 18
 // frames, facing right, one letter a pixel, "." for none; its poses at work
 // (telescope, laptop, book) are there too. The props are Observatory's own,

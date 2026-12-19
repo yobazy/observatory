@@ -106,6 +106,7 @@ import { InspectorHost, useInspectorBeside } from "./components/Inspector";
 import { toggleInspector, toggleInspectorTab } from "./nebula/inspectorStore";
 import { MarkupHost } from "./components/Markup";
 import { Palette, type PaletteContext } from "./components/Palette";
+import { CornerPet } from "./components/CornerPet";
 import { doDeps } from "./components/doActions";
 import { MomentCard } from "./components/Moments";
 import { TextDialog, type TextDialogSpec } from "./components/Dialogs";
@@ -347,7 +348,8 @@ export default function App() {
     [openLaunch, openDispatch, pickHome, editHome, openAddProject, setHideProjects, setHideTasks, setGrid, toggleMap, setColumnMode],
   );
   // Quick entry's sends; its commands run as ⌘K's "Do:" rows do (S144).
-  useQuickEntryBridge({ deps: (say) => doDeps(paletteCtx.showMap, say), openPalette: setPalette });
+  const quickApp = { deps: (say: typeof flash) => doDeps(paletteCtx.showMap, say), openPalette: setPalette };
+  useQuickEntryBridge(quickApp);
 
   // The list comes back from the rail (or ⌘B); the tasks column from here.
   const reveal = [hideTasks && !river && { label: "Show tasks (⌥⌘B)", run: () => setHideTasks(false) }].filter(Boolean) as {
@@ -579,6 +581,7 @@ export default function App() {
       {quickOpen === "search" && <FindInFiles onClose={() => setQuickOpen(null)} />}
       {textDialog && <TextDialog d={textDialog} onClose={() => setTextDialog(null)} />}
       {newIdea && <IdeaDialog onClose={() => setNewIdea(false)} />}
+      {!phone.on && prefs.pet !== false && <CornerPet app={quickApp} />}
       {barOn && <StatusBar />}
       {phone.on && <PhoneTabs pane={phone.pane} onNewTask={openCapture} />}
       <AgentCliUpdateCard />
