@@ -13,6 +13,7 @@ import { careDefaultOf } from "./care.ts";
 export const FIELDS = [
   "description",
   "permissions",
+  "lead_decides",
   "care",
   "keep_to_project",
   "where_tasks_run",
@@ -42,6 +43,7 @@ export function entryOf(card: ProjectCard): Entry {
   };
   put("description", card.description.trim());
   put("permissions", card.permissions);
+  put("lead_decides", card.leadDecides);
   put("care", card.care);
   put("keep_to_project", card.scopeOff ? "off" : undefined);
   put("where_tasks_run", card.policy === "shared" ? "shared" : undefined);
@@ -62,6 +64,8 @@ export function cardPatch(field: Field, v: string): Partial<ProjectCard> {
       return { description: v };
     case "permissions":
       return { permissions: permission(v) };
+    case "lead_decides":
+      return { leadDecides: v || undefined };
     case "care":
       return { care: careDefaultOf(v) };
     case "keep_to_project":

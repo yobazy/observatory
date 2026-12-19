@@ -19,6 +19,7 @@ fn rule(root: &str, level: &str) -> ProjectRule {
     ProjectRule {
         root: root.into(),
         level: level.into(),
+        lead: None,
     }
 }
 
@@ -162,4 +163,39 @@ fn a_desktop_app_holding_its_mark_keeps_the_serve_out() {
     });
     assert!(gone);
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_lead_that_decides_deletes_is_named_only_on_reviewer_approves() {
+    let entry = |level: &str| json!({ "permissions": level, "lead_decides": "lead-9" });
+    let settings = json!({ "projects": {
+        "/srv/shop": entry("review"),
+        "/srv/blog": entry("free"),
+        "/srv/api": entry("ask"),
+    }});
+    let with = |root: &str| ProjectRule {
+        lead: Some("lead-9".into()),
+        ..rule(root, "review")
+    };
+    assert_eq!(
+        rules(&settings, &json!({}), &repos()),
+        vec![rule("/srv/blog", "free"), with("/srv/shop")]
+    );
+    // On the machine's default too, and off when it's blank.
+    let settings = json!({ "projects": {
+        "/srv/shop": { "lead_decides": "lead-9" },
+        "/srv/blog": { "lead_decides": " " },
+    }});
+    assert_eq!(
+        rules(
+            &settings,
+            &json!({ "permissionsDefault": "review" }),
+            &repos()
+        ),
+        vec![
+            rule("/srv/api", "review"),
+            rule("/srv/blog", "review"),
+            with("/srv/shop")
+        ]
+    );
 }

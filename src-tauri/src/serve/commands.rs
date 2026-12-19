@@ -142,6 +142,7 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "create_project" => {
             res(crate::project_add::create_project(arg(a, "parent")?, arg(a, "name")?).await)
         }
+        "codex_models" => ok(crate::codex_models::codex_models()),
         "scan_repos" => res(crate::project_add::scan_repos(arg(a, "path")?).await),
         // Where a checkout was cloned from, for grouping a project's machines.
         "git_origin" => ok(super::clone::git_origin(arg(a, "path")?).await),
@@ -313,6 +314,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "repo")?,
             arg(a, "field")?,
             arg(a, "value")?,
+        )),
+
+        // Reviewer approves' decisions here, for this machine's projects' pages.
+        "permission_log" => res(crate::permission_log::permission_log(
+            arg(a, "root")?,
+            arg(a, "limit")?,
         )),
 
         // Starting a task in a new checkout.

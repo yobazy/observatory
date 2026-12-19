@@ -12,6 +12,7 @@ import { plainLine } from "./leadChat.ts";
 import { answerText, askedByThread, deskLines, withoutList } from "./leadDesk.ts";
 import { DESK_ON, DESK_RULES_END } from "./leadDeskRules.ts";
 import { splitHeld } from "./leadWake.ts";
+import { checkedCommand, verdictWords } from "./leadChecks.ts";
 import type { Entry } from "./transcript";
 
 /** A task a lead started, as the chat shows it under its reply. */
@@ -271,6 +272,12 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
     if (e.kind === "you") {
       // The lead's starting prompt.
       if (e.n === 0 && !noOpening) continue;
+      // Observatory asking about a thread's command (S156): not your words.
+      const command = checkedCommand(e.text);
+      if (command !== null) {
+        out.push({ kind: "event", key: `c${e.n}`, text: command ? `A thread wants to run ${command}` : "A thread wants to run a command", at: e.at });
+        continue;
+      }
       // Your words, then any held lines that went along with them (S150).
       const { words, lines } = splitHeld(e.text.trim());
       if (lines.length) {
@@ -317,7 +324,7 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
       }
       if (words) out.push({ kind: "me", key: `m${e.n}`, text: words, at: e.at });
     } else if (e.kind === "claude") {
-      const text = withoutActions(e.text);
+      const text = verdictWords(e.text) ?? withoutActions(e.text);
       if (text && !NOTED.test(text)) out.push({ kind: "pet", key: `p${e.n}`, n: e.n, text, at: e.at });
       for (const t of under.get(e.n) ?? []) out.push({ kind: "task", key: `t${t.taskId}`, task: t });
       for (const a of asksOf.get(replyKey(e.n, e.at)) ?? []) {

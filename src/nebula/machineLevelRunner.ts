@@ -3,7 +3,8 @@
 import { cardFor, draftCard, patchCard, saveCard, type PermissionLevel, type ProjectCard } from "./cards";
 import { readCardSources } from "./client";
 import { invokeOn } from "./hubs";
-import { cardLevel, levelThere, levelToWrite } from "./machineLevel";
+import { cardLevel, leadDecidesStep, levelThere, levelToWrite } from "./machineLevel";
+import { entryIn } from "./projectFields";
 import { flash, getState } from "./store";
 import type { Project } from "./types";
 
@@ -26,6 +27,22 @@ export async function setLevel(project: Project, level: PermissionLevel | undefi
   return true;
 }
 
+/** Let the lead `leadId` decide `project`'s deletes (S156), or nobody but
+ *  you: on the machine it's on first, as setLevel() does. */
+export async function setLeadDecides(project: Project, leadId: string | undefined, base: ProjectCard): Promise<boolean> {
+  const machine = getState().machineOf[project.id] ?? null;
+  if (machine) {
+    try {
+      await invokeOn(machine, "write_project_setting", { repo: project.repo_path, field: "lead_decides", value: leadId ?? "" });
+    } catch (e) {
+      flash(`Couldn't change who decides on ${machine}: ${e instanceof Error ? e.message : String(e)}`);
+      return false;
+    }
+  }
+  patchCard(project.id, { leadDecides: leadId }, base);
+  return true;
+}
+
 /** Put a card's fields back to their defaults (`patch`), a project's level
  *  among them on the machine it's on. */
 export function resetCard(key: string, patch: Partial<ProjectCard>) {
@@ -37,7 +54,7 @@ export function resetCard(key: string, patch: Partial<ProjectCard>) {
 }
 
 /** Bring the cards of every connected machine's projects in step with the
- *  levels those machines use. One that can't be read is left for next time. */
+ *  levels those machines use, and the lead that decides there. One that can't be read is left for next time. */
 export async function readLevels(): Promise<void> {
   const s = getState();
   const machines = Object.keys(s.hubs).filter((m) => s.hubs[m].state === "connected");
@@ -50,7 +67,12 @@ export async function readLevels(): Promise<void> {
           invokeOn<Record<string, unknown>>(machine, "read_settings"),
           invokeOn<Record<string, unknown>>(machine, "read_desktop_prefs"),
         ]);
+        const alive = (id: string) => getState().agents[id]?.archived === false;
         for (const p of projects) {
+          const card = cardFor(p.id);
+          const step = leadDecidesStep(card, entryIn(settings, p.repo_path).lead_decides, alive);
+          if (card && step && "patch" in step) patchCard(p.id, { leadDecides: step.patch }, card);
+          else if (card && step && "write" in step) await setLeadDecides(p, step.write, card);
           const level = () => cardLevel(cardFor(p.id), getState().prefs.permissionsDefault, levelThere(settings, prefs, p.repo_path));
           if (!level()) continue;
           // With no card yet, one drafted from its files as its page would: a

@@ -1,6 +1,6 @@
 // A branch's ⋯ in the narrow river list: everything but Ship, which its
 // head has no room for (a new task, Draft the commit message, start the
-// project, open it in an editor, a new shell) ahead of the branch's own menu
+// project, open it in an editor, a new shell, its archived threads) ahead of the branch's own menu
 // (open, review, note, delete).
 import { request } from "../nebula/client";
 import { flash, getState, setState, useAppState } from "../nebula/store";
@@ -19,12 +19,15 @@ export function BranchMore({
   onMenu,
   onNewTask,
   onDraft,
+  archived,
 }: {
   worktree: Worktree;
   git: GitState | undefined;
   onMenu: OpenMenu;
   onNewTask: () => void;
   onDraft: () => void;
+  /** Its archived threads, shown or hidden from here. */
+  archived: { count: number; shown: boolean; toggle: () => void };
 }) {
   const state = useAppState();
   const { setup, setSetup, start } = useStart(worktree);
@@ -54,6 +57,7 @@ export function BranchMore({
           if (c && "Terminal" in c) setState({ selectedSession: { Terminal: c.Terminal } });
         }),
     },
+    ...(archived.count ? [{ label: `${archived.shown ? "Hide" : "Show"} ${archived.count} archived`, run: archived.toggle }] : []),
   ];
   return (
     <>
@@ -61,7 +65,7 @@ export function BranchMore({
         className="icon-btn band-more"
         aria-haspopup="menu"
         aria-label={`More for ${worktree.branch}`}
-        title="New task, Draft, start, open in an editor, a new shell, and the branch's menu"
+        title="New task, Draft, start, open in an editor, a new shell, archived threads, and the branch's menu"
         onClick={(e) => onMenu(e, { Worktree: worktree, extra })}
       >
         ⋯

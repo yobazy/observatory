@@ -11,6 +11,7 @@ mod cleanup;
 mod cli_files;
 mod codex_find;
 mod codex_log;
+mod codex_models;
 mod control;
 mod convo_search;
 mod daemon;
@@ -39,6 +40,7 @@ mod pastes;
 mod permission_claude;
 mod permission_hooks;
 mod permission_judge;
+mod permission_lead;
 mod permission_log;
 mod permission_serve;
 mod permissions;
@@ -312,6 +314,7 @@ pub fn run() {
             project_add::clone_poll,
             project_add::clone_cancel,
             project_add::create_project,
+            codex_models::codex_models,
             project_add::scan_repos,
             cards::read_card_sources,
             router::route_list,

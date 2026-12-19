@@ -89,7 +89,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "app-mode", label: "Appearance", hint: "System follows macOS. Black is pure black, for OLED screens.", keywords: ["dark", "light", "black", "mode", "theme"] },
     { id: "app-theme", label: "Theme", hint: "The window's colors, in the appearance above. The iPhone app has the same themes, in its own Settings.", keywords: ["theme", "colors", "colours", "palette", "look", "graphite", "dusk", "moss", "ember", "tide"] },
     { id: "color-theme", label: "Accent", hint: "Default is the theme's own. The others are shared with the TUI's theme.", keywords: ["accent", "colour", "color theme"] },
-    { id: "sidebar-cat", label: "Sidebar cat", hint: "A pixel cat that plays at the bottom of the sidebar, and one that keeps a working thread company in the Read view.", keywords: ["pet"] },
+    { id: "sidebar-cat", label: "Pet", hint: "Your pet in the window's corner: say what you want and it starts the thread. And a cat that keeps a working thread company in the Read view.", keywords: ["cat", "jaguar", "assistant", "corner", "sidebar cat"] },
     { id: "status-bar", label: "Status bar", hint: "A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon." },
     { id: "one-column-sidebar", label: "One-column sidebar", hint: "Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.", keywords: ["layout", "river", "rail"] },
   ]),
@@ -215,7 +215,7 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "project-scripts", label: "Worktree scripts", hint: "Setup runs in each new worktree, archive before one is removed.", keywords: ["npm install", "orca.yaml", "setup", "archive"] },
   ]),
   ...rows("Projects", "Permissions and checks", [
-    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me"] },
+    { id: "project-permissions", label: "Permissions", hint: "How its threads get their tool calls approved: ask me, reviewer approves, or run free.", keywords: ["run free", "reviewer approves", "ask me", "lead decides", "delete"] },
     { id: "project-care", label: "Care", hint: "The care its threads get when they don't pick one.", keywords: ["quick", "standard", "careful"] },
     { id: "project-scope", label: "Keep threads to this project", hint: "Threads ask before they edit elsewhere or reach outside the project.", keywords: ["scope"] },
     { id: "project-checks", label: "Checks", hint: "Check finished work before it shows as done, with these commands.", keywords: ["review", "tests"] },

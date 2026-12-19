@@ -1,0 +1,198 @@
+// The pet in the window's corner (S157, CornerPet.tsx): say what you want and
+// it goes to the right place. This is the pure part, kept free of the app so
+// its tests run under plain Node: which agent and model the words ask for,
+// and where the message goes (a command, a task in a project, the assistant,
+// or an idea that's in no project yet). Both are shown under the box before
+// anything is sent, so a wrong guess is seen and not acted on.
+import { parseIntent, type Action } from "./intent.ts";
+import type { QuickTargets } from "./quickEntry.ts";
+import type { AgentKind } from "./types";
+
+// ---- which model ----
+
+/** An agent, model and effort for one new thread; unset is Settings'. */
+export interface SaidLaunch {
+  kind: AgentKind;
+  model?: string;
+  effort?: string;
+}
+
+/** A model Codex offers (codex_models.rs), in Codex's own order, newest first. */
+export interface CodexModel {
+  slug: string;
+  efforts: string[];
+}
+
+const KINDS: Record<string, AgentKind> = { claude: "claude", codex: "codex", cursor: "cursor", opencode: "open_code", muse: "muse" };
+const CLAUDE = ["opus", "sonnet", "haiku", "fable"];
+const EFFORTS: Partial<Record<AgentKind, string[]>> = {
+  claude: ["low", "medium", "high", "xhigh", "max"],
+  codex: ["minimal", "low", "medium", "high", "xhigh"],
+};
+const ANY_EFFORT = new Set(["minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
+const FILLER = new Set(["a", "an", "at", "on", "in", "gpt", "effort", "thinking", "reasoning", "agent", "thread"]);
+/** What comes before an agent's name when it's being asked for. */
+const ASKS = /(^|[\s,.;:])(?:with|using|use|via|get|have|ask|tell|start|on)\s+/gi;
+
+/** The last part of a Codex model's name: "gpt-6.3-astra" is "astra". */
+const codexName = (slug: string) => /^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/.exec(slug);
+
+/** The agent the words ask for ("with Codex Astra on medium", "get Opus to
+ *  …"), and the words without that part, for working out where they go.
+ *  Null when they name none. It only counts when the phrase ends there or
+ *  goes on with "to", so "on Claude's homepage" isn't one. */
+export function saidLaunch(text: string, codex: readonly CodexModel[] = []): { launch: SaidLaunch; rest: string } | null {
+  for (const m of text.matchAll(ASKS)) {
+    const from = m.index + m[0].length;
+    const words = [...text.slice(from).matchAll(/[^\s,;:]+/g)];
+    let kind: AgentKind | null = null;
+    let model: string | undefined;
+    let name: string | null = null;
+    let version: string | null = null;
+    let effort: string | undefined;
+    let end = from;
+    let i = 0;
+    for (; i < words.length; i++) {
+      const gap = text.slice(end, from + words[i].index);
+      if (i > 0 && /[,;:]/.test(gap)) break;
+      const raw = words[i][0].toLowerCase();
+      const w = raw.replace(/[.!?]+$/, "");
+      const slug = codex.find((c) => c.slug === w);
+      if (slug) {
+        kind = "codex";
+        model = slug.slug;
+      } else if (KINDS[w]) kind = KINDS[w];
+      else if (CLAUDE.includes(w)) {
+        kind = "claude";
+        model = w;
+      } else if (codex.some((c) => codexName(c.slug)?.[2] === w)) {
+        kind = "codex";
+        name = w;
+      } else if (/^\d+(\.\d+)?$/.test(w)) version = w;
+      else if (ANY_EFFORT.has(w)) effort = w;
+      else if (!FILLER.has(w)) break;
+      end = from + words[i].index + words[i][0].length;
+      if (raw !== w) {
+        i++;
+        break;
+      }
+    }
+    if (!kind) continue;
+    const tail = text.slice(end);
+    const goesOn = /^\s+to\s+/i.exec(tail);
+    if (!goesOn && !/^\s*([,;:.!?]|$)/.test(tail) && !/[.!?]$/.test(text.slice(0, end))) continue;
+    const found = name ? codex.find((c) => {
+      const n = codexName(c.slug);
+      return n?.[2] === name && (!version || n[1] === version);
+    }) : undefined;
+    if (kind === "codex" && found) model = found.slug;
+    const levels = codex.find((c) => c.slug === model)?.efforts ?? EFFORTS[kind] ?? [];
+    const launch: SaidLaunch = { kind, ...(model ? { model } : {}), ...(effort && levels.includes(effort) ? { effort } : {}) };
+    const before = text.slice(0, m.index).trimEnd();
+    const after = tail.slice(goesOn?.[0].length ?? 0).replace(/^\s*[,;:.!?]+\s*/, "").trim();
+    return { launch, rest: [before, after].filter(Boolean).join(" ") };
+  }
+  return null;
+}
+
+// ---- where it goes ----
+
+export type PetTarget = { to: "idea" } | { to: "assistant" } | { to: "project"; id: string };
+
+export type PetRoute =
+  | { to: "nothing" }
+  /** `text` is what the thread is told. */
+  | { to: "idea"; text: string }
+  | { to: "project"; id: string; name: string; text: string }
+  | { to: "assistant"; text: string }
+  | { to: "do"; action: Action; line: string }
+  /** Several things match, or it needs a second look: ⌘K opens on the words. */
+  | { to: "palette"; line: string };
+
+const QUESTION = /^(what|what's|whats|which|who|who's|when|where|why|how|how's|is|are|was|did|has)\b/i;
+const IDEA = /^(what if|how about|what about)\b/i;
+
+/** Words asking something, which the assistant answers; "what if…" is an idea. */
+export const isQuestion = (text: string) => QUESTION.test(text.trim()) && !IDEA.test(text.trim());
+
+/** A project's name as it may be typed or dictated: "link-app", "link app". */
+const spoken = (name: string) =>
+  name
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[\\s_-]*");
+
+/** The project the words name, and the words without its "in storefront,". */
+function inProject(text: string, projects: QuickTargets["projects"]): { id: string; name: string; text: string } | null {
+  const byLength = [...projects].filter((p) => spoken(p.name)).sort((a, b) => b.name.length - a.name.length);
+  for (const p of byLength) {
+    const at = `@?${spoken(p.name)}(?:\\s+(?:project|repo|app))?`;
+    const first = new RegExp(`^(?:(?:in|for)\\s+(?:the\\s+)?${at}\\s*[,:]?|@${spoken(p.name)}\\s*[,:]?)\\s+(\\S[\\s\\S]*)$`, "i").exec(text);
+    if (first) return { id: p.id, name: p.name, text: first[1] };
+    if (new RegExp(`\\sin\\s+(?:the\\s+)?${at}\\s*[.!?]?$`, "i").test(text)) return { id: p.id, name: p.name, text };
+  }
+  return null;
+}
+
+/** Where `text` goes. A target picked by hand wins; else a command ⌘K would
+ *  run, else a project it names, else a question to the assistant when one
+ *  runs, else it's a new idea. */
+export function petRoute(text: string, t: QuickTargets, picked: PetTarget | null, codex: readonly CodexModel[] = []): PetRoute {
+  const said = text.trim();
+  if (!said) return { to: "nothing" };
+  if (picked) {
+    if (picked.to !== "project") return picked.to === "assistant" && !t.assistant ? { to: "idea", text: said } : { ...picked, text: said };
+    const p = t.projects.find((x) => x.id === picked.id);
+    if (p) return { to: "project", id: p.id, name: p.name, text: said };
+  }
+  // The model's words are kept in what's sent: only the routing skips them.
+  const rest = saidLaunch(said, codex)?.rest || said;
+  if (t.world && !rest.includes("\n")) {
+    const intent = parseIntent(rest, t.world);
+    if (intent.kind === "do" && intent.action.kind === "startTask") {
+      const a = intent.action;
+      if (a.brief.trim()) return { to: "project", id: a.project, name: a.projectName, text: a.brief };
+    } else if (intent.kind === "do") return intent.confirm ? { to: "palette", line: intent.line.replace(/ · ↩ twice$/, "") } : { to: "do", action: intent.action, line: intent.line };
+    if (intent.kind === "pick") return { to: "palette", line: `Several match “${intent.name}”` };
+  }
+  const named = inProject(rest, t.projects);
+  if (named) return { to: "project", id: named.id, name: named.name, text: inProject(said, t.projects)?.text ?? said };
+  if (t.assistant && isQuestion(rest)) return { to: "assistant", text: said };
+  return { to: "idea", text: said };
+}
+
+/** Where it goes, in the line under the box. */
+export function petLine(r: PetRoute, t: QuickTargets): string {
+  switch (r.to) {
+    case "nothing":
+      return "";
+    case "idea":
+      return "Starts a new idea, in no project";
+    case "project":
+      return `Starts a task in ${r.name}`;
+    case "assistant":
+      return `Asks ${t.assistant ?? "the assistant"}`;
+    case "do":
+      return r.line;
+    case "palette":
+      return `${r.line} · ↩ opens ⌘K`;
+  }
+}
+
+// ---- how it looks ----
+
+export type PetMoodNow = "needs" | "ready" | "working" | "idle";
+
+/** What the pet shows for every thread together: one that needs you over
+ *  one that's ready, over one still working. */
+export function petMood(b: { needs: readonly unknown[]; done: readonly unknown[]; working: readonly unknown[] }): { mood: PetMoodNow; count: number } {
+  if (b.needs.length) return { mood: "needs", count: b.needs.length };
+  if (b.done.length) return { mood: "ready", count: b.done.length };
+  if (b.working.length) return { mood: "working", count: b.working.length };
+  return { mood: "idle", count: 0 };
+}
+
+/** What an idea's thread is told with it. */
+export const IDEA_NOTE =
+  "This is a new idea that isn't in a project yet. Think it through with me before building anything. If you write files, put them in a new folder of their own here, named after the idea.";

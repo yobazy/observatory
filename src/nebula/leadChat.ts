@@ -14,8 +14,13 @@ import type { Entry } from "./transcript";
 
 // ---- pets ----
 
+/** The animals a lead can be: the ones with a face drawn for its avatar
+ *  (FACE) and a personality. pixel-pets has more. */
+export const LEAD_KINDS = ["cat", "dog", "turtle", "frog", "leopard", "bobcat", "jaguar"] as const satisfies readonly CritterKind[];
+export type LeadKind = (typeof LEAD_KINDS)[number];
+
 export interface LeadPet {
-  kind: CritterKind;
+  kind: LeadKind;
   coat: string;
 }
 
@@ -24,16 +29,16 @@ export const TOP_PET: LeadPet = { kind: "jaguar", coat: "jaguar" };
 
 /** The animals a project's lead is picked from by default: the everyday
  *  ones, so the big cat stands for the top lead. Any kind can be picked. */
-const EVERYDAY: CritterKind[] = ["cat", "dog", "turtle", "frog"];
+const EVERYDAY: LeadKind[] = ["cat", "dog", "turtle", "frog"];
 
 /** Every animal and coat, in pixel-pets' order. */
-export const PET_CHOICES: (LeadPet & { label: string })[] = (Object.keys(COATS) as CritterKind[]).flatMap((kind) =>
+export const PET_CHOICES: (LeadPet & { label: string })[] = LEAD_KINDS.flatMap((kind) =>
   COATS[kind].map((c) => ({ kind, coat: c.id, label: `${kindLabel(kind)} · ${c.label}` })),
 );
 
 /** Personalities that suit each animal, offered beside free text: the
  *  pet is the lead, so it talks like one. */
-export const PERSONALITY_PRESETS: Record<CritterKind, string[]> = {
+export const PERSONALITY_PRESETS: Record<LeadKind, string[]> = {
   cat: ["dry and brief", "aloof, a little smug, usually right", "curious, notices the small things"],
   dog: ["warm, cheers me on", "eager and loyal, keen to help", "upbeat, celebrates every merge"],
   turtle: ["calm and unhurried", "patient and steady, never rushes me", "plain-spoken, thinks before it talks"],
@@ -44,9 +49,9 @@ export const PERSONALITY_PRESETS: Record<CritterKind, string[]> = {
 };
 
 /** The presets for a pet; any kind without its own gets the cat's. */
-export const personalityPresets = (kind: string): string[] => PERSONALITY_PRESETS[kind as CritterKind] ?? PERSONALITY_PRESETS.cat;
+export const personalityPresets = (kind: string): string[] => PERSONALITY_PRESETS[kind as LeadKind] ?? PERSONALITY_PRESETS.cat;
 
-function kindLabel(kind: CritterKind): string {
+function kindLabel(kind: LeadKind): string {
   return kind[0].toUpperCase() + kind.slice(1);
 }
 
@@ -72,8 +77,8 @@ export function defaultPet(project: string): LeadPet {
 export function validPet(x: unknown): LeadPet | null {
   if (!x || typeof x !== "object") return null;
   const p = x as Partial<LeadPet>;
-  if (typeof p.kind !== "string" || !(p.kind in COATS)) return null;
-  const kind = p.kind as CritterKind;
+  if (typeof p.kind !== "string" || !LEAD_KINDS.includes(p.kind)) return null;
+  const kind = p.kind;
   return { kind, coat: coatFor(kind, typeof p.coat === "string" ? p.coat : null).id };
 }
 
@@ -152,7 +157,7 @@ export interface FaceBox {
 }
 
 const CAT_FACE: FaceBox = { x: 6, y: -1.5, size: 15 };
-export const FACE: Record<CritterKind, FaceBox> = {
+export const FACE: Record<LeadKind, FaceBox> = {
   cat: CAT_FACE,
   leopard: CAT_FACE,
   bobcat: CAT_FACE,
@@ -168,7 +173,7 @@ export const FACE: Record<CritterKind, FaceBox> = {
 export type FaceFrame = "sit" | "blink";
 
 /** The rows of `kind`'s `frame`, for its avatar. */
-export const faceRows = (kind: CritterKind, frame: FaceFrame = "sit") => FRAMES[kind][frame];
+export const faceRows = (kind: LeadKind, frame: FaceFrame = "sit") => FRAMES[kind][frame];
 
 export const petKey = (p: LeadPet) => `${p.kind}:${p.coat}`;
 

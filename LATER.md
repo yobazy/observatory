@@ -199,3 +199,11 @@
 - S142: "start a task to fix X" with no project named could start it in the open thread's project instead of asking which.
 - S143: ⌘K's model fallback was checked in Chromium's browser preview (stand-in server and pc's real Ollama, 0.3 s warm), not the Tauri window: check it there, where the page's origin is tauri://localhost (Ollama's default origins allow it).
 - S144: Quick entry's answer line ("pick B") could read the open decision first and name the option, as ⌘K's row does; today the main window checks it when it runs and the note says why it couldn't.
+
+## Your pet in the corner (S157)
+
+- Float it over every app (a non-activating panel, as for Quick entry above), with its own hotkey. Wanted, after the in-app one has been lived with.
+- "Make it a project" on an idea: move its folder out of Ideas into a project of its own, and its thread with it.
+- The assistant is still the Mac's top lead; pc's assistant (S97) is another one. Decide which the pet is.
+- The pet on the iPhone, where the assistant has no face yet.
+- Keep a picked model on a task waiting in Dispatch.

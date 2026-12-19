@@ -86,8 +86,10 @@ export function useProjectFieldsSync() {
     const t = setTimeout(() => void syncProjectFields(), 500);
     return () => clearTimeout(t);
   }, [cards, projects, ready]);
-  // Another machine's levels: once its projects are in, when it's back, and
-  // when the window comes to the front (the phone may have changed one).
+  // Another machine's levels: once its projects are in, when it's back, when
+  // a lead that decides there was restarted from here, and when the window
+  // comes to the front (the phone may have changed one).
+  const deciders = Object.keys(projects).map((id) => cards[id]?.leadDecides ?? "").join();
   const up = Object.keys(hubs).filter((m) => hubs[m].state === "connected").sort().join("\n");
   useEffect(() => {
     if (!up) return;
@@ -98,7 +100,7 @@ export function useProjectFieldsSync() {
       clearTimeout(t);
       window.removeEventListener("focus", onFocus);
     };
-  }, [up, projects, prefs.permissionsDefault]);
+  }, [up, projects, prefs.permissionsDefault, deciders]);
   useEffect(() => {
     if (isPreview()) return;
     const onFocus = () => getState().link.state === "connected" && void syncProjectFields();

@@ -6,6 +6,7 @@
 // Each says itself in full on hover and to a screen reader.
 import { useState } from "react";
 import { request } from "../nebula/client";
+import { isDetached } from "../nebula/branches";
 import { changedFiles, neverPushed, type GitState } from "../nebula/git";
 import { pushNote } from "../nebula/autopush";
 import { usePushResult } from "../nebula/pushRunner";
@@ -54,7 +55,14 @@ function Chip({ className, said, children }: { className?: string; said: string;
 
 /** Where the branch's code stands, in the order it matters: conflicts, then
  *  uncommitted work, then commits that aren't on the remote yet. */
-export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }) {
+export function GitLine({ git, worktree, compact, landed }: {
+  git: GitState;
+  worktree: Worktree;
+  /** In the narrow list: nothing to say is no line. */
+  compact?: boolean;
+  /** Its PR is merged or closed, so its commits are no longer news. */
+  landed?: boolean;
+}) {
   const pushed = usePushResult(worktree.id);
   if ("error" in git && git.missing) return <MissingLine worktree={worktree} />;
   if ("error" in git) {
@@ -73,7 +81,8 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
         {pushNote(pushed)}
       </span>,
     );
-  if (!git.branch) parts.push(<span className="git-muted">Detached HEAD</span>);
+  // Listed as "detached @ …", its name already says it.
+  if (!git.branch && !isDetached(worktree)) parts.push(<span className="git-muted">Detached HEAD</span>);
   if (git.conflicted > 0) parts.push(<span className="git-warn">{git.conflicted} in conflict</span>);
   const reviewable = files > 0 || (!worktree.is_main && (git.baseAhead ?? 0) > 0);
   const review = (what: string) => ({ onClick: () => showChanges(worktree.id), title: `Review ${what}, in the inspector` });
@@ -137,7 +146,7 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
         </span>
       ),
     );
-  } else if (reviewable && files === 0) {
+  } else if (reviewable && files === 0 && !landed) {
     const n = git.baseAhead ?? 0;
     parts.push(
       <button className="git-reviewable" {...review("what this branch changed")}>
@@ -161,6 +170,7 @@ export function GitLine({ git, worktree }: { git: GitState; worktree: Worktree }
         {git.behind}
       </Chip>,
     );
+  if (parts.length === 0 && compact) return null;
   if (parts.length === 0)
     parts.push(
       <span className="git-muted git-clean">
