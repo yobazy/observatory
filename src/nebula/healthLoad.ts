@@ -4,7 +4,7 @@
 // `observatory://health` event; the machine's two switches; and the
 // per-thread "Don't". The machine decides and acts; this only shows it and
 // passes the switches on. The browser preview has none.
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isPreview } from "./client";
@@ -59,6 +59,12 @@ export const useThreadHealth = (agent: string | undefined): ThreadHealth | null 
   const h = useHealth();
   return agent ? (h.threads[agent] ?? null) : null;
 };
+
+/** The threads stopped at a usage limit whose auto-continue hasn't gone yet. */
+export function useLimitedThreads(): string[] {
+  const { threads } = useHealth();
+  return useMemo(() => Object.values(threads).flatMap((t) => (t.continue && t.continue.state !== "sent" ? [t.agent] : [])), [threads]);
+}
 
 export const useHealthSettings = () => useHealth().settings;
 

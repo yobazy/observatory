@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
+import { answerTo, isQuestion, petLine, petMood, petRoute, saidLaunch } from '../src/nebula/cornerPet.ts';
 
 const CODEX = [
   { slug: 'gpt-6.3-astra', efforts: ['low', 'medium', 'high', 'ultra'] },
@@ -79,6 +79,23 @@ test('a command opens the place, and one that discards work goes through ⌘K', 
   assert.deepEqual(petRoute('archive refund retries', t, null), { to: 'palette', line: 'Archive Refund Retries' });
   // "Start a task in …" is the pet's own start, so it can carry a model.
   assert.deepEqual(petRoute('start a task in storefront to fix the cart', t, null), { to: 'project', id: 'b', name: 'storefront', text: 'fix the cart' });
+});
+
+test('the answer is what was said after your words, not the end of an earlier turn', () => {
+  const asked = { text: 'is the build green?', at: 100 };
+  const busy = [
+    { kind: 'you', text: 'is the build green?', at: 20 },
+    { kind: 'claude', text: 'It was red.', at: 25 },
+    { kind: 'you', text: 'tidy the notes', at: 90 },
+    { kind: 'claude', text: 'Notes tidied.', at: 101 },
+  ];
+  assert.equal(answerTo(busy, asked), null);
+  // Queued, it went in when that turn ended, under a held line.
+  const then = [...busy, { kind: 'you', text: '[observatory] one held\nis the build green?', at: 102 }];
+  assert.equal(answerTo(then, asked), null);
+  const done = [...then, { kind: 'claude', text: 'Looking.', at: 103 }, { kind: 'claude', text: 'Yes, all green.', at: 108 }];
+  assert.equal(answerTo(done, asked), 'Yes, all green.');
+  assert.equal(answerTo([...done, { kind: 'you', text: 'thanks', at: 120 }, { kind: 'claude', text: 'Any time.', at: 121 }], asked), 'Yes, all green.');
 });
 
 test('the pet shows what matters most across the threads', () => {
