@@ -10,7 +10,7 @@
 // one over it. Add existing folder… goes straight to that machine's folders,
 // as Orca's Browse folder goes straight to the picker.
 import { writeClipboard } from "../nebula/clipboard";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flash, getState, useAppState, type State } from "../nebula/store";
 import { machineList } from "../nebula/machines";
 import { IS_WEB } from "../web/platform";
@@ -169,6 +169,7 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const browsing = useRef(false);
 
   async function cloneDest() {
     const theirs = Object.values(getState().projects)
@@ -212,6 +213,10 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
   /** Pick it from that machine's folders, rather than typing its path. An
    *  existing folder is added as it's picked; a clone's is only filled in. */
   async function browse(mode = open) {
+    // Finding where to start asks that machine: a second click meanwhile
+    // would open a second picker.
+    if (browsing.current) return;
+    browsing.current = true;
     // Where a clone would go, when no path's there yet: beside its other projects.
     const from = path.trim() || (await cloneDest().catch(() => null)) || "";
     const start = from.startsWith("/") ? from.replace(/\/[^/]*\/*$/, "") : "";
@@ -228,6 +233,8 @@ export function NotSetUp({ machine, project }: { machine: string | null; project
       if (adds) await add(picked);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      browsing.current = false;
     }
   }
 

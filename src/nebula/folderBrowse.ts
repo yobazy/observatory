@@ -85,6 +85,21 @@ export function matchFolders(folders: string[], filter: string): string[] {
   return [...has.filter((n) => n.toLowerCase().startsWith(f)), ...has.filter((n) => !n.toLowerCase().startsWith(f))];
 }
 
+/** What Enter in the field opens: the first folder that matches, else the
+ *  path as typed; null for a filter nothing matches. `field` is what the
+ *  field says then: nothing once a match is open, or the path ended with a
+ *  /, so the folder it names shows all of its folders rather than the ones
+ *  that match its own name, and a path that can't be opened is still there
+ *  to put right. */
+export function enterField(typed: string, home: string | null, here: Listing | null): { open: string; field: string } | null {
+  const t = typed.trim();
+  if (!t) return null;
+  const to = typedFilter(t, home);
+  const first = here && (!to.dir || to.dir === here.path) && to.filter ? matchFolders(here.folders, to.filter)[0] : undefined;
+  if (first) return { open: childPath(here!.path, first), field: "" };
+  return to.dir ? { open: typedPath(t, home, null), field: t.replace(/\/*$/, "/") } : null;
+}
+
 /** The places to jump to: home, ~/Programming when there's one, and the
  *  folder new projects go in when it's somewhere else. Each place once. */
 export function quickPlaces(home: Listing | null, projectsFolder?: string | null): Crumb[] {

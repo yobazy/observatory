@@ -10,7 +10,7 @@
 // names the folder it picks. Arrows move, Enter opens, Backspace goes up,
 // Esc closes. Plain DOM, so the web shim needs nothing from the app.
 import { invoke } from "./socket";
-import { checkoutSet, childPath, crumbs, folderName, matchFolders, parentPath, quickPlaces, typedFilter, typedPath, type Listing } from "../nebula/folderBrowse";
+import { checkoutSet, childPath, crumbs, enterField, folderName, matchFolders, parentPath, quickPlaces, typedFilter, typedPath, type Listing } from "../nebula/folderBrowse";
 import "./folderPicker.css";
 
 type Call = <T>(cmd: string, args: Record<string, unknown>) => Promise<T>;
@@ -278,12 +278,11 @@ export function pickFolderOnHub(start?: string, o: PickOptions = {}): Promise<st
     // Enter in the field: the first folder that matches, else the path as typed.
     typeRow.onsubmit = (e) => {
       e.preventDefault();
-      const t = path.value.trim();
-      if (!t) return;
-      const to = typedFilter(t, home?.path ?? null);
-      const first = current && (!to.dir || to.dir === current.path) && to.filter ? matchFolders(current.folders, to.filter)[0] : undefined;
-      if (first) void go(childPath(current!.path, first));
-      else if (to.dir) void go(typedPath(t, home?.path ?? null, null), false, true);
+      const to = enterField(path.value, home?.path ?? null, current);
+      if (!to) return;
+      path.value = to.field;
+      filter = "";
+      void go(to.open, false, true);
     };
     // Typing narrows the rows; a path lists its folder once you pause.
     const narrow = () => {

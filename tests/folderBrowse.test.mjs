@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { childPath, crumbs, folderName, matchFolders, parentPath, quickPlaces, typedFilter, typedPath } from '../src/nebula/folderBrowse.ts';
+import { childPath, crumbs, enterField, folderName, matchFolders, parentPath, quickPlaces, typedFilter, typedPath } from '../src/nebula/folderBrowse.ts';
 
 const HOME = '/home/dev';
 
@@ -84,4 +84,26 @@ test('folders match a filter in any case, those that start with it first', () =>
   assert.deepEqual(matchFolders(folders, 'HAV'), ['haven', 'Haven-site', 'old-haven']);
   assert.deepEqual(matchFolders(folders, ' '), folders);
   assert.deepEqual(matchFolders(folders, 'zzz'), []);
+});
+
+test('Enter on a pasted path opens it with all its folders, not the ones matching its own name', () => {
+  // Pasted over the home folder, before /data/repos has been listed.
+  const here = { path: HOME, parent: '/home', folders: ['Programming'], repo: false };
+  const to = enterField('/data/repos/haven', HOME, here);
+  assert.deepEqual(to, { open: '/data/repos/haven', field: '/data/repos/haven/' });
+  const left = typedFilter(to.field, HOME);
+  assert.deepEqual(left, { dir: to.open, filter: '' });
+  assert.deepEqual(matchFolders(['src', 'docs', 'haven-assets'], left.filter), ['src', 'docs', 'haven-assets']);
+  // Before anything is listed, and with ~ or a / at the end.
+  assert.deepEqual(enterField(' /srv/ ', null, null), { open: '/srv', field: '/srv/' });
+  assert.deepEqual(enterField('~', HOME, here), { open: HOME, field: '~/' });
+  assert.deepEqual(enterField('/', HOME, here), { open: '/', field: '/' });
+});
+
+test('Enter opens the first folder that matches and empties the field; a filter nothing matches stays', () => {
+  const here = { path: '/data/repos', parent: '/data', folders: ['my-haven', 'haven'], repo: false };
+  assert.deepEqual(enterField('hav', HOME, here), { open: '/data/repos/haven', field: '' });
+  assert.deepEqual(enterField('/data/repos/hav', HOME, here), { open: '/data/repos/haven', field: '' });
+  assert.equal(enterField('zzz', HOME, here), null);
+  assert.equal(enterField('  ', HOME, here), null);
 });
