@@ -8,8 +8,12 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
 import { isPreview, send } from "./client";
-import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
-import { askKey, isAnswered, leadActs, useLeadActs } from "./leadActions";
+import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
+import { leadActs, useLeadActs } from "./leadActions";
+import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
+import { splitHeld } from "./leadWake";
+import { askedByThread } from "./leadDesk";
+import { openAsks } from "./leadOpenAsks";
 import { leadTerminalKept } from "./projectChat";
 import { getState, listedProject, setState, subscribe, useAppState, type State } from "./store";
 import type { Transcript } from "./transcript";
@@ -36,7 +40,7 @@ let terminal: string | null = null;
 /** A lead's latest reply as last read (the chat, or a status change). */
 export function noteReply(agentId: string, reply: LeadReply | null) {
   const was = replies[agentId];
-  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text)) return;
+  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou))) return;
   replies = { ...replies, [agentId]: reply };
   notify();
 }
@@ -116,7 +120,11 @@ async function readReply(a: Agent): Promise<LeadReply | null> {
   const t: Transcript | null = isPreview()
     ? (await import("./mock")).mockTranscript(getState(), a.id)
     : await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind });
-  return lastReply(t?.entries);
+  // A project's lead has a desk (S149); the top lead's is a chat.
+  if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
+  const reply = lastReply(t?.entries);
+  const before = reply && [...(t?.entries ?? [])].reverse().find((e) => e.kind === "you" && e.n < reply.n);
+  return reply && { ...reply, toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
 }
 
 /** Where each lead runs and the project it's listed under (S44). */
@@ -129,19 +137,31 @@ const placesOf = (s: Pick<State, "agents" | "worktrees" | "projects" | "machineO
 const leadsIn = (s: Pick<State, "agents" | "worktrees" | "projects" | "prefs" | "machineOf" | "repoOf">, cards = allCards()) =>
   leadsOf(cards, s.prefs.topLead, s.agents, s.projects, placesOf(s));
 
+/** What waits on you on a lead's desk: its questions and its asks. */
+export function deskCount(l: Pick<LeadEntry, "agentId" | "projectId" | "acts">, s: State = getState()): number {
+  const open = waitingOnYou(deskRecord(l.agentId), !!s.queue[l.agentId]?.length).open.length;
+  return open + (l.acts ? openAsks(l.agentId, l.projectId, s, leadActs()).length : 0);
+}
+
 function callsFor(leads: LeadEntry[], agents: State["agents"]): Record<string, Call> {
   const out: Record<string, Call> = {};
-  const acts = leadActs();
   for (const l of leads) {
     const reply = replies[l.agentId] ?? null;
-    // The reply's ASK lines the app took and you haven't answered: one it
-    // refused (no such PR, another project's thread) doesn't call you.
-    const outcome = acts.outcomes[l.agentId];
-    const mine = !!reply && outcome?.n === reply.n && (outcome.at === undefined || outcome.at === reply.at);
-    const asks = l.acts && reply && mine ? outcome!.asks.filter((a) => !isAnswered(askKey(l.agentId, reply.n, a, outcome!.at))).length : undefined;
+    if (l.projectId !== null) {
+      // Its desk: what's open stays counted until it's answered or settled,
+      // and only a reply to your own words is unread (S150).
+      const count = deskCount(l);
+      const seen = !!reply && seenCovers(seenInChat(l.agentId), reply);
+      out[l.agentId] = count
+        ? { calling: true, count, why: "ask", seen }
+        : reply?.toYou
+          ? callState({ reply, unseen: !!agents[l.agentId]?.unseen, seen: seenInChat(l.agentId), asks: 0 })
+          : QUIET;
+      continue;
+    }
     // Seen in its chat only: a lead's Read view mark counts entries, which a
     // restarted session numbers from 0 again.
-    out[l.agentId] = callState({ reply, unseen: !!agents[l.agentId]?.unseen, seen: seenInChat(l.agentId), actions: l.acts, asks });
+    out[l.agentId] = callState({ reply, unseen: !!agents[l.agentId]?.unseen, seen: seenInChat(l.agentId) });
   }
   return out;
 }
@@ -159,11 +179,12 @@ export function useLeads(): LeadEntry[] {
 /** Whether each running lead is calling you, by its thread's id. */
 export function useLeadCalls(leads: LeadEntry[]): Record<string, Call> {
   const v = useSyncExternalStore(watch, () => version);
-  const { agents } = useAppState();
-  // An ask answered stops counting.
+  const { agents, queue, prs } = useAppState();
+  // An ask answered stops counting, and so does a question.
   const acts = useLeadActs();
+  const desks = useDeskRecords();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => callsFor(leads, agents), [leads, agents, v, acts]);
+  return useMemo(() => callsFor(leads, agents), [leads, agents, v, acts, desks, queue, prs]);
 }
 
 /** Mount once: reads a lead's latest reply when its thread's status moves,

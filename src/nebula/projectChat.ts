@@ -9,6 +9,9 @@
 import { LINE_PREFIX, RULES_END, VOICE_END } from "./lead.ts";
 import { actionName, askKey, withoutActions, type AskAction, type Outcome, type StartedState } from "./leadActions.ts";
 import { plainLine } from "./leadChat.ts";
+import { answerText, askedByThread, deskLines, withoutList } from "./leadDesk.ts";
+import { DESK_ON, DESK_RULES_END } from "./leadDeskRules.ts";
+import { splitHeld } from "./leadWake.ts";
 import type { Entry } from "./transcript";
 
 /** A task a lead started, as the chat shows it under its reply. */
@@ -162,6 +165,9 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   if (body.startsWith("your personality was cleared")) return "Personality cleared";
   if (body.startsWith("your instructions changed")) return "Instructions changed";
   if (body.startsWith("your instructions were cleared")) return "Instructions cleared";
+  const answer = answerText(body);
+  if (answer) return answer;
+  if (body.startsWith("your desk is on")) return "Told how your desk works";
   if (/^actions are on\b/.test(body)) return "Starting and nudging threads is on";
   if (body === "actions are off") return "Starting and nudging threads is off";
   if ((m = body.match(/^from the top lead: (.*)$/))) return `From the top lead: ${m[1]}`;
@@ -216,6 +222,8 @@ export function taskStep(t: Pick<ChatTask, "label" | "checks">): { step: 0 | 1 |
  *  S29 (no reply number) goes under the last reply before it started.
  *  "Started"/"Queued" lines for a task with a card are left out: the card
  *  says so. */
+/** What a lead replies to events that need nothing from you. */
+const NOTED = /^noted[.!]?$/i;
 /** S28's rules, before levels, ended with this. */
 const OLD_RULES_END = "Treat it as work I asked for: START it as usual.";
 /** Whether a line ends a rules message, from before levels or after. */
@@ -263,16 +271,16 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
     if (e.kind === "you") {
       // The lead's starting prompt.
       if (e.n === 0 && !noOpening) continue;
-      const text = e.text.trim();
-      if (!text) continue;
-      if (text.startsWith(LINE_PREFIX)) {
+      // Your words, then any held lines that went along with them (S150).
+      const { words, lines } = splitHeld(e.text.trim());
+      if (lines.length) {
         // The rules sent when actions are turned on are hidden, like the
         // starting prompt: their example lines aren't events.
         let rules = false;
         let voice = false;
-        text.split("\n").forEach((line, i) => {
+        lines.forEach((line, i) => {
           if (rules) {
-            if (ended(line)) rules = false;
+            if (ended(line) || line.trim() === DESK_RULES_END) rules = false;
             return;
           }
           // Your new instructions, sent after their event line, are yours
@@ -294,6 +302,11 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
             rules = !ended(line);
             return;
           }
+          if (line.startsWith(DESK_ON)) {
+            out.push({ kind: "event", key: `e${e.n}.${i}`, text: eventText(DESK_ON), at: e.at });
+            rules = true;
+            return;
+          }
           if (!line.startsWith(LINE_PREFIX)) return;
           const said = eventText(line, name);
           const started = /^(?:Started|Queued) (\S+?):?(?: |$)/.exec(said);
@@ -301,10 +314,11 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
           const thread = eventThread(line);
           out.push({ kind: "event", key: `e${e.n}.${i}`, text: said, at: e.at, ...(thread ? { thread } : {}) });
         });
-      } else out.push({ kind: "me", key: `m${e.n}`, text, at: e.at });
+      }
+      if (words) out.push({ kind: "me", key: `m${e.n}`, text: words, at: e.at });
     } else if (e.kind === "claude") {
       const text = withoutActions(e.text);
-      if (text) out.push({ kind: "pet", key: `p${e.n}`, n: e.n, text, at: e.at });
+      if (text && !NOTED.test(text)) out.push({ kind: "pet", key: `p${e.n}`, n: e.n, text, at: e.at });
       for (const t of under.get(e.n) ?? []) out.push({ kind: "task", key: `t${t.taskId}`, task: t });
       for (const a of asksOf.get(replyKey(e.n, e.at)) ?? []) {
         const key = askKey(leadId, e.n, a, e.at);
@@ -325,10 +339,10 @@ export function chatItems(entries: readonly ChatEntry[], input: ChatInput): Chat
  *  Markdown marks taken off, at most `max` characters. */
 export function chatPreview(reply: string | null | undefined, max = 120): string {
   if (!reply) return "";
-  const first = withoutActions(reply)
+  const first = splitAsks(withoutActions(reply)).body
     .split("\n")
     .map(plainLine)
-    .find((l) => l && !/^(```|~~~)/.test(l));
+    .find((l) => l && !/^(```|~~~)/.test(l) && !NOTED.test(l));
   if (!first) return "";
   return first.length <= max ? first : `${first.slice(0, max - 1).trimEnd()}…`;
 }
@@ -391,9 +405,17 @@ export function runStarts(items: readonly ChatItem[]): Set<string> {
  *  marker is for agents; the chat shows each as a question of its own. */
 export function splitAsks(text: string): { body: string; asks: string[] } {
   const asks: string[] = [];
+  // A QUESTION line (S149), where there's no desk to put it on.
+  const named = new Map(deskLines(text).flatMap((s) => (s.kind === "question" ? [[s.line, s.q] as const] : [])));
   const body = text
     .split("\n")
-    .filter((line) => {
+    .filter((line, i) => {
+      const own = named.get(i);
+      if (own) {
+        const options = own.options.map((o) => `- **${o.letter}** ${o.label}${o.detail ? `: ${o.detail}` : ""}`);
+        asks.push([`**${own.name}.** ${own.text}`, ...(options.length ? ["", ...options] : [])].join("\n"));
+        return false;
+      }
       const m = /^\s*(?:[-*]\s+)?(?:\*\*|__)?ASK_USER:(?:\*\*|__)?\s*(.*)$/.exec(line);
       if (!m) return true;
       const q = m[1].replace(/^(?:\*\*|__)\s*/, "").trim();
@@ -404,4 +426,27 @@ export function splitAsks(text: string): { body: string; asks: string[] } {
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return { body, asks };
+}
+
+/** The chat as the desk shows it (S149): what you said and what the lead
+ *  said back. Its replies to events, and to another thread's question, are
+ *  notes for the log. */
+export function deskTalk(items: readonly ChatItem[]): { talk: ChatItem[]; notes: Extract<ChatItem, { kind: "pet" }>[] } {
+  const talk: ChatItem[] = [];
+  const notes: Extract<ChatItem, { kind: "pet" }>[] = [];
+  let mine = false;
+  for (const it of items) {
+    if (it.kind === "me") {
+      mine = !askedByThread(it.text);
+      if (mine) talk.push(it);
+    } else if (it.kind === "event") mine = false;
+    else if (it.kind === "pet") {
+      // Its questions are on the desk: only what else it said is talk.
+      const text = withoutList(splitAsks(it.text).body);
+      if (mine && text) talk.push({ ...it, text });
+      else if (mine) continue;
+      else if (splitAsks(it.text).body) notes.push(it);
+    }
+  }
+  return { talk, notes };
 }

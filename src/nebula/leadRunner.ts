@@ -24,8 +24,6 @@ import {
   cleanInstructions,
   cleanPersonality,
   deliver,
-  eventLine,
-  eventNeed,
   carryUnknown,
   isLeadThread,
   leadEvents,
@@ -73,6 +71,7 @@ import {
   type AskAction,
   type DecideContext,
   type PassTarget,
+  type Report,
   type LeadTask,
 } from "./leadActions";
 import { latestReply, watchLeadCalls } from "./leadCalls";
@@ -86,13 +85,18 @@ import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
 import { followReports, openAsk, sendReply } from "./workerReportRunner";
 import { deliverLogged, logHandoff } from "./traffic";
+import { lineFor } from "./leadEventLine";
+import { carriedQuestions } from "./leadDesk";
+import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./leadDeskStore";
+import { oncePerPr, reportWakes, wakes, type Minding } from "./leadWake";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
-import { loadTriage } from "./triage";
-import { failedCount, loadReviews, type ReviewRecords } from "./review";
-import { summarize, type Turn } from "./turnsummary";
+import { loadReviews, type ReviewRecords } from "./review";
 import type { Agent } from "./types";
+
+/** How long after a nudge a lead still waits to hear from the thread. */
+const MINDED_MS = 24 * 60 * 60_000;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -121,56 +125,6 @@ export function snapshot(s: Pick<State, "agents" | "worktrees" | "prs" | "projec
   return out;
 }
 
-async function turnSummary(a: Agent): Promise<string> {
-  if (!a.session_id || (a.kind !== "claude" && a.kind !== "codex")) return "";
-  const st = getState();
-  const turn = isPreview()
-    ? (await import("./mock")).mockTurn(st, a.id)
-    : await invoke<Turn | null>("thread_turn", { session: a.session_id, kind: a.kind }).catch(() => null);
-  if (!turn) return "";
-  return summarize(turn, st.worktrees[a.worktree_id]?.path ?? "", a.status === "needs_feedback")
-    .headline.map((p) => p.text)
-    .join(" · ");
-}
-
-async function lineFor(e: LeadEvent): Promise<string | null> {
-  const s = getState();
-  const a = s.agents[e.threadId];
-  if (!a) return null;
-  const raised = loadStuck()[a.id]?.raised;
-  const record = loadTriage()[a.id];
-  const fresh = record?.key.startsWith(`${a.status}|${a.status_changed_at}|`);
-  const rev = loadReviews()[a.id];
-  const failed =
-    raised?.reason ??
-    (rev?.state === "failed" ? [failedCount(rev.failures.length), rev.failures[0]].filter(Boolean).join(": ") : null);
-  const summary = fresh || (e.kind === "failed" && failed) || e.kind === "CI failed" || e.kind === "CI passed" ? "" : await turnSummary(a).catch(() => "");
-  const found = s.prs[a.worktree_id];
-  const url = found?.kind === "found" && found.pr.number === e.pr ? found.pr.url : undefined;
-  return eventLine({
-    kind: e.kind,
-    title: a.name,
-    branch: (() => {
-      const wt = s.worktrees[a.worktree_id];
-      return wt ? worktreeName(wt) : "?";
-    })(),
-    agentId: a.id,
-    // A CI failure is about its checks, by name.
-    need:
-      e.kind === "CI failed"
-        ? (e.failing ?? []).join(", ") || "a check"
-        : e.kind === "CI passed"
-          ? "every check passed"
-          : eventNeed(e.kind, a, record, failed, summary),
-    pr: e.kind === "PR opened" ? openPr(found) : e.pr !== undefined ? { number: e.pr, url } : null,
-  });
-}
-
-/** The PR a worktree's lookup found, for its `PR opened` line. */
-function openPr(p: State["prs"][string] | undefined): { number: number; url: string } | null {
-  return p?.kind === "found" ? { number: p.pr.number, url: p.pr.url } : null;
-}
-
 /** One send at a time per lead, so a line can't race the one before it. */
 const chains = new Map<string, Promise<unknown>>();
 function inTurn(leadId: string, job: () => Promise<unknown>) {
@@ -191,14 +145,27 @@ function leadQueue(leadId: string, lead: Agent): LeadQueue {
   };
 }
 
-async function send(leadId: string, events: LeadEvent[]) {
+async function send(leadId: string, all: LeadEvent[]) {
+  const started = tasksOf(getState().worktrees[getState().agents[leadId]?.worktree_id ?? ""]?.project_id ?? "");
+  const since = Date.now() - MINDED_MS;
+  const minding: Minding = {
+    started: (id) => started.some((t) => t.agentId === id),
+    nudged: (id) => leadActs().nudges.some((n) => n.leadId === leadId && n.agentId === id && n.at >= since),
+  };
+  const events = oncePerPr(all);
   const lines = await Promise.all(events.map((e) => lineFor(e).catch(() => null)));
-  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i] }] : []));
+  const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding) }] : []));
   const lead = getState().agents[leadId];
   // Stopped meanwhile: nothing goes.
   if (!lead || lead.archived) return;
+  // What the desk already shows waits for the next line it must act on (S150).
+  holdLines(leadId, items.filter((i) => !i.now).map((i) => i.line));
+  const going = items.filter((i) => i.now);
+  if (!going.length) return;
+  const first = preamble(leadId);
   // Each line goes in the traffic log too (S39), from its thread.
-  await deliverLogged(leadId, items, leadQueue(leadId, lead));
+  await deliverLogged(leadId, [...first.map((line) => ({ from: null, line })), ...going], leadQueue(leadId, lead));
+  wentAlong(leadId, first);
 }
 
 /** A running lead's old thread, archived before Restart starts a new one,
@@ -249,8 +216,9 @@ export async function startProjectLead(
         createAgent({ worktree: main.id, kind, settings, prompt, preset: { name: "Lead", kind, model }, select: false }),
       save: (lead) => saveLead(projectId, { ...lead, ...keep }, opts.base),
     },
-    answerRules({ name: leadName(project.name), notes: opts.notes }),
+    [...answerRules({ name: leadName(project.name), notes: opts.notes }), carriedQuestions(standing(before?.agentId))],
   );
+  handOver(before?.agentId, lead.agentId);
   // Its guard comes from scopes.json (scopesRunner.ts), rewritten as the
   // new agent shows up.
   return { ...lead, ...keep };
@@ -408,18 +376,34 @@ export function setLeadModel(projectId: string, lead: CardLead, model: string) {
 
 // ---- action lines (S28) ----
 
-/** Send report lines to a lead, batched with its other [observatory] lines. */
-function tell(leadId: string, lines: string[]) {
-  if (!lines.length) return Promise.resolve();
+/** Send lines to a lead, batched with its other [observatory] lines and,
+ *  for a project's lead, whatever was held for its next wake (S150). True
+ *  once they've gone or wait in its queue; a failure is flashed. */
+export function tell(leadId: string, lines: string[]): Promise<unknown> {
+  if (!lines.length) return Promise.resolve(true);
   return inTurn(leadId, async () => {
     const lead = getState().agents[leadId];
-    if (lead && !lead.archived) await deliver(lines, leadQueue(leadId, lead));
+    if (!lead || lead.archived) return false;
+    const first = projectLead(leadId) ? preamble(leadId) : [];
+    await deliver([...first, ...lines], leadQueue(leadId, lead));
+    wentAlong(leadId, first);
+    return true;
   });
+}
+
+/** What came of a lead's action lines: logged on its desk, and sent to it
+ *  now only when there's something in it to act on. */
+function tellReports(leadId: string, reports: Report[]) {
+  const lines = reports.map(reportLine);
+  noteDid(leadId, lines);
+  if (reports.some(reportWakes)) return tell(leadId, lines);
+  holdLines(leadId, lines);
+  return Promise.resolve();
 }
 
 /** The project a lead runs for, and its card's lead, or null for the top
  *  lead and anything else. */
-function projectLead(leadId: string): { projectId: string; lead: CardLead } | null {
+export function projectLead(leadId: string): { projectId: string; lead: CardLead } | null {
   for (const [projectId, card] of Object.entries(allCards())) if (card.lead?.agentId === leadId) return { projectId, lead: card.lead };
   return null;
 }
@@ -528,7 +512,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   });
   const outcome = { n, ...(at !== undefined ? { at } : {}), lines: done.lines, asks: done.asks };
   updateLeadActs((x) => ({ outcomes: { ...x.outcomes, [leadId]: outcome }, history: [...x.history, { ...outcome, leadId }] }));
-  await tell(leadId, done.reports.map(reportLine));
+  await tellReports(leadId, done.reports);
 }
 
 /** Lead-started tasks that have launched (or failed to) since last told. */
@@ -542,16 +526,16 @@ function followStarts() {
       updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.taskId === rec.taskId ? { ...t, ...patch, told: true } : t)) }));
     if (!task) {
       mark({});
-      void tell(rec.leadId, [reportLine({ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason: "it was taken off the Dispatch board" })]);
+      void tellReports(rec.leadId, [{ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason: "it was taken off the Dispatch board" }]);
     } else if (task.state === "failed") {
       mark({});
-      void tell(rec.leadId, [reportLine({ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason: task.note ?? "its launch failed" })]);
+      void tellReports(rec.leadId, [{ kind: "refused", action: { kind: "start", branch: rec.branch, brief: "" }, reason: task.note ?? "its launch failed" }]);
     } else if (task.state === "launched" && task.agentId) {
       const agent = s.agents[task.agentId];
       // The branch it got: a name already taken gets a suffix.
       const branch = (agent && s.worktrees[agent.worktree_id]?.branch) || rec.branch;
       mark({ agentId: task.agentId, branch });
-      void tell(rec.leadId, [reportLine({ kind: "started", branch, agentId: task.agentId })]);
+      void tellReports(rec.leadId, [{ kind: "started", branch, agentId: task.agentId }]);
     }
   }
 }
@@ -613,7 +597,7 @@ export function answerLeadAsk(leadId: string, n: number, ask: AskAction, yes: bo
       if (!a) throw new Error("that thread is gone");
       closeThread(a);
     },
-    tell: (line) => tell(leadId, [line]),
+    tell: (line) => (noteDid(leadId, [line]), tell(leadId, [line])),
   });
 }
 

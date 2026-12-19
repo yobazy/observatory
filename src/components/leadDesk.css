@@ -1,0 +1,456 @@
+/* A project lead's desk (LeadDesk.tsx, S149): the lead's line, what needs you
+   and what you've said to each other on the left, the project's work down the
+   right. Sized by the column it's in, not the window. */
+.desk {
+  container: desk / inline-size;
+}
+.desk-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 320px);
+  min-height: 0;
+}
+.desk-main,
+.desk-side {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.desk-main {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 28px 24px;
+}
+.desk-main > * {
+  flex: none;
+  width: 100%;
+  max-width: 680px;
+  margin-inline: auto;
+}
+.desk-side {
+  padding: 20px 14px 24px;
+  border-left: 1px solid var(--line);
+  background: var(--grain), color-mix(in oklab, var(--night) 70%, var(--panel));
+}
+
+/* The lead's line and, under it, what the app knows. */
+.desk-now {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.desk-now.is-unsaid {
+  color: var(--muted);
+}
+.desk-facts > :first-child {
+  margin-right: 8px;
+}
+.desk-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.desk .tone-run,
+.desk .tone-running {
+  color: var(--st-running);
+}
+.desk .tone-bad,
+.desk .tone-error {
+  color: var(--st-error);
+}
+.desk .tone-ok,
+.desk .tone-done {
+  color: var(--st-done);
+}
+.desk .tone-wait {
+  color: var(--st-waiting);
+}
+.desk .tone-merged {
+  color: var(--st-merged);
+}
+.desk .tone-idle {
+  color: var(--muted);
+}
+
+/* The questions: their names, then the open one on the one raised plate. */
+.desk-needs {
+  display: grid;
+  gap: 10px;
+}
+.desk-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.desk-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--muted);
+  font: 500 12.5px var(--ui);
+  cursor: pointer;
+  transition:
+    background-color var(--t-micro) var(--ease-smooth),
+    color var(--t-micro) var(--ease-smooth);
+}
+.desk-name:hover {
+  background: color-mix(in oklab, var(--raised) 60%, transparent);
+  color: var(--text);
+}
+.desk-name.is-on {
+  background: var(--raised);
+  color: var(--st-waiting);
+}
+.desk-name:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.desk-name-pick {
+  color: var(--st-done);
+  font-weight: 600;
+}
+.desk-plate {
+  display: grid;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: var(--r-lg);
+  background: var(--grain), var(--raised);
+  animation: desk-in var(--t-ui) var(--ease-snappy);
+}
+.desk-plate:focus {
+  outline: none;
+}
+.desk-plate:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 45%, transparent);
+}
+@keyframes desk-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--shift-view));
+  }
+}
+.desk-plate-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.desk-plate-top b {
+  color: var(--st-waiting);
+  font-weight: 600;
+}
+.desk-about {
+  color: var(--muted);
+  font-size: 12px;
+}
+.desk-plate h2 {
+  margin: 0;
+  font: 600 19px/1.35 var(--ui);
+  color: var(--text);
+  text-wrap: pretty;
+}
+.desk-why {
+  margin: -6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.desk-wait {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.desk-plate .rd-q {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.desk-plate .rd-pick-label small {
+  margin-left: 8px;
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+/* Only your pick looks picked; the lead's is said in words. The letters sit
+   by the labels they stand for. */
+.desk-plate .rd-pick.is-default:not(.is-on) {
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.desk-plate .rd-pick {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+.desk-plate .rd-pick-text {
+  order: 1;
+}
+.desk-plate .rd-pick-key,
+.desk-plate .rd-pick.is-default .rd-pick-key {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: 500 11.5px var(--ui);
+}
+.desk-plate .rd-pick-mark {
+  margin-top: 3px;
+}
+.desk-plain {
+  padding: 6px 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.desk-plain:hover:not(:disabled) {
+  color: var(--text);
+}
+.desk .chat-head h1 {
+  flex-shrink: 0;
+}
+.desk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.desk-foot .chat-yes:disabled {
+  background: color-mix(in oklab, var(--t) 22%, transparent);
+  color: var(--muted);
+}
+.desk-foot .btn kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.desk-foot kbd {
+  margin-left: 6px;
+  font: 500 12px var(--ui);
+}
+.desk-step kbd {
+  font-size: 14px;
+}
+.desk-step {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.desk-own {
+  display: flex;
+  gap: 8px;
+}
+.desk-own input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--text);
+  font: 13px var(--ui);
+}
+.desk-own input:focus {
+  outline: none;
+  border-color: color-mix(in oklab, var(--t) 60%, transparent);
+}
+.desk-receipt,
+.desk-reading {
+  margin-block: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.desk-receipt {
+  animation: desk-in var(--t-ui) var(--ease-snappy);
+}
+.desk-receipt span {
+  color: var(--st-done);
+}
+.desk-receipt b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* What you two said. */
+.desk-talk {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.desk-talk .chat-say.is-pet {
+  max-width: 100%;
+}
+.desk-earlier {
+  align-self: center;
+  font-size: 12px;
+}
+
+/* The work: one lane after another, each row a thread or a branch. */
+.desk-lane .group-btn {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12px;
+}
+.desk-work .group + .group,
+.desk-work + .group {
+  margin-top: 14px;
+}
+.desk-lane.is-needs .group-btn {
+  color: var(--st-waiting);
+}
+.desk-lane.is-failed .group-btn {
+  color: var(--st-error);
+}
+.desk-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  width: 100%;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  font: 13px var(--ui);
+  text-align: left;
+  cursor: pointer;
+}
+.desk-row:hover,
+.desk-log-row[type="button"]:hover {
+  background: color-mix(in oklab, var(--raised) 70%, transparent);
+}
+.desk-row:focus-visible,
+.desk-log-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.desk-row > :first-child {
+  grid-row: 1 / 3;
+}
+.desk-row-name,
+.desk-row-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.desk-row-name {
+  font-weight: 500;
+}
+.desk-row-age {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.desk-row-sub {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: 12px;
+}
+.desk-row-branch {
+  font: 11.5px var(--mono);
+}
+.desk-none,
+.desk-held {
+  margin: 14px 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.desk-none {
+  margin-top: 0;
+}
+.desk-quiet {
+  margin: 12px 6px 0;
+  font-size: 12px;
+}
+.desk-log-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 6px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--muted);
+  font: 12px/1.45 var(--ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+button.desk-log-row {
+  cursor: pointer;
+}
+.desk-log-row.is-answer {
+  color: var(--text);
+}
+.desk-log-at {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Words that answer a question by its name say so before they go. */
+.desk-compose {
+  flex-wrap: wrap;
+}
+.desk-spoken {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.desk-spoken b {
+  color: var(--st-waiting);
+  font-weight: 600;
+}
+
+/* Too narrow for both: one scroll, the work under the questions. */
+@container desk (max-width: 800px) {
+  .desk-body {
+    display: block;
+    overflow-y: auto;
+  }
+  .desk-main,
+  .desk-side {
+    overflow: visible;
+  }
+  .desk-main {
+    padding: 16px 16px 18px;
+  }
+  .desk-side {
+    padding: 16px;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .chat-acts {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .desk-name {
+    transition: none;
+  }
+}

@@ -12,10 +12,9 @@ src/components/DispatchBoard.tsx	684
 src/components/Inbox.tsx	666
 src/components/MapView.tsx	783
 src/components/Preview.tsx	785
-src/components/ProjectChat.tsx	677
 src/components/Settings.tsx	813
 src/nebula/leadActions.ts	608
-src/nebula/leadRunner.ts	716
-src/nebula/mock.ts	1091
+src/nebula/leadRunner.ts	700
+src/nebula/mock.ts	1029
 src/nebula/replycard.ts	635
 src/nebula/router.ts	622

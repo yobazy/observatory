@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  The demo video's composition (HyperFrames): the recording in a window, one
+  push in and one pull back, a drawn cursor and a caption above. make.mjs
+  records the preview, copies this beside the recording as take/index.html
+  and fills in %LENGTH% and take.js, the log of what happened when. Points in
+  the log are pixels on the recorded page.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1200" />
+    <title>Observatory demo</title>
+    <script src="gsap.min.js"></script>
+    <script src="take.js"></script>
+    <style>
+      @font-face {
+        font-family: "Geist Variable";
+        src: url("geist.woff2") format("woff2");
+        font-weight: 100 900;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1200px; overflow: hidden; background: #090c14; }
+      #root { position: relative; width: 1920px; height: 1200px; overflow: hidden; }
+      /* The recording is 8:5, like the window. */
+      #window {
+        position: absolute; left: 92px; top: 116px; width: 1736px; height: 1085px;
+        overflow: hidden; border: 1px solid #303545; border-bottom: 0; border-radius: 16px 16px 0 0;
+        background: #121623;
+      }
+      #camera { position: absolute; inset: 0; transform-origin: 0 0; }
+      #camera video { position: absolute; inset: 0; width: 100%; height: 100%; }
+      #cursor { position: absolute; left: 0; top: 0; width: 34px; height: 34px; transform-origin: 4px 3px; }
+      .caption {
+        position: absolute; left: 92px; top: 34px; opacity: 0;
+        font: 500 40px/48px "Geist Variable", sans-serif; letter-spacing: -0.6px; color: #f1ede5; white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="demo" data-start="0" data-duration="%LENGTH%" data-width="1920" data-height="1200">
+      <div id="window">
+        <div id="camera">
+          <video id="recording" src="recording.mp4" data-start="0" data-duration="%LENGTH%" data-track-index="0" muted playsinline></video>
+          <svg id="cursor" viewBox="0 0 22 22">
+            <path d="M3 2 L3 18 L7.5 14 L10.5 20.5 L13 19.4 L10 13 L16 13 Z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </div>
+      <div id="captions"></div>
+    </div>
+    <script>
+      const { view, cursor, clicks, camera, captions, length } = window.TAKE;
+      const W = 1734;
+      const H = 1084;
+      const k = W / view.width;
+      const tl = gsap.timeline({ paused: true });
+
+      // Each shot puts its point in the middle, as far as the edges allow.
+      for (const shot of camera) {
+        const x = Math.min(0, Math.max(W - W * shot.zoom, W / 2 - shot.x * k * shot.zoom));
+        const y = Math.min(0, Math.max(H - H * shot.zoom, H / 2 - shot.y * k * shot.zoom));
+        tl.to("#camera", { scale: shot.zoom, x, y, duration: 1.1, ease: "power2.inOut" }, shot.t);
+      }
+
+      tl.set("#cursor", { x: cursor[0].x * k - 4, y: cursor[0].y * k - 3 }, 0);
+      for (const to of cursor.slice(1)) tl.to("#cursor", { x: to.x * k - 4, y: to.y * k - 3, duration: to.takes, ease: "power2.inOut" }, to.t);
+      for (const t of clicks) tl.to("#cursor", { scale: 0.86, duration: 0.08, repeat: 1, yoyo: true }, t - 0.06);
+
+      captions.forEach((c, i) => {
+        const el = document.createElement("p");
+        el.className = "caption";
+        el.id = `caption-${i}`;
+        el.textContent = c.text;
+        document.getElementById("captions").append(el);
+        tl.to(el, { opacity: 1, duration: 0.25 }, c.t);
+        const next = captions[i + 1]?.t;
+        if (next) tl.to(el, { opacity: 0, duration: 0.2 }, next - 0.2);
+      });
+      tl.set({}, {}, length);
+      window.__timelines = window.__timelines || {};
+      window.__timelines["demo"] = tl;
+    </script>
+  </body>
+</html>

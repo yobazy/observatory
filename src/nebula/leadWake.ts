@@ -1,0 +1,85 @@
+// Which events wake a lead (S150). The desk shows threads, PRs and checks
+// live, so most events need nothing said: they're held, and go with the next
+// line the lead must act on or with your next message. Kept free of the app
+// so its tests run under plain Node.
+import { LINE_PREFIX, type LeadEvent } from "./lead.ts";
+import type { Report } from "./leadActions.ts";
+
+/** What a lead's own threads are to it. */
+export interface Minding {
+  /** A thread it started (S28): its DONE report wakes it, not its turns. */
+  started: (threadId: string) => boolean;
+  /** A thread it nudged lately: it's waiting to hear. */
+  nudged: (threadId: string) => boolean;
+}
+
+/** Whether an event is for the lead to act on now. Something broke, always;
+ *  a thread it's minding moved on; anything else the desk already shows. */
+export function wakes(e: Pick<LeadEvent, "kind" | "threadId">, m: Minding): boolean {
+  const mine = m.started(e.threadId);
+  switch (e.kind) {
+    case "failed":
+    case "CI failed":
+      return true;
+    case "CI passed":
+    case "PR merged":
+    case "safe to close":
+      return mine || m.nudged(e.threadId);
+    case "finished":
+      return !mine && m.nudged(e.threadId);
+    case "needs you":
+    case "PR opened":
+      return false;
+  }
+}
+
+/** Whether what came of an action line is for the lead to act on: what was
+ *  refused, and your answer to what it asked. */
+export const reportWakes = (r: Report) => r.kind === "refused" || r.kind === "answered";
+
+/** One event per PR: every thread on its branch raises the same one. */
+export function oncePerPr(events: LeadEvent[]): LeadEvent[] {
+  const seen = new Set<string>();
+  return events.filter((e) => {
+    if (e.pr === undefined) return true;
+    const key = `${e.leadId}|${e.kind}|${e.pr}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Held lines kept per lead. */
+export const MAX_HELD = 40;
+
+/** What a held line is about: its kind and its thread, so a thread that ends
+ *  ten turns is one line, its latest. */
+function topic(line: string): string {
+  const body = line.slice(LINE_PREFIX.length);
+  const kind = /^(finished|needs you|safe to close|PR opened|CI passed|PR merged)(?: #\d+)?:/.exec(body)?.[1];
+  const thread = /\(agent ([\w-]+)\)/.exec(body)?.[1];
+  return kind && thread ? `${kind}|${thread}` : body;
+}
+
+/** `held` with `lines` after it, the newest of each topic, the oldest dropped
+ *  past MAX_HELD. */
+export function hold(held: readonly string[], lines: readonly string[]): string[] {
+  const out = new Map<string, string>();
+  for (const line of [...held, ...lines]) {
+    const key = topic(line);
+    out.delete(key);
+    out.set(key, line);
+  }
+  return [...out.values()].slice(-MAX_HELD);
+}
+
+/** Your message with the held lines under it, so the lead answers from how
+ *  things are now. */
+export const withHeld = (text: string, held: readonly string[]) => (held.length ? `${text.trimEnd()}\n\n${held.join("\n")}` : text);
+
+/** A message of yours without the held lines under it, and those lines. */
+export function splitHeld(text: string): { words: string; lines: string[] } {
+  if (text.trimStart().startsWith(LINE_PREFIX)) return { words: "", lines: text.split("\n") };
+  const at = text.indexOf(`\n\n${LINE_PREFIX}`);
+  return at < 0 ? { words: text, lines: [] } : { words: text.slice(0, at), lines: text.slice(at + 2).split("\n") };
+}

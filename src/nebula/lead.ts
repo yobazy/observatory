@@ -8,7 +8,7 @@
 import type { CardLead, Cards } from "./cards";
 import type { AgentStatus } from "./types";
 import { levelName, LEVELS, STAY_QUICK, type LeadLevel } from "./leadLevel.ts";
-import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
+import { DESK_RULES } from "./leadDeskRules.ts";
 
 export type LeadEventKind = "finished" | "failed" | "needs you" | "PR opened" | "CI failed" | "CI passed" | "PR merged" | "safe to close";
 
@@ -432,10 +432,10 @@ export function leadPrompt(p: LeadPromptInput, extra: string[] = []): string {
     `Your notes live in ${p.notes}, outside the repo. Create the file (and its folder) if it isn't there, and read it now. Keep it current: what each task is for, what finished, what failed and why, open PRs, decisions I made, and what should happen next. Keep it short enough to reread.`,
     `Observatory sends you one line per event, several at once when they piled up while you were busy:
 [observatory] <event>: <thread title> on <branch> (agent <id>): <what it needs, or its turn summary>
-The events are: finished (its turn ended), failed (it's stuck on the same error, near its budget, or failed review), needs you (it's waiting on me), PR opened (written "PR opened #<number>:", with the PR's link after the agent id), CI failed (written "CI failed #<number>:", ending with the failing checks), CI passed (written "CI passed #<number>:", its checks went green), PR merged (written "PR merged #<number>:"), and safe to close (its last reply says ✅ Safe to close). For each line, update your notes. Reply in a sentence or two; don't wait for me.`,
+The events are: finished (its turn ended), failed (it's stuck on the same error, near its budget, or failed review), needs you (it's waiting on me), PR opened (written "PR opened #<number>:", with the PR's link after the agent id), CI failed (written "CI failed #<number>:", ending with the failing checks), CI passed (written "CI passed #<number>:", its checks went green), PR merged (written "PR merged #<number>:"), and safe to close (its last reply says ✅ Safe to close). For each line, update your notes; don't wait for me.`,
+    DESK_RULES,
     levelRules(p.level ?? 2, p.maxTasks ?? 2),
     isObservatory({ name: p.project, path: p.path }) ? REPORTS_IN : "",
-    NEEDS_YOU_REASONS,
     ...extra,
     // Yours goes last, after every one of the app's rules.
     voiceSection(p),

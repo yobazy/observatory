@@ -537,7 +537,7 @@ function LeadsSettings() {
                 className="link-btn"
                 onClick={() => openLeadChat(agent.id)}
               >
-                Open its chat
+                Open its desk
               </button>
             )}
             <button
