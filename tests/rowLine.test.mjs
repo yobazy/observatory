@@ -37,3 +37,9 @@ test("a thread started at its oldest prompt kept, in ms whichever unit nebula se
   assert.equal(startedAt([{ text: 'b', submitted_at: 1_700_000_100 }, { text: 'a', submitted_at: 1_700_000_000 }]), 1_700_000_000_000);
   assert.equal(startedAt([{ text: 'a', submitted_at: 1_700_000_000_000 }]), 1_700_000_000_000);
 });
+
+test("a pasted prompt's second line is its words, without the paste's tags", () => {
+  const text = '<pasted_content id="777b">\nFree disk on pc\n</pasted_content id="777b">\n\nthen report';
+  assert.equal(rowDetail(A('finished', [text]), null, null, 'cart'), 'Free disk on pc then report');
+  assert.equal(rowDetail(A('finished', ['<pasted_content id="1"></pasted_content>']), null, null, 'cart'), 'cart');
+});
