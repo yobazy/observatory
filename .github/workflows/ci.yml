@@ -9,15 +9,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  # A new push to a PR replaces its run. On main each commit keeps its own:
+  # release.sh asks whether the one it's tagging passed.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: check
     # The app only builds for macOS, so CI runs there too.
     runs-on: macos-latest
-    # A run takes about 3 minutes; this stops a hung one from burning runner time.
+    # A run takes about 5 minutes; this stops a hung one from burning runner time.
     timeout-minutes: 15
     env:
       CARGO_TERM_COLOR: always
@@ -37,6 +39,10 @@ jobs:
       # so this runs before any cargo step.
       - name: Typecheck and build the frontend
         run: npm run build
+
+      # The phone's page, which only a release builds otherwise (release.sh).
+      - name: Build the web page
+        run: npm run build:web
 
       - name: Test the frontend
         run: npm test

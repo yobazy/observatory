@@ -8,11 +8,10 @@ import { holdsPrWork } from "../nebula/autoclean";
 import { evaluate, type Verdict } from "../nebula/cleanupPolicy";
 import { gitKeeps } from "../nebula/cleanupRunner";
 import { cleanUp } from "../nebula/prs";
-import { columns, filterCards, prWord, stageCards, STAGES, tagsOn, type Stage, type StageCard, type StagePr } from "../nebula/stages";
-import { flash, getState, listedProject, setState, sortedProjects, threadAgents, useAppState, type State } from "../nebula/store";
+import { columns, filterCards, prTone, prWord, STAGES, tagsOn, type Stage, type StageCard, type StagePr } from "../nebula/stages";
+import { cardsOf } from "../nebula/stagesNow";
+import { flash, getState, setState, sortedProjects, useAppState, type State } from "../nebula/store";
 import { relativeTime, statusLine } from "../nebula/status";
-import { threadTagsOf } from "../nebula/threadtags";
-import { staleMs } from "../nebula/triage";
 import { ConfirmDialog, type ConfirmDialogSpec } from "./Dialogs";
 import { useOverlayKeys } from "./Overlay";
 import { ThreadPlate } from "./Plate";
@@ -21,29 +20,6 @@ import { RailButton } from "./RailButton";
 import { AgentDot } from "./StatusDot";
 import "../stages.css";
 import { Empty, newTask, ToneMark, type MarkKind } from "./Marks";
-
-/** The board's cards from the app's state now. */
-function cardsOf(s: State, now: number): StageCard[] {
-  const prs: Record<string, StagePr | null> = {};
-  const lastCommit: Record<string, number> = {};
-  for (const id of Object.keys(s.worktrees)) {
-    const p = s.prs[id];
-    prs[id] = p?.kind === "found" ? p.pr : null;
-    const g = s.git[id];
-    if (g && !("error" in g) && g.lastCommit) lastCommit[id] = g.lastCommit.time * 1000;
-  }
-  return stageCards({
-    worktrees: Object.values(s.worktrees),
-    threads: threadAgents(s).map((a) => ({ ...a, tags: threadTagsOf(s.prefs, a.id) })),
-    prs,
-    lastCommit,
-    held: new Set(Object.keys(s.limits)),
-    stalled: new Set(Object.keys(s.stalls)),
-    listedAs: (id) => listedProject(s, id),
-    staleMs: staleMs(s.prefs.triageStaleDays),
-    now,
-  });
-}
 
 /** Merged branches on this machine the cleanup policy would remove now, or why each stays. */
 function mergedVerdicts(s: State, now: number): Map<string, Verdict> {
@@ -201,15 +177,6 @@ export function StagesView() {
       {dialog && <ConfirmDialog d={dialog} onClose={() => setDialog(null)} />}
     </section>
   );
-}
-
-/** The PR's tone on a card: red when something's wrong, green when ready, purple once merged. */
-function prTone(pr: StagePr): string {
-  if (pr.state === "merged") return "merged";
-  if (pr.state === "closed" || pr.state === "draft") return "idle";
-  if (pr.conflicts || pr.checks === "failing" || pr.review === "changes") return "error";
-  if (pr.checks === "pending") return "running";
-  return pr.review === "approved" || pr.checks === "passing" ? "done" : "idle";
 }
 
 /** A PR's checks as a glyph: ✓ green, ✕ failing, • running. */

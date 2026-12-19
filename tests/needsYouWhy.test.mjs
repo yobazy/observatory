@@ -46,9 +46,8 @@ test("Every prompt the app writes for an agent asks for the why after each Needs
   const { fixPrompt } = await import('../src/nebula/automationsFix.ts');
   const { buildStartingPrompt } = await import('../src/nebula/batch.ts');
   assert.match(NEEDS_YOU_REASONS, /dash and why only I can do it/);
-  const lead = leadPrompt({ project: 'shop', path: '/code/shop', notes: 'n.md', personality: 'dry' });
-  // Among the app's rules, before what's yours.
-  assert.ok(lead.includes(NEEDS_YOU_REASONS) && lead.indexOf(NEEDS_YOU_REASONS) < lead.indexOf('Personality: dry'));
+  // A project's lead asks on its desk (S149), where each question has its why.
+  assert.ok(leadPrompt({ project: 'shop', path: '/code/shop', notes: 'n.md' }).includes("why: <why it's mine to decide>"));
   assert.ok(topLeadPrompt({ path: '/Users/me', notes: 'top.md', leads: [], projects: [] }).includes(NEEDS_YOU_REASONS));
   const job = { name: 'sync', label: 'com.x.sync', health: 'failing', reason: '', schedule: 'daily', command: 'x', plistPath: '/p', logs: [], tail: [], alwaysOn: false };
   assert.ok(fixPrompt(job).includes(NEEDS_YOU_REASONS));

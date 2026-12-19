@@ -24,12 +24,12 @@ export function LeadMark({ projectId }: { projectId: string }) {
         return (
           <span
             key={lead.agentId}
-            className={`lead-pet${call.calling ? " is-calling" : ""}`}
+            className={`lead-pet${call.calling && !call.seen ? " is-calling" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
               openLeadChat(lead.agentId);
             }}
-            title={`${leadTitle(lead, call)}\nClick to chat with it.`}
+            title={`${leadTitle(lead, call)}\nClick to open its desk.`}
             aria-label={leadTitle(lead, call)}
             role="img"
           >

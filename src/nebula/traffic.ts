@@ -78,10 +78,11 @@ export const writeTraffic: TrafficWrite = async (e) => {
 
 /** deliver() for lead lines that are each about a thread: sends them to
  *  lead `to` (batched as deliver() batches them), then logs one `update`
- *  per line, from the thread it's about to the lead. */
+ *  per line, from the thread it's about to the lead. A line with no `from`
+ *  (one held earlier, the app's own) isn't logged. */
 export async function deliverLogged(
   to: string,
-  items: readonly { from: string; line: string }[],
+  items: readonly { from: string | null; line: string }[],
   q: LeadQueue,
   write: TrafficWrite = writeTraffic,
 ): Promise<"sent" | "queued" | "added" | null> {
@@ -89,7 +90,7 @@ export async function deliverLogged(
     items.map((i) => i.line),
     q,
   );
-  if (how) await Promise.all(items.map((i) => write({ from: i.from, to, kind: "update", text: i.line })));
+  if (how) await Promise.all(items.flatMap((i) => (i.from === null ? [] : [write({ from: i.from, to, kind: "update", text: i.line })])));
   return how;
 }
 

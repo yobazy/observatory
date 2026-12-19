@@ -1,6 +1,7 @@
 // The browser preview's git states, one per demo checkout, as git.rs would
 // report them. Never loaded in the app.
 import type { GitStatus } from "./git";
+import { storyGit } from "./mockStory";
 
 const now = Date.now();
 
@@ -53,6 +54,6 @@ export function mockGitStatus(worktreeId: string, branch = "main"): GitStatus {
     case "wm1":
       return { ...base, staged: 2, unstaged: 2, insertions: 186, deletions: 24 };
     default:
-      return base;
+      return storyGit(worktreeId, base) ?? base;
   }
 }
