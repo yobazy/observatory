@@ -20,6 +20,7 @@ import {
   type CardSources,
   type ProjectCard,
 } from "../nebula/cards";
+import { setLevel } from "../nebula/machineLevelRunner";
 import { projectSetting, writeProjectSetting, type Settings } from "../nebula/settings";
 import { DEFAULTS_PAGE } from "../nebula/settingsRows";
 import { flash, getState, setState, useAppState } from "../nebula/store";
@@ -239,7 +240,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
           </Group>
 
           <Group title="Permissions and checks">
-            <PermissionsRow card={card} folder={folder} saved={saved} patch={patch} />
+            <PermissionsRow card={card} folder={folder} saved={saved} project={project ?? undefined} onPick={(permissions) => (project ? void setLevel(project, permissions, draft) : patch({ permissions }))} />
             {/* A plain folder's threads have no project, so no project care reaches them. */}
             {!folderHome && <CareRow card={card} patch={patch} />}
             {!folderHome && (

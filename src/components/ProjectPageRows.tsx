@@ -19,6 +19,7 @@ import type { Project } from "../nebula/types";
 import { LevelPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
+import { LeadDecides } from "./LeadDecides";
 import { Group, Setting } from "./SettingsKit";
 import { MainSyncDefault } from "./SyncSettings";
 import { ProjectsFolderRow } from "./ProjectsFolderSetting";
@@ -69,8 +70,8 @@ function InheritPick<T extends string>(p: {
   );
 }
 
-export function PermissionsRow({ card, folder, saved, patch }: { card: ProjectCard; folder: string; saved: ProjectCard | null; patch: (p: Partial<ProjectCard>) => void }) {
-  const { prefs } = useAppState();
+export function PermissionsRow({ card, folder, saved, project, onPick }: { card: ProjectCard; folder: string; saved: ProjectCard | null; project?: Project; onPick: (level: PermissionLevel | undefined) => void }) {
+  const { prefs, machineOf } = useAppState();
   const { level, from } = projectPermissions(card, prefs.permissionsDefault);
   const global = projectPermissions(null, prefs.permissionsDefault).level;
   return (
@@ -89,9 +90,10 @@ export function PermissionsRow({ card, folder, saved, patch }: { card: ProjectCa
         global={global}
         choices={LEVELS.map((id) => ({ id, label: PERMISSION_LABELS[id] }))}
         defaultRow="permissions-default"
-        onPick={(permissions) => patch({ permissions })}
+        onPick={onPick}
       />
-      {level === "review" && (saved || from === "global") && <PermissionLog root={folder} />}
+      {level === "review" && project && <LeadDecides card={card} project={project} />}
+      {level === "review" && (saved || from === "global") && <PermissionLog root={folder} machine={(project && machineOf[project.id]) ?? null} />}
     </Setting>
   );
 }
@@ -164,13 +166,14 @@ export function ProjectDefaults() {
     if (v !== "free") return setPerms(v);
     // Run free for every project that doesn't pick, cards saved as Ask me before defaults among them: say which first.
     const following = sortedProjects(app)
-      .filter((p) => !permissionOf(cards[p.id]?.permissions))
+      .filter((p) => !app.machineOf[p.id] && !permissionOf(cards[p.id]?.permissions))
       .map((p) => p.name);
     // Home's plain folder follows the default too (permissions.ts).
     const home = homeCard(cards);
     if (home && isFolderKey(home.key) && !permissionOf(home.card.permissions)) following.push("Home's folder");
     // The ones that set Ask me or Reviewer approves on their own can be switched with it.
-    const own = ownStricter(cards, sortedProjects(app));
+    // Another machine's projects keep the level that machine holds (machineLevel.ts).
+    const own = ownStricter(cards, sortedProjects(app).filter((p) => !app.machineOf[p.id]));
     const named = own.map((o) => `${o.name} (${PERMISSION_LABELS[o.level]})`);
     const listed = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0];
     setConfirm({

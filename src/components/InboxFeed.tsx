@@ -29,6 +29,7 @@ import { TurnMarks } from "./TurnMarks";
 import { Empty, newTask, Pending, ToneMark, useLoadPhase } from "./Marks";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { PipelineFailures } from "./PipelineFailureRow";
+import { LeadAsks, useLeadsAsking } from "./LeadAsksRow";
 
 /** The feed's rows, from the store: also the rail's count. */
 export function useInboxFeed(): FeedRow[] {
@@ -91,7 +92,9 @@ export function InboxFeed() {
   const rows = useInboxFeed();
   // Failing n8n pipelines (S146), as their own group above the threads.
   const pipes = usePipelineFailures();
-  const total = rows.length + pipes.rows.length;
+  // Leads with questions for you (S149), above everything.
+  const asking = useLeadsAsking();
+  const total = rows.length + pipes.rows.length + asking.length;
   const state = useAppState();
   const uid = useId();
   useSyncExternalStore(onReminders, remindersVersion);
@@ -158,6 +161,7 @@ export function InboxFeed() {
         />
       ) : (
         <>
+          <LeadAsks rows={asking} now={now} />
           <PipelineFailures rows={pipes.rows} base={pipes.base} now={now} />
           {feedGroups(rows, now, WEEK_START).map((g) => (
             <section key={g.key} className={`feed-group is-${g.key}`} aria-labelledby={`${uid}-${g.key}`}>

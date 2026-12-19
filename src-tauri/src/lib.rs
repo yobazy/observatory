@@ -38,6 +38,7 @@ mod pastes;
 mod permission_claude;
 mod permission_hooks;
 mod permission_judge;
+mod permission_lead;
 mod permission_log;
 mod permission_serve;
 mod permissions;

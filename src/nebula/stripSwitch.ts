@@ -6,9 +6,10 @@
 // strip says it at once (nebula keeps what the thread started with).
 import { useEffect, useSyncExternalStore } from "react";
 import { followUp } from "./actions";
-import { cardFor, draftCard, patchCard, PERMISSION_LABELS, type PermissionLevel } from "./cards";
+import { cardFor, draftCard, PERMISSION_LABELS, type PermissionLevel } from "./cards";
 import { readCardSources } from "./client";
 import { KIND_LABEL } from "./harnesses";
+import { setLevel } from "./machineLevelRunner";
 import { enqueue, isIdle } from "./queue";
 import { writeSetting } from "./settings";
 import { flash, getState } from "./store";
@@ -49,11 +50,12 @@ export function useSwitched(agent: Pick<Agent, "id" | "alive">): Switched | unde
 
 // ---- picking ----
 
-/** Set `project`'s level, as its page would. */
+/** Set `project`'s level, as its page would, on the machine it's on. */
 export async function setMode(project: Project, level: PermissionLevel) {
   const base = cardFor(project.id) ?? draftCard(await readCardSources(project.repo_path).catch(() => ({ files: [], isGitRepo: true })));
-  patchCard(project.id, { permissions: level }, base);
-  flash(`${project.name}: ${PERMISSION_LABELS[level]}`, 2500);
+  if (!(await setLevel(project, level, base))) return;
+  const machine = getState().machineOf[project.id];
+  flash(`${project.name}${machine ? ` on ${machine}` : ""}: ${PERMISSION_LABELS[level]}`, 2500);
 }
 
 /** Switch `agent`'s model or effort: its CLI's command typed in now when

@@ -3,8 +3,8 @@
 //! a folder under `moments/` in the app's data directory: `moment.json` (the
 //! last minute of the usage log's events and the app's state), when a thread
 //! was open `thread.json` (its last few entries, so `scripts/drive replay`
-//! can show it again in the sandbox) and, when macOS allows it,
-//! `screenshot.png` of the window. Its path goes on the
+//! can show it again in the sandbox) and `screenshot.png` of the window (the
+//! app's own page when Screen Recording isn't allowed). Its path goes on the
 //! clipboard. Boxes drawn on the screenshot afterwards go into
 //! `moment.json`'s `marks`, and the screenshot with them drawn in into
 //! `marked.png`. Nothing leaves this Mac, unless a task on it is started on
@@ -20,7 +20,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use tauri::Window;
+use tauri::{Manager, Window};
 
 /// The oldest moments past this many are deleted as new ones are saved.
 const KEEP: usize = 100;
@@ -87,6 +87,47 @@ fn window_number(window: &Window) -> Result<i64, String> {
         .flatten()
         .filter(|n| *n > 0)
         .ok_or_else(|| "couldn't find the window".into())
+}
+
+/// Whether the whole window can be taken now, without macOS asking.
+#[cfg(target_os = "macos")]
+fn can_capture() -> bool {
+    unsafe { CGPreflightScreenCaptureAccess() }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn can_capture() -> bool {
+    true
+}
+
+/// What a moment's picture leaves out when WebKit took it.
+const PAGE_ONLY: &str = "Taken by WebKit, as Screen Recording isn't allowed for Observatory: the app's own page only, without a page open in its browser tab.";
+
+/// The moment's picture into `out`: the window when that's allowed, else the
+/// app's own page as WebKit draws it, which needs no permission and so never
+/// stops you to ask. What the picture leaves out comes back, if anything.
+async fn picture(window: &Window, out: PathBuf) -> Result<Option<&'static str>, String> {
+    let mut why = None;
+    if can_capture() {
+        let (w, to) = (window.clone(), out.clone());
+        match tauri::async_runtime::spawn_blocking(move || screenshot(&w, &to))
+            .await
+            .map_err(|e| e.to_string())?
+        {
+            Ok(()) => return Ok(None),
+            Err(e) => why = Some(e),
+        }
+    }
+    let view = window
+        .get_webview(window.label())
+        .ok_or("couldn't find the window's page")?;
+    match crate::browser::take_snapshot(&view, None).await {
+        Ok(png) => fs::write(&out, png)
+            .map(|()| Some(PAGE_ONLY))
+            .map_err(|e| e.to_string()),
+        // The window's own failure says more than WebKit's after it.
+        Err(e) => Err(why.unwrap_or(e)),
+    }
 }
 
 /// The window alone, even under others, into `out`. Screen Recording has
@@ -178,14 +219,23 @@ pub async fn save_moment(
 ) -> Result<Saved, String> {
     let root = root()?;
     let name = folder_name(&stamp).ok_or("bad timestamp")?;
+    let dir = root.join(name);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let taken = picture(&window, dir.join("screenshot.png")).await;
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = root.join(name);
-        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let no_screenshot = screenshot(&window, &dir.join("screenshot.png")).err();
         let mut moment = moment;
-        if let (Some(why), Some(m)) = (&no_screenshot, moment.as_object_mut()) {
-            m.insert("noScreenshot".into(), Value::String(why.clone()));
+        if let Some(m) = moment.as_object_mut() {
+            match &taken {
+                Ok(None) => {}
+                Ok(Some(short)) => {
+                    m.insert("screenshotNote".into(), Value::String((*short).into()));
+                }
+                Err(why) => {
+                    m.insert("noScreenshot".into(), Value::String(why.clone()));
+                }
+            }
         }
+        let no_screenshot = taken.err();
         let text = serde_json::to_string_pretty(&moment).map_err(|e| e.to_string())?;
         fs::write(dir.join("moment.json"), text).map_err(|e| e.to_string())?;
         if let Some(thread) = thread.filter(|t| !t.is_null()) {

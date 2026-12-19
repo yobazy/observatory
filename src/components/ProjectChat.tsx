@@ -1,39 +1,26 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { useCards } from "../nebula/cards";
-import { dollars, costBySession } from "../nebula/budgetHold";
-import { markLeadSeen, noteReply, openLeadChat, openLeadTerminal, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
-import { lastReply, QUIET, type FaceFrame, type LeadEntry } from "../nebula/leadChat";
-import { outcomesOf, useLeadActs, type AskAction } from "../nebula/leadActions";
-import { answerLeadAsk, levelFlash, setLeadLevel, startedTasks } from "../nebula/leadRunner";
-import { levelOf } from "../nebula/leadLevel";
-import { reportText } from "../nebula/workerReport";
-import { chatItems, chatPreview, leadActivity, liveReply, readsScreen, runStarts, sinceToday, splitAsks, taskStep, type ChatItem, type ChatTask } from "../nebula/projectChat";
+import { markLeadSeen, noteReply, openLeadChat, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
+import { lastReply, QUIET, type LeadEntry } from "../nebula/leadChat";
+import { chatItems, chatPreview, leadActivity, liveReply, readsScreen, runStarts, splitAsks } from "../nebula/projectChat";
 import { draftFor, keepDraft } from "../nebula/drafts";
 import { enqueue } from "../nebula/queue";
-import { answer, type Choice, type Question } from "../nebula/screen";
 import { useScreenAsk } from "./useScreenAsk";
 import { useLanded } from "../nebula/prwatch";
 import { answersSaid, answerText, readCard } from "../nebula/replycard";
-import { flash, getState, setState, useAppState } from "../nebula/store";
-import { sessionKey } from "../nebula/usageData";
-import type { Entry } from "../nebula/transcript";
+import { flash, getState, useAppState } from "../nebula/store";
 import type { Agent } from "../nebula/types";
-import { avatarStatusLabel, LeadAvatar, tintVars, type AvatarStatus } from "./LeadAvatar";
-import { Md, Reply, useReveal, useTranscript, Where } from "./reader";
-import { LevelPicker } from "./LeadCard";
-import { openLeadSettings } from "./LeadDialog";
-import { reducedMotion } from "../nebula/reducedMotion";
+import { LeadAvatar, tintVars, type AvatarStatus } from "./LeadAvatar";
+import { useTranscript, Where } from "./reader";
+import { ChatLine, dayLabels, SayAvatar, type ReplyBits } from "./ChatLines";
+import { LeadDesk } from "./LeadDesk";
+import { LeadHead, LeadPrompt } from "./LeadHead";
 
-// Chat with a project (S29): the project's lead is a pet, and the face of
-// the project. Its thread shows here as a chat, not in the Read view or the
-// terminal: your messages on the right, its replies on the left in its
-// colour, its round face (S30) beside the first of each run, the app's [observatory] lines as small event lines, and
-// under a reply the tasks it started, live, and its asks with Yes and No.
+// Chat with a lead (S29). A project's lead opens as its desk (LeadDesk.tsx);
+// the top lead, over every project, is a chat: your messages on the right,
+// its replies on the left in its colour, its round face (S30) beside the
+// first of each run, and the app's [observatory] lines as small event lines.
 // A reply is set as the Read view sets one (a card with decisions to tap,
 // Needs you and its verdict, or prose), so the lead is answered the same way.
-
-const STEPS = ["Queued", "Running", "PR", "Merged"] as const;
-
 
 /** The tint a lead's row and chat are drawn in, as the `--t` they read. */
 const tintStyle = (lead: LeadEntry) => tintVars(lead.pet);
@@ -88,11 +75,11 @@ export function LeadPetButton({ lead }: { lead: LeadEntry }) {
   const on = useChatLead()?.agentId === lead.agentId;
   const prompt = useAppState().agents[lead.agentId]?.status === "needs_feedback";
   const why = prompt ? "Waiting on a prompt in its terminal" : call.why === "ask" ? `${call.count === 1 ? "A question" : `${call.count} questions`} for you` : call.why === "unread" ? "An unread reply" : null;
-  const label = `Chat with ${lead.name}${why ? `: ${why.toLowerCase()}` : ""}`;
+  const label = `Chat with ${lead.where ? lead.title : lead.name}${why ? `: ${why.toLowerCase()}` : ""}`;
   return (
     <button
       type="button"
-      className={`lead-pet-btn${call.calling || prompt ? " is-calling" : ""}${on ? " is-on" : ""}`}
+      className={`lead-pet-btn${(call.calling && !call.seen) || prompt ? " is-calling" : ""}${on ? " is-on" : ""}`}
       style={tintStyle(lead)}
       onClick={() => openLeadChat(lead.agentId)}
       aria-label={label}
@@ -105,23 +92,21 @@ export function LeadPetButton({ lead }: { lead: LeadEntry }) {
   );
 }
 
-/** The chat, in place of the terminal column's thread. */
+/** A lead, in place of the terminal column's thread: a project's as its
+ *  desk (S149), the top lead as a chat. */
 export function ProjectChat({ lead }: { lead: LeadEntry }) {
   const state = useAppState();
   const agent = state.agents[lead.agentId];
   if (!agent) return null;
-  return <Chat key={agent.id} lead={lead} agent={agent} />;
+  return lead.projectId === null ? <Chat key={agent.id} lead={lead} agent={agent} /> : <LeadDesk key={agent.id} lead={lead} agent={agent} />;
 }
 
 function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const state = useAppState();
-  const card = useCards()[lead.projectId ?? ""]?.lead;
-  const acts = useLeadActs();
   const t = useTranscript(agent);
   const entries = t?.entries;
   const reply = useMemo(() => lastReply(entries), [entries]);
   const wt = state.worktrees[agent.worktree_id];
-  const reduced = useMemo(reducedMotion, []);
 
   // Opening the chat (or a reply landing while it's open) is seeing it.
   useEffect(() => {
@@ -140,37 +125,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     setSent((s) => s.filter((m) => !entries.some((e) => e.kind === "you" && e.n > m.after && e.text.trim() === m.text)));
   }, [entries]);
 
-  const tasks = useMemo((): ChatTask[] => {
-    if (lead.projectId === null) return [];
-    return startedTasks(lead.projectId, state).map(({ rec, agent: a, label }) => {
-      const p = a ? state.prs[a.worktree_id] : undefined;
-      const open = p?.kind === "found" && (p.pr.state === "open" || p.pr.state === "draft") ? p.pr : null;
-      return {
-        taskId: rec.taskId,
-        branch: rec.branch,
-        at: rec.at,
-        n: rec.n,
-        replyAt: rec.replyAt,
-        label,
-        checks: open ? { state: open.checks, failing: open.failing } : null,
-        agentId: a && !a.archived ? a.id : undefined,
-      };
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lead.projectId, state.agents, state.prs, state.worktrees, acts]);
-
-  const items = useMemo(
-    () =>
-      chatItems(entries ?? [], {
-        leadId: agent.id,
-        tasks,
-        outcomes: lead.acts ? outcomesOf(agent.id, acts) : [],
-        answered: (key) => acts.answered.includes(key),
-        name: (id) => state.agents[id]?.name,
-        settled: (a) => settledWhy(a, lead.projectId, state),
-      }),
-    [entries, tasks, acts, lead.acts, lead.projectId, agent.id, state],
-  );
+  const items = useMemo(() => chatItems(entries ?? [], { leadId: agent.id, name: (id) => state.agents[id]?.name }), [entries, agent.id, state.agents]);
 
   // What was said when the chat opened sits still; replies after it fade in.
   const known = useRef<Set<string> | null>(null);
@@ -218,34 +173,10 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     const gone = tapped.entry === live && tapped.sent;
     return { live: !gone && !prompted, sent: gone, picks, onPick: pick, ...own, thread: liveThread };
   };
-  // A PR named as "#75" links to it, in the project's repo.
-  const prUrl = useMemo(() => {
-    if (lead.projectId === null) return null;
-    const pr = Object.values(state.worktrees)
-      .filter((w) => w.project_id === lead.projectId)
-      .map((w) => state.prs[w.id])
-      .find((p) => p?.kind === "found");
-    return pr?.kind === "found" ? pr.pr.url : null;
-  }, [lead.projectId, state.worktrees, state.prs]);
-
   // The question on the lead's screen, to answer here: the prompt it waits
   // on, or before its first turn one its hooks can't report (whether to
   // trust a new folder).
   const screenAsk = useScreenAsk(agent, readsScreen({ status: agent.status, replied: items.some((it) => it.kind === "pet") }));
-  const [answering, setAnswering] = useState(false);
-  const pickOnScreen = async (q: Question, c: Choice) => {
-    setAnswering(true);
-    try {
-      await answer(agent, q, c);
-      flash(`Answered ${lead.title}: ${c.label}`);
-      // A choice that opens a line to type on is finished in the terminal.
-      if (c.typed) openLeadTerminal(agent.id);
-    } catch (err) {
-      flash(err instanceof Error ? err.message : String(err));
-    } finally {
-      setTimeout(() => setAnswering(false), 800);
-    }
-  };
 
   const queued = state.queue[agent.id]?.length ?? 0;
   const activity = leadActivity({ status: agent.status, queued, sending: sent.length, onScreen: !!screenAsk });
@@ -284,16 +215,12 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
     }
   };
 
-  const costs = useMemo(() => costBySession(sinceToday(state.usage)), [state.usage]);
-  const cost = agent.session_id ? (costs.get(sessionKey(agent.kind, agent.session_id)) ?? 0) : 0;
-  const frame = useBlink(!reduced);
-  const top = lead.projectId === null;
   const days = dayLabels(items);
   const starts = useMemo(() => runStarts(items), [items]);
   const lastIsPet = items.length > 0 && items[items.length - 1].kind === "pet" && !sent.length;
   // A question the lead passed on to you in its latest reply, unanswered.
   const openAsk = latestText !== undefined && !sent.length && splitAsks(latestText).asks.length > 0;
-  const status: AvatarStatus = activity === "prompt" || openAsk || items.some((it) => it.kind === "ask" && !it.done) ? "calling" : working ? "working" : "idle";
+  const status: AvatarStatus = activity === "prompt" || openAsk ? "calling" : working ? "working" : "idle";
   // Answer on a lead's question: the box says what you're answering.
   const [answeringQ, setAnsweringQ] = useState<string | null>(null);
   const answerAsk = (q: string) => {
@@ -302,51 +229,8 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   };
 
   return (
-    <section className="chat" style={tintStyle(lead)} aria-label={top ? "Chat with every project's top lead" : `Chat with ${lead.name}`}>
-      <header className="chat-head top-band" data-tauri-drag-region>
-        <LeadAvatar pet={lead.pet} size={28} frame={frame} status={status} className="chat-head-pet" />
-        <div className="chat-head-text" data-tauri-drag-region>
-          <h1>
-            {lead.name}
-            <span className="sr-only">, {avatarStatusLabel(status).toLowerCase()}</span>
-          </h1>
-          <p className="chat-meta">
-            <b>{top ? "Top lead" : "Lead"}</b>
-            {lead.model ? ` · ${lead.model}` : ""} · {dollars(cost)} today
-            {" · "}
-            <button type="button" className="link-btn chat-raw" onClick={() => openLeadTerminal(agent.id)} title="The lead's raw session, as a thread's terminal">
-              Open terminal
-            </button>
-            {!top && card && lead.projectId && (
-              <>
-                {" · "}
-                <button
-                  type="button"
-                  className="link-btn chat-raw"
-                  onClick={() => openLeadSettings(lead.projectId!)}
-                  title="What the lead may do, how it talks, and its model"
-                >
-                  Lead settings
-                </button>
-              </>
-            )}
-          </p>
-        </div>
-        {!top && card && lead.projectId && (
-          <label className="chat-acts" htmlFor={`chat-level-${lead.projectId}`}>
-            Level
-            <LevelPicker
-              id={`chat-level-${lead.projectId}`}
-              compact
-              level={levelOf(card)}
-              onPick={(level) => {
-                setLeadLevel(lead.projectId!, card, level);
-                flash(levelFlash(lead.name, level));
-              }}
-            />
-          </label>
-        )}
-      </header>
+    <section className="chat" style={tintStyle(lead)} aria-label="Chat with every project's top lead">
+      <LeadHead lead={lead} agent={agent} status={status} />
       <div
         className="chat-log"
         ref={log}
@@ -356,7 +240,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
           pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        <Where.Provider value={{ from: agent.id, root: wt?.path ?? "", prUrl, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
+        <Where.Provider value={{ from: agent.id, root: wt?.path ?? "", prUrl: null, turnEndedAt: t?.turnEndedAt ?? null, run: false }}>
           {!t && !screenAsk && <p className="chat-empty">Reading the lead's thread…</p>}
           {t && !screenAsk && !items.length && !sent.length && <p className="chat-empty">Nothing said yet. Say hello, or give it a task.</p>}
           {items.map((it) => (
@@ -376,31 +260,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
               <div className="chat-bubble">{m.text}</div>
             </div>
           ))}
-          {screenAsk && (
-            <div className="chat-prompt is-asking" role="group" aria-label={`Answer ${lead.title}`}>
-              <span>{lead.title} is waiting on this in its terminal{prompted ? "" : " before it starts"}:</span>
-              {screenAsk.detail && <pre className="qa-detail">{screenAsk.detail.join("\n")}</pre>}
-              {screenAsk.prompt && <p className="qa-prompt">{screenAsk.prompt}</p>}
-              <div className="qa-choices">
-                {screenAsk.choices.map((c) => (
-                  <button key={c.key} type="button" className={`qa-choice${c.selected ? " is-current" : ""}`} disabled={answering} onClick={() => void pickOnScreen(screenAsk, c)}>
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className="link-btn" onClick={() => openLeadTerminal(agent.id)}>
-                Open terminal
-              </button>
-            </div>
-          )}
-          {activity === "prompt" && !screenAsk && (
-            <div className="chat-prompt" role="status">
-              <span>{lead.title} is waiting on a prompt in its terminal.</span>
-              <button type="button" className="btn chat-yes" onClick={() => openLeadTerminal(agent.id)}>
-                Open terminal
-              </button>
-            </div>
-          )}
+          <LeadPrompt lead={lead} agent={agent} ask={screenAsk} waits={activity === "prompt"} />
           {working && (
             <div className={`chat-say is-pet${lastIsPet ? " is-more" : ""}`}>
               <SayAvatar lead={lead} first={!lastIsPet} />
@@ -423,9 +283,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
               ? `Your answer: ${answeringQ}`
               : !tapped.sent && Object.values(picks).some(Boolean)
               ? "Add a note to your answers, or just Send"
-              : top
-                ? "Ask about any project, or hand one some work"
-                : `Ask ${lead.name}, or give it a task`
+              : "Ask about any project, or hand one some work"
           }
           aria-label={`Message ${lead.title}`}
           spellCheck
@@ -436,242 +294,4 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
       </form>
     </section>
   );
-}
-
-/** What a lead's reply needs to answer its decisions: whether it still takes
- *  taps, what's picked, and for the latest, its thread and landed PRs. */
-type ReplyBits = {
-  live: boolean;
-  sent: boolean;
-  picks: Record<number, string>;
-  onPick: (n: number, letter: string) => void;
-  landed?: string | null;
-  thread?: { n: number; entries: Entry[] };
-};
-
-/** The lead's face beside the first reply of a run; the space it takes
- *  beside the rest, so their bubbles line up. */
-function SayAvatar({ lead, first }: { lead: LeadEntry; first: boolean }) {
-  return first ? <LeadAvatar pet={lead.pet} size={30} className="chat-say-pet" /> : <span className="chat-say-pet is-gap" aria-hidden />;
-}
-
-function ChatLine({
-  item,
-  lead,
-  day,
-  first,
-  fresh,
-  reply,
-  onAnswer,
-}: {
-  item: ChatItem;
-  lead: LeadEntry;
-  day: string | undefined;
-  first: boolean;
-  /** It landed while the chat was open: its words fade in. */
-  fresh: boolean;
-  reply?: ReplyBits;
-  /** Its questions for you are still open: answering one focuses the box. */
-  onAnswer?: (question: string) => void;
-}) {
-  const said = useRef<HTMLDivElement>(null);
-  useReveal(said, fresh && item.kind === "pet");
-  const line = (() => {
-    switch (item.kind) {
-      case "me":
-        return (
-          <div className="chat-say is-me">
-            <div className="chat-bubble">{item.text}</div>
-          </div>
-        );
-      case "pet": {
-        const { body, asks } = splitAsks(item.text);
-        return (
-          <div className="chat-said" ref={said}>
-            {body && (
-              <div className={`chat-say is-pet${first ? "" : " is-more"}`}>
-                <SayAvatar lead={lead} first={first} />
-                {reply && <Reply text={body} from={lead.agentId} prose="chat-bubble chat-md" {...reply} />}
-              </div>
-            )}
-            {asks.map((q, i) => (
-              <div key={i} className={`chat-say is-pet${!body && !i && first ? "" : " is-more"}`}>
-                <SayAvatar lead={lead} first={!body && !i && first} />
-                <div className={`chat-bubble chat-question${onAnswer ? " is-open" : ""}`}>
-                  <span className="chat-question-label">{onAnswer ? "Asks you" : "Asked you"}</span>
-                  <Md text={q} className="chat-md" />
-                  {onAnswer && (
-                    <button type="button" className="btn btn-sm chat-question-answer" onClick={() => onAnswer(q)}>
-                      Answer
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        );
-      }
-      case "event":
-        return <EventLine text={item.text} thread={item.thread} />;
-      case "task":
-        return <TaskCard task={item.task} />;
-      case "ask":
-        return <AskRow lead={lead} n={item.n} at={item.at} ask={item.ask} done={item.done} />;
-    }
-  })();
-  return (
-    <>
-      {day && <div className="chat-day">{day}</div>}
-      {line}
-    </>
-  );
-}
-
-/** Open a thread the lead talks about; the lead's face above the threads
- *  comes back to the chat. */
-function openThread(agentId: string) {
-  setState((s) => {
-    const a = s.agents[agentId];
-    return a ? { selectedProject: s.worktrees[a.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: a.id } } : {};
-  });
-}
-
-/** An [observatory] line; one about a thread that's still around opens it. */
-function EventLine({ text, thread }: { text: string; thread?: string }) {
-  const agent = useAppState().agents[thread ?? ""];
-  if (!agent || agent.archived) return <div className="chat-event">{text}</div>;
-  return (
-    <button type="button" className="chat-event is-link" onClick={() => openThread(agent.id)} title={`Open ${agent.name}`}>
-      {text}
-    </button>
-  );
-}
-
-/** A task the lead started, on the four steps: Queued, Running, PR, Merged. */
-function TaskCard({ task }: { task: ChatTask }) {
-  const { step, text, tone } = taskStep(task);
-  // Its DONE report, or its open question, once it has one (workerReport.ts).
-  const rec = useLeadActs().tasks.find((t) => t.taskId === task.taskId);
-  const said = rec?.report ? reportText(rec.report) : rec?.escalated ? `Stopped without a report (${rec.escalated})` : rec?.asked ? `Asks: ${rec.asked.question}` : null;
-  return (
-    <div className={`chat-task is-${tone}`}>
-      <div className="chat-task-line">
-        Started <code>{task.branch}</code>
-        <span className="chat-task-state">{text}</span>
-        {task.agentId && (
-          <button type="button" className="link-btn chat-task-open" onClick={() => openThread(task.agentId!)} title="Open its thread">
-            Open
-          </button>
-        )}
-      </div>
-      <div className="chat-steps" aria-hidden>
-        {STEPS.map((s, i) => (
-          <span key={s} className={i <= step ? "is-on" : ""} />
-        ))}
-      </div>
-      <div className="chat-step-labels" aria-hidden>
-        {STEPS.map((s) => (
-          <span key={s}>{s}</span>
-        ))}
-      </div>
-      {said && (
-        <div className="chat-task-report" title={rec?.report?.evidence ? `Evidence: ${rec.report.evidence}` : undefined}>
-          {said}
-          {rec?.report?.blockers && <span className="chat-task-blockers"> · Blocked by: {rec.report.blockers}</span>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** An ASK line (S28) as a row: Yes merges or archives, No dismisses it,
- *  and the lead hears which. */
-function AskRow({ lead, n, at, ask, done }: { lead: LeadEntry; n: number; at: number; ask: AskAction; done: string | null }) {
-  const { agents } = useAppState();
-  const [busy, setBusy] = useState(false);
-  const thread = ask.what === "archive" ? (agents[ask.agentId]?.name ?? ask.agentId) : "";
-  const what = ask.what === "merge" ? `Merge #${ask.pr}?` : `Archive ${thread}?`;
-  const answer = (yes: boolean) => {
-    setBusy(true);
-    answerLeadAsk(lead.agentId, n, ask, yes, at)
-      .then((line) => line && yes && flash(ask.what === "merge" ? `Merged #${ask.pr}` : `Archived ${thread}`))
-      .catch((e) => flash(`Couldn't ${ask.what}: ${e instanceof Error ? e.message : String(e)}`))
-      .finally(() => setBusy(false));
-  };
-  return (
-    <div className={`chat-ask${done ? " is-answered" : ""}`}>
-      <div className="chat-ask-q">
-        {what}
-        <small>{done ?? ask.why}</small>
-      </div>
-      {!done && (
-        <>
-          <button type="button" className="btn chat-yes" disabled={busy} onClick={() => answer(true)}>
-            Yes, {ask.what}
-          </button>
-          <button type="button" className="btn" disabled={busy} onClick={() => answer(false)}>
-            No
-          </button>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** Why an ask can't be answered any more, from what's happened since: its
- *  PR merged or closed, or its thread archived or gone. */
-function settledWhy(a: AskAction, projectId: string | null, s: ReturnType<typeof getState>): string | null {
-  if (a.what === "archive") {
-    const t = s.agents[a.agentId];
-    return !t ? "That thread is gone" : t.archived ? "Archived" : null;
-  }
-  for (const w of Object.values(s.worktrees)) {
-    const p = w.project_id === projectId ? s.prs[w.id] : undefined;
-    if (p?.kind === "found" && p.pr.number === a.pr && (p.pr.state === "merged" || p.pr.state === "closed")) return `#${a.pr} is ${p.pr.state}`;
-  }
-  return null;
-}
-
-/** A "Today" / "Yesterday" / date line before the first item of each day. */
-function dayLabels(items: ChatItem[], now = new Date()): Map<string, string> {
-  const out = new Map<string, string>();
-  const dayOf = (sec: number) => new Date(sec * 1000).toDateString();
-  const today = now.toDateString();
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
-  let last: string | null = null;
-  for (const it of items) {
-    if (!("at" in it)) continue;
-    const d = dayOf(it.at);
-    if (d === last) continue;
-    last = d;
-    out.set(it.key, d === today ? "Today" : d === yesterday ? "Yesterday" : new Date(it.at * 1000).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }));
-  }
-  return out;
-}
-
-/** The face's frame: sitting, with a blink now and then. */
-function useBlink(on: boolean): FaceFrame {
-  const [blink, setBlink] = useState(false);
-  useEffect(() => {
-    if (!on) return;
-    let t: number;
-    const next = () => {
-      t = window.setTimeout(
-        () => {
-          setBlink(true);
-          t = window.setTimeout(() => {
-            setBlink(false);
-            next();
-          }, 150);
-        },
-        2600 + Math.random() * 2400,
-      );
-    };
-    next();
-    return () => {
-      clearTimeout(t);
-      setBlink(false);
-    };
-  }, [on]);
-  return blink ? "blink" : "sit";
 }

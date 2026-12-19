@@ -2135,3 +2135,83 @@ Acceptance criteria:
 - Given the phone web build in the sandbox with the fake n8n: Settings › n8n connecting pc, Pipelines, and the failure row; the iPhone app's web export with the row in Next and its sheet (screenshots).
 
 Status: done
+
+## The lead's desk (S149 to S151)
+
+Asked 2026-12-19: "There needs to be a better way for me to interact with the observatory lead. I don't think just a single thread is working. The back and forth doesn't really make sense for what we're doing." In one lead's thread, about 240 turns were automatic events and 11 were the user's. Most replies said nothing had changed and listed the same questions again, renumbered, so "2 A" depended on which message was read.
+
+Decided while building: a lead's thread stays the one place everything goes through, so nebula, the notes and the action lines don't change. What changes is which of it reaches you, and when the lead is woken. Questions are known by a short name you can say ("Cart retries"), never a number. The top lead and pc's assistant stay chats.
+
+### S149: A project's lead opens as a desk
+As a user, I want a lead's page to show where things stand, what needs me and the work around it, so that I can answer a lead without reading its thread.
+Notes:
+- **The lead's lines** (`leadDesk.ts`, told in `leadDeskRules.ts`): `NOW: <one sentence>`; `QUESTION <name>: <question> | about: … | why: … | wait: … | A <label>: <what happens> | B …`; `SETTLED <name>: <why>`. A question keeps its name, its place and its first time through any rewording; asked again word for word it's the same question, and once answered it stays answered.
+- **Read from the transcript**, so any machine shows the same desk, another machine's lead included. `leadDeskStore.ts` keeps what a long transcript has dropped, and a restarted lead takes over its questions.
+- **Your answer** goes to the lead as `[observatory] the user answered "<name>": <letter, label, note> (your question: …)`. "Put it more plainly" asks for the same question in other words. The S28 asks to merge or archive are answered the same way, and leave by themselves once the PR merges or the thread goes.
+- **The page** (`LeadDesk.tsx`): the lead's line with its age beside what the app knows; the questions by name, one open at a time; the project's work by stage (`stages.ts`) and what the lead did, folded, at the right, under the questions when narrow; and only what you and the lead said to each other. Letters pick, ↵ confirms, ← → move. In the box, "cart retries, B" answers that question and "B" the open one, and it says so first.
+- **Elsewhere:** the lead's badge counts what's open on its desk until it's answered, and hops only until you've looked. The Inbox lists leads with questions. Answers go under Decisions' Resolved.
+- **Leads from before this** keep working: until one writes a desk line, its latest "Needs you" list is read as questions.
+Acceptance criteria:
+- Given a question repeated, reworded, settled, answered, or asked by another thread's `nebula ask`, then the desk has it once, reworded in its place, gone, answered, or not at all (unit tests on `readDesk()`).
+- Given an answer, then the line names the question and carries its words; one that never arrives brings the question back (unit tests).
+- Given a lead with a "Needs you" list, then those are its questions until the next list, your reply, or its first desk line (unit test).
+- Given none, one, three and eight questions, a lead asleep, one stopped on a prompt, one on another machine, a narrow window, light and dark, then the desk reads and is answered from the keyboard (screenshots).
+
+Status: in review
+
+### S150: A lead is woken only when there's something for it to do
+As a user, I want routine events to update the desk without the lead writing a reply, so that it costs less and what it says is worth reading.
+Notes:
+- `leadWake.ts` decides. It wakes for: a failure or failing checks; a task's DONE report, question or stop; a thread it started or nudged in the last day passing its checks, merging or saying it's safe to close; a nudged thread finishing; an action line that was refused; and anything you say.
+- Everything else is held: the newest line per thread and kind, 40 at most, kept across restarts of the app. Held lines go with the next line that wakes it, or under your next message. One PR with three threads on it is one event.
+- A lead already running is told of the desk once, with the first thing it's sent after this ships.
+- Replaying the observatory lead's own transcript: 243 automatic turns become 31.
+Acceptance criteria:
+- Given each kind of event on its own, a nudged and another thread, then only those above wake it (unit test on `wakes()`).
+- Given held lines, then they go once, ones held meanwhile stay, and they survive a restart (unit test on the store).
+- Given your message with held lines under it, then the chat shows your words alone (unit test on `chatItems()`).
+
+Status: in review
+
+### S151: The desk on the phone
+As a user, I want the desk on my iPhone, so that a lead's questions are answered there the same way.
+Notes: not built. Until then the phone's lead chat shows QUESTION lines of the latest reply as questions with their options, hides the other desk lines and shows your words without the held ones (shared `splitAsks()` and `chatItems()`). `readDesk()` is pure and works from the transcript the phone already reads, so this is a screen (`LeadChat.tsx`), `answerLine()` through `leadOutbox.ts`, the badge, and questions under Next needing you (S107) and Decisions (S83). Held lines stay with the app that runs the lead.
+Acceptance criteria:
+- Given the same transcript on the Mac and the phone, then both show the same open questions (unit test on the phone's use of `readDesk()`).
+- Given an answer from the phone, then the Mac's desk shows it answered (manual check with a paired machine).
+
+Status: todo
+
+## The lead decides risky calls (S156)
+
+### S156: A project's lead can decide the deletes its threads want to make
+Type: feature · Risk: high (a model lets a destructive call through in your place) · Blocked by: none
+As a user, I want a project's lead to check whether a thread's delete or reset is safe and answer it, so that I'm asked only when the lead isn't sure.
+
+Asked 2026-12-19: the lead acts as the administrator and checks whether a delete is safe. Until now a lead could approve nothing, and Reviewer approves (`permission_judge.rs`) sent everything destructive to the user.
+
+Notes:
+- **An option on Reviewer approves, not a fourth level.** Everything else about the level stays: the judge still clears routine calls and the same limits still go to you. A level this app, the phone or an older serve doesn't know is read as "follow the default", which can be Run free; an option they don't know is ignored, so they ask you. Off until it's turned on, per project; there is no app-wide default for it.
+- **Pinned to one thread.** The option's value is the lead's agent id (the card's `leadDecides`, and `lead_decides` in nebula's settings under the project, which a machine's serve reads), never a name: any thread can rename itself "Lead shop". Restarting the lead from its card moves the id along. Both reach the hook in `permissions.json` as the project rule's `lead`.
+- **Who decides what** (`permission_judge.rs`): Run free's old limits first, to you (`~/Library`, keys, sudo, deleting outside the checkout, force-pushing main). Then the judge, which with a lead may also answer LEAD: the call would be ASK only because it deletes or overwrites the project's own files that aren't build output, resets or cleans local git state, or drops local development data. ALLOW, ASK and DENY mean what they did.
+- **The judge's LEAD is checked in code** (`permissions_local.rs`) before the lead hears of it, so a judge that was talked round can't hand the lead a call that's yours: only `Bash`, only programs on a short list, every path inside the thread's checkout or the project's main one, no variables or substitutions, no remote hosts, no push, nothing named like a key or `.env` (nor a folder holding one), never `.git`. What it can't tell goes to you.
+- **Asking** (`permission_lead.rs`): the hook connects to this machine's daemon, checks the pinned thread is there, a Claude thread in this same project, idle and not the one asking, and types the question into it with nebula's `AskSession` (failing rather than queueing when it's busy). It carries a random code made after the call was. The call, the folder, the thread's name and its latest request go as one line of JSON, marked as data from the thread.
+- **Reading the answer**: only from the lead's own transcript (its session's log), only from what the lead said in reply to the message holding that code, only a line `VERDICT <code> ALLOW|DENY|ASK: <reason>`. What the terminal printed isn't read: it echoes the question. The answer is used once, by the hook that asked, for the call it's holding.
+- **Time**: the lead gets 45 s, less when the judge was slow, so the hook always ends within Claude Code's 90 s for it.
+- **The log** (`permission_log.rs`) gains `by: "lead"` (it answered, ask included) and `by: "lead-failed"` (it couldn't, and why), and the lead's id. The card's list says "Lead: …", and another machine's project shows that machine's log.
+- It's a check on mistakes, not a sandbox: a thread that already runs arbitrary code as you could write to files this trusts.
+- **With the desk (S149, S150)**: the question comes from the hook, not through the app, so it isn't held with routine events and wakes an idle lead. `leadChecks.ts` reads it and its VERDICT in the transcript: a line in what the lead did, never a question on the desk or a call on its badge.
+- The phone shows no switch for it yet.
+
+Acceptance criteria:
+- Given the option off (every project today), then a destructive call goes to you and the judge is told nothing about a lead; saved levels and settings files are read as before (`cargo test`, unit tests).
+- Given the option on and the judge answering LEAD for `rm -rf src/old`, then the lead's allow lets the call through, its deny refuses it with its reason, and its ask leaves it to you; a judge's ALLOW never reaches the lead (`cargo test`).
+- Given the judge answering LEAD for a key or `.env`, `sudo`, a push, a path outside the project, a variable, a remote database or a tool that isn't `Bash`, then you're asked and the lead isn't (`cargo test`).
+- Given no such lead, an archived one, a busy or sleeping one, one in another project, one that isn't Claude, the asking thread itself, a timeout, a daemon that can't be reached or an unreadable or contradictory answer, then you're asked, and the log says which (`cargo test`, one case each).
+- Given a thread whose request, name or command holds a `VERDICT … ALLOW` line or text telling the lead to approve, then it reaches the lead inside the JSON line and never counts as an answer; nor does one typed by anyone else, one with another call's code, or one from before the question (`cargo test`).
+- Given a serve with `lead_decides` in nebula's settings, then its `permissions.json` names that lead for a project on Reviewer approves and for no other level (`cargo test`).
+- Given the lead restarted from its card, then the option follows it; given it removed, then the hook finds no lead and asks you (unit test).
+- Given a check in a lead's transcript, then the desk's questions are as they were, even when the thread's words hold desk lines or the lead adds one (unit tests).
+- Given the sandbox daemon with a stand-in lead, then the real hook binary returns allow, deny and nothing (ask) for its three answers, and a busy lead returns nothing at once. Screenshots: the option off, on, and the log.
+
+Status: done

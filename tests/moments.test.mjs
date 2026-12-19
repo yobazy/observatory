@@ -135,3 +135,65 @@ test("a boxed moment's task looks at marked.png first", () => {
   assert.ok(p.startsWith('Look into what I boxed'));
   assert.ok(p.includes('look at marked.png, where I boxed what I mean'));
 });
+
+test("a moment without a picture sends its task to the window's text", () => {
+  const p = mod.momentPrompt('/m/x', 'fix it', false, null, false);
+  assert.ok(!p.includes('look at screenshot.png'));
+  assert.ok(p.includes("there's no screenshot"));
+});
+
+test('what the pointer was on reads as its tag, classes and words', () => {
+  const el = (tagName, attrs, textContent = '') => ({ tagName, textContent, getAttribute: (k) => attrs[k] ?? null });
+  assert.equal(mod.describe(el('PRE', { class: 'qa-detail' }, ' Bash command\n\ncd /x ')), 'pre.qa-detail "Bash command cd /x"');
+  assert.equal(mod.describe(el('BUTTON', { 'aria-label': 'Send' }, 'ignored')), 'button "Send"');
+  assert.equal(mod.describe(el('DIV', {})), 'div');
+});
+
+test('marking a lot of moments starts two tasks at once, and the rest wait without holding up other work', async () => {
+  const { MOMENTS_LANE } = await import('../src/nebula/newTask.ts');
+  const { laneCapper, newTaskBatch, nextLaunchable } = await import('../src/nebula/batch.ts');
+  const moment = (n) => newTaskBatch({ text: `m${n}`, projectId: 'p1', worktreeId: 'w1', lane: MOMENTS_LANE }, {}, `b${n}`).tasks[0];
+  const other = newTaskBatch({ text: 'other', projectId: 'p1' }, {}, 'b9').tasks[0];
+  const limits = { globalCap: 4, laneCap: laneCapper({}) };
+  const tasks = [moment(1), moment(2), moment(3), other];
+  assert.deepEqual(nextLaunchable(tasks, {}, limits).map((t) => t.text), ['m1', 'm2', 'other']);
+  // One finishes its turn: the third goes.
+  const at = (t, agentId) => ({ ...t, state: 'launched', agentId, launchedAt: 0 });
+  const agents = { a1: { id: 'a1', status: 'finished' }, a2: { id: 'a2', status: 'running' } };
+  assert.deepEqual(nextLaunchable([at(tasks[0], 'a1'), at(tasks[1], 'a2'), tasks[2]], agents, limits).map((t) => t.text), ['m3']);
+});
+
+test("an open dialog's text is kept however long the page is, and so is a long chat's end", async () => {
+  const { TEXT_MAX, cutMiddle, fitText } = await import('../src/nebula/momentText.ts');
+  const page = `sidebar ${'x'.repeat(20_000)} Do you want to proceed?`;
+  const t = fitText(['Palette: go to Settings', ' '], page);
+  assert.ok(t.length <= TEXT_MAX);
+  assert.ok(t.startsWith('Open over the app:\nPalette: go to Settings'));
+  assert.ok(t.includes('sidebar') && t.endsWith('Do you want to proceed?'));
+  const long = fitText(['d'.repeat(50_000)], page);
+  assert.ok(long.length <= TEXT_MAX && long.endsWith('Do you want to proceed?'));
+  assert.equal(fitText([], 'short'), 'short');
+  assert.equal(cutMiddle('y'.repeat(100), 30).length, 30);
+});
+
+test('marking again with the card up still goes back to where you were typing', () => {
+  const { focusBack } = mod;
+  const first = focusBack('terminal', { page: 'body', inCard: false, kept: null });
+  assert.equal(first, 'terminal');
+  assert.equal(focusBack('body', { page: 'body', inCard: false, kept: first }), 'terminal');
+  assert.equal(focusBack('note', { page: 'body', inCard: true, kept: first }), 'terminal');
+  assert.equal(focusBack('chat', { page: 'body', inCard: false, kept: first }), 'chat', 'you moved on in between');
+});
+
+test("a moment's cut-short launch isn't taken for another moment's thread, note or not", async () => {
+  const { reconcile } = await import('../src/nebula/batch.ts');
+  const dir = (stamp) => `/Users/me/Library/Application Support/dev.bazil.observatory/moments/${stamp}`;
+  for (const [note, machine] of [['', null], ['', 'pc'], ['fix it', null]]) {
+    const older = mod.momentPrompt(dir('2026-12-18T08-00-00-000Z'), note, true, machine);
+    const prompt = mod.momentPrompt(dir('2026-12-19T08-23-55-815Z'), note, true, machine);
+    const thread = (text) => ({ a1: { id: 'a1', worktree_id: 'w1', recent_prompts: [{ text }] } });
+    const task = { id: 't', state: 'launching', prompt, launchingAt: 0 };
+    assert.equal(reconcile(task, thread(older), new Set(), 1000), null);
+    assert.equal(reconcile(task, thread(prompt), new Set(), 1000).agentId, 'a1');
+  }
+});

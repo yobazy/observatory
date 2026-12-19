@@ -1,7 +1,7 @@
 // The Read view's chat on a spring (S109), with chat bubbles on: rows glide
 // to their new places instead of jumping (glide.ts decides which), your
 // message leaves the reply box as a shape that becomes its bubble, and the
-// waiting "• • •" bubble widens into the reply as its text sweeps in. It
+// working line where it will go widens into the reply as its text sweeps in. It
 // measures the rows when what they show changes (`version`) and whenever the
 // column changes size by itself (Seen coming in late, the pill going, a
 // picture loading), not on every render: a 600-row thread is a lot to measure.
@@ -162,23 +162,22 @@ function morph(row: HTMLElement, box: DOMRect, k: number) {
   );
 }
 
-/** The reply, growing out of the waiting bubble: it starts at the bubble's
- *  place and size, the dots fading, widens to its own over WIDEN_MS, and its
- *  text is revealed left to right over SWEEP_MS. */
+/** The reply, growing out of the working line: it starts at the line's
+ *  place and size, widens to its own over WIDEN_MS, and its
+ *  text is revealed left to right over SWEEP_MS. `data-grow` stays on it:
+ *  taken off, the row's own landing (arrival.css) would play after this one
+ *  and blink the reply out and in. */
 function widen(row: HTMLElement, grow: { width: number; height: number }, k: number) {
   row.dataset.grow = "";
   const w = row.offsetWidth;
   const h = row.offsetHeight;
   const right = Math.max(0, w - grow.width / k);
   const bottom = Math.max(0, h - grow.height / k);
-  const anims = [
-    row.animate([{ clipPath: `inset(0 ${right}px ${bottom}px 0 round 20px)` }, { clipPath: "inset(0 0 0 0 round 20px)" }], {
-      duration: WIDEN_MS,
-      easing: EASE,
-    }),
-  ];
+  row.animate([{ clipPath: `inset(0 ${right}px ${bottom}px 0 round 20px)` }, { clipPath: "inset(0 0 0 0 round 20px)" }], {
+    duration: WIDEN_MS,
+    easing: EASE,
+  });
   for (const part of row.children) {
-    anims.push(part.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: SWEEP_MS, easing: "ease-out" }));
+    part.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }], { duration: SWEEP_MS, easing: "ease-out" });
   }
-  Promise.allSettled(anims.map((a) => a.finished)).then(() => delete row.dataset.grow);
 }

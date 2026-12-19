@@ -1,0 +1,267 @@
+// What needs you on a lead's desk (S149): each open question by its name, one
+// of them open at a time, answered in place. A name is what the lead and you
+// both call it by, so it's the tab, the words you can say, and what your
+// answer carries. Asks to merge or archive (S28) are answered the same way.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { answerWords, wordingOf, type DeskQuestion } from "../nebula/leadDesk";
+import { answerQuestion, askPlainly } from "../nebula/leadDeskActions";
+import type { OpenAsk } from "../nebula/leadOpenAsks";
+import { answerLeadAsk } from "../nebula/leadRunner";
+import { DECLINE, type Ask } from "../nebula/replycard";
+import { relativeTime } from "../nebula/status";
+import { flash, useAppState } from "../nebula/store";
+import type { Agent } from "../nebula/types";
+import { AskRow } from "./CardAsks";
+import { toHtml } from "./reader";
+
+/** One thing to answer: a question, or an ask to merge or archive. */
+export interface DeskItem {
+  key: string;
+  /** Changes when what it asks does, so a pick stays with its wording. */
+  wording: string;
+  name: string;
+  q: Pick<DeskQuestion, "text" | "why" | "wait" | "about" | "options" | "pick" | "unclear">;
+  /** Unix seconds. */
+  askedAt: number;
+  question?: DeskQuestion;
+  ask?: OpenAsk;
+}
+
+const upper = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** A lead's questions and its asks as one list, the oldest first. */
+export function useDeskItems(open: DeskQuestion[], asks: OpenAsk[]): DeskItem[] {
+  const { agents } = useAppState();
+  return useMemo(() => deskItems(open, asks, agents), [open, asks, agents]);
+}
+
+export function deskItems(open: DeskQuestion[], asks: OpenAsk[], agents: Record<string, Agent>): DeskItem[] {
+  const items: DeskItem[] = open.map((q) => ({ key: q.id, wording: wordingOf(q), name: q.name, q, askedAt: q.askedAt, question: q }));
+  for (const a of asks) {
+    const { ask } = a;
+    const thread = ask.what === "archive" ? (agents[ask.agentId]?.name ?? ask.agentId) : "";
+    const merge = ask.what === "merge";
+    items.push({
+      key: a.key,
+      wording: a.key,
+      name: merge ? `Merge #${ask.pr}` : `Archive ${thread}`,
+      askedAt: a.at ?? 0,
+      ask: a,
+      q: {
+        text: merge ? `Merge #${ask.pr}?` : `Archive ${thread}?`,
+        why: ask.why,
+        ...(merge ? { about: `#${ask.pr}` } : {}),
+        options: [
+          { letter: "A", label: `Yes, ${ask.what}`, detail: merge ? "It goes into the main branch now" : "The thread leaves your lists; its work stays" },
+          { letter: "B", label: "No", detail: merge ? "It stays open, and the lead hears you said no" : "It stays where it is, and the lead hears you said no" },
+        ],
+      },
+    });
+  }
+  return items.sort((x, y) => x.askedAt - y.askedAt);
+}
+
+/** What you've picked on each question, kept while the app runs so it
+ *  survives going to look at a thread. */
+const picks = new Map<string, { wording: string; pick: string }>();
+
+const pickWords = (it: DeskItem, pick: string) => answerWords(it.q, pick);
+
+/** Send an answer. Resolves to what was said, or null when it didn't go. */
+export async function answerItem(agent: Agent, it: DeskItem, pick: string): Promise<string | null> {
+  const words = pickWords(it, pick);
+  try {
+    if (it.question) await answerQuestion(agent, it.question, pick);
+    else if (it.ask) await answerLeadAsk(agent.id, it.ask.n, it.ask.ask, pick === "A", it.ask.at);
+    picks.delete(it.key);
+    return words;
+  } catch (e) {
+    flash(`Your answer to ${it.name} didn't go: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+export function DeskQuestions({
+  agent,
+  items,
+  fact,
+  it,
+  onShow,
+  receipt,
+  onAnswer,
+}: {
+  agent: Agent;
+  items: DeskItem[];
+  /** The one that's open, and opening another. */
+  it: DeskItem | undefined;
+  onShow: (key: string) => void;
+  /** What you just answered, left where it was until you answer another. */
+  receipt: Said | null;
+  /** Sends an answer; false when it didn't go. */
+  onAnswer: (it: DeskItem, pick: string) => Promise<boolean>;
+  /** The live state of what a question is about: "#128 · checks failing". */
+  fact: (about: string) => ReactNode;
+}) {
+  const [, redraw] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const plate = useRef<HTMLElement>(null);
+  const at = it ? items.indexOf(it) : 0;
+  const had = it && picks.get(it.key);
+  // Reworded under your pick: it doesn't go, and the question says so.
+  const changed = !!had && had.wording !== it.wording;
+  const pick = had && !changed ? had.pick : "";
+
+  const focusPlate = () => requestAnimationFrame(() => plate.current?.focus({ preventScroll: true }));
+  const show = (key: string) => {
+    onShow(key);
+    focusPlate();
+  };
+  // The keys start on the question, so a letter and ↵ answer it.
+  useEffect(() => plate.current?.focus({ preventScroll: true }), []);
+
+  if (!it) return receipt && <Receipt {...receipt} />;
+
+  const setPick = (p: string) => {
+    picks.set(it.key, { wording: it.wording, pick: p });
+    redraw((n) => n + 1);
+  };
+  const send = async (p = pick) => {
+    if (!p || busy) return;
+    setBusy(true);
+    const went = await onAnswer(it, p);
+    setBusy(false);
+    if (went && items.length > 1) focusPlate();
+  };
+  const step = (by: number) => items.length > 1 && show(items[(at + by + items.length) % items.length].key);
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.target instanceof HTMLInputElement || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return;
+    const option = e.key.length === 1 ? it.q.options.find((o) => o.letter === e.key.toUpperCase()) : undefined;
+    if (option) setPick(option.letter);
+    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") step(e.key === "ArrowRight" ? 1 : -1);
+    else if (e.key === "Enter" && e.target === plate.current) {
+      // ↵ takes the lead's pick, and ↵ again sends it.
+      if (pick) void send();
+      else if (it.q.pick) setPick(it.q.pick);
+      else return;
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const ask: Ask = {
+    n: 1,
+    text: it.q.text,
+    options: it.q.options.map((o) => ({ ...o, label: upper(o.label), ...(o.detail ? { detail: upper(o.detail) } : {}) })),
+  };
+  // The tab above says its name, unless there's only this one.
+  const named = items.length === 1 && it.name.toLowerCase() !== it.q.text.replace(/[?.!]+$/, "").toLowerCase();
+  return (
+    <section className="desk-needs" aria-label={`${items.length} ${items.length === 1 ? "question" : "questions"} for you`}>
+      {receipt && <Receipt {...receipt} />}
+      {items.length > 1 && (
+        <div className="desk-names" role="tablist" aria-label="Questions by name">
+          {items.map((x) => {
+            const p = picks.get(x.key);
+            const on = x.key === it.key;
+            return (
+              <button
+                key={x.key}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                tabIndex={on ? 0 : -1}
+                className={`desk-name${on ? " is-on" : ""}`}
+                onClick={() => show(x.key)}
+                onKeyDown={keys}
+                title={x.q.text}
+              >
+                {x.name}
+                {p && p.wording === x.wording && <span className="desk-name-pick" aria-label={`picked ${p.pick}`}>{p.pick.length === 1 ? p.pick : "✓"}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <article key={it.key} ref={plate} className="desk-plate" tabIndex={-1} onKeyDown={keys} aria-label={it.name}>
+        <p className="desk-plate-top">
+          {named && <b>{it.name}</b>}
+          {it.askedAt > 0 && <span>Asked {ago(it.askedAt)}</span>}
+          {it.q.about && fact(it.q.about)}
+        </p>
+        <h2 dangerouslySetInnerHTML={{ __html: toHtml(it.q.text, true) }} />
+        {it.q.why && <p className="desk-why" dangerouslySetInnerHTML={{ __html: toHtml(it.q.why, true) }} />}
+        {it.q.options.length > 0 ? (
+          <AskRow bare ask={ask} def={it.q.pick} changed={changed} live={!busy} sent={false} pick={pick} onPick={(_n, p) => setPick(p)} onConfirm={() => void send()} />
+        ) : (
+          <OwnWords key={it.wording} value={pick} busy={busy} onSet={setPick} onSend={(v) => void send(v)} />
+        )}
+        {it.q.wait && <p className="desk-wait">Until you answer, {it.q.wait}</p>}
+        <div className="desk-foot">
+          {it.q.options.length > 0 && (
+            <button type="button" className="btn chat-yes" disabled={!pick || busy} onClick={() => void send()}>
+              {busy ? "Sending…" : pick ? `Confirm ${pick === DECLINE ? "none of these" : pick.length === 1 ? pick : "your answer"}` : "Pick an answer"}
+              {pick && !busy && <kbd aria-hidden>↵</kbd>}
+            </button>
+          )}
+          {it.question && !it.question.listed && (
+            <button
+              type="button"
+              className="link-btn desk-plain"
+              disabled={it.q.unclear || busy}
+              onClick={() => void askPlainly(agent, it.question!).catch((e) => flash(`Couldn't ask: ${e instanceof Error ? e.message : String(e)}`))}
+              title="The lead words this same question again, for someone who hasn't seen the work"
+            >
+              {it.q.unclear ? "Being reworded…" : "Put it more plainly"}
+            </button>
+          )}
+          {items.length > 1 && (
+            <span className="desk-step">
+              {at + 1} of {items.length}
+              <kbd aria-hidden>←</kbd>
+              <kbd aria-hidden>→</kbd>
+            </span>
+          )}
+        </div>
+      </article>
+    </section>
+  );
+}
+
+export interface Said {
+  name: string;
+  words: string;
+}
+
+/** "4m ago", or "just now". */
+export function ago(seconds: number): string {
+  const t = relativeTime(seconds * 1000);
+  return t === "now" ? "just now" : `${t} ago`;
+}
+
+/** What you just said, in the question's own name. */
+function Receipt({ name, words }: Said) {
+  return (
+    <p className="desk-receipt" role="status">
+      <span aria-hidden>✓</span> <b>{name}</b> {words}
+    </p>
+  );
+}
+
+/** A question only your own words answer. */
+function OwnWords({ value, busy, onSet, onSend }: { value: string; busy: boolean; onSet: (v: string) => void; onSend: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  return (
+    <form
+      className="desk-own"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (text.trim()) onSend(text.trim());
+      }}
+    >
+      <input value={text} onChange={(e) => (setText(e.target.value), onSet(e.target.value.trim()))} placeholder="Your answer" aria-label="Your answer" spellCheck />
+      <button type="submit" className="btn chat-yes" disabled={busy || !text.trim()}>
+        Answer
+      </button>
+    </form>
+  );
+}

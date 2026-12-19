@@ -1,0 +1,74 @@
+// The browser preview, built and opened in Chromium, for the scripts that
+// take its picture (scripts/screenshots.mjs, scripts/demo/make.mjs). Its data
+// is made up (src/nebula/mock.ts), so no real session is ever in shot.
+import { execFileSync, spawn } from "node:child_process";
+import { createServer } from "node:net";
+import { chromium } from "playwright";
+
+export const root = new URL("../..", import.meta.url).pathname;
+export const run = (cmd, args, options = {}) => execFileSync(cmd, args, { cwd: root, stdio: "inherit", ...options });
+
+/** A port nothing is using, so a run never shoots someone else's server. */
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+
+/** The zone where it's late morning now: the Night watch theme follows the
+ *  clock, and pictures taken at night would come out another colour. */
+function lateMorning() {
+  const ahead = ((11 - new Date().getUTCHours() + 36) % 24) - 12;
+  return ahead === 0 ? "Etc/GMT" : `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+}
+
+/** Build the app and serve it. `open` gives a page on it, closing the one
+ *  before, with `storage` in its localStorage before it loads, once it has
+ *  settled. */
+export async function startPreview() {
+  run("npx", ["vite", "build", "--logLevel", "warn"]);
+  const port = await freePort();
+  const url = `http://localhost:${port}/`;
+  const server = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "preview", "--port", String(port), "--strictPort"], {
+    cwd: root,
+    stdio: "ignore",
+  });
+  process.on("exit", () => server.kill());
+  for (let i = 0; ; i++) {
+    if (await fetch(url).then((r) => r.ok, () => false)) break;
+    if (i === 50) throw new Error("the preview server didn't start");
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  // The plates are WebGL: on Linux, ask for the graphics card.
+  const gpu = process.platform === "linux" ? ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=vulkan", "--enable-features=Vulkan"] : [];
+  let browser = null;
+  async function open({ storage = {}, settle = 6000, ...options } = {}) {
+    // A browser each time: a second window in one browser stops drawing, and
+    // a click waits on it forever.
+    await browser?.close();
+    browser = await chromium.launch({ channel: "chromium", args: gpu });
+    const context = await browser.newContext({ colorScheme: "dark", deviceScaleFactor: 2, timezoneId: lateMorning(), ...options });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    page.on("pageerror", (e) => console.warn(`  page error: ${e.message}`));
+    await page.addInitScript((kept) => {
+      for (const [k, v] of Object.entries(kept)) localStorage.setItem(k, v);
+    }, storage);
+    await page.goto(url);
+    // The telescope splash, then the sand plates settling.
+    await page.waitForTimeout(settle);
+    return page;
+  }
+  const close = async () => {
+    await browser?.close();
+    server.kill();
+  };
+  return { open, close };
+}
+
+/** A button by its exact label. */
+export const button = (page, label) => page.locator("button").filter({ hasText: new RegExp(`^\\s*${label}\\s*$`, "i") });

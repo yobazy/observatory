@@ -560,7 +560,8 @@ export async function start() {
   started = true;
   if (PREVIEW) {
     const { startMock } = await import("./mock");
-    mockSend = startMock(ptyHandlers);
+    const { withStory } = await import("./mockStory");
+    mockSend = withStory(ptyHandlers, startMock(ptyHandlers));
     // Show the startup screen in one of its states instead of the demo.
     if (PREVIEW_GATE) {
       const reason =

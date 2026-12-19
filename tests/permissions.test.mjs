@@ -116,3 +116,21 @@ test('the default going to Run free switches projects that set Ask me on their o
     { root: '/code/api', level: 'free' },
   ]);
 });
+
+test('the lead that decides deletes is handed over only for a project on Reviewer approves', () => {
+  const on = { leadDecides: 'lead-9' };
+  const cards = { p1: card({ permissions: 'review', ...on }), p2: card({ permissions: 'free', ...on }), p3: card({ permissions: 'ask', ...on }) };
+  assert.deepEqual(permissionSync(cards, projects, null).projects, [
+    { root: '/code/blog', level: 'free' },
+    { root: '/code/shop', level: 'review', lead: 'lead-9' },
+  ]);
+  // Off until it's turned on: every card saved before it existed.
+  assert.deepEqual(permissionSync({ p1: card({ permissions: 'review', lead: { agentId: 'lead-9', model: '', notes: '' } }) }, projects, null).projects, [{ root: '/code/shop', level: 'review' }]);
+});
+
+test("the lead's decisions say they're the lead's, and why it couldn't give one", () => {
+  const d = { at: 1, project: '/a', cwd: '/a', agent: 'a', session: 's', tool: 'Bash', call: 'rm -rf src/old', verdict: 'deny', by: 'lead', lead: 'lead-9', reason: 'not committed', ms: 9800 };
+  assert.deepEqual(decisionWords(d), { verdict: 'Refused', why: 'Lead: not committed (9.8 s)' });
+  assert.deepEqual(decisionWords({ ...d, verdict: 'ask', by: 'lead-failed', reason: 'the lead is busy', ms: 0 }), { verdict: 'Asked you', why: "The lead couldn't decide: the lead is busy" });
+  assert.equal(decisionWords({ ...d, verdict: 'ask', by: 'rule', reason: "not a lead's: .env looks like a key or sign-in", ms: 0 }).why, "Yours, not the lead's: .env looks like a key or sign-in");
+});

@@ -365,7 +365,10 @@ impl Watcher {
         now: i64,
     ) -> Option<Stop> {
         if !t.alive {
-            return self.codex_stops.get(&t.id).cloned();
+            return plan::asleep_codex_stop(
+                self.codex_stops.get(&t.id),
+                store.continues.get(&t.id),
+            );
         }
         let line = self
             .tail(&t.id, 6_000)

@@ -434,6 +434,7 @@ fn a_worktree_counts_as_its_repos_project() {
         projects: vec![ProjectRule {
             root: main.to_string_lossy().into(),
             level: "free".into(),
+            lead: None,
         }],
         skip: vec!["lead-1".into()],
     };
@@ -463,6 +464,7 @@ fn a_worktree_counts_as_its_repos_project() {
         projects: vec![ProjectRule {
             root: main.to_string_lossy().into(),
             level: "ask".into(),
+            lead: None,
         }],
         skip: vec![],
     };
@@ -477,6 +479,7 @@ fn a_folder_outside_git_matches_by_path() {
         projects: vec![ProjectRule {
             root: d.to_string_lossy().into(),
             level: "free".into(),
+            lead: None,
         }],
         skip: vec![],
     };

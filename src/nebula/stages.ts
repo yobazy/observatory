@@ -187,3 +187,12 @@ export function prWord(pr: StagePr): string {
   if (pr.review === "approved") return "approved";
   return pr.checks === "passing" ? "checks pass" : "awaiting review";
 }
+
+/** The PR's tone on a card: red when something's wrong, green when ready, purple once merged. */
+export function prTone(pr: StagePr): string {
+  if (pr.state === "merged") return "merged";
+  if (pr.state === "closed" || pr.state === "draft") return "idle";
+  if (pr.conflicts || pr.checks === "failing" || pr.review === "changes") return "error";
+  if (pr.checks === "pending") return "running";
+  return pr.review === "approved" || pr.checks === "passing" ? "done" : "idle";
+}

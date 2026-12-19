@@ -23,6 +23,7 @@ const projects: Project[] = [
 const worktrees: Worktree[] = [
   { id: "pc-w0", project_id: "pc-p0", path: `${HOME}/storefront-worktrees/nightly-reindex`, branch: "nightly-reindex", is_main: false, sort_order: 1 },
   { id: "pc-w1", project_id: "pc-p1", path: `${HOME}/render-farm`, branch: "main", is_main: true, sort_order: 0 },
+  { id: "pc-wm0", project_id: "pc-p0", path: `${HOME}/storefront`, branch: "main", is_main: true, sort_order: 0 },
 ];
 
 function agent(id: string, worktree_id: string, name: string, status: AgentStatus, ago: number, prompt: string, extra: Partial<Agent> = {}): Agent {
@@ -56,6 +57,8 @@ const agents: Agent[] = [
   agent("pc-a1", "pc-w0", "Nightly Search Reindex", "running", 3, "serve localhost:4321 and rebuild the search index overnight without locking the catalog"),
   agent("pc-a2", "pc-w1", "GPU Thumbnails", "needs_feedback", 6, "render product thumbnails on the GPU queue", { kind: "codex", model: "gpt-5.5" }),
   agent("pc-a3", "pc-w1", "Frame Cache", "finished", 40, "cache rendered frames between runs", { unseen: true }),
+  // pc's own storefront lead, beside this Mac's: both show under the project.
+  agent("pc-lead", "pc-wm0", "Lead storefront", "finished", 12, "[observatory] finished: Nightly Search Reindex on nightly-reindex", { model: "sonnet" }),
 ];
 
 /** The render farm's run command, running: the mock's TailOutput prints
@@ -148,6 +151,9 @@ function known(p: string): { git: boolean } | null {
 }
 const inGit = (p: string | null): boolean => !!p && (!!known(p)?.git || inGit(parentOf(p)));
 
+/** Its projects' entries in nebula's settings, by repo. */
+const settings: Record<string, Record<string, string>> = {};
+
 /** The made-up machine's answer to an app command (hubs.ts invokeOn). */
 export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   const how = new URLSearchParams(location.search).get("folders");
@@ -170,6 +176,15 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
       repo: !!known(at)?.git,
       checkouts: rows.filter(([, g]) => g).map(([n]) => n),
     });
+  }
+  // Its nebula settings, where a project's permissions level is kept.
+  if (cmd === "read_settings") return reply({ projects: structuredClone(settings) }, 0);
+  if (cmd === "read_desktop_prefs") return reply({}, 0);
+  if (cmd === "write_project_setting") {
+    if (new URLSearchParams(location.search).get("level") === "fail") return fail("connection lost");
+    const { repo, field, value } = args as Record<string, string>;
+    settings[repo] = { ...settings[repo], [field]: value };
+    return reply(null, 100);
   }
   return fail(`${cmd} isn't in the preview.`);
 }

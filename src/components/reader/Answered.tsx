@@ -3,7 +3,7 @@
 // quiet line in the thread saying what you allowed or denied (approvals.ts).
 import { useKept } from "../useKept";
 import { useEffect, useState } from "react";
-import { answeredIn, answeredLine, declineCopy, onAnswered, type Answered } from "../../nebula/approvals";
+import { answeredAbout, answeredIn, answeredLine, declineCopy, onAnswered, type Answered } from "../../nebula/approvals";
 import { findQuestion, readScreen, type Choice, type Question } from "../../nebula/screen";
 import { sendNow } from "../../nebula/queue";
 import type { Agent } from "../../nebula/types";
@@ -108,7 +108,7 @@ export function AnsweredLines({ list }: { list: Answered[] }) {
               <span className="rd-answered-mark" aria-hidden>
                 {line.mark}
               </span>
-              {line.lead} <span className="rd-answered-tool">{a.tool}</span>
+              {line.lead} <span className="rd-answered-tool">{answeredAbout(a)}</span>
               {a.detail && <code title={a.detail}>{a.detail}</code>}
               {line.tail}
             </p>

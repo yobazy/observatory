@@ -1,9 +1,7 @@
 use super::context::{context_of, Scan, ThreadContext};
 use super::lease::{holder, Lease, Role};
 use super::plan::{self, Thread};
-use super::rules::{
-    compaction_due, compaction_verdict, parse_reset, IdleFacts, Screen, Verdict, MINUTE,
-};
+use super::rules::{compaction_due, compaction_verdict, IdleFacts, Screen, Verdict, MINUTE};
 use super::screen::{limit_line, prompt_state};
 use super::store::{self, Store};
 use std::io::Write;
@@ -12,8 +10,8 @@ use std::path::PathBuf;
 const CLAUDE: &str = include_str!("fixtures/claude.jsonl");
 const CODEX: &str = include_str!("fixtures/codex.jsonl");
 /// 2026-12-13T10:00:00Z and 10:00:10Z, ms.
-const TEN: i64 = 1_797_156_000_000;
-const TEN_10S: i64 = 1_797_156_010_000;
+pub(super) const TEN: i64 = 1_797_156_000_000;
+pub(super) const TEN_10S: i64 = 1_797_156_010_000;
 
 fn temp(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("obs-health-{name}-{}", std::process::id()));
@@ -249,7 +247,7 @@ fn a_thread_working_waiting_typed_to_or_asleep_isnt_compacted() {
     assert_eq!(with(&|f| f.sent = true), Verdict::Skip("already compacted"));
 }
 
-fn thread(id: &str, kind: &str) -> Thread {
+pub(super) fn thread(id: &str, kind: &str) -> Thread {
     Thread {
         id: id.into(),
         name: "Fix login".into(),
@@ -340,157 +338,6 @@ fn a_compact_claude_code_never_logs_is_let_go_after_ten_minutes() {
     plan::settle(&mut store, "a1", &s, TEN_10S + 64 * MINUTE + 1);
     assert!(store.pending.is_empty());
     assert!(!store.compactions.contains_key("a1"));
-}
-
-// ---- auto-continue ----
-
-/// New York is five hours behind in December; no zone reads as UTC here.
-fn ny(zone: Option<&str>, _at: i64) -> Option<i64> {
-    match zone {
-        Some("America/New_York") => Some(-5 * 60 * MINUTE),
-        Some(_) => None,
-        None => Some(0),
-    }
-}
-
-#[test]
-fn a_limit_line_says_when_it_resets() {
-    let at8pm = 1_797_192_000_000; // 2026-12-13T20:00Z, 3pm in New York
-    let seen = TEN_10S;
-    assert_eq!(
-        parse_reset(
-            "You've hit your limit · resets 3pm (America/New_York)",
-            seen,
-            &ny
-        ),
-        Some(at8pm)
-    );
-    assert_eq!(
-        parse_reset(
-            "Claude usage limit reached. Your limit will reset at 3pm (America/New_York).",
-            seen,
-            &ny
-        ),
-        Some(at8pm)
-    );
-    assert_eq!(
-        parse_reset("Claude AI usage limit reached|1797192000", seen, &ny),
-        Some(at8pm)
-    );
-    assert_eq!(
-        parse_reset(
-            "■ You've hit your usage limit. Upgrade to Pro, or try again in 2 hours 5 minutes.",
-            seen,
-            &ny
-        ),
-        Some(seen + 125 * MINUTE)
-    );
-    assert_eq!(
-        parse_reset("try again in 4d 21h", seen, &ny),
-        Some(seen + (4 * 24 + 21) * 60 * MINUTE)
-    );
-    // A time already past today is tomorrow's.
-    let four_pm = 1_797_177_600_000; // 16:00Z
-    assert_eq!(
-        parse_reset("try again at 3:05 PM", four_pm, &ny),
-        Some(1_797_260_700_000)
-    );
-    // A date.
-    let sep29 = 1_790_683_200_000; // 2026-09-29T12:00Z
-    assert_eq!(
-        parse_reset("5-hour limit reached ∙ resets Sep 30, 9am", sep29, &ny),
-        Some(1_790_758_800_000)
-    );
-    assert_eq!(
-        parse_reset("the build failed: rate limit on the registry", seen, &ny),
-        None
-    );
-}
-
-#[test]
-fn a_stopped_thread_is_continued_once_a_minute_after_its_reset() {
-    let t = thread("a1", "claude");
-    let stop = super::context::Stop {
-        at: TEN_10S,
-        text: "Claude AI usage limit reached|1797192000".into(),
-    };
-    let mut store = Store::default();
-    let reset = 1_797_192_000_000;
-    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset, &ny);
-    let rec = rec.unwrap();
-    assert_eq!(
-        (rec.state.as_str(), rec.at, rec.reset_at, send),
-        ("scheduled", reset + MINUTE, reset, false)
-    );
-    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset + MINUTE, &ny);
-    let rec = rec.unwrap();
-    assert_eq!(
-        (rec.state.as_str(), rec.sent_at, send),
-        ("sent", Some(reset + MINUTE), true)
-    );
-    store.continues.insert("a1".into(), rec);
-    let (rec, send) = plan::continuation(&store, &t, Some(&stop), TEN, reset + 5 * MINUTE, &ny);
-    assert_eq!((rec.unwrap().state.as_str(), send), ("sent", false), "once");
-    // It moved on: the record goes.
-    assert_eq!(
-        plan::continuation(&store, &t, None, TEN, reset + 6 * MINUTE, &ny),
-        (None, false)
-    );
-}
-
-#[test]
-fn a_continue_is_skipped_when_you_wrote_since_or_turned_it_off() {
-    let t = thread("a1", "claude");
-    let stop = super::context::Stop {
-        at: TEN_10S,
-        text: "resets 3pm (America/New_York)".into(),
-    };
-    let late = 1_797_192_000_000 + 2 * MINUTE;
-    let store = Store::default();
-    // You wrote to it after it stopped (the log or nebula's prompt list).
-    assert_eq!(
-        plan::continuation(&store, &t, Some(&stop), TEN_10S + 1, late, &ny),
-        (None, false)
-    );
-    let mut typed = t.clone();
-    typed.last_prompt_at = TEN_10S + 1;
-    assert_eq!(
-        plan::continuation(&store, &typed, Some(&stop), TEN, late, &ny),
-        (None, false)
-    );
-    // Off for this thread: shown as off, not sent; back on, scheduled again.
-    let mut off = Store::default();
-    off.threads.insert(
-        "a1".into(),
-        store::ThreadOpts {
-            no_compact: false,
-            no_continue: true,
-        },
-    );
-    let (rec, send) = plan::continuation(&off, &t, Some(&stop), TEN, late, &ny);
-    let mut rec = rec.unwrap();
-    assert_eq!(
-        (rec.state.as_str(), rec.why.as_deref(), send),
-        ("skipped", Some("off for this thread"), false)
-    );
-    plan::switch(&mut rec, true, "off for this thread");
-    assert_eq!(rec.state, "scheduled");
-    // Off for the machine.
-    let all_off = Store {
-        auto_continue: false,
-        ..Store::default()
-    };
-    let (rec, send) = plan::continuation(&all_off, &t, Some(&stop), TEN, late, &ny);
-    assert_eq!((rec.unwrap().why.as_deref(), send), (Some("off"), false));
-    // No reset in the line: nothing to schedule.
-    let vague = super::context::Stop {
-        at: TEN_10S,
-        text: "usage limit reached".into(),
-    };
-    assert_eq!(
-        plan::continuation(&store, &t, Some(&vague), TEN, late, &ny),
-        (None, false)
-    );
 }
 
 // ---- the terminal ----
