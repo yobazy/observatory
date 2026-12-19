@@ -51,6 +51,8 @@ type Act = {
   ship?: boolean;
   /** Never the line's button, only in its menu. */
   menuOnly?: boolean;
+  /** Housekeeping: drawn quieter in the narrow list. */
+  tidy?: boolean;
 };
 
 /** A chip on the PR line: its short form shown, its words on hover and for
@@ -178,6 +180,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
   const acts: Act[] = [];
   const cleanUpAct = (kind: Kind): Act => ({
     label: "Clean up",
+    tidy: true,
     title: dirty ? "There are uncommitted changes here" : "Delete this worktree, and its local branch if it's merged",
     run: () => confirmCleanUp(false, kind),
   });
@@ -380,7 +383,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
         {(first || more.length > 0) && (
           <span className="pr-acts">
             {first && (
-              <button className={`btn btn-sm${first.ship ? " btn-ship" : ""}`} disabled={busy || first.disabled} onClick={first.run} title={first.title}>
+              <button className={`btn btn-sm${first.ship ? " btn-ship" : ""}${first.tidy ? " is-tidy" : ""}`} disabled={busy || first.disabled} onClick={first.run} title={first.title}>
                 {first.label}
               </button>
             )}
@@ -388,6 +391,7 @@ export function PrLine({ worktree, git }: { worktree: Worktree; git: GitStatus }
               <button
                 className="icon-btn pr-more"
                 aria-haspopup="menu"
+                aria-expanded={!!menu}
                 aria-label={`More for ${branch}'s pull request`}
                 title={more.map((a) => a.label).join(", ")}
                 onClick={(e) => {

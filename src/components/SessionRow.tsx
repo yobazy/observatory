@@ -108,7 +108,8 @@ export function AgentRow({
             <span className="row-name">
               <PriorityMark priority={priority} />
               {agent.name}
-              <MachineTag id={agent.id} />
+              {/* In the river, its branch carries the tag. */}
+              {!compact && <MachineTag id={agent.id} />}
             </span>
             <span className="row-age">
               <AgentServerMark agentId={agent.id} />
