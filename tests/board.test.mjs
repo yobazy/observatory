@@ -364,7 +364,9 @@ test("the Dispatch dialog's line counts a session stopped at its plan as needing
     a3: agent('a3', 'finished'),
   };
   const s = batchSummary(tasks, agents, () => 0, NOW);
-  assert.equal(dispatchedLine(s), '2 working · 1 waiting for a slot · 1 done · 1 needs you');
+  const why = 'memory is low on pc (2 GB of 31 GB free)';
+  assert.equal(dispatchedLine(s, new Map([['t4', { why, own: false }]])), `2 working · 1 waiting: ${why} · 1 done · 1 needs you`);
+  assert.equal(dispatchedLine(s, new Map()), '2 working · 1 waiting · 1 done · 1 needs you');
   // The settled banner's words don't change: nothing working is ever in them.
   assert.equal(s.text, '1 done, 1 needs you');
 });

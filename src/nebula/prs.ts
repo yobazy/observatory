@@ -279,7 +279,8 @@ function autoClean() {
     void (async () => {
       const { gitKeeps } = await import("./cleanupRunner");
       const keep = await gitKeeps(wt, { head: g.head, merged: true, anyLocalFiles: s.prefs.cleanup?.keepWhen === "any-local-files" });
-      if (keep) return;
+      // It stays (a .env, say): what its threads left running and built goes (S154).
+      if (keep) return void (await (await import("./sweepRunner")).sweepMerged(id, g.head));
       await cleanUp(wt, false, true, `#${p.pr.number} merged, so its threads and the ${wt.branch} worktree are cleaned up`);
     })().catch((e) => flash(`Couldn't clean up ${wt.branch}: ${e instanceof Error ? e.message : String(e)}`));
   }

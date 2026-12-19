@@ -145,7 +145,7 @@ test('Given a lead at Merge and release, then its allowed actions are carried ou
     context: () => ctx(),
     start: (branch, brief) => {
       did.push(['start', branch, brief]);
-      return { full: null };
+      return { why: null };
     },
     nudge: async (id, text) => did.push(['nudge', id, text]),
     name: (id) => ({ a1: 'Fix login', a2: 'Lint' })[id] ?? id,
@@ -172,7 +172,7 @@ test('Given a lead at Merge and release, then its allowed actions are carried ou
   // A merge that fails goes back as refused, with gh's reason.
   const failed = await runActions([ALL[5]], {
     context: () => ctx(),
-    start: () => ({ full: null }),
+    start: () => ({ why: null }),
     nudge: async () => {},
     name: (id) => id,
     archive: () => {},

@@ -33,6 +33,20 @@ export OBSERVATORY_CONTROL="$NEBULA_RUNTIME_DIR/control.sock"
 export OBSERVATORY_SERVE_PORT="${OBSERVATORY_SERVE_PORT:-7489}"
 export OBSERVATORY_HTTPS_PORT="${OBSERVATORY_HTTPS_PORT:-7989}"
 
+# Builds and the sandbox app take turns on a machine (S153), where this has
+# Observatory's `heavy` on its PATH, as its threads do. The text is looked for
+# first: an older `observatory` would open the app instead.
+heavy() {
+  local o
+  if o=$(command -v observatory) && grep -q "observatory heavy" "$o"; then
+    "$o" heavy "$@"
+  else
+    while [ "$1" != -- ]; do shift; done
+    shift
+    "$@"
+  fi
+}
+
 start() {
   mkdir -p "$NEBULA_DATA_DIR" "$NEBULA_RUNTIME_DIR"
   chmod 700 "$NEBULA_RUNTIME_DIR"
@@ -107,28 +121,52 @@ automations_clean() {
   echo "removed $JOB"
 }
 
+# Compile what the app needs in a build's turn, which ends with it: the app
+# itself then builds only this crate, and can stay up for hours.
+prebuild() { (cd src-tauri && heavy -- cargo build -q --no-default-features); }
+
+# Run in the app's turn, with the command to start it: there's one sandbox
+# socket on a machine, so one app, whichever checkout it's from.
+run_app() {
+  if scripts/drive state >/dev/null 2>&1; then
+    echo "another checkout's sandbox app is up; scripts/sandbox.sh down there stops it" >&2
+    exit 1
+  fi
+  touch "$ROOT/app.started"
+  exec "$@"
+}
+
 # The app in the background, its log in the sandbox, back once scripts/drive
 # can reach it (the first build takes minutes).
 up() {
   start
-  if scripts/drive state >/dev/null 2>&1; then echo "app already up"; return; fi
+  local pid
+  pid=$(cat "$ROOT/app.pid" 2>/dev/null || true)
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && scripts/drive state >/dev/null 2>&1; then echo "app already up"; return; fi
+  prebuild
   # Vite's port, past any dev build already running (the usual one is 1420).
   local port=1430
   while (echo >"/dev/tcp/127.0.0.1/$port") 2>/dev/null; do port=$((port + 1)); done
   local config="{\"build\":{\"devUrl\":\"http://localhost:$port\"}}"
   # Linux with no screen (the always-on PC over ssh): a virtual one, the
   # size of a laptop window, for the app and its screenshots.
-  if [ "$(uname)" = Linux ] && [ -z "${DISPLAY:-}" ]; then
-    OBSERVATORY_DEV_PORT=$port nohup xvfb-run -a -s "-screen 0 1440x900x24" npm run tauri dev -- --config "$config" >"$ROOT/app.log" 2>&1 &
-  else
-    OBSERVATORY_DEV_PORT=$port nohup npm run tauri dev -- --config "$config" >"$ROOT/app.log" 2>&1 &
-  fi
+  local screen=()
+  if [ "$(uname)" = Linux ] && [ -z "${DISPLAY:-}" ]; then screen=(xvfb-run -a -s "-screen 0 1440x900x24"); fi
+  rm -f "$ROOT/app.started"
+  OBSERVATORY_DEV_PORT=$port heavy --kind app -- scripts/sandbox.sh run-app ${screen[@]+"${screen[@]}"} npm run tauri dev -- --config "$config" >"$ROOT/app.log" 2>&1 </dev/null &
   echo $! >"$ROOT/app.pid"
+  disown
   # By the clock, not a count of tries: on a busy Mac a first build can take
   # half an hour, and each try takes longer than its second of sleep.
   local deadline=$((SECONDS + 1800))
   while [ "$SECONDS" -lt "$deadline" ]; do
-    scripts/drive state >/dev/null 2>&1 && { echo "app up (log $ROOT/app.log)"; return; }
+    # Until it's this one's turn, what answers is another checkout's app.
+    if [ ! -f "$ROOT/app.started" ]; then
+      deadline=$((SECONDS + 1800))
+      [ "${said:-}" = "$(tail -1 "$ROOT/app.log" 2>/dev/null)" ] || { said=$(tail -1 "$ROOT/app.log"); echo "$said"; }
+    else
+      scripts/drive state >/dev/null 2>&1 && { echo "app up (log $ROOT/app.log)"; return; }
+    fi
     kill -0 "$(cat "$ROOT/app.pid")" 2>/dev/null || { echo "app exited; see $ROOT/app.log" >&2; tail -20 "$ROOT/app.log" >&2; exit 1; }
     sleep 2
   done
@@ -177,10 +215,11 @@ down() {
 case "${1:-}" in
   start) start ;;
   stop) stop ;;
-  app) start && npm run tauri dev ;;
+  app) start && prebuild && heavy --kind app -- scripts/sandbox.sh run-app npm run tauri dev ;;
+  run-app) shift; run_app "$@" ;;
   up) up ;;
   down) down ;;
-  e2e) start && (cd src-tauri && cargo run -q --example e2e) ;;
+  e2e) start && (cd src-tauri && heavy -- cargo build -q --example e2e && cargo run -q --example e2e) ;;
   shop) shop ;;
   automations) automations ;;
   automations-clean) automations_clean ;;

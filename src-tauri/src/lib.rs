@@ -24,6 +24,7 @@ mod health;
 mod icons;
 mod limits;
 mod link_preview;
+mod load;
 mod machine_pair;
 mod machine_window;
 mod markup;
@@ -190,6 +191,10 @@ pub fn run() {
     if let Some(code) = spawn_on::cli_entry(&args) {
         std::process::exit(code);
     }
+    // Full builds and test runs, one or two at a time (load/).
+    if let Some(code) = load::cli_entry(&args) {
+        std::process::exit(code);
+    }
     let builder = tauri::Builder::default();
     // After an update's relaunch made behind another app, the app starts
     // without taking focus from it (relaunch.rs).
@@ -264,6 +269,8 @@ pub fn run() {
             status_hooks::status_hooks_sync,
             status_hooks::status_hook_events,
             cleanup::cleanup_check,
+            load::machine_load,
+            load::sweep::worktree_sweep,
             drafting::draft_context,
             drafting::draft_text,
             pick_shot::pick_shot,

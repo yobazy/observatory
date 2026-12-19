@@ -12,13 +12,14 @@ import { dispatchItems, linkItems, setItemsChecked, unlinkBatch, type DispatchIt
 import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
 import type { Origin } from "./lineage";
-import type { Agent, AgentKind, AgentStatus } from "./types";
-import { MOMENTS_CAP, MOMENTS_LANE, type NewTask } from "./newTask.ts";
+import type { Agent, AgentKind } from "./types";
+import type { NewTask } from "./newTask.ts";
+import { occupies } from "./launchOrder.ts";
 import { buildStartingPrompt } from "./startingPrompt.ts";
 export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPrompt.ts";
 
 /** Where a task is in launching:
- *  - pending: waiting for a slot.
+ *  - pending: waiting for room on its machine.
  *  - launching: its request is out. Saved before the request goes, so a
  *    second tick, or a restart, doesn't launch it again.
  *  - launched: it has a session (`agentId`).
@@ -66,6 +67,9 @@ export interface BatchTask extends Omit<PlanTask, "needsChoice"> {
   /** "Start anyway" on a row a budget held (budgetHold.ts): it launches
    *  despite the hold. */
   budgetOverride?: boolean;
+  /** "Start anyway" on a row its machine held (launchOrder.ts): it launches
+   *  whatever is short there. */
+  loadOverride?: boolean;
   /** Its own budget in dollars, over the default task budget: past 85% of
    *  it, the queue flags its session stuck (stuck.ts). */
   budget?: number;
@@ -87,19 +91,6 @@ export interface Batch {
 }
 
 export const HOME_LANE = "home";
-/** Sessions Dispatch runs at once, across batches, unless set otherwise. */
-export const DEFAULT_CAP = 4;
-/** Statuses that hold a slot. A slot frees when the session finishes or is
- *  terminated; one waiting on you still holds it, and so does one that's
- *  only disconnected (the link dropped, not the session). */
-const WORKING: AgentStatus[] = ["fresh", "running", "needs_feedback", "disconnected"];
-/** A session Dispatch didn't start holds a slot only while its turn is
- *  under way: a thread left waiting on you, or finished, isn't working, and
- *  counting the dozens of those would hold every launch back. */
-const OUTSIDE_WORKING: AgentStatus[] = ["running"];
-/** How long a session just created may be missing from the store (its
- *  entity can land after the Ack) and still hold its slot. */
-const ARRIVAL_MS = 30_000;
 /** A launch still unconfirmed after this, across a restart, is given up on. */
 export const LAUNCH_TIMEOUT_MS = 90_000;
 
@@ -133,77 +124,6 @@ export function makeBatch(
     };
   });
   return { id, at: routed.at, tasks };
-}
-
-// ---- the scheduler ----
-
-/** Whether a task holds a slot: its launch is out, or its session is still
- *  working (or waiting on you). */
-export function occupies(t: BatchTask, agents: Record<string, Agent>, now = Date.now()): boolean {
-  if (t.state === "launching") return true;
-  if (t.state !== "launched" || !t.agentId) return false;
-  const a = agents[t.agentId];
-  if (!a) return now - (t.launchedAt ?? 0) < ARRIVAL_MS;
-  return !a.archived && WORKING.includes(a.status);
-}
-
-export interface Limits {
-  /** Sessions at once, across every batch. */
-  globalCap: number;
-  /** A lane's own cap: a Shared project's (or Home's) concurrency. */
-  laneCap: (lane: string) => number;
-  /** Pending tasks that wait anyway: a budget holds them (budgetHold.ts). */
-  held?: (t: BatchTask) => boolean;
-}
-
-/** Sessions working that no task here started: from New task, a fan-out,
- *  a terminal. They count against the global cap too, not a lane's. */
-export function outsideWorking(tasks: BatchTask[], agents: Record<string, Agent>): number {
-  const ours = new Set(tasks.map((t) => t.agentId).filter((x): x is string => !!x));
-  return Object.values(agents).filter((a) => !ours.has(a.id) && !a.archived && OUTSIDE_WORKING.includes(a.status)).length;
-}
-
-/** Everything holding a global slot: the tasks', and every other running session. */
-export function workingNow(tasks: BatchTask[], agents: Record<string, Agent>, now = Date.now()): number {
-  return tasks.filter((t) => occupies(t, agents, now)).length + outsideWorking(tasks, agents);
-}
-
-/** The pending tasks to launch now, in plan order: as many as the global
- *  cap has room for, counting every working session however it started,
- *  and skipping any whose lane is full. */
-export function nextLaunchable(
-  tasks: BatchTask[],
-  agents: Record<string, Agent>,
-  limits: Limits,
-  now = Date.now(),
-): BatchTask[] {
-  const busy = tasks.filter((t) => occupies(t, agents, now));
-  let free = limits.globalCap - busy.length - outsideWorking(tasks, agents);
-  const inLane = new Map<string, number>();
-  for (const t of busy) if (t.lane) inLane.set(t.lane, (inLane.get(t.lane) ?? 0) + 1);
-  const out: BatchTask[] = [];
-  for (const t of tasks) {
-    if (free <= 0) break;
-    if (t.state !== "pending" || limits.held?.(t)) continue;
-    if (t.lane) {
-      const n = inLane.get(t.lane) ?? 0;
-      if (n >= Math.max(1, limits.laneCap(t.lane))) continue;
-      inLane.set(t.lane, n + 1);
-    }
-    out.push(t);
-    free--;
-  }
-  return out;
-}
-
-/** The global cap from the prefs: a whole number, at least 1. */
-export function globalCap(pref: unknown): number {
-  return typeof pref === "number" && Number.isFinite(pref) && pref >= 1 ? Math.floor(pref) : DEFAULT_CAP;
-}
-
-/** A lane's cap from the cards: the Shared project's concurrency, or Home's. */
-export function laneCapper(cards: Cards): (lane: string) => number {
-  return (lane) => (lane === MOMENTS_LANE ? MOMENTS_CAP : lane === HOME_LANE ? homeCard(cards)?.card.concurrency : cards[lane]?.concurrency) ?? 1;
 }
 
 /** A task left `launching` by an app that quit mid-request: settled from
@@ -563,11 +483,12 @@ export function retryTask(batchId: string, taskId: string): boolean {
   return true;
 }
 
-/** "Start anyway" on a task a budget holds: it launches on the next pass,
- *  within the caps, while the rest stay held. Returns whether it will. */
-export function startAnyway(batchId: string, taskId: string): boolean {
+/** "Start anyway" on a task a budget holds, or its machine (`what`): it
+ *  launches on the next pass, within the other, while the rest stay held.
+ *  Returns whether it will. */
+export function startAnyway(batchId: string, taskId: string, what: "budget" | "load" = "budget"): boolean {
   if (findTask(batchId, taskId)?.state !== "pending") return false;
-  updateTask(batchId, taskId, { budgetOverride: true });
+  updateTask(batchId, taskId, what === "load" ? { loadOverride: true } : { budgetOverride: true });
   return true;
 }
 
@@ -621,8 +542,8 @@ export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: s
   return batch;
 }
 
-/** A task from the New task box as a batch of one, waiting for a slot. The
- *  runner launches it as a slot frees, the same as a dispatched task; it
+/** A task from the New task box as a batch of one, waiting for room on its machine. The
+ *  runner launches it when there's room, the same as a dispatched task; it
  *  has no list items behind it. Its prompt is what was typed, as is. */
 // A counter, not just the clock: a lead's reply can queue several tasks in
 // the same millisecond, and their ids must still differ.
@@ -648,11 +569,6 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     lane: shared ? task.projectId : (task.lane ?? null),
   };
   return { id, at: Date.now(), tasks: [t] };
-}
-
-/** The New task box's line when every slot is taken; null while there's room. */
-export function capNote(working: number, cap: number): string | null {
-  return working >= cap ? `${working} running, this will wait in Dispatch's queue` : null;
 }
 
 /** Queue a New task in Dispatch's line; the runner starts it when there's room. */

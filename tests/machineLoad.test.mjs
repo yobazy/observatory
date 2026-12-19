@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const data = new Map();
+globalThis.localStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, String(v)), removeItem: (k) => data.delete(k) };
+
+const { GB, diskFolder, gb, healthParts, heavyLine, memoryFloor, shortage, threadLimit } = await import('../src/nebula/machineLoad.ts');
+const { launchPlan, waitingWords } = await import('../src/nebula/launchOrder.ts');
+const { newTaskBatch, startAnyway, queueNewTask, allBatches } = await import('../src/nebula/batch.ts');
+
+const NOW = 10_000_000;
+const mem = (total, available, swap_total = 0, swap_free = 0) => ({ total: total * GB, available: available * GB, swap_total: swap_total * GB, swap_free: swap_free * GB });
+const disk = (path, free, total = 512) => ({ path, free: free * GB, total: total * GB });
+const load = (memory, disks = [disk('/data', 100)], cpus = 16) => ({ cpus, memory, disks, heavy: { running: [], waiting: [] } });
+/** pc as it was measured on 2026-12-19: 13 of 31 GB available, the swap full. */
+const PC = load(mem(31, 13, 7, 0));
+
+const card = (over = {}) => ({ description: '', skills: [], skillNotes: {}, taskKinds: [], policy: 'isolated', concurrency: 1, isHome: false, homeFolder: null, schedulingInstruction: '', ...over });
+const cards = { shared: card({ policy: 'shared', concurrency: 1 }) };
+const agent = (id, status = 'running') => ({ id, worktree_id: 'w', name: id, status, archived: false, status_changed_at: 0, kind: 'claude', recent_prompts: [] });
+const running = (ids) => Object.fromEntries(ids.map((id) => [id, agent(id)]));
+
+/** Where each project is: its machine, and the folder its worktrees go in. */
+const PROJECTS = { shop: ['pc', '/data'], blog: ['pc', '/home'], shared: ['pc', '/data'], notes: [null, '/Users/me'] };
+let seq = 0;
+const task = (projectId, over = {}) => ({ ...newTaskBatch({ text: 'x', projectId }, cards, `t${++seq}`).tasks[0], id: `${projectId}-${seq}`, ...over });
+/** The plan with each machine's load; agents named pc-… run on pc. */
+const plan = (tasks, agents, loads, pref) => {
+  const limits = {
+    globalCap: 4,
+    laneCap: () => 1,
+    room: {
+      ofTask: (t) => PROJECTS[t.projectId][0],
+      ofAgent: (a) => (a.id.startsWith('pc-') ? 'pc' : null),
+      limit: (m) => threadLimit(pref, loads[m ?? 'mac']),
+      name: (m) => m ?? 'this Mac',
+      laneName: (l) => l,
+      short: (m, t, growing) => loads[m ?? 'mac'] && shortage(loads[m ?? 'mac'], PROJECTS[t.projectId][1], growing, m ?? 'this Mac'),
+    },
+  };
+  const { launch, waits } = launchPlan(tasks, agents, limits, NOW);
+  return { launch: launch.map((t) => t.id), why: (t) => waits.get(t.id)?.why, waits };
+};
+
+test('a fifth task starts on pc with its swap full and 13 GB available', () => {
+  const t = task('shop');
+  assert.deepEqual(plan([t], running(['pc-1', 'pc-2', 'pc-3', 'pc-4']), { pc: PC }).launch, [t.id]);
+});
+
+test('low memory on pc holds its tasks with the reason, and not one for this Mac behind them', () => {
+  const [a, b, c] = [task('shop'), task('blog'), task('notes')];
+  const got = plan([a, b, c], {}, { pc: load(mem(31, 2, 7, 0)), mac: load(mem(16, 6)) });
+  assert.deepEqual(got.launch, [c.id]);
+  assert.equal(got.why(a), 'memory is low on pc (2 GB of 31 GB free)');
+  assert.equal(got.why(b), 'memory is low on pc (2 GB of 31 GB free)');
+});
+
+test("a low disk holds only the project whose worktrees are on it", () => {
+  const [a, b] = [task('shop'), task('blog')];
+  const got = plan([a, b], {}, { pc: load(mem(31, 13), [disk('/data', 12), disk('/home', 13, 45)]) });
+  assert.deepEqual(got.launch, [b.id]);
+  assert.equal(got.why(a), 'disk is low on pc (12 GB of 512 GB free)');
+});
+
+test('one pass starts only as many as the memory holds, counting those just started', () => {
+  const five = [1, 2, 3, 4, 5].map(() => task('shop'));
+  // 6.2 GB has to stay free, and each start counts for 1 GB: 7.3, then 6.3, then too little.
+  const got = plan(five, {}, { pc: load(mem(31, 7.3, 7, 0)) });
+  assert.deepEqual(got.launch, five.slice(0, 2).map((t) => t.id));
+  assert.equal(got.why(five[2]), 'memory is low on pc (7.3 GB of 31 GB free, with 2 threads just started)');
+  // One launched 20 s ago is counted; one from five minutes ago is in the reading.
+  const launched = (ago) => task('shop', { state: 'launched', agentId: 'pc-1', launchedAt: NOW - ago });
+  const waiting = task('shop');
+  const tight = { pc: load(mem(31, 6.5, 7, 0)) };
+  assert.deepEqual(plan([launched(20_000), waiting], running(['pc-1']), tight).launch, []);
+  assert.deepEqual(plan([launched(300_000), waiting], running(['pc-1']), tight).launch, [waiting.id]);
+});
+
+test("each machine's own threads count toward its limit, and the wait says so", () => {
+  const t = task('shop');
+  const agents = running(['pc-1', 'pc-2', 'mac-1', 'mac-2', 'mac-3']);
+  assert.equal(plan([t], agents, { pc: PC }, 2).why(t), '2 threads are running on pc, its limit');
+  assert.deepEqual(plan([t], agents, { pc: PC }, 3).launch, [t.id]);
+});
+
+test('a task held by its own project holds no other, and says which project', () => {
+  const [a, b, c] = [task('shared'), task('shared'), task('shop')];
+  const got = plan([a, b, c], {}, { pc: PC });
+  assert.deepEqual(got.launch, [a.id, c.id]);
+  assert.deepEqual(got.waits.get(b.id), { why: '1 task is running in shared, its limit', own: true });
+});
+
+test('Start anyway starts one task whatever is short, and leaves the rest', () => {
+  const low = { pc: load(mem(31, 1)) };
+  const [first, second] = ['a', 'b'].map((text) => queueNewTask({ text, projectId: 'shop' }, {}));
+  assert.equal(startAnyway(first.id, first.tasks[0].id, 'load'), true);
+  const tasks = () => allBatches().flatMap((b) => b.tasks);
+  assert.deepEqual(plan(tasks(), {}, low).launch, [first.tasks[0].id]);
+  assert.equal(plan(tasks(), {}, low).waits.has(second.tasks[0].id), true);
+});
+
+test('a machine that cannot be read goes by the old count of four', () => {
+  assert.equal(threadLimit(undefined, null), 4);
+  const t = task('shop');
+  assert.deepEqual(plan([t], running(['pc-1', 'pc-2', 'pc-3']), { pc: null }).launch, [t.id]);
+  assert.equal(plan([t], running(['pc-1', 'pc-2', 'pc-3', 'pc-4']), { pc: null }).why(t), '4 threads are running on pc, its limit');
+});
+
+test("the automatic limit goes by a machine's cores and memory, and a set one is kept", () => {
+  assert.equal(threadLimit(undefined, PC), 10);
+  assert.equal(threadLimit(undefined, load(mem(16, 8), [], 8)), 5);
+  assert.equal(threadLimit(undefined, load(mem(8, 4), [], 8)), 4);
+  assert.equal(threadLimit(undefined, load(mem(128, 90), [], 32)), 12);
+  assert.equal(threadLimit(3, PC), 3);
+  assert.equal(threadLimit(0, PC), 10);
+});
+
+// The same machines as load/turns_tests.rs: both sides must call memory low at once.
+test('full swap doubles what must stay free', () => {
+  assert.equal(memoryFloor(mem(30, 13)), 3 * GB);
+  assert.equal(memoryFloor(mem(30, 13, 7, 0)), 6 * GB);
+  assert.equal(memoryFloor(mem(8, 0)), 1.5 * GB);
+  assert.equal(memoryFloor(mem(128, 0)), 4 * GB);
+});
+
+test("a machine's health shows its memory and its fullest disk, each marked when low", () => {
+  const l = load(mem(31, 2), [disk('/data', 97, 488), disk('/home', 13, 45)]);
+  assert.deepEqual(healthParts(l), [
+    { text: 'Memory 2 GB of 31 GB free', low: true },
+    { text: 'Disk 13 GB of 45 GB free', low: false },
+  ]);
+  assert.deepEqual(healthParts(load(null, [])), []);
+  assert.equal(gb(1.94 * GB), '1.9 GB');
+  assert.equal(heavyLine({ running: [{ what: 'cargo test', place: 'lead-desk' }], waiting: [{}, {}] }), 'cargo test in lead-desk · 2 waiting');
+  assert.equal(heavyLine({ running: [], waiting: [] }), null);
+  assert.equal(diskFolder('/data/repos/shop/'), '/data/repos');
+  assert.equal(diskFolder('/shop'), '/');
+});
+
+test('the count of waiting tasks gives the reason only when they share one', () => {
+  const w = (...whys) => new Map(whys.map((why, i) => [String(i), { why, own: false }]));
+  assert.equal(waitingWords(2, w('memory is low on pc', 'memory is low on pc')), '2 waiting: memory is low on pc');
+  assert.equal(waitingWords(2, w('memory is low on pc', 'disk is low on pc')), '2 waiting');
+  // One of them is held by a budget, which isn't in the list.
+  assert.equal(waitingWords(2, w('memory is low on pc')), '2 waiting');
+});

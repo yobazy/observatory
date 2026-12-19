@@ -15,6 +15,7 @@ import { checkMachine, editingAfterRemove, machineList, NAME_MAX, normalizeAddre
 import { explain, isTrouble, stateLabel, type Probe } from "../nebula/machineHealth";
 import { look, useHealth, useMachines, useWatch } from "../web/machineWatch";
 import { CheckedLine } from "./MachineChecked";
+import { MachineLoadLine } from "./MachineLoad";
 import { IS_WEB } from "../web/platform";
 import { HERE } from "../nebula/remote";
 import { Group, Setting, TextSetting } from "./SettingsKit";
@@ -63,6 +64,7 @@ export function MachinesSetting() {
               What the chips under the thread list and the status bar call this machine. When this machine runs{" "}
               <code>observatory serve</code> without <code>--name</code>, it&apos;s also the name it gives other machines.
             </span>
+            <MachineLoadLine machine={null} />
           </div>
           <TextSetting
             id="set-machine-name"
@@ -182,6 +184,7 @@ function MachineRow({
           {p.device ? " · paired" : ""}
         </span>
         <CheckedLine health={h} urls={[p.url]} label={`Check ${p.name} again`} className="machine-row-checked" />
+        {!IS_WEB && state === "connected" && <MachineLoadLine machine={p.name} />}
       </span>
       <span className={`machine-row-state${isTrouble(state) ? " is-trouble" : ""}`}>
         {stateLabel(state) || (version ? `connected · v${version}` : "connected")}

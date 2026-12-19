@@ -13,7 +13,8 @@ import { worktreeName } from "./branches";
 import { worktreeFacts } from "./leadWorktrees";
 import { byLead, fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
-import { allBatches, globalCap, queueNewTask, workingNow } from "./batch";
+import { allBatches, queueNewTask } from "./batch";
+import { waitsNow } from "./launchRoom";
 import { holdOn, holds, holdText } from "./budgetHold";
 import { isPreview, readSettings, request } from "./client";
 import {
@@ -496,12 +497,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, ...(at !== undefined ? { replyAt: at } : {}) };
       updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
       void import("./batchRunner").then((m) => m.kickBatches());
-      const s = getState();
-      const working = workingNow(
-        allBatches().flatMap((b) => b.tasks),
-        s.agents,
-      );
-      return { full: working >= globalCap(s.prefs.dispatchCap) ? working : null };
+      return { why: waitsNow().get(rec.taskId)?.why ?? null };
     },
     nudge: async (agentId, message) => {
       await enqueue(getState().agents[agentId], message, { stay: true });

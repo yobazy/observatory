@@ -13,7 +13,7 @@ import type { SettingEntry } from "./settingsRows";
 import type { CleanupPolicy } from "./cleanupPolicy";
 import { PERMISSIONS_DEFAULT, type ProjectCard } from "./cards.ts";
 import { LINE_DEFAULT, SIZE_DEFAULT, TERM_FONTS, termFont } from "./termfont.ts";
-import { DEFAULT_CAP, globalCap } from "./batch.ts";
+import { setLimit } from "./machineLoad.ts";
 import { DEFAULT_STALE_DAYS } from "./triage.ts";
 import { DEFAULT_TASK_BUDGET } from "./stuck.ts";
 import { DEFAULT_PARK_DAYS } from "./park.ts";
@@ -133,7 +133,7 @@ const HAND: Record<string, Default> = {
   "dev-servers": pref("devServersInApp", true),
   // Dispatch & automations
   router: pref("routerCommand", ""),
-  "dispatch-cap": pref("dispatchCap", DEFAULT_CAP, (p) => globalCap(p.dispatchCap)),
+  "dispatch-cap": pref("dispatchCap", null, (p) => setLimit(p.dispatchCap)),
   "task-budget": pref("taskBudget", DEFAULT_TASK_BUDGET),
   "triage-on": pref("triageOn", false),
   "triage-command": pref("triageCommand", ""),

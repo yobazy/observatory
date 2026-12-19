@@ -522,7 +522,7 @@ fn the_command_script_runs_this_binary_and_is_rewritten_only_when_it_moved() {
     let path = dir.join("observatory");
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
-        "#!/bin/sh\n# Observatory's command for its threads: observatory spawn, machines, projects.\nexec '/Apps/O b.app/observatory' \"$@\"\n"
+        "#!/bin/sh\n# Observatory's command for its threads: observatory spawn, machines, projects, and observatory heavy.\nexec '/Apps/O b.app/observatory' \"$@\"\n"
     );
     #[cfg(unix)]
     {

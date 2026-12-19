@@ -229,7 +229,7 @@ test("Given a started, refused, nudged or answered action, then the lead's next 
   const merge = { kind: 'ask', what: 'merge', pr: 12, why: 'green' };
   const lines = [
     reportLine({ kind: 'started', branch: 'fix-clipping', agentId: 'a9' }),
-    reportLine({ kind: 'queued', branch: 'fix-clipping', running: 2 }),
+    reportLine({ kind: 'queued', branch: 'fix-clipping', why: 'memory is low on pc (2 GB of 31 GB free)' }),
     reportLine({ kind: 'refused', action: START, reason: '2 of your tasks are running, at most 2' }),
     reportLine({ kind: 'nudged', agentId: 'a1' }),
     reportLine({ kind: 'refused', action: NUDGE, reason: "that's your own thread" }),
@@ -238,7 +238,7 @@ test("Given a started, refused, nudged or answered action, then the lead's next 
   ];
   assert.deepEqual(lines, [
     '[observatory] started fix-clipping (agent a9)',
-    '[observatory] queued fix-clipping: 2 running, waiting for a slot',
+    '[observatory] queued fix-clipping, waiting: memory is low on pc (2 GB of 31 GB free)',
     '[observatory] refused START fix-clipping: 2 of your tasks are running, at most 2',
     '[observatory] nudged a1',
     "[observatory] refused NUDGE a1: that's your own thread",
@@ -253,12 +253,12 @@ test("Given a started, refused, nudged or answered action, then the lead's next 
   // From a run: a refused START and a queued one each report back.
   const ran = await runActions([START, { ...START, branch: 'fix-login' }], {
     context: () => ctx(),
-    start: () => ({ full: 4 }),
+    start: () => ({ why: '4 threads are running on pc, its limit' }),
     nudge: async () => {},
     name: (id) => id,
   });
   assert.deepEqual(ran.reports.map(reportLine), [
-    '[observatory] queued fix-clipping: 4 running, waiting for a slot',
+    '[observatory] queued fix-clipping, waiting: 4 threads are running on pc, its limit',
     '[observatory] refused START fix-login: fix-login is already a worktree in this project',
   ]);
   assert.deepEqual(ran.lines, ['Queued fix-clipping']);
@@ -270,7 +270,7 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
   assert.equal(askCount(text, true), 2);
   assert.equal(askCount(text, false), 1, 'with actions off only ASK_USER counts');
   assert.deepEqual(callState({ reply: { n: 4, text, at: 1 }, unseen: false, seen: null, actions: true }), { calling: true, count: 2, why: 'ask' });
-  const run = await runActions(parseActions(text), { context: () => ctx(), start: () => ({ full: null }), nudge: async () => {}, name: (id) => id });
+  const run = await runActions(parseActions(text), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id });
   const [ask] = run.asks;
   assert.deepEqual(ask, { kind: 'ask', what: 'merge', pr: 12, why: 'green, you asked for it' });
 
@@ -289,7 +289,7 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
   assert.deepEqual(told, ['[observatory] the user merged #12 (your ASK)', '[observatory] the user said no to merging #12']);
 
   // An ASK for a PR that isn't open in the project isn't shown; it's refused.
-  const gone = await runActions(parseActions('ASK merge #99: green'), { context: () => ctx(), start: () => ({ full: null }), nudge: async () => {}, name: (id) => id });
+  const gone = await runActions(parseActions('ASK merge #99: green'), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id });
   assert.deepEqual(gone.asks, []);
   assert.equal(reportLine(gone.reports[0]), '[observatory] refused ASK merge #99: no open PR #99 in this project');
   // Archive asks, both ways.
@@ -306,7 +306,7 @@ test("Given a top lead's reply with a START line, then nothing is started", asyn
     context: () => ctx({ top: true }),
     start: () => {
       started++;
-      return { full: null };
+      return { why: null };
     },
     nudge: async () => assert.fail('nothing is nudged'),
     name: (id) => id,

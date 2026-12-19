@@ -1,5 +1,5 @@
 // A task queued on its own rather than from a Dispatch plan (batch.ts's
-// queueNewTask): from New task when every slot is taken, a lead's START, or
+// queueNewTask): from New task when its machine has no room, a lead's START, or
 // a marked moment.
 import type { Origin } from "./lineage";
 import type { AgentKind } from "./types";
@@ -10,7 +10,7 @@ import type { AgentKind } from "./types";
 export const MOMENTS_LANE = "moments";
 export const MOMENTS_CAP = 2;
 
-/** What the New task box queues when the cap is full: the task as typed,
+/** What the New task box queues when there's no room: the task as typed,
  *  in the checkout picked (or a new worktree on the branch named). */
 export interface NewTask {
   text: string;
