@@ -14269,10 +14269,21 @@ button.care-mark.is-inherited {
   background: color-mix(in oklab, var(--st-waiting) 10%, transparent);
   font-size: 13px;
 }
-/* A question read off its screen, with its choices to pick from here. */
+/* A question read off its screen, with its choices to pick from here. No
+   wrap: a wrapping column is as wide as its longest line, past the card. */
 .chat-prompt.is-asking {
-  flex-direction: column;
+  flex-flow: column nowrap;
   align-items: stretch;
+  overflow-wrap: anywhere;
+}
+/* The whole command, since you're answering it here: wrapped, and scrolled
+   past a few lines. */
+.chat-prompt.is-asking .qa-detail {
+  flex: none;
+  max-height: 12em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .chat-prompt.is-asking .link-btn {
   align-self: flex-start;
@@ -17581,4 +17592,28 @@ button.status-row:focus-visible {
   justify-self: start;
   margin-top: -6px;
   font-size: 12px;
+}
+
+/* Where a lead runs (LeadWhere.tsx), when its project has leads on more
+   than one machine or it runs on another: a small label under its face in
+   the header, and after it in the project's row. */
+.lead-where-pet {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+.lead-where {
+  font: 600 9px/1 var(--ui);
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.lead-where-pet .lead-where {
+  margin-top: -3px;
+}
+.project-line .lead-pet .lead-where {
+  margin-left: 3px;
+  align-self: center;
+  line-height: 1;
 }

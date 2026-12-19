@@ -8,6 +8,7 @@ import { COATS, coatFor, FRAMES, type CritterKind } from "../vendor/pixel-pets/f
 import { ASK_USER } from "./leadAsk.ts";
 import { askLines } from "./leadActions.ts";
 import { levelOf, type LeadLevel } from "./leadLevel.ts";
+import { isLeadThread, TOP_LEAD_NAME } from "./lead.ts";
 import type { Entry } from "./transcript";
 
 // ---- pets ----
@@ -271,7 +272,8 @@ export interface LeadEntry {
   agentId: string;
   /** Its project's id, or null for the top lead. */
   projectId: string | null;
-  /** "<project> lead", or "Top lead". */
+  /** "<project> lead", or "Top lead"; "<project> lead on pc" when it says
+   *  where it runs (`where`). */
   title: string;
   /** What its chat is called (S29): the project's name, or "All projects". */
   name: string;
@@ -281,36 +283,133 @@ export interface LeadEntry {
   acts: boolean;
   /** A project lead's level (leadLevel.ts); null for the top lead. */
   level: LeadLevel | null;
+  /** The machine its thread runs on; null for this Mac. */
+  machine: string | null;
+  /** The project it's listed under: its own, or this Mac's twin of it
+   *  (remote.ts `twins`); null for the top lead. */
+  listedAs: string | null;
+  /** Where it runs, as it's labelled: the machine's name, or "This Mac"
+   *  when its project has a lead on another machine too; null when there's
+   *  nothing to tell apart. */
+  where: string | null;
+  /** A lead this app didn't start (it isn't on a card here): another
+   *  machine's own, found by its name and prompts. No level or settings. */
+  found?: boolean;
 }
 
-/** Every running lead, the top lead first, then projects by name. */
+/** Where leads run, for leadsOf(): which machine each thread is on
+ *  (nothing there is this Mac), the project each project is listed under,
+ *  and the leads on other machines that no card here names (foundLeads()). */
+export interface LeadPlaces {
+  machineOf: Record<string, string>;
+  listed: (projectId: string) => string;
+  found?: { agentId: string; projectId: string }[];
+}
+
+export const THIS_MAC = "This Mac";
+
+/** Every running lead, the top lead first, then projects by name; a
+ *  project with leads on more than one machine lists them together, this
+ *  Mac's first, and each says where it runs. */
 export function leadsOf(
   cards: Record<string, { lead?: { agentId: string; model: string; pet?: unknown; acts?: boolean; level?: unknown } }>,
   top: { agentId: string; model: string; pet?: unknown } | undefined | null,
   agents: Record<string, { archived: boolean }>,
   projects: Record<string, { name: string } | undefined>,
+  places?: LeadPlaces,
 ): LeadEntry[] {
   const live = (id: string) => !!agents[id] && !agents[id].archived;
   const out: LeadEntry[] = [];
-  if (top && live(top.agentId)) out.push({ agentId: top.agentId, projectId: null, title: "Top lead", name: ALL_PROJECTS, model: top.model, pet: petOf(top, null), acts: false, level: null });
-  const rows = Object.entries(cards)
-    .flatMap(([key, c]) => {
-      const p = projects[key];
-      return c.lead && p && live(c.lead.agentId) ? [{ key, lead: c.lead, name: p.name }] : [];
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-  for (const r of rows)
+  if (top && live(top.agentId))
+    out.push({ agentId: top.agentId, projectId: null, title: "Top lead", name: ALL_PROJECTS, model: top.model, pet: petOf(top, null), acts: false, level: null, machine: null, listedAs: null, where: null });
+  const machineOf = (id: string) => places?.machineOf[id] ?? null;
+  const listedAs = (key: string) => places?.listed(key) ?? key;
+  // A twin is named as the project it's listed under.
+  const nameOf = (key: string) => projects[listedAs(key)]?.name ?? projects[key]?.name;
+  type Row = { key: string; lead: { agentId: string; model: string; pet?: unknown; level?: unknown; acts?: boolean } | null; agentId: string; name: string };
+  const rows: Row[] = Object.entries(cards).flatMap(([key, c]) => {
+    const name = nameOf(key);
+    return c.lead && projects[key] && name && live(c.lead.agentId) ? [{ key, lead: c.lead, agentId: c.lead.agentId, name }] : [];
+  });
+  const carded = new Set(rows.map((r) => r.agentId));
+  for (const f of places?.found ?? []) {
+    const name = nameOf(f.projectId);
+    if (name && !carded.has(f.agentId) && live(f.agentId)) rows.push({ key: f.projectId, lead: null, agentId: f.agentId, name });
+  }
+  // Which machines each listed project has a lead on.
+  const machinesOf = new Map<string, Set<string>>();
+  for (const r of rows) machinesOf.set(listedAs(r.key), (machinesOf.get(listedAs(r.key)) ?? new Set()).add(machineOf(r.agentId) ?? ""));
+  rows.sort((a, b) => a.name.localeCompare(b.name) || (machineOf(a.agentId) ?? "").localeCompare(machineOf(b.agentId) ?? ""));
+  for (const r of rows) {
+    const machine = machineOf(r.agentId);
+    const where = machine ?? ((machinesOf.get(listedAs(r.key))?.size ?? 0) > 1 ? THIS_MAC : null);
+    const level = r.lead ? levelOf(r.lead) : null;
     out.push({
-      agentId: r.lead.agentId,
+      agentId: r.agentId,
       projectId: r.key,
-      title: `${r.name} lead`,
+      title: `${r.name} lead${where ? ` on ${where}` : ""}`,
       name: r.name,
-      model: r.lead.model,
-      pet: petOf(r.lead, r.name),
-      acts: levelOf(r.lead) >= 2,
-      level: levelOf(r.lead),
+      model: r.lead?.model ?? "",
+      pet: petOf(r.lead ?? undefined, r.name),
+      acts: level !== null && level >= 2,
+      level,
+      machine,
+      listedAs: listedAs(r.key),
+      where,
+      ...(r.lead ? {} : { found: true }),
     });
+  }
   return out;
+}
+
+/** A project's leads, on every machine, by the project the list shows. */
+export const leadsUnder = (leads: LeadEntry[], projectId: string) => leads.filter((l) => l.listedAs === projectId);
+
+/** The project leads on other machines that `known` (the cards' and the top
+ *  lead's ids) doesn't name: a lead another machine's app started. Known by
+ *  the signs isLeadThread() goes by: named `Lead <project>` in the project's
+ *  main checkout, or prompted with a lead's opening or an [observatory]
+ *  line. A thread named plain `Lead` is a top lead, not a project's. */
+export function foundLeads(
+  s: {
+    agents: Record<string, { id: string; name: string; archived: boolean; worktree_id: string; recent_prompts?: { text: string }[] | null }>;
+    worktrees: Record<string, { is_main: boolean; project_id: string }>;
+    projects: Record<string, { name: string }>;
+    machineOf: Record<string, string>;
+  },
+  known: ReadonlySet<string>,
+): { agentId: string; projectId: string }[] {
+  const out: { agentId: string; projectId: string }[] = [];
+  for (const a of Object.values(s.agents)) {
+    if (!s.machineOf[a.id] || a.archived || known.has(a.id)) continue;
+    const wt = s.worktrees[a.worktree_id];
+    const project = wt && s.projects[wt.project_id];
+    if (!project || a.name.trim().toLowerCase() === TOP_LEAD_NAME.toLowerCase()) continue;
+    if (isLeadThread(a, wt, project)) out.push({ agentId: a.id, projectId: wt.project_id });
+  }
+  return out;
+}
+
+type FoundState = Parameters<typeof foundLeads>[0];
+let foundMemo: { s: FoundState; found: { agentId: string; projectId: string }[] } | null = null;
+
+/** foundLeads() with nothing known, kept while the tables it reads stay
+ *  the same: it's asked on every render of the thread list. */
+export function foundLeadsCached(s: Partial<FoundState>): { agentId: string; projectId: string }[] {
+  if (!s.agents || !s.worktrees || !s.projects || !s.machineOf || !Object.keys(s.machineOf).length) return [];
+  const m = foundMemo?.s;
+  if (!m || m.agents !== s.agents || m.worktrees !== s.worktrees || m.projects !== s.projects || m.machineOf !== s.machineOf) {
+    const full = s as FoundState;
+    foundMemo = { s: full, found: foundLeads(full, new Set()) };
+  }
+  return foundMemo!.found;
+}
+
+/** `ids` with the leads other machines' apps started (foundLeadsCached()):
+ *  they're chats too, never threads in the list. */
+export function withFoundLeads(ids: Set<string>, s: Partial<FoundState>): Set<string> {
+  for (const f of foundLeadsCached(s)) ids.add(f.agentId);
+  return ids;
 }
 
 // ---- what you've seen ----

@@ -43,17 +43,10 @@
   color: var(--faint);
   font-size: 13px;
 }
-.fp-goto[aria-expanded="true"] {
-  background: var(--shade-selected);
-}
 
-/* Go to…: a typed path, secondary. */
+/* The field: filters the rows, or takes a path. */
 .fp-type {
   display: flex;
-  gap: 6px;
-}
-.fp-type[hidden] {
-  display: none;
 }
 .fp-path {
   flex: 1;
@@ -65,6 +58,10 @@
   color: inherit;
   font-family: var(--mono, monospace);
   font-size: 13px;
+}
+.fp-path:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
 }
 
 /* Places to jump to: small pills. */
@@ -155,6 +152,7 @@
 .fp-row:hover {
   background: var(--shade-hover);
 }
+.fp-row.is-first,
 .fp-row:focus-visible,
 .fp-row:focus {
   background: var(--shade-selected);
