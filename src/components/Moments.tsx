@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   dismissMoment,
+  focusBack,
   momentProject,
   momentShot,
   noteMoment,
@@ -64,8 +65,8 @@ export function MomentCard() {
       setDrawing(false);
       setProject(momentProject(getState()) ?? "");
       runOn.pick(undefined);
-      const was = document.activeElement;
-      if (was instanceof HTMLElement && !card.current?.contains(was)) cameFrom.current = was;
+      const was = document.activeElement as HTMLElement | null;
+      cameFrom.current = focusBack(was, { page: document.body, inCard: !!card.current?.contains(was), kept: cameFrom.current });
       field.current?.focus();
     } else if (mark.kind === "idle") {
       // Back to the terminal or box you were in, unless you've moved on.
@@ -77,6 +78,13 @@ export function MomentCard() {
     const t = setTimeout(dismissMoment, 5000);
     return () => clearTimeout(t);
   }, [mark]);
+
+  // The card's buttons come and go (the picture, Undo), and WebKit takes
+  // focus from the note for a click on any: it goes back, so typing, ⌘↵ and
+  // Esc carry on.
+  useEffect(() => {
+    if (open) field.current?.focus();
+  }, [drawing, top, boxes.length]);
 
   // The screenshot, once it's saved, to draw on.
   const dir = mark.kind === "saved" && !mark.noScreenshot ? mark.dir : null;

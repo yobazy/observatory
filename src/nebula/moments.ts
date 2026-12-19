@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, type State } from "./store.ts";
+import { windowText } from "./momentText.ts";
 import { MOMENTS_LANE } from "./newTask.ts";
 import { clip, recentEvents, type UseEvent } from "./uselog.ts";
 import { shownMode } from "./pane.ts";
@@ -21,8 +22,8 @@ export interface Moment {
   state: ReturnType<typeof snapshot>;
   /** Where the pointer was, in window pixels, and what it was over. */
   pointer: Pointer | null;
-  /** The window's own text, dialogs and prompts included: it says what was
-   *  there even when the picture doesn't. */
+  /** The window's own text, open dialogs first (momentText.ts): it says what
+   *  was there even when the picture doesn't. */
   text: string;
   events: UseEvent[];
 }
@@ -33,9 +34,6 @@ export interface Pointer {
   window: { w: number; h: number };
   on: string;
 }
-
-/** How much of the window's text a moment keeps. */
-const TEXT_MAX = 12_000;
 
 let at: { x: number; y: number } | null = null;
 
@@ -127,7 +125,7 @@ export async function saveMoment(): Promise<{ dir: string; noScreenshot: string 
   const now = new Date();
   version ??= await import("@tauri-apps/api/app").then((m) => m.getVersion()).catch(() => undefined);
   const s = getState();
-  const moment: Moment = { t: now.toISOString(), version, note: null, state: snapshot(s), pointer: pointer(), text: document.body.innerText.slice(0, TEXT_MAX), events: recentEvents(now.getTime()) };
+  const moment: Moment = { t: now.toISOString(), version, note: null, state: snapshot(s), pointer: pointer(), text: windowText(), events: recentEvents(now.getTime()) };
   return inApp()
     ? await invoke<{ dir: string; noScreenshot: string | null }>("save_moment", { stamp: moment.t, moment, thread: await openThread(s) })
     : { dir: `~/Library/Application Support/dev.bazil.observatory/moments/${moment.t}`, noScreenshot: null };
@@ -149,6 +147,13 @@ export async function markMoment() {
   } catch (e) {
     setMark({ kind: "error", message: e instanceof Error ? e.message : String(e) });
   }
+}
+
+/** Where focus goes back to once the card closes: what had it when the card
+ *  opened. Nothing has it (the page itself) when a second moment is marked
+ *  with the first one's card up, so what the first found is kept. */
+export function focusBack<T>(was: T | null, o: { page: T; inCard: boolean; kept: T | null }): T | null {
+  return !was || was === o.page || o.inCard ? o.kept : was;
 }
 
 let cardDraft: (() => { note: string; marks?: MomentMarks }) | null = null;
@@ -230,7 +235,9 @@ export function momentPrompt(dir: string, note: string, boxed = false, machine: 
       : "go by its text (there's no screenshot: noScreenshot says why)";
   return [
     note.trim() || (boxed ? "Look into what I boxed in Observatory." : "Look into what I marked in Observatory."),
-    `I marked this moment in Observatory${machine ? ` on my Mac, and it was copied here to ${machine}` : ""}: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen with the window's text, what my pointer was on, and my note) and ${look} before you start.`,
+    // Its name comes before its path: a launch cut short is found again by
+    // how its prompt starts (batch.ts reconcile), and paths start alike.
+    `I marked this moment, ${base(dir.replace(/\/+$/, ""))}, in Observatory${machine ? ` on my Mac, and it was copied here to ${machine}` : ""}: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen with the window's text, what my pointer was on, and my note) and ${look} before you start.`,
     "Other agents may be working on other moments at the same time, in this project. If it needs a change, take it all the way:\n" +
       "1. Check `gh pr list` first. If an open PR already covers this, add what you found to it as a comment and stop there.\n" +
       `2. Before you edit anything, run \`git fetch origin\` and then \`nebula worktree ${branch} --base origin/<default branch>\` to move into your own worktree. Use that exact name, since it's unique to this moment. Other sessions share this checkout, so don't switch its branch.\n` +
