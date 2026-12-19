@@ -120,10 +120,16 @@ export function markLeadSeen(agent: Agent, reply: LeadReply | null) {
 
 const readable = (a: Agent | undefined): a is Agent => !!a?.session_id && (a.kind === "claude" || a.kind === "codex");
 
-async function readReply(a: Agent): Promise<LeadReply | null> {
-  const t: Transcript | null = isPreview()
+/** `a`'s log now, or null when there's none to read. */
+export async function readLog(a: Agent | undefined): Promise<Transcript | null> {
+  if (!readable(a)) return null;
+  return isPreview()
     ? (await import("./mock")).mockTranscript(getState(), a.id)
     : await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind });
+}
+
+async function readReply(a: Agent): Promise<LeadReply | null> {
+  const t = await readLog(a);
   // A project's lead has a desk (S149); the top lead's is a chat.
   if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
   const reply = lastReply(t?.entries);

@@ -180,6 +180,30 @@ export function petLine(r: PetRoute, t: QuickTargets): string {
   }
 }
 
+// ---- what it answers ----
+
+/** What you asked the assistant here, until the pet has said its answer. */
+export interface Asked {
+  agentId: string;
+  text: string;
+  /** When, in whole seconds as log times are. */
+  at: number;
+}
+
+/** The answer to `asked` in its thread's log: the last thing said after your
+ *  words and before anything else you said. Null until it's there, so the
+ *  end of a turn it was busy with isn't taken for it. */
+export function answerTo(entries: readonly { kind: string; text: string; at: number }[], asked: Pick<Asked, "text" | "at">): string | null {
+  const from = entries.findIndex((e) => e.kind === "you" && e.at >= asked.at && e.text.includes(asked.text));
+  if (from < 0) return null;
+  let said: string | null = null;
+  for (const e of entries.slice(from + 1)) {
+    if (e.kind === "you") break;
+    if (e.kind === "claude" && e.text.trim()) said = e.text.trim();
+  }
+  return said;
+}
+
 // ---- how it looks ----
 
 export type PetMoodNow = "needs" | "ready" | "working" | "idle";

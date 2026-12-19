@@ -27,6 +27,9 @@ export interface PushPrefKeys {
   /** The machine the assistant lives on, as the phone last said (S97), so
    *  a machine that isn't it leaves finished threads to its check-ins. */
   assistantHome?: string;
+  /** Whether this machine runs the assistant (src-tauri's `on_in`); unset is
+   *  its default, on for Linux. */
+  assistantOn?: boolean;
 }
 
 export interface PushPrefs {
