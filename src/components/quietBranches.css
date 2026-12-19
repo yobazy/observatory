@@ -1,0 +1,62 @@
+/* A branch in the narrow list (Sessions.tsx, compact): a quiet heading over
+   its threads, in one line, or two when its code or pull request has
+   something to say. */
+.sessions.is-compact .band + .band,
+.sessions.is-compact .quiet-toggle + .band {
+  margin-top: 10px;
+}
+.sessions.is-compact .band-head {
+  padding-block: 2px;
+}
+.sessions.is-compact .band-title {
+  flex: 1 1 auto;
+}
+.sessions.is-compact .band-branch {
+  max-width: 100%;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+/* Most branches carry the same tag, so here it's a plain word. */
+.sessions.is-compact .band-branch .machine-tag:not(.is-offline) {
+  border-color: transparent;
+  color: var(--faint);
+  font-weight: 500;
+}
+.sessions.is-compact .band-branch .machine-tag {
+  margin-left: 0;
+  padding: 0 2px;
+}
+.sessions.is-compact .branch-stats {
+  margin-top: -2px;
+}
+/* Cleaning up is never urgent: a plain word at the line's end, so it fits
+   beside the merged PR. The line's ⋯ shows
+   with the branch's own, before the button so that stays at the edge. */
+.sessions.is-compact .pr-acts .is-tidy {
+  padding: 0 4px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  color: var(--faint);
+  font-weight: 500;
+}
+.sessions.is-compact .pr-acts .is-tidy:hover {
+  color: var(--text);
+}
+.sessions.is-compact .pr-more {
+  order: -1;
+  opacity: 0;
+}
+.sessions.is-compact .band:is(:hover, :focus-within) .pr-more,
+.sessions.is-compact .pr-more[aria-expanded="true"] {
+  opacity: 1;
+}
+/* Its machine is tagged once, on the branch; a lost one still greys its rows. */
+.sessions.is-compact .band:has(> .band-head .machine-tag.is-offline) .row {
+  opacity: 0.55;
+  filter: saturate(0.4);
+}
+.sessions.is-compact .quiet-toggle {
+  display: block;
+  margin-top: 6px;
+}

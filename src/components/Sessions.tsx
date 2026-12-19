@@ -16,13 +16,13 @@ import { BandRunButton, BandRunLine, ProjectRun } from "./Run";
 import { PrLine } from "./Pr";
 import { useHoverPreview } from "./HoverPreview";
 import { EditorButton } from "./Editor";
-import { setArchived, useRowMenu, type Seed } from "./RowMenu";
+import { useRowMenu, type Seed } from "./RowMenu";
 import { PanelGlyph } from "./SidebarParts";
 import { ProjectIcon, useProjectColorStyle } from "./ProjectIcon";
 import { locateProject } from "../nebula/relocate";
 import { sameSession, type Agent, type SessionRef, type TerminalTab, type Worktree } from "../nebula/types";
 import { moveTask } from "../nebula/organize";
-import { TagChip, TagListDialog, ThreadTagsDialog } from "./Organize";
+import { TagChip, TagListDialog } from "./Organize";
 import { chipFor, hasTerms, searchTerms, tagCounts, tagList, threadShows, toggleChip } from "../nebula/threadtags";
 import { tagProjectNow } from "../nebula/taggingRunner";
 import type { DesktopPrefs } from "../nebula/theme";
@@ -35,6 +35,10 @@ import { GitLine } from "./GitLine";
 import { ShipButton } from "./ShipButton";
 export { ShipButton };
 import { BranchMore } from "./BranchMore";
+import { MachineTag } from "./MachineTag";
+import { PickBar } from "./PickBar";
+import { isQuiet, QuietBranches } from "./QuietBranches";
+import { branchLabel } from "../nebula/quietBranches";
 
 /** Re-render once a minute so relative times stay honest. */
 function useMinuteTick() {
@@ -204,6 +208,13 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
     );
   }
 
+  const band = (wt: Worktree) => (
+    <Band key={wt.id} worktree={wt} filter={filter} onNewTask={onNewTask} onMenu={onMenu} onDelete={rowMenu.deleteWorktree} compact={compact} />
+  );
+  // The narrow list folds away branches with nothing on them or left to do;
+  // a search looks through them all.
+  const quiet = compact && !filtering(filter) ? worktrees.filter((wt) => isQuiet(state, wt)) : [];
+
   return (
     <section
       className={`sessions${colorStyle ? " has-color" : ""}${compact ? " is-compact" : ""}`}
@@ -332,17 +343,8 @@ export function Sessions({ onNewTask, onHide, projectId, compact }: { onNewTask:
       <PicksContext.Provider value={picks}>
       <div className="bands" ref={bandsRef} data-preview onMouseOver={preview.onMouseOver} onMouseLeave={preview.onMouseLeave}>
         {!compact && <ListMotion attr="agent" />}
-        {worktrees.map((wt) => (
-          <Band
-            key={wt.id}
-            worktree={wt}
-            filter={filter}
-            onNewTask={onNewTask}
-            onMenu={onMenu}
-            onDelete={rowMenu.deleteWorktree}
-            compact={compact}
-          />
-        ))}
+        {worktrees.filter((wt) => !quiet.includes(wt)).map(band)}
+        <QuietBranches worktrees={quiet}>{band}</QuietBranches>
         {on.length > 0 && !firstMatch ? (
           <p className="sessions-no-match">
             No threads tagged {on.map((t) => `#${t}`).join(" and ")}
@@ -410,6 +412,7 @@ function Band({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.selectedSession]);
   const git = state.git[worktree.id];
+  const pr = state.prs[worktree.id];
   // Draft, opened from the narrow list's ⋯ rather than a button of its own;
   // it closes for good when there's no longer anything to commit.
   const [drafting, setDrafting] = useState(false);
@@ -427,9 +430,10 @@ function Band({
     <section className="band">
       <header className="band-head" onContextMenu={(e) => onMenu(e, { Worktree: worktree })}>
         <span className="band-title">
-          <span className="band-branch" title={worktree.path}>
+          <span className="band-branch" title={compact ? `${worktree.branch}\n${worktree.path}` : worktree.path}>
             <BranchGlyph />
-            <span className="band-branch-name" dir="auto">{worktree.branch}</span>
+            <span className="band-branch-name" dir="auto">{compact ? branchLabel(worktree.branch) : worktree.branch}</span>
+            {compact && <MachineTag id={worktree.id} />}
           </span>
           {worktree.is_main && <span className="band-note">main checkout</span>}
           <CompareLink worktreeId={worktree.id} />
@@ -467,13 +471,13 @@ function Band({
             </button>
           )}
           {!compact && <DeleteWorktreeButton worktree={worktree} empty={empty} onDelete={onDelete} />}
-          {compact && <BranchMore worktree={worktree} git={git} onMenu={onMenu} onNewTask={() => onNewTask(worktree.id)} onDraft={() => setDrafting(true)} />}
+          {compact && <BranchMore worktree={worktree} git={git} onMenu={onMenu} onNewTask={() => onNewTask(worktree.id)} onDraft={() => setDrafting(true)} archived={{ count: archived.length, shown: showArchived, toggle: () => setShowArchived((v) => !v) }} />}
         </span>
       </header>
       <BranchNoteLine worktree={worktree} />
       {/* Where its code and its pull request stand, as one line of chips. */}
       <div className="branch-stats">
-        {git && <GitLine git={git} worktree={worktree} />}
+        {git && <GitLine git={git} worktree={worktree} compact={compact} landed={compact && pr?.kind === "found" && (pr.pr.state === "merged" || pr.pr.state === "closed")} />}
         {git && !("error" in git) && <PrLine worktree={worktree} git={git} />}
       </div>
       <BandRunLine worktree={worktree} />
@@ -505,7 +509,8 @@ function Band({
 
       {archived.length > 0 && (
         <>
-          {!searching && (
+          {/* In the narrow list, showing them is in the branch's ⋯. */}
+          {!searching && (!compact || showArchived) && (
             <button className="archived-toggle" onClick={() => setShowArchived((v) => !v)}>
               {showArchived ? "Hide" : "Show"} {archived.length} archived
             </button>
@@ -527,43 +532,6 @@ function Band({
         </>
       )}
     </section>
-  );
-}
-
-/** What can be done to the picked tasks, and how many there are. */
-function PickBar({ agents, onClear }: { agents: Agent[]; onClear: () => void }) {
-  const live = agents.filter((a) => !a.archived);
-  const gone = agents.filter((a) => a.archived);
-  const [busy, setBusy] = useState(false);
-  const [tagging, setTagging] = useState(false);
-  const run = (which: Agent[], archived: boolean) => {
-    setBusy(true);
-    void setArchived(which, archived).then(() => {
-      setBusy(false);
-      onClear();
-    });
-  };
-  return (
-    <div className="pick-bar" role="toolbar" aria-label="Selected tasks">
-      <span className="pick-count">{agents.length} selected</span>
-      {live.length > 0 && (
-        <button className="btn btn-sm" disabled={busy} onClick={() => run(live, true)}>
-          Archive{gone.length ? ` ${live.length}` : ""}
-        </button>
-      )}
-      {gone.length > 0 && (
-        <button className="btn btn-sm" disabled={busy} onClick={() => run(gone, false)}>
-          Unarchive{live.length ? ` ${gone.length}` : ""}
-        </button>
-      )}
-      <button className="btn btn-sm" onClick={() => setTagging(true)} title="Tag or untag them all at once">
-        Tags…
-      </button>
-      <button className="btn btn-sm" onClick={onClear} title="Clear selection (Esc)">
-        Clear
-      </button>
-      {tagging && <ThreadTagsDialog agents={agents} onClose={() => setTagging(false)} />}
-    </div>
   );
 }
 
