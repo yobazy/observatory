@@ -1,6 +1,7 @@
 // The main window's side of Quick entry (S99, quickEntry.ts): tells the box
 // the projects and whether an assistant runs each time it opens, and does
-// what it sends. To the assistant (until S97, the desktop's top lead) a
+// what it sends. To the assistant (the one on its home machine, S158, else the
+// top lead) a
 // message goes to its thread the way its chat sends one; to a project it's
 // New task's start with the project's defaults: the machine it would pick,
 // its main checkout (or a new worktree, when Settings say new tasks get
@@ -15,6 +16,7 @@ import { useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { createAgent, defaultKind } from "./actions";
+import { ASSISTANT_NAME, assistantNow } from "./assistantHere";
 import { queueNewTask } from "./batch";
 import { waitFor } from "./launchRoom";
 import { readLoad } from "./machineLoadWatch";
@@ -40,20 +42,26 @@ import { runAction, type DoDeps } from "./intentRun";
 import type { Action } from "./intent";
 import { openThread } from "./miniBoardBridge";
 import { savePrefs } from "./theme";
-import type { AgentKind } from "./types";
+import type { Agent, AgentKind } from "./types";
 import { newWorktree } from "./worktrees";
 import { fallbackProject, LAST_KEY, quickNote, resolveDo, routeOf, type QuickResult, type QuickSend, type QuickTargets } from "./quickEntry";
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const clip = (s: string, n = 40) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-/** The top lead's thread when it runs: until S97, the assistant. */
-export function assistantAgent() {
+/** Who a question goes to: the assistant (S158), or the top lead while the
+ *  assistant can't be reached. */
+export function assistantAgent(): { agent: Agent; name: string } | null {
   const s = getState();
+  const assistant = assistantNow(s);
+  if (assistant) return { agent: assistant.agent, name: ASSISTANT_NAME };
   const id = s.prefs.topLead?.agentId;
   const a = id ? s.agents[id] : undefined;
-  return a && !a.archived ? a : null;
+  return a && !a.archived ? { agent: a, name: TOP_LEAD_NAME } : null;
 }
+
+/** Show who answers: the top lead's chat, or the assistant's thread. */
+export const openAssistant = (agentId: string) => (getState().prefs.topLead?.agentId === agentId ? openLeadChat(agentId) : openThread(agentId));
 
 /** What the box shows: the projects (⌘ numbers as the sidebar has them),
  *  the assistant, and the last project used for when there's none. */
@@ -73,7 +81,7 @@ export function quickTargets(): QuickTargets {
   }
   return {
     projects,
-    assistant: assistantAgent() ? TOP_LEAD_NAME : null,
+    assistant: assistantAgent()?.name ?? null,
     fallback: fallbackProject({ selected: s.selectedProject, lastQuick, projects }),
     world: intentWorld(s),
   };
@@ -194,14 +202,14 @@ export async function quickSend<C>(send: QuickSend, app: QuickApp<C>): Promise<Q
   try {
     if (route.to === "nowhere") throw new Error(route.line);
     if (route.to === "assistant") {
-      const lead = assistantAgent();
-      if (!lead) throw new Error("The assistant stopped. Send it again to start a task instead.");
-      const how = await enqueue(lead, send.text, { stay: true });
+      const to = assistantAgent();
+      if (!to) throw new Error("The assistant stopped. Send it again to start a task instead.");
+      const how = await enqueue(to.agent, send.text, { stay: true });
       if (send.open) {
-        openLeadChat(lead.id);
+        openAssistant(to.agent.id);
         void invoke("show_main_window").catch(() => {});
       }
-      return { id: send.id, ok: true, note: how === "queued" ? `${TOP_LEAD_NAME} is busy; it gets this when its turn ends.` : `Sent to ${TOP_LEAD_NAME}.` };
+      return { id: send.id, ok: true, note: how === "queued" ? `${to.name} is busy; it gets this when its turn ends.` : `Sent to ${to.name}.` };
     }
     const started = await startIn(route.id, send.text);
     try {

@@ -7,18 +7,18 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { COATS, coatFor, FRAMES, SIZE, type CritterKind } from "../vendor/pixel-pets/frames.ts";
 import { CRITTER_W, gaitFor, react, SCALE, START, step, TICK_MS, type Critter } from "../vendor/pixel-pets/brain.ts";
-import { petLine, petMood, petRoute, saidLaunch, type CodexModel, type PetMoodNow, type PetRoute, type PetTarget, type SaidLaunch } from "../nebula/cornerPet";
+import { answerTo, petLine, petMood, petRoute, saidLaunch, type Asked, type CodexModel, type PetMoodNow, type PetRoute, type PetTarget, type SaidLaunch } from "../nebula/cornerPet";
 import { codexModels, petSend } from "../nebula/cornerPetSend";
 import { onPetMood } from "../nebula/delight";
 import { readSettings } from "../nebula/client";
 import { defaultKind, enabledKinds, KIND_LABEL } from "../nebula/harnesses";
 import { modelWord } from "../nebula/inspectorThread";
 import { withoutActions } from "../nebula/leadActions";
-import { openLeadChat, useLeadReply, useLeads } from "../nebula/leadCalls";
+import { readLog } from "../nebula/leadCalls";
 import { petOf } from "../nebula/leadChat";
 import { boardNow, openThread } from "../nebula/miniBoardBridge";
 import type { BoardCard, Lane } from "../nebula/miniBoard";
-import { quickTargets, type QuickApp } from "../nebula/quickEntryBridge";
+import { assistantAgent, openAssistant, quickTargets, type QuickApp } from "../nebula/quickEntryBridge";
 import { useReducedMotion } from "../nebula/reducedMotion";
 import type { Picked } from "../nebula/startModel";
 import { useAppState } from "../nebula/store";
@@ -127,7 +127,7 @@ function ThreadRow({ card, lane, agent, answerHere, onOpen }: { card: BoardCard;
 }
 
 /** The box and the threads over it. Mounted while it's open. */
-function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => void; onSaid: (note: string, ok: boolean, asked: boolean, agentId?: string | null) => void }) {
+function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => void; onSaid: (note: string, ok: boolean, asked: Asked | null, agentId?: string | null) => void }) {
   const state = useAppState();
   const board = useMemo(() => boardNow(), [state.agents, state.worktrees, state.projects]);
   const targets = useMemo(() => quickTargets(), [state.agents, state.worktrees, state.projects, state.prefs, state.selectedProject]);
@@ -170,7 +170,7 @@ function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => 
   const kind = launch?.kind ?? defaultKind(settings);
   const starts = route.to === "idea" || route.to === "project" || route.to === "nothing";
   const kinds = [...new Set([...enabledKinds(settings), kind])];
-  const lead = state.prefs.topLead ? state.agents[state.prefs.topLead.agentId] : undefined;
+  const answers = assistantAgent();
   const here = targets.projects.find((p) => p.id === state.selectedProject);
 
   const type = (next: string) => {
@@ -181,6 +181,9 @@ function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => 
   const send = async () => {
     if (busy || route.to === "nothing") return;
     setBusy(true);
+    // Before it's sent, and in whole seconds as log times are: a quick answer
+    // can be in the log before the send comes back.
+    const asked = route.to === "assistant" && answers ? { agentId: answers.agent.id, text: text.trim(), at: Math.floor(Date.now() / 1000) } : null;
     const r = await petSend(route, text.trim(), launch as SaidLaunch | undefined, app);
     setBusy(false);
     if (r.ok) {
@@ -189,7 +192,7 @@ function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => 
       setByHand(null);
     }
     if (route.to === "palette" || (route.to === "do" && r.ok)) onClose();
-    if (r.note) onSaid(r.note, r.ok, route.to === "assistant" && r.ok, r.agentId);
+    if (r.note) onSaid(r.note, r.ok, r.ok ? asked : null, r.agentId);
     box.current?.focus();
   };
 
@@ -241,6 +244,7 @@ function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => 
           ref={box}
           rows={2}
           value={text}
+          readOnly={busy}
           placeholder="An idea, a task, or a question"
           aria-label="Tell your pet"
           aria-describedby="cpet-line"
@@ -257,7 +261,7 @@ function PetBox<C>({ app, onClose, onSaid }: { app: QuickApp<C>; onClose: () => 
         <div className="cpet-foot">
           <span className="cpet-line" id="cpet-line" role="status">
             {busy ? "Starting…" : petLine(route, targets)}
-            {route.to === "assistant" && lead ? ` · ${runsOn(lead)}` : ""}
+            {route.to === "assistant" && answers ? ` · ${runsOn(answers.agent)}` : ""}
           </span>
           {starts && (
             <span className="cpet-runs">
@@ -297,18 +301,33 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   const [drag, setDrag] = useState<number | null>(null);
   const press = useRef<{ x: number; moved: boolean } | null>(null);
   const [say, setSay] = useState<{ note: string; ok: boolean; open?: () => void } | null>(null);
-  const [askedAt, setAskedAt] = useState<number | null>(null);
   const { mood, count } = useMemo(() => petMood(boardNow()), [state.agents, state.worktrees, state.projects]);
 
-  // The assistant's answer to what you asked here, said by the pet.
-  const lead = useLeads().find((l) => l.projectId === null);
-  const reply = useLeadReply(lead?.agentId ?? "");
+  // The assistant's answer to what you asked here, said by the pet once its
+  // turn is over. Read each time its thread moves, and once more a little
+  // later: a turn's last words can reach the log after it shows finished.
+  const [asked, setAsked] = useState<Asked | null>(null);
+  const answering = asked ? state.agents[asked.agentId] : undefined;
   useEffect(() => {
-    if (askedAt === null || !reply || !lead || reply.at * 1000 < askedAt) return;
-    const words = withoutActions(reply.text).trim();
-    if (words) setSay({ note: clip(words, 280), ok: true, open: () => openLeadChat(lead.agentId) });
-    setAskedAt(null);
-  }, [reply, askedAt, lead]);
+    if (!asked || !answering || answering.status === "running") return;
+    let live = true;
+    const read = () =>
+      void readLog(answering)
+        .then((log) => {
+          const words = log && live ? withoutActions(answerTo(log.entries, asked) ?? "").trim() : "";
+          if (!words) return;
+          setSay({ note: clip(words, 280), ok: true, open: () => openAssistant(asked.agentId) });
+          setAsked(null);
+        })
+        .catch(() => {});
+    read();
+    const t = setTimeout(read, 4000);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, answering?.status, answering?.status_changed_at]);
 
   // What it says goes by itself, unless it went wrong or there's more to open.
   useEffect(() => {
@@ -318,10 +337,9 @@ export function CornerPet<C>({ app }: { app: QuickApp<C> }) {
   }, [say]);
 
   const close = useCallback(() => setOpen(false), []);
-  const onSaid = useCallback((note: string, ok: boolean, asked: boolean, agentId?: string | null) => {
+  const onSaid = useCallback((note: string, ok: boolean, to: Asked | null, agentId?: string | null) => {
     setSay({ note, ok, ...(agentId ? { open: () => openThread(agentId) } : {}) });
-    // Log times are whole seconds.
-    if (asked) setAskedAt(Math.floor(Date.now() / 1000) * 1000);
+    if (to) setAsked(to);
   }, []);
 
   const down = (e: PointerEvent<HTMLButtonElement>) => {

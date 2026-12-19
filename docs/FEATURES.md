@@ -720,6 +720,21 @@ list, a bypass-mode thread's calls are refused until it can (`onFailure: "block"
 would otherwise allow them unchecked. Reviewer approves keeps the old limits: what they'd have
 refused goes to you rather than to the judge.
 
+The old limits refuse `~/Library`, and so does keeping a thread to its project, but a thread may read a
+few of Observatory's own files there, so it can debug the app. In
+`Application Support/dev.bazil.observatory` and its `dev/` folder: `desktop.json`, `permissions.json`,
+`permission-log.jsonl`, `usage-log.jsonl` (and `usage-log.1.jsonl`), and everything in `moments/` and
+`pastes/`. Also `Logs/Observatory Dev.log`, `Logs/Observatory Dev live.log`,
+`Logs/observatory-serve.log`, and `daemon-start.log` in `Caches/dev.bazil.observatory` and its `dev/`.
+Everything else there is refused, a file added later too, because the app's push key, its paired
+phones and its pairing codes are in the same folders. So are the folders themselves, and links to
+what's refused. The file tools read what's named, and so do commands that only read (`cat`, `grep`,
+`tail`, `ls`, `sed -n`, `jq`, `cp` out of them) and `scripts/drive replay`. A line that names them has
+to be plain: one with a variable, a `$(…)`, a brace list, a loop, a heredoc, `xargs` or a pipe into a
+program that could open files is refused, and the refusal says why. None of it may be changed, and leads are still refused all of `~/Library`. A `sed` script's own files (`r`, `w`)
+are checked like any other, and the old limits refuse one that runs commands (`e`). These rules catch
+mistakes; code a thread writes and runs can still get past them, and Run free has no limits at all.
+
 **Let the lead decide deletes** is a switch under Reviewer approves on a project's page, off until you
 turn it on (it needs a running lead). The reviewer still clears routine calls. When a thread wants to
 delete the project's own files, reset or clean its git state, or drop its local data, the project's

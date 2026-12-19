@@ -8,6 +8,7 @@ fn read(w: &str) -> PathWord {
         word: w.into(),
         write: false,
         remove: false,
+        glob: false,
     }
 }
 
@@ -16,6 +17,7 @@ fn write(w: &str) -> PathWord {
         word: w.into(),
         write: true,
         remove: false,
+        glob: false,
     }
 }
 
@@ -24,6 +26,7 @@ fn remove(w: &str) -> PathWord {
         word: w.into(),
         write: true,
         remove: true,
+        glob: false,
     }
 }
 
@@ -111,7 +114,12 @@ fn files_outside_are_still_named_read_or_written() {
     assert_eq!(paths("find / -name x -delete"), vec![remove("/")]);
     assert_eq!(paths("sudo -n tee /etc/hosts"), vec![write("/etc/hosts")]);
     assert_eq!(paths("cd /"), vec![read("/")]);
-    assert_eq!(paths("ls /usr/lib/x*"), vec![]);
+    let glob = PathWord {
+        glob: true,
+        ..read("/usr/lib/x*")
+    };
+    assert_eq!(paths("ls /usr/lib/x*"), vec![glob]);
+    assert_eq!(t1("ls /usr/lib/x*"), Verdict::Allow);
 }
 
 #[test]

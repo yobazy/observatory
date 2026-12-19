@@ -2309,3 +2309,23 @@ Acceptance criteria:
 - Given the box closed with words in it, then they're there when it opens (checked in the preview).
 
 Status: in review
+
+### S158: The pet is the assistant on pc
+Type: feature · Risk: medium (sends to another machine's thread) · Blocked by: S157
+As a user, I want my questions to the pet, and Quick entry's, answered by the assistant on the always-on machine, so that it's the same one I text from my phone and it's there whenever I ask.
+
+Decided 2026-12-19, over keeping the Mac's top lead.
+
+Notes:
+- Who answers (`desktopAssistant()`): the assistant on the machine `assistantHome` names, found by its folder as the phone finds it; when this app calls that machine something else (the Mac's list says "linux" for pc), any other machine's. While that machine can't be reached it's the top lead, as before, and the line under the box names which: "Asks Assistant" or "Asks Lead".
+- The assistant's serve sees only its own machine, and until now only an open phone told it of the others. The Mac app now tells it too (`assistantNote.ts`): this Mac's projects, threads by state and best idea, in the phone's own words (`contextMachines()`, with Decisions' list and the usage-limit stops), when they change and at most once a minute. The machine's name is the one in Settings › Machines, as the phone has it, so the two notes are one.
+- It answers; it doesn't start work on the Mac. Tasks and ideas start from the box itself (S157), on any machine.
+- It's the jaguar on the phone too, in place of the leopard.
+- The top lead stays for what passes through it.
+
+Acceptance criteria:
+- Given an assistant on pc and one left on the Mac, with pc its home, then pc's is asked; given pc out of reach, then neither (unit tests on `desktopAssistant()`).
+- Given a question in the box on a serve with its assistant, then it's sent to the assistant's thread and its reply is said by the pet (sandbox).
+- Given the Mac connected to pc, then pc's `context.md` lists the Mac's projects (manual check).
+
+Status: in review

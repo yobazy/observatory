@@ -7,7 +7,7 @@
 // message goes. The window is QuickEntry.tsx; the main window's side, which
 // does the sending, quickEntryBridge.ts.
 //
-// Until S97's assistant on pc lands, the assistant is the desktop's top lead.
+// The assistant is the one on its home machine (S158), else the top lead.
 // With none running, a message to it starts a task in the last project used.
 //
 // S144: text that reads as a command (S142's parser, against the world the
@@ -153,7 +153,7 @@ export interface QuickProject {
 /** What the main window tells the box when it opens. */
 export interface QuickTargets {
   projects: QuickProject[];
-  /** The assistant's name when one runs (until S97, the top lead); null when none does. */
+  /** The name of who answers (the assistant, else the top lead); null when neither runs. */
   assistant: string | null;
   /** Where a message to the assistant starts a task when none runs: the last project used. */
   fallback: string | null;
