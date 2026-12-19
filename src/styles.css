@@ -4096,6 +4096,7 @@ td.task-last {
   gap: 2px;
   padding: 14px 10px 16px;
   overflow-y: auto;
+  scroll-padding-block: 90px 40px;
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
@@ -4128,11 +4129,17 @@ td.task-last {
 .settings-section-pick {
   display: none;
 }
+/* Stays put while the list under it scrolls. */
 .settings-find {
+  position: sticky;
+  z-index: 1;
+  top: -14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 12px;
+  margin: -14px 0 4px;
+  padding: 14px 0 8px;
+  background: var(--panel);
 }
 .settings-changed-only {
   display: flex;
@@ -4515,7 +4522,9 @@ td.task-last {
   .settings-find {
     flex-flow: row wrap;
     align-items: center;
-    margin-bottom: 8px;
+    position: static;
+    margin: 0 0 8px;
+    padding: 0;
   }
   .settings-tabs .settings-find .settings-search {
     flex: 1 1 180px;

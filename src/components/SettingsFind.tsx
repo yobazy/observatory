@@ -129,7 +129,7 @@ export function useSettingsFind({
   };
 
   // Focus starts in the box, so typing searches and no key reaches a terminal.
-  useEffect(() => box.current?.focus(), []);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
 
   const shown = listOpen && searching && listed.length > 0;
   const state = useRef({ listOpen: shown, query });

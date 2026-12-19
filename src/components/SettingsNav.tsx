@@ -2,7 +2,7 @@
 // sections under their headings, each with how many of its rows you've
 // changed (or, while filtering, how many match). Narrow, the list gives way
 // to a select of the same sections (styles.css, `.settings` container).
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { DEFAULTS_PAGE, SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
 import { setState } from "../nebula/store";
 import { SectionGlyph } from "./SettingsGlyphs";
@@ -48,8 +48,11 @@ export function SettingsNav(p: {
   const total = Object.values(changed).reduce((a, b) => a + b, 0);
   const count = (t: SettingsTab) => (filtering ? (found?.[t] ?? 0) : (changed[t] ?? 0));
   const isOn = (t: SettingsTab) => (filtering ? scope === t : tab === t);
+  // Opened on a page further down the list (a project's, from its menu): show where you are.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => nav.current?.querySelector(".settings-tab.is-on")?.scrollIntoView({ block: "nearest" }), [tab, p.page, filtering]);
   return (
-    <nav className="settings-tabs" aria-label="Settings sections">
+    <nav ref={nav} className="settings-tabs" aria-label="Settings sections">
       <div className="settings-find">
         {p.field}
         <button
