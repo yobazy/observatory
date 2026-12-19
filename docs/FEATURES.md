@@ -776,19 +776,19 @@ and its `node_modules` as one-click adds.
 **Agents** shows which launch options reach each CLI. The standard picker offers enabled
 CLIs from Claude Code, Codex, Cursor, Pi, Muse and OpenCode. Set defaults, trust new worktrees
 or install Claude Code status hooks for more precise wait detection. Session settings include
-idle timeouts and prewarming. **Remember harness** under Experimental carries a session's
-agent and model to the next one.
+idle timeouts and prewarming. **Remember the last
+agent**, under Terminal app, carries a session's agent and model to the next one there.
 
 Each Settings page starts with a summary. Reading settings include text size, width, chat
 bubbles and whether to preselect a recommended answer.
 
 **Changed settings** show it: a setting you've changed from its default has a dot by its name, and
-**↺** beside it (on hover, or when you're on it) puts it back. Each section counts its changed
-settings, and **Show changed only**, beside the search box, shows just those, in every section.
+**↺** beside it (on hover, or when you're on it) puts it back. A section with one has the
+same dot, and **Changed settings**, under the search box, shows just those, in every section.
 
 Settings opens on the section you had open last. **Search** (`⌘F` in Settings) lists the matching
 settings under the box, best first: a match on the section's name, then the setting's name, its group,
-its description, then other words it goes by. `↑`/`↓` and `↵`, or a click, open one: its section,
+its description, then other words it goes by. A project's name finds its page. `↑`/`↓` and `↵`, or a click, open one: its section,
 scrolled to it and tinted for a moment. The sections count their matches; clicking one while
 searching shows only its matches, and clicking it again shows every section's. `Esc` closes an open
 menu or dialog first, then the list, then clears the search, then closes Settings. **`⌘K`** finds

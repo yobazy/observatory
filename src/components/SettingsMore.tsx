@@ -300,7 +300,7 @@ export function StartingAgents() {
                 <tr key={s.kind}>
                   <th scope="row">{KIND_LABEL[s.kind]}</th>
                   <td>{s.modelFlag ? <code>{s.modelFlag}</code> : "none"}</td>
-                  <td>{s.effort ? <code>{"flag" in s.effort ? s.effort.flag : `-c ${s.effort.config}`}</code> : "none"}</td>
+                  <td>{s.effort ? <code>{"flag" in s.effort ? s.effort.flag : `-c ${s.effort.config}`}</code> : s.kind === "cursor" ? "in its model" : "none"}</td>
                   <td>{s.planArgs ? <code>{s.planArgs.join(" ")}</code> : "prompt only"}</td>
                   <td>{s.preflightTrust ? "known" : "asks"}</td>
                 </tr>

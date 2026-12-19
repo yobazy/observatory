@@ -123,7 +123,7 @@ export const LAUNCH: Record<AgentKind, LaunchSpec> = {
   muse: {
     kind: "muse",
     bin: "muse",
-    modelFlag: null,
+    modelFlag: "--model",
     effort: null,
     efforts: [],
     planArgs: null,
@@ -132,7 +132,7 @@ export const LAUNCH: Record<AgentKind, LaunchSpec> = {
     prefillFlag: null,
     permissions: none,
     preflightTrust: null,
-    nebula: { model: false, effort: false },
+    nebula: { model: true, effort: false },
   },
   grok: {
     kind: "grok",

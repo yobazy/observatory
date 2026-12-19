@@ -75,6 +75,8 @@ export function SettingsView() {
     if (key === "theme" && typeof v === "string") setState({ theme: v });
     try {
       await writeSetting(key, v);
+      // Taken out, it reads as what's under it, which may not be the default.
+      if (v === null) setSettings(await loadSettings());
     } catch (e) {
       flash(`Couldn't save ${key}: ${e instanceof Error ? e.message : String(e)}`);
       setSettings(await loadSettings());
