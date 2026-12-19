@@ -67,6 +67,13 @@ export function matches(text: string, words: string[]): boolean {
 
 const HIDE = "data-search-hidden";
 
+/** Text under `el` as you'd read it: without the word on a hint's More. */
+function textOf(el: Element): string {
+  let out = el.textContent ?? "";
+  for (const b of el.querySelectorAll(".setting-more-btn")) out = out.replace(b.textContent ?? "", "");
+  return out;
+}
+
 /** Hides the rows under `root` that don't match, and the groups and tabs left
  *  empty, then counts what's left in each tab (`[data-settings-tab]`). A row
  *  is a `.setting` or `.shortcut`, read with its group's and tab's names and
@@ -79,7 +86,7 @@ export function filterSettings(root: HTMLElement, words: string[], alsoIds: Set<
     let shown = 0;
     for (const row of section.querySelectorAll<HTMLElement>(".setting, .shortcut")) {
       const group = row.closest(".settings-group")?.querySelector("h2")?.textContent ?? "";
-      const own = row.querySelector(".setting-text")?.textContent ?? row.textContent ?? "";
+      const own = textOf(row.querySelector(".setting-text") ?? row);
       const id = row.dataset.setting ?? "";
       const hit = (matches(`${tab} ${group} ${own} ${row.dataset.search ?? ""}`, words) || alsoIds.has(id)) && (!only || only.has(id));
       row.toggleAttribute(HIDE, !hit);
@@ -109,6 +116,7 @@ export function markWords(root: HTMLElement, words: string[]) {
   for (const spot of spots) {
     const walk = document.createTreeWalker(spot, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (n.parentElement?.classList.contains("setting-more-btn")) continue;
       const text = (n.textContent ?? "").toLowerCase();
       for (const w of words) {
         for (let at = text.indexOf(w); at >= 0; at = text.indexOf(w, at + w.length)) {

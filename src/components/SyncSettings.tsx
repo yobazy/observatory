@@ -4,7 +4,7 @@
 // follows them too.
 import { setSyncMode, setSyncOn, useSyncOf, useSyncOn } from "../nebula/mainSyncRunner";
 import type { SyncMode } from "../nebula/mainSync";
-import { Setting, Switch } from "./SettingsKit";
+import { More, Setting, Switch } from "./SettingsKit";
 
 export function MainSyncDefault() {
   const on = useSyncOn();
@@ -15,9 +15,11 @@ export function MainSyncDefault() {
           Keep main up to date
         </label>
         <span className="setting-hint">
-          Fetches each project's main branch from origin every 15 minutes, on focus, after a PR merges and before New task, and fast-forwards
-          the local one. Only when that's safe: never with uncommitted changes, commits origin lacks, or a rebase or merge under way. A
-          project it skips shows ↓ on its row, with why.
+          Fast-forwards each project's main branch from origin, only when that's safe.{" "}
+          <More>
+            Every 15 minutes, on focus, after a PR merges and before New task. Never with uncommitted changes, commits origin lacks, or a rebase or merge under way. A
+            project it skips shows ↓ on its row, with why.
+          </More>
         </span>
       </div>
       <Switch id="set-main-sync" on={on !== false} onChange={(v) => void setSyncOn(v)} />
@@ -42,10 +44,10 @@ export function ProjectMainSync({ repo }: { repo: string }) {
           Keep main up to date
         </span>
         <span className="setting-hint">
-          Fast-forward this project&apos;s main branch to origin&apos;s on its own, when it&apos;s safe. Default follows Settings › Projects › Defaults.
+          Fast-forwards its main branch from origin when it&apos;s safe.
         </span>
       </div>
-      <span className="segmented" role="radiogroup" aria-labelledby="proj-main-sync">
+      <span className="segmented segmented-sm" role="radiogroup" aria-labelledby="proj-main-sync">
         {MODES.map((m) => (
           <button type="button" key={m.id} role="radio" aria-checked={mode === m.id} className={mode === m.id ? "is-on" : ""} onClick={() => void setSyncMode(repo, m.id)}>
             {m.id === "default" ? `Default (${global ? "on" : "off"})` : m.label}

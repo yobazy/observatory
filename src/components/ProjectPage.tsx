@@ -25,7 +25,7 @@ import { projectSetting, writeProjectSetting, type Settings } from "../nebula/se
 import { DEFAULTS_PAGE } from "../nebula/settingsRows";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import type { Project } from "../nebula/types";
-import { Group, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
 import { ProjectIcon } from "./ProjectIcon";
 import { CareRow, LeadRow, PermissionsRow, TextAreaSetting } from "./ProjectPageRows";
 import { ProjectMainSync } from "./SyncSettings";
@@ -103,13 +103,13 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
         {project ? <ProjectIcon project={project} size={28} /> : <span className="project-page-home" aria-hidden>⌂</span>}
         <div className="project-page-title">
           <h2>{folderHome ? "Home" : name}</h2>
-          <p className="setting-hint is-shown" title={folder}>
+          <p className="setting-hint" title={folder}>
             {tilde(folder)}
           </p>
         </div>
       </header>
       {!saved && (
-        <p className="setting-hint project-page-draft is-shown">
+        <p className="setting-hint project-page-draft">
           {readError
             ? `Couldn't read the folder: ${readError}.`
             : sources
@@ -120,6 +120,107 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
 
       {!reading && (
         <>
+          <Group title="How tasks run">
+            {/* Without git there are no worktrees: shown, and saved on the next change, as Shared. */}
+            <WhereRow card={canIsolate || card.policy === "shared" ? card : withPolicy(card, "shared")} canIsolate={canIsolate} patch={patch} />
+            {canIsolate && project && <ProjectBaseRow repo={project.repo_path} card={card} settings={settings} patch={patch} />}
+            {canIsolate && (
+              <Setting id="project-push">
+                <div className="setting-text">
+                  <label className="setting-label" htmlFor="proj-push">
+                    Push after every turn
+                  </label>
+                  <span className="setting-hint">Fast-forward only, never forced. Only commits go, and never the main branch.</span>
+                </div>
+                <Switch id="proj-push" on={card.pushAfterTurn} onChange={(on) => patch({ pushAfterTurn: on })} />
+              </Setting>
+            )}
+            {canIsolate && project && <ProjectMainSync repo={project.repo_path} />}
+            {canIsolate && project && <SharedFilesRow card={card} root={project.repo_path} patch={patch} />}
+            {canIsolate && (
+              <Setting id="project-scripts" stack>
+                <div className="setting-text">
+                  <label className="setting-label" htmlFor="proj-setup">
+                    Worktree scripts
+                  </label>
+                  <span className="setting-hint">
+                    Commands run in each worktree: one when it's made, one before it's removed.{" "}
+                    <More>
+                      Each has OBSERVATORY_ROOT_PATH, OBSERVATORY_WORKTREE_PATH and OBSERVATORY_WORKSPACE_NAME set, and up to 2 minutes. Setup's
+                      output goes to .observatory/setup.log in the worktree; a failure is shown but doesn't stop the thread.
+                    </More>
+                  </span>
+                </div>
+                <div className="setting-lines">
+                  <label htmlFor="proj-setup">Setup</label>
+                  <TextSetting id="proj-setup" value={card.setupCommand ?? ""} placeholder="npm install" onCommit={(v) => patch({ setupCommand: v || undefined })} />
+                  <label htmlFor="proj-archive">Archive</label>
+                  <TextSetting id="proj-archive" value={card.archiveCommand ?? ""} placeholder="None" onCommit={(v) => patch({ archiveCommand: v || undefined })} />
+                </div>
+                <span className="setting-flag">
+                  <Switch id="proj-orca-yaml" on={card.useOrcaYaml === true} onChange={(on) => patch({ useOrcaYaml: on || undefined })} />
+                  <label htmlFor="proj-orca-yaml" className="setting-hint">
+                    Where one is empty, use orca.yaml's from the main checkout
+                  </label>
+                </span>
+              </Setting>
+            )}
+          </Group>
+
+          <Group title="Permissions and checks">
+            <PermissionsRow card={card} folder={folder} saved={saved} project={project ?? undefined} onPick={(permissions) => (project ? void setLevel(project, permissions, draft) : patch({ permissions }))} />
+            {/* A plain folder's threads have no project, so no project care reaches them. */}
+            {!folderHome && <CareRow card={card} patch={patch} />}
+            {!folderHome && (
+              <Setting id="project-scope">
+                <div className="setting-text">
+                  <label className="setting-label" htmlFor="proj-scope">
+                    Keep threads to this project
+                  </label>
+                  <span className="setting-hint">
+                    {card.scopeOff !== true
+                      ? "Threads ask before they edit outside their worktree, or reach another project."
+                      : "Threads here may reach other projects and folders."}
+                  </span>
+                </div>
+                <Switch id="proj-scope" on={card.scopeOff !== true} onChange={(on) => patch({ scopeOff: on ? undefined : true })} />
+              </Setting>
+            )}
+            {!folderHome && <ChecksRow card={card} sources={sources} patch={patch} />}
+            {!folderHome && <BudgetRow card={card} patch={patch} />}
+          </Group>
+
+          {project && (
+            <Group title="Lead">
+              <LeadRow project={project} />
+            </Group>
+          )}
+
+          {project && (
+            <Group title="Commands" note="saved in nebula's settings, shared with the terminal app">
+              <Setting id="project-run">
+                <div className="setting-text">
+                  <label className="setting-label" htmlFor="set-run">
+                    Run command
+                  </label>
+                  <span className="setting-hint">What Start runs in a worktree. Empty uses .nebula.json.</span>
+                </div>
+                <TextSetting key={`run-${key}`} id="set-run" value={projectSetting(settings, project.repo_path, "run_command")} placeholder=".nebula.json" onCommit={(v) => void commit("run_command", v)} />
+              </Setting>
+              <Setting id="project-open">
+                <div className="setting-text">
+                  <label className="setting-label" htmlFor="set-open">
+                    Open command
+                  </label>
+                  <span className="setting-hint">
+                    What ⇧O runs in the terminal app. Empty uses .nebula.json.
+                  </span>
+                </div>
+                <TextSetting key={`open-${key}`} id="set-open" value={projectSetting(settings, project.repo_path, "open_command")} placeholder=".nebula.json" onCommit={(v) => void commit("open_command", v)} />
+              </Setting>
+            </Group>
+          )}
+
           <Group title={folderHome ? "This folder" : "What lives here"} note="Dispatch reads this to route tasks">
             <Setting id="project-description" stack>
               <div className="setting-text">
@@ -173,101 +274,6 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
             </Setting>
           </Group>
 
-          {project && (
-            <Group title="Commands" note="saved in nebula's settings, shared with the TUI">
-              <Setting id="project-run">
-                <div className="setting-text">
-                  <label className="setting-label" htmlFor="set-run">
-                    Run command
-                  </label>
-                  <span className="setting-hint">What Start runs in a worktree, e.g. npm run dev. Empty uses the checkout's .nebula.json "run".</span>
-                </div>
-                <TextSetting key={`run-${key}`} id="set-run" value={projectSetting(settings, project.repo_path, "run_command")} placeholder=".nebula.json" onCommit={(v) => void commit("run_command", v)} />
-              </Setting>
-              <Setting id="project-open">
-                <div className="setting-text">
-                  <label className="setting-label" htmlFor="set-open">
-                    Open command
-                    <span className="setting-tag">TUI</span>
-                  </label>
-                  <span className="setting-hint">
-                    What the TUI's ⇧O runs to open a worktree, e.g. open http://localhost:3000. Empty uses the checkout's .nebula.json "open".
-                  </span>
-                </div>
-                <TextSetting key={`open-${key}`} id="set-open" value={projectSetting(settings, project.repo_path, "open_command")} placeholder=".nebula.json" onCommit={(v) => void commit("open_command", v)} />
-              </Setting>
-            </Group>
-          )}
-
-          <Group title="How tasks run">
-            {/* Without git there are no worktrees: shown, and saved on the next change, as Shared. */}
-            <WhereRow card={canIsolate || card.policy === "shared" ? card : withPolicy(card, "shared")} canIsolate={canIsolate} patch={patch} />
-            {canIsolate && project && <ProjectBaseRow repo={project.repo_path} card={card} settings={settings} patch={patch} />}
-            {canIsolate && (
-              <Setting id="project-push">
-                <div className="setting-text">
-                  <label className="setting-label" htmlFor="proj-push">
-                    Push after every turn
-                  </label>
-                  <span className="setting-hint">Fast-forward only, never forced. Only commits go, and never the main branch.</span>
-                </div>
-                <Switch id="proj-push" on={card.pushAfterTurn} onChange={(on) => patch({ pushAfterTurn: on })} />
-              </Setting>
-            )}
-            {canIsolate && project && <ProjectMainSync repo={project.repo_path} />}
-            {canIsolate && project && <SharedFilesRow card={card} root={project.repo_path} patch={patch} />}
-            {canIsolate && (
-              <Setting id="project-scripts" stack>
-                <div className="setting-text">
-                  <label className="setting-label" htmlFor="proj-setup">
-                    Worktree scripts
-                  </label>
-                  <span className="setting-hint">
-                    Each runs in the worktree with OBSERVATORY_ROOT_PATH, OBSERVATORY_WORKTREE_PATH and OBSERVATORY_WORKSPACE_NAME set, for up to 2
-                    minutes. Setup's output goes to .observatory/setup.log in the worktree; a failure is shown but doesn't stop the thread.
-                  </span>
-                </div>
-                <TextSetting id="proj-setup" value={card.setupCommand ?? ""} placeholder="Setup, run in each new worktree: npm install" onCommit={(v) => patch({ setupCommand: v || undefined })} />
-                <TextSetting id="proj-archive" value={card.archiveCommand ?? ""} placeholder="Archive, run before one is removed" onCommit={(v) => patch({ archiveCommand: v || undefined })} />
-                <span className="project-inline">
-                  <Switch id="proj-orca-yaml" on={card.useOrcaYaml === true} onChange={(on) => patch({ useOrcaYaml: on || undefined })} />
-                  <label htmlFor="proj-orca-yaml" className="setting-hint">
-                    Else use orca.yaml's scripts from the main checkout
-                  </label>
-                </span>
-              </Setting>
-            )}
-          </Group>
-
-          <Group title="Permissions and checks">
-            <PermissionsRow card={card} folder={folder} saved={saved} project={project ?? undefined} onPick={(permissions) => (project ? void setLevel(project, permissions, draft) : patch({ permissions }))} />
-            {/* A plain folder's threads have no project, so no project care reaches them. */}
-            {!folderHome && <CareRow card={card} patch={patch} />}
-            {!folderHome && (
-              <Setting id="project-scope">
-                <div className="setting-text">
-                  <label className="setting-label" htmlFor="proj-scope">
-                    Keep threads to this project
-                  </label>
-                  <span className="setting-hint">
-                    {card.scopeOff !== true
-                      ? "Threads work freely in their own worktree, and ask before they edit elsewhere in the project or read, edit or start threads outside it."
-                      : "Threads here may reach other projects and folders. Who started each thread is still recorded."}
-                  </span>
-                </div>
-                <Switch id="proj-scope" on={card.scopeOff !== true} onChange={(on) => patch({ scopeOff: on ? undefined : true })} />
-              </Setting>
-            )}
-            {!folderHome && <ChecksRow card={card} sources={sources} patch={patch} />}
-            {!folderHome && <BudgetRow card={card} patch={patch} />}
-          </Group>
-
-          {project && (
-            <Group title="Lead">
-              <LeadRow project={project} />
-            </Group>
-          )}
-
           <Group title="Home">
             <HomeRows target={target} card={card} patch={patch} />
           </Group>
@@ -282,7 +288,7 @@ function WhereRow({ card, canIsolate, patch }: { card: ProjectCard; canIsolate: 
   const [cap, setCap] = useState(String(card.concurrency));
   useEffect(() => setCap(String(card.concurrency)), [card.concurrency]);
   return (
-    <Setting id="project-where" stack>
+    <Setting id="project-where">
       <div className="setting-text">
         <span className="setting-label" id="proj-where">
           Where tasks run
@@ -296,24 +302,6 @@ function WhereRow({ card, canIsolate, patch }: { card: ProjectCard; canIsolate: 
         </span>
       </div>
       <span className="project-inline">
-        <span className="segmented" role="radiogroup" aria-labelledby="proj-where">
-          {(["isolated", "shared"] as const).map((p) => (
-            <button
-              type="button"
-              key={p}
-              role="radio"
-              aria-checked={card.policy === p}
-              className={card.policy === p ? "is-on" : ""}
-              disabled={p === "isolated" && !canIsolate}
-              onClick={() => {
-                const next = withPolicy(card, p);
-                patch({ policy: next.policy, concurrency: next.concurrency });
-              }}
-            >
-              {p === "isolated" ? "Own worktree" : "Main checkout"}
-            </button>
-          ))}
-        </span>
         {card.policy === "shared" && (
           <label className="card-cap">
             at most
@@ -333,6 +321,24 @@ function WhereRow({ card, canIsolate, patch }: { card: ProjectCard; canIsolate: 
             at once
           </label>
         )}
+        <span className="segmented segmented-sm" role="radiogroup" aria-labelledby="proj-where">
+          {(["isolated", "shared"] as const).map((p) => (
+            <button
+              type="button"
+              key={p}
+              role="radio"
+              aria-checked={card.policy === p}
+              className={card.policy === p ? "is-on" : ""}
+              disabled={p === "isolated" && !canIsolate}
+              onClick={() => {
+                const next = withPolicy(card, p);
+                patch({ policy: next.policy, concurrency: next.concurrency });
+              }}
+            >
+              {p === "isolated" ? "Own worktree" : "Main checkout"}
+            </button>
+          ))}
+        </span>
       </span>
     </Setting>
   );
@@ -345,22 +351,19 @@ function ChecksRow({ card, sources, patch }: { card: ProjectCard; sources: CardS
   const checks = card.checks ?? (sources ? draftChecks(sources.files) : []);
   const on = card.reviewOff !== true;
   return (
-    <Setting id="project-checks" stack>
+    <Setting id="project-checks">
       <div className="setting-text">
         <label className="setting-label" htmlFor="proj-checks">
           Checks
         </label>
         <span className="setting-hint">
-          Check finished work before it shows as done. These run in the checkout, one per line, then a read-only reviewer reads the result.
+          Run before work shows as done, one per line, then a read-only reviewer.
         </span>
         {on && prefs.reviewOn !== true && (
-          <span className="setting-hint is-shown">Check before done is off in Settings, so only Careful threads are checked.</span>
+          <span className="setting-hint">Check before done is off in Settings, so only Careful threads are checked.</span>
         )}
       </div>
-      <span className="project-inline">
-        <Switch id="proj-checks" on={on} onChange={(v) => patch({ reviewOff: v ? undefined : true })} />
-        <span className="setting-hint">{on ? "On" : "Off for this project"}</span>
-      </span>
+      <Switch id="proj-checks" on={on} onChange={(v) => patch({ reviewOff: v ? undefined : true })} />
       {on && (
         <TextAreaSetting
           id="proj-check-list"
@@ -423,7 +426,7 @@ function HomeRows({ target, card, patch }: { target: ProjectTarget; card: Projec
             Use as Home
           </label>
           <span className="setting-hint">Errands and scheduling run here.</span>
-          {!card.isHome && elsewhere && <span className="setting-hint is-shown">Home moves here from {elsewhere}.</span>}
+          {!card.isHome && elsewhere && <span className="setting-hint">Home moves here from {elsewhere}.</span>}
         </div>
         {folderHome ? (
           <button

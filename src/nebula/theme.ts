@@ -175,6 +175,8 @@ export interface DesktopPrefs
   /** The agent CLI the tagging prompt runs through, headless (tagging.ts,
    *  router.rs). No default: tagging is off until it's set. */
   tagCommand?: string;
+  /** The command tagging had when it was switched off, for switching it back on. */
+  tagCommandKept?: string;
   /** Next-prompt suggestions in the Read view; off unless true. */
   suggestNext?: boolean;
   /** The agent CLI that suggests them; unset is a cheap model, "off" is off

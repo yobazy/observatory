@@ -2,7 +2,7 @@
 // a little smaller in the river sidebar (`compact`): its
 // newest pictures from the Made index (madeStore.ts), on a tree line from
 // the row. A click opens them in the preview, that one in front. Off in
-// Settings › Sessions › Thread rows.
+// Settings › Sessions › Threads.
 import { useState } from "react";
 import { openPreview, previewUrl } from "../nebula/preview";
 import { useMadeFor } from "../nebula/madeStore";

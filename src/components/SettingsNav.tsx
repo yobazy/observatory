@@ -2,7 +2,7 @@
 // sections under their headings, each with how many of its rows you've
 // changed (or, while filtering, how many match). Narrow, the list gives way
 // to a select of the same sections (styles.css, `.settings` container).
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { DEFAULTS_PAGE, SETTINGS_NAV, type SettingsTab } from "../nebula/settingsRows";
 import { setState } from "../nebula/store";
 import { SectionGlyph } from "./SettingsGlyphs";
@@ -14,6 +14,15 @@ const WITHOUT_N8N = SETTINGS_NAV.map((g) => ({ ...g, tabs: g.tabs.filter((t) => 
 
 /** A Projects page's value in the narrow select. */
 const PAGE = "page:";
+
+/** A section with rows you've changed: a dot, and how many on hover. */
+export function ChangedDot({ n }: { n: number }) {
+  return (
+    <span className="settings-tab-changed" title={`${n} changed`}>
+      <span className="sr-only">{n} changed</span>
+    </span>
+  );
+}
 
 export function SettingsNav(p: {
   field: ReactNode;
@@ -39,8 +48,11 @@ export function SettingsNav(p: {
   const total = Object.values(changed).reduce((a, b) => a + b, 0);
   const count = (t: SettingsTab) => (filtering ? (found?.[t] ?? 0) : (changed[t] ?? 0));
   const isOn = (t: SettingsTab) => (filtering ? scope === t : tab === t);
+  // Opened on a page further down the list (a project's, from its menu): show where you are.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => nav.current?.querySelector(".settings-tab.is-on")?.scrollIntoView({ block: "nearest" }), [tab, p.page, filtering]);
   return (
-    <nav className="settings-tabs" aria-label="Settings sections">
+    <nav ref={nav} className="settings-tabs" aria-label="Settings sections">
       <div className="settings-find">
         {p.field}
         <button
@@ -48,11 +60,11 @@ export function SettingsNav(p: {
           className={`settings-changed-only${p.changedOnly ? " is-on" : ""}`}
           aria-pressed={p.changedOnly}
           disabled={!p.changedOnly && total === 0}
-          title={total === 0 ? "Every setting is at its default" : "Show only the settings you've changed"}
+          title={total === 0 ? "Every setting is at its default" : p.changedOnly ? "Back to every setting" : "Show only the settings you've changed"}
           onClick={p.onChangedOnly}
         >
-          Show changed only
-          {total > 0 && <span className="settings-changed-total">{total}</span>}
+          Changed settings
+          <span className="settings-changed-total">{total}</span>
         </button>
       </div>
       <select
@@ -111,10 +123,7 @@ export function SettingsNav(p: {
                   {filtering
                     ? n > 0 && <span className="settings-tab-count">{n}</span>
                     : n > 0 && (
-                        <span className="settings-tab-changed">
-                          {n}
-                          <span className="sr-only"> changed</span>
-                        </span>
+                        <ChangedDot n={n} />
                       )}
                 </button>
               );
