@@ -26,7 +26,7 @@
 //!   edits elsewhere in the project ask.
 //! - Reads, edits and paths outside the project ask, `~/Library` is refused,
 //!   except in your note folders (`notes.rs`), which take both, and reads
-//!   of Observatory's own moments, which a moment task is told to read.
+//!   of Observatory's own logs, settings and moments there (`folders.rs`).
 //! - `nebula spawn` (and `observatory spawn`, on another machine) only in
 //!   its own project, and `nebula ask`/`send` only to threads in its project
 //!   (or `Lead`, the top lead). Work elsewhere goes through the top lead,
@@ -46,6 +46,8 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::traffic;
 
+#[cfg(test)]
+mod app_tests;
 mod folders;
 #[cfg(test)]
 mod lead_tests;
@@ -56,7 +58,8 @@ mod shell_split;
 #[cfg(test)]
 mod spawn_on_tests;
 
-use folders::{SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
+use folders::{app_file, SYSTEM_READS, TEMP_DIRS, TOOL_DIRS};
+pub(crate) use folders::{app_pattern, app_reads, in_library};
 pub(crate) use shell_split::{segments, subcommand, words};
 
 /// The flag S31's per-lead hook runs the guard with.
@@ -544,10 +547,10 @@ impl TaskGuard<'_> {
     /// project's folders ask; system and toolchain folders read freely,
     /// scratch and note folders take writes too; anything else asks.
     fn elsewhere(&self, p: &Path, write: bool, remove: bool) -> Verdict {
-        if !write && folders::app_reads(&self.home, p) {
+        if !write && app_file(&self.home, p) {
             return Verdict::Allow;
         }
-        if p.starts_with(self.home.join("Library")) {
+        if in_library(&self.home, p) {
             return self.library(p);
         }
         if let Some(other) = self.theirs(p) {
@@ -573,22 +576,14 @@ impl TaskGuard<'_> {
         self.outside(p)
     }
 
-    fn outside(&self, p: &Path) -> Verdict {
-        Verdict::Ask(self.leaving(format!("{} is outside {}.", p.display(), self.project())))
-    }
-
-    fn library(&self, p: &Path) -> Verdict {
-        Verdict::Deny(self.leaving(format!(
-            "{} is in ~/Library, which threads never touch.",
-            p.display()
-        )))
-    }
-
     fn reading(&self, raw: Option<&str>) -> Verdict {
         let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
             return Verdict::Allow;
         };
         let p = resolve_in(&self.home, &self.cwd, raw);
+        if let Some(real) = folders::linked_library(&self.home, &p) {
+            return self.elsewhere(&real, false, false);
+        }
         match self.place(&p) {
             Place::Project => Verdict::Allow,
             _ => self.elsewhere(&p, false, false),
@@ -672,9 +667,15 @@ impl TaskGuard<'_> {
                 return v;
             }
         }
+        if let Some(why) = self.app_refusal(command) {
+            return Verdict::Deny(self.leaving(why));
+        }
         for w in shell_paths::paths(command) {
             let p = resolve_in(&self.home, &self.cwd, &w.word);
-            if self.place(&p) == Place::Project {
+            if w.glob && folders::globs_library(&self.home, &p) {
+                return self.library(&p);
+            }
+            if w.glob || self.place(&p) == Place::Project {
                 continue;
             }
             // A read of `/api/users` (a curl's) isn't a folder: outside your
@@ -1406,35 +1407,6 @@ mod tests {
         ] {
             assert!(is_deny(&t1_bash(cmd)), "{cmd}");
         }
-    }
-
-    #[test]
-    fn a_task_thread_reads_observatorys_moments_but_writes_none() {
-        let moment =
-            "~/Library/Application Support/dev.bazil.observatory/moments/2026-12-03T23-23-15-614Z";
-        assert_eq!(
-            call(
-                "t1",
-                "Read",
-                json!({ "file_path": format!("{moment}/moment.json") })
-            ),
-            Verdict::Allow
-        );
-        assert_eq!(
-            t1_bash(&format!("cp -R \"{moment}\" /tmp/moment")),
-            Verdict::Allow
-        );
-        assert!(is_deny(&call(
-            "t1",
-            "Write",
-            json!({ "file_path": format!("{moment}/moment.json") })
-        )));
-        assert!(is_deny(&t1_bash(&format!("rm -rf \"{moment}\""))));
-        assert!(is_deny(&call(
-            "t1",
-            "Read",
-            json!({ "file_path": "~/Library/Application Support/dev.bazil.observatory/prefs.json" })
-        )));
     }
 
     #[test]

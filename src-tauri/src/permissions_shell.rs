@@ -18,10 +18,14 @@
 
 use super::lex::{lex, Cmd, Word};
 
+#[path = "permissions_shell_app.rs"]
+mod app;
+use app::{shell_line, short_c};
 #[path = "permissions_shell_ops.rs"]
 mod ops;
 #[path = "permissions_shell_words.rs"]
 mod words;
+use super::app::{installed, is_socket, left_to_guess, not_a_reader, not_plain};
 use super::{follow, Call, Check};
 use crate::scope_guard::subcommand;
 use std::path::PathBuf;
@@ -144,6 +148,12 @@ struct Walk<'a> {
     check: &'a Check,
     /// The folders a command may run in (more than one once a `cd` can't be told).
     cwds: Vec<PathBuf>,
+    /// The ones it has been in: a subshell's `cd`, or one that fails, leaves
+    /// the next command where it was.
+    been: Vec<PathBuf>,
+    /// Its output goes nowhere but the screen or a file: not into a pipe or
+    /// another command.
+    shown: bool,
     /// What `~` and `$HOME` may mean.
     homes: Vec<PathBuf>,
     vars: Vec<(String, String)>,
@@ -159,6 +169,12 @@ struct Walk<'a> {
     /// printed when that's plain (`echo`, `printf`).
     piped_paths: Vec<PathBuf>,
     piped_text: Option<String>,
+    /// What the command being read names of Observatory's own.
+    app: Vec<PathBuf>,
+    /// Whether any command in the line did, and what the line leaves to
+    /// guess, which the two together refuse (permissions_app.rs).
+    app_named: bool,
+    guess: Option<String>,
     depth: u8,
 }
 
@@ -167,6 +183,8 @@ impl Check {
         let mut walk = Walk {
             check: self,
             cwds: vec![self.cwd.clone()],
+            been: Vec::new(),
+            shown: true,
             homes: vec![self.home.clone()],
             vars: Vec::new(),
             links: Vec::new(),
@@ -175,11 +193,17 @@ impl Check {
             ask: None,
             piped_paths: Vec::new(),
             piped_text: None,
+            app: Vec::new(),
+            app_named: false,
+            guess: None,
             depth: 0,
         };
         match walk.line(command) {
             Err(why) => Call::Deny(why),
-            Ok(()) => walk.ask.map_or(Call::Allow, Call::Ask),
+            Ok(()) => match not_plain(command).or(walk.guess) {
+                Some(what) if walk.app_named => Call::Deny(left_to_guess(&what)),
+                _ => walk.ask.map_or(Call::Allow, Call::Ask),
+            },
         }
     }
 }
@@ -189,10 +213,14 @@ impl Walk<'_> {
         if self.depth > 6 {
             return Err("Run free doesn't read commands nested this deep.".into());
         }
-        if let Some(Call::Deny(why)) = self.check.whatsapp_writes(src) {
-            return Err(why);
+        if !self.check.only_library {
+            if let Some(Call::Deny(why)) = self.check.whatsapp_writes(src) {
+                return Err(why);
+            }
         }
-        for cmd in lex(src) {
+        let cmds = lex(src);
+        for (i, cmd) in cmds.iter().enumerate() {
+            self.shown = self.depth == 0 && !cmds[i + 1..].iter().any(|c| c.piped);
             if self.check.late() {
                 return Err(
                     "Run free took too long to read this command, so it refuses it.".into(),
@@ -201,7 +229,7 @@ impl Walk<'_> {
             for sub in &cmd.subs {
                 self.nested(sub)?;
             }
-            self.cmd(&cmd)?;
+            self.cmd(cmd)?;
         }
         Ok(())
     }
@@ -215,11 +243,20 @@ impl Walk<'_> {
         if self.ask.is_none() {
             self.ask = inner.ask;
         }
+        if inner.app_named {
+            self.app_named = true;
+            self.guesses("it reads them in a line inside another");
+        }
+        self.guess = self.guess.take().or(inner.guess);
         Ok(())
     }
 
     fn asks(&mut self, why: impl Into<String>) {
         self.ask.get_or_insert_with(|| why.into());
+    }
+
+    fn guesses(&mut self, what: impl Into<String>) {
+        self.guess.get_or_insert_with(|| what.into());
     }
 
     fn unknown_cwd(&mut self) {
@@ -231,27 +268,27 @@ impl Walk<'_> {
         self.stack = None;
     }
 
-    fn var(&self, name: &str) -> Option<String> {
-        self.vars
-            .iter()
-            .rev()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.clone())
-    }
-
     fn cmd(&mut self, cmd: &Cmd) -> Step {
         let piped_text = std::mem::take(&mut self.piped_text);
         let piped_paths = std::mem::take(&mut self.piped_paths);
+        self.app.clear();
         for r in &cmd.redirects {
             self.path(&r.target, if r.write { Use::Written } else { Use::Named })?;
         }
-        let words = &cmd.words;
-        let mut paths = Vec::new();
-        for w in Self::named(words) {
-            paths.extend(self.path(&w, Use::Named)?);
+        let mut words = &cmd.words[..];
+        if self.check.only_library {
+            words = &words[words.iter().take_while(|w| is_socket(w)).count()..];
         }
         let found = self.program(words)?;
+        let mut paths = Vec::new();
+        for w in self.as_paths(words) {
+            paths.extend(self.path(&w, Use::Named)?);
+        }
         let Some(at) = found.at else {
+            if let Some(p) = self.app.first() {
+                let first = words.first().map_or("<", |w| w.text.as_str());
+                return Err(not_a_reader(first, p));
+            }
             self.assign(words);
             return Ok(());
         };
@@ -277,6 +314,7 @@ impl Walk<'_> {
         }
         let rest: Vec<String> = words[at + 1..].iter().map(|w| w.text.clone()).collect();
         let rest_words = &words[at + 1..];
+        self.reads_app(&prog.text, &name, &rest, rest_words, &found, cmd)?;
         self.piped_paths = paths;
         if matches!(name.as_str(), "echo" | "printf")
             && cmd.subs.is_empty()
@@ -348,6 +386,7 @@ impl Walk<'_> {
                 break;
             };
             found.wrapped.push(wrapper.to_string());
+            found.odd_wrapper |= !installed(t);
             i += 1;
             let mut plain_left = *plain;
             while let Some(w) = words.get(i) {
@@ -361,6 +400,9 @@ impl Walk<'_> {
                     }
                     i += 2;
                     continue;
+                }
+                if *wrapper == "env" {
+                    self.env_dir(t, words.get(i + 1));
                 }
                 if valued.contains(&t) {
                     i += 2;
@@ -417,6 +459,9 @@ impl Walk<'_> {
         input: Option<String>,
         piped_paths: &[PathBuf],
     ) -> Step {
+        if self.check.only_library {
+            return self.library_rules(name, rest, rest_words, input);
+        }
         if let Some((_, why)) = REFUSED.iter().find(|(p, _)| *p == name) {
             return Err(format!("Run free never runs `{name}`: {why}."));
         }
@@ -468,12 +513,9 @@ impl Walk<'_> {
             _ => {}
         }
         if SHELLS.contains(&name) {
-            if let Some(at) = rest
-                .iter()
-                .position(|a| a.starts_with('-') && !a.starts_with("--") && a.contains('c'))
-            {
-                if let Some(line) = rest.get(at + 1) {
-                    self.nested(&line.clone())?;
+            if let Some(at) = rest.iter().position(|a| short_c(a)) {
+                if let Some(line) = shell_line(rest, at) {
+                    self.nested(&line)?;
                 }
             } else if first.is_none() && stdin_code {
                 match &input {
@@ -514,15 +556,24 @@ impl Walk<'_> {
             }
             if token.starts_with('/') || token.starts_with('~') || token.starts_with("$HOME") {
                 let mut w = self.clone();
-                if let Err(why) = w.path(
+                w.app.clear();
+                let named = w.path(
                     &Word {
                         text: token.into(),
                         var: token.contains('$'),
                         glob: false,
                     },
                     Use::Named,
-                ) {
+                );
+                if let Err(why) = named {
                     return Some(why);
+                }
+                if let Some(p) = w.app.first() {
+                    return Some(format!(
+                        "The code handed in names {}, which is Observatory's own: only plain \
+                         reading commands may name it.",
+                        p.display()
+                    ));
                 }
             }
         }
@@ -538,4 +589,6 @@ struct Found {
     env: Vec<(String, String)>,
     /// The wrappers it ran under.
     wrapped: Vec<String>,
+    /// One of them isn't the machine's own (`./timeout`).
+    odd_wrapper: bool,
 }

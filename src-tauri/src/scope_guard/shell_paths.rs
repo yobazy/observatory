@@ -13,6 +13,8 @@ pub(super) struct PathWord {
     pub write: bool,
     /// It deletes the file, moves it away or empties it.
     pub remove: bool,
+    /// It may be a pattern, not a path: only what it could match counts.
+    pub glob: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -230,13 +232,15 @@ fn push(out: &mut Vec<PathWord>, w: &str, role: Role) {
         || w == ".."
         || w.starts_with("../")
         || w.contains("/../");
-    if !pathy || w.contains("://") || (role == Role::Loose && patterned(w)) {
+    let glob = role == Role::Loose && patterned(w);
+    if !pathy || w.contains("://") || (glob && w == "/") {
         return;
     }
     out.push(PathWord {
         word: w.to_string(),
         write: matches!(role, Role::Write | Role::Remove),
         remove: role == Role::Remove,
+        glob,
     });
 }
 
@@ -341,7 +345,8 @@ fn grep(n: &str, args: &[&str], out: &mut Vec<PathWord>) {
     }
 }
 
-/// sed: the script is text; the files are written with `-i`, else read.
+/// sed: the script is text but for the files it names (`r`, `w`) and the
+/// commands it runs (`e`); the files are written with `-i`, else read.
 fn sed(args: &[&str], out: &mut Vec<PathWord>) {
     let mut script_given = false;
     let mut in_place = false;
@@ -380,6 +385,12 @@ fn sed(args: &[&str], out: &mut Vec<PathWord>) {
     let role = if in_place { Role::Write } else { Role::Read };
     for f in files.iter().skip(usize::from(!script_given)) {
         push(out, f, role);
+    }
+    let does = crate::permissions::sed::does(args);
+    does.reads.iter().for_each(|f| push(out, f, Role::Read));
+    does.writes.iter().for_each(|f| push(out, f, Role::Write));
+    for c in &does.runs {
+        out.extend(paths(c));
     }
 }
 

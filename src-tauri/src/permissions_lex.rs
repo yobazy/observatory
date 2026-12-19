@@ -56,6 +56,8 @@ struct Lexer {
     /// it's ended, delimiter, quoted, strip tabs.
     heredocs: Vec<(usize, String, bool, bool)>,
     next_piped: bool,
+    /// Where the `((…))` it's in ends: `<<` there is a shift.
+    arithmetic: usize,
 }
 
 /// `src` as simple commands, in order.
@@ -71,6 +73,7 @@ pub(super) fn lex(src: &str) -> Vec<Cmd> {
         pending: Pending::None,
         heredocs: Vec::new(),
         next_piped: false,
+        arithmetic: 0,
     };
     l.run();
     l.cmds
@@ -83,6 +86,7 @@ impl Lexer {
 
     fn run(&mut self) {
         while let Some(c) = self.peek(0) {
+            self.join_dollar();
             match c {
                 '#' if !self.in_word => {
                     while self.peek(0).is_some_and(|c| c != '\n') {
@@ -156,7 +160,8 @@ impl Lexer {
                     self.heredoc_bodies();
                     continue;
                 }
-                c if c.is_whitespace() => self.end_word(),
+                // Any other space (a carriage return) is part of a word.
+                ' ' | '\t' => self.end_word(),
                 '<' | '>' => {
                     self.redirect();
                     continue;
@@ -164,6 +169,9 @@ impl Lexer {
                 '&' if self.peek(1) == Some('>') => {
                     self.end_word();
                     self.at += if self.peek(2) == Some('>') { 3 } else { 2 };
+                    if matches!(self.peek(0), Some('!' | '|')) {
+                        self.at += 1; // zsh's `&>!`
+                    }
                     self.pending = Pending::Redirect(true);
                     continue;
                 }
@@ -179,6 +187,11 @@ impl Lexer {
                     continue;
                 }
                 ';' | '&' | '(' | ')' => {
+                    if c == '(' && self.peek(1) == Some('(') {
+                        let rest = &self.chars[self.at..];
+                        let end = rest.windows(2).position(|w| w == [')', ')']);
+                        self.arithmetic = self.at + end.unwrap_or(0);
+                    }
                     self.end_word();
                     self.end_cmd(false);
                 }
@@ -192,6 +205,13 @@ impl Lexer {
         self.end_word();
         self.end_cmd(false);
         self.heredoc_bodies();
+    }
+
+    /// A `$` whose name or `(` is on the next line, past a continuation.
+    fn join_dollar(&mut self) {
+        while self.chars[self.at..].starts_with(&['$', '\\', '\n']) {
+            self.chars.drain(self.at + 1..self.at + 3);
+        }
     }
 
     /// `$'…'`: backslash escapes as bash reads them.
@@ -234,6 +254,19 @@ impl Lexer {
                                 .and_then(char::from_u32)
                                 .unwrap_or('\0')
                         }
+                        'u' | 'U' => {
+                            let most = if e == 'u' { 4 } else { 8 };
+                            let hex: String = self.chars[self.at..]
+                                .iter()
+                                .take(most)
+                                .take_while(|c| c.is_ascii_hexdigit())
+                                .collect();
+                            self.at += hex.len();
+                            u32::from_str_radix(&hex, 16)
+                                .ok()
+                                .and_then(char::from_u32)
+                                .unwrap_or('\0')
+                        }
                         other => other,
                     };
                     self.word.text.push(ch);
@@ -245,6 +278,7 @@ impl Lexer {
 
     fn double_quoted(&mut self) {
         while let Some(c) = self.peek(0) {
+            self.join_dollar();
             match c {
                 '"' => {
                     self.at += 1;
@@ -305,6 +339,11 @@ impl Lexer {
         let inner: String = self.chars[start..i.min(self.chars.len())].iter().collect();
         if !arithmetic {
             self.cmd.subs.push(inner.clone());
+        } else if inner.contains("$(") || inner.contains('`') {
+            // Arithmetic runs only the commands inside it.
+            self.cmd
+                .subs
+                .push(format!(": \"{}\"", inner.replace('"', " ")));
         }
         self.word.text.push_str(&format!("$({inner})"));
         self.word.var = true;
@@ -339,9 +378,25 @@ impl Lexer {
             self.in_word = false;
         }
         self.end_word();
+        // An operator can be split by a line continuation.
+        for n in 1..3 {
+            while (self.peek(n), self.peek(n + 1)) == (Some('\\'), Some('\n')) {
+                self.chars.drain(self.at + n..self.at + n + 2);
+            }
+        }
         let c = self.chars[self.at];
         let rest: String = self.chars[self.at..].iter().take(3).collect();
-        let (len, pending) = if rest.starts_with("<<<") {
+        let (len, pending) = if rest.starts_with("<<") && self.at < self.arithmetic {
+            self.at += 2;
+            return;
+        } else if rest == ">>&" {
+            let zsh = matches!(self.peek(3), Some('!' | '|'));
+            (3 + usize::from(zsh), Pending::Redirect(true))
+        } else if [">>!", ">&!", ">&|"].iter().any(|o| rest.starts_with(o)) {
+            (3, Pending::Redirect(true)) // zsh's, as `>>|` is
+        } else if rest.starts_with(">!") {
+            (2, Pending::Redirect(true))
+        } else if rest.starts_with("<<<") {
             (3, Pending::HereString)
         } else if rest.starts_with("<<-") {
             (3, Pending::Heredoc { strip: true })
@@ -398,11 +453,13 @@ impl Lexer {
     /// Whether the word just read (a heredoc's delimiter) was quoted, which
     /// makes its body plain text.
     fn raw_had_quotes(&self) -> bool {
-        let mut i = self.at;
+        // Past the end when the line stops at a backslash.
+        let end = self.at.min(self.chars.len());
+        let mut i = end;
         while i > 0 && !self.chars[i - 1].is_whitespace() && self.chars[i - 1] != '<' {
             i -= 1;
         }
-        self.chars[i..self.at]
+        self.chars[i.min(end)..end]
             .iter()
             .any(|c| matches!(c, '\'' | '"' | '\\'))
     }

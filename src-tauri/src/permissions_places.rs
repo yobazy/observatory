@@ -247,7 +247,7 @@ pub(super) fn glob(pattern: &str, name: &str) -> bool {
 /// How the glob path `pattern` meets `place`: `Some(true)` when it reaches
 /// into it (or is it), `Some(false)` when it lies above it, None when it
 /// can't meet it. `**` matches any run of folders.
-pub(super) fn glob_meets(pattern: &Path, place: &Path) -> Option<bool> {
+pub(crate) fn glob_meets(pattern: &Path, place: &Path) -> Option<bool> {
     let p: Vec<String> = pattern
         .components()
         .map(|c| c.as_os_str().to_string_lossy().into_owned())

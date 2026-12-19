@@ -57,14 +57,14 @@ export const PERMISSION_NOTES: Record<PermissionLevel, string> = {
   ask: "Claude asks before commands and edits, as set in your Claude settings.",
   review:
     "When a Claude thread would ask you, Claude Opus 5.5 decides first: it allows reading, edits in the project, builds and tests, and notes written to Claude's memory, your Obsidian vault, Observatory's settings or the scratchpad. It passes you anything destructive, elsewhere outside the project, touching secrets or changing things online. When it's unsure, slow or fails, you're asked as usual. Each call costs about a cent and takes a few seconds.",
-  free: "Claude threads start in bypass mode and never ask: commands, edits, MCP tools and skills run anywhere on the machine, and the project's folders are trusted. Still refused: ~/Library, your keys and sign-ins, the keychain, sudo, deleting folders outside the checkout, force-pushing main, shutting down and wiping disks, and changing shell startup files (~/.zshrc, ~/.bashrc), ~/.gitconfig or Claude's own settings and hooks. These limits catch mistakes; they aren't a sandbox against an agent set on getting past them.",
+  free: "Claude threads start in bypass mode and never ask: commands, edits, MCP tools and skills run anywhere on the machine, with nothing refused, and the project's folders are trusted. That includes sudo, deleting folders outside the checkout, force-pushing main, and your keys and sign-ins.",
 };
 
 /** Each level in a line, where there's room for no more (Add project). */
 export const PERMISSION_LINES: Record<PermissionLevel, string> = {
   ask: "Claude asks before commands and edits.",
   review: "A reviewer model answers what Claude would ask you, and passes you the rest.",
-  free: "Threads never ask, anywhere on the machine, except for fixed limits such as sudo and your keys.",
+  free: "Threads never ask, anywhere on the machine, and nothing is refused.",
 };
 
 /** Days a thread sits unchanged before it's parked, when not set (park.ts). */

@@ -23,7 +23,10 @@
 //! sign-ins, `sudo`, deleting outside the checkout, force-pushing main, files
 //! that run code or set the agent's own rules, …). Reviewer approves still
 //! sends what they refuse to you rather than to its judge, and a bypass-mode
-//! thread that has left Run free meets them before it's asked.
+//! thread that has left Run free meets them before it's asked. They let a
+//! thread read two things in `~/Library`: WhatsApp's shared folder, and
+//! Observatory's own logs, settings, moments and pastes, to debug the app
+//! (permissions_app.rs).
 //!
 //! Reviewer approves (permission_judge.rs) uses the same binary from a
 //! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
@@ -35,25 +38,29 @@
 //! (permission_hooks.rs), and they're inert outside nebula threads (they check
 //! `NEBULA_AGENT_ID`) and for leads, which keep their own guard (scope_guard.rs).
 
-use crate::scope_guard::{home, lexical};
+use crate::scope_guard::{app_reads, home, in_library, lexical};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use whatsapp::{whatsapp_no, WHATSAPP};
 
+#[path = "permissions_app.rs"]
+pub(crate) mod app;
 #[path = "permissions_lex.rs"]
 mod lex;
 #[path = "permissions_local.rs"]
 mod local;
 #[path = "permissions_places.rs"]
 mod places;
+#[path = "permissions_sed.rs"]
+pub(crate) mod sed;
 #[path = "permissions_shell.rs"]
 mod shell;
 #[path = "permissions_whatsapp.rs"]
 mod whatsapp;
 
-pub(crate) use places::current_branch;
+pub(crate) use places::{current_branch, glob_meets, on_disk};
 use places::{follow, guarded_in, is_secret, own_files};
 use std::cell::OnceCell;
 use std::time::{Duration, Instant};
@@ -167,6 +174,8 @@ enum Place {
     Temp,
     /// WhatsApp's shared folder: the one part of `~/Library` threads may read.
     WhatsApp,
+    /// What's read of Observatory's own there (permissions_app.rs), never changed.
+    App,
     Library,
     Secrets,
     /// Under your home, outside the project.
@@ -191,6 +200,9 @@ pub struct Check {
     pub branch: Option<String>,
     /// Run free's own files, worked out once per check.
     pub own: OnceCell<Vec<PathBuf>>,
+    /// Only whether a command stays out of `~/Library` but for what's read of
+    /// Observatory's there: what the scope guard asks (permissions_app.rs).
+    pub only_library: bool,
     /// When the check gives up and refuses.
     pub deadline: Instant,
 }
@@ -204,6 +216,7 @@ impl Default for Check {
             temp: Vec::new(),
             branch: None,
             own: OnceCell::new(),
+            only_library: false,
             deadline: Instant::now() + DEADLINE,
         }
     }
@@ -259,7 +272,9 @@ impl Check {
     fn place(&self, p: &Path) -> Place {
         if p.starts_with(self.home.join(WHATSAPP)) {
             Place::WhatsApp
-        } else if p.starts_with(self.home.join("Library")) {
+        } else if app_reads(&self.home, p) {
+            Place::App
+        } else if in_library(&self.home, p) {
             Place::Library
         } else if is_secret(&self.home, p) {
             Place::Secrets
@@ -277,7 +292,8 @@ impl Check {
     fn refused(&self, p: &Path, place: &Place) -> Option<Call> {
         match place {
             Place::Library => Some(Call::Deny(format!(
-                "{} is in ~/Library, which Run free never touches.",
+                "{} is in ~/Library, which Run free never touches, but for reading Observatory's \
+                 logs, moments, pastes, desktop.json and permissions.json by name.",
                 p.display()
             ))),
             Place::Secrets => Some(Call::Deny(format!(
@@ -299,6 +315,9 @@ impl Check {
         }
         if place == Place::WhatsApp {
             return if writes { whatsapp_no(&p) } else { Call::Allow };
+        }
+        if place == Place::App {
+            return if writes { app::app_no(&p) } else { Call::Allow };
         }
         if writes && self.guarded(&p) {
             return Call::Deny(format!(
