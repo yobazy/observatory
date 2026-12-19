@@ -1,0 +1,134 @@
+// The project's work on its lead's desk (S149), straight from the app's
+// state: each branch by where it is (stages.ts), and a thread in the main
+// checkout while it works or waits on you. Nothing here comes from the lead.
+import { useMemo } from "react";
+import { prTone, prWord, type Stage, type StageCard } from "../nebula/stages";
+import { cardsOf } from "../nebula/stagesNow";
+import { relativeTime } from "../nebula/status";
+import { listedProject, setState, threadAgents, useAppState, type State } from "../nebula/store";
+import type { Agent } from "../nebula/types";
+import { selectAgent } from "./selectAgent";
+import { Group } from "./Group";
+import { AgentDot } from "./StatusDot";
+import { ThreadPlate } from "./Plate";
+
+type Lane = Exclude<Stage, "quiet"> | "failed";
+interface Row {
+  key: string;
+  lane: Lane;
+  title: string;
+  branch: string | null;
+  agent: Agent | undefined;
+  card: StageCard | null;
+  at: number;
+}
+
+const LANES: { id: Lane; label: string }[] = [
+  { id: "needs", label: "Waiting on you" },
+  { id: "failed", label: "Stopped with an error" },
+  { id: "working", label: "Working" },
+  { id: "review", label: "In review" },
+  { id: "ready", label: "Ready to merge" },
+  { id: "merged", label: "Landed today" },
+];
+const DAY = 24 * 60 * 60_000;
+
+export interface Work {
+  rows: Row[];
+  cards: StageCard[];
+  quiet: number;
+  /** "2 working, 1 check failing": where things are, from the app. */
+  facts: { text: string; tone: "wait" | "bad" | "" }[];
+}
+
+/** A project's work now. `projectId` is as the list shows it, so another
+ *  machine's copy of the project is in with this one's. */
+export function useDeskWork(projectId: string): Work {
+  const state = useAppState();
+  const now = state.minute * 60_000 || Date.now();
+  return useMemo(() => workOf(state, projectId, now), [state, projectId, now]);
+}
+
+function workOf(s: State, projectId: string, now: number): Work {
+  const cards = cardsOf(s, now).filter((c) => c.project === projectId);
+  const rows: Row[] = cards.flatMap((card) => {
+    // Under way with nobody on it counts as quiet.
+    if (card.stage === "quiet" || (card.idle && !card.pr) || (card.stage === "merged" && now - card.since > DAY)) return [];
+    const agent = card.thread ? s.agents[card.thread.id] : undefined;
+    return [{ key: card.worktree, lane: card.stage, title: agent?.name ?? card.branch, branch: agent ? card.branch : null, agent, card, at: card.since }];
+  });
+  for (const a of threadAgents(s)) {
+    const wt = s.worktrees[a.worktree_id];
+    if (!wt || a.archived || listedProject(s, wt.project_id) !== projectId) continue;
+    if (a.status === "terminated" && now - a.status_changed_at < DAY) {
+      rows.push({ key: a.id, lane: "failed", title: a.name, branch: wt.branch, agent: a, card: null, at: a.status_changed_at });
+      continue;
+    }
+    if (!wt.is_main) continue;
+    const lane = a.status === "needs_feedback" ? "needs" : a.status === "running" ? "working" : null;
+    if (lane) rows.push({ key: a.id, lane, title: a.name, branch: wt.branch, agent: a, card: null, at: a.status_changed_at });
+  }
+  rows.sort((a, b) => b.at - a.at);
+  const n = (lane: Lane) => rows.filter((r) => r.lane === lane).length;
+  const failing = rows.filter((r) => r.card?.pr?.state === "open" && r.card.pr.checks === "failing").length;
+  const facts: Work["facts"] = [];
+  if (n("working")) facts.push({ text: `${n("working")} working`, tone: "" });
+  if (n("failed")) facts.push({ text: `${n("failed")} stopped with an error`, tone: "bad" });
+  if (failing) facts.push({ text: `${failing} failing ${failing === 1 ? "check" : "checks"}`, tone: "bad" });
+  if (n("ready")) facts.push({ text: `${n("ready")} ready to merge`, tone: "" });
+  if (n("needs")) facts.push({ text: `${n("needs")} ${n("needs") === 1 ? "thread waits" : "threads wait"} on you`, tone: "wait" });
+  return { rows, cards, quiet: cards.filter((c) => c.stage === "quiet" || (c.idle && !c.pr)).length, facts };
+}
+
+/** A branch or a PR a question names, as it is now. */
+export function cardAbout(cards: readonly StageCard[], about: string): StageCard | undefined {
+  const pr = /^#(\d+)$/.exec(about.trim())?.[1];
+  return cards.find((c) => (pr ? c.pr?.number === Number(pr) : c.branch === about.trim()));
+}
+
+export const openCard = (c: StageCard, agents: State["agents"]) => {
+  const agent = c.thread ? agents[c.thread.id] : undefined;
+  if (agent) selectAgent(agent);
+  else setState({ view: "sessions", selectedProject: c.project });
+};
+
+export function DeskWork({ projectId, work }: { projectId: string; work: Work }) {
+  const { agents, machineOf } = useAppState();
+  return (
+    <div className="desk-work">
+      {LANES.map(({ id, label }) => {
+        const rows = work.rows.filter((r) => r.lane === id);
+        if (!rows.length) return null;
+        return (
+          <Group key={id} id={`desk.${projectId}.${id}`} title={label} items={rows} limit={6} className={`desk-lane is-${id}`}>
+            {(shown) =>
+              shown.map((r) => (
+                <button key={r.key} type="button" className="desk-row" onClick={() => (r.agent ? selectAgent(r.agent) : r.card && openCard(r.card, agents))} title={`Open ${r.title}`}>
+                  {r.agent ? <AgentDot agent={r.agent} plate={<ThreadPlate agent={r.agent} size={20} />} /> : <span className="desk-row-gap" aria-hidden />}
+                  <span className="desk-row-name">{r.title}</span>
+                  <span className="desk-row-age">{r.at ? relativeTime(r.at) : ""}</span>
+                  <span className="desk-row-sub">
+                    {r.card?.pr ? (
+                      <span className={`desk-pr tone-${prTone(r.card.pr)}`}>
+                        #{r.card.pr.number} {prWord(r.card.pr)}
+                      </span>
+                    ) : (
+                      r.branch && <span className="desk-row-branch">{r.branch}</span>
+                    )}
+                    {r.agent && machineOf[r.agent.id] && <span> · {machineOf[r.agent.id]}</span>}
+                  </span>
+                </button>
+              ))
+            }
+          </Group>
+        );
+      })}
+      {!work.rows.length && <p className="desk-none">No work under way. Ask the lead for some, or start a task with ⌘N.</p>}
+      {work.quiet > 0 && (
+        <button type="button" className="link-btn desk-quiet" onClick={() => setState({ view: "stages" })} title="Branches with nobody working on them. Opens the stages board.">
+          {work.quiet} quiet {work.quiet === 1 ? "branch" : "branches"}
+        </button>
+      )}
+    </div>
+  );
+}

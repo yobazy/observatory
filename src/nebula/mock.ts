@@ -11,6 +11,7 @@ import type { Entry as TranscriptEntry, Transcript } from "./transcript";
 import { allCards, cardFor, draftCard, saveCard, saveLead } from "./cards";
 import { homeSignature, reloadBatches, type Batch, type BatchTask } from "./batch";
 import { leadActs, updateLeadActs } from "./leadActions";
+import { LEADS, leadSays } from "./mockLeads";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
 import { longThread } from "./mockThread";
@@ -113,62 +114,6 @@ const agents: Agent[] = [
   agent("leadtop", "wm5", "Lead", "finished", 15, ["[observatory] leads: Lead storefront, Lead marketing-site, Lead billing-api"], { model: "opus" }),
 ];
 
-/** Each mock lead's project and its chat (S29): what was said to it, by
- *  you or by the app, and what it said, after its starting prompt. */
-type Said = { you: string; ago: number } | { said: string; ago: number };
-const LEADS: Record<string, { project: string | null; said: string[]; chat?: Said[] }> = {
-  lead0: {
-    project: "p0",
-    chat: [
-      { you: "Add size and color facets to search, and open a PR when it's green.", ago: 60 * 7 },
-      {
-        said: "Starting that on a new branch. The brief points it at `src/search/facets.ts`, says what done looks like, and tells it to run `npm test` before it opens the PR.\n\nSTART search-facets: Add size and color facets to the search page. They live in src/search/facets.ts. Done is both facets filtering results, with tests. Run npm run build && npm test, then open a PR.",
-        ago: 60 * 7,
-      },
-      { you: "[observatory] started search-facets (agent a12)", ago: 60 * 7 - 1 },
-      { you: "[observatory] PR merged #121: Search Facets on search-facets (agent a12): merged", ago: 60 * 5 },
-      { you: "Cart sync races when two tabs are open. Make it apply one update at a time.", ago: 40 },
-      { said: "On it. The new thread is on `cart-sync`, and I'll keep an eye on its checks.\n\nSTART cart-sync: Make cart sync apply one update at a time; two tabs race in src/cart/sync.ts. Done is a test with two tabs. Run the checks, then open a PR.", ago: 40 },
-      { you: "[observatory] started cart-sync (agent a2)\n[observatory] CI failed #128: Sequential Cart Sync on cart-sync (agent a2): e2e", ago: 20 },
-      { said: "The cart-sync thread's `e2e` check failed on the two-tab test. I've told it to run the e2e suite and push the fix.\n\nNUDGE a2: CI failed on e2e. Run npm run e2e, fix the two-tab test and push.", ago: 19 },
-      { you: "[observatory] nudged a2\n[observatory] finished: Sequential Cart Sync on cart-sync (agent a2): Needs review of the redirect", ago: 4 },
-    ],
-    said: [
-      "Sequential Cart Sync finished and opened PR #61. Sync applied every update with `Promise.all`, so two tabs raced; now a worker applies one update at a time:\n\n```ts\nfor (const update of pending) {\n  await this.apply(update);\n}\n```\n\nThe tests pass, and I've written it into my notes. Search Facets is still waiting on review, and Invoice Webhooks is working.\n\nASK_USER: should a cart sync that fails three times stop and tell you, or keep retrying in the background? Nothing in the notes says.\n\nASK merge #128: the e2e fix is pushed, and you asked for this",
-    ],
-  },
-  // A decision, then an update landing after it: its buttons still take taps.
-  lead1: {
-    project: "p1",
-    chat: [
-      { you: "Why is the hero so slow to paint?", ago: 30 },
-      {
-        said: "The hero image is 2.4 MB and isn't lazy-loaded.\n\n**Needs you**\n\n1. Shrink it now?  A START a task to serve it as AVIF at 1600px · B later\n\n🟠 Keep open: decision 1 is waiting on you.",
-        ago: 29,
-      },
-      { you: "[observatory] finished: Lighthouse Fixes on main", ago: 5 },
-    ],
-    said: ["Lighthouse Fixes finished and merged. The hero redesign is waiting on you for a permission prompt.\n\n🟠 Keep open: the hero image decision is waiting on you."],
-  },
-  lead4: {
-    project: "p4",
-    said: [
-      "Weekly Invoice Job stopped with an error: the batch hit a rate limit at invoice 214. I've noted it. It needs a retry with a smaller batch, which I can start for you to send.",
-    ],
-  },
-  leadtop: {
-    project: null,
-    chat: [
-      { you: "[observatory] leads: Lead storefront (/Users/dev/storefront), Lead marketing-site (/Users/dev/marketing-site), Lead billing-api (/Users/dev/billing-api)", ago: 60 * 9 },
-      { said: "Morning. Three leads are running, six tasks are open, and two things are waiting on you. storefront has a question about failed cart syncs.", ago: 60 * 9 - 1 },
-      { you: "Spend tonight on billing-api: the weekly invoice job should retry in smaller batches.", ago: 50 },
-      { said: "Passed to the billing-api lead. It will start a thread for it and ask you before anything merges.\n\nPASS billing-api: Make the weekly invoice job retry in batches of 50 when it hits a rate limit.", ago: 50 },
-      { you: "[observatory] passed to Lead billing-api", ago: 49 },
-    ],
-    said: [],
-  },
-};
-
 /** Leads that haven't started their first turn, by project: no thread yet,
  *  and the folder trust prompt on screen until you pick a row. */
 const FRESH_LEADS: Record<string, string> = { lead6: "p5" };
@@ -203,15 +148,7 @@ function trustScreen(id: string): string {
 
 /** What you said to a mock lead and what it answered, after the canned start. */
 const leadTalk: Record<string, { you: string; said: string; at: number }[]> = {};
-const typedTo: Record<string, string> = {};
-
-const LEAD_ANSWERS = [
-  "Got it. I've written that into my notes, so I won't ask again, and I'll tell the next task that runs into it.",
-  "That's in the project's CLAUDE.md under Checks: npm run build, then npm test. Source: CLAUDE.md, line 12.",
-  "Nothing new since this morning. Ask me where something lives and I'll find it.",
-  // A card, so a lead's card reply can be seen landing in the chat.
-  "**Cart sync is fixed in #61, and #128 waits on one e2e test.**\n\n✅ Sync fix merged · 🟠 e2e failing · ⚪ Search Facets idle\n\nThe two-tab test still races on a slow runner. I've asked Sequential Cart Sync to rerun it with the queue on.\n\n**Needs you**\n1. Merge #128 once e2e passes?  A Merge then — I merge it the moment the e2e run is green · B Wait for me — it stays open until you've looked at it\n\n**Details**\n- `src/cart/sync.ts` applies one update at a time\n- The e2e suite takes about 4 minutes",
-];
+const typedTo: Record<string, string> = {}, spokeAt: Record<string, number> = {};
 
 /** The mock leads on their cards and in Settings, unless you've set your own. */
 function seedLeads() {
@@ -292,7 +229,7 @@ function seedLeadWork() {
   }
   const ask = { kind: "ask" as const, what: "merge" as const, pr: 128, why: "the e2e fix is pushed, and you asked for this" };
   // The entry numbers of the replies in lead0's chat, from leadTranscript().
-  const reply = { facets: 2, cart: 6, nudge: 8, last: 10 };
+  const reply = { facets: 2, cart: 7, nudge: 9, last: 11 };
   // And their times, as leadTranscript() gives them.
   const said = (ago: number) => Math.round(now / 1000) - ago * 60;
   const when = { facets: said(60 * 7), cart: said(40), nudge: said(19), last: Math.round((now - 3 * min) / 1000) };
@@ -630,7 +567,7 @@ export function startMock(handlers: Map<string, PtyHandler>) {
           const talk = (leadTalk[id] ??= []);
           const you = typedTo[id];
           delete typedTo[id];
-          setTimeout(() => talk.push({ you, said: LEAD_ANSWERS[talk.length % LEAD_ANSWERS.length], at: Math.round(Date.now() / 1000) }), ms - 200);
+          setTimeout(() => talk.push({ you, said: leadSays(you, talk.filter((x) => !x.you.startsWith("[observatory]")).length), at: Math.round(Date.now() / 1000) }), ms - 200);
         }
         turnEnds(id, "finished", ms);
       }
@@ -1020,7 +957,8 @@ export function mockTurn(s: State, agentId: string): Turn | null {
 /** A mock lead's thread: its start, what it said, and anything you've said to it since. */
 function leadTranscript(s: State, agentId: string): Transcript {
   const a = s.agents[agentId];
-  const at = Math.round((a?.status_changed_at ?? now) / 1000);
+  // When it last spoke, as the preview opened: a later turn doesn't move it.
+  const at = (spokeAt[agentId] ??= Math.round((a?.status_changed_at ?? now) / 1000));
   const entries: TranscriptEntry[] = [];
   const add = (kind: TranscriptEntry["kind"], text: string, when = at) => entries.push({ n: entries.length, kind, text, at: when, steps: [] });
   const lead = LEADS[agentId];

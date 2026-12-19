@@ -44,6 +44,7 @@ export function AskRow({
   pick,
   onPick,
   onConfirm,
+  bare = false,
 }: {
   ask: Card["asks"][number];
   def: string | undefined;
@@ -53,10 +54,13 @@ export function AskRow({
   pick: string;
   onPick: (n: number, letter: string) => void;
   onConfirm?: () => void;
+  /** Its question is shown by the caller, which has the keys too (a lead's
+   *  desk): only its options. */
+  bare?: boolean;
 }) {
   const declined = pick === DECLINE;
   const written = pick.length > 1 && !declined ? pick : "";
-  const takesEnter = live && !!def && a.options.length > 0;
+  const takesEnter = !bare && live && !!def && a.options.length > 0;
   // Picking is a radio's: the picked one stays picked.
   const choose = (letter: string) => {
     if (live && pick !== letter) onPick(a.n, letter);
@@ -87,11 +91,13 @@ export function AskRow({
         if (next instanceof HTMLElement) next.focus();
       }}
     >
-      <AskText
-        n={a.n}
-        text={a.text}
-        tag={a.revised ? <span className="rd-q-tag is-revised" title="An earlier reply asked this too. This is its newest version.">revised</span> : undefined}
-      />
+      {!bare && (
+        <AskText
+          n={a.n}
+          text={a.text}
+          tag={a.revised ? <span className="rd-q-tag is-revised" title="An earlier reply asked this too. This is its newest version.">revised</span> : undefined}
+        />
+      )}
       {a.before && (
         <p className="rd-q-before">
           <span>When first asked:</span> <span dangerouslySetInnerHTML={{ __html: toHtml(a.before, true) }} />
@@ -103,7 +109,7 @@ export function AskRow({
         </p>
       )}
       {a.options.length > 0 && (
-        <div className="rd-picks" role="radiogroup" aria-label={`Decision ${a.n}`}>
+        <div className="rd-picks" role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`}>
           {a.options.map((o) => {
             const on = pick === o.letter;
             return (
@@ -127,7 +133,10 @@ export function AskRow({
               >
                 <span className="rd-pick-mark" aria-hidden />
                 <span className="rd-pick-text">
-                  <span className="rd-pick-label" dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+                  <span className="rd-pick-label">
+                    <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
+                    {bare && def === o.letter && <small>lead's pick</small>}
+                  </span>
                   {o.detail && <span className="rd-pick-detail" dangerouslySetInnerHTML={{ __html: toHtml(o.detail, true) }} />}
                 </span>
                 <kbd className="rd-pick-key" aria-hidden>
