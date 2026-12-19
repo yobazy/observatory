@@ -120,19 +120,44 @@ pub fn disk_low(free: Option<u64>, machine: &str) -> Option<String> {
     Some(format!("disk is low on {machine} ({} free)", gb(free)))
 }
 
-/// Where cargo writes: its own variables, else the folder it runs in.
-pub fn output_folder(cwd: &Path, var: impl Fn(&str) -> Option<String>) -> PathBuf {
-    let set = [
+/// The folders a build writes to: what it's told (`--target-dir`, cargo's own
+/// variables), else the checkout's `target`, which may be a link to another
+/// disk, else the folder it runs in. One set in a cargo config isn't seen.
+pub fn output_folders(
+    cwd: &Path,
+    command: &[String],
+    var: impl Fn(&str) -> Option<String>,
+) -> Vec<PathBuf> {
+    let vars = [
         "CARGO_BUILD_BUILD_DIR",
         "CARGO_TARGET_DIR",
         "CARGO_BUILD_TARGET_DIR",
-    ]
-    .iter()
-    .find_map(|v| var(v).filter(|d| !d.is_empty()));
-    let dir = set.map_or_else(|| cwd.to_path_buf(), |d| cwd.join(d));
-    // Not made yet: the folder it will be made in.
-    let there = dir.ancestors().find(|d| d.exists());
-    there.unwrap_or(cwd).to_path_buf()
+    ];
+    let mut dirs: Vec<PathBuf> = vars
+        .iter()
+        .filter_map(|v| var(v).filter(|d| !d.is_empty()))
+        .map(|d| cwd.join(d))
+        .collect();
+    for (i, a) in command.iter().enumerate() {
+        let next = || command.get(i + 1).map(String::as_str);
+        let dir = a.strip_prefix("--target-dir=");
+        if let Some(d) = dir.or_else(|| next().filter(|_| a == "--target-dir")) {
+            dirs.push(cwd.join(d));
+        }
+    }
+    if dirs.is_empty() {
+        let top = cwd.ancestors().position(|d| d.join(".git").exists());
+        let mut up = cwd.ancestors().take(top.unwrap_or(0) + 1);
+        dirs.push(
+            up.find(|d| d.join("target").is_dir())
+                .map_or_else(|| cwd.to_path_buf(), |d| d.join("target")),
+        );
+    }
+    // One not made yet is made in the nearest folder there is.
+    dirs.iter()
+        .filter_map(|dir| dir.ancestors().find(|d| d.exists()))
+        .map(Path::to_path_buf)
+        .collect()
 }
 
 /// What the machine is short of for one more step, with `others` under way
@@ -358,12 +383,10 @@ fn run(args: &[String]) -> i32 {
     };
     let machine = crate::serve::machines::here();
     let turns = turns_for(ask.kind, super::memory().as_ref());
-    let out = output_folder(&cwd, |v| std::env::var(v).ok());
+    let out = output_folders(&cwd, &ask.command, |v| std::env::var(v).ok());
     let no_disk = || {
-        disk_low(
-            super::disk(&out.to_string_lossy()).map(|d| d.free),
-            &machine,
-        )
+        let free = |d: &PathBuf| super::disk(&d.to_string_lossy()).map(|d| d.free);
+        disk_low(out.iter().filter_map(free).min(), &machine)
     };
     let refuse = |why: &str| {
         eprintln!(
@@ -420,9 +443,13 @@ pub fn command_in<S: AsRef<str>>(words: &[S]) -> Option<usize> {
     (at < words.len()).then_some(at)
 }
 
-/// A command's words with every `observatory heavy … --` in them taken out.
+/// A command's words with the `observatory heavy … --` before its program
+/// taken out: one after `nebula` is only what that was given to say.
 pub fn past_turn(mut words: Vec<String>) -> Vec<String> {
-    while let Some((at, n)) = (0..words.len()).find_map(|i| Some((i, command_in(&words[i..])?))) {
+    let nebula = |w: &String| w.rsplit('/').next() == Some("nebula");
+    while let Some((at, n)) = (0..words.iter().position(nebula).unwrap_or(words.len()))
+        .find_map(|i| Some((i, command_in(&words[i..])?)))
+    {
         words.drain(at..at + n);
     }
     words

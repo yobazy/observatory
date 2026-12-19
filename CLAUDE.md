@@ -13,7 +13,8 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets --locked -- -D w
 ```
 
 A thread's `cargo` waits for a turn when the machine has builds under way, and says so on stderr; exit
-code 75 means it gave up and nothing ran, so run it again later. Don't work around it.
+code 75 means nothing ran. If it gave up waiting, run it again later; if it says the disk is low, waiting
+won't help: say so. Don't work around it.
 
 What to test and how, and the file-size ratchet: [docs/testing.md](docs/testing.md).
 

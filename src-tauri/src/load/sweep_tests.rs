@@ -98,6 +98,26 @@ fn a_helper_every_project_uses_stays_though_this_thread_started_it() {
 }
 
 #[test]
+fn a_job_with_anyone_elses_work_under_it_stays() {
+    let a = Some("a1");
+    // tmux started in the worktree, and later your own session in it, which
+    // has the thread's id from the server's environment.
+    let tmux = [
+        p(300, 1, 300, a, WT, &[]),
+        p(301, 300, 301, a, WT, &[4477]),
+        p(302, 300, 302, a, "/home/me/notes", &[]),
+    ];
+    assert!(stops(&tmux, true).is_empty() && stops(&tmux, false).is_empty());
+    // A hub in `/` with one child here and one serving an unlisted project.
+    let hub = [
+        p(300, 1, 300, a, "/", &[5037]),
+        p(301, 300, 300, a, WT, &[4477]),
+        p(302, 300, 300, a, "/code/unlisted", &[4478]),
+    ];
+    assert!(stops(&hub, true).is_empty() && stops(&hub, false).is_empty());
+}
+
+#[test]
 fn a_worktree_inside_its_projects_main_checkout_is_still_its_own() {
     let mut procs = base();
     procs.push(p(

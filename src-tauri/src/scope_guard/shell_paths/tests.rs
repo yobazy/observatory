@@ -206,4 +206,8 @@ fn a_command_that_waits_for_its_turn_names_the_same_files() {
         super::super::nebula_calls("nebula spawn --project 'bill ing' x")
     );
     assert_eq!(calls.len(), 1);
+    // Said to nebula, it hides nothing: the project is still seen.
+    let calls =
+        super::super::nebula_calls("nebula spawn fix observatory heavy --project billing -- it");
+    assert_eq!(calls[0].project.as_deref(), Some("billing"));
 }

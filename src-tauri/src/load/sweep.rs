@@ -127,12 +127,13 @@ pub fn jobs_to_stop<'a>(procs: &'a [Proc], s: &Scene) -> Vec<Vec<&'a Proc>> {
                 .iter()
                 .any(|p| p.cwd.as_deref().is_none_or(|c| elsewhere(c, s)));
             let serves = job.iter().any(|p| !p.ports.is_empty());
-            // Tied to the worktree by working in it. Without that it may be
-            // everyone's: the first thread to need adb or a Gradle daemon
-            // starts the one that every project then uses.
+            // Tied to the worktree by working in it, every process of it. Else
+            // it may be others' too: the first thread to need adb starts the
+            // one all projects use, and one that starts tmux there has your
+            // sessions under it later.
             let tied = job
                 .iter()
-                .any(|p| p.cwd.as_deref().is_some_and(|c| c.starts_with(s.worktree)));
+                .all(|p| p.cwd.as_deref().is_some_and(|c| c.starts_with(s.worktree)));
             (!mixed && !away && tied && (serves || s.gone)).then_some(job)
         })
         .collect()

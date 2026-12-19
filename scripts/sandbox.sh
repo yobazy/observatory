@@ -217,7 +217,11 @@ down() {
 case "${1:-}" in
   start) start ;;
   stop) stop ;;
-  app) start && prebuild && heavy --kind app -- scripts/sandbox.sh run-app npm run tauri dev ;;
+  app)
+    # Gone with the app, or a later `down` might stop whatever has its PID.
+    trap 'kill -0 "$(cat "$ROOT/app.pid" 2>/dev/null)" 2>/dev/null || rm -f "$ROOT/app.pid"' EXIT
+    start && prebuild && heavy --kind app -- scripts/sandbox.sh run-app npm run tauri dev
+    ;;
   run-app) shift; run_app "$@" ;;
   up) up ;;
   down) down ;;

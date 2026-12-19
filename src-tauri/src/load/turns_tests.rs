@@ -1,5 +1,5 @@
 use super::heavy_cli::{
-    self, command_in, covered, disk_low, memory_floor, output_folder, parse, short, title,
+    self, command_in, covered, disk_low, memory_floor, output_folders, parse, short, title,
     turns_for, wait_for_turn, GAVE_UP,
 };
 use super::shim;
@@ -192,9 +192,22 @@ fn a_full_disk_refuses_only_the_builds_that_write_to_it() {
     let cwd = Path::new("/");
     let set = tmp.0.join("not/made/yet").to_string_lossy().into_owned();
     let var = |name: &str| (name == "CARGO_TARGET_DIR").then(|| set.clone());
-    assert_eq!(output_folder(cwd, var), tmp.0);
-    assert_eq!(output_folder(&tmp.0, |_| None), tmp.0);
-    assert_eq!(output_folder(&tmp.0, |_| Some(String::new())), tmp.0);
+    let none = |_: &str| None;
+    assert_eq!(output_folders(cwd, &[], var), vec![tmp.0.clone()]);
+    let told = words(&format!("cargo test --target-dir {set}"));
+    assert_eq!(output_folders(cwd, &told, none), vec![tmp.0.clone()]);
+    let both = words(&format!("cargo test --target-dir={}", "/"));
+    assert_eq!(output_folders(cwd, &both, var), [tmp.0.clone(), "/".into()]);
+    // The checkout's own target, from a folder inside it; else where it runs.
+    let inner = tmp.0.join("app/src");
+    std::fs::create_dir_all(&inner).unwrap();
+    std::fs::create_dir_all(tmp.0.join("app/.git")).unwrap();
+    assert_eq!(output_folders(&inner, &[], none), vec![inner.clone()]);
+    std::fs::create_dir_all(tmp.0.join("app/target")).unwrap();
+    assert_eq!(
+        output_folders(&inner, &[], none),
+        [tmp.0.join("app/target")]
+    );
 }
 
 #[test]
