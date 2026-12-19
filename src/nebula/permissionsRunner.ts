@@ -21,7 +21,7 @@ export function usePermissionsSync() {
   const global = prefs?.permissionsDefault;
   // Until the daemon's projects are in, a Run free card has no folder yet,
   // and syncing then would take the hook out for a moment.
-  const ready = link.state === "connected" && Object.keys(projects).length > 0;
+  const ready = link.state === "connected" && Object.keys(all).length > 0;
   useEffect(() => {
     if (isPreview() || !ready) return;
     const sync = permissionSync(cards, projects, top, global);

@@ -1,6 +1,7 @@
 // Saving a project's permissions level where it's applied, and reading
 // another machine's back (machineLevel.ts).
-import { cardFor, draftCard, patchCard, type PermissionLevel, type ProjectCard } from "./cards";
+import { cardFor, draftCard, patchCard, saveCard, type PermissionLevel, type ProjectCard } from "./cards";
+import { readCardSources } from "./client";
 import { invokeOn } from "./hubs";
 import { cardLevel, levelThere, levelToWrite } from "./machineLevel";
 import { flash, getState } from "./store";
@@ -25,6 +26,16 @@ export async function setLevel(project: Project, level: PermissionLevel | undefi
   return true;
 }
 
+/** Put a card's fields back to their defaults (`patch`), a project's level
+ *  among them on the machine it's on. */
+export function resetCard(key: string, patch: Partial<ProjectCard>) {
+  const card = cardFor(key);
+  const project = getState().projects[key];
+  if (!card) return;
+  if (project && "permissions" in patch) void setLevel(project, undefined, card);
+  else saveCard(key, { ...card, ...patch });
+}
+
 /** Bring the cards of every connected machine's projects in step with the
  *  levels those machines use. One that can't be read is left for next time. */
 export async function readLevels(): Promise<void> {
@@ -40,8 +51,13 @@ export async function readLevels(): Promise<void> {
           invokeOn<Record<string, unknown>>(machine, "read_desktop_prefs"),
         ]);
         for (const p of projects) {
-          const level = cardLevel(cardFor(p.id), getState().prefs.permissionsDefault, levelThere(settings, prefs, p.repo_path));
-          if (level) patchCard(p.id, { permissions: level }, draftCard({ files: [], isGitRepo: true }));
+          const level = () => cardLevel(cardFor(p.id), getState().prefs.permissionsDefault, levelThere(settings, prefs, p.repo_path));
+          if (!level()) continue;
+          // With no card yet, one drafted from its files as its page would: a
+          // blank one would count as saved, with its checks turned off.
+          const base = cardFor(p.id) ?? (await readCardSources(p.repo_path).then(draftCard, () => null));
+          const now = level();
+          if (base && now) patchCard(p.id, { permissions: now }, base);
         }
       } catch {
         // Out of reach, or an older serve.
