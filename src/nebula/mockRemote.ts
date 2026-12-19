@@ -151,6 +151,9 @@ function known(p: string): { git: boolean } | null {
 }
 const inGit = (p: string | null): boolean => !!p && (!!known(p)?.git || inGit(parentOf(p)));
 
+/** Its projects' entries in nebula's settings, by repo. */
+const settings: Record<string, Record<string, string>> = {};
+
 /** The made-up machine's answer to an app command (hubs.ts invokeOn). */
 export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   const how = new URLSearchParams(location.search).get("folders");
@@ -173,6 +176,15 @@ export function mockInvoke<T>(cmd: string, args: Record<string, unknown>): Promi
       repo: !!known(at)?.git,
       checkouts: rows.filter(([, g]) => g).map(([n]) => n),
     });
+  }
+  // Its nebula settings, where a project's permissions level is kept.
+  if (cmd === "read_settings") return reply({ projects: structuredClone(settings) }, 0);
+  if (cmd === "read_desktop_prefs") return reply({}, 0);
+  if (cmd === "write_project_setting") {
+    if (new URLSearchParams(location.search).get("level") === "fail") return fail("connection lost");
+    const { repo, field, value } = args as Record<string, string>;
+    settings[repo] = { ...settings[repo], [field]: value };
+    return reply(null, 100);
   }
   return fail(`${cmd} isn't in the preview.`);
 }

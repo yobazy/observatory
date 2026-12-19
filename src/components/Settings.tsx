@@ -28,7 +28,8 @@ import { LevelPicker, ModelPicker, PetPicker } from "./LeadCard";
 import { LeadAvatar } from "./LeadAvatar";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { ContextMenu } from "./Menu";
-import { cardFor, saveCard, useCards } from "../nebula/cards";
+import { useCards } from "../nebula/cards";
+import { resetCard } from "../nebula/machineLevelRunner";
 import { ProjectsNav, ProjectsSection, projectsView } from "./SettingsProjects";
 import { levelOf } from "../nebula/leadLevel";
 import { AgentCliUpdates, Drafting, Handoffs, MachinesPane, PhoneNotifications, SidebarLayoutSetting, StartingAgents, StatusHooks, WorktreeCleanup } from "./SettingsMore";
@@ -99,8 +100,7 @@ export function SettingsView() {
     else if (r.kind === "layout") setSidebarPrefs({ layout: r.layout });
     else if (r.kind === "card") {
       const key = pageKeyNow.current;
-      const card = key ? cardFor(key) : null;
-      if (key && card) saveCard(key, { ...card, ...r.patch });
+      if (key) resetCard(key, r.patch);
     } else
       void writeProjectSetting(r.repo, r.field, "")
         .then(reload)

@@ -576,7 +576,9 @@ free in **Defaults** asks first; when some projects set Ask me or Reviewer appro
 dialog names them, with **Switch these to Run free too** to have them follow the default. On a machine
 running `observatory serve` without the desktop app open (pc), the serve applies the levels too,
 from each project's level as the phone sets it, else that machine's default, so its threads run free
-as well.
+as well. A project on another machine keeps its own level there, apart from this Mac's copy of it:
+picking one under a thread or on the project's page saves it on that machine (and says so if it
+couldn't), and what the app shows is read back from there.
 
 **Shared files** on a project's page lists what git doesn't carry that each new worktree needs from
 the main checkout, such as `.env` or `node_modules`, each **Copy** (the worktree's own, a copy-on-write
