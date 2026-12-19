@@ -10,7 +10,6 @@ import {
 } from "../nebula/store";
 import type { Agent, Project } from "../nebula/types";
 import { LoadMeter } from "./Activity";
-import { Pet } from "./Pet";
 import { LooseRows } from "./LooseSand";
 import { ProjectIcon, useProjectColorStyle, useProjectMenu } from "./ProjectIcon";
 import { SyncMark, useSyncLine } from "./SyncMark";
@@ -457,7 +456,8 @@ export function Sidebar({
       )}
       {folderDialog?.kind === "text" && <TextDialog d={folderDialog} onClose={() => setFolderDialog(null)} />}
       {folderDialog?.kind === "confirm" && <ConfirmDialog d={folderDialog} onClose={() => setFolderDialog(null)} />}
-      <Pet on={state.prefs.pet !== false} />
+      {/* Where the pet in the corner stands (CornerPet.tsx), so it covers no thread. */}
+      {state.prefs.pet !== false && <div className="pet-ground" aria-hidden />}
       <UpdateReady />
     </nav>
   );

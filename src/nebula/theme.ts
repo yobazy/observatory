@@ -78,7 +78,7 @@ export interface DesktopPrefs
   mode?: Mode;
   /** The theme, a palettes.ts LOOKS id; Night watch when unset. */
   look?: string;
-  /** The sidebar cat (`Pet.tsx`); on unless turned off. */
+  /** The pet in the corner (`CornerPet.tsx`) and the Read view's cat; on unless turned off. */
   pet?: boolean;
   /** Closing the window keeps the app in the menu bar (desktop.ts); on
    *  unless turned off. */

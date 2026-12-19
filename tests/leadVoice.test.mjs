@@ -15,9 +15,8 @@ globalThis.localStorage = stubStorage();
 const { leadPrompt, voiceSection, voiceChangedLine, cleanInstructions, cleanPersonality, MAX_INSTRUCTIONS, MAX_PERSONALITY, RULES_FIRST, VOICE_START, VOICE_END, LINE_PREFIX } =
   await import('../src/nebula/lead.ts');
 const { draftCard, saveCard, saveLead, cardFor, reloadCards } = await import('../src/nebula/cards.ts');
-const { PERSONALITY_PRESETS, personalityPresets } = await import('../src/nebula/leadChat.ts');
+const { LEAD_KINDS, PERSONALITY_PRESETS, personalityPresets } = await import('../src/nebula/leadChat.ts');
 const { chatItems, eventText } = await import('../src/nebula/projectChat.ts');
-const { COATS } = await import('../src/vendor/pixel-pets/frames.ts');
 
 const base = { project: 'observatory', path: '/repo/observatory', notes: '~/.config/observatory/leads/observatory.md', level: 3, maxTasks: 2 };
 
@@ -96,7 +95,7 @@ test("A running lead is told the new text in a line that says the rules still co
 });
 
 test("Every animal has personalities that suit it", () => {
-  for (const kind of Object.keys(COATS)) assert.ok(PERSONALITY_PRESETS[kind]?.length >= 2, kind);
+  for (const kind of LEAD_KINDS) assert.ok(PERSONALITY_PRESETS[kind]?.length >= 2, kind);
   assert.ok(personalityPresets('dog').includes('warm, cheers me on'));
   assert.ok(personalityPresets('cat').includes('dry and brief'));
   assert.deepEqual(personalityPresets('unknown'), PERSONALITY_PRESETS.cat);
