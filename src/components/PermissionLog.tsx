@@ -1,23 +1,32 @@
 // Reviewer approves' recent decisions for one project, on its card, so you can
-// see what the judge let through, refused or passed to you.
+// see what the judge and the lead (S149) let through, refused or passed to
+// you. Another machine keeps its own.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "../nebula/client";
+import { invokeOn } from "../nebula/hubs";
 import { decisionWords, type PermissionDecision } from "../nebula/permissions";
 
 const SHOWN = 8;
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-export function PermissionLog({ root }: { root: string }) {
+export function PermissionLog({ root, machine = null }: { root: string; machine?: string | null }) {
   const [list, setList] = useState<PermissionDecision[] | null>(null);
   const [all, setAll] = useState(false);
   useEffect(() => {
-    if (isPreview()) return setList([]);
-    invoke<PermissionDecision[]>("permission_log", { root, limit: 50 })
-      .then(setList)
-      .catch(() => setList([]));
-  }, [root]);
+    let on = true;
+    const args = { root, limit: 50 };
+    const read = isPreview()
+      ? import("../nebula/mockPermissions").then((m) => m.mockDecisions(root))
+      : machine
+        ? invokeOn<PermissionDecision[]>(machine, "permission_log", args)
+        : invoke<PermissionDecision[]>("permission_log", args);
+    read.catch(() => []).then((l) => on && setList(l));
+    return () => {
+      on = false;
+    };
+  }, [root, machine]);
   if (!list) return null;
   if (list.length === 0) return <span className="dialog-note">No decisions yet.</span>;
   const shown = all ? list : list.slice(0, SHOWN);

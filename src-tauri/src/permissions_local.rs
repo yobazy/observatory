@@ -168,6 +168,26 @@ fn remote(word: &str) -> bool {
     url || pair
 }
 
+/// SQL or a database shell's command that reaches files, programs or other
+/// databases: `\!`, `.shell`, `COPY … TO PROGRAM`, `ATTACH`.
+fn leaves_the_database(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains('\\')
+        || t.lines().any(|l| l.trim_start().starts_with('.'))
+        || [
+            "program",
+            "attach",
+            "system",
+            "writefile",
+            "readfile",
+            "load_",
+            "outfile",
+            "dblink",
+        ]
+        .iter()
+        .any(|w| t.contains(w))
+}
+
 /// `text` is read by a person or a model as it runs: nothing hidden in it.
 fn hidden(text: &str) -> bool {
     text.chars().any(|c| {
@@ -398,6 +418,17 @@ impl Local<'_> {
             }
             "git" => self.git(&args)?,
             n if DATABASES.contains(&n) => {
+                if cmd.piped {
+                    return Err(format!("it can't tell what's piped into `{n}`"));
+                }
+                if args
+                    .iter()
+                    .copied()
+                    .chain(cmd.input.as_deref())
+                    .any(leaves_the_database)
+                {
+                    return Err(format!("`{n}` can run more than SQL there"));
+                }
                 if let Some(v) = HOST_VARS
                     .iter()
                     .find(|v| std::env::var(v).is_ok_and(|h| !local_host(&h)))
@@ -425,7 +456,8 @@ impl Local<'_> {
                     return Err(format!("it can't tell what code `{n}` runs"));
                 }
             }
-            n if TASKS.contains(&n) && !fed => {}
+            // `make SHELL=…`, `make DB_HOST=…`: what it runs, changed.
+            n if TASKS.contains(&n) && !fed && !args.iter().any(|a| a.contains('=')) => {}
             n if PACKAGES.contains(&n) => {
                 if !matches!(args.first(), Some(&("run" | "run-script" | "test"))) {
                     return Err(unknown());

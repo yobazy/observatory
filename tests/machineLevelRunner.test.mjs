@@ -20,8 +20,8 @@ registerHooks({
 });
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => void kept.delete(k) };
-const { readLevels, resetCard, setLevel } = await import('../src/nebula/machineLevelRunner.ts');
-const { cardFor, draftCard, saveCard } = await import('../src/nebula/cards.ts');
+const { readLevels, resetCard, setLeadDecides, setLevel } = await import('../src/nebula/machineLevelRunner.ts');
+const { cardFor, draftCard, saveCard, saveLead } = await import('../src/nebula/cards.ts');
 
 const repo = '/data/repos/shop';
 const files = [{ path: 'package.json', text: JSON.stringify({ scripts: { test: 'vitest', lint: 'eslint .' } }) }];
@@ -37,6 +37,7 @@ beforeEach(() => {
     machineOf: { [t.id]: 'pc' },
     hubs: { pc: { state: 'connected' } },
     prefs: { permissionsDefault: 'free' },
+    agents: {},
   };
   t.sources = async () => ({ files, isGitRepo: true });
   t.invoke = async (machine, cmd, args) => {
@@ -87,4 +88,47 @@ test("this machine's own project only changes its card", async () => {
   t.fails = true;
   assert.equal(await setLevel(t.state.projects[t.id], 'free', draftCard({ files, isGitRepo: true })), true);
   assert.equal(cardFor(t.id).permissions, 'free');
+});
+
+// ---- the lead deciding deletes (S149) ----
+
+const lead = (agentId) => ({ agentId, model: '', notes: '' });
+const review = (over = {}) => ({ ...draftCard({ files, isGitRepo: true }), permissions: 'review', ...over });
+
+test("turning the lead's deciding on and off is saved on the project's machine first", async () => {
+  saveCard(t.id, review());
+  assert.equal(await setLeadDecides(t.state.projects[t.id], 'lead-1', cardFor(t.id)), true);
+  assert.deepEqual([t.there.lead_decides, cardFor(t.id).leadDecides], ['lead-1', 'lead-1']);
+  assert.equal(await setLeadDecides(t.state.projects[t.id], undefined, cardFor(t.id)), true);
+  assert.deepEqual([t.there.lead_decides, cardFor(t.id).leadDecides], ['', undefined]);
+  t.fails = true;
+  assert.equal(await setLeadDecides(t.state.projects[t.id], 'lead-1', cardFor(t.id)), false);
+  assert.equal(cardFor(t.id).leadDecides, undefined);
+  assert.deepEqual(t.said, ["Couldn't change who decides on pc: connection lost"]);
+});
+
+test('a lead restarted here keeps deciding, on its machine too; a removed one does not', async () => {
+  t.there = { permissions: 'review', lead_decides: 'lead-1' };
+  saveCard(t.id, review({ lead: lead('lead-1'), leadDecides: 'lead-1' }));
+  saveLead(t.id, lead('lead-2'));
+  assert.equal(cardFor(t.id).leadDecides, 'lead-2');
+  t.state.agents = { 'lead-1': { archived: true }, 'lead-2': { archived: false } };
+  await readLevels();
+  assert.equal(t.there.lead_decides, 'lead-2');
+  // Removed, then another started: nobody turned it on for that one.
+  saveLead(t.id, undefined);
+  saveLead(t.id, lead('lead-3'));
+  assert.equal(cardFor(t.id).leadDecides, 'lead-2');
+});
+
+test("what the machine says wins over the card, and a machine where it's off stays off", async () => {
+  t.state.agents = { 'lead-1': { archived: false }, 'lead-2': { archived: false } };
+  saveCard(t.id, review({ lead: lead('lead-1'), leadDecides: 'lead-1' }));
+  t.there = { permissions: 'review' };
+  await readLevels();
+  assert.equal(cardFor(t.id).leadDecides, undefined);
+  t.there = { permissions: 'review', lead_decides: 'lead-2' };
+  await readLevels();
+  assert.equal(cardFor(t.id).leadDecides, 'lead-2');
+  assert.deepEqual(t.there, { permissions: 'review', lead_decides: 'lead-2' });
 });

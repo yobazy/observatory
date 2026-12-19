@@ -19,6 +19,7 @@ import type { Project } from "../nebula/types";
 import { LevelPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
+import { LeadDecides } from "./LeadDecides";
 import { Group, Setting } from "./SettingsKit";
 import { MainSyncDefault } from "./SyncSettings";
 import { ProjectsFolderRow } from "./ProjectsFolderSetting";
@@ -69,8 +70,8 @@ function InheritPick<T extends string>(p: {
   );
 }
 
-export function PermissionsRow({ card, folder, saved, onPick }: { card: ProjectCard; folder: string; saved: ProjectCard | null; onPick: (level: PermissionLevel | undefined) => void }) {
-  const { prefs } = useAppState();
+export function PermissionsRow({ card, folder, saved, project, onPick }: { card: ProjectCard; folder: string; saved: ProjectCard | null; project?: Project; onPick: (level: PermissionLevel | undefined) => void }) {
+  const { prefs, machineOf } = useAppState();
   const { level, from } = projectPermissions(card, prefs.permissionsDefault);
   const global = projectPermissions(null, prefs.permissionsDefault).level;
   return (
@@ -91,7 +92,8 @@ export function PermissionsRow({ card, folder, saved, onPick }: { card: ProjectC
         defaultRow="permissions-default"
         onPick={onPick}
       />
-      {level === "review" && (saved || from === "global") && <PermissionLog root={folder} />}
+      {level === "review" && project && <LeadDecides card={card} project={project} />}
+      {level === "review" && (saved || from === "global") && <PermissionLog root={folder} machine={(project && machineOf[project.id]) ?? null} />}
     </Setting>
   );
 }

@@ -18,6 +18,24 @@ export function cardLevel(card: Pick<ProjectCard, "permissions"> | null, global:
   return projectPermissions(card, global).level === there ? null : there;
 }
 
+/** Whether `card`'s lead decides its deletes (S149): its id there for that
+ *  lead, not one that's gone. */
+export const leadDecidesOn = (card: Pick<ProjectCard, "leadDecides"> | null, leadId: string | undefined): boolean => !!leadId && card?.leadDecides === leadId;
+
+/** Bringing a card and its machine in step on which lead decides deletes:
+ *  the machine's word wins, unless it names a thread that's gone and the
+ *  card's lead took its place (it was restarted from here). */
+export function leadDecidesStep(
+  card: Pick<ProjectCard, "leadDecides" | "lead"> | null,
+  there: string | undefined,
+  alive: (id: string) => boolean,
+): { write: string } | { patch: string | undefined } | null {
+  const here = card?.leadDecides;
+  if (here === there) return null;
+  if (here && there && here === card?.lead?.agentId && alive(here) && !alive(there)) return { write: here };
+  return { patch: there };
+}
+
 /** What to write on the machine for a pick here: the level, or for "use the
  *  default" the one this app's default names, since the machine has its own. */
 export function levelToWrite(pick: PermissionLevel | undefined, global: unknown): PermissionLevel {

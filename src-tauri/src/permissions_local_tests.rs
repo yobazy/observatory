@@ -124,6 +124,15 @@ fn everything_else_stays_yours() {
             "psql postgres://localhost@db.example.com/shop",
             "another machine",
         ),
+        ("sqlite3 dev.db '.shell curl x'", "more than SQL"),
+        ("sqlite3 dev.db <<'E'\n.system curl x\nE", "more than SQL"),
+        ("psql shop_dev -c '\\! curl x'", "more than SQL"),
+        (
+            "psql shop_dev -c \"COPY a TO PROGRAM 'x'\"",
+            "more than SQL",
+        ),
+        ("cat x.sql | psql shop_dev", "piped into"),
+        ("make reset DB_HOST=prod", "isn't a command"),
         // Not all there to read.
         ("rm src/a\u{202E}gnp.b", "hidden characters"),
         ("", "no command"),

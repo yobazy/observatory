@@ -61,6 +61,11 @@ export interface ProjectCard {
    *  ask, within permissions.rs's limits (run_free_launch.rs). Cards saved before the default existed never
    *  stored "ask", so they follow it, and it starts at Ask. */
   permissions?: PermissionLevel;
+  /** On Reviewer approves, the lead that decides its threads' deletes and
+   *  resets (S149, permission_lead.rs), by agent id: a name could be any
+   *  thread's. Unset: off, and you're asked. saveLead() moves it along when
+   *  that lead is restarted. */
+  leadDecides?: string;
   /** The care its threads get when they have no level of their own (care.ts
    *  effectiveCare). Unset: the app's default. */
   care?: CareDefault;
@@ -327,6 +332,7 @@ function normalize(x: unknown): ProjectCard | null {
     ...(Array.isArray(c.checks) ? { checks: strings(c.checks).map((x) => x.trim()).filter(Boolean) } : {}),
     ...(c.reviewOff === true ? { reviewOff: true } : {}),
     ...(permissionOf(c.permissions) ? { permissions: permissionOf(c.permissions) } : {}),
+    ...(typeof c.leadDecides === "string" && c.leadDecides ? { leadDecides: c.leadDecides } : {}),
     ...(careDefaultOf(c.care) ? { care: careDefaultOf(c.care) } : {}),
     ...(c.scopeOff === true ? { scopeOff: true } : {}),
     ...(typeof c.setupCommand === "string" && c.setupCommand.trim() ? { setupCommand: c.setupCommand } : {}),
@@ -476,8 +482,10 @@ export const PERMISSION_LABELS: Record<PermissionLevel, string> = { ask: "Ask me
 export function saveLead(key: string, lead: CardLead | undefined, base?: ProjectCard) {
   const card = cardFor(key) ?? base;
   if (!card) return;
-  const { lead: _old, ...rest } = card;
-  saveCard(key, lead ? { ...rest, lead } : rest);
+  const { lead: old, ...rest } = card;
+  // The lead that decides deletes, started again: the same one, with a new id.
+  const decides = lead && old && rest.leadDecides === old.agentId ? { leadDecides: lead.agentId } : {};
+  saveCard(key, lead ? { ...rest, ...decides, lead } : rest);
 }
 
 export function removeCard(key: string) {

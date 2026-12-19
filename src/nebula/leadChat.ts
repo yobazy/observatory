@@ -240,6 +240,10 @@ export interface Seen {
   at?: number;
 }
 
+/** A reply that only answers a permission check (S149, permission_lead.rs):
+ *  to Observatory, not you. */
+export const isVerdict = (text: string): boolean => /^[*`]*VERDICT [0-9a-f]+ (ALLOW|DENY|ASK):.*$/.test(text.trim());
+
 /** Whether `seen` covers `reply`: said no later than the reply you saw.
  *  An old mark without a time goes by entry number. */
 export function seenCovers(seen: Seen | null, reply: LeadReply): boolean {

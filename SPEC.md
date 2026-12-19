@@ -2166,4 +2166,4 @@ Acceptance criteria:
 - Given the lead restarted from its card, then the option follows it; given it removed, then the hook finds no lead and asks you (unit test).
 - Given the sandbox daemon with a stand-in lead, then the real hook binary returns allow, deny and nothing (ask) for its three answers, and a busy lead returns nothing at once. Screenshots: the option off, on, and the log.
 
-Status: in progress
+Status: done

@@ -4396,7 +4396,7 @@ td.task-last {
   grid-column: -2;
   grid-row: 1;
 }
-.setting.is-changed .setting-label::after {
+.setting.is-changed .setting-label:not(.lead-decides *)::after {
   content: "";
   display: inline-block;
   width: 6px;
@@ -8743,6 +8743,16 @@ button.rd-sub:focus-visible .rd-sub-open {
 }
 .segmented button:disabled {
   opacity: 0.4;
+}
+/* Who decides deletes under Reviewer approves (LeadDecides.tsx). */
+.lead-decides {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.lead-decides > .switch {
+  flex: none;
 }
 /* Reviewer approves' recent decisions (PermissionLog.tsx). */
 .perm-log {

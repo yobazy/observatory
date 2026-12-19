@@ -8,7 +8,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
 import { isPreview, send } from "./client";
-import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
+import { isVerdict, callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { askKey, isAnswered, leadActs, useLeadActs } from "./leadActions";
 import { leadTerminalKept } from "./projectChat";
 import { getState, listedProject, setState, subscribe, useAppState, type State } from "./store";
@@ -35,6 +35,9 @@ let terminal: string | null = null;
 
 /** A lead's latest reply as last read (the chat, or a status change). */
 export function noteReply(agentId: string, reply: LeadReply | null) {
+  // An answer to a permission check (S149) is Observatory's, not yours: what
+  // it last said to you stays its latest.
+  if (reply && isVerdict(reply.text)) return;
   const was = replies[agentId];
   if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text)) return;
   replies = { ...replies, [agentId]: reply };
