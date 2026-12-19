@@ -264,6 +264,7 @@ fn rule(root: &Path, level: &str) -> ProjectRule {
     ProjectRule {
         root: root.to_string_lossy().into(),
         level: level.into(),
+        lead: None,
     }
 }
 

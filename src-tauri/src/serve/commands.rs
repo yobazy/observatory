@@ -315,6 +315,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "value")?,
         )),
 
+        // Reviewer approves' decisions here, for this machine's projects' pages.
+        "permission_log" => res(crate::permission_log::permission_log(
+            arg(a, "root")?,
+            arg(a, "limit")?,
+        )),
+
         // Starting a task in a new checkout.
         "trust_folder" => {
             res(trust::trust_folder(arg(a, "step")?, arg(a, "folder")?, arg(a, "roots")?).await)

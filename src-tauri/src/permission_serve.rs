@@ -48,12 +48,19 @@ pub fn rules(settings: &Value, prefs: &Value, repos: &[PathBuf]) -> Vec<ProjectR
         .iter()
         .map(|repo| {
             let root = repo.to_string_lossy().into_owned();
-            let own = settings
-                .get("projects")
-                .and_then(|p| p.get(&root))
-                .and_then(|e| level(e.get("permissions")));
+            let entry = settings.get("projects").and_then(|p| p.get(&root));
+            let level = entry
+                .and_then(|e| level(e.get("permissions")))
+                .unwrap_or(fallback);
+            // The lead that decides its threads' deletes (S149), by agent id.
+            let lead = entry
+                .and_then(|e| e.get("lead_decides"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && level == LEVEL_REVIEW);
             ProjectRule {
-                level: own.unwrap_or(fallback).to_string(),
+                lead: lead.map(str::to_string),
+                level: level.to_string(),
                 root,
             }
         })

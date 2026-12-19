@@ -28,6 +28,9 @@
 //! Reviewer approves (permission_judge.rs) uses the same binary from a
 //! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
 //!
+//! With a lead to decide deletes (S149), the judge passes it the ones that
+//! are the project's own (permissions_local.rs, permission_lead.rs).
+//!
 //! The hooks are in your settings only while some project uses their level
 //! (permission_hooks.rs), and they're inert outside nebula threads (they check
 //! `NEBULA_AGENT_ID`) and for leads, which keep their own guard (scope_guard.rs).
@@ -41,6 +44,8 @@ use whatsapp::{whatsapp_no, WHATSAPP};
 
 #[path = "permissions_lex.rs"]
 mod lex;
+#[path = "permissions_local.rs"]
+mod local;
 #[path = "permissions_places.rs"]
 mod places;
 #[path = "permissions_shell.rs"]
@@ -61,10 +66,14 @@ pub const LEVEL_REVIEW: &str = "review";
 pub const LAUNCHED: &str = "OBSERVATORY_RUN_FREE_ROOT";
 
 /// A project's rule, as the app hands it over: its main checkout and level.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ProjectRule {
     pub root: String,
     pub level: String,
+    /// On Reviewer approves, the lead that decides its threads' deletes, by
+    /// agent id (permission_lead.rs). None unless you turned that on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead: Option<String>,
 }
 
 /// What the check reads: the projects with a rule (Ask me among them where
@@ -126,6 +135,11 @@ impl Config {
     /// rule around the folder, so an Ask me project inside a Run free
     /// folder stays Ask me, and `/repo` never takes in `/repo2`.
     pub fn roots(&self, cwd: &Path, level: &str) -> Option<Vec<PathBuf>> {
+        self.rule(cwd, level).map(|(_, roots)| roots)
+    }
+
+    /// The same, with the project's rule.
+    pub fn rule(&self, cwd: &Path, level: &str) -> Option<(&ProjectRule, Vec<PathBuf>)> {
         let cwd = real(cwd);
         let checkout = checkout_of(&cwd).map(|(top, main)| (real(&top), real(&main)));
         let (_, rule, roots) = self
@@ -143,7 +157,7 @@ impl Config {
                 }
             })
             .max_by_key(|(rank, _, _)| *rank)?;
-        (rule.level == level).then_some(roots)
+        (rule.level == level).then_some((rule, roots))
     }
 }
 
