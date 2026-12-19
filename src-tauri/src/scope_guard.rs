@@ -576,10 +576,6 @@ impl TaskGuard<'_> {
         self.outside(p)
     }
 
-    fn outside(&self, p: &Path) -> Verdict {
-        Verdict::Ask(self.leaving(format!("{} is outside {}.", p.display(), self.project())))
-    }
-
     fn reading(&self, raw: Option<&str>) -> Verdict {
         let Some(raw) = raw.filter(|r| !r.trim().is_empty()) else {
             return Verdict::Allow;
@@ -676,7 +672,10 @@ impl TaskGuard<'_> {
         }
         for w in shell_paths::paths(command) {
             let p = resolve_in(&self.home, &self.cwd, &w.word);
-            if self.place(&p) == Place::Project {
+            if w.glob && folders::globs_library(&self.home, &p) {
+                return self.library(&p);
+            }
+            if w.glob || self.place(&p) == Place::Project {
                 continue;
             }
             // A read of `/api/users` (a curl's) isn't a folder: outside your

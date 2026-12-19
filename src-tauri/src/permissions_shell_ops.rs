@@ -40,6 +40,7 @@ pub(super) fn git_config_writes(rest: &[String]) -> bool {
 
 impl Walk<'_> {
     pub(super) fn cd(&mut self, name: &str, args: &[Word]) {
+        self.been.extend(self.cwds.iter().cloned());
         let to = args
             .iter()
             .find(|a| !a.text.starts_with('-') || a.text == "-");

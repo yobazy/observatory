@@ -56,6 +56,8 @@ struct Lexer {
     /// it's ended, delimiter, quoted, strip tabs.
     heredocs: Vec<(usize, String, bool, bool)>,
     next_piped: bool,
+    /// Where the `((…))` it's in ends: `<<` there is a shift.
+    arithmetic: usize,
 }
 
 /// `src` as simple commands, in order.
@@ -71,6 +73,7 @@ pub(super) fn lex(src: &str) -> Vec<Cmd> {
         pending: Pending::None,
         heredocs: Vec::new(),
         next_piped: false,
+        arithmetic: 0,
     };
     l.run();
     l.cmds
@@ -179,6 +182,11 @@ impl Lexer {
                     continue;
                 }
                 ';' | '&' | '(' | ')' => {
+                    if c == '(' && self.peek(1) == Some('(') {
+                        let rest = &self.chars[self.at..];
+                        let end = rest.windows(2).position(|w| w == [')', ')']);
+                        self.arithmetic = self.at + end.unwrap_or(0);
+                    }
                     self.end_word();
                     self.end_cmd(false);
                 }
@@ -230,6 +238,19 @@ impl Lexer {
                                 self.at += 1;
                             }
                             u32::from_str_radix(&oct, 8)
+                                .ok()
+                                .and_then(char::from_u32)
+                                .unwrap_or('\0')
+                        }
+                        'u' | 'U' => {
+                            let most = if e == 'u' { 4 } else { 8 };
+                            let hex: String = self.chars[self.at..]
+                                .iter()
+                                .take(most)
+                                .take_while(|c| c.is_ascii_hexdigit())
+                                .collect();
+                            self.at += hex.len();
+                            u32::from_str_radix(&hex, 16)
                                 .ok()
                                 .and_then(char::from_u32)
                                 .unwrap_or('\0')
@@ -305,6 +326,11 @@ impl Lexer {
         let inner: String = self.chars[start..i.min(self.chars.len())].iter().collect();
         if !arithmetic {
             self.cmd.subs.push(inner.clone());
+        } else if inner.contains("$(") || inner.contains('`') {
+            // Arithmetic runs only the commands inside it.
+            self.cmd
+                .subs
+                .push(format!(": \"{}\"", inner.replace('"', " ")));
         }
         self.word.text.push_str(&format!("$({inner})"));
         self.word.var = true;
@@ -341,7 +367,14 @@ impl Lexer {
         self.end_word();
         let c = self.chars[self.at];
         let rest: String = self.chars[self.at..].iter().take(3).collect();
-        let (len, pending) = if rest.starts_with("<<<") {
+        let (len, pending) = if rest.starts_with("<<") && self.at < self.arithmetic {
+            self.at += 2;
+            return;
+        } else if rest.starts_with(">>!") {
+            (3, Pending::Redirect(true)) // zsh's `>>|`
+        } else if rest.starts_with(">!") {
+            (2, Pending::Redirect(true))
+        } else if rest.starts_with("<<<") {
             (3, Pending::HereString)
         } else if rest.starts_with("<<-") {
             (3, Pending::Heredoc { strip: true })

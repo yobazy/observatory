@@ -3,7 +3,7 @@
 //! Note folders are in `notes.rs`.
 
 use super::{TaskGuard, Verdict};
-use crate::permissions::{app::library_refusal, on_disk};
+use crate::permissions::{app::library_refusal, glob_meets, on_disk};
 use std::path::{Component, Path, PathBuf};
 
 /// Home folders a thread reads its tools from: Claude's own, and the
@@ -63,9 +63,12 @@ const MOST_ENTRIES: usize = 20_000;
 /// `/System/Volumes/Data` too.
 fn from_library(home: &Path, p: &Path) -> Option<PathBuf> {
     let mac = cfg!(any(target_os = "macos", test));
-    let p = match p.strip_prefix("/System/Volumes/Data") {
-        Ok(rest) if mac => Path::new("/").join(rest),
-        _ => p.to_path_buf(),
+    let data = Path::new("/system/volumes/data");
+    let start: PathBuf = p.components().take(4).collect();
+    let p = if mac && Path::new(&start.to_string_lossy().to_lowercase()) == data {
+        Path::new("/").join(p.components().skip(4).collect::<PathBuf>())
+    } else {
+        p.to_path_buf()
     };
     let library = home.join("Library");
     let mut parts = p.components();
@@ -137,6 +140,14 @@ pub(crate) fn app_reads(home: &Path, p: &Path) -> bool {
     }) && no_links(p)
 }
 
+/// Whether `pattern`, a word with a glob or a variable in it, can match
+/// something in `~/Library` a thread may not read.
+pub(super) fn globs_library(home: &Path, pattern: &Path) -> bool {
+    let meets =
+        in_library(home, pattern) || glob_meets(pattern, &home.join("Library")) == Some(true);
+    meets && !app_pattern(home, pattern)
+}
+
 /// The same for `p` as it's written, once its links are followed too.
 pub(super) fn app_file(home: &Path, p: &Path) -> bool {
     app_reads(home, p) && app_reads(home, &on_disk(p))
@@ -149,6 +160,10 @@ pub(super) fn linked_library(home: &Path, p: &Path) -> Option<PathBuf> {
 }
 
 impl TaskGuard<'_> {
+    pub(super) fn outside(&self, p: &Path) -> Verdict {
+        Verdict::Ask(self.leaving(format!("{} is outside {}.", p.display(), self.project())))
+    }
+
     pub(super) fn library(&self, p: &Path) -> Verdict {
         Verdict::Deny(self.leaving(format!(
             "{} is in ~/Library, which threads never touch, but for reading Observatory's logs, \
@@ -177,7 +192,12 @@ pub(crate) fn app_pattern(home: &Path, pattern: &Path) -> bool {
     let in_folder = APP_DIRS.iter().any(|d| {
         (APP_DIR_FOLDERS.iter()).any(|f| head.starts_with(home.join("Library").join(d).join(f)))
     });
-    in_folder && !pattern.components().any(|c| c == Component::ParentDir) && app_reads(home, &head)
+    // Nor one that can match `..`: `.*`, as macOS's bash reads it.
+    let up = |c: Component| {
+        let c = c.as_os_str().to_string_lossy();
+        c == ".." || (c.starts_with('.') && c.contains(['*', '?', '[']))
+    };
+    in_folder && !pattern.components().any(up) && app_reads(home, &head)
 }
 
 /// Folders a thread writes scratch files to without asking.
@@ -280,6 +300,7 @@ mod tests {
             "mom*/x",
             "d*/moments/x",
             "moments/*/../../push-vapid.json",
+            "moments/.*/push-vapid.json",
         ] {
             assert!(!app_pattern(home, &ours.join(no)), "{no}");
         }

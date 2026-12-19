@@ -27,7 +27,9 @@ impl Walk<'_> {
                 .unwrap_or_default();
             let top = checkout_of(cwd).map_or_else(|| cwd.to_path_buf(), |(t, _)| t);
             let mut t = text.to_string();
-            if t == "~" || t.starts_with("~/") {
+            if t.starts_with("~-") || t.starts_with("~+") {
+                t = format!("$OLDPWD{}", &t[2..]);
+            } else if t == "~" || t.starts_with("~/") {
                 t = format!("{}{}", home.display(), &t[1..]);
             } else if let Some(rest) = t.strip_prefix('~') {
                 let (who, tail) = rest.split_once('/').map_or((rest, ""), |(w, r)| (w, r));
@@ -120,6 +122,14 @@ impl Walk<'_> {
         if self.check.late() {
             return Err("Run free took too long to read this command, so it refuses it.".into());
         }
+        for cwd in self.been.iter().filter(|d| !self.cwds.contains(d)) {
+            for t in self.fill(&w.text, cwd) {
+                let p = follow(&cwd.join(t), &self.links);
+                if self.check.place(&p) == Place::Library {
+                    return Err(format!("{} can be in ~/Library.", p.display()));
+                }
+            }
+        }
         for (_, cand) in self.cands(w) {
             match cand {
                 Cand::Exact(p) => {
@@ -133,6 +143,7 @@ impl Walk<'_> {
                             return Err(only_read(&p));
                         }
                         self.app.push(p);
+                        self.app_named = true;
                         continue;
                     }
                     if place == Place::WhatsApp || self.check.only_library {
@@ -156,6 +167,7 @@ impl Walk<'_> {
                         return Err(only_read(&p));
                     }
                     self.app.push(p);
+                    self.app_named = true;
                 }
                 Cand::Pattern(p) => {
                     self.head(&p)?;
@@ -192,7 +204,9 @@ impl Walk<'_> {
                 }
                 Cand::Unknown(tail) => {
                     self.known_head(w)?;
-                    if tail.split('/').any(|c| c.eq_ignore_ascii_case(APP_FOLDER)) {
+                    if !tail.contains('\n')
+                        && tail.split('/').any(|c| c.eq_ignore_ascii_case(APP_FOLDER))
+                    {
                         return Err(format!("`{}` can reach Observatory's keys.", w.text));
                     }
                     if self.check.only_library {
@@ -244,6 +258,7 @@ impl Walk<'_> {
                 }
                 if place == Place::App {
                     self.app.push(p);
+                    self.app_named = true;
                 }
             }
         }
@@ -262,7 +277,11 @@ impl Walk<'_> {
             {
                 match rest.chars().nth(1) {
                     Some('/' | '~' | '$' | '.') => rest[1..].to_string(),
-                    _ => continue,
+                    // After other flags: `-cC/x`, `-uo~/x`.
+                    _ => match rest.find(['/', '~']) {
+                        Some(i) => rest[i..].to_string(),
+                        None => continue,
+                    },
                 }
             } else if t.starts_with('-') || assignment(t).is_some() {
                 match t.split_once('=') {
@@ -272,6 +291,14 @@ impl Walk<'_> {
             } else {
                 t.clone()
             };
+            // curl's `@file`, `f=@file` and `file://`.
+            let text = match text.split_once('@') {
+                Some((before, f)) if before.is_empty() || before.ends_with('=') => f.to_string(),
+                _ => text,
+            };
+            let text = text
+                .strip_prefix("file://")
+                .map_or(text.clone(), str::to_string);
             if text.is_empty() || text.contains("://") {
                 continue;
             }

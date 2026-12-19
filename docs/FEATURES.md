@@ -696,9 +696,9 @@ few of Observatory's own files there, so it can debug the app. In
 Everything else there is refused, a file added later too, because the app's push key, its paired
 phones and its pairing codes are in the same folders. So are the folders themselves, and links to
 what's refused. The file tools read what's named, and so do commands that only read (`cat`, `grep`,
-`tail`, `ls`, `sed -n`, `jq`, `cp` out of them), with the path written out: a line that also uses a
-variable it can't tell, `xargs`, or a pipe into a program that could open files is refused. None of it
-may be changed, and leads are still refused all of `~/Library`. A `sed` script's own files (`r`, `w`)
+`tail`, `ls`, `sed -n`, `jq`, `cp` out of them) and `scripts/drive replay`. A line that names them has
+to be plain: one with a variable, a `$(…)`, a brace list, a loop, a heredoc, `xargs` or a pipe into a
+program that could open files is refused, and the refusal says why. None of it may be changed, and leads are still refused all of `~/Library`. A `sed` script's own files (`r`, `w`)
 are checked like any other, and the old limits refuse one that runs commands (`e`). These rules catch
 mistakes; code a thread writes and runs can still get past them, and Run free has no limits at all.
 

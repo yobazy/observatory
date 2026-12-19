@@ -20,11 +20,12 @@ use super::lex::{lex, Cmd, Word};
 
 #[path = "permissions_shell_app.rs"]
 mod app;
+use app::{shell_line, short_c};
 #[path = "permissions_shell_ops.rs"]
 mod ops;
 #[path = "permissions_shell_words.rs"]
 mod words;
-use super::app::left_to_guess;
+use super::app::{is_socket, left_to_guess, not_a_reader, not_plain};
 use super::{follow, Call, Check};
 use crate::scope_guard::subcommand;
 use std::path::PathBuf;
@@ -111,11 +112,6 @@ const INTERPRETERS: &[&str] = &[
     "python", "python3", "node", "perl", "ruby", "php", "deno", "bun",
 ];
 
-/// `-c` among a shell's short flags (`-lc`).
-fn short_c(a: &str) -> bool {
-    a.starts_with('-') && !a.starts_with("--") && a.contains('c')
-}
-
 fn base(w: &str) -> &str {
     w.rsplit('/').next().unwrap_or(w)
 }
@@ -152,6 +148,12 @@ struct Walk<'a> {
     check: &'a Check,
     /// The folders a command may run in (more than one once a `cd` can't be told).
     cwds: Vec<PathBuf>,
+    /// The ones it has been in: a subshell's `cd`, or one that fails, leaves
+    /// the next command where it was.
+    been: Vec<PathBuf>,
+    /// Its output goes nowhere but the screen or a file: not into a pipe or
+    /// another command.
+    shown: bool,
     /// What `~` and `$HOME` may mean.
     homes: Vec<PathBuf>,
     vars: Vec<(String, String)>,
@@ -181,6 +183,8 @@ impl Check {
         let mut walk = Walk {
             check: self,
             cwds: vec![self.cwd.clone()],
+            been: Vec::new(),
+            shown: true,
             homes: vec![self.home.clone()],
             vars: Vec::new(),
             links: Vec::new(),
@@ -196,9 +200,9 @@ impl Check {
         };
         match walk.line(command) {
             Err(why) => Call::Deny(why),
-            Ok(()) => match walk.guess.filter(|_| walk.app_named) {
-                Some(what) => Call::Deny(left_to_guess(&what)),
-                None => walk.ask.map_or(Call::Allow, Call::Ask),
+            Ok(()) => match not_plain(command).or(walk.guess) {
+                Some(what) if walk.app_named => Call::Deny(left_to_guess(&what)),
+                _ => walk.ask.map_or(Call::Allow, Call::Ask),
             },
         }
     }
@@ -214,7 +218,9 @@ impl Walk<'_> {
                 return Err(why);
             }
         }
-        for cmd in lex(src) {
+        let cmds = lex(src);
+        for (i, cmd) in cmds.iter().enumerate() {
+            self.shown = self.depth == 0 && !cmds.get(i + 1).is_some_and(|c| c.piped);
             if self.check.late() {
                 return Err(
                     "Run free took too long to read this command, so it refuses it.".into(),
@@ -223,7 +229,7 @@ impl Walk<'_> {
             for sub in &cmd.subs {
                 self.nested(sub)?;
             }
-            self.cmd(&cmd)?;
+            self.cmd(cmd)?;
         }
         Ok(())
     }
@@ -237,7 +243,10 @@ impl Walk<'_> {
         if self.ask.is_none() {
             self.ask = inner.ask;
         }
-        self.app_named |= inner.app_named;
+        if inner.app_named {
+            self.app_named = true;
+            self.guesses("it reads them in a line inside another");
+        }
         self.guess = self.guess.take().or(inner.guess);
         Ok(())
     }
@@ -276,25 +285,17 @@ impl Walk<'_> {
         }
         let mut words = &cmd.words[..];
         if self.check.only_library {
-            // `X=~/Library/… prog`: the program's to use, not this command's.
-            let set = words.iter().take_while(|w| assignment(&w.text).is_some());
-            let set = set.count();
-            if set < words.len() {
-                words = &words[set..];
-            }
-        }
-        for w in words.iter().filter(|w| w.var) {
-            let cwd = self.check.cwd.clone();
-            if self.fill(&w.text, &cwd).iter().any(|t| t.contains('$')) {
-                self.guesses(format!("`{}` is only known as it runs", w.text));
-            }
-        }
-        let mut paths = Vec::new();
-        for w in Self::named(words) {
-            paths.extend(self.path(&w, Use::Named)?);
+            words = &words[words.iter().take_while(|w| is_socket(w)).count()..];
         }
         let found = self.program(words)?;
+        let mut paths = Vec::new();
+        for w in self.as_paths(words) {
+            paths.extend(self.path(&w, Use::Named)?);
+        }
         let Some(at) = found.at else {
+            if let Some(p) = self.app.first() {
+                return Err(not_a_reader(&words[0].text, p));
+            }
             self.assign(words);
             return Ok(());
         };
@@ -320,7 +321,7 @@ impl Walk<'_> {
         }
         let rest: Vec<String> = words[at + 1..].iter().map(|w| w.text.clone()).collect();
         let rest_words = &words[at + 1..];
-        self.reads_app(&name, &rest, rest_words, &found, cmd)?;
+        self.reads_app(&prog.text, &name, &rest, rest_words, &found, cmd)?;
         self.piped_paths = paths;
         if matches!(name.as_str(), "echo" | "printf")
             && cmd.subs.is_empty()
@@ -405,6 +406,9 @@ impl Walk<'_> {
                     }
                     i += 2;
                     continue;
+                }
+                if *wrapper == "env" {
+                    self.env_dir(t, words.get(i + 1));
                 }
                 if valued.contains(&t) {
                     i += 2;
@@ -516,8 +520,8 @@ impl Walk<'_> {
         }
         if SHELLS.contains(&name) {
             if let Some(at) = rest.iter().position(|a| short_c(a)) {
-                if let Some(line) = rest.get(at + 1) {
-                    self.nested(&line.clone())?;
+                if let Some(line) = shell_line(rest, at) {
+                    self.nested(&line)?;
                 }
             } else if first.is_none() && stdin_code {
                 match &input {

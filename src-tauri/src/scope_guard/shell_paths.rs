@@ -13,6 +13,8 @@ pub(super) struct PathWord {
     pub write: bool,
     /// It deletes the file, moves it away or empties it.
     pub remove: bool,
+    /// It may be a pattern, not a path: only what it could match counts.
+    pub glob: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -230,13 +232,15 @@ fn push(out: &mut Vec<PathWord>, w: &str, role: Role) {
         || w == ".."
         || w.starts_with("../")
         || w.contains("/../");
-    if !pathy || w.contains("://") || (role == Role::Loose && patterned(w)) {
+    let glob = role == Role::Loose && patterned(w);
+    if !pathy || w.contains("://") || (glob && w == "/") {
         return;
     }
     out.push(PathWord {
         word: w.to_string(),
         write: matches!(role, Role::Write | Role::Remove),
         remove: role == Role::Remove,
+        glob,
     });
 }
 

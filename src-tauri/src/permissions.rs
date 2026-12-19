@@ -60,7 +60,7 @@ mod shell;
 #[path = "permissions_whatsapp.rs"]
 mod whatsapp;
 
-pub(crate) use places::{current_branch, on_disk};
+pub(crate) use places::{current_branch, glob_meets, on_disk};
 use places::{follow, guarded_in, is_secret, own_files};
 use std::cell::OnceCell;
 use std::time::{Duration, Instant};

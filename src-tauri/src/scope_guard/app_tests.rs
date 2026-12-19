@@ -39,6 +39,13 @@ fn a_task_thread_reads_observatorys_logs_settings_and_moments() {
         "OBSERVATORY_CONTROL=\"$HOME/Library/Application Support/Observatory Dev/live-control.sock\" \
          scripts/drive text"
             .into(),
+        // Text that only mentions them.
+        "grep -rn \"~/Library/Application Support/dev.bazil.observatory\" docs src".into(),
+        "rg -n '~/Library/Logs/Observatory' src-tauri".into(),
+        "echo \"~/Library/Logs/Observatory is where logs go\" >> docs/x.md".into(),
+        "gh pr create --body \"$(cat <<'EOT'\nSee ~/Library/Application Support/dev.bazil.observatory/x\nEOT\n)\"".into(),
+        "export ANDROID_HOME=$HOME/Library/Android/sdk && ./gradlew build".into(),
+        format!("scripts/drive replay \"{app}/moments/a\""),
         "git commit -m \"Say what's in ~/Library for Observatory\"".into(),
     ] {
         assert_eq!(t1_bash(&cmd), Verdict::Allow, "{cmd}");
@@ -75,6 +82,9 @@ fn a_task_thread_never_reads_observatorys_keys() {
         format!("cat \"{APP}/moments/../push-vapid.json\""),
         format!("sed -n 'r {APP}/push-vapid.json' README.md"),
         format!("ls \"{APP}/desktop.json\" | sed s/desktop/push-vapid/ | xargs cat"),
+        "cat ~/Library/App*/dev.b*/push-vapid.json".into(),
+        "cat ~/L*/App*/dev.b*/push-vapid.json".into(),
+        format!("for f in \"{APP}/desktop.json\"; do cat \"${{f%/*}}/push-vapid.json\"; done"),
         "cat ~/library/application\\ support/dev.bazil.observatory/push-vapid.json".into(),
     ] {
         assert!(is_deny(&t1_bash(&cmd)), "{cmd}");
