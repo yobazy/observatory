@@ -354,6 +354,11 @@ impl Walk<'_> {
                 i += 1;
                 continue;
             }
+            let texts: Vec<&str> = words[i..].iter().map(|w| w.text.as_str()).collect();
+            if let Some(n) = crate::load::command_in(&texts) {
+                i += n;
+                continue;
+            }
             match t {
                 "for" | "select" | "case" | "function" => return Ok(found),
                 "command" | "type" | "which" | "hash" | "whereis"

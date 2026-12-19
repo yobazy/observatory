@@ -22,7 +22,7 @@ mod turns;
 #[cfg(test)]
 mod turns_tests;
 
-pub use heavy_cli::cli_entry;
+pub use heavy_cli::{cli_entry, command_in, past_turn};
 pub use shim::install as install_cargo;
 pub use sweep::worktree_sweep;
 
@@ -75,9 +75,10 @@ fn parse_meminfo(text: &str) -> Option<Memory> {
     })
 }
 
-/// `sysctl hw.memsize kern.memorystatus_level vm.swapusage`: the level is
-/// the percentage of memory free, as `memory_pressure` says it, and
-/// swapusage reads `total = 2048.00M  used = 900.50M  free = 1147.50M`.
+/// `sysctl hw.memsize kern.memorystatus_level`: the level is the percentage
+/// of memory free, as `memory_pressure` says it. No swap is given: macOS adds
+/// to its swap as it fills, so a full one says nothing, and the level already
+/// counts what it would cost.
 #[cfg(any(target_os = "macos", test))]
 fn parse_sysctl(text: &str) -> Option<Memory> {
     let field = |name: &str| {
@@ -86,25 +87,18 @@ fn parse_sysctl(text: &str) -> Option<Memory> {
     };
     let total: u64 = field("hw.memsize")?.parse().ok()?;
     let level: u64 = field("kern.memorystatus_level")?.parse().ok()?;
-    let swap = |what: &str| -> u64 {
-        field("vm.swapusage")
-            .and_then(|l| l.split_once(&format!("{what} = ")))
-            .and_then(|(_, r)| r.split_whitespace().next())
-            .and_then(|n| n.trim_end_matches('M').parse::<f64>().ok())
-            .map_or(0, |mb| (mb * 1024.0 * 1024.0) as u64)
-    };
     Some(Memory {
         total,
         available: total / 100 * level.min(100),
-        swap_total: swap("total"),
-        swap_free: swap("free"),
+        swap_total: 0,
+        swap_free: 0,
     })
 }
 
 #[cfg(target_os = "macos")]
 pub fn memory() -> Option<Memory> {
     let out = Command::new("/usr/sbin/sysctl")
-        .args(["hw.memsize", "kern.memorystatus_level", "vm.swapusage"])
+        .args(["hw.memsize", "kern.memorystatus_level"])
         .output()
         .ok()?;
     parse_sysctl(&String::from_utf8_lossy(&out.stdout))
@@ -182,10 +176,10 @@ mod tests {
 
     #[test]
     fn mac_memory_is_read_from_the_pressure_level() {
-        let m = parse_sysctl("hw.memsize: 17179869184\nkern.memorystatus_level: 41\nvm.swapusage: total = 2048.00M  used = 1536.00M  free = 512.00M  (encrypted)\n").unwrap();
+        let m = parse_sysctl("hw.memsize: 17179869184\nkern.memorystatus_level: 41\n").unwrap();
         assert_eq!(m.total, 16 * GB);
         assert_eq!(m.available, 17_179_869_184 / 100 * 41);
-        assert_eq!((m.swap_total, m.swap_free), (2 * GB, GB / 2));
+        assert_eq!((m.swap_total, m.swap_free), (0, 0));
         assert_eq!(parse_sysctl("hw.memsize: 1\n"), None);
     }
 

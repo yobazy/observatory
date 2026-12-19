@@ -1,5 +1,6 @@
 use super::heavy_cli::{
-    self, covered, memory_floor, parse, short, title, turns_for, wait_for_turn, GAVE_UP,
+    self, command_in, covered, disk_low, memory_floor, output_folder, parse, short, title,
+    turns_for, wait_for_turn, GAVE_UP,
 };
 use super::shim;
 use super::turns::{state, Kind, Look, Step, Ticket};
@@ -161,26 +162,52 @@ fn a_wait_past_its_limit_gives_up_and_says_why() {
 }
 
 #[test]
-fn a_build_waits_for_memory_and_disk() {
+fn a_build_waits_for_memory() {
     let s = Duration::from_secs;
     let low = mem(31 * GB, 2 * GB);
     assert_eq!(
-        short(Some(&low), None, 0, s(0), "pc").as_deref(),
+        short(Some(&low), 0, s(0), "pc").as_deref(),
         Some("memory is low on pc (2 GB of 31 GB free)")
     );
     // Alone, it goes after five minutes; beside another, it waits on.
-    assert_eq!(short(Some(&low), None, 0, s(300), "pc"), None);
-    assert!(short(Some(&low), None, 1, s(300), "pc").is_some());
+    assert_eq!(short(Some(&low), 0, s(300), "pc"), None);
+    assert!(short(Some(&low), 1, s(300), "pc").is_some());
     // Enough for one, not for a second beside it.
     let some = mem(31 * GB, 4 * GB);
-    assert_eq!(short(Some(&some), None, 0, s(0), "pc"), None);
-    assert!(short(Some(&some), None, 1, s(0), "pc").is_some());
-    // Disk doesn't come back by waiting, but a build there would fail.
+    assert_eq!(short(Some(&some), 0, s(0), "pc"), None);
+    assert!(short(Some(&some), 1, s(0), "pc").is_some());
+    assert_eq!(short(None, 1, s(0), "pc"), None);
+}
+
+#[test]
+fn a_full_disk_refuses_only_the_builds_that_write_to_it() {
     assert_eq!(
-        short(Some(&some), Some(3 * GB), 0, s(9999), "pc").as_deref(),
+        disk_low(Some(3 * GB), "pc").as_deref(),
         Some("disk is low on pc (3 GB free)")
     );
-    assert_eq!(short(None, None, 1, s(0), "pc"), None);
+    assert_eq!(disk_low(Some(6 * GB), "pc"), None);
+    assert_eq!(disk_low(None, "pc"), None);
+    // Where cargo was told to write, not where it runs.
+    let tmp = Tmp::new("out");
+    let cwd = Path::new("/");
+    let set = tmp.0.join("not/made/yet").to_string_lossy().into_owned();
+    let var = |name: &str| (name == "CARGO_TARGET_DIR").then(|| set.clone());
+    assert_eq!(output_folder(cwd, var), tmp.0);
+    assert_eq!(output_folder(&tmp.0, |_| None), tmp.0);
+    assert_eq!(output_folder(&tmp.0, |_| Some(String::new())), tmp.0);
+}
+
+#[test]
+fn the_command_behind_a_turn_is_the_one_the_guards_judge() {
+    let at = |s: &str| command_in(&words(s));
+    assert_eq!(
+        at("/x/bin/observatory heavy --kind app -- sudo id"),
+        Some(5)
+    );
+    assert_eq!(at("observatory heavy -- cargo test -- x"), Some(3));
+    assert_eq!(at("observatory heavy"), None);
+    assert_eq!(at("observatory heavy --"), None);
+    assert_eq!(at("observatory spawn -- x"), None);
 }
 
 #[test]
@@ -190,6 +217,7 @@ fn full_swap_doubles_what_must_stay_free() {
     (m.swap_total, m.swap_free) = (7 * GB, 0);
     assert_eq!(memory_floor(&m), 6 * GB);
     assert_eq!(memory_floor(&mem(8 * GB, 0)), 3 * GB / 2);
+    assert_eq!(memory_floor(&mem(2 * GB, 0)), GB / 2);
     assert_eq!(memory_floor(&mem(128 * GB, 0)), 4 * GB);
     assert_eq!(turns_for(Kind::Build, Some(&m)), 2);
     assert_eq!(turns_for(Kind::Build, Some(&mem(16 * GB, 0))), 1);
@@ -243,15 +271,29 @@ fn a_threads_cargo_takes_a_turn_only_for_full_builds() {
     crate::spawn_on::put_script(&app, "#!/bin/sh\necho \"app $*\"\n").unwrap();
     crate::spawn_on::put_script(&real.join("cargo"), "#!/bin/sh\necho \"cargo $*\"\n").unwrap();
     shim::install_for(&bin, &app, true).unwrap();
-    let run = |args: &str| {
-        let path = format!("{}:{}:/usr/bin:/bin", bin.display(), real.display());
-        let out = Command::new(bin.join("cargo"))
-            .args(words(args))
-            .env("PATH", path)
-            .output()
-            .unwrap();
-        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    let beside = bin.join("observatory");
+    crate::spawn_on::put_script(&beside, "#!/bin/sh\n# observatory heavy\n").unwrap();
+    let run_at = |first: &str, args: &str| {
+        let path = format!("{first}:{}::/usr/bin:/bin", real.display());
+        // A script just written is "busy" while another test, starting a
+        // process of its own, still has it open.
+        for _ in 0..100 {
+            let out = Command::new(bin.join("cargo"))
+                .args(words(args))
+                .env("PATH", &path)
+                .current_dir(&tmp.0)
+                .output();
+            match out {
+                Ok(o) if o.status.success() => {
+                    return String::from_utf8(o.stdout).unwrap().trim().to_string()
+                }
+                _ => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+        panic!("cargo {args} never ran");
     };
+    let own = bin.display().to_string();
+    let run = |args: &str| run_at(&own, args);
     assert_eq!(run("test --locked"), "app heavy -- cargo test --locked");
     assert_eq!(
         run("+1.98.1 clippy --all-targets"),
@@ -260,6 +302,13 @@ fn a_threads_cargo_takes_a_turn_only_for_full_builds() {
     assert_eq!(run("fmt --check"), "cargo fmt --check");
     assert_eq!(run("run --example e2e"), "cargo run --example e2e");
     assert_eq!(run("--version"), "cargo --version");
+    // Its own folder written another way: still not itself, over and over.
+    assert_eq!(run_at(&format!("{own}/"), "fmt"), "cargo fmt");
+    assert_eq!(run_at(&format!("{own}/../my bin"), "fmt"), "cargo fmt");
+    // An older app, which has no `heavy` and would open its window instead.
+    std::fs::write(&beside, "#!/bin/sh\n# observatory spawn\n").unwrap();
+    assert_eq!(run("test"), "cargo test");
+    std::fs::write(&beside, "#!/bin/sh\n# observatory heavy\n").unwrap();
     // The app has moved: the real cargo, rather than none.
     std::fs::remove_file(&app).unwrap();
     assert_eq!(run("test"), "cargo test");

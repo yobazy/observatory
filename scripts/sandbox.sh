@@ -132,6 +132,8 @@ run_app() {
     echo "another checkout's sandbox app is up; scripts/sandbox.sh down there stops it" >&2
     exit 1
   fi
+  # What `down` stops, and what tells `up` the app that answers is this one's.
+  echo $$ >"$ROOT/app.pid"
   touch "$ROOT/app.started"
   exec "$@"
 }

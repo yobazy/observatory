@@ -41,8 +41,8 @@ export interface Room {
   /** What to call it: "pc", "this Mac". */
   name(machine: string | null): string;
   /** What's short there for one more thread, with `growing` others started
-   *  too lately for its reading to show. */
-  short(machine: string | null, t: BatchTask, growing: number): string | null;
+   *  too lately for its reading to show; `idle` when none runs there. */
+  short(machine: string | null, t: BatchTask, growing: number, idle: boolean): string | null;
   laneName(lane: string): string;
 }
 
@@ -122,7 +122,7 @@ export function launchPlan(
       const why =
         n >= limit
           ? `${are(n, "thread")} running on ${room.name(machine)}, and its limit is ${limit}`
-          : room.short(machine, t, growing.get(machine) ?? 0);
+          : room.short(machine, t, growing.get(machine) ?? 0, n === 0);
       if (why) {
         waits.set(t.id, { why, own: false });
         continue;

@@ -127,11 +127,13 @@ pub fn jobs_to_stop<'a>(procs: &'a [Proc], s: &Scene) -> Vec<Vec<&'a Proc>> {
                 .iter()
                 .any(|p| p.cwd.as_deref().is_none_or(|c| elsewhere(c, s)));
             let serves = job.iter().any(|p| !p.ports.is_empty());
-            let orphaned = s.gone
-                && job
-                    .iter()
-                    .any(|p| p.cwd.as_deref().is_some_and(|c| c.starts_with(s.worktree)));
-            (!mixed && !away && (serves || orphaned)).then_some(job)
+            // Tied to the worktree by working in it. Without that it may be
+            // everyone's: the first thread to need adb or a Gradle daemon
+            // starts the one that every project then uses.
+            let tied = job
+                .iter()
+                .any(|p| p.cwd.as_deref().is_some_and(|c| c.starts_with(s.worktree)));
+            (!mixed && !away && tied && (serves || s.gone)).then_some(job)
         })
         .collect()
 }
@@ -207,16 +209,25 @@ pub fn outputs(worktree: &Path) -> Result<Vec<PathBuf>, String> {
         .collect())
 }
 
-/// What deleting a folder gives back. Cargo links one file to several names:
-/// each is counted once.
-fn size(dir: &Path) -> u64 {
+/// What deleting a folder gives back, or None with a repository anywhere in
+/// it: a `dist` that's a clone of its own may hold commits nothing else has.
+/// Cargo links one file to several names: each is counted once.
+fn size(dir: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
     let mut seen = HashSet::new();
     let mut total = 0;
     let mut todo = vec![dir.to_path_buf()];
     while let Some(d) = todo.pop() {
-        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
-            let Ok(m) = e.metadata() else { continue };
+        // A clone's `.git`, or a bare repository.
+        let bare = ["HEAD", "objects", "refs"]
+            .iter()
+            .all(|f| d.join(f).exists());
+        if bare || std::fs::symlink_metadata(d.join(".git")).is_ok() {
+            return None;
+        }
+        // One that can't be looked into can't be vouched for.
+        for e in std::fs::read_dir(d).ok()?.flatten() {
+            let m = e.metadata().ok()?;
             if m.is_dir() {
                 todo.push(e.path());
             } else if m.nlink() == 1 || seen.insert((m.dev(), m.ino())) {
@@ -224,18 +235,23 @@ fn size(dir: &Path) -> u64 {
             }
         }
     }
-    total
+    Some(total)
 }
 
-/// Delete the worktree's build output if nothing there could be lost: the
-/// checks a removal makes. Bytes freed, or why it stays.
-pub fn delete_outputs(ask: &Sweep, home: &Path) -> Result<u64, String> {
+/// Why a worktree that's still there has to be left as it is: the checks a
+/// removal makes (unsaved or newer work, not a worktree of the project).
+pub fn unsafe_to_touch(ask: &Sweep, home: &Path) -> Option<String> {
     let expect = cleanup::Expect {
         head: ask.head.as_deref(),
         merged: true,
     };
-    let check = cleanup::check(&ask.worktree, &ask.repo, home, &ask.roots, false, &expect);
-    if let Some(why) = check.keep {
+    cleanup::check(&ask.worktree, &ask.repo, home, &ask.roots, false, &expect).keep
+}
+
+/// Delete the worktree's build output if nothing there could be lost. Bytes
+/// freed, or why it stays.
+pub fn delete_outputs(ask: &Sweep, home: &Path) -> Result<u64, String> {
+    if let Some(why) = unsafe_to_touch(ask, home) {
         return Err(why);
     }
     let mut freed = 0;
@@ -243,11 +259,15 @@ pub fn delete_outputs(ask: &Sweep, home: &Path) -> Result<u64, String> {
     for dir in outputs(&ask.worktree)? {
         // As the system names it, which is how open files are listed.
         let real = std::fs::canonicalize(&dir).map_err(|e| e.to_string())?;
+        let Some(bytes) = size(&dir) else {
+            kept = Some(format!("{} holds a repository", dir.display()));
+            continue;
+        };
+        // Last, as a build may start at any moment.
         if procs::in_use(&real)? {
             kept = Some(format!("{} is in use", dir.display()));
             continue;
         }
-        let bytes = size(&dir);
         std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         freed += bytes;
     }
@@ -298,10 +318,14 @@ pub fn sweep(ask: &Sweep, home: &Path, daemon: Option<u32>, limit: Duration) -> 
             "its folder is gone"
         });
     }
+    // Work that isn't saved, or came after the merge: its servers are in use too.
+    if let Some(why) = (!ask.gone).then(|| unsafe_to_touch(ask, home)).flatten() {
+        return nothing(&why);
+    }
     let mut out = Swept::default();
-    // Without the daemon's PID a thread's CLI can't be told from its servers.
+    // Without the daemon a thread's CLI can't be told from its servers.
     match daemon.map(|d| (d, procs::all())) {
-        Some((daemon, Ok(all))) => {
+        Some((daemon, Ok(all))) if all.iter().any(|p| p.pid == daemon) => {
             let others: Vec<PathBuf> = ask.others.iter().map(|p| real(p)).collect();
             let scene = Scene {
                 agents: &ask.agents,
@@ -327,7 +351,7 @@ pub fn sweep(ask: &Sweep, home: &Path, daemon: Option<u32>, limit: Duration) -> 
             }
         }
         Some((_, Err(e))) => out.kept = Some(e),
-        None => out.kept = Some("nebula isn't running".into()),
+        _ => out.kept = Some("nebula isn't running".into()),
     }
     if !ask.gone {
         match delete_outputs(ask, home) {

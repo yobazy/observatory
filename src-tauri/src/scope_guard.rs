@@ -316,7 +316,7 @@ struct NebulaCall {
 /// starts a thread on another machine and is judged as `nebula spawn` is.
 fn nebula_calls(command: &str) -> Vec<NebulaCall> {
     let mut out = Vec::new();
-    for seg in segments(command) {
+    for seg in segments(command).into_iter().map(crate::load::past_turn) {
         let Some(at) = seg
             .iter()
             .position(|w| matches!(w.rsplit('/').next(), Some("nebula" | "observatory")))

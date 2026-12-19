@@ -213,6 +213,9 @@ mod system {
     fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
         let out = Command::new(cmd)
             .args(args)
+            // Opened from the Dock the app has no locale, and then lsof writes
+            // an é as \xc3\xa9: a path that matches nothing.
+            .env("LC_ALL", "en_US.UTF-8")
             .output()
             .map_err(|e| format!("couldn't run {cmd}: {e}"))?;
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())

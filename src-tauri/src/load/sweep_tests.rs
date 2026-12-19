@@ -61,8 +61,8 @@ fn a_threads_server_goes_with_the_wrappers_around_it() {
     ];
     assert_eq!(stops(&job, false), [[300, 301, 302]]);
     assert_eq!(stops(&job, true), [[300, 301, 302]]);
-    // Left to the system after its shell ended, working in a scratch folder.
-    let orphan = [p(310, 1, 305, a, "/data/scratch/build", &[4477])];
+    // Left to the system after its shell ended.
+    let orphan = [p(310, 1, 305, a, WT, &[4477])];
     assert_eq!(stops(&orphan, false), [[310]]);
 }
 
@@ -84,6 +84,17 @@ fn another_projects_server_stays_whoever_started_it() {
     let mut unknown = p(300, 1, 300, Some("a1"), WT, &[4477]);
     unknown.cwd = None;
     assert!(stops(&[unknown], true).is_empty());
+}
+
+#[test]
+fn a_helper_every_project_uses_stays_though_this_thread_started_it() {
+    // adb or a Gradle daemon, started by the first thread to need one; or a
+    // server in a project Observatory doesn't list.
+    for dir in ["/", "/home/me/.gradle/daemon/8.9", "/code/unlisted"] {
+        let helper = [p(300, 1, 300, Some("a1"), dir, &[5037])];
+        assert!(stops(&helper, false).is_empty(), "{dir}");
+        assert!(stops(&helper, true).is_empty(), "{dir}");
+    }
 }
 
 #[test]
@@ -259,6 +270,29 @@ fn unsaved_work_keeps_everything() {
     assert!(wt.join("rs/target/debug/out").exists() && wt.join("dist/out").exists());
 }
 
+#[test]
+fn output_that_holds_a_repository_stays() {
+    for bare in [false, true] {
+        let r = repo(if bare { "bare" } else { "clone" });
+        let deploy = r.ask.worktree.join("dist/site");
+        std::fs::create_dir_all(&deploy).unwrap();
+        git(
+            &deploy,
+            if bare {
+                &["init", "-q", "--bare"]
+            } else {
+                &["init", "-q"]
+            },
+        );
+        let home = r.tmp.join("home");
+        // The rest still goes.
+        assert!(delete_outputs(&r.ask, &home).unwrap() > 0);
+        assert!(deploy.exists() && !r.ask.worktree.join("rs/target").exists());
+        let why = delete_outputs(&r.ask, &home).unwrap_err();
+        assert!(why.ends_with("dist holds a repository"), "{why}");
+    }
+}
+
 /// Run by the tests below in processes of their own: a server.
 #[test]
 #[ignore]
@@ -307,8 +341,9 @@ fn a_removed_worktrees_server_is_stopped_and_its_neighbours_arent() {
 
     // Still there: asked as if it had gone, nothing is touched.
     r.ask.gone = true;
-    // No daemon runs these, so a PID nothing has stands for it.
-    let daemon = Some(u32::MAX / 2);
+    // Another process stands for nebula's daemon, which runs none of these.
+    let mut nebula = Command::new("sleep").arg("60").spawn().unwrap();
+    let daemon = Some(nebula.id());
     let home = r.tmp.join("home");
     let limit = Duration::from_secs(5);
     let out = sweep(&r.ask, &home, daemon, limit);
@@ -319,6 +354,10 @@ fn a_removed_worktrees_server_is_stopped_and_its_neighbours_arent() {
         &r.ask.repo,
         &["worktree", "remove", "--force", wt.to_str().unwrap()],
     );
+    // Without its daemon, nothing is sure: nothing is stopped.
+    let out = sweep(&r.ask, &home, Some(u32::MAX / 2), limit);
+    assert_eq!(out.kept.as_deref(), Some("nebula isn't running"));
+    assert_eq!(mine.try_wait().unwrap(), None);
     // Its parent here is the test, which is never swept, nor what's above it.
     let reaper = std::thread::spawn(move || mine.wait().unwrap());
     let out = sweep(&r.ask, &home, daemon, limit);
@@ -327,7 +366,7 @@ fn a_removed_worktrees_server_is_stopped_and_its_neighbours_arent() {
     assert!(!reaper.join().unwrap().success());
     assert_eq!(in_blog.try_wait().unwrap(), None);
     assert_eq!(theirs.try_wait().unwrap(), None);
-    for c in [&mut in_blog, &mut theirs] {
+    for c in [&mut in_blog, &mut theirs, &mut nebula] {
         c.kill().unwrap();
         c.wait().unwrap();
     }
@@ -339,6 +378,28 @@ fn a_removed_worktrees_server_is_stopped_and_its_neighbours_arent() {
         out.kept.as_deref(),
         Some("its project's folder isn't there")
     );
+}
+
+#[test]
+fn a_merged_worktree_with_newer_work_keeps_its_server() {
+    let r = repo("newer");
+    let wt = r.ask.worktree.clone();
+    std::fs::write(wt.join("notes.txt"), "mine").unwrap();
+    let mut server = serve(&r.ask.agents[0], &wt);
+    let mut nebula = Command::new("sleep").arg("60").spawn().unwrap();
+    let home = r.tmp.join("home");
+    let limit = Duration::from_secs(5);
+    let out = sweep(&r.ask, &home, Some(nebula.id()), limit);
+    assert_eq!(out.kept.as_deref(), Some("it has uncommitted changes"));
+    assert_eq!(server.try_wait().unwrap(), None);
+    // Saved and at the merge again: now it goes, and its output.
+    std::fs::remove_file(wt.join("notes.txt")).unwrap();
+    let reaper = std::thread::spawn(move || server.wait().unwrap());
+    let out = sweep(&r.ask, &home, Some(nebula.id()), limit);
+    assert_eq!((out.stopped.len(), out.kept), (1, None));
+    assert!(out.freed > 0 && !reaper.join().unwrap().success());
+    nebula.kill().unwrap();
+    nebula.wait().unwrap();
 }
 
 #[test]

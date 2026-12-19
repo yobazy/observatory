@@ -1,8 +1,10 @@
 //! The `cargo` each thread finds first on its PATH (S153), beside its
 //! `observatory` (spawn_on/): a full build or test run goes through
 //! `observatory heavy`, everything else straight to the real one, and so
-//! does everything when the app isn't where it was. It takes its own folder
-//! off PATH, so cargo, and whatever it runs, finds the real one.
+//! does everything when the app isn't where it was, or is an older one that
+//! has no `heavy` (the `observatory` beside it, which each build writes, then
+//! doesn't name it). It takes its own folder off PATH, so cargo, and whatever
+//! it runs, finds the real one.
 
 use crate::scope_guard::quote;
 use std::path::Path;
@@ -19,7 +21,7 @@ pub fn script(exe: &str) -> String {
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 rest=
 IFS=:
-for d in $PATH; do [ "$d" = "$here" ] || rest="${{rest:+$rest:}}$d"; done
+for d in $PATH; do [ "$d" -ef "$here" ] || rest="${{rest:+$rest:}}$d"; done
 unset IFS
 PATH=$rest
 export PATH
@@ -27,7 +29,7 @@ sub=
 for a in "$@"; do case $a in +*|-*) ;; *) sub=$a; break ;; esac; done
 app={exe}
 case $sub in
-  {HEAVY}) [ -x "$app" ] && exec "$app" heavy -- cargo "$@" ;;
+  {HEAVY}) [ -x "$app" ] && grep -q "observatory heavy" "$here/observatory" 2>/dev/null && exec "$app" heavy -- cargo "$@" ;;
 esac
 exec cargo "$@"
 "#,

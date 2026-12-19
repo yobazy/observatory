@@ -36,7 +36,8 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
  *  process. heavy_cli.rs has the same rule; the tests of both use the same
  *  machines. */
 export function memoryFloor(m: NonNullable<MachineLoad["memory"]>): number {
-  const floor = clamp(m.total / 10, 1.5 * GB, 4 * GB);
+  // A quarter at most, or a small machine would always be low.
+  const floor = Math.min(clamp(m.total / 10, 1.5 * GB, 4 * GB), m.total / 4);
   return m.swap_total > 0 && m.swap_free < m.swap_total / 10 ? floor * 2 : floor;
 }
 
@@ -52,10 +53,12 @@ export function gb(bytes: number): string {
 const ofTotal = (free: number, total: number) => `${gb(free)} of ${gb(total)} free`;
 
 /** What's short for one more thread in `folder`, with `growing` others
- *  started too lately to show: "memory is low on pc (2 GB of 31 GB free)". */
-export function shortage(load: MachineLoad, folder: string | null, growing: number, name: string): string | null {
+ *  started too lately to show: "memory is low on pc (2 GB of 31 GB free)".
+ *  With no thread running there (`idle`), memory holds nothing: none of
+ *  them would give any back, and the task would wait for good. */
+export function shortage(load: MachineLoad, folder: string | null, growing: number, name: string, idle = false): string | null {
   const m = load.memory;
-  if (m && m.available - growing * THREAD_BYTES < memoryFloor(m)) {
+  if (m && !idle && m.available - growing * THREAD_BYTES < memoryFloor(m)) {
     const others = growing ? `, with ${growing} ${growing === 1 ? "thread" : "threads"} just started` : "";
     return `memory is low on ${name} (${ofTotal(m.available, m.total)}${others})`;
   }

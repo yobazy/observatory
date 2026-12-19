@@ -24,14 +24,14 @@ function roomOf(s: RoomState, cards: Cards): Room {
     limit: (m) => threadLimit(s.prefs.dispatchCap, loadOf(m)),
     name: (m) => machineWords(s, m),
     laneName: (lane) => s.projects[lane]?.name ?? (lane === "home" ? "Home" : lane),
-    short: (m, t, growing) => {
+    short: (m, t, growing, idle) => {
       const name = machineWords(s, m);
       if (m && s.hubs[m]?.state !== "connected") return `${name} can't be reached`;
       const load = loadOf(m);
       // Not read yet: a moment, then by its numbers, or without them.
       if (load === undefined) return `checking what ${name} has free`;
       const repo = s.projects[projectOf(t)]?.repo_path;
-      return load && shortage(load, repo ? diskFolder(repo) : null, growing, name);
+      return load && shortage(load, repo ? diskFolder(repo) : null, growing, name, idle);
     },
   };
 }
@@ -72,7 +72,9 @@ export function waitFor(projectId: string, s: State = getState(), cards: Cards =
   // Its project's own limit is for tasks Dispatch runs: New task starts in it as it always has.
   mine[0].lane = null;
   const tasks = [...allBatches().flatMap((b) => b.tasks), ...mine];
-  return launchPlan(tasks, s.agents, limitsNow(s, cards)).waits.get(mine[0].id)?.why ?? null;
+  // One a budget holds takes no room; nor does a budget send this one to wait.
+  const held = holds(s, cards);
+  return launchPlan(tasks, s.agents, { ...limitsNow(s, cards), held: (t) => t !== mine[0] && !!holdOn(t, held) }).waits.get(mine[0].id)?.why ?? null;
 }
 
 /** waitFor(), kept current while New task is open. */

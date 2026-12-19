@@ -35,7 +35,7 @@ const plan = (tasks, agents, loads, pref) => {
       limit: (m) => threadLimit(pref, loads[m ?? 'mac']),
       name: (m) => m ?? 'this Mac',
       laneName: (l) => l,
-      short: (m, t, growing) => loads[m ?? 'mac'] && shortage(loads[m ?? 'mac'], PROJECTS[t.projectId][1], growing, m ?? 'this Mac'),
+      short: (m, t, growing, idle) => loads[m ?? 'mac'] && shortage(loads[m ?? 'mac'], PROJECTS[t.projectId][1], growing, m ?? 'this Mac', idle),
     },
   };
   const { launch, waits } = launchPlan(tasks, agents, limits, NOW);
@@ -49,7 +49,7 @@ test('a fifth task starts on pc with its swap full and 13 GB available', () => {
 
 test('low memory on pc holds its tasks with the reason, and not one for this Mac behind them', () => {
   const [a, b, c] = [task('shop'), task('blog'), task('notes')];
-  const got = plan([a, b, c], {}, { pc: load(mem(31, 2, 7, 0)), mac: load(mem(16, 6)) });
+  const got = plan([a, b, c], running(['pc-1']), { pc: load(mem(31, 2, 7, 0)), mac: load(mem(16, 6)) });
   assert.deepEqual(got.launch, [c.id]);
   assert.equal(got.why(a), 'memory is low on pc (2 GB of 31 GB free)');
   assert.equal(got.why(b), 'memory is low on pc (2 GB of 31 GB free)');
@@ -92,11 +92,21 @@ test('a task held by its own project holds no other, and says which project', ()
 
 test('Start anyway starts one task whatever is short, and leaves the rest', () => {
   const low = { pc: load(mem(31, 1)) };
+  const busy = running(['pc-1']);
   const [first, second] = ['a', 'b'].map((text) => queueNewTask({ text, projectId: 'shop' }, {}));
   assert.equal(startAnyway(first.id, first.tasks[0].id, 'load'), true);
   const tasks = () => allBatches().flatMap((b) => b.tasks);
-  assert.deepEqual(plan(tasks(), {}, low).launch, [first.tasks[0].id]);
-  assert.equal(plan(tasks(), {}, low).waits.has(second.tasks[0].id), true);
+  assert.deepEqual(plan(tasks(), busy, low).launch, [first.tasks[0].id]);
+  assert.equal(plan(tasks(), busy, low).waits.has(second.tasks[0].id), true);
+});
+
+test('with no thread running there, low memory never holds the first one: nothing would ever free any', () => {
+  for (const m of [mem(2, 1.4), mem(4, 2.9, 1, 0), mem(8, 2.8, 2, 0.1), mem(31, 0), mem(0, 0)]) {
+    const [a, b] = [task('shop'), task('shop')];
+    assert.equal(plan([a, b], {}, { pc: load(m) }).launch[0], a.id);
+  }
+  // A full disk does hold it: the worktree wouldn't fit.
+  assert.deepEqual(plan([task('shop')], {}, { pc: load(mem(31, 20), [disk('/data', 1)]) }).launch, []);
 });
 
 test('a machine that cannot be read goes by the old count of four', () => {
@@ -120,6 +130,7 @@ test('full swap doubles what must stay free', () => {
   assert.equal(memoryFloor(mem(30, 13)), 3 * GB);
   assert.equal(memoryFloor(mem(30, 13, 7, 0)), 6 * GB);
   assert.equal(memoryFloor(mem(8, 0)), 1.5 * GB);
+  assert.equal(memoryFloor(mem(2, 0)), 0.5 * GB);
   assert.equal(memoryFloor(mem(128, 0)), 4 * GB);
 });
 

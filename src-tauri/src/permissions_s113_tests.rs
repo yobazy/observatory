@@ -65,6 +65,8 @@ fn sudo_is_found_inside_substitutions_wrappers_and_find() {
         "timeout --kill-after 1 5 sudo ls",
         "nice -n 5 sudo ls",
         "nohup sudo ls",
+        "observatory heavy -- sudo ls",
+        "nice observatory heavy --wait 3 -- nohup sudo ls",
         "stdbuf -o L sudo ls",
         "xargs -n 1 -P 4 sudo rm",
         r"find . -name x -exec sudo rm {} \;",

@@ -4,7 +4,7 @@
 
 use super::turns::{self, Kind, Look, Step, Ticket, Turn};
 use super::{Memory, GB};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant};
@@ -94,7 +94,8 @@ pub fn turns_for(kind: Kind, memory: Option<&Memory>) -> usize {
 /// Under this much available, memory is low. machineLoad.ts has the same rule as
 /// `memoryFloor`; the tests of both use the same machines.
 pub fn memory_floor(m: &Memory) -> u64 {
-    let floor = (m.total / 10).clamp(3 * GB / 2, 4 * GB);
+    // A quarter at most, or a small machine would always be low.
+    let floor = (m.total / 10).clamp(3 * GB / 2, 4 * GB).min(m.total / 4);
     if m.swap_total > 0 && m.swap_free < m.swap_total / 10 {
         floor * 2
     } else {
@@ -111,18 +112,37 @@ pub fn gb(bytes: u64) -> String {
     }
 }
 
+/// Whether the disk a build writes to is too full for one. Nobody waits for
+/// that: it doesn't come back by itself, and a build on another disk behind
+/// this one in line would wait for it too.
+pub fn disk_low(free: Option<u64>, machine: &str) -> Option<String> {
+    let free = free.filter(|f| *f < 5 * GB)?;
+    Some(format!("disk is low on {machine} ({} free)", gb(free)))
+}
+
+/// Where cargo writes: its own variables, else the folder it runs in.
+pub fn output_folder(cwd: &Path, var: impl Fn(&str) -> Option<String>) -> PathBuf {
+    let set = [
+        "CARGO_BUILD_BUILD_DIR",
+        "CARGO_TARGET_DIR",
+        "CARGO_BUILD_TARGET_DIR",
+    ]
+    .iter()
+    .find_map(|v| var(v).filter(|d| !d.is_empty()));
+    let dir = set.map_or_else(|| cwd.to_path_buf(), |d| cwd.join(d));
+    // Not made yet: the folder it will be made in.
+    let there = dir.ancestors().find(|d| d.exists());
+    there.unwrap_or(cwd).to_path_buf()
+}
+
 /// What the machine is short of for one more step, with `others` under way
 /// and after waiting `waited` already.
 pub fn short(
     memory: Option<&Memory>,
-    disk_free: Option<u64>,
     others: usize,
     waited: Duration,
     machine: &str,
 ) -> Option<String> {
-    if let Some(free) = disk_free.filter(|f| *f < 5 * GB) {
-        return Some(format!("disk is low on {machine} ({} free)", gb(free)));
-    }
     let m = memory?;
     let need = memory_floor(m) + if others > 0 { 2 * GB } else { 0 };
     // With no other step to finish, waiting may free nothing.
@@ -338,16 +358,30 @@ fn run(args: &[String]) -> i32 {
     };
     let machine = crate::serve::machines::here();
     let turns = turns_for(ask.kind, super::memory().as_ref());
+    let out = output_folder(&cwd, |v| std::env::var(v).ok());
+    let no_disk = || {
+        disk_low(
+            super::disk(&out.to_string_lossy()).map(|d| d.free),
+            &machine,
+        )
+    };
+    let refuse = |why: &str| {
+        eprintln!(
+            "observatory: {why}. `{}` didn't run. Free some space first; {VAR}=off runs it all the same.",
+            ask.command.join(" ")
+        );
+        GAVE_UP
+    };
+    if let Some(why) = no_disk() {
+        return refuse(&why);
+    }
     let got = Ticket::take(&turns::dir(), ask.kind, step).and_then(|ticket| {
         wait_for_turn(
             &ticket,
             ask.wait,
             &machine,
             turns,
-            |others, waited| {
-                let free = super::disk(&cwd.to_string_lossy()).map(|d| d.free);
-                short(super::memory().as_ref(), free, others, waited, &machine)
-            },
+            |others, waited| short(super::memory().as_ref(), others, waited, &machine),
             |line| eprintln!("observatory: {line}"),
         )
     });
@@ -368,5 +402,28 @@ fn run(args: &[String]) -> i32 {
             None
         }
     };
+    // The builds before it may have filled the disk.
+    if let Some(why) = no_disk() {
+        return refuse(&why);
+    }
     run_command(&ask.command, &now_has)
+}
+
+/// Where the command starts in `words`, whose first is `observatory`, when
+/// they're `observatory heavy … -- <command>`: the guards judge that one.
+pub fn command_in<S: AsRef<str>>(words: &[S]) -> Option<usize> {
+    let word = |i: usize| words.get(i).map(AsRef::as_ref);
+    if word(0)?.rsplit('/').next() != Some("observatory") || word(1) != Some(NAME) {
+        return None;
+    }
+    let at = words.iter().position(|w| w.as_ref() == "--")? + 1;
+    (at < words.len()).then_some(at)
+}
+
+/// A command's words with every `observatory heavy … --` in them taken out.
+pub fn past_turn(mut words: Vec<String>) -> Vec<String> {
+    while let Some((at, n)) = (0..words.len()).find_map(|i| Some((i, command_in(&words[i..])?))) {
+        words.drain(at..at + n);
+    }
+    words
 }

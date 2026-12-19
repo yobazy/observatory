@@ -15,6 +15,7 @@ import { byLead, fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
 import { allBatches, queueNewTask } from "./batch";
 import { waitsNow } from "./launchRoom";
+import { readLoad } from "./machineLoadWatch";
 import { holdOn, holds, holdText } from "./budgetHold";
 import { isPreview, readSettings, request } from "./client";
 import {
@@ -437,6 +438,8 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   const level = levelOf(allCards()[projectId]?.lead ?? lead);
   // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
   const checked = await archiveChecks(projectId, actions);
+  // So a START's line says whether it waits, not that nobody has looked.
+  if (actions.some((a) => a.kind === "start" || a.kind === "release")) await readLoad(getState().machineOf[projectId] ?? null, 10_000);
   const context = (): DecideContext => {
     const s = getState();
     const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
