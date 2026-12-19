@@ -97,6 +97,14 @@ export function answeredLine(a: Answered): { mark: "✓" | "✕" | "•"; lead: 
   return { mark: "•", lead: "You answered", tail: a.choice ? `: ${a.choice}` : "" };
 }
 
+/** What the line says it was about. A prompt with no tool to name is kept as
+ *  its question: "Do you want to proceed?" is a command's, and any other is
+ *  quoted, so the line reads as one sentence. */
+export function answeredAbout(a: Answered): string {
+  if (/^(?:do you want|would you like) to proceed\?$/i.test(a.tool)) return a.verdict === "answered" ? "a prompt" : "it to proceed";
+  return a.tool.endsWith("?") ? `“${a.tool}”` : a.tool;
+}
+
 const KEY = "observatory.answered";
 /** Kept per thread: the newest this many. */
 const KEEP = 60;

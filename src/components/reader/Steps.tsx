@@ -15,7 +15,7 @@ import {
   type TStep,
 } from "../../nebula/transcript";
 import { hasOutput } from "../../nebula/stepOutput";
-import { runLines } from "../../nebula/stepFold";
+import { runLines, type Warning } from "../../nebula/stepFold";
 import { currentTodo, isPlanStep, planStepSaid, todosDone, type EntryPlan, type Todo, type TodoStatus } from "../../nebula/readerTodos";
 import { isSubagentStep, subagentOf, type Subagent } from "../../nebula/subagents";
 import { parseStepDiff } from "../../nebula/readerDiff";
@@ -90,13 +90,24 @@ export function DockedTodos({ todos }: { todos: Todo[] }) {
   );
 }
 
-/** What failed in a run, as one line in the error colour that opens to
- *  each failed call and what it printed. */
-function FailedLine({ line, steps }: { line: string; steps: TStep[] }) {
+/** What failed, in a few words: only how many is in the error colour. */
+function WarnWords({ warn }: { warn: Warning }) {
+  return (
+    <>
+      <span className="rd-warn-count">{warn.count}</span> · {warn.what}
+    </>
+  );
+}
+
+/** What failed in a run, as one line that opens to each failed call and what
+ *  it printed. */
+function FailedLine({ warn, steps }: { warn: Warning; steps: TStep[] }) {
   const src = useContext(StepSource);
   return (
     <details className="rd-steps-warn">
-      <summary>{line}</summary>
+      <summary>
+        <WarnWords warn={warn} />
+      </summary>
       <ul>
         {steps.map((s, i) => (
           <li key={i}>
@@ -122,9 +133,8 @@ export const Thought = memo(function Thought({ thought, open = false }: { though
 });
 
 /** A run of tool calls, said in one sentence that opens to each call: a
- *  live run's sentence pulses, a settled one where every call worked gets a
- *  check, and what Stop cut short is counted beside it. What failed reads as
- *  one warning line under it ("⚠ Failed · Ran npm test", stepFold.ts) that
+ *  settled one where every call worked gets a check, and what Stop cut short is counted beside it. What failed reads as
+ *  one warning line under it ("⚠ Failed · npm test", stepFold.ts) that
  *  opens to what it printed; a run where every call failed is only that
  *  line. A command says how long it took, and its exit code when it failed;
  *  each call's output shows when asked. In Verbose (readDetail.ts) the run
@@ -192,7 +202,7 @@ export const Steps = memo(function Steps({
         className={`rd-steps${say ? "" : " has-failed"}${fresh ? " is-new" : ""}`}
       >
         <summary aria-live="polite">
-          <span className={`rd-steps-say${running ? " is-live" : ""}`}>{say ?? warn}</span>
+          <span className={`rd-steps-say${running ? " is-live" : ""}`}>{say ?? (warn && <WarnWords warn={warn} />)}</span>
           {cut && <span className="rd-steps-failed"> · {cut}</span>}
           {done && (
             <span className="rd-steps-done" aria-label="All done">
@@ -248,7 +258,7 @@ export const Steps = memo(function Steps({
           })}
         </ul>
       </details>
-      {say && warn && <FailedLine line={warn} steps={others.filter(failedStep)} />}
+      {say && warn && <FailedLine warn={warn} steps={others.filter(failedStep)} />}
       {rows}
     </>
   );
