@@ -75,10 +75,10 @@ export function PipelineRows({ rows, now, machines }: { rows: PipelineRow[]; now
           held
             ? [
                 [
-                  { label: "Open in n8n", detail: "The failed run, in Safari", onPress: () => open(held) },
-                  { label: "Retry", detail: "With the workflow as it is now", onPress: () => void retryPipeline(held) },
+                  { label: "Open in n8n", note: "The failed run, in Safari", onPress: () => open(held) },
+                  { label: "Retry", note: "With the workflow as it is now", onPress: () => void retryPipeline(held) },
                 ],
-                [{ label: "Dismiss", detail: "Until it fails again", onPress: () => void dismissPipeline(held) }],
+                [{ label: "Dismiss", note: "Until it fails again", onPress: () => void dismissPipeline(held) }],
               ]
             : []
         }

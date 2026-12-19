@@ -118,8 +118,9 @@ export type ServerEvent =
       OutputTail: {
         req_id: number;
         session: SessionRef;
-        /** Null when the session has no live PTY. `data` is base64 (daemon.rs). */
-        tail: { end_seq: number; data: string } | null;
+        /** Null when the session has no live PTY. `data` is base64 (daemon.rs).
+         *  `cols` and `rows`: the PTY's size, missing from an older server. */
+        tail: { cols?: number; rows?: number; end_seq: number; data: string } | null;
       };
     };
 // Other events (HelloOk, KittyFlags, FilesOpened, Metrics, …) arrive too and

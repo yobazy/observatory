@@ -2,6 +2,7 @@
 // task, or hand a prompt to one that's idle on a branch.
 import { isAttached, readSettings, request, send, sendInput } from "./client";
 import { sizeFor } from "./screen";
+import { promptKeys } from "./typed";
 import { defaultAgentName } from "./status";
 import { defaultKind } from "./harnesses";
 import { flash, getState, setState, type State } from "./store";
@@ -88,13 +89,12 @@ export async function createAgent(opts: {
   return null;
 }
 
-/** Type `prompt` into a live agent and submit it, as the TUI's `send_turn`
- *  does: one line as plain keystrokes (a paste would fold into a "[Pasted
- *  text]" placeholder), several as a bracketed paste so line breaks stay
- *  line breaks — then Enter as its own write, once the text has landed. */
+/** Type `prompt` into a live agent and submit it: the keys its CLI takes
+ *  as a prompt line (promptKeys), then Enter as its own write, once the
+ *  text has landed. */
 export async function deliverPrompt(agent: Agent, prompt: string) {
   const session = { Agent: agent.id };
-  await sendInput(session, prompt.includes("\n") ? `\x1b[200~${prompt}\x1b[201~` : prompt);
+  await sendInput(session, promptKeys(agent.kind, prompt));
   await new Promise((r) => setTimeout(r, 150));
   await sendInput(session, "\r");
 }

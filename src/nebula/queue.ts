@@ -13,7 +13,7 @@ import * as gate from "./queuegate";
 import { moveQueued } from "./steer";
 import { endRun, startRun } from "./shellruns";
 import { flash, getState, setState } from "./store";
-import { isReport } from "./typed";
+import { isReport, promptKeys } from "./typed";
 import { track } from "./metricsDesktop";
 import type { Agent } from "./types";
 
@@ -128,7 +128,7 @@ async function deliverGuarded(a: Agent, text: string) {
   const asked = () => new Error(`${a.name} just asked you something. Your message wasn't sent.`);
   if (await asking(a)) throw asked();
   const session = { Agent: a.id };
-  await sendInput(session, text.includes("\n") ? `\x1b[200~${text}\x1b[201~` : text);
+  await sendInput(session, promptKeys(a.kind, text));
   await new Promise((r) => setTimeout(r, 150));
   if (await asking(a)) throw asked();
   await sendInput(session, "\r");

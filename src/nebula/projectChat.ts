@@ -351,6 +351,22 @@ export function leadActivity(o: { status: string; queued: number; sending: numbe
   return "idle";
 }
 
+/** Whether the chat reads the lead's screen for a question to answer in
+ *  place: while it waits on a prompt (a permission, a choice), and before
+ *  its first reply, when a question its hooks can't report (whether to
+ *  trust a new folder) may be holding it up. */
+export function readsScreen(o: { status: string; replied: boolean }): boolean {
+  return o.status === "needs_feedback" || (o.status === "running" && !o.replied);
+}
+
+/** The lead whose raw terminal you asked for ("Open terminal" in its chat),
+ *  once the open thread changes: kept only while that lead is still the one
+ *  open, so coming back to it any way (its pet, its project, Recent, ⌘[)
+ *  opens its chat again rather than its terminal. */
+export function leadTerminalKept(terminal: string | null, selected: { Agent: string } | { Terminal: string } | null): string | null {
+  return terminal && selected && "Agent" in selected && selected.Agent === terminal ? terminal : null;
+}
+
 /** How long the lead can go quiet between replies and still be in one run. */
 export const RUN_GAP_S = 10 * 60;
 

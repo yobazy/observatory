@@ -12,7 +12,7 @@ function stubStorage() {
 }
 globalThis.localStorage = stubStorage();
 
-const { chatItems, chatPreview, eventText, leadActivity, liveReply, sinceToday, taskStep } = await import('../src/nebula/projectChat.ts');
+const { chatItems, chatPreview, eventText, leadActivity, leadTerminalKept, liveReply, readsScreen, sinceToday, taskStep } = await import('../src/nebula/projectChat.ts');
 const { withoutActions, askKey, outcomesOf } = await import('../src/nebula/leadActions.ts');
 const { callState, petTint, luminance, inkOn, solidTint, contrast, DARK_INK, LIGHT_INK, QUIET } = await import('../src/nebula/leadChat.ts');
 const { withoutLeads, actionRules, LINE_PREFIX } = await import('../src/nebula/lead.ts');
@@ -149,6 +149,23 @@ test('Given a lead waiting on a prompt, then the chat shows it waiting on its te
   assert.equal(leadActivity({ status: 'finished', queued: 1, sending: 0 }), 'working');
   assert.equal(leadActivity({ status: 'finished', queued: 0, sending: 1 }), 'working');
   assert.equal(leadActivity({ status: 'finished', queued: 0, sending: 0 }), 'idle');
+});
+
+test('Given a lead waiting on a prompt after it has replied, then its chat reads the prompt off its screen to answer there', () => {
+  assert.equal(readsScreen({ status: 'needs_feedback', replied: true }), true);
+  assert.equal(readsScreen({ status: 'needs_feedback', replied: false }), true);
+  // Before its first reply a running lead may be stuck on a trust question.
+  assert.equal(readsScreen({ status: 'running', replied: false }), true);
+  assert.equal(readsScreen({ status: 'running', replied: true }), false);
+  assert.equal(readsScreen({ status: 'finished', replied: true }), false);
+});
+
+test("Given a lead's terminal opened from its chat, then opening another thread ends it, so the lead opens as its chat again", () => {
+  assert.equal(leadTerminalKept('lead1', { Agent: 'lead1' }), 'lead1');
+  assert.equal(leadTerminalKept('lead1', { Agent: 'other' }), null);
+  assert.equal(leadTerminalKept('lead1', { Terminal: 'lead1' }), null);
+  assert.equal(leadTerminalKept('lead1', null), null);
+  assert.equal(leadTerminalKept(null, { Agent: 'lead1' }), null);
 });
 
 test("Given a lead restarted, so a new reply has an old reply's entry number, then the old reply's asks and tasks don't land on it", () => {

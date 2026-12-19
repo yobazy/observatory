@@ -1,14 +1,18 @@
 // The plans' usage limits for the bottom bar (S73): read from `plan_limits`
-// (src-tauri limits/) on start, when the window comes to the front, and
-// every 15 minutes while it's in front; the server reads each provider at
-// most once per 5 minutes however often it's asked, and backs off on
-// failures. The preview (`npm run dev`) shows fixed limits instead.
+// (src-tauri limits/) on start, when the window comes to the front, every
+// 15 minutes while it shows (in front or not), and just after a window's
+// reset passes, so a number from before the reset doesn't stay up; the
+// server reads each provider at most once per 5 minutes however often it's
+// asked, and backs off on failures. The preview (`npm run dev`) shows fixed
+// limits instead.
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
-import type { LimitsReport } from "./planLimits.ts";
+import { nextReset, type LimitsReport } from "./planLimits.ts";
 
 const EVERY_MS = 15 * 60_000;
+/** After a reset, before asking: the provider's clock may run a little behind. */
+const AFTER_RESET_MS = 5_000;
 
 interface Limits {
   report: LimitsReport | null;
@@ -35,9 +39,19 @@ export async function refreshLimits(refresh = true): Promise<void> {
   try {
     const report = isPreview() ? (await import("./mockLimits")).mockLimits(Date.now()) : await invoke<LimitsReport>("plan_limits", { refresh });
     set({ report, error: null, busy: false });
+    askAtReset(report);
   } catch (e) {
     set({ error: String(e), busy: false });
   }
+}
+
+let atReset: ReturnType<typeof setTimeout> | null = null;
+
+/** Ask again once the soonest reset in `report` has passed. */
+function askAtReset(report: LimitsReport) {
+  if (atReset) clearTimeout(atReset);
+  const at = nextReset(report, Date.now());
+  atReset = at === null ? null : setTimeout(() => void refreshLimits(), at - Date.now() + AFTER_RESET_MS);
 }
 
 export function useLimits(): Limits {
@@ -51,13 +65,13 @@ export function useLimits(): Limits {
 }
 
 /** Mount once (the status bar): asks on start, on focus, and every 15
- *  minutes while the window is in front. */
+ *  minutes while the window shows. */
 export function useLimitsPolling() {
   useEffect(() => {
     void refreshLimits();
     const focus = () => void refreshLimits();
     const t = setInterval(() => {
-      if (document.hasFocus() && Date.now() - lastAsked >= EVERY_MS) void refreshLimits();
+      if (!document.hidden && Date.now() - lastAsked >= EVERY_MS) void refreshLimits();
     }, 60_000);
     window.addEventListener("focus", focus);
     return () => {

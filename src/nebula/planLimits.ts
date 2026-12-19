@@ -110,6 +110,33 @@ export function resetsIn(w: LimitWindow, now: number): string | null {
   return left === "now" ? "Resets now" : `Resets in ${left}`;
 }
 
+/** A window as it stands at `now`: one whose reset has passed has started
+ *  again at 0, with no countdown, until it's read again. */
+export const rolledWindow = (w: LimitWindow | null, now: number): LimitWindow | null =>
+  w && w.resetsAt != null && w.resetsAt <= now ? { ...w, usedPercent: 0, resetsAt: null } : w;
+
+/** The report as it stands at `now` (the same object when nothing has
+ *  reset), so a number read before a reset isn't shown after it. */
+export function rolled<R extends LimitsReport | null | undefined>(report: R, now: number): R {
+  if (!report || !resetTimes(report).some((at) => at <= now)) return report;
+  return {
+    ...report,
+    providers: report.providers.map((p) => ({
+      ...p,
+      session: rolledWindow(p.session, now),
+      weekly: rolledWindow(p.weekly, now),
+      fableWeekly: rolledWindow(p.fableWeekly, now),
+      monthly: rolledWindow(p.monthly, now),
+    })),
+  } as R;
+}
+
+/** The soonest reset still ahead (ms), or null: when to read again. */
+export function nextReset(report: LimitsReport | null | undefined, now: number): number | null {
+  const ahead = resetTimes(report).filter((at) => at > now);
+  return ahead.length ? Math.min(...ahead) : null;
+}
+
 export interface Section {
   key: "session" | "weekly" | "fable" | "monthly";
   /** Short, beside a percent: "5h", "wk", "Fable", "mo". */

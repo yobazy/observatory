@@ -1,6 +1,6 @@
 //! Observatory's own folders in `~/Library` (scope_guard's `folders.rs`:
 //! its prefs, permissions and their log, moments, caches, logs, and
-//! Observatory Dev's folder), which Run free lets a thread read so it can
+//! Observatory Dev's folder), which the limits let a thread read so it can
 //! debug the app. Some of what's there runs code or sets Claude's rules
 //! (permissions.json, the launcher, hooks), so nothing in them is changed:
 //! the file tools only read there, and a shell command may name them only

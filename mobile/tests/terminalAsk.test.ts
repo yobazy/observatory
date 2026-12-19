@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The end of a terminal's output, as TailOutput would hand it over.
 let tail: Uint8Array | null = null;
+// The PTY's size, as a server that sends it says it.
+let pty: { cols?: number; rows?: number } = {};
 vi.mock("@/nebula/client", () => ({
   conn: () => ({
-    tailOutput: async () => (tail ? { end_seq: tail.length, data: tail } : null),
+    tailOutput: async () => (tail ? { ...pty, end_seq: tail.length, data: tail } : null),
     sendInput: async () => {},
     attach: async () => {},
     detach: async () => {},
@@ -12,7 +14,7 @@ vi.mock("@/nebula/client", () => ({
 }));
 
 import { readScreen } from "@/nebula/screen";
-import { guessSize, isHintLine, readAsk, shownScreen, shownTail } from "@/nebula/terminalAsk";
+import { guessSize, isHintLine, readAsk, shownDetail, shownScreen, shownTail } from "@/nebula/terminalAsk";
 import { decodeBase64 } from "@/lib/base64";
 import { agent } from "./fixtures";
 import * as screens from "./screens";
@@ -33,6 +35,7 @@ const question = (a: ReturnType<typeof readAsk>) => {
 describe("what a terminal asks, read off its screen", () => {
   beforeEach(() => {
     tail = null;
+    pty = {};
   });
 
   it("a Claude Code permission prompt, a Bash command's, plan approval and Codex's approval come up as their choices", () => {
@@ -186,6 +189,46 @@ describe("what a terminal asks, read off its screen", () => {
       "Do you want to make this edit to cart.ts?",
       ["Yes", "Yes, and don't ask again this session", "No, and tell Claude what to do differently (esc)"],
     ]);
+  });
+
+  // Claude Code's prompt at 85 columns, the thread's name written into the
+  // bottom rule, jumping to each word's column.
+  const titled = bytes(
+    [
+      `\x1b[38;2;80;80;80m${"─".repeat(85)}\x1b[39m`,
+      "\x1b[2GBash\x1b[7Gcommand",
+      "\x1b[2Glsblk; echo done",
+      "",
+      "\x1b[2GDo\x1b[5Gyou\x1b[9Gwant\x1b[14Gto\x1b[17Gproceed?",
+      "\x1b[2G\x1b[38;2;177;185;249m❯\x1b[4G1.\x1b[7GYes\x1b[39m",
+      "\x1b[4G2.\x1b[7GNo",
+      "",
+      "\x1b[2Gtab\x1b[6Gto\x1b[9Gamend\x1b[15G·\x1b[17Gesc\x1b[21Gto\x1b[24Gcancel",
+      `\x1b[38;2;136;136;136m${"─".repeat(60)}\x1b[62GCodex\x1b[68GLimit\x1b[74GScheduling\x1b[85G─\x1b[39m`,
+    ].join("\r\r\n"),
+  );
+
+  it("a rule with the thread's name in it is as wide as its end, so the prompt above it comes up as its choices", async () => {
+    expect(guessSize(titled).cols).toBe(85);
+    const q = question(await read(titled));
+    expect([q.prompt, q.choices.map((c) => c.label)]).toEqual(["Do you want to proceed?", ["Yes", "No"]]);
+    // Named without jumps, accents and all; and one that stops at the name says nothing.
+    expect(guessSize(bytes(`${"─".repeat(60)} Café ──\r\n`)).cols).toBe(68);
+    expect(guessSize(bytes(`${"─".repeat(60)} Café\r\n`)).cols).toBe(null);
+  });
+
+  it("what a prompt is about leaves out the rules round its command", () => {
+    const detail = ["Bash command", "List the disks", "", "╌".repeat(85), "lsblk", "╌".repeat(85)];
+    expect(shownDetail(detail, true)).toBe("Bash command\nList the disks\nlsblk");
+    expect(shownDetail(detail, false)).toBe("Bash command\nList the disks\n\nlsblk");
+    expect(shownDetail(["─".repeat(20)], true)).toBe("");
+  });
+
+  it("the size the server sends is the one it's read at, whatever its rules say", async () => {
+    tail = bytes(`${"─".repeat(50)}\r\n${"x".repeat(70)}\r\n`);
+    expect((await readScreen("pc", agent("a1", "w1", { alive: true })))?.[1]).toBe("x".repeat(50));
+    pty = { cols: 85, rows: 34 };
+    expect((await readScreen("pc", agent("a1", "w1", { alive: true })))?.[1]).toBe("x".repeat(70));
   });
 
   it("a full-screen program's height comes from its cursor moves since its last clear, and short rules say nothing", () => {

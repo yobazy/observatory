@@ -527,3 +527,26 @@ test('Given a moment worktree left detached on its merge commit, worktreeFacts()
   assert.deepEqual(remove('fix-login'), { ok: true });
   assert.deepEqual(remove('half-done'), { ok: false, reason: "half-done's PR hasn't merged" });
 });
+
+test("Given a thread that said ✅ Safe to close, a lead's ARCHIVE takes its own task at once, leaves anyone else's 30 minutes to be read, waits while it's open, and never takes one you pinned, flagged, queued a prompt for or left a draft in", async () => {
+  const { archiveHold, archiveHoldLine, ARCHIVE_REST_MS } = await import('../src/nebula/leadReport.ts');
+  const MIN = 60_000;
+  const f = (over = {}) => ({ own: false, open: false, pinned: false, flagged: false, queued: false, draft: false, rested: 0, ...over });
+  // The lead's own task: nobody else is reading it.
+  assert.equal(archiveHold(f({ own: true })), null);
+  // Yours, finished 4 minutes ago: held for the rest of the half hour.
+  const fresh = archiveHold(f({ rested: 4 * MIN }));
+  assert.equal(fresh.retry, ARCHIVE_REST_MS - 4 * MIN);
+  assert.match(fresh.why, /finished 4m ago/);
+  assert.match(archiveHoldLine(fresh), /archives it in about 26m .* don't ARCHIVE it again$/);
+  assert.match(archiveHold(f({ rested: 20_000 })).why, /under a minute ago/);
+  assert.equal(archiveHold(f({ rested: ARCHIVE_REST_MS })), null);
+  // Open in front of you, even the lead's own or long at rest: looked at again in 5 minutes.
+  assert.deepEqual(archiveHold(f({ own: true, open: true, rested: 90 * MIN })), { why: 'the user has it open', retry: 5 * MIN });
+  // A sign you mean to come back: yours to close, however long it rests.
+  for (const k of ['pinned', 'flagged', 'queued', 'draft']) {
+    const h = archiveHold(f({ own: true, rested: 90 * MIN, [k]: true }));
+    assert.equal(h.retry, null, k);
+    assert.match(archiveHoldLine(h), /it's theirs to close, don't ARCHIVE it again$/, k);
+  }
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { afterKeys, forgetKeys, isReport, noteKeys, rubOut, unsentLine } from '../src/nebula/typed.ts';
+import { afterKeys, forgetKeys, isReport, noteKeys, promptKeys, rubOut, unsentLine } from '../src/nebula/typed.ts';
 
 test('keys typed build up the line, and Enter empties it', () => {
   assert.equal(afterKeys('', 'cool yeah'), 'cool yeah');
@@ -52,4 +52,17 @@ test("the terminal's own mouse and focus reports aren't keys", () => {
   noteKeys('t-report', '\x1b[<35;1;1M');
   assert.equal(unsentLine('t-report'), 'draft', 'a mouse move leaves the draft known');
   forgetKeys('t-report');
+});
+
+test('a prompt goes to Codex as a paste, so the Enter after it sends it', () => {
+  // Codex reads fast keystrokes as a paste and the Enter after them as a
+  // line break in it; a real paste leaves the Enter a submit.
+  assert.equal(promptKeys('codex', 'ship it'), '\x1b[200~ship it\x1b[201~');
+  assert.equal(promptKeys('codex', 'one\ntwo'), '\x1b[200~one\ntwo\x1b[201~');
+  // Claude Code folds a pasted line into a placeholder, so one line is typed.
+  assert.equal(promptKeys('claude', 'ship it'), 'ship it');
+  assert.equal(promptKeys('claude', 'one\ntwo'), '\x1b[200~one\ntwo\x1b[201~');
+  assert.equal(promptKeys(undefined, 'ls'), 'ls');
+  // What's on the line is told the same either way.
+  assert.equal(afterKeys('', promptKeys('codex', 'ship it')), 'ship it');
 });

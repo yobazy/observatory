@@ -1,6 +1,8 @@
 // The menus the strip under the reply box opens (StripMenus.tsx): a thread's
 // permission mode and its model and effort, each choice with a line saying
 // what it does and a number key, and what picking one does to the thread.
+// The model menu is short: a row a model with a few words beside it, then
+// the efforts as one scale, weakest first.
 // Kept free of the app so its tests run under plain Node.
 //
 // What reaches a running thread, checked against Claude Code 2.1.347:
@@ -24,9 +26,10 @@ import type { AgentKind } from "./types";
 export const NEW_THREADS = "Applies to new threads in this project";
 
 /** The model menu's footer. */
-export const REREAD = "Switching re-reads the whole thread, which uses more of your plan.";
-export const SAVED_DEFAULT = "Claude Code also keeps it as its default for new sessions.";
-export const KEEP_DEFAULT = "To keep your default, start a new thread on this model instead.";
+export const REREAD = "Switching model re-reads the whole thread.";
+export const SAVED_DEFAULT = "Claude Code keeps your pick as its new default.";
+/** Said when the footer is pointed at. */
+export const KEEP_DEFAULT = "A re-read uses more of your plan. To keep your default, start a new thread on this model instead.";
 
 /** Past this much of its context used, a model switch asks first. */
 export const CONFIRM_PCT = 50;
@@ -62,10 +65,10 @@ export function modeRows(kind: AgentKind, level: PermissionLevel): MenuRow<Permi
 
 /** Claude Code's `--model` and `/model` aliases, as its picker offers them. */
 export const CLAUDE_MODELS = [
-  { id: "opus", label: "Opus", line: "For complex work and everyday tasks." },
-  { id: "fable", label: "Fable", line: "For the hardest problems. Costs the most." },
-  { id: "sonnet", label: "Sonnet", line: "Quicker and cheaper, for simpler tasks." },
-  { id: "haiku", label: "Haiku", line: "Fastest and cheapest, for quick answers." },
+  { id: "opus", label: "Opus", line: "Complex and everyday work" },
+  { id: "fable", label: "Fable", line: "Hardest problems, costs the most" },
+  { id: "sonnet", label: "Sonnet", line: "Quicker and cheaper" },
+  { id: "haiku", label: "Haiku", line: "Fastest, for quick answers" },
 ] as const;
 
 const EFFORT_LINES: Record<string, string> = {
@@ -80,8 +83,16 @@ const EFFORT_LINES: Record<string, string> = {
 
 function effortLine(kind: AgentKind, level: string): string {
   const line = EFFORT_LINES[level] ?? "";
-  return kind === "claude" && level === "max" ? `${line} Claude Code keeps it for this session only.` : line;
+  return kind === "claude" && level === "max" ? `${line} This session only.` : line;
 }
+
+/** A level as the scale says it: "xhigh" → "XHigh". */
+export function effortLabel(level: string): string {
+  return level === "xhigh" ? "XHigh" : level.charAt(0).toUpperCase() + level.slice(1);
+}
+
+/** Said under the scale when the thread was started on no effort of its own. */
+export const OWN_EFFORT = "On the CLI's own default.";
 
 const FAMILY = /opus|sonnet|haiku|fable/i;
 
@@ -96,6 +107,8 @@ export interface ModelMenu {
   models: MenuRow[];
   efforts: MenuRow[];
   footer: string[];
+  /** Said when the footer is pointed at. */
+  hint: string | null;
 }
 
 /** The model menu for a thread of `kind` on `model` (the log's `ran` when
@@ -116,14 +129,38 @@ export function modelMenu(i: { kind: AgentKind; model: string | null; effort: st
       ? spec.efforts.map((e, n) => ({
           id: e,
           key: String(models.length + n + 1),
-          label: e,
+          label: effortLabel(e),
           line: effortLine(i.kind, e),
           current: e === i.effort,
           note,
         }))
       : [];
   if (!models.length && !efforts.length) return null;
-  return { live, models, efforts, footer: live ? [REREAD, SAVED_DEFAULT, KEEP_DEFAULT] : [] };
+  // Said once under the menu, not on every row.
+  return { live, models, efforts, footer: live ? [REREAD, SAVED_DEFAULT] : note ? [note] : [], hint: live ? KEEP_DEFAULT : null };
+}
+
+/** Where the highlight goes for an arrow key. `groups` is each group's row
+ *  count in order, and whether it's a scale: ↑↓ step through rows and treat
+ *  a scale as one stop (landing on `current`, its ticked level, else its
+ *  first), and ←→ step along a scale without leaving it. */
+export function moveHover(groups: { rows: number; scale?: boolean; current?: number }[], hover: number, key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"): number {
+  const spans = groups.reduce<{ from: number; rows: number; scale: boolean; current: number }[]>((all, g) => {
+    const from = all.length ? all[all.length - 1].from + all[all.length - 1].rows : 0;
+    return g.rows ? [...all, { from, rows: g.rows, scale: !!g.scale, current: g.current ?? 0 }] : all;
+  }, []);
+  const at = spans.findIndex((g) => hover >= g.from && hover < g.from + g.rows);
+  if (at < 0) return hover;
+  const g = spans[at];
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    if (!g.scale) return hover;
+    return Math.max(g.from, Math.min(g.from + g.rows - 1, hover + (key === "ArrowRight" ? 1 : -1)));
+  }
+  const down = key === "ArrowDown";
+  if (!g.scale && (down ? hover + 1 < g.from + g.rows : hover - 1 >= g.from)) return hover + (down ? 1 : -1);
+  if (spans.length === 1 && g.scale) return hover;
+  const to = spans[(at + (down ? 1 : spans.length - 1)) % spans.length];
+  return to.scale ? to.from + to.current : down ? to.from : to.from + to.rows - 1;
 }
 
 export interface Change {

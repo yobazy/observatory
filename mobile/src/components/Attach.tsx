@@ -71,7 +71,7 @@ export function AttachButton({ hostId, agentId, size = 40 }: { hostId: string; a
         title="Attach to your reply"
         groups={[
           [
-            { label: "Photo library", detail: "Photos and videos, several at once", onPress: () => setTimeout(() => void pick("library"), 350) },
+            { label: "Photo library", note: "Photos and videos, several at once", onPress: () => setTimeout(() => void pick("library"), 350) },
             { label: "Take a photo or video", onPress: () => setTimeout(() => void pick("camera"), 350) },
           ],
         ]}

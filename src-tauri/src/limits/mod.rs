@@ -8,8 +8,10 @@
 //! at most once per 5 minutes, whoever asks (a refresh click included); a
 //! failure backs off from 30 s, doubling to 15 minutes; a 429 waits its
 //! Retry-After; a refused token isn't sent again for 15 minutes unless the
-//! token changes. The clients decide when to ask (start, focus, every 15
-//! minutes while someone looks).
+//! token changes. A window that has reset since it was read is read again
+//! without the 5-minute wait, and until then answered as started again at
+//! 0. The clients decide when to ask (start, focus, every 15 minutes while
+//! the window shows, and when a reset passes).
 
 mod claude;
 mod codex;
@@ -61,6 +63,47 @@ pub struct Windows {
     /// Only when the plan has neither a session nor a week (a spend cap).
     pub monthly: Option<Window>,
     pub extra: Option<Extra>,
+}
+
+impl Windows {
+    fn each(&self) -> impl Iterator<Item = &Window> {
+        [
+            &self.session,
+            &self.weekly,
+            &self.fable_weekly,
+            &self.monthly,
+        ]
+        .into_iter()
+        .flatten()
+    }
+
+    /// Whether a window read at `read` has reset since: what was read is
+    /// no longer how things stand.
+    pub(crate) fn reset_since(&self, read: u64, now: u64) -> bool {
+        self.each()
+            .filter_map(|w| w.resets_at)
+            .any(|at| read < at && at <= now)
+    }
+
+    /// The windows as they stand at `now`: one whose reset has passed has
+    /// started again at 0, as Codex's do (codex.rs).
+    pub(crate) fn rolled(mut self, now: u64) -> Self {
+        for w in [
+            &mut self.session,
+            &mut self.weekly,
+            &mut self.fable_weekly,
+            &mut self.monthly,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if w.resets_at.is_some_and(|at| at <= now) {
+                w.used_percent = 0.0;
+                w.resets_at = None;
+            }
+        }
+        self
+    }
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -252,7 +295,9 @@ pub async fn plan_limits(refresh: bool, state: &LimitsState) -> Result<Report, S
             }
         }
     }
-    let claude = cache.claude.clone().expect("read above");
+    // The cache keeps what was read; the answer is how it stands now.
+    let mut claude = cache.claude.clone().expect("read above");
+    claude.windows = claude.windows.rolled(now_ms());
     let (live, why) = (cache.codex.clone(), cache.codex_why.clone());
     drop(cache);
     let codex = tauri::async_runtime::spawn_blocking(move || {

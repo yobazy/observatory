@@ -34,6 +34,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { Agent } from "@shared/nebula/types";
 import { heldAtPrompt, type Entry } from "@shared/nebula/transcript";
 import { BOOTING_MS } from "@shared/nebula/queuegate";
+import { promptKeys } from "@shared/nebula/typed";
 import { conn } from "./conns";
 import { errText } from "./hostClient";
 import { getApp, liveOf, online, subscribe } from "./store";
@@ -571,7 +572,7 @@ async function run(id: string, token: number) {
       if (!upNow(hostId)) return void patch(id, { step: "offline" });
       typedAt.set(key, timing.now());
       try {
-        await within(KEY_MS, c.sendInput(session, it.text.includes("\n") ? `\x1b[200~${it.text}\x1b[201~` : it.text));
+        await within(KEY_MS, c.sendInput(session, promptKeys(liveAgent(hostId, agentId)?.kind, it.text)));
       } catch (e) {
         if (e instanceof TimedOut) return fail(id, `${name} didn't answer as it was typed, so it may be in its terminal's input. Check, then Retry or Edit.`);
         return lost(id, "type", e);
