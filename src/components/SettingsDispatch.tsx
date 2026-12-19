@@ -8,7 +8,7 @@ import { DEFAULT_STALE_DAYS, DEFAULT_TRIAGE_COMMAND } from "../nebula/triage";
 import { DEFAULT_TASK_BUDGET } from "../nebula/stuck";
 import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
 import { DEFAULT_PARK_DAYS } from "../nebula/park";
-import { DEFAULT_CAP, globalCap } from "../nebula/batch";
+import { setLimit } from "../nebula/machineLoad";
 import { defaultPrefixes, parsePrefixes } from "../nebula/automations";
 import { Group, InfoToggle, Setting, Switch, TextSetting } from "./SettingsKit";
 
@@ -51,20 +51,21 @@ export function DispatchSettings() {
               Sessions at once
             </label>
             <span className="setting-hint">
-              How many sessions work at the same time, however they were started. Past it, dispatched tasks wait and
-              start as others finish, and New task offers to wait too. A Shared project's own limit applies as well.
+              The most that work at the same time on each machine, however they were started. Automatic goes by its
+              cores and memory, 4 to 12. A task also waits while its machine is low on memory or disk, and says so. A
+              Shared project's own limit applies as well.
             </span>
           </div>
           <select
             id="set-dispatch-cap"
             className="setting-input"
-            value={String(globalCap(prefs.dispatchCap))}
-            onChange={(e) => void savePrefs({ ...prefs, dispatchCap: Number(e.target.value) })}
+            value={String(setLimit(prefs.dispatchCap) ?? "")}
+            onChange={(e) => void savePrefs({ ...prefs, dispatchCap: Number(e.target.value) || undefined })}
           >
+            <option value="">Automatic</option>
             {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
               <option key={n} value={n}>
                 {n}
-                {n === DEFAULT_CAP ? " (default)" : ""}
               </option>
             ))}
           </select>

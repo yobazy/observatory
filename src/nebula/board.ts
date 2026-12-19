@@ -5,7 +5,8 @@
 // renders it and batchRunner.ts fires the summary.
 // Value imports name their .ts files: the tests load this module in Node.
 import { urgency } from "./store.ts";
-import { occupies, type Batch, type BatchTask } from "./batch.ts";
+import type { Batch, BatchTask } from "./batch.ts";
+import { occupies, waitingWords, type Wait } from "./launchOrder.ts";
 import type { Agent } from "./types";
 
 /** Where a task stands, from the board's side:
@@ -163,7 +164,7 @@ export function boardRows(
  *    block, a session that stopped, a task a budget holds).
  *  - review: its session finished its turn, and nobody has checked it off.
  *  - running: a session is on it, or its launch is out.
- *  - next: waiting for a slot, or on your own list.
+ *  - next: waiting for room, or on your own list.
  *  - done: checked off, archived, gone or cancelled. */
 export type Group = "needs" | "review" | "running" | "next" | "done";
 
@@ -294,7 +295,7 @@ export interface Summary {
   settled: boolean;
   /** Sessions on it, or starting. */
   working: number;
-  /** Waiting for a slot. */
+  /** Waiting for room (launchOrder.ts). */
   pending: number;
   done: number;
   needsYou: number;
@@ -349,11 +350,11 @@ export function batchSummary(
 }
 
 /** The Dispatch dialog's line, from the same counts as the board:
- *  "2 working · 1 waiting for a slot · 1 done · 1 needs you". */
-export function dispatchedLine(s: Summary): string {
+ *  "2 working · 1 waiting: memory is low on pc · 1 done · 1 needs you". */
+export function dispatchedLine(s: Summary, waits: ReadonlyMap<string, Wait>): string {
   return [
     s.working && `${s.working} working`,
-    s.pending && `${s.pending} waiting for a slot`,
+    s.pending && waitingWords(s.pending, waits),
     s.done && `${s.done} done`,
     s.needsYou && `${s.needsYou} ${s.needsYou === 1 ? "needs" : "need"} you`,
     s.failed && `${s.failed} failed`,

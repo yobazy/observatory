@@ -275,7 +275,7 @@ function seedBoard() {
     const p4 = cardFor("p4");
     if (p4 && p4.dailyBudget === undefined) saveCard("p4", { ...p4, dailyBudget: 1 });
   } catch {
-    // Without the card the held task shows as waiting for a slot.
+    // Without the card the held task shows as waiting.
   }
   const today: Batch = {
     id: "mock-board-today",

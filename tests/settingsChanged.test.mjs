@@ -32,8 +32,8 @@ test('a typed command, a picked number and a segmented choice each compare with 
   assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 7 } }), false);
   assert.equal(changed('triage-stale', { prefs: { triageStaleDays: 3 } }), true);
   assert.equal(changed('task-budget', { prefs: { taskBudget: 25 } }), true);
-  // The cap is read as the app reads it: nonsense is the default, 4.
-  assert.equal(changed('dispatch-cap', { prefs: { dispatchCap: 4 } }), false);
+  // The cap is read as the app reads it: nonsense is the default, Automatic.
+  assert.equal(changed('dispatch-cap', { prefs: {} }), false);
   assert.equal(changed('dispatch-cap', { prefs: { dispatchCap: 0 } }), false);
   assert.equal(changed('dispatch-cap', { prefs: { dispatchCap: 8 } }), true);
   assert.equal(changed('app-mode', { prefs: { mode: 'system' } }), false);

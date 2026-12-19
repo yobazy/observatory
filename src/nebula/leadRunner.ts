@@ -13,7 +13,9 @@ import { worktreeName } from "./branches";
 import { worktreeFacts } from "./leadWorktrees";
 import { byLead, fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
-import { allBatches, globalCap, queueNewTask, workingNow } from "./batch";
+import { allBatches, queueNewTask } from "./batch";
+import { waitsNow } from "./launchRoom";
+import { readLoad } from "./machineLoadWatch";
 import { holdOn, holds, holdText } from "./budgetHold";
 import { isPreview, readSettings, request } from "./client";
 import {
@@ -436,6 +438,8 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
   const level = levelOf(allCards()[projectId]?.lead ?? lead);
   // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
   const checked = await archiveChecks(projectId, actions);
+  // So a START's line says whether it waits, not that nobody has looked.
+  if (actions.some((a) => a.kind === "start" || a.kind === "release")) await readLoad(getState().machineOf[projectId] ?? null, 10_000);
   const context = (): DecideContext => {
     const s = getState();
     const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
@@ -480,12 +484,7 @@ async function act(leadId: string, projectId: string, lead: CardLead, n: number,
       const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, ...(at !== undefined ? { replyAt: at } : {}) };
       updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
       void import("./batchRunner").then((m) => m.kickBatches());
-      const s = getState();
-      const working = workingNow(
-        allBatches().flatMap((b) => b.tasks),
-        s.agents,
-      );
-      return { full: working >= globalCap(s.prefs.dispatchCap) ? working : null };
+      return { why: waitsNow().get(rec.taskId)?.why ?? null };
     },
     nudge: async (agentId, message) => {
       await enqueue(getState().agents[agentId], message, { stay: true });

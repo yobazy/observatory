@@ -4,7 +4,8 @@ import { createAgent, defaultKind, enabledKinds } from "../nebula/actions";
 import { flash, getState, listedProject, setState, sortedProjects, useAppState } from "../nebula/store";
 import { attemptBranches, fanOut, openCompare } from "../nebula/fanout";
 import { suggestBranch } from "../nebula/branches";
-import { capNote, globalCap, queueNewTask, useBatches, workingNow } from "../nebula/batch";
+import { queueNewTask } from "../nebula/batch";
+import { sentence, useWaitFor } from "../nebula/launchRoom";
 import { withAskLine } from "../nebula/leadAsk";
 import { newWorktree, worktreeRow } from "../nebula/worktrees";
 import { track, trackStart, useMetricsScreen } from "../nebula/metricsDesktop";
@@ -192,11 +193,9 @@ export function LaunchDialog({
   const from = useFrom({ project, card: (projectId && cards[projectId]) || null, settings, worktrees, fanning, linkedPr: issue.linked?.kind === "pr" ? issue.linked.number : null });
   const onPr = !!from.prHead && where === NEW_WORKTREE;
   const attempts = fanning ? attemptBranches(effectiveBranch.trim() || "attempt", kinds, copies) : [];
-  // Every slot taken: a plain task can wait in Dispatch's line instead, and
-  // start when one frees. Fan-outs, presets and moves only start now.
-  const batches = useBatches();
-  const working = workingNow(batches.flatMap((b) => b.tasks), state.agents);
-  const full = capNote(working, globalCap(state.prefs.dispatchCap));
+  // No room on its machine: a plain task can wait in Dispatch's line instead,
+  // and start when there is. Fan-outs, presets and moves only start now.
+  const full = useWaitFor(runProject);
   // A care level belongs to the thread, which a queued task doesn't have yet,
   // so one set here starts now. So do a linked issue and a picked model.
   const canWait =
@@ -220,7 +219,7 @@ export function LaunchDialog({
     runOn.remember();
     onStarted?.("dispatch");
     kickBatches();
-    flash(`Queued in ${project?.name}: it starts when a slot frees. It's on the Dispatch board meanwhile.`, 5000);
+    flash(`Queued in ${project?.name}${full ? `: ${full}` : ""}. It's on the Dispatch board until it starts.`, 6000);
     started();
   }
 
@@ -516,7 +515,8 @@ export function LaunchDialog({
 
         {full && (
           <p className="dialog-note launch-cap" role="status">
-            {canWait ? full : `${working} running, past the cap; this starts now.`}
+            {sentence(full)}
+            {canWait ? ", so this will wait in Dispatch's queue." : "; this starts now all the same."}
           </p>
         )}
 
@@ -568,9 +568,9 @@ export function LaunchDialog({
               className="btn btn-primary"
               onClick={wait}
               disabled={busy || unpicked || !!cantRun}
-              title="Wait in Dispatch's queue and start when a running session finishes (⌘↵)"
+              title="Wait in Dispatch's queue and start when there's room (⌘↵)"
             >
-              Wait for a slot
+              Wait for room
             </button>
           )}
           <button

@@ -192,3 +192,22 @@ fn deleting_moving_away_or_emptying_a_file_is_a_removal() {
         assert_eq!(paths(cmd), want, "{cmd}");
     }
 }
+
+#[test]
+fn a_command_that_waits_for_its_turn_names_the_same_files() {
+    assert_eq!(
+        paths("observatory heavy --kind build -- cp a.txt /Users/me/code/blog/b.txt"),
+        paths("cp a.txt /Users/me/code/blog/b.txt")
+    );
+    let calls =
+        super::super::nebula_calls("observatory heavy -- nebula spawn --project 'bill ing' x");
+    assert_eq!(
+        calls,
+        super::super::nebula_calls("nebula spawn --project 'bill ing' x")
+    );
+    assert_eq!(calls.len(), 1);
+    // Said to nebula, it hides nothing: the project is still seen.
+    let calls =
+        super::super::nebula_calls("nebula spawn fix observatory heavy --project billing -- it");
+    assert_eq!(calls[0].project.as_deref(), Some("billing"));
+}

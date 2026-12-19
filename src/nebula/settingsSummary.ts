@@ -9,7 +9,7 @@ import type { Cards } from "./cards";
 import type { UpdateState } from "./updates";
 import { lookOf } from "./palettes.ts";
 import { termFont } from "./termfont.ts";
-import { globalCap } from "./batch.ts";
+import { setLimit } from "./machineLoad.ts";
 import { PERMISSIONS_DEFAULT, permissionOf, type PermissionLevel } from "./cards.ts";
 import { careDefaultOf } from "./care.ts";
 import { leadState } from "./lead.ts";
@@ -106,8 +106,9 @@ function dispatch(prefs: DesktopPrefs): string {
     ["parking", prefs.parkOn === true],
   ];
   const on = passes.filter(([, v]) => v).map(([w]) => w);
-  const cap = globalCap(prefs.dispatchCap);
-  const head = cap === 1 ? "One session works at a time" : `Up to ${cap} sessions work at once`;
+  const cap = setLimit(prefs.dispatchCap);
+  const head =
+    cap === null ? "Tasks start while their machine has room" : `Up to ${cap} ${cap === 1 ? "session works" : "sessions work"} at once on each machine`;
   if (!on.length) return `${head}; triage, the check before done and parking are off.`;
   return `${head}; ${listWords(on)} ${on.length === 1 ? "is" : "are"} on.`;
 }

@@ -138,6 +138,8 @@ fn simple(seg: &[String], out: &mut Vec<PathWord>) {
             });
         if assigns {
             i += 1;
+        } else if let Some(n) = crate::load::command_in(&args[i..]) {
+            i += n;
         } else if WRAPPERS.contains(&name(w)) {
             let timeout = name(w) == "timeout";
             i += 1;

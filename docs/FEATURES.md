@@ -631,6 +631,41 @@ errors come through afterwards if they still apply. On the phone choose immediat
 threads. The **Morning brief** covers overnight work and what needs you, with the Matrix's
 top idea when available. The assistant’s home server sends check-ins and the brief.
 
+## What a machine has room for
+
+Many threads can be open at once; what runs out is memory and disk. Observatory watches those on
+each machine, and says so when something waits.
+
+- **Tasks start while their machine has room.** A task in Dispatch's queue (from a list, a lead, a
+  marked moment or New task) starts unless its machine is low on memory or disk, or at its thread
+  limit. Memory is low under a tenth of the machine's (1.5 to 4 GB), or twice that when a Linux
+  machine's swap is full, and never holds the only thread there; each thread started in the last minute counts as 1 GB more. Disk is low under 4% free (5 to
+  20 GB) where the project's worktrees go. Each machine is judged on its own, so a task held on pc
+  holds nothing on this Mac, and the next task in line goes ahead of one that can't.
+- **The wait says what's short**: "Waiting: memory is low on pc (2 GB of 31 GB free)" on the board,
+  with **Start anyway**. New task says it before you start, a note says it when a task is queued,
+  and a lead hears it.
+- **Settings › Dispatch & automations › Sessions at once** is the most that work at once on each
+  machine. **Automatic**, the default, goes by its cores and memory, between 4 and 12.
+- **Full builds take turns.** In a Claude Code thread, `cargo build`, `test`, `clippy`, `check`,
+  `bench`, `doc`, `install` and `nextest` wait for a turn: one at a time on a machine, two with 24 GB
+  of memory or more. The thread sees why it waits ("waiting: 2 heavy steps are running on pc (cargo
+  test in fix-login, …)"). A turn is let go when its command ends, even if it's killed. A wait gives
+  up after 20 minutes with exit code 75, having run nothing, and so does a build at once when its
+  disk has under 5 GB free. Any other heavy command can join with
+  `observatory heavy -- <command>`; `observatory heavy` alone lists the turns; and
+  `OBSERVATORY_HEAVY=off` skips them. Other agents' threads can use the command if it's on their PATH.
+- **Finished threads clean up after themselves.** When a worktree is removed, the servers its
+  threads started are stopped. When its PR merged but it stays (it has a `.env`, say), its servers
+  are stopped and its build output (`target`, `dist`, `.next` and the like, where git ignores them)
+  is deleted. Only what those threads started in that worktree is stopped, told by the
+  thread's id in its environment and never by name, so a helper other projects share stays. A merged
+  worktree with uncommitted or newer work is left alone, and so is build output holding a git
+  repository. A note says what went.
+- **Each machine's memory and disk** show in the status bar's **Machines** item and in **Settings ›
+  Machines**, amber when low, with the builds under way and how many wait.
+
+
 ## Settings
 
 Open it with `⌘,`.
