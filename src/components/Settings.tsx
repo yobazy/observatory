@@ -9,7 +9,7 @@ import { ChangedRows, Group, Rows } from "./SettingsKit";
 import { flash, getState, setState, useAppState } from "../nebula/store";
 import { setSidebarPrefs, useSidebarPrefs } from "../nebula/sidebarLayout";
 import { AutomationsSettings, DispatchSettings } from "./SettingsDispatch";
-import { AGENTS_HEAD, dataRows, EXPERIMENTAL, loadSettings, MACHINE_ROWS, SESSIONS, TUI_APPEARANCE, TUI_BEHAVIOUR, TUI_SOUNDS, WORKTREES, writeProjectSetting, writeSetting, type Row, type Settings } from "../nebula/settings";
+import { AGENTS_HEAD, dataRows, loadSettings, MACHINE_ROWS, SESSIONS, TUI_APPEARANCE, TUI_BEHAVIOUR, TUI_SOUNDS, WORKTREES, writeProjectSetting, writeSetting, type Row, type Settings } from "../nebula/settings";
 import { savePrefs } from "../nebula/theme";
 import { Shortcuts } from "./SettingsHotkeys";
 import { Updates } from "./SettingsUpdates";
@@ -161,14 +161,12 @@ export function SettingsView() {
       <PrivacySettings />
     ) : t === "Shortcuts" ? (
       <Shortcuts />
-    ) : t === "Terminal app" ? (
+    ) : (
       <>
         <Group title="How it looks">{rows(TUI_APPEARANCE)}</Group>
         <Group title="How it behaves">{rows(TUI_BEHAVIOUR)}</Group>
         <Group title="Sounds">{rows(TUI_SOUNDS)}</Group>
       </>
-    ) : (
-      <Group>{rows(EXPERIMENTAL)}</Group>
     );
 
   const nothing = found && !find.pages && (scope ? found[scope] === 0 : Object.values(found).every((n) => n === 0));
@@ -176,7 +174,7 @@ export function SettingsView() {
     <section className="settings" aria-labelledby="settings-title">
       <header className="usage-head top-band" data-tauri-drag-region>
         <div data-tauri-drag-region>
-          <h1 id="settings-title" title="Shared with the nebula TUI: a change here shows up there, and the other way round.">
+          <h1 id="settings-title" title="Shared with nebula's terminal app: a change here shows up there, and the other way round.">
             Settings
           </h1>
         </div>

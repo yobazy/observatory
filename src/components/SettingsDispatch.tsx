@@ -155,32 +155,6 @@ export function DispatchSettings() {
             </Setting>
           </>
         )}
-        <Setting id="triage-stale">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-triage-stale">
-              Stale after
-            </label>
-            <span className="setting-hint">
-              A thread unchanged this long is stale: last in the queue, and marked in Stages.
-            </span>
-          </div>
-          <select
-            id="set-triage-stale"
-            className="setting-input"
-            value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
-            onChange={(e) => {
-              const days = Number(e.target.value);
-              void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
-            }}
-          >
-            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === 1 ? "day" : "days"}
-                {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
-              </option>
-            ))}
-          </select>
-        </Setting>
         <Setting id="tagger">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-tagger">
@@ -255,7 +229,7 @@ export function DispatchSettings() {
               Check before done
             </label>
             <span className="setting-hint">
-              When a turn ends with changes, its checks run and a reviewer reads the work.{" "}
+              When a turn ends with changes, its checks run, then a read-only reviewer.{" "}
               <More>
                 A pass shows it as done and checked; a fail
                 goes back to the thread once. Each review is a model call. Only turns that end while the app is open are checked.
@@ -289,6 +263,32 @@ export function DispatchSettings() {
             suggestions={[DEFAULT_REVIEW_COMMAND, CODEX_REVIEW_COMMAND]}
             onCommit={(v) => void savePrefs({ ...prefs, reviewCommand: v || undefined })}
           />
+        </Setting>
+        <Setting id="triage-stale">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-triage-stale">
+              Stale after
+            </label>
+            <span className="setting-hint">
+              A thread unchanged this long is stale: last in the queue, and marked in Stages.
+            </span>
+          </div>
+          <select
+            id="set-triage-stale"
+            className="setting-input"
+            value={String(prefs.triageStaleDays ?? DEFAULT_STALE_DAYS)}
+            onChange={(e) => {
+              const days = Number(e.target.value);
+              void savePrefs({ ...prefs, triageStaleDays: days === DEFAULT_STALE_DAYS ? undefined : days });
+            }}
+          >
+            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
+              <option key={n} value={n}>
+                {n} {n === 1 ? "day" : "days"}
+                {n === DEFAULT_STALE_DAYS ? " (default)" : ""}
+              </option>
+            ))}
+          </select>
         </Setting>
         <Setting id="park-on">
           <div className="setting-text">

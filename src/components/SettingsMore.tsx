@@ -280,7 +280,7 @@ export function StartingAgents() {
         <div className="setting-text">
           <span className="setting-label">What each agent gets at launch</span>
           <span className="setting-hint">
-            nebula passes the model and effort. Plan mode and permission flags wait on nebula, so a task that stops at its plan is told so in its prompt.
+            nebula passes the model and effort where the agent takes them. Plan mode and permission flags wait on nebula, so a task that stops at its plan is told so in its prompt.
           </span>
         </div>
         <details className="setting-more">

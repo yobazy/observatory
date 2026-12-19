@@ -674,27 +674,29 @@ Open it with `⌘,`.
 
 Night-blue surfaces with ivory text by default, and the same design by day in Light (ivory pages,
 ink-blue text). Every one of the TUI's settings, written to the same files the same way, so a change in either
-app shows up in the other. Rows that only affect the TUI's look are tagged. Six themes set the
+app shows up in the other. The ones only the TUI uses are on a page of their own, **Terminal app**. Six themes set the
 window's surfaces, text and accent: Night watch (the default), Graphite (plain greys), Dusk (plum
 and rose), Moss (deep green), Ember (warm charcoal and amber) and Tide (deep teal). Each comes in
 System, Dark, Black and Light, and the terminal follows. The iPhone app has the same six in its own
 Settings. The accent is the theme's own unless you pick another, and those accents are shared with
-the TUI's theme. The terminal's font is picked by seeing each one set the same text, and `⌘+`/`⌘−`
+the TUI's theme. Each terminal font says its own name, and the one you pick sets a sample under them; `⌘+`/`⌘−`
 size it from anywhere.
 
-Settings lists its sections down the side under Look (Appearance), Work (Sessions, Reading &
-previews, Dispatch & automations, Agents, Quick commands, Leads), Projects, Machines, Connections (n8n) and System (Updates,
-Notifications, Privacy, Shortcuts, Experimental). Each group of settings sits in its own card. In a
-narrow window, or on the phone, the list becomes a menu above the settings.
+Settings takes the whole window beside the rail, so its sections are the only list on screen: App
+(Appearance, Notifications, Shortcuts, Privacy, Updates), Work (Sessions, Reading & previews, Agents,
+Dispatch & automations, Leads, Quick commands), Connections (Machines, n8n), Advanced (Terminal app)
+and Projects. Every row says what it does in a line, with **More** where there's more to know. A row
+changed from its default has a dot, and a ↺ when you're on it; **Changed settings** shows only those.
+Search finds rows, what's behind More, and projects by name. In a narrow window, or on the phone, the
+list becomes a menu above the settings.
 
-**Projects** lists **Defaults** and then every project, with its icon (and Home, when Home is a plain
-folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
+**Projects** lists **Defaults** and then six projects, with the one you're in among them; **Show all**
+opens the rest, with a box to find one (Home is there too, when it's a plain folder). A project's page holds all of its settings: what lives there (for Dispatch), its Run and Open
 commands, where tasks run and the branch new work starts from, push after every turn, shared files, worktree scripts, Permissions (ask me, reviewer
 approves, run free), Care, keeping threads to the project, its checks, a daily budget and Home. Each saves as you change it; a project without settings yet shows the ones drafted
 from its CLAUDE.md or README, saved with your first change. **Defaults** sets Permissions and Care for
 every project that doesn't pick its own, and lists the ones that do. On a project's page those
-pickers start with **Use global (Ask me)** and say **Global default: Ask me** under it, with a link
-there. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
+pickers start with **Default (Ask me)**, with **Edit default** beside it. **Project settings…** in a project's right-click menu opens its page, and so does the **…**
 in the project's header, whose items go straight to its Permissions, Care, Checks and Lead. A thread
 whose project runs free or has a reviewer approving shows it in its top band; click it for that row.
 

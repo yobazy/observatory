@@ -111,7 +111,7 @@ export const LAUNCH: Record<AgentKind, LaunchSpec> = {
     bin: "pi",
     modelFlag: "--model",
     effort: { flag: "--thinking" },
-    efforts: ["off", "minimal", "low", "medium", "high", "xhigh"],
+    efforts: ["off", "minimal", "low", "medium", "high", "xhigh", "max"],
     planArgs: null,
     prompt: { mode: "argv" },
     separator: false,

@@ -99,7 +99,7 @@ export function ColorTheme({ settings, save }: { settings: Settings; save: (k: s
         <span className="setting-label" id="accent-label">
           Accent
         </span>
-        <span className="setting-hint">Default is the theme’s own. The others are shared with the TUI’s theme.</span>
+        <span className="setting-hint">Default is the theme’s own. The others are shared with the terminal app.</span>
       </div>
       <div className="swatches" role="radiogroup" aria-labelledby="accent-label">
         {THEMES.map((t) => (

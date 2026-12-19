@@ -197,7 +197,7 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
           )}
 
           {project && (
-            <Group title="Commands" note="saved in nebula's settings, shared with the TUI">
+            <Group title="Commands" note="saved in nebula's settings, shared with the terminal app">
               <Setting id="project-run">
                 <div className="setting-text">
                   <label className="setting-label" htmlFor="set-run">
@@ -211,10 +211,9 @@ export function ProjectPage({ target, saved, settings, onCommands }: { target: P
                 <div className="setting-text">
                   <label className="setting-label" htmlFor="set-open">
                     Open command
-                    <span className="setting-tag">TUI</span>
                   </label>
                   <span className="setting-hint">
-                    What the TUI's ⇧O runs to open a worktree. Empty uses .nebula.json.
+                    What ⇧O runs in the terminal app. Empty uses .nebula.json.
                   </span>
                 </div>
                 <TextSetting key={`open-${key}`} id="set-open" value={projectSetting(settings, project.repo_path, "open_command")} placeholder=".nebula.json" onCommit={(v) => void commit("open_command", v)} />
@@ -358,7 +357,7 @@ function ChecksRow({ card, sources, patch }: { card: ProjectCard; sources: CardS
           Checks
         </label>
         <span className="setting-hint">
-          Run before work shows as done, one per line, then a reviewer reads the result.
+          Run before work shows as done, one per line, then a read-only reviewer.
         </span>
         {on && prefs.reviewOn !== true && (
           <span className="setting-hint">Check before done is off in Settings, so only Careful threads are checked.</span>

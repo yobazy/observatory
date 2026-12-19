@@ -17,7 +17,7 @@ export function AgentTable({ settings, save }: { settings: Settings; save: (k: s
         {harnessRows().map((h) => {
           const cell = (end: string) => {
             const row = h.rows.find((r) => r.key.endsWith(end));
-            return row ? <SettingRow row={row} v={value(settings, row)} save={save} of={h.title} /> : <span className="agent-none">Its own</span>;
+            return row ? <SettingRow row={row} v={value(settings, row)} save={save} of={h.title} /> : <span className="agent-none">Not settable</span>;
           };
           return (
             <div key={h.title} className="agent-line">

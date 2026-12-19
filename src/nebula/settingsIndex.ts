@@ -4,7 +4,6 @@
 // this one list.
 import {
   AGENTS_HEAD,
-  EXPERIMENTAL,
   harnessRows,
   MACHINE_ROWS,
   SESSIONS,
@@ -49,7 +48,6 @@ export function settingsEntries(): SettingEntry[] {
     ...fromData(TUI_APPEARANCE, "Terminal app", "How it looks"),
     ...fromData(TUI_BEHAVIOUR, "Terminal app", "How it behaves"),
     ...fromData(TUI_SOUNDS, "Terminal app", "Sounds"),
-    ...fromData(EXPERIMENTAL, "Experimental"),
     ...hand("Projects"),
   ];
   return all;

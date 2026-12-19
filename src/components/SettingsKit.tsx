@@ -133,7 +133,7 @@ export function SettingRow({ row, v, save, of }: { row: Row; v: unknown; save: (
     <Setting id={row.key} cell={!!of}>
       <div className="setting-text">
         <label className="setting-label" htmlFor={id}>
-          {of && `${of}: `}
+          {of && <span className="setting-of">{of}: </span>}
           {row.label}
         </label>
         <span className="setting-hint" id={hint}>

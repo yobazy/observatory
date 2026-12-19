@@ -4562,16 +4562,6 @@ td.task-last {
   color: var(--text);
   font-weight: 550;
 }
-.setting-tag {
-  margin-left: 8px;
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--faint);
-  font-size: 10px;
-  font-weight: 500;
-  vertical-align: 1px;
-}
 .setting-hint {
   color: var(--muted);
   font-size: 12px;
@@ -4584,6 +4574,7 @@ td.task-last {
   max-width: 76ch;
 }
 .setting-more-btn {
+  display: inline;
   padding: 0;
   border: 0;
   background: none;
@@ -4953,6 +4944,30 @@ td.task-last {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: 8px;
     padding: 10px 0;
+  }
+  /* With no header over them, the two fields say which they are. */
+  .agent-line .setting-cell:has(> .setting-input) > .setting-text {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-bottom: 4px;
+    clip-path: none;
+    font-size: 12px;
+  }
+  .agent-line .setting-cell :is(.setting-hint, .setting-of) {
+    display: none;
+  }
+  .agent-line .setting-cell .setting-label {
+    color: var(--faint);
+    font-weight: 400;
+  }
+  .agent-none {
+    align-self: end;
+    padding-block: 6px;
+  }
+  .agent-line .setting-cell:has(> .setting-input) > .setting-reset {
+    top: auto;
+    bottom: 3px;
   }
   .agent-line > :nth-child(2) {
     grid-area: 2 / 1;

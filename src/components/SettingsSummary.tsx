@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import type { SettingsTab } from "../nebula/settingsRows";
 import { summaryFor } from "../nebula/settingsSummary";
-import { EXPERIMENTAL, value, type Settings } from "../nebula/settings";
+import type { Settings } from "../nebula/settings";
 import { sortedProjects, useAppState } from "../nebula/store";
 import { useCards } from "../nebula/cards";
 import { useUpdateState } from "../nebula/updates";
@@ -27,7 +27,6 @@ export function SettingsPage({ tab, settings, project, children }: { tab: Settin
     agents,
     update,
     metricsHub: metricsHub(prefs)?.name ?? null,
-    experimental: EXPERIMENTAL.filter((r) => r.type === "bool" && value(settings, r) === true).map((r) => r.label),
     h24: H24,
     n8n: { instance: inst, snapshot: inst ? (n8n.snapshots[inst.id] ?? null) : null, now: Date.now() },
   });

@@ -39,8 +39,6 @@ export interface SummaryState {
   update: UpdateState;
   /** The machine workflow metrics go to (metricsDesktop.ts metricsHub), or null for this one. */
   metricsHub: string | null;
-  /** The labels of Experimental's switches that are on. */
-  experimental: string[];
   /** This machine writes times on a 24-hour clock (quietStrip.ts clock24);
    *  12-hour when unset. */
   h24?: boolean;
@@ -112,7 +110,7 @@ function dispatch(prefs: DesktopPrefs): string {
   const cap = setLimit(prefs.dispatchCap);
   const head =
     cap === null ? "Tasks start while their machine has room" : `Up to ${cap} ${cap === 1 ? "session works" : "sessions work"} at once on each machine`;
-  if (!on.length) return `${head}; triage, the check before done and parking are off.`;
+  if (!on.length) return `${head}; triage, tagging, the check before done and parking are off.`;
   return `${head}; ${listWords(on)} ${on.length === 1 ? "is" : "are"} on.`;
 }
 
@@ -215,11 +213,6 @@ function shortcuts(prefs: DesktopPrefs): string {
   return from.length ? `From any app, ${listWords(from)}; ⌘K finds anything here.` : "No hotkeys from other apps; ⌘K finds anything here.";
 }
 
-function experimental(s: SummaryState): string {
-  const on = s.experimental;
-  return on.length ? `${listWords(on)} ${on.length === 1 ? "is" : "are"} on.` : "Nothing experimental is on.";
-}
-
 /** The sentence `tab` opens with. */
 export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: SummaryState): string {
   switch (tab) {
@@ -252,8 +245,6 @@ export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: Summary
     case "Shortcuts":
       return shortcuts(prefs);
     case "Terminal app":
-      return "The nebula TUI's own settings. Nothing here changes this app.";
-    case "Experimental":
-      return experimental(state);
+      return "nebula's own terminal app. Nothing here changes this one.";
   }
 }

@@ -21,7 +21,6 @@ export const SETTINGS_TABS = [
   "Machines",
   "n8n",
   "Terminal app",
-  "Experimental",
   "Projects",
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
@@ -33,12 +32,12 @@ export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
   { title: "App", tabs: ["Appearance", "Notifications", "Shortcuts", "Privacy", "Updates"] },
   { title: "Work", tabs: ["Sessions", "Reading & previews", "Agents", "Dispatch & automations", "Leads", "Quick commands"] },
   { title: "Connections", tabs: ["Machines", "n8n"] },
-  { title: "Advanced", tabs: ["Terminal app", "Experimental"] },
+  { title: "Advanced", tabs: ["Terminal app"] },
   { title: "Projects", tabs: ["Projects"] },
 ];
 
 /** Where a tab saved before the sections came opens now. */
-const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Projects", "Project commands": "Projects" };
+const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Projects", "Project commands": "Projects", Experimental: "Terminal app" };
 
 /** The Projects section's page of defaults for every project, as
  *  `settingsProject` holds it; any other value is a card key (a project's
@@ -90,7 +89,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Appearance", "Desktop app", [
     { id: "app-mode", label: "Appearance", hint: "System follows macOS. Black is pure black, for OLED screens.", keywords: ["dark", "light", "black", "mode", "theme"] },
     { id: "app-theme", label: "Theme", hint: "The window's colors, in the appearance above. The iPhone app has the same themes, in its own Settings.", keywords: ["theme", "colors", "colours", "palette", "look", "graphite", "dusk", "moss", "ember", "tide"] },
-    { id: "color-theme", label: "Accent", hint: "Default is the theme's own. The others are shared with the TUI's theme.", keywords: ["accent", "colour", "color theme"] },
+    { id: "color-theme", label: "Accent", hint: "Default is the theme's own. The others are shared with the terminal app.", keywords: ["accent", "colour", "color theme"] },
     { id: "sidebar-cat", label: "Pet", hint: "Your pet in the window's corner: say what you want and it starts the thread. And a cat that keeps a working thread company in the Read view.", keywords: ["cat", "jaguar", "assistant", "corner", "sidebar cat"] },
     { id: "status-bar", label: "Status bar", hint: "A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon." },
     { id: "one-column-sidebar", label: "One-column sidebar", hint: "Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.", keywords: ["layout", "river", "rail"] },
@@ -137,7 +136,6 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Dispatch & automations", "Helpers", [
     { id: "triage-on", label: "Triage queue", hint: "A cheap model reads the end of each open thread that changed and says in one line what it needs from you.", keywords: ["⌘J"] },
     { id: "triage-command", label: "Triage command", hint: "The command that reads the threads. Empty uses Haiku with no tools.", parent: "triage-on" },
-    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is stale: last in the queue, and marked in Stages." },
     { id: "tagger", label: "Thread tagging", hint: "Tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
     { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. Each one is a model call." },
     { id: "suggest-command", label: "Suggestions command", hint: "The command the suggestions come from. Empty uses Haiku.", parent: "suggest-on" },
@@ -145,6 +143,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Dispatch & automations", "Finished work", [
     { id: "review-on", label: "Check before done", hint: "When a thread's turn ends with changes, the app runs the project's checks and a read-only reviewer.", keywords: ["review"] },
     { id: "review-command", label: "Review command", hint: "The command that reviews. It runs in the checkout." },
+    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is stale: last in the queue, and marked in Stages." },
     { id: "park-on", label: "Park idle threads in Ideas", hint: "A thread that finished and sat unchanged becomes an idea in its project, and its session is archived." },
     { id: "park-days", label: "Park after", hint: "How long a thread sits unchanged before it's parked.", parent: "park-on" },
   ]),
@@ -209,7 +208,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Projects", "Commands", [
     { id: "project-run", label: "Run command", hint: "What Start runs in a worktree, e.g. npm run dev.", keywords: ["dev server", "nebula.json"] },
-    { id: "project-open", label: "Open command", hint: "What the TUI's ⇧O runs to open a worktree.", keywords: ["nebula.json"] },
+    { id: "project-open", label: "Open command", hint: "What ⇧O runs in the terminal app, to open a worktree.", keywords: ["nebula.json"] },
   ]),
   ...rows("Projects", "What lives here", [
     { id: "project-description", label: "Description", hint: "What lives in the project, so Dispatch knows which tasks belong.", keywords: ["card", "router"] },

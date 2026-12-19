@@ -236,7 +236,7 @@ function fromRow(row: Row): Default {
       return row.type === "bool" ? Boolean(v) : String(v);
     },
     def: row.def,
-    reset: () => ({ kind: "setting", key: row.key, value: row.def }),
+    reset: () => ({ kind: "setting", key: row.key, value: row.type === "bool" && row.unset ? null : row.def }),
   };
 }
 

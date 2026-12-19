@@ -8,6 +8,7 @@ const ROWS = [
   { type: 'bool', key: 'prewarm_agents', label: 'Warm spare agent', hint: '', def: true },
   { type: 'bool', key: 'hide_card_marks', label: 'Card marks', hint: '', def: false, invert: true, tui: true },
   { type: 'choice', key: 'session_idle_timeout', label: 'Idle session timeout', hint: '', def: '5m', options: ['off', '1m', '5m'] },
+  { type: 'bool', key: 'pi_enabled', label: 'Enabled', hint: '', def: false, unset: true },
   { type: 'text', key: 'claude_model', label: 'Model', hint: '', def: 'default' },
   { type: 'text', key: 'worktree_base_branch', label: 'Worktree base branch', hint: '', def: '' },
 ];
@@ -87,6 +88,12 @@ test("the color theme is nebula's theme setting, and the sidebar layout is its o
   assert.deepEqual(resetFor(D, 'color-theme', ctx()), { kind: 'setting', key: 'theme', value: 'default' });
   assert.equal(changed('one-column-sidebar', { layout: 'columns' }), true);
   assert.deepEqual(resetFor(D, 'one-column-sidebar', ctx()), { kind: 'layout', layout: 'river' });
+});
+
+test("putting an agent's Enabled back takes the key out, so the terminal app keeps its own default", () => {
+  assert.equal(changed('pi_enabled', { settings: { pi_enabled: true } }), true);
+  assert.deepEqual(resetFor(D, 'pi_enabled', ctx()), { kind: 'setting', key: 'pi_enabled', value: null });
+  assert.equal(changed('pi_enabled', { settings: { pi_enabled: null } }), false);
 });
 
 test("a model cleared by hand is the agent's own, so it isn't changed", () => {
@@ -207,6 +214,7 @@ test('every section is listed once in the nav, and a tab saved before the sectio
   assert.equal(settingsTabOf('General'), 'Sessions');
   assert.equal(settingsTabOf('Project'), 'Projects');
   assert.equal(settingsTabOf('Project commands'), 'Projects');
+  assert.equal(settingsTabOf('Experimental'), 'Terminal app');
   assert.equal(settingsTabOf('Nonsense'), 'Appearance');
 });
 
