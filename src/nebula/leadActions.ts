@@ -232,7 +232,7 @@ export function nudgesWithin(log: readonly Nudge[], agentId: string, now = Date.
 
 export type Report =
   | { kind: "started"; branch: string; agentId: string }
-  | { kind: "queued"; branch: string; running: number }
+  | { kind: "queued"; branch: string; why: string }
   | { kind: "refused"; action: LeadAction; reason: string }
   | { kind: "nudged"; agentId: string }
   | { kind: "replied"; agentId: string }
@@ -266,7 +266,7 @@ export function reportLine(r: Report): string {
       case "started":
         return `started ${r.branch} (agent ${r.agentId})`;
       case "queued":
-        return `queued ${r.branch}: ${r.running} running, waiting for a slot`;
+        return `queued ${r.branch}, waiting: ${r.why}`;
       case "refused":
         return `refused ${actionName(r.action)}: ${oneLine(r.reason)}`;
       case "nudged":
@@ -319,9 +319,9 @@ export interface RunDeps {
   /** The context to decide the next action in, looked at afresh for each
    *  (an earlier START in the same reply counts against the cap). */
   context: () => DecideContext;
-  /** Queue a new task (queueNewTask()) and record it as the lead's; how
-   *  many are running when every Dispatch slot is taken, else null. */
-  start: (branch: string, brief: string) => { full: number | null };
+  /** Queue a new task (queueNewTask()) and record it as the lead's; what it
+   *  waits for (launchOrder.ts), or null when it starts now. */
+  start: (branch: string, brief: string) => { why: string | null };
   /** Send a follow-up through enqueue() (queue.ts) and count it. */
   nudge: (agentId: string, message: string) => Promise<unknown>;
   /** Send a task the answer to its question, through enqueue(). */
@@ -357,9 +357,9 @@ export async function runActions(actions: LeadAction[], deps: RunDeps): Promise<
     }
     const failed = (e: unknown) => out.reports.push({ kind: "refused", action: a, reason: e instanceof Error ? e.message : String(e) });
     if (a.kind === "start" || a.kind === "release") {
-      const { full } = deps.start(a.branch, a.brief);
-      if (full !== null) {
-        out.reports.push({ kind: "queued", branch: a.branch, running: full });
+      const { why } = deps.start(a.branch, a.brief);
+      if (why !== null) {
+        out.reports.push({ kind: "queued", branch: a.branch, why });
         out.lines.push(`Queued ${a.branch}`);
       } else out.lines.push(`Started ${a.branch}`);
     } else if (a.kind === "archive") {

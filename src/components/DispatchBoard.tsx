@@ -16,13 +16,13 @@ import { StatusDot } from "./StatusDot";
 import { flash, setState, useAppState, type State } from "../nebula/store";
 import { kickBatches } from "../nebula/batchRunner";
 import { useHolds } from "../nebula/budget";
-import { holdOn, holdSummary, holdText, type Holds } from "../nebula/budgetHold";
+import { holdOn, holdSummary, type Holds } from "../nebula/budgetHold";
+import { BoardWait } from "./BoardWait";
 import {
   checkOffTask,
   dismissBatch,
   retryTask,
   undismissBatch,
-  startAnyway,
   updateTask,
   useBatches,
   type Batch,
@@ -56,7 +56,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const LINE_MS = 5_000;
 
 const PHASE_LABEL: Partial<Record<Phase, string>> = {
-  pending: "Waiting for a slot",
+  pending: "Waiting",
   launching: "Starting…",
   blocked: "Blocked",
   failed: "Failed",
@@ -463,22 +463,7 @@ function ReviewLine({ agentId }: { agentId: string }) {
 
 function RowDetail({ row, holds }: { row: Row; holds: Holds }) {
   const { task: t, agent, phase, batchId } = row;
-  const hold = holdOn(t, holds);
-  if (hold)
-    return (
-      <div className="board-note">
-        <span>{holdText(hold)} </span>
-        <button
-          className="btn btn-sm"
-          onClick={() => {
-            if (startAnyway(batchId, t.id)) kickBatches();
-          }}
-          title="Launch this task despite the budget; the others stay held"
-        >
-          Start anyway
-        </button>
-      </div>
-    );
+  if (phase === "pending") return <BoardWait batchId={batchId} task={t} holds={holds} />;
   if (phase === "blocked" && t.note) return <p className="board-note">{t.note}</p>;
   if (phase === "failed") {
     const unsure = /cut short/i.test(t.note ?? "");

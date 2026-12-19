@@ -21,6 +21,7 @@ import { useCheckInRunner } from "./nebula/checkinRunner";
 import { useReminderRunner } from "./nebula/reminderRunner";
 import { usePermissionsSync } from "./nebula/permissionsRunner";
 import { useScopesSync } from "./nebula/scopesRunner";
+import { useSweepRunner } from "./nebula/sweepRunner";
 import { useProjectFieldsSync } from "./nebula/projectFieldsRunner";
 import { IS_WEB } from "./web/platform";
 
@@ -30,6 +31,7 @@ export function useBrain() {
   if (IS_WEB) return;
   usePushAfterTurn();
   useBatchRunner();
+  useSweepRunner();
   useTaggingRunner();
   useTriageRunner();
   useStuckWatch();

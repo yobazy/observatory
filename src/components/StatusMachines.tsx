@@ -11,6 +11,7 @@ import { checkNow, openMachine, openMachineWindow, useHealth, useMachines, useWa
 import { IS_WEB } from "../web/platform";
 import { Item, ItemContext, PopHead } from "./StatusParts";
 import { CheckedLine, checkedLine } from "./MachineChecked";
+import { MachineLoadLine } from "./MachineLoad";
 
 export function MachinesItem() {
   const { close } = useContext(ItemContext);
@@ -41,10 +42,11 @@ export function MachinesItem() {
     >
       <PopHead>Machines</PopHead>
       <ul className="status-list">
-        <li className="status-row is-static">
+        <li className="status-row is-static has-load">
           <i className="machine-dot is-connected" aria-hidden />
           <span className="status-row-name">{machines.here}</span>
           <span className="status-row-meta">this one</span>
+          <MachineLoadLine machine={null} />
         </li>
         {peers.map((p, i) => {
           const h = health[p.url];
@@ -52,7 +54,7 @@ export function MachinesItem() {
           const tip = explain(p.name, h);
           const version = h?.probe?.state === "connected" ? h.probe.version : undefined;
           return (
-            <li key={p.url} className={`status-row is-static${isTrouble(s) ? " is-trouble" : ""}`} title={tip}>
+            <li key={p.url} className={`status-row is-static has-load${isTrouble(s) ? " is-trouble" : ""}`} title={tip}>
               <i className={`machine-dot is-${s}`} aria-hidden />
               <span className="status-row-name">{p.name}</span>
               <span className="status-row-meta">{stateLabel(s) || (version ? `v${version}` : "connected")}</span>
@@ -90,6 +92,8 @@ export function MachinesItem() {
                   )}
                 </>
               )}
+              {/* A web page is one machine's own: it can't ask another. */}
+              {!IS_WEB && s === "connected" && <MachineLoadLine machine={p.name} />}
             </li>
           );
         })}

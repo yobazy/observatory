@@ -1,0 +1,101 @@
+// What a machine has left, and whether one more thread fits on it (S152).
+// load/mod.rs reads the numbers; these are the rules and the words. What's
+// rationed is what runs out: memory, with the swap behind it, and disk. The
+// number of threads is only a backstop, and goes by the machine's size. Pure,
+// so the tests run under Node; machineLoadWatch.ts keeps the readings.
+
+/** load/mod.rs `Load`. */
+export interface MachineLoad {
+  cpus: number;
+  memory: { total: number; available: number; swap_total: number; swap_free: number } | null;
+  /** One per folder asked about, less any that couldn't be read. */
+  disks: { path: string; total: number; free: number }[];
+  heavy: { running: HeavyStep[]; waiting: HeavyStep[] };
+}
+
+/** A full build or the like that has a turn, or waits for one (load/turns.rs). */
+export interface HeavyStep {
+  pid: number;
+  what: string;
+  place: string;
+  since: number;
+}
+
+export const GB = 1024 ** 3;
+/** What a thread grows to: its CLI, and what it runs while it works. */
+export const THREAD_BYTES = GB;
+/** How long a thread takes to get there, so that long it's counted on top. */
+export const GROWING_MS = 60_000;
+/** Threads at once on a machine whose size isn't known. */
+export const UNKNOWN_LIMIT = 4;
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+/** Under this much available, memory is low. Twice as much with the swap 90%
+ *  full: nothing more can be pushed out, so a spike ends in a killed
+ *  process. heavy_cli.rs has the same rule; the tests of both use the same
+ *  machines. */
+export function memoryFloor(m: NonNullable<MachineLoad["memory"]>): number {
+  // A quarter at most, or a small machine would always be low.
+  const floor = Math.min(clamp(m.total / 10, 1.5 * GB, 4 * GB), m.total / 4);
+  return m.swap_total > 0 && m.swap_free < m.swap_total / 10 ? floor * 2 : floor;
+}
+
+/** Under this much free, a disk is low. */
+export const diskFloor = (total: number): number => clamp(total / 25, 5 * GB, 20 * GB);
+
+/** "2 GB", "1.9 GB", "97 GB". */
+export function gb(bytes: number): string {
+  const n = bytes / GB;
+  return `${n < 9.95 ? n.toFixed(1).replace(/\.0$/, "") : Math.round(n)} GB`;
+}
+
+const ofTotal = (free: number, total: number) => `${gb(free)} of ${gb(total)} free`;
+
+/** What's short for one more thread in `folder`, with `growing` others
+ *  started too lately to show: "memory is low on pc (2 GB of 31 GB free)".
+ *  With no thread running there (`idle`), memory holds nothing: none of
+ *  them would give any back, and the task would wait for good. */
+export function shortage(load: MachineLoad, folder: string | null, growing: number, name: string, idle = false): string | null {
+  const m = load.memory;
+  if (m && !idle && m.available - growing * THREAD_BYTES < memoryFloor(m)) {
+    const others = growing ? `, with ${growing} ${growing === 1 ? "thread" : "threads"} just started` : "";
+    return `memory is low on ${name} (${ofTotal(m.available, m.total)}${others})`;
+  }
+  const d = load.disks.find((x) => x.path === folder);
+  if (d && d.free < diskFloor(d.total)) return `disk is low on ${name} (${ofTotal(d.free, d.total)})`;
+  return null;
+}
+
+/** The setting, when it's a number of threads; null for Automatic. */
+export const setLimit = (pref: unknown): number | null =>
+  typeof pref === "number" && Number.isFinite(pref) && pref >= 1 ? Math.floor(pref) : null;
+
+/** Threads at once on a machine: what Settings says, else one per core or
+ *  per 3 GB of memory, whichever is fewer, between 4 and 12. */
+export function threadLimit(pref: unknown, load: MachineLoad | null | undefined): number {
+  const set = setLimit(pref);
+  if (set !== null) return set;
+  if (!load?.memory) return UNKNOWN_LIMIT;
+  return clamp(Math.min(load.cpus, Math.floor(load.memory.total / (3 * GB))), 4, 12);
+}
+
+/** A machine's memory and disk for its health: each in words, and whether
+ *  it's low. Of several disks, the one closest to full. */
+export function healthParts(load: MachineLoad): { text: string; low: boolean }[] {
+  const out: { text: string; low: boolean }[] = [];
+  const m = load.memory;
+  if (m) out.push({ text: `Memory ${ofTotal(m.available, m.total)}`, low: m.available < memoryFloor(m) });
+  const worst = [...load.disks].sort((a, b) => a.free / diskFloor(a.total) - b.free / diskFloor(b.total))[0];
+  if (worst) out.push({ text: `Disk ${ofTotal(worst.free, worst.total)}`, low: worst.free < diskFloor(worst.total) });
+  return out;
+}
+
+/** "cargo test in lead-desk · 2 waiting"; null with nothing under way. */
+export function heavyLine(h: MachineLoad["heavy"]): string | null {
+  const parts = [h.running.map((s) => `${s.what} in ${s.place}`).join(", "), h.waiting.length && `${h.waiting.length} waiting`];
+  return parts.filter(Boolean).join(" · ") || null;
+}
+
+/** The folder a project's worktrees go beside: whose disk they fill. */
+export const diskFolder = (repo: string): string => repo.replace(/\/+$/, "").replace(/\/[^/]*$/, "") || "/";

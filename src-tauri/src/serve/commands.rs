@@ -352,6 +352,9 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "merged")?,
         )
         .await),
+        // What this machine has left, and what finished threads left on it (load/).
+        "machine_load" => res(crate::load::machine_load(arg(a, "folders")?).await),
+        "worktree_sweep" => res(crate::load::worktree_sweep(arg(a, "sweep")?).await),
 
         // Files, usage and the rest the views read.
         "quick_open" => res(files::quick_open(

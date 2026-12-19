@@ -46,18 +46,18 @@ test('Reading & previews says how replies read and where previews open', () => {
   );
 });
 
-test('Dispatch & automations says how many sessions work at once and which model passes are on', () => {
+test('Dispatch & automations says what starts tasks, or how many sessions work at once, and which model passes are on', () => {
   assert.equal(
     summaryFor('Dispatch & automations', {}, fresh),
-    'Up to 4 sessions work at once; triage, the check before done and parking are off.',
+    'Tasks start while their machine has room; triage, the check before done and parking are off.',
   );
   assert.equal(
     summaryFor('Dispatch & automations', { dispatchCap: 1, reviewOn: true }, fresh),
-    'One session works at a time; the check before done is on.',
+    'Up to 1 session works at once on each machine; the check before done is on.',
   );
   assert.equal(
     summaryFor('Dispatch & automations', { dispatchCap: 6, triageOn: true, reviewOn: true, parkOn: true }, fresh),
-    'Up to 6 sessions work at once; triage, the check before done and parking are on.',
+    'Up to 6 sessions work at once on each machine; triage, the check before done and parking are on.',
   );
 });
 

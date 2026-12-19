@@ -111,18 +111,26 @@ fn token() -> Result<String, String> {
     token_in(&guard_dir())
 }
 
-/// The `observatory` script in `dir`, for `exe`; rewritten only when it
-/// changed (the app moved, or a new build).
+/// The `observatory` script in `dir`, for `exe`, and the `cargo` beside it
+/// (load/shim.rs). scripts/sandbox.sh looks for `observatory heavy` in the
+/// text: an older one would open the app when asked for it.
 fn install_script(dir: &Path, exe: &Path) -> Result<(), String> {
-    let path = dir.join("observatory");
     let text = format!(
-        "#!/bin/sh\n# Observatory's command for its threads: observatory spawn, machines, projects.\nexec {} \"$@\"\n",
+        "#!/bin/sh\n# Observatory's command for its threads: observatory spawn, machines, projects, and observatory heavy.\nexec {} \"$@\"\n",
         crate::scope_guard::quote(&exe.to_string_lossy())
     );
-    if std::fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+    put_script(&dir.join("observatory"), &text)
+}
+
+/// Write an executable script, only when it changed (the app moved, or a new
+/// build).
+pub(crate) fn put_script(path: &Path, text: &str) -> Result<(), String> {
+    if std::fs::read_to_string(path).ok().as_deref() == Some(text) {
         return Ok(());
     }
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -131,7 +139,7 @@ fn install_script(dir: &Path, exe: &Path) -> Result<(), String> {
         std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
             .map_err(|e| e.to_string())?;
     }
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
 /// Equal, in time that doesn't depend on where they differ.
