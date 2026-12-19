@@ -58,6 +58,30 @@ shows the commit it was built from.
 pc's phone server follows main the same way, from a systemd timer: `scripts/serve-pc.sh`, in
 [SERVE.md](SERVE.md#rebuilt-from-main-after-each-merge).
 
+### Before it's reviewed: Observatory Live
+
+`scripts/dev-app.sh live-app` puts **Observatory Live** in /Applications. Opening it runs
+`scripts/dev-app.sh live`: Observatory Dev from source (`tauri dev`) on the `live` branch, which is
+main and every open PR that's ready, so nothing waits for its review to be used. Opening it again
+fetches the newest and says what's in it. It runs in a worktree of its own, `live-src` under
+`~/Library/Application Support/Observatory Dev`, with your checkout's build folder; your checkout
+stays as it is. `scripts/dev-app.sh live here` runs your checkout instead, with your edits as you
+make them.
+
+`scripts/live-branch.mjs` puts `live` together on pc, from a timer, within a couple of minutes of a
+change. Nothing merges from `live`: each PR still merges into main by itself once it's reviewed, and
+releases are cut from main. Left out, with the reason in the branch's commit message:
+
+- Drafts, PRs from forks or other people, and ones not based on main.
+- One that failed its checks, or its review, until something new is pushed.
+- One that touches what threads may do, deleting or stopping things, or who is let in (`RISKY`), until
+  it's merged. The label `live-ok` lets it in.
+- One with changes under `src-tauri/`, until its checks pass: pc can't build the Mac's Rust.
+- One that clashes with another, or breaks the build or the tests.
+- One labelled `not-live`.
+
+A PR on `hold` is in: using it is how it gets tried.
+
 ## Version pinning
 
 The daemon only accepts clients built with its exact `PROTOCOL_VERSION`. `nebula-core` is pinned

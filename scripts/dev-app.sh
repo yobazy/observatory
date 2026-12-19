@@ -7,14 +7,20 @@
 #   scripts/dev-app.sh status    what's installed, what's waiting, the end of the log
 #   scripts/dev-app.sh stop      stop rebuilding (the app stays installed)
 #   scripts/dev-app.sh import    copy the released app's prefs, phones and window state into Dev's
-#   scripts/dev-app.sh live      pull main, then run Observatory Dev live from this checkout
+#   scripts/dev-app.sh live      run Observatory Dev on the newest work: main and the open PRs
+#   scripts/dev-app.sh live here run it on this checkout instead, with your edits as you make them
 #   scripts/dev-app.sh live stop stop the live one
 #   scripts/dev-app.sh live-app  put "Observatory Live" in /Applications, which runs `live`
 #
-# Live: `npm run tauri dev` from this checkout, in the background, after
-# pulling main into it when it's on main with no changes of yours. Run again
-# (or open Observatory Live) while it runs, it pulls, and the app reloads. A change to
-# the interface shows in a second, a change to the Rust restarts the app, and
+# Live: `npm run tauri dev` in the background, on the `live` branch: main and
+# every open PR that's ready (scripts/live-branch.mjs puts it together on pc),
+# so nothing waits for its review. It runs in a worktree of its own
+# (live-src, under ~/Library/Application Support/Observatory Dev), so your
+# checkout stays on main. Run again (or open Observatory Live) while it runs,
+# it fetches, and the app reloads. With no live branch, or one that has
+# stopped following main, it's main. `live here` runs this checkout instead,
+# pulling main into it first when it's on main with no changes of yours. A
+# change to the interface shows in a second, a change to the Rust restarts the app, and
 # it has devtools (right-click, Inspect). It's a debug build, so it keeps
 # Observatory Dev's prefs, moments and phones (app_dirs.rs) and leaves the
 # phone's server to the installed apps. Its window state (WebKit's storage
@@ -26,8 +32,8 @@
 # Machines, since its page isn't the installed app's tauri://localhost.
 # Agents drive it with OBSERVATORY_CONTROL="$HOME/Library/Application
 # Support/Observatory Dev/live-control.sock" scripts/drive ….
-# Whatever this checkout holds is what runs: an edit that breaks it shows the
-# error screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
+# What's checked out is what runs: an edit that breaks it shows the error
+# screen until it's fixed. Its log: ~/Library/Logs/Observatory Dev live.log.
 #
 # It's an app of its own: its own name, bundle id and a warm-tinted icon
 # (tauri.dev.conf.json), built with the `dev-channel` feature, so it keeps to
@@ -89,12 +95,13 @@ main() {
     live)
       case "${2:-start}" in
         start) live_start ;;
+        here) live_start here ;;
         stop) live_stop ;;
-        *) fail "unknown: live $2 (live, or live stop)" ;;
+        *) fail "unknown: live $2 (live, live here, or live stop)" ;;
       esac
       ;;
     live-app) live_app ;;
-    -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h | --help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) fail "unknown command: $1 (try -h)" ;;
   esac
 }
@@ -372,6 +379,37 @@ live_pull() {
 # newer of the two: whoever moved the checkout (this pull, a pull by hand, a
 # branch switch), new dependencies need installing, under an app that isn't
 # using them. npm writes node_modules/.package-lock.json at each install.
+# The live worktree, brought to origin/live, and left the current folder. The
+# lines it says go in Observatory Live's notification.
+live_src() {
+  local clone="$1" dir="$STATE/live-src" to=origin/live was now
+  git -C "$clone" fetch -q --prune origin >/dev/null 2>&1 || echo "Didn't pull: offline, or GitHub can't be reached."
+  # main moved half an hour ago and live hasn't: nothing is putting it together.
+  if ! git -C "$clone" rev-parse -q --verify origin/live >/dev/null ||
+    { ! git -C "$clone" merge-base --is-ancestor origin/main origin/live &&
+      (($(date +%s) - $(git -C "$clone" log -1 --format=%ct origin/main) > 1800)); }; then
+    to=origin/main
+  fi
+  if [[ ! -e "$dir/.git" ]]; then
+    git -C "$clone" worktree prune
+    git -C "$clone" worktree add -q --detach "$dir" "$to" || fail "couldn't make the live worktree at $dir"
+  fi
+  cd "$dir"
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    echo "Didn't pull: $dir has changes."
+    return
+  fi
+  was="$(git rev-parse HEAD)"
+  git checkout -q --detach "$to" || fail "couldn't check out $to in $dir"
+  now="$(git rev-parse HEAD)"
+  if [[ "$to" == origin/main ]]; then
+    echo "Pulled main only ($(git rev-parse --short HEAD)): the live branch isn't being kept up."
+  else
+    local left; left="$(git log -1 --format=%b | grep -m1 '^Left out: ' || true)"
+    echo "Pulled $(git log -1 --format=%s)$([[ "$was" != "$now" ]] || echo " (no change)").${left:+ $left.}"
+  fi
+}
+
 live_deps() {
   [[ ! -d node_modules || package-lock.json -nt node_modules/.package-lock.json ]] || return 0
   [[ -z "$(live_pid)" ]] || live_stop >/dev/null
@@ -379,11 +417,20 @@ live_deps() {
 }
 
 live_start() {
-  local clone; clone="$(cd "$(dirname "$0")/.." && pwd)"
+  local clone from; clone="$(cd "$(dirname "$0")/.." && pwd)"
   [[ "$clone" != "$SRC" ]] || fail "run live from your own checkout, not the build worktree"
-  cd "$clone"
   # Opening it is how you update it: running, it reloads what the pull brought.
-  live_pull
+  if [[ "${1:-}" == here ]]; then
+    cd "$clone"
+    live_pull
+  else
+    live_src "$clone"
+    # The build your checkout has already, not another ten gigabytes.
+    export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$clone/src-tauri/target}"
+  fi
+  from="$PWD"
+  # Running from the other place (unsaid: from before there were two): over to this one.
+  if [[ -n "$(live_pid)" && "$(cat "$STATE/live.from" 2>/dev/null || echo "$clone")" != "$from" ]]; then live_stop; fi
   live_deps
   if [[ -n "$(live_pid)" ]]; then
     echo "Live already: pid $(live_pid). scripts/dev-app.sh live stop to stop it."
@@ -402,7 +449,8 @@ live_start() {
   OBSERVATORY_DEV_PORT=$LIVE_PORT nohup npm run tauri dev -- \
     --config src-tauri/tauri.dev.conf.json --config "$config" </dev/null >"$live_log" 2>&1 &
   echo $! >"$STATE/live.pid"
-  echo "Observatory Dev is starting live from $clone (the first build takes a few minutes)."
+  echo "$from" >"$STATE/live.from"
+  echo "Observatory Dev is starting live from $from (the first build takes a few minutes)."
   echo "  log: $live_log"
   echo "  scripts/dev-app.sh live stop   to stop it"
   echo "  control socket: $OBSERVATORY_CONTROL"
