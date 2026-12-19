@@ -12,6 +12,15 @@ use crate::scope_guard::app_pattern;
 use std::path::{Path, PathBuf};
 
 impl Walk<'_> {
+    /// What a variable was last set to in the line.
+    pub(super) fn var(&self, name: &str) -> Option<String> {
+        self.vars
+            .iter()
+            .rev()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v.clone())
+    }
+
     /// `text` with what can be told filled in, once per folder it may be
     /// read from: `~`, `$HOME`, `$USER`, `$PWD`, `$(pwd)`, the checkout's top
     /// (`$(git rev-parse --show-toplevel)`) and variables set in the line.
@@ -128,11 +137,8 @@ impl Walk<'_> {
                 let library = self.check.home.join("Library");
                 let globbed =
                     w.glob && glob_meets(&self.resolve_pattern(cwd, &t), &library) == Some(true);
-                if globbed || matches!(self.check.place(&p), Place::Library | Place::Secrets) {
-                    return Err(format!(
-                        "{} can be in ~/Library, or hold keys.",
-                        p.display()
-                    ));
+                if globbed || self.check.place(&p) == Place::Library {
+                    return Err(format!("{} can be in ~/Library.", p.display()));
                 }
             }
         }

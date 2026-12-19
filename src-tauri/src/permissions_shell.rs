@@ -25,7 +25,7 @@ use app::{shell_line, short_c};
 mod ops;
 #[path = "permissions_shell_words.rs"]
 mod words;
-use super::app::{is_socket, left_to_guess, not_a_reader, not_plain};
+use super::app::{installed, is_socket, left_to_guess, not_a_reader, not_plain};
 use super::{follow, Call, Check};
 use crate::scope_guard::subcommand;
 use std::path::PathBuf;
@@ -268,14 +268,6 @@ impl Walk<'_> {
         self.stack = None;
     }
 
-    fn var(&self, name: &str) -> Option<String> {
-        self.vars
-            .iter()
-            .rev()
-            .find(|(k, _)| k == name)
-            .map(|(_, v)| v.clone())
-    }
-
     fn cmd(&mut self, cmd: &Cmd) -> Step {
         let piped_text = std::mem::take(&mut self.piped_text);
         let piped_paths = std::mem::take(&mut self.piped_paths);
@@ -394,6 +386,7 @@ impl Walk<'_> {
                 break;
             };
             found.wrapped.push(wrapper.to_string());
+            found.odd_wrapper |= !installed(t);
             i += 1;
             let mut plain_left = *plain;
             while let Some(w) = words.get(i) {
@@ -596,4 +589,6 @@ struct Found {
     env: Vec<(String, String)>,
     /// The wrappers it ran under.
     wrapped: Vec<String>,
+    /// One of them isn't the machine's own (`./timeout`).
+    odd_wrapper: bool,
 }

@@ -2,7 +2,9 @@
 //! has the rules), what a sed script does to files, and the few programs that
 //! matter when only `~/Library` does: what the scope guard asks.
 
-use super::super::app::{filters, imports, not_a_reader, plain_wrapper, reads_only, replays};
+use super::super::app::{
+    filters, imports, installed, not_a_reader, plain_wrapper, reads_only, replays,
+};
 use super::super::lex::{Cmd, Word};
 use super::super::{sed, Place};
 use super::{assignment, follow, Cand, Found, Step, Use, Walk, SHELLS};
@@ -25,17 +27,20 @@ impl Walk<'_> {
                 && rest_words
                     .last()
                     .is_some_and(|w| self.names_app(w) || w.text.starts_with('-'));
-            if into || !(reads_only(name, rest) || self.replays(program, rest)) {
+            if into
+                || !(installed(program) && reads_only(name, rest) || self.replays(program, rest))
+            {
                 return Err(not_a_reader(name, p));
             }
-            if let Some(w) = found.wrapped.iter().find(|w| !plain_wrapper(w)) {
+            if let Some(w) = (found.wrapped.iter()).find(|w| found.odd_wrapper || !plain_wrapper(w))
+            {
                 return Err(not_a_reader(w, p));
             }
         }
         if found.wrapped.iter().any(|w| w == "xargs") {
             self.guesses("`xargs` hands a program what it's given");
         }
-        if cmd.piped && !filters(name, rest) {
+        if cmd.piped && !(installed(program) && filters(name, rest)) {
             self.guesses(format!("`{name}` takes what's piped to it"));
         }
         // A module's folder is in the program, spelled any way it likes.

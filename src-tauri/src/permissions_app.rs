@@ -73,6 +73,13 @@ const FILTERS: &[&str] = &["uniq", "tr", "column", "nl", "fold", "paste", "rev"]
 /// Wrappers that only run the program after them.
 const WRAPPERS: &[&str] = &["timeout", "nice"];
 
+/// Whether `program` is the machine's own: a plain name, or one in its
+/// folders. `./cat` is whatever a project put there.
+pub(super) fn installed(program: &str) -> bool {
+    let dir = program.rsplit_once('/').map(|(d, _)| d);
+    dir.is_none_or(|d| ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"].contains(&d))
+}
+
 /// Whether `name` with `args` only reads what it names.
 pub(super) fn reads_only(name: &str, args: &[String]) -> bool {
     READERS.contains(&name)
@@ -189,13 +196,16 @@ pub(super) fn not_plain(src: &str) -> Option<String> {
                 let whole = |e: &usize| {
                     let after = chars.get(*e).copied().unwrap_or(' ');
                     chars[e - 1] == '}'
-                        || chars[e - 1] == '?'
                         || !(after.is_alphanumeric()
                             || after == '_'
                             || after == '['
                             || after == ':')
                 };
-                if let Some(end) = end.filter(whole).filter(|_| at == start || next == '?') {
+                if let Some(end) = end.filter(whole).filter(|e| {
+                    let after = chars.get(*e).copied().unwrap_or(' ');
+                    // zsh reads `$?[9]` and `$?:h` as more than a number.
+                    at == start || (next == '?' && chars[at - 1] == ' ' && " \";\n".contains(after))
+                }) {
                     at = end;
                     continue;
                 }

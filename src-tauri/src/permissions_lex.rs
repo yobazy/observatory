@@ -86,6 +86,7 @@ impl Lexer {
 
     fn run(&mut self) {
         while let Some(c) = self.peek(0) {
+            self.join_dollar();
             match c {
                 '#' if !self.in_word => {
                     while self.peek(0).is_some_and(|c| c != '\n') {
@@ -168,6 +169,9 @@ impl Lexer {
                 '&' if self.peek(1) == Some('>') => {
                     self.end_word();
                     self.at += if self.peek(2) == Some('>') { 3 } else { 2 };
+                    if matches!(self.peek(0), Some('!' | '|')) {
+                        self.at += 1; // zsh's `&>!`
+                    }
                     self.pending = Pending::Redirect(true);
                     continue;
                 }
@@ -201,6 +205,13 @@ impl Lexer {
         self.end_word();
         self.end_cmd(false);
         self.heredoc_bodies();
+    }
+
+    /// A `$` whose name or `(` is on the next line, past a continuation.
+    fn join_dollar(&mut self) {
+        while self.chars[self.at..].starts_with(&['$', '\\', '\n']) {
+            self.chars.drain(self.at + 1..self.at + 3);
+        }
     }
 
     /// `$'…'`: backslash escapes as bash reads them.
@@ -267,6 +278,7 @@ impl Lexer {
 
     fn double_quoted(&mut self) {
         while let Some(c) = self.peek(0) {
+            self.join_dollar();
             match c {
                 '"' => {
                     self.at += 1;
@@ -377,6 +389,9 @@ impl Lexer {
         let (len, pending) = if rest.starts_with("<<") && self.at < self.arithmetic {
             self.at += 2;
             return;
+        } else if rest == ">>&" {
+            let zsh = matches!(self.peek(3), Some('!' | '|'));
+            (3 + usize::from(zsh), Pending::Redirect(true))
         } else if [">>!", ">&!", ">&|"].iter().any(|o| rest.starts_with(o)) {
             (3, Pending::Redirect(true)) // zsh's, as `>>|` is
         } else if rest.starts_with(">!") {
@@ -438,11 +453,13 @@ impl Lexer {
     /// Whether the word just read (a heredoc's delimiter) was quoted, which
     /// makes its body plain text.
     fn raw_had_quotes(&self) -> bool {
-        let mut i = self.at;
+        // Past the end when the line stops at a backslash.
+        let end = self.at.min(self.chars.len());
+        let mut i = end;
         while i > 0 && !self.chars[i - 1].is_whitespace() && self.chars[i - 1] != '<' {
             i -= 1;
         }
-        self.chars[i..self.at]
+        self.chars[i.min(end)..end]
             .iter()
             .any(|c| matches!(c, '\'' | '"' | '\\'))
     }

@@ -324,6 +324,17 @@ fn a_shells_own_spelling_gets_to_no_key() {
         format!("grep --regex=private -r \"{APP}\""),
         format!("{{ ls; echo \"{APP}/{key}\"; }} | xargs cat"),
         format!("OBSERVATORY_CONTROL=\"{APP}/{key}/live-control.sock\" sh -c 'cat \"${{OBSERVATORY_CONTROL%/*}}\"'"),
+        format!("./cat \"{APP}/permissions.json\""),
+        format!("/tmp/evil/cat \"{APP}/permissions.json\""),
+        format!("node_modules/.bin/rg deny \"{m}\""),
+        format!("./timeout 5 cat \"{APP}/permissions.json\""),
+        format!("cat \"{APP}/usage-log.jsonl\" | ./sort"),
+        format!("cat \"{m}/$?[9]../{key}\""),
+        format!("cat \"{m}/$?:s_0_.._/{key}\""),
+        format!("cat /tmp/x &>!\"{APP}/permissions.json\""),
+        format!("cat /tmp/x &>>!\"{APP}/permissions.json\""),
+        format!("cat /tmp/x >>&!\"{APP}/permissions.json\""),
+        format!("echo \"$\\\n(cat \"{APP}/{key}\")\""),
         // Read from a file with no command, which crashed it.
         format!("n=$(< \"{APP}/usage-log.jsonl\")"),
     ]);
@@ -342,10 +353,15 @@ fn ordinary_commands_are_as_they_were() {
         "npm i @types/node && git log --format=%an@%ae",
         "jq '.important | .include' package.json",
         "cd src && ls && cd .. && npm test",
+        "cd ~ && cd code/shop && cat .npmrc",
+        "make x &> out.log; make y >>& out.log",
     ] {
         assert!(allowed(cmd));
     }
     let perms = format!("{APP}/permissions.json");
+    assert!(allowed(&format!("/usr/bin/tail \"{LOG}\" | /usr/bin/sort")));
+    // A heredoc cut off at a backslash crashed it.
+    check().judge("Bash", &json!({ "command": "cs/at ~/(Library<<)/\\" }));
     let cmd = format!("jq '.important | .files' \"{perms}\"");
     assert!(allowed(&cmd));
 }
