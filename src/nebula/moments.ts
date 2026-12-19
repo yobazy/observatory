@@ -1,12 +1,15 @@
 // Marked moments: ⇧⌘M when you notice something saves what the app was doing
 // (the last minute of the usage log's events, the state on screen, and a
-// screenshot) to a folder on this Mac (moments.rs) and copies its path, so
-// you can paste it to whoever looks into it instead of describing it. The
-// screenshot then fills the window to box what you mean on (MomentMarks.tsx).
+// picture) to a folder on this Mac (moments.rs) and copies its path, so you
+// can paste it to whoever looks into it instead of describing it. A small
+// card in the corner takes a note; its picture opens to box what you mean on
+// (MomentMarks.tsx).
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, type State } from "./store.ts";
-import { recentEvents, type UseEvent } from "./uselog.ts";
+import { windowText } from "./momentText.ts";
+import { MOMENTS_LANE } from "./newTask.ts";
+import { clip, recentEvents, type UseEvent } from "./uselog.ts";
 import { shownMode } from "./pane.ts";
 import type { Transcript } from "./transcript.ts";
 import { NEEDS_YOU_REASONS } from "./needsYouWhy.ts";
@@ -17,7 +20,34 @@ export interface Moment {
   version?: string;
   note: string | null;
   state: ReturnType<typeof snapshot>;
+  /** Where the pointer was, in window pixels, and what it was over. */
+  pointer: Pointer | null;
+  /** The window's own text, open dialogs first (momentText.ts): it says what
+   *  was there even when the picture doesn't. */
+  text: string;
   events: UseEvent[];
+}
+
+export interface Pointer {
+  x: number;
+  y: number;
+  window: { w: number; h: number };
+  on: string;
+}
+
+let at: { x: number; y: number } | null = null;
+
+/** An element as an agent can find it again: its tag and classes, then what
+ *  it's called or says. */
+export function describe(el: Pick<Element, "tagName" | "getAttribute" | "textContent">): string {
+  const classes = (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean).slice(0, 3);
+  const says = clip(el.getAttribute("aria-label") || el.textContent || "");
+  return [el.tagName.toLowerCase(), ...classes].join(".") + (says ? ` "${says}"` : "");
+}
+
+function pointer(): Pointer | null {
+  const el = at && document.elementFromPoint(at.x, at.y);
+  return at && el ? { ...at, window: { w: window.innerWidth, h: window.innerHeight }, on: describe(el) } : null;
 }
 
 const base = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -95,7 +125,7 @@ export async function saveMoment(): Promise<{ dir: string; noScreenshot: string 
   const now = new Date();
   version ??= await import("@tauri-apps/api/app").then((m) => m.getVersion()).catch(() => undefined);
   const s = getState();
-  const moment: Moment = { t: now.toISOString(), version, note: null, state: snapshot(s), events: recentEvents(now.getTime()) };
+  const moment: Moment = { t: now.toISOString(), version, note: null, state: snapshot(s), pointer: pointer(), text: windowText(), events: recentEvents(now.getTime()) };
   return inApp()
     ? await invoke<{ dir: string; noScreenshot: string | null }>("save_moment", { stamp: moment.t, moment, thread: await openThread(s) })
     : { dir: `~/Library/Application Support/dev.bazil.observatory/moments/${moment.t}`, noScreenshot: null };
@@ -105,13 +135,32 @@ export async function saveMoment(): Promise<{ dir: string; noScreenshot: string 
  *  what you saw. */
 export async function markMoment() {
   if (mark.kind === "saving") return;
+  // Marking another while the last one's card is up keeps what you'd typed
+  // and boxed on it.
+  const before = mark;
+  const draft = before.kind === "saved" ? cardDraft?.() : undefined;
   setMark({ kind: "saving" });
+  if (before.kind === "saved" && draft) void annotate(before.dir, draft.note, draft.marks).catch(() => {});
   try {
     const saved = await saveMoment();
     setMark({ kind: "saved", dir: saved.dir, noScreenshot: saved.noScreenshot });
   } catch (e) {
     setMark({ kind: "error", message: e instanceof Error ? e.message : String(e) });
   }
+}
+
+/** Where focus goes back to once the card closes: what had it when the card
+ *  opened. Nothing has it (the page itself) when a second moment is marked
+ *  with the first one's card up, so what the first found is kept. */
+export function focusBack<T>(was: T | null, o: { page: T; inCard: boolean; kept: T | null }): T | null {
+  return !was || was === o.page || o.inCard ? o.kept : was;
+}
+
+let cardDraft: (() => { note: string; marks?: MomentMarks }) | null = null;
+
+/** The card tells what's on it so far, for markMoment to keep. */
+export function tellDraft(draft: typeof cardDraft) {
+  cardDraft = draft;
 }
 
 export type MomentBox = Extract<Shape, { kind: "box" }>;
@@ -177,14 +226,18 @@ export function momentBranch(dir: string): string {
  *  moments' tasks may be running beside it, so it checks for a PR already
  *  covering the same thing, and the reviewer brings the PR up to date with
  *  whatever merged first. */
-export function momentPrompt(dir: string, note: string, boxed = false, machine: string | null = null): string {
+export function momentPrompt(dir: string, note: string, boxed = false, machine: string | null = null, pictured = true): string {
   const branch = momentBranch(dir);
   const look = boxed
     ? "look at marked.png, where I boxed what I mean (screenshot.png is the same without the boxes; moment.json's marks has them in its pixels),"
-    : "look at screenshot.png";
+    : pictured
+      ? "look at screenshot.png"
+      : "go by its text (there's no screenshot: noScreenshot says why)";
   return [
     note.trim() || (boxed ? "Look into what I boxed in Observatory." : "Look into what I marked in Observatory."),
-    `I marked this moment in Observatory${machine ? ` on my Mac, and it was copied here to ${machine}` : ""}: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen, and my note) and ${look} before you start.`,
+    // Its name comes before its path: a launch cut short is found again by
+    // how its prompt starts (batch.ts reconcile), and paths start alike.
+    `I marked this moment, ${base(dir.replace(/\/+$/, ""))}, in Observatory${machine ? ` on my Mac, and it was copied here to ${machine}` : ""}: ${dir}\nRead its moment.json (the last minute of what I did, what was on screen with the window's text, what my pointer was on, and my note) and ${look} before you start.`,
     "Other agents may be working on other moments at the same time, in this project. If it needs a change, take it all the way:\n" +
       "1. Check `gh pr list` first. If an open PR already covers this, add what you found to it as a comment and stop there.\n" +
       `2. Before you edit anything, run \`git fetch origin\` and then \`nebula worktree ${branch} --base origin/<default branch>\` to move into your own worktree. Use that exact name, since it's unique to this moment. Other sessions share this checkout, so don't switch its branch.\n` +
@@ -232,9 +285,10 @@ export interface MomentRun {
   projectId: string;
 }
 
-/** Start a task on the moment just saved, in `projectId`'s main checkout
+/** Queue a task on the moment just saved, in `projectId`'s main checkout
  *  (or on `run`'s machine, with the moment copied there), without leaving
- *  what you're looking at: the notice says it started. */
+ *  what you're looking at. It goes through Dispatch's line like any other
+ *  task, so marking a lot doesn't start them all at once (MOMENTS_CAP). */
 export async function taskMoment(projectId: string, note: string, marks?: MomentMarks, run?: MomentRun) {
   const m = mark;
   if (m.kind !== "saved") return;
@@ -258,16 +312,14 @@ export async function taskMoment(projectId: string, note: string, marks?: Moment
     await annotate(m.dir, note, marks);
     const dir = machine ? await sendMoment(m.dir, machine, runId) : m.dir;
     // Imported here so the tests, which load this file in node, don't need the daemon client.
-    const { createAgent, defaultKind } = await import("./actions.ts");
-    const { readSettings } = await import("./client.ts");
-    const { askLineNow } = await import("./leadRunner.ts");
-    const { withAskLine } = await import("./leadAsk.ts");
-    const { byYou } = await import("./lineage.ts");
-    const settings = await readSettings();
-    const prompt = withAskLine(momentPrompt(dir, note, drew(marks), machine), askLineNow(projectId));
-    const id = await createAgent({ worktree: main.id, kind: defaultKind(settings), settings, prompt, select: false, origin: byYou() });
-    if (!id) throw new Error("the daemon didn't start it");
-    flash(`Started a task in ${project.name}${where}`, 3000);
+    const { queueNewTask } = await import("./batch.ts");
+    const { allCards } = await import("./cards.ts");
+    const { kickBatches } = await import("./batchRunner.ts");
+    const text = momentPrompt(dir, note, drew(marks), machine, !m.noScreenshot);
+    queueNewTask({ text, projectId: runId, worktreeId: main.id, lane: MOMENTS_LANE }, allCards());
+    // Its own "Started" notice follows as soon as a slot is free.
+    flash(`Queued for ${project.name}${where}: it starts when there's room`, 3000);
+    kickBatches();
   } catch (e) {
     flash(`Couldn't start a task: ${e instanceof Error ? e.message : String(e)}`, 6000);
   }
@@ -293,6 +345,11 @@ export function startMoments(): () => void {
     e.stopPropagation();
     void markMoment();
   };
+  const onMove = (e: PointerEvent) => void (at = { x: Math.round(e.clientX), y: Math.round(e.clientY) });
   window.addEventListener("keydown", onKey, true);
-  return () => window.removeEventListener("keydown", onKey, true);
+  window.addEventListener("pointermove", onMove, { capture: true, passive: true });
+  return () => {
+    window.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("pointermove", onMove, true);
+  };
 }

@@ -423,7 +423,7 @@ pub async fn snapshot<R: Runtime>(
 }
 
 #[cfg(target_os = "macos")]
-async fn take_snapshot<R: Runtime>(
+pub(crate) async fn take_snapshot<R: Runtime>(
     view: &Webview<R>,
     rect: Option<Bounds>,
 ) -> Result<Vec<u8>, String> {
@@ -488,7 +488,7 @@ async fn take_snapshot<R: Runtime>(
 }
 
 #[cfg(not(target_os = "macos"))]
-async fn take_snapshot<R: Runtime>(
+pub(crate) async fn take_snapshot<R: Runtime>(
     _view: &Webview<R>,
     _rect: Option<Bounds>,
 ) -> Result<Vec<u8>, String> {

@@ -14,7 +14,7 @@ src/components/MapView.tsx	783
 src/components/Preview.tsx	785
 src/components/ProjectChat.tsx	677
 src/components/Settings.tsx	813
-src/nebula/batch.ts	677
+src/nebula/batch.ts	663
 src/nebula/leadActions.ts	608
 src/nebula/leadRunner.ts	720
 src/nebula/mock.ts	1091

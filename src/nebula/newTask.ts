@@ -1,0 +1,28 @@
+// A task queued on its own rather than from a Dispatch plan (batch.ts's
+// queueNewTask): from New task when every slot is taken, a lead's START, or
+// a marked moment.
+import type { Origin } from "./lineage";
+import type { AgentKind } from "./types";
+
+/** Tasks started from marked moments (moments.ts). Two at once, so marking
+ *  ten things doesn't start ten sessions, and one waiting on you doesn't
+ *  hold up the rest. */
+export const MOMENTS_LANE = "moments";
+export const MOMENTS_CAP = 2;
+
+/** What the New task box queues when the cap is full: the task as typed,
+ *  in the checkout picked (or a new worktree on the branch named). */
+export interface NewTask {
+  text: string;
+  projectId: string;
+  /** An existing checkout; none is a new worktree on `branch`. */
+  worktreeId?: string | null;
+  branch?: string;
+  kind?: AgentKind;
+  /** A lead's START: the task ends with a DONE report. */
+  report?: boolean;
+  /** Who it's started for (lineage.ts); unset is you. */
+  origin?: Origin;
+  /** A lane of its own to wait in (MOMENTS_LANE); unset is its project's. */
+  lane?: string;
+}

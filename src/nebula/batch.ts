@@ -13,6 +13,7 @@ import { clearRoutedPlan, type PlanTask, type RoutedPlan } from "./router.ts";
 import { freeName, suggestBranch } from "./branches.ts";
 import type { Origin } from "./lineage";
 import type { Agent, AgentKind, AgentStatus } from "./types";
+import { MOMENTS_CAP, MOMENTS_LANE, type NewTask } from "./newTask.ts";
 import { buildStartingPrompt } from "./startingPrompt.ts";
 export { buildStartingPrompt, PLAN_POSTFIX, type PromptTask } from "./startingPrompt.ts";
 
@@ -202,7 +203,7 @@ export function globalCap(pref: unknown): number {
 
 /** A lane's cap from the cards: the Shared project's concurrency, or Home's. */
 export function laneCapper(cards: Cards): (lane: string) => number {
-  return (lane) => (lane === HOME_LANE ? homeCard(cards)?.card.concurrency : cards[lane]?.concurrency) ?? 1;
+  return (lane) => (lane === MOMENTS_LANE ? MOMENTS_CAP : lane === HOME_LANE ? homeCard(cards)?.card.concurrency : cards[lane]?.concurrency) ?? 1;
 }
 
 /** A task left `launching` by an app that quit mid-request: settled from
@@ -620,21 +621,6 @@ export function dispatchPlan(routed: RoutedPlan, items: { id: string; context: s
   return batch;
 }
 
-/** What the New task box queues when the cap is full: the task as typed,
- *  in the checkout picked (or a new worktree on the branch named). */
-export interface NewTask {
-  text: string;
-  projectId: string;
-  /** An existing checkout; none is a new worktree on `branch`. */
-  worktreeId?: string | null;
-  branch?: string;
-  kind?: AgentKind;
-  /** A lead's START: the task ends with a DONE report. */
-  report?: boolean;
-  /** Who it's started for (lineage.ts); unset is you. */
-  origin?: Origin;
-}
-
 /** A task from the New task box as a batch of one, waiting for a slot. The
  *  runner launches it as a slot frees, the same as a dispatched task; it
  *  has no list items behind it. Its prompt is what was typed, as is. */
@@ -659,7 +645,7 @@ export function newTaskBatch(task: NewTask, cards: Cards, id = `b${Date.now().to
     planCheckpoint: false,
     context: [],
     state: "pending",
-    lane: shared ? task.projectId : null,
+    lane: shared ? task.projectId : (task.lane ?? null),
   };
   return { id, at: Date.now(), tasks: [t] };
 }
