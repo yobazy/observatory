@@ -13,9 +13,13 @@ export function rowDetail(
   branch: string | undefined,
 ): string {
   const working = a.status === "running" || a.status === "needs_feedback";
-  const prompt = a.recent_prompts.length ? a.recent_prompts[a.recent_prompts.length - 1].text : null;
+  const prompt = a.recent_prompts.length ? plainPrompt(a.recent_prompts[a.recent_prompts.length - 1].text) : null;
   return (working && live) || report || prompt || branch || "";
 }
+
+/** A prompt as one line of words: without the tags Claude Code wraps pasted
+ *  text in, which would take the whole row. */
+const plainPrompt = (text: string) => text.replace(/<\/?pasted_content\b[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 /** A path under a home folder (macOS's /Users/name, Linux's /home/name) as
  *  ~/…, so the card spends its width on the part that differs. */
