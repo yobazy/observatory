@@ -6,6 +6,7 @@
 // under plain Node.
 import { COATS, coatFor, FRAMES, type CritterKind } from "../vendor/pixel-pets/frames.ts";
 import { ASK_USER } from "./leadAsk.ts";
+import { deskLines } from "./leadDesk.ts";
 import { askLines } from "./leadActions.ts";
 import { levelOf, type LeadLevel } from "./leadLevel.ts";
 import { isLeadThread, TOP_LEAD_NAME } from "./lead.ts";
@@ -203,6 +204,8 @@ export interface LeadReply {
   text: string;
   /** Unix seconds. */
   at: number;
+  /** It answers something you said, not an event (leadCalls.ts). */
+  toYou?: boolean;
 }
 
 /** A thread's latest reply, as the Read view finds it: its last assistant
@@ -219,7 +222,7 @@ export function lastReply(entries: readonly Pick<Entry, "n" | "kind" | "text" | 
  *  (S28, when the lead's actions are on) its `ASK merge` and `ASK archive`
  *  lines. */
 export function askCount(text: string, actions = false): number {
-  return text.split("\n").filter((l) => l.includes(ASK_USER)).length + (actions ? askLines(text) : 0);
+  return text.split("\n").filter((l) => l.includes(ASK_USER)).length + deskLines(text).filter((s) => s.kind === "question").length + (actions ? askLines(text) : 0);
 }
 
 export interface Call {
@@ -227,6 +230,8 @@ export interface Call {
   /** What the badge counts: the reply's ASK_USER lines, else 1 unread reply. */
   count: number;
   why: "ask" | "unread" | null;
+  /** You've opened its chat since: still counted, no longer hopping. */
+  seen?: boolean;
 }
 
 export const QUIET: Call = { calling: false, count: 0, why: null };

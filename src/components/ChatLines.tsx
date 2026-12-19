@@ -1,0 +1,136 @@
+// The lines of a lead's chat (ProjectChat.tsx, and what you two said on a
+// desk, LeadDesk.tsx): your bubble, the lead's reply in its colour beside its
+// face, and a small line for an event.
+import { useRef } from "react";
+import type { LeadEntry } from "../nebula/leadChat";
+import { splitAsks, type ChatItem } from "../nebula/projectChat";
+import { setState, useAppState } from "../nebula/store";
+import type { Entry } from "../nebula/transcript";
+import { LeadAvatar } from "./LeadAvatar";
+import { Md, Reply, useReveal } from "./reader";
+
+/** What a lead's reply needs to answer its decisions: whether it still takes
+ *  taps, what's picked, and for the latest, its thread and landed PRs. */
+export type ReplyBits = {
+  live: boolean;
+  sent: boolean;
+  picks: Record<number, string>;
+  onPick: (n: number, letter: string) => void;
+  landed?: string | null;
+  thread?: { n: number; entries: Entry[] };
+};
+
+/** The lead's face beside the first reply of a run; the space it takes
+ *  beside the rest, so their bubbles line up. */
+export function SayAvatar({ lead, first }: { lead: LeadEntry; first: boolean }) {
+  return first ? <LeadAvatar pet={lead.pet} size={30} className="chat-say-pet" /> : <span className="chat-say-pet is-gap" aria-hidden />;
+}
+
+export function ChatLine({
+  item,
+  lead,
+  day,
+  first,
+  fresh,
+  reply,
+  onAnswer,
+}: {
+  item: ChatItem;
+  lead: LeadEntry;
+  day: string | undefined;
+  first: boolean;
+  /** It landed while the chat was open: its words fade in. */
+  fresh: boolean;
+  reply?: ReplyBits;
+  /** Its questions for you are still open: answering one focuses the box. */
+  onAnswer?: (question: string) => void;
+}) {
+  const said = useRef<HTMLDivElement>(null);
+  useReveal(said, fresh && item.kind === "pet");
+  const line = (() => {
+    switch (item.kind) {
+      case "me":
+        return (
+          <div className="chat-say is-me">
+            <div className="chat-bubble">{item.text}</div>
+          </div>
+        );
+      case "pet": {
+        const { body, asks } = splitAsks(item.text);
+        return (
+          <div className="chat-said" ref={said}>
+            {body && (
+              <div className={`chat-say is-pet${first ? "" : " is-more"}`}>
+                <SayAvatar lead={lead} first={first} />
+                {reply && <Reply text={body} from={lead.agentId} prose="chat-bubble chat-md" {...reply} />}
+              </div>
+            )}
+            {asks.map((q, i) => (
+              <div key={i} className={`chat-say is-pet${!body && !i && first ? "" : " is-more"}`}>
+                <SayAvatar lead={lead} first={!body && !i && first} />
+                <div className={`chat-bubble chat-question${onAnswer ? " is-open" : ""}`}>
+                  <span className="chat-question-label">{onAnswer ? "Asks you" : "Asked you"}</span>
+                  <Md text={q} className="chat-md" />
+                  {onAnswer && (
+                    <button type="button" className="btn btn-sm chat-question-answer" onClick={() => onAnswer(q)}>
+                      Answer
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      }
+      case "event":
+        return <EventLine text={item.text} thread={item.thread} />;
+      case "task":
+      case "ask":
+        // A project's lead has these on its desk (LeadDesk.tsx).
+        return null;
+    }
+  })();
+  return (
+    <>
+      {day && <div className="chat-day">{day}</div>}
+      {line}
+    </>
+  );
+}
+
+/** Open a thread the lead talks about; the lead's face above the threads
+ *  comes back to the chat. */
+export function openThread(agentId: string) {
+  setState((s) => {
+    const a = s.agents[agentId];
+    return a ? { selectedProject: s.worktrees[a.worktree_id]?.project_id ?? s.selectedProject, selectedSession: { Agent: a.id } } : {};
+  });
+}
+
+/** An [observatory] line; one about a thread that's still around opens it. */
+function EventLine({ text, thread }: { text: string; thread?: string }) {
+  const agent = useAppState().agents[thread ?? ""];
+  if (!agent || agent.archived) return <div className="chat-event">{text}</div>;
+  return (
+    <button type="button" className="chat-event is-link" onClick={() => openThread(agent.id)} title={`Open ${agent.name}`}>
+      {text}
+    </button>
+  );
+}
+
+/** A "Today" / "Yesterday" / date line before the first item of each day. */
+export function dayLabels(items: ChatItem[], now = new Date()): Map<string, string> {
+  const out = new Map<string, string>();
+  const dayOf = (sec: number) => new Date(sec * 1000).toDateString();
+  const today = now.toDateString();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
+  let last: string | null = null;
+  for (const it of items) {
+    if (!("at" in it)) continue;
+    const d = dayOf(it.at);
+    if (d === last) continue;
+    last = d;
+    out.set(it.key, d === today ? "Today" : d === yesterday ? "Yesterday" : new Date(it.at * 1000).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }));
+  }
+  return out;
+}

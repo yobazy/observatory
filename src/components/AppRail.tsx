@@ -6,6 +6,7 @@
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.): src/renderer/src/components/app-rail/app-rail-layout.ts
 import { setState, useAppState, waitingAgents } from "../nebula/store";
 import { useWaiting } from "../nebula/decisions";
+import { useLeadsAsking } from "./LeadAsksRow";
 import { usePipelineFailures } from "../nebula/pipelineFailuresLoad";
 import { useBatches } from "../nebula/batch";
 import { dirtyWorktrees } from "../nebula/uncommitted";
@@ -44,6 +45,7 @@ export function AppRail({
   const view = state.view;
   const waiting = waitingAgents(state).length;
   const failing = usePipelineFailures().rows.length;
+  const asking = useLeadsAsking().length;
   const decisions = useWaiting()?.length ?? 0;
   const boardOn = useBatches().some((b) => !b.dismissed) || view === "dispatch";
   const dirty = dirtyWorktrees(state);
@@ -66,10 +68,10 @@ export function AppRail({
           label="Inbox"
           keys="⇧⌘S"
           aria="Shift+Meta+S"
-          detail={`${waiting ? `${waiting} waiting on you. ` : ""}${failing ? `${failing} ${failing === 1 ? "pipeline" : "pipelines"} failing. ` : ""}Waiting on you, finished while you were away, follow up and failed pipelines, in one feed. ⌘J opens the next one waiting.`}
+          detail={`${waiting ? `${waiting} waiting on you. ` : ""}${asking ? `${asking} ${asking === 1 ? "lead" : "leads"} asking you. ` : ""}${failing ? `${failing} ${failing === 1 ? "pipeline" : "pipelines"} failing. ` : ""}Waiting on you, finished while you were away, follow up and failed pipelines, in one feed. ⌘J opens the next one waiting.`}
           on={listShown && page === "inbox"}
           onClick={() => onPage("inbox")}
-          count={waiting + failing}
+          count={waiting + failing + asking}
         >
           <InboxGlyph />
         </RailButton>
