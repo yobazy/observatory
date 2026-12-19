@@ -95,9 +95,25 @@ clicking for it: `state`, `view`, `select`, `click`, `type`, `key`, `shot` and m
 first that fails; its `shot before` and `shot after` land numbered in one folder.
 
 `npm run dev` on its own serves a browser preview with demo data and a canned terminal. It's
-handy for styling, and needs no daemon. The README's screenshots are from it:
-`node scripts/screenshots.mjs` retakes them, the demo GIF and the release cover (`stills` skips
-the GIF).
+handy for styling, and needs no daemon.
+
+## The README's pictures and the demo
+
+Both come from the browser preview and its made-up data, so no real session is ever in shot. They
+need ffmpeg, and Playwright's Chromium (`npx playwright install chromium`), on a Mac or Linux.
+
+```sh
+node scripts/screenshots.mjs stills    # docs/screenshots and docs/release/cover.jpg
+node scripts/demo/make.mjs             # docs/demo.mp4, and docs/demo.webp for the README
+node scripts/demo/make.mjs render      # render the last recording again, after changing index.html
+```
+
+`src/nebula/mockStory.ts` is the demo's story: what each thread says and when. To watch it in
+`npm run dev`, set `localStorage["mock.scene"] = "story"`, reload, and run
+`dispatchEvent(new Event("story:ask"))` in the console. `scripts/demo/make.mjs` clicks through it
+and logs the cursor, the camera and the captions, and `scripts/demo/index.html` draws those over
+the recording. [HyperFrames](https://github.com/heygen-com/hyperframes) (Apache-2.0) renders that
+page to video. It's pinned in `scripts/demo/package.json`, apart from the app's dependencies.
 
 ## Layout
 
@@ -140,12 +156,14 @@ appleid.apple.com.
 ```
 
 It writes `Observatory.dmg` at the repo root, the asset name the README's download link points at.
-Bump the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` first.
+Bump the version first, in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `package.json` and both
+lockfiles: `node scripts/lib/versions.mjs` prints all five and fails while they disagree. `--publish`
+also wants the commit on main with its CI run passed.
 
 Each release page leads with a download button, `docs/release/cover.jpg`, and
 `docs/release/whats-new.md`, which is rewritten for every release (the script won't build while
 it's unchanged since the last tag). Before each release, run `node scripts/screenshots.mjs` so
-the cover, the README's screenshots and its demo show the app as it ships. The commit
+the cover, the README's screenshots and its demo show the app as it ships, then look at them. The commit
 subjects since the previous tag (version bumps left out) go underneath, and into `latest.json`,
 where **What's new** reads them.
 

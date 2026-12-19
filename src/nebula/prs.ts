@@ -30,7 +30,7 @@ async function lookup(wt: Worktree): Promise<PrState> {
   const at = Date.now();
   try {
     const r: Lookup = isPreview()
-      ? (await import("./mock")).mockPr(wt.id)
+      ? ((await import("./mockStory")).storyPr(wt.id) ?? (await import("./mock")).mockPr(wt.id))
       : await invoke<Lookup>("gh_pr", { path: wt.path });
     if (r.kind === "found") return { kind: "found", pr: foldPr(r.pr), at };
     if (r.kind === "none") return { kind: "none", at };
