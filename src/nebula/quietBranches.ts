@@ -6,15 +6,20 @@ import { holdsPrWork } from "./autoclean.ts";
 import type { GitState } from "./git";
 import type { PrState } from "./prs";
 
-/** Whether a checkout has nothing to commit, push or merge. Anything not
- *  known yet, or that git can't say, counts as something: it stays in sight. */
+/** Whether everything in a checkout is in main or in its merged pull request,
+ *  with nothing uncommitted or unpushed. A deleted remote branch, a closed
+ *  pull request or no branch at all doesn't say its commits landed. Anything
+ *  not known yet, or that git can't say, counts as something: it stays in
+ *  sight. */
 export function nothingLeft(wt: { is_main: boolean }, git: GitState | undefined, pr: PrState | undefined): boolean {
   if (wt.is_main || !git || "error" in git) return false;
   if (git.staged + git.unstaged + git.untracked + git.conflicted > 0) return false;
   if (git.ahead > 0 && !git.upstreamGone) return false;
-  if (pr?.kind === "found") return pr.pr.state === "closed" || (pr.pr.state === "merged" && holdsPrWork(pr.pr, git.head));
-  // On no branch there's nowhere to push; a deleted remote branch was merged.
-  return !git.branch || git.upstreamGone || git.baseAhead === 0;
+  if (pr?.kind === "found") {
+    if (pr.pr.state === "open" || pr.pr.state === "draft") return false;
+    if (pr.pr.state === "merged" && holdsPrWork(pr.pr, git.head)) return true;
+  }
+  return git.baseAhead === 0;
 }
 
 const MOMENT = /^moment-(\d{4})-(\d\d)-(\d\d)t(\d\d)-(\d\d)-(\d\d)-(\d{3})z$/;
