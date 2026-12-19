@@ -1,23 +1,18 @@
 // How a reply arrives in the Read view (S102): the working line, which with
 // chat bubbles on is a pill whose word changes in place, and the round Stop
 // that stands in for Send while the turn runs. arrival.ts says which phase.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { pillTime, type Arrival } from "../nebula/arrival";
 import { flash } from "../nebula/store";
 import { stopTurn } from "../nebula/actions";
 import { clock, type Act } from "../nebula/transcript";
 import type { Agent } from "../nebula/types";
-import { MORPH_MS, SEEN_DELAY_MS, SPRING, T, WORD_STEP_MS, springCss, springSettle } from "../nebula/motion";
+import { MORPH_MS, SEEN_DELAY_MS, T } from "../nebula/motion";
 import { WorkCat } from "./Pet";
 import "./arrival.css";
 
-const EASE = springCss(SPRING.omega);
-// springSettle is in seconds.
-const SETTLE = springSettle(SPRING.omega) * 1000;
-
 /** The system's Reduce motion, kept up to date (one hook for the app). */
 export { reducedMotion, useReducedMotion } from "../nebula/reducedMotion";
-import { useReducedMotion } from "../nebula/reducedMotion";
 import { useNow } from "./reader/useNow";
 
 /** The phone web view (S103), which moves its chat itself (S110,
@@ -31,68 +26,14 @@ function Elapsed({ since }: { since: number }) {
   return <span className="rd-elapsed">{clock((now - since) / 1000)}</span>;
 }
 
-/** The pill's words. They build in one at a time, WORD_STEP_MS apart, and
- *  the capsule's width springs to fit each; a new label fades the old one
- *  out where it stood and builds again. Under Reduce motion they're all
- *  there at once and the width doesn't move. */
-function PillWords({ text, still }: { text: string; still: boolean }) {
-  if (onPhone()) return <PhoneWords text={text} />;
-  return <BuiltWords text={text} still={still} />;
-}
-
-/** On the phone, the label whole: the phone builds it (S110). */
-function PhoneWords({ text }: { text: string }) {
+/** The working line's words, faded in whole as they change. Keyed by what
+ *  they say; the phone builds them itself (S110). */
+function PillWords({ text }: { text: string }) {
   return (
     <span className="rd-pill-words">
       <span key={text} className="rd-pill-word">
         {text}
       </span>
-    </span>
-  );
-}
-
-function BuiltWords({ text, still }: { text: string; still: boolean }) {
-  const [cur, setCur] = useState({ text, k: 0 });
-  const [old, setOld] = useState<{ text: string; k: number } | null>(null);
-  const words = cur.text.split(" ");
-  const [shown, setShown] = useState(still ? words.length : 0);
-  const [width, setWidth] = useState(0);
-  const line = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (text === cur.text) return;
-    setOld(cur);
-    setCur({ text, k: cur.k + 1 });
-    setShown(still ? text.split(" ").length : 0);
-  }, [text]);
-  useEffect(() => {
-    if (shown >= words.length) return;
-    const next = window.setTimeout(() => setShown((n) => n + 1), WORD_STEP_MS);
-    return () => window.clearTimeout(next);
-  }, [shown, cur.k]);
-  useEffect(() => {
-    if (!old) return;
-    const done = window.setTimeout(() => setOld(null), T.micro);
-    return () => window.clearTimeout(done);
-  }, [old]);
-  // As wide as the words in so far.
-  useLayoutEffect(() => {
-    const last = line.current?.children[shown - 1] as HTMLElement | undefined;
-    setWidth(last ? last.offsetLeft + last.offsetWidth : 0);
-  }, [shown, cur.k]);
-  return (
-    <span className="rd-pill-words" style={{ width, transition: still ? "none" : `width ${SETTLE}ms ${EASE}` }}>
-      <span key={cur.k} ref={line} className="rd-pill-line">
-        {words.map((w, i) => (
-          <span key={i} className={`rd-pill-word${i < shown ? " is-on" : ""}`}>
-            {i ? ` ${w}` : w}
-          </span>
-        ))}
-      </span>
-      {old && (
-        <span key={old.k} className="rd-pill-line is-out" aria-hidden>
-          {old.text}
-        </span>
-      )}
     </span>
   );
 }
@@ -121,19 +62,6 @@ export function Seen({ show, since }: { show: boolean; since: number | null }) {
   return <p className={`rd-seen${on ? "" : " is-out"}`}>Seen</p>;
 }
 
-/** The "• • •" bubble where the reply will go, its dots in a wave, while
- *  the agent works. The reply grows out of it (useGlide). */
-export function WaitingBubble() {
-  if (onPhone()) return null; // The phone draws its own (S110).
-  return (
-    <div className="rd-waiting" data-glide="waiting" role="img" aria-label="Writing a reply">
-      <span />
-      <span />
-      <span />
-    </div>
-  );
-}
-
 /** Your message on its way, until the thread's own copy of it shows up. */
 export function Sending(props: { glide: string; text: string; sent: boolean; agent: Agent; children: ReactNode }) {
   const { agent } = props;
@@ -148,13 +76,16 @@ export function Sending(props: { glide: string; text: string; sent: boolean; age
   );
 }
 
-/** The working line. With chat bubbles it's the pill: an outlined capsule
- *  with a dot in the project's colour, the phase's word and, past 10s, the
- *  time. It fades out where it stood as the reply comes in, taking no room
+/** The working line. With chat bubbles it's one quiet row where the reply
+ *  will go, and grows into it (useGlide): the cat (or, without it, a dot in
+ *  the project's colour), what it's doing and, past 10s, the time. It's the
+ *  thread's only moving part while it works. It fades out where it stood as the reply comes in, taking no room
  *  as it goes, so the view doesn't jump. */
 export function Working(props: {
   show: boolean;
   bubbles: boolean;
+  /** The reply will come in its place: it grows out of the row. */
+  grows: boolean;
   pet: boolean;
   act: Act | null;
   what: string;
@@ -178,7 +109,6 @@ export function Working(props: {
     return () => window.clearTimeout(done);
   }, [show]);
   const now = useNow();
-  const still = useReducedMotion();
   if (!show && (gone || !bubbles)) return null;
   const leaving = !show;
   const p = show ? props : last.current;
@@ -197,11 +127,15 @@ export function Working(props: {
   const word = p.text ?? (p.arrival.pill ? p.arrival.label : "Working");
   const time = pillTime({ since: p.arrival.since ?? p.since }, now);
   return (
-    <div className={`rd-pill-row${leaving ? " is-out" : ""}`} role="status">
+    <div
+      className={`rd-pill-row${leaving ? " is-out" : ""}`}
+      data-glide={show && props.grows && !onPhone() ? "waiting" : undefined}
+      role="status"
+    >
       {cat}
       <span className="rd-pill" title={p.title}>
-        <span className="rd-pill-dot" aria-hidden />
-        <PillWords text={word} still={still} />
+        {(!cat || onPhone()) && <span className="rd-pill-dot" aria-hidden />}
+        <PillWords text={word} />
         {time && <span className="rd-pill-time" aria-hidden>· {time}</span>}
       </span>
     </div>

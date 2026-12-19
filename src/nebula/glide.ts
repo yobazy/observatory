@@ -11,7 +11,7 @@ export interface Place {
   top: number;
   height: number;
   width: number;
-  /** A reply bubble, or the waiting "• • •" bubble the reply grows out of. */
+  /** A reply bubble, or the working line the reply grows out of. */
   kind?: "reply" | "waiting";
 }
 
@@ -93,10 +93,10 @@ export function growPlan<K>(
   return { key, from: dots.top - (at.top - now.scroll), width: Math.min(dots.width, at.width), height: Math.min(dots.height, at.height) };
 }
 
-/** Whether the "• • •" bubble sits where the reply will go: the turn is
+/** Whether the working line sits where the reply will go: the turn is
  *  under way past Getting ready, and the last thing said isn't a reply
  *  already (a word mid-turn is a bubble of its own). */
-export function waitingDots(a: Pick<Arrival, "phase">, entries: readonly { kind: string }[]): boolean {
+export function replyNext(a: Pick<Arrival, "phase">, entries: readonly { kind: string }[]): boolean {
   if (a.phase !== "thinking" && a.phase !== "working") return false;
   return entries[entries.length - 1]?.kind !== "claude";
 }

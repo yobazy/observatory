@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { glidePlan, growPlan, waitingDots } from '../src/nebula/glide.ts';
+import { glidePlan, growPlan, replyNext } from '../src/nebula/glide.ts';
 
 // A chat 600px tall on screen, pinned to the bottom: rows at their content
 // tops, scrolled so the last one ends at the bottom.
@@ -74,9 +74,9 @@ test('the reply grows out of the waiting bubble, starting where it last stood, a
 
 test('the waiting dots show while it works or thinks, not while getting ready or after a reply', () => {
   const steps = [{ kind: 'you' }, { kind: 'steps' }];
-  assert.equal(waitingDots({ phase: 'working' }, steps), true);
-  assert.equal(waitingDots({ phase: 'thinking' }, steps), true);
-  assert.equal(waitingDots({ phase: 'getting-ready' }, [{ kind: 'you' }]), false);
-  assert.equal(waitingDots({ phase: 'thinking' }, [...steps, { kind: 'claude' }]), false);
-  assert.equal(waitingDots({ phase: 'landed' }, [...steps, { kind: 'claude' }]), false);
+  assert.equal(replyNext({ phase: 'working' }, steps), true);
+  assert.equal(replyNext({ phase: 'thinking' }, steps), true);
+  assert.equal(replyNext({ phase: 'getting-ready' }, [{ kind: 'you' }]), false);
+  assert.equal(replyNext({ phase: 'thinking' }, [...steps, { kind: 'claude' }]), false);
+  assert.equal(replyNext({ phase: 'landed' }, [...steps, { kind: 'claude' }]), false);
 });

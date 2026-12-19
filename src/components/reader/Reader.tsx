@@ -25,13 +25,13 @@ import { picturesIn } from "../../nebula/drafts";
 import { withPastes } from "../../nebula/pastes";
 import { leavingProject } from "../../nebula/question";
 import { arrivalMotion, arrivalPhase } from "../../nebula/arrival";
-import { waitingDots } from "../../nebula/glide";
+import { replyNext } from "../../nebula/glide";
 import type { Agent } from "../../nebula/types";
 import type { Choice, Question } from "../../nebula/screen";
 import { Compacting } from "./Compacting";
 import { ContinueOffers } from "./LimitCard";
 import { ReaderFind, useLanding } from "../ReaderFind";
-import { Sending, WaitingBubble, Working, onPhone, reducedMotion, useReducedMotion } from "../ReaderArrival";
+import { Sending, Working, onPhone, reducedMotion, useReducedMotion } from "../ReaderArrival";
 import { useGlide } from "../useGlide";
 import { EarlierTurns, useUnfold } from "../useUnfold";
 import "../chatBubbles.css";
@@ -489,10 +489,10 @@ export function Reader({
                         {view.note}
                       </p>
                     )}
-                    {bubbles && waitingDots(arrival, entries) && <WaitingBubble />}
                     <Working
                       show={agent.status === "running" || !!run}
                       bubbles={bubbles}
+                      grows={replyNext(arrival, entries)}
                       pet={prefs.pet !== false}
                       arrival={arrival}
                       since={run?.at ?? agent.status_changed_at}

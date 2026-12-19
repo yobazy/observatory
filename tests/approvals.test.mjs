@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findQuestion } from '../src/nebula/question.ts';
-import { answeredIn, answeredLine, answeredOf, declineCopy, declineOf, noteAnswered } from '../src/nebula/approvals.ts';
+import { answeredAbout, answeredIn, answeredLine, answeredOf, declineCopy, declineOf, noteAnswered } from '../src/nebula/approvals.ts';
 
 // The prompt shapes the Read view reads off the terminal (question.test.mjs).
 const edit = findQuestion([
@@ -97,6 +97,14 @@ test("text above a prompt that isn't a tool's panel header isn't taken for the t
   assert.equal(answeredOf(q, q.choices[0], 1, 1).tool, 'Edit sync.ts');
   const other = { ...q, prompt: 'Do you want to proceed?' };
   assert.deepEqual([answeredOf(other, q.choices[0], 1, 1).tool, answeredOf(other, q.choices[0], 1, 1).detail], ['Do you want to proceed?', undefined]);
+});
+
+test('a prompt with no tool to name still reads as one sentence', () => {
+  const a = { after: 1, at: 1, verdict: 'allowed', tool: 'Do you want to proceed?' };
+  assert.equal(answeredAbout(a), 'it to proceed');
+  assert.equal(answeredAbout({ ...a, verdict: 'answered' }), 'a prompt');
+  assert.equal(answeredAbout({ ...a, tool: 'Which model?', verdict: 'answered' }), '“Which model?”');
+  assert.equal(answeredAbout({ ...a, tool: 'Edit sync.ts' }), 'Edit sync.ts');
 });
 
 test('an answer that is neither yes nor no says what was picked', () => {
