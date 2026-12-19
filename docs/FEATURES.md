@@ -569,7 +569,7 @@ that machine (S44):
 - For a project on both machines, New task offers once to turn on **push after turn** for both
   copies, so each machine's commits reach the other.
 
-A row of chips under the thread list shows this machine and the others. Click one to filter the
+A row of chips at the top of the sidebar shows this machine and the others. Click one to filter the
 list to it (click again for every machine); right-click it for **Open pc's own window**, pc's own
 page in a window of its own. Each chip shows the machine's state: checking, connected,
 reconnecting (it was connected and just missed a check), asleep (nothing answered: asleep or off

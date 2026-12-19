@@ -486,15 +486,13 @@ export default function App() {
         {sidebarShown && (
           <>
             <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onNewTask={openLaunch} />
-            {phone.on ? (
+            {phone.on && (
               <>
                 <AppRail bar listShown onPage={showPage} mapOn={false} onMap={openMap} onDispatch={() => openDispatch()} />
                 <div className="phone-dock">
                   <MachineSwitch />
                 </div>
               </>
-            ) : (
-              <MachineSwitch />
             )}
             <Resizer spec={river ? RIVER : SIDEBAR} width={sidebarCol} onWidth={setSidebarW} />
           </>

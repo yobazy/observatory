@@ -1,13 +1,12 @@
-/* The machine switch (machines.tsx): a row of machine chips under the
-   thread list, this machine's lit. Only asleep and server off get the
+/* The machine switch (machines.tsx): a row of machine chips at the top of
+   the sidebar (in the phone's dock, phone.css), this machine's lit. Only asleep and server off get the
    amber look; checking and reconnecting just pulse. */
 .machine-switch {
   flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--line);
+  padding: 0 10px 8px;
 }
 .machine {
   display: inline-flex;
@@ -237,6 +236,15 @@ button.machine.is-here.is-on {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
   border-color: var(--accent);
   color: var(--text);
+}
+/* By the pointer the chips are the size of the list's own, under them. */
+.sidebar > .machine-switch .machine {
+  min-height: 26px;
+  padding-inline: 10px;
+  font-size: 12px;
+}
+.sidebar > .machine-switch .machine.is-trouble {
+  padding-right: 4px;
 }
 /* A machine's memory and disk free, and its heavy steps (MachineLoad.tsx). */
 .machine-load {
