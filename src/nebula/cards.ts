@@ -62,7 +62,7 @@ export interface ProjectCard {
    *  stored "ask", so they follow it, and it starts at Ask. */
   permissions?: PermissionLevel;
   /** On Reviewer approves, the lead that decides its threads' deletes and
-   *  resets (S149, permission_lead.rs), by agent id: a name could be any
+   *  resets (S156, permission_lead.rs), by agent id: a name could be any
    *  thread's. Unset: off, and you're asked. saveLead() moves it along when
    *  that lead is restarted. */
   leadDecides?: string;

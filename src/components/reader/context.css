@@ -13,7 +13,8 @@
 }
 .rd-strip {
   position: absolute;
-  left: 30px;
+  /* Its first word, past a part's padding, on the box's edge. */
+  left: 22px;
   bottom: 9px;
   display: flex;
   align-items: center;

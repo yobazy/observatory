@@ -212,7 +212,7 @@ function LeadDialog({ projectId, projectName, folder }: { projectId: string; pro
                     openLeadChat(agent.id);
                   }}
                 >
-                  Open its chat
+                  Open its desk
                 </button>
               )}
             </p>

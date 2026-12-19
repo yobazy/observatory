@@ -277,7 +277,7 @@ fn the_judge_is_told_the_routine_folders_under_this_home() {
     assert!(POLICY.contains("in the routine folders too"));
 }
 
-// ---- the lead (S149) ----
+// ---- the lead (S156) ----
 
 /// What went to the lead, with its answer, for a thread `a1` whose project's
 /// lead is `lead-9` and a judge that says `judged`.

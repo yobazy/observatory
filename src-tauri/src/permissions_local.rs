@@ -1,4 +1,4 @@
-//! Which destructive calls a project's lead may decide (S149). The judge
+//! Which destructive calls a project's lead may decide (S156). The judge
 //! (permission_judge.rs) says a call only deletes, resets or drops what is
 //! the project's own; this checks that in code before the lead hears of it,
 //! so a judge that was talked round, or wrong, can't hand the lead a call

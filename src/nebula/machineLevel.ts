@@ -18,7 +18,7 @@ export function cardLevel(card: Pick<ProjectCard, "permissions"> | null, global:
   return projectPermissions(card, global).level === there ? null : there;
 }
 
-/** Whether `card`'s lead decides its deletes (S149): its id there for that
+/** Whether `card`'s lead decides its deletes (S156): its id there for that
  *  lead, not one that's gone. */
 export const leadDecidesOn = (card: Pick<ProjectCard, "leadDecides"> | null, leadId: string | undefined): boolean => !!leadId && card?.leadDecides === leadId;
 

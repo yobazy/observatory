@@ -27,7 +27,7 @@ export async function setLevel(project: Project, level: PermissionLevel | undefi
   return true;
 }
 
-/** Let the lead `leadId` decide `project`'s deletes (S149), or nobody but
+/** Let the lead `leadId` decide `project`'s deletes (S156), or nobody but
  *  you: on the machine it's on first, as setLevel() does. */
 export async function setLeadDecides(project: Project, leadId: string | undefined, base: ProjectCard): Promise<boolean> {
   const machine = getState().machineOf[project.id] ?? null;

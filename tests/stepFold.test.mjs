@@ -56,23 +56,43 @@ test('a reply after the latest run stays in view under it', () => {
 });
 
 test('a failed tool call reads as one warning line', () => {
-  assert.deepEqual(runLines([s('Bash', 'npm test', false)], false), { say: null, warn: '⚠ Failed · Ran npm test' });
+  assert.deepEqual(runLines([s('Bash', 'npm test', false)], false), { say: null, warn: { count: 'Failed', what: 'npm test' } });
 });
 
 test('a run with a failed call says what worked, and one warning line for what failed', () => {
   assert.deepEqual(runLines([s('Read', '/r/a.ts'), s('Bash', 'cd /r && npm run lint', false), s('Bash', 'npm test')], false), {
     say: 'Read 1 file, ran npm test',
-    warn: '⚠ Failed · Ran npm run lint',
+    warn: { count: 'Failed', what: 'npm run lint' },
   });
   assert.deepEqual(runLines([s('Bash', 'npm test', false), s('mcp__github__get_issue', '', false)], false), {
     say: null,
-    warn: '⚠ 2 failed · Ran npm test, used github / get_issue',
+    warn: { count: '2 failed', what: 'npm test, used github / get_issue' },
   });
 });
 
 test('a failed read or edit names its file in the warning', () => {
-  assert.equal(runLines([s('Read', '/r/gone.ts', false)], false).warn, '⚠ Failed · Read gone.ts');
-  assert.equal(runLines([s('Edit', '/r/cart.ts', false)], false).warn, '⚠ Failed · Edited cart.ts');
+  assert.equal(runLines([s('Read', '/r/gone.ts', false)], false).warn.what, 'read gone.ts');
+  assert.equal(runLines([s('Edit', '/r/cart.ts', false)], false).warn.what, 'edited cart.ts');
+});
+
+test('a long failed command is named by its first part, and past two failures the rest are counted', () => {
+  const pr = s('Bash', 'cd /r && gh pr view 436 --json state,title; git fetch -q', false);
+  const py = s('Bash', "python3 - <<'E'\nimport json\nE", false);
+  assert.equal(runLines([pr, py], false).warn.what, 'gh pr view 436, python3');
+  assert.deepEqual(runLines([pr, py, s('Bash', 'npm test', false), s('Bash', 'ls', false)], false).warn, {
+    count: '4 failed',
+    what: 'gh pr view 436, python3, 2 more',
+  });
+  assert.equal(runLines([s('Bash', `cat ${'a'.repeat(60)}`, false)], false).warn.what, `cat ${'a'.repeat(35)}…`);
+});
+
+test('a command fed a heredoc is named without it', () => {
+  assert.equal(runLines([s('Bash', "python3 - <<'E'\nprint(1)\nE")], false).say, 'Ran python3');
+  assert.equal(runLines([s('Bash', 'cat > notes.md <<EOF\nhi\nEOF', null)], true).say, 'Running cat > notes.md');
+});
+
+test('where a command ran is left out, after && or ;', () => {
+  assert.equal(runLines([s('Bash', 'cd /data/repos/app; npm test', false)], false).warn.what, 'npm test');
 });
 
 test('a call Stop cut short is not a failure', () => {

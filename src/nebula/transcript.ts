@@ -244,13 +244,15 @@ const TENSE: Record<string, string> = {
   "updated the plan": "updating the plan",
 };
 
-/** A command's first line, without its "cd /long/path &&": what it runs,
- *  not where, even with the command on the line after the cd. */
+/** A command's first line, without its "cd /long/path &&" or the heredoc it
+ *  opens ("python3 - <<'E'"): what it runs, not where, even with the command
+ *  on the line after the cd. */
 const commandLine = (target: string) =>
   target
     .trim()
-    .replace(/^cd\s+\S+\s*&&\s*/, "")
+    .replace(/^cd\s+\S+\s*(?:&&|;)\s*/, "")
     .split("\n")[0]
+    .replace(/\s+(?:-\s+)?<<-?\s*(["']?)\w+\1.*$/, "")
     .trim();
 
 function sentence(steps: TStep[], live: boolean, withFailed: boolean): string {

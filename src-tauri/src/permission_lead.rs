@@ -1,4 +1,4 @@
-//! Asking a project's lead about one call (S149), from the permission hook.
+//! Asking a project's lead about one call (S156), from the permission hook.
 //! The hook's own process does it over this machine's daemon, so it works
 //! the same on the Mac and on pc, each with its own lead.
 //!

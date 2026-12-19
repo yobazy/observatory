@@ -28,7 +28,7 @@
 //! Reviewer approves (permission_judge.rs) uses the same binary from a
 //! `PermissionRequest` hook: a judge model decides the calls you'd be asked.
 //!
-//! With a lead to decide deletes (S149), the judge passes it the ones that
+//! With a lead to decide deletes (S156), the judge passes it the ones that
 //! are the project's own (permissions_local.rs, permission_lead.rs).
 //!
 //! The hooks are in your settings only while some project uses their level

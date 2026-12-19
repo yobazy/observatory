@@ -11,7 +11,7 @@
 //! - refuses, with a reason the agent sees, only what plainly works against
 //!   the task.
 //!
-//! In a project whose lead decides deletes (S149, off until you turn it on),
+//! In a project whose lead decides deletes (S156, off until you turn it on),
 //! the judge passes it the calls it would ask you about only because they
 //! delete, reset or drop what's the project's own, once permissions_local.rs
 //! agrees; permission_lead.rs asks it. Its answer is for that one call.

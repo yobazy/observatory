@@ -52,7 +52,7 @@ pub fn rules(settings: &Value, prefs: &Value, repos: &[PathBuf]) -> Vec<ProjectR
             let level = entry
                 .and_then(|e| level(e.get("permissions")))
                 .unwrap_or(fallback);
-            // The lead that decides its threads' deletes (S149), by agent id.
+            // The lead that decides its threads' deletes (S156), by agent id.
             let lead = entry
                 .and_then(|e| e.get("lead_decides"))
                 .and_then(Value::as_str)

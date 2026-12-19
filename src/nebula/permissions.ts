@@ -16,7 +16,7 @@ export interface PermissionRule {
   /** Ask me only for a project inside another's folder, so its threads
    *  aren't taken for the outer one's (the innermost project decides). */
   level: "free" | "review" | "ask";
-  /** On Reviewer approves, the lead that decides its deletes (S149). */
+  /** On Reviewer approves, the lead that decides its deletes (S156). */
   lead?: string;
 }
 

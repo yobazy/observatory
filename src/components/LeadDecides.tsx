@@ -1,5 +1,5 @@
 // "Let the lead decide deletes" under Reviewer approves on a project's page
-// (S149): the project's lead, on the machine the project is on, answers for
+// (S156): the project's lead, on the machine the project is on, answers for
 // you when a thread wants to delete or reset the project's own files. Off
 // until you turn it on, and tied to that one lead's thread.
 import type { ProjectCard } from "../nebula/cards";

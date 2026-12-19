@@ -90,7 +90,7 @@ test("this machine's own project only changes its card", async () => {
   assert.equal(cardFor(t.id).permissions, 'free');
 });
 
-// ---- the lead deciding deletes (S149) ----
+// ---- the lead deciding deletes (S156) ----
 
 const lead = (agentId) => ({ agentId, model: '', notes: '' });
 const review = (over = {}) => ({ ...draftCard({ files, isGitRepo: true }), permissions: 'review', ...over });

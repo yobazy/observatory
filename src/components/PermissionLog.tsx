@@ -1,5 +1,5 @@
 // Reviewer approves' recent decisions for one project, on its card, so you can
-// see what the judge and the lead (S149) let through, refused or passed to
+// see what the judge and the lead (S156) let through, refused or passed to
 // you. Another machine keeps its own.
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
