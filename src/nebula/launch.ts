@@ -7,8 +7,8 @@
 // nebula starts the CLI itself (CreateAgent), and today its request carries
 // only `model`, `effort` and `starting_prompt`: there's no field for extra
 // launch arguments. So `nebula` on each row says what reaches the CLI through
-// nebula now; the rest is kept as data for when nebula gets an args field
-//. Kept free of the app so its tests run under plain Node.
+// nebula now; the rest is kept as data for when nebula gets an args field.
+// Kept free of the app so its tests run under plain Node.
 //
 // Adapted from Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/shared/agent-launch/catalog/tui-agent-config.ts
