@@ -2,12 +2,14 @@
 // projectFields.ts), so the phone reads and changes a project's settings
 // through the serve: at start, when the window comes to the front (the
 // phone may have changed one meanwhile), and soon after a card changes
-// here. This Mac's projects only: another machine's file is its own. What
+// here. This Mac's projects only: another machine's file is its own, and
+// only its projects' permissions are read (machineLevelRunner.ts). What
 // the desktop last left in the file is kept per repo in localStorage, to
 // tell its own changes from the phone's.
 import { useEffect } from "react";
 import { isPreview, readCardSources } from "./client";
 import { cardFor, draftCard, patchCard, useCards } from "./cards";
+import { readLevels } from "./machineLevelRunner";
 import { entryIn, reconcile, type Entry } from "./projectFields";
 import { loadSettings, writeProjectSetting } from "./settings";
 import { getState, useAppState } from "./store";
@@ -77,13 +79,26 @@ export function syncProjectFields(): Promise<void> {
 /** Mount once (the brain). */
 export function useProjectFieldsSync() {
   const cards = useCards();
-  const { projects, link } = useAppState();
+  const { projects, link, hubs, prefs } = useAppState();
   const ready = link.state === "connected" && Object.keys(projects).length > 0;
   useEffect(() => {
     if (isPreview() || !ready) return;
     const t = setTimeout(() => void syncProjectFields(), 500);
     return () => clearTimeout(t);
   }, [cards, projects, ready]);
+  // Another machine's levels: once its projects are in, when it's back, and
+  // when the window comes to the front (the phone may have changed one).
+  const up = Object.keys(hubs).filter((m) => hubs[m].state === "connected").sort().join("\n");
+  useEffect(() => {
+    if (!up) return;
+    const t = setTimeout(() => void readLevels(), 500);
+    const onFocus = () => void readLevels();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [up, projects, prefs.permissionsDefault]);
   useEffect(() => {
     if (isPreview()) return;
     const onFocus = () => getState().link.state === "connected" && void syncProjectFields();
