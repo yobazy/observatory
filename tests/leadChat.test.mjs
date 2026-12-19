@@ -17,7 +17,9 @@ const {
   callState,
   defaultPet,
   lastReply,
+  foundLeads,
   leadsOf,
+  leadsUnder,
   markSeenInChat,
   petOf,
   seenInChat,
@@ -138,6 +140,69 @@ test('the running leads, the top lead first, with their pets', () => {
   assert.deepEqual(got[2].pet, defaultPet('storefront'));
   // What each one's chat is called (S29).
   assert.deepEqual(got.map((l) => l.name), [ALL_PROJECTS, 'billing-api', 'storefront']);
+});
+
+// A project cloned on this Mac (mac-obs) and on pc (pc-obs, its twin, listed
+// as this Mac's), with a lead on each; billing-api only on pc.
+const machineOf = { 'pc-obs': 'pc', 'pc-bill': 'pc', lpc: 'pc', lbill: 'pc', found: 'pc', task: 'pc' };
+const twinOf = { 'pc-obs': 'mac-obs' };
+const places = { machineOf, listed: (id) => twinOf[id] ?? id };
+const mProjects = { 'mac-obs': { name: 'observatory' }, 'pc-obs': { name: 'obs-clone' }, 'pc-bill': { name: 'billing-api' } };
+const mAgents = { lmac: { archived: false }, lpc: { archived: false }, lbill: { archived: false }, found: { archived: false } };
+const mCards = {
+  'mac-obs': { lead: { agentId: 'lmac', model: 'sonnet', level: 3 } },
+  'pc-obs': { lead: { agentId: 'lpc', model: 'haiku', level: 1 } },
+  'pc-bill': { lead: { agentId: 'lbill', model: 'haiku' } },
+};
+
+test("Given a project with a lead on this Mac and one on pc, then both are listed under it, each saying where it runs", () => {
+  const got = leadsOf(mCards, null, mAgents, mProjects, places);
+  assert.deepEqual(got.map((l) => [l.agentId, l.title, l.listedAs, l.machine, l.where]), [
+    ['lbill', 'billing-api lead on pc', 'pc-bill', 'pc', 'pc'],
+    ['lmac', 'observatory lead on This Mac', 'mac-obs', null, 'This Mac'],
+    ['lpc', 'observatory lead on pc', 'mac-obs', 'pc', 'pc'],
+  ]);
+  // The twin is named as the project the list shows, and keeps its own card.
+  const pcLead = got.find((l) => l.agentId === 'lpc');
+  assert.equal(pcLead.name, 'observatory');
+  assert.equal(pcLead.projectId, 'pc-obs');
+  assert.equal(pcLead.level, 1);
+  assert.equal(pcLead.acts, false);
+  assert.deepEqual(leadsUnder(got, 'mac-obs').map((l) => l.agentId), ['lmac', 'lpc']);
+});
+
+test("Given only this Mac's lead, then it says nothing about where it runs", () => {
+  const got = leadsOf({ 'mac-obs': mCards['mac-obs'] }, null, mAgents, mProjects, places);
+  assert.deepEqual(got.map((l) => [l.title, l.where]), [['observatory lead', null]]);
+});
+
+test("Given a lead another machine's app started, then it's listed too, without a level", () => {
+  const got = leadsOf({ 'mac-obs': mCards['mac-obs'] }, null, mAgents, mProjects, { ...places, found: [{ agentId: 'found', projectId: 'pc-obs' }] });
+  assert.deepEqual(got.map((l) => [l.agentId, l.title, l.found ?? false, l.level]), [
+    ['lmac', 'observatory lead on This Mac', false, 3],
+    ['found', 'observatory lead on pc', true, null],
+  ]);
+  // One a card here names already isn't listed twice.
+  const twice = leadsOf(mCards, null, mAgents, mProjects, { ...places, found: [{ agentId: 'lpc', projectId: 'pc-obs' }] });
+  assert.equal(twice.filter((l) => l.agentId === 'lpc').length, 1);
+});
+
+test("Another machine's leads are found by their name in the main checkout or a lead's prompts, never a task or this Mac's", () => {
+  const s = {
+    agents: {
+      found: { id: 'found', name: 'Lead obs-clone', archived: false, worktree_id: 'w-main', recent_prompts: [] },
+      prompted: { id: 'prompted', name: 'Something', archived: false, worktree_id: 'w-main', recent_prompts: [{ text: '[observatory] finished: x' }] },
+      task: { id: 'task', name: 'Lead obs-clone', archived: false, worktree_id: 'w-branch', recent_prompts: [] },
+      top: { id: 'top', name: 'Lead', archived: false, worktree_id: 'w-main', recent_prompts: [] },
+      old: { id: 'old', name: 'Lead obs-clone', archived: true, worktree_id: 'w-main', recent_prompts: [] },
+      mine: { id: 'mine', name: 'Lead observatory', archived: false, worktree_id: 'w-mac', recent_prompts: [] },
+    },
+    worktrees: { 'w-main': { is_main: true, project_id: 'pc-obs' }, 'w-branch': { is_main: false, project_id: 'pc-obs' }, 'w-mac': { is_main: true, project_id: 'mac-obs' } },
+    projects: mProjects,
+    machineOf: { found: 'pc', prompted: 'pc', task: 'pc', top: 'pc', old: 'pc' },
+  };
+  assert.deepEqual(foundLeads(s, new Set()).map((f) => f.agentId), ['found', 'prompted']);
+  assert.deepEqual(foundLeads(s, new Set(['found'])).map((f) => f.agentId), ['prompted']);
 });
 
 // ---- the avatar ----
