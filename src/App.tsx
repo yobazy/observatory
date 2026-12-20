@@ -98,7 +98,7 @@ import { useFolderWatch } from "./nebula/relocate";
 import { usePreviewEvents } from "./nebula/preview";
 import { useShelf } from "./nebula/shelf";
 import { previousThread, trackRecent } from "./nebula/recentThreads";
-import { HoverCard } from "./components/Preview";
+import { HoverCard } from "./components/FileHoverCard";
 import { PreviewHost, usePreviewSlot } from "./components/PreviewHost";
 import { NARROW_BELOW } from "./components/Canvas";
 import { useColumnMode, useLeaveUsageOnSelect, useMinuteClock } from "./appHooks";

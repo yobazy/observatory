@@ -259,8 +259,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   is sent: the card flashes with the new version so you can pick again. Decisions you haven't
   answered wait in a tray above the box. **Send & next** (`⌘↵`) sends and opens the next thread waiting on you,
   so a round of answers is Tab, `⌘↵`, Tab, `⌘↵`.
-- Pictures and videos appear in replies. Click a picture to step through the gallery.
-  Hover a public link for a preview card.
+- **Pictures and videos appear in replies**, from this Mac's threads and from another machine's. A
+  reply names one by its path in backticks (spaces and all, `~/`, or from the checkout), as a bare
+  absolute path, or as a Markdown image. Click a picture to step through the gallery. An option
+  that names a picture shows it under itself, with the options side by side, so you can pick by
+  looking; Decisions shows a reply's pictures small. Hover a public link for a preview card.
+- **Links** open in your browser, and dev servers in a tab here. Settings › Reading & previews ›
+  **Open web links** sends every link to a tab here instead. ⌥-click opens one in the other place,
+  and right-click offers both, **Copy link** and **Always open web links here**. In a terminal a
+  click follows the setting.
 - **Select part of a reply** and choose **Reply about this** to quote it. A file named in a reply
   opens in the preview, a PR number links to the PR, and an edit step shows its diff.
 - **Diffs** are colored by language with the words that changed marked, and numbered only where
@@ -357,6 +364,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   project. Sent pins turn grey, so when the preview reloads you can check each one was handled.
 - The thread's file list keeps what it showed. Pin a file, open several as tabs or send a
   path back to the agent. CSV files open as tables.
+- **A thread on another machine** previews the same way: its pictures, videos, documents and mockups
+  come over that machine's connection, and the bar names the machine. A mockup's styles and pictures
+  load from beside it there. PDFs and **Open in…** work only for files on this Mac.
 - Previews only reach files you open, and pages run sandboxed, away from the app.
 
 ## Git and shipping
@@ -413,6 +423,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   opens the address it printed, and the port shows on its row, so it's one click away. Running
   more than one? **+N** beside the tab lists them all. Only addresses that answer show, and the tab
   turns grey once its server stops.
+- **Browser tabs** sit beside the open files, up to 12. **+** opens an empty one listing the dev
+  servers that are running; × or a middle click closes one. A dev server keeps to its own tab, a link
+  that asks for a new window gets a tab beside its page, and open tabs come back after an update.
 - **Browser** has find and a console. Send errors or a screenshot with your marks to the
   agent working on the page.
 - **Activity** (`⌥⌘U`) shows what's running in each project: processes, CPU, memory and the ports

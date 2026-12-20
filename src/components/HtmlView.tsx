@@ -1,27 +1,47 @@
 // A mockup (an HTML file) in the preview. In the app it's a webview of its
 // own laid over the pane (mockup.rs), so the frames a mockup embeds, a map
 // or a video, load there and not in the app's window. The web build and the
-// browser preview have no second webview and use a sandboxed frame. Either
-// way, in comment mode the page comes with pick.js, which reports what's
+// browser preview have no second webview and use a sandboxed frame, as does
+// a mockup on another machine (remotePage.ts). Either way, in comment mode the page comes with pick.js, which reports what's
 // clicked and draws the pins sent to it.
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview, IS_WEB } from "../nebula/client";
 import { flash, useAppState } from "../nebula/store";
 import { baseName, DEMO_HTML, previewUrl, type PreviewFile } from "../nebula/preview";
 import { clipRect, pickTarget, sanitizePick } from "../nebula/pickPayload";
+import { remotePage } from "../nebula/remotePage";
 import { useNativeView } from "./nativeView";
+import { useText } from "./PreviewText";
 import type { Picking } from "./Preview";
 // The browser preview has no preview.rs to add comment mode's script, so
 // it puts it into the demo page itself.
 import PICK_JS from "../../src-tauri/src/pick.js?raw";
+import LINKS_JS from "../../src-tauri/src/links.js?raw";
 
 type Props = { file: PreviewFile; rev: number; width: number } & Picking;
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function HtmlView(props: Props) {
+  if (props.file.machine && !isPreview()) return <RemoteView {...props} machine={props.file.machine} />;
   return IS_WEB || isPreview() ? <FramedView {...props} /> : <MockupView {...props} />;
+}
+
+/** The folder another machine's page is in, at that machine's address. */
+export const folderUrl = (path: string, machine: string) => previewUrl(path.slice(0, path.lastIndexOf("/") + 1), 0, false, machine);
+
+/** A mockup on another machine: its text read there, framed here. */
+function RemoteView({ machine, ...props }: Props & { machine: string }) {
+  const { file, rev, commenting } = props;
+  const { text, error } = useText(file.path, rev, machine);
+  const page = useMemo(
+    () => (text === null ? null : remotePage(text, folderUrl(file.path, machine), commenting ? [LINKS_JS, PICK_JS] : [LINKS_JS])),
+    [text, file.path, machine, commenting],
+  );
+  if (error) return <p className="fpv-empty">{error}</p>;
+  if (page === null) return <p className="fpv-empty">Reading…</p>;
+  return <FramedView {...props} page={page} />;
 }
 
 /** The pins of the file's comments, as pick.js draws them (JSON). */
@@ -116,8 +136,8 @@ function MockupView({ file, rev, width, commenting, onPick, onEscape }: Props) {
   );
 }
 
-/** The mockup in a sandboxed frame. */
-function FramedView({ file, rev, width, commenting, onPick, onEscape }: Props) {
+/** The mockup in a sandboxed frame: `page`'s HTML, or the file's address. */
+function FramedView({ file, rev, width, commenting, onPick, onEscape, page: html }: Props & { page?: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const pins = usePins(file.path);
   const post = useCallback(
@@ -138,7 +158,9 @@ function FramedView({ file, rev, width, commenting, onPick, onEscape }: Props) {
     return () => window.removeEventListener("message", onMessage);
   }, [commenting, post, onPick, onEscape]);
 
-  const page = isPreview()
+  const page = html !== undefined
+    ? { srcDoc: html }
+    : isPreview()
     ? { srcDoc: commenting ? DEMO_HTML.replace("</body>", `<script>${PICK_JS}</script></body>`) : DEMO_HTML }
     : { src: previewUrl(file.path, rev, commenting) };
   return (

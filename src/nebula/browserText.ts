@@ -45,6 +45,49 @@ export function isLocalUrl(url: string): boolean {
   }
 }
 
+/** Where a link opens: "here" in a tab, or "outside" in the system browser.
+ *  Web links go outside unless `web` is on (you're signed in there), dev
+ *  servers come here unless `dev` is off; `local` is the address as written,
+ *  since pc's localhost is opened at pc's own. `other` picks the other one. */
+export function linkPlace(url: string, opts: { local?: string; web?: boolean; dev?: boolean }, other = false): "here" | "outside" {
+  if (!/^https?:\/\//i.test(url)) return "outside";
+  const here = isLocalUrl(opts.local ?? url) ? opts.dev !== false : opts.web === true;
+  return here !== other ? "here" : "outside";
+}
+
+/** Which of the open tabs' addresses shows `url`, and whether it has to go
+ *  there: one on that very page stays as it is, and a dev server's root
+ *  opens the tab on that server, wherever in it you are. Null for a new tab. */
+export function tabFor(open: string[], url: string): { tab: number; go: boolean } | null {
+  const read = (u: string) => {
+    try {
+      return new URL(u);
+    } catch {
+      return null;
+    }
+  };
+  const to = read(url);
+  if (!to) return null;
+  const pages = open.map(read);
+  const same = pages.findIndex((p) => p?.href === to.href);
+  if (same >= 0) return { tab: same, go: false };
+  // Only a server with a port of its own: github.com's root isn't every repo.
+  if (!to.port) return null;
+  const server = pages.findIndex((p) => p?.origin === to.origin);
+  return server < 0 ? null : { tab: server, go: to.pathname !== "/" || !!to.search || !!to.hash };
+}
+
+/** Lets through `max` calls in any `ms`, and no more. */
+export function rateGate(max: number, ms: number): (now: number) => boolean {
+  let at: number[] = [];
+  return (now) => {
+    at = at.filter((t) => now - t < ms);
+    if (at.length >= max) return false;
+    at.push(now);
+    return true;
+  };
+}
+
 /** An address the short way: no scheme, no trailing slash. */
 export const prettyUrl = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 

@@ -121,7 +121,7 @@ async fn picture(window: &Window, out: PathBuf) -> Result<Option<&'static str>, 
     let view = window
         .get_webview(window.label())
         .ok_or("couldn't find the window's page")?;
-    match crate::browser::take_snapshot(&view, None).await {
+    match crate::snapshot::take_snapshot(&view, None).await {
         Ok(png) => fs::write(&out, png)
             .map(|()| Some(PAGE_ONLY))
             .map_err(|e| e.to_string()),
