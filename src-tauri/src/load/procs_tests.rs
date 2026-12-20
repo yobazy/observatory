@@ -68,3 +68,26 @@ fn this_process_is_found_as_the_system_has_it() {
     assert!(line_of(&all, me).contains(&mine.ppid));
     assert_eq!(started(u32::MAX / 2), None);
 }
+
+#[test]
+fn a_threads_cli_is_the_daemons_own_child_with_its_id() {
+    let mut child = std::process::Command::new("sleep")
+        .arg("30")
+        .env("NEBULA_AGENT_ID", "01CHILD")
+        .spawn()
+        .unwrap();
+    // Until it's `sleep`, its environment is still this process's.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let me = std::process::id();
+    let mut found = None;
+    while found.is_none() && std::time::Instant::now() < deadline {
+        found = child_started(me, "01CHILD");
+    }
+    let elsewhere = child_started(child.id(), "01CHILD");
+    let other = child_started(me, "01OTHER");
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let off = chrono::Utc::now().timestamp_millis() - found.unwrap();
+    assert!((-3_000..8_000).contains(&off), "{off} ms ago");
+    assert_eq!((elsewhere, other), (None, None));
+}
