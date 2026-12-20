@@ -6854,6 +6854,9 @@ button.pr-chip:focus-visible {
   max-width: 100%;
   max-height: 260px;
 }
+.rd-pics.is-small .rd-pic img {
+  max-height: 120px;
+}
 .rd-video {
   margin: 0;
   border: 1px solid var(--line);
@@ -9788,6 +9791,15 @@ button.attempt-status:hover span:nth-child(2) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.fpv-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fpv-tab-new {
+  flex: none;
+  align-self: center;
 }
 .fpv-tab .fpv-tab-x {
   flex: none;
@@ -15655,6 +15667,25 @@ button.status-row:focus-visible {
   justify-content: center;
   background:
     repeating-conic-gradient(color-mix(in srgb, var(--line) 40%, transparent) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+/* A tab with no address yet. */
+.browser-new {
+  flex: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  background: var(--term);
+  color: var(--muted);
+}
+.browser-new small {
+  color: var(--faint);
+}
+.card-note-acts {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
 }
 /* Where the page webview sits: it's drawn over this box, not in it. */
 .browser-page {

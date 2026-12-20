@@ -6,6 +6,7 @@ mod automations;
 mod awake;
 mod board;
 mod browser;
+mod browser_logs;
 mod cards;
 mod cleanup;
 mod cli_files;
@@ -61,6 +62,7 @@ mod serve;
 mod serving;
 mod settings;
 mod shared_files;
+mod snapshot;
 mod spawn_on;
 mod spawns;
 mod stale;
@@ -257,7 +259,7 @@ pub fn run() {
         .manage(transcript::TranscriptState::default())
         .manage(transcript::SubagentState::default())
         .manage(preview::PreviewScope::default())
-        .manage(browser::BrowserState::default())
+        .manage(browser_logs::BrowserState::default())
         .manage(files::FilesState::default())
         .manage(control::ControlState::default())
         .register_uri_scheme_protocol("preview", preview::serve)
@@ -439,7 +441,7 @@ pub fn run() {
             browser::browser_logs,
             browser::browser_clear_logs,
             browser::browser_comment,
-            browser::snapshot,
+            snapshot::snapshot,
             markup::save_markup,
             state_commands::quick_open,
             state_commands::all_files,

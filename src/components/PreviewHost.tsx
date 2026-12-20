@@ -6,7 +6,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useAppState } from "../nebula/store";
 import { showInspectorTab } from "../nebula/inspectorStore";
-import { openDevServer } from "../nebula/browser";
+import { newTab, openDevServer } from "../nebula/browser";
 import { previewClosed } from "../nebula/splitsStore";
 import type { Agent } from "../nebula/types";
 import { PreviewPane } from "./Preview";
@@ -61,9 +61,14 @@ export function PreviewCard({ agent, browser }: { agent: Agent | undefined; brow
           ) : browser ? (
             <>
               <p>No dev server for this thread yet.</p>
-              <button className="btn btn-sm" onClick={() => showInspectorTab("servers")}>
-                Servers
-              </button>
+              <div className="card-note-acts">
+                <button className="btn btn-sm" onClick={() => newTab("", agent?.id)}>
+                  New tab
+                </button>
+                <button className="btn btn-sm" onClick={() => showInspectorTab("servers")}>
+                  Servers
+                </button>
+              </div>
             </>
           ) : (
             <p>Nothing open in the preview. Open a file from Files, or a link in the thread.</p>

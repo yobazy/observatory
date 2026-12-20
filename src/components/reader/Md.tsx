@@ -17,6 +17,7 @@ import { commandIn } from "../../nebula/command";
 import { isRunning } from "../../nebula/shellruns";
 import { fitTables } from "../../nebula/tablecols";
 import { openFileAt } from "../../nebula/preview";
+import { openLink as openWebLink } from "../../nebula/browser";
 import { textCache } from "../../nebula/textCache";
 
 // A line break in a reply is one on screen too, so lines written one under
@@ -25,6 +26,12 @@ import { textCache } from "../../nebula/textCache";
 // A link to a file keeps an address the sanitizer lets through (fileLinks.ts).
 const walkTokens = (t: Token) => {
   if (t.type === "link") t.href = keptFileHref(t.href);
+  // A picture on disk can't load by its path alone: it's named here, and
+  // drawn with the reply's other pictures (Media.tsx).
+  if (t.type === "image" && !/^(https?|data):/i.test(t.href)) {
+    const name = t.text || t.href.split("/").pop() || t.href;
+    Object.assign(t, { type: "link", href: keptFileHref(t.href), text: name, tokens: [{ type: "text", raw: name, text: name }] });
+  }
 };
 const blockHtml = textCache((md) => DOMPurify.sanitize(marked.parse(md, { async: false, breaks: true, walkTokens }) as string));
 const inlineHtml = textCache((md) => DOMPurify.sanitize(marked.parseInline(md, { async: false, breaks: true, walkTokens }) as string));
@@ -50,7 +57,8 @@ export const Where = createContext<{
   turnEndedAt: null,
 });
 
-/** Links in a reply open in the browser, not in the app's webview; a path
+/** Links in a reply open where links go (browser.ts), not in the app's
+ *  webview, and with ⌥ in the other place; a path
  *  opens in the preview at its line (⌘-click: in its app). A link to a file
  *  that isn't there does nothing. */
 export function openLink(e: MouseEvent) {
@@ -63,8 +71,11 @@ export function openLink(e: MouseEvent) {
   const href = (e.target as HTMLElement).closest("a")?.getAttribute("href");
   if (!href) return;
   e.preventDefault();
-  if (/^(https?|mailto):/i.test(href)) void import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(href)).catch(() => {});
+  if (/^(https?|mailto):/i.test(href)) openWebLink(href, threadOf(e.target as Element), e.altKey);
 }
+
+/** The thread the text `el` is in came from, so its `localhost` is its machine's. */
+const threadOf = (el: Element) => el.closest<HTMLElement>("[data-thread]")?.dataset.thread || null;
 
 /** Marks `el` as naming the file `t`, to be checked for. */
 function markTarget(el: HTMLElement, t: FileTarget) {
@@ -321,5 +332,5 @@ export const Md = memo(function Md({ text, className = "" }: { text: string; cla
       live = false;
     };
   }, [where.turnEndedAt]);
-  return <div ref={el} className={`md-doc rd-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} onClick={openLink} />;
+  return <div ref={el} data-thread={where.from || undefined} className={`md-doc rd-md ${className}`} dangerouslySetInnerHTML={{ __html: html }} onClick={openLink} />;
 });
