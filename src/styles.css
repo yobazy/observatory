@@ -1521,7 +1521,7 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
   background: var(--shade-cursor);
   box-shadow: var(--ring-cursor);
 }
-/* Picked with ⌘- or ⇧-click: a ring, so the open row keeps the only fill. */
+/* Picked with ⌘- or ⇧⌘-click: a ring, so the open row keeps the only fill. */
 .row.is-picked {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent);
 }
