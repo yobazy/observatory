@@ -113,6 +113,13 @@ test('your words, an interrupt or the lead being stopped while GitHub is asked s
   const esc = await during((app) => (app.stops(), app.put('L', { status_changed_at: 999 })));
   assert.deepEqual([merges(esc), esc.did()], [[], both('you were interrupted before Observatory got to it; write it again if it still holds')]);
   assert.deepEqual(merges(await during((app) => app.put('L', { archived: true }))), []);
+  // Its session was cleared, and what you said with it.
+  const cleared = await during((app) => {
+    app.log.length = 0;
+    app.told('WAIT');
+    app.says('OK.');
+  });
+  assert.deepEqual([merges(cleared), cleared.did()[0]], [[], "[observatory] refused MERGE #12: Observatory couldn't read what you were told since; write it again if it still holds"]);
   // Another lead took over the project.
   assert.deepEqual(merges(await during((app) => app.m.saveCard('p', { lead: { agentId: 'L2', level: 4 } }))), []);
   // Not only a merge: anything after it in the reply.

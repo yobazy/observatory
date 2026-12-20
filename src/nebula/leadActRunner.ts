@@ -156,7 +156,7 @@ const misread = new Set<string>();
  *  turn was read: it was stopped since, or written to. Its log is read each
  *  time: its status can lag what it was told, and a Codex one's time doesn't
  *  move with it. */
-async function overtakenNow(leadId: string, { n }: ToAct): Promise<string | null> {
+async function overtakenNow(leadId: string, { n, at }: ToAct): Promise<string | null> {
   const lead = getState().agents[leadId];
   if (!lead || lead.archived) return "this lead was stopped";
   if (wordsQueued(leadId)) return OVERTAKEN.words;
@@ -166,7 +166,10 @@ async function overtakenNow(leadId: string, { n }: ToAct): Promise<string | null
     // At work again with nothing after its reply: what set it going is
     // still on its way to the log.
     if (!entries || (lead.status === "running" && !entries.some((e) => e.n > n))) continue;
-    const since = turnReplies(entries).find((r) => r.n === n)?.since;
+    const reply = turnReplies(entries).find((r) => r.n === n && r.at === at);
+    // Its session started over since: what it was told is gone with it.
+    if (!reply) break;
+    const { since } = reply;
     return since === "words" || since === "stopped" ? OVERTAKEN[since] : null;
   }
   return "Observatory couldn't read what you were told since; write it again if it still holds";
