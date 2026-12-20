@@ -16,6 +16,7 @@ Start the app with `scripts/sandbox.sh up` (or `app`), then:
   scripts/drive page-click "#checkout"  click in the browser tab's page, by CSS selector
   scripts/drive drag 400,300 520,360   press, move through the points, let go (window px)
   scripts/drive click Open --nth 1     the second of several that match
+  scripts/drive click "Fix login" --hold shift   with keys held: shift, cmd, cmd+shift
   scripts/drive menu "demo-api"        right-click it, for its menu (--nth too)
   scripts/drive type "hello" --into Reply   fill a field or pick an option (else the focused one)
   scripts/drive key cmd+shift+m        press keys: esc, enter, cmd+k, ...
@@ -102,6 +103,8 @@ def parser():
         c = sub.add_parser(name)
         c.add_argument("text")
         c.add_argument("--nth", type=int)
+        if name == "click":
+            c.add_argument("--hold", help="keys held for the click: shift, cmd, cmd+shift")
     t = sub.add_parser("type")
     t.add_argument("text")
     t.add_argument("--into")
@@ -150,6 +153,8 @@ def do(a, shots=None, counter=None):
         req = {"cmd": a.cmd, "text": a.text}
         if a.nth is not None:
             req["nth"] = a.nth
+        if a.cmd == "click" and a.hold:
+            req["hold"] = a.hold
         return call(req)
     if a.cmd == "type":
         req = {"cmd": "type", "text": a.text}
