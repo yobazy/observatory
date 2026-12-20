@@ -230,11 +230,13 @@ const HAND: Record<string, Default> = {
 function fromRow(row: Row): Default {
   return {
     read: (c) => {
-      const v = c.settings[row.key] ?? row.def;
+      const set = c.settings[row.key];
+      // Cleared by hand, a model or effort is the default (settings.ts value).
+      const v = set === undefined || set === null || (set === "" && row.def === "default") ? row.def : set;
       return row.type === "bool" ? Boolean(v) : String(v);
     },
     def: row.def,
-    reset: () => ({ kind: "setting", key: row.key, value: row.def }),
+    reset: () => ({ kind: "setting", key: row.key, value: row.type === "bool" && row.unset ? null : row.def }),
   };
 }
 
@@ -260,11 +262,11 @@ export function isChanged(defaults: Defaults, id: string, c: ChangeCtx): boolean
 }
 
 /** The rows of `entries` that differ from their defaults. A row folded away
- *  under another (`parent`) counts only while that one is changed and so
- *  shows it: cleanup's rules, under its switch. */
+ *  under another (`parent`) counts only while that one is on and so shows
+ *  it: cleanup's rules, under its switch. */
 export function changedRows(defaults: Defaults, entries: readonly SettingEntry[], c: ChangeCtx): Set<string> {
   const out = new Set(entries.filter((e) => isChanged(defaults, e.id, c)).map((e) => e.id));
-  for (const e of entries) if (e.parent && !out.has(e.parent)) out.delete(e.id);
+  for (const e of entries) if (e.parent && !defaults.get(e.parent)?.read(c)) out.delete(e.id);
   return out;
 }
 

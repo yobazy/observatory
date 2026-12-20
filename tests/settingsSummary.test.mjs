@@ -4,7 +4,7 @@ import { clockWords, summaryFor } from '../src/nebula/settingsSummary.ts';
 import { SETTINGS_NAV } from '../src/nebula/settingsRows.ts';
 
 /** Nothing set anywhere: a fresh install with no projects. */
-const fresh = { settings: {}, projects: [], cards: {}, agents: {}, update: { kind: 'idle' }, metricsHub: null, experimental: [] };
+const fresh = { settings: {}, projects: [], cards: {}, agents: {}, update: { kind: 'idle' }, metricsHub: null };
 const at = (state) => ({ ...fresh, ...state });
 
 test('Appearance says the theme, the light or dark it follows, and the terminal size', () => {
@@ -49,7 +49,7 @@ test('Reading & previews says how replies read and where previews open', () => {
 test('Dispatch & automations says what starts tasks, or how many sessions work at once, and which model passes are on', () => {
   assert.equal(
     summaryFor('Dispatch & automations', {}, fresh),
-    'Tasks start while their machine has room; triage, the check before done and parking are off.',
+    'Tasks start while their machine has room; triage, tagging, the check before done and parking are off.',
   );
   assert.equal(
     summaryFor('Dispatch & automations', { dispatchCap: 1, reviewOn: true }, fresh),
@@ -174,11 +174,6 @@ test('Shortcuts says the hotkeys that work from any app', () => {
   assert.equal(summaryFor('Shortcuts', { quickEntry: 'off', quickCapture: 'off' }, fresh), 'No hotkeys from other apps; ⌘K finds anything here.');
 });
 
-test('Experimental names the switches that are on', () => {
-  assert.equal(summaryFor('Experimental', {}, fresh), 'Nothing experimental is on.');
-  assert.equal(summaryFor('Experimental', {}, at({ experimental: ['Remember harness'] })), 'Remember harness is on.');
-});
-
 test('every tab in the list has a sentence under 120 characters, untouched and with everything set', () => {
   const busy = {
     look: 'ember', mode: 'black', terminalFontSize: 18, autoCloseSafe: false, cleanup: { on: true }, chatBubbles: false,
@@ -192,7 +187,7 @@ test('every tab in the list has a sentence under 120 characters, untouched and w
   const state = at({
     settings: { session_idle_timeout: '30m', quick_prompt_kind: 'claude', claude_model: 'claude-opus-5-5[1m]', quick_prompt_new_worktree: true },
     projects: ['p1', 'p2'], cards: { p1: { lead: { agentId: 'l1' } }, p2: { lead: { agentId: 'l2' } } }, agents: { l1: { archived: false } },
-    update: { kind: 'downloading', version: '10.120.3', notes: [], percent: 40 }, metricsHub: 'a-long-machine-name', experimental: ['Remember harness'],
+    update: { kind: 'downloading', version: '10.120.3', notes: [], percent: 40 }, metricsHub: 'a-long-machine-name',
   });
   for (const { tabs } of SETTINGS_NAV)
     for (const tab of tabs)

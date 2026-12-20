@@ -4067,26 +4067,47 @@ td.task-last {
 
 /* ---------- settings ---------- */
 
+/* Settings takes the list's place as well as the threads': its own sections
+   are the only list on screen. What it covers stays mounted, as it was. */
 .settings {
+  --lights-pad: 30px;
+  grid-column-start: 2;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   background: var(--panel);
 }
+.app.is-phone .settings {
+  --lights-pad: 0px;
+}
+.app.is-settings:not(.is-phone) .column-sidebar {
+  visibility: hidden;
+}
 .settings-body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
 }
 .settings-tabs {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 16px 10px;
-  border-right: 1px solid var(--line);
+  padding: 14px 10px 16px;
   overflow-y: auto;
+  scroll-padding-block: 90px 40px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.settings-tabs:hover {
+  scrollbar-color: var(--line) transparent;
+}
+/* The pet in this corner gets the floor under the list to itself. */
+@container settings (min-width: 701px) {
+  .app:has(> .cpet.is-left) .settings-tabs {
+    margin-bottom: 64px;
+  }
 }
 /* The sections under their headings (SettingsNav.tsx). */
 .settings-nav-group {
@@ -4095,7 +4116,7 @@ td.task-last {
   gap: 1px;
 }
 .settings-nav-group + .settings-nav-group {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 .settings-nav-head {
   margin: 0 0 3px;
@@ -4108,19 +4129,26 @@ td.task-last {
 .settings-section-pick {
   display: none;
 }
+/* Stays put while the list under it scrolls. */
 .settings-find {
+  position: sticky;
+  z-index: 1;
+  top: -14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: 4px;
+  margin: -14px 0 4px;
+  padding: 14px 0 8px;
+  background: var(--panel);
 }
 .settings-changed-only {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 10px;
-  border: 1px solid var(--line);
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
   border-radius: var(--r-md);
   background: none;
   color: var(--muted);
@@ -4132,7 +4160,6 @@ td.task-last {
   color: var(--text);
 }
 .settings-changed-only.is-on {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
   background: var(--shade-selected);
   color: var(--text);
 }
@@ -4145,18 +4172,13 @@ td.task-last {
   outline-offset: 2px;
 }
 .settings-changed-total {
-  color: var(--accent);
+  color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
-/* How many rows in a section are changed: the same dot as the rows'. */
+/* A section with rows you've changed: the same dot as the rows'. */
 .settings-tab-changed {
   display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  flex: none;
 }
 .settings-tab-changed::before {
   content: "";
@@ -4166,8 +4188,10 @@ td.task-last {
   background: var(--accent);
 }
 .settings-tab {
+  box-sizing: border-box;
+  min-height: 30px;
   text-align: left;
-  padding: 7px 10px;
+  padding: 5px 10px;
   border: 0;
   border-radius: var(--r-md);
   background: none;
@@ -4294,6 +4318,14 @@ td.task-last {
   border-radius: var(--r-md);
   animation: setting-target 3s linear forwards;
 }
+/* Set in under its switch, or a cell of a table: tinted where it is. */
+.setting-sub.is-target {
+  margin-inline: 6px -10px;
+}
+.settings-card .setting-cell.is-target {
+  margin: -5px;
+  padding: 5px;
+}
 @keyframes setting-target {
   0%,
   70% {
@@ -4324,15 +4356,20 @@ td.task-last {
   background-color: color-mix(in srgb, var(--accent) 32%, transparent);
   color: inherit;
 }
+/* The pane scrolls at the window's edge; what's in it keeps to a column
+   narrow enough to read a label and its control as one line. */
 .settings-pane {
   overflow-y: auto;
-  padding: 12px 28px 32px;
-  max-width: 760px;
+  scrollbar-gutter: stable;
+  border-left: 1px solid var(--line);
+  padding: 18px max(32px, calc((100% - 720px) / 2)) 64px;
 }
 .settings-section-title {
   margin: 10px 0 0;
-  font-size: 17px;
+  font-family: var(--display);
+  font-size: 20px;
   font-weight: 600;
+  letter-spacing: -0.015em;
 }
 /* How the page stands, in one sentence under its title (SettingsSummary.tsx). */
 .settings-summary {
@@ -4346,7 +4383,7 @@ td.task-last {
    lies on the card's own border in the same color, whichever rows search
    hides. Nothing is clipped, so a picker can open out of its row. */
 .settings-group {
-  margin-top: 22px;
+  margin-top: 28px;
 }
 .settings-group h2 {
   display: flex;
@@ -4364,7 +4401,7 @@ td.task-last {
   font-weight: 400;
 }
 .settings-card {
-  padding: 0 16px;
+  padding: 0 20px;
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: color-mix(in srgb, var(--raised) 32%, var(--panel));
@@ -4376,33 +4413,44 @@ td.task-last {
   border-top: 1px solid var(--line);
 }
 .setting {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 24px;
-  padding: 12px 0;
+  gap: 8px 32px;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 10px 0;
+}
+/* A row under the switch that shows it. */
+.setting-sub {
+  margin-left: 16px;
+}
+/* Found on its own, it says which switch it belongs to instead. */
+.setting-parent {
+  display: none;
+}
+.settings-pane.is-filtering .setting-sub {
+  margin-left: 0;
+}
+.settings-pane.is-filtering .setting-parent {
+  display: block;
+  grid-column: 1 / -1;
+  margin-bottom: -6px;
+  color: var(--faint);
+  font-size: 12px;
+}
+/* What a row opens under itself: a strip, a list, a box to type in. */
+.setting > :is(.quiet-strip, .lead-decides, .perm-log, .setting-textarea, .setting-wide) {
+  grid-column: 1 / -1;
 }
 .setting-stack {
   grid-template-columns: 1fr;
   gap: 10px;
 }
-/* A row changed from its default: a dot by its label, and ↺ at the row's
-   end once you're on it (settingsChanged.ts). The ↺ has its own column, so
-   the controls of changed and unchanged rows still line up. */
-.settings-card .setting {
-  grid-template-columns: minmax(0, 1fr) auto 22px;
-  column-gap: 14px;
-}
-.settings-card .setting-stack {
-  grid-template-columns: minmax(0, 1fr) 22px;
-}
-.settings-card .setting-stack > :not(.setting-reset) {
-  grid-column: 1;
-}
-.settings-card .setting > .setting-reset {
-  grid-column: -2;
-  grid-row: 1;
-}
+/* A row changed from its default: a dot by its label, and ↺ once you're on
+   it (settingsChanged.ts), in the card's own margin so every control keeps
+   the same right edge. */
 .setting.is-changed .setting-label:not(.lead-decides *)::after {
   content: "";
   display: inline-block;
@@ -4414,10 +4462,14 @@ td.task-last {
   vertical-align: 2px;
 }
 .setting-reset {
+  position: absolute;
+  top: 50%;
+  right: -20px;
   display: grid;
   place-items: center;
-  width: 22px;
+  width: 20px;
   height: 22px;
+  margin-top: -11px;
   padding: 0;
   border: 0;
   border-radius: var(--r-sm);
@@ -4446,6 +4498,12 @@ td.task-last {
     opacity: 1;
   }
 }
+/* Beside the row's first line where more opens under it. */
+.setting-stack > .setting-reset,
+.setting:has(> :is(.quiet-strip, .lead-decides, .perm-log, .setting-textarea, .setting-wide)) > .setting-reset {
+  top: 12px;
+  margin-top: 0;
+}
 /* Narrow (a small window, the phone): the sections become a select over
    the pane, and rows stack their control under their text. */
 .settings {
@@ -4458,14 +4516,15 @@ td.task-last {
   }
   .settings-tabs {
     padding: 10px 14px;
-    border-right: 0;
     border-bottom: 1px solid var(--line);
     overflow: visible;
   }
   .settings-find {
     flex-flow: row wrap;
     align-items: center;
-    margin-bottom: 8px;
+    position: static;
+    margin: 0 0 8px;
+    padding: 0;
   }
   .settings-tabs .settings-find .settings-search {
     flex: 1 1 180px;
@@ -4483,16 +4542,18 @@ td.task-last {
   }
   .settings-pane {
     padding: 4px 14px 28px;
+    scrollbar-gutter: auto;
+    border-left: 0;
   }
   .settings-card {
-    padding: 0 12px;
+    padding: 0 20px 0 14px;
   }
-  .settings-card .setting:not(.setting-stack) {
-    grid-template-columns: minmax(0, 1fr) 22px;
-    row-gap: 8px;
+  /* A switch stays beside its text; anything wider goes under it. */
+  .settings-card .setting:not(.setting-stack):not(:has(> .switch)) {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .settings-card .setting:not(.setting-stack) > :not(.setting-reset) {
-    grid-column: 1;
+  .settings-card .setting > :is(.btn, .budget-input) {
+    justify-self: start;
   }
   /* Wider than a phone: the launch table scrolls inside its row. */
   .settings-card .launch-table {
@@ -4510,36 +4571,41 @@ td.task-last {
   color: var(--text);
   font-weight: 550;
 }
-.setting-tag {
-  margin-left: 8px;
-  padding: 0 5px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  color: var(--faint);
-  font-size: 10px;
-  font-weight: 500;
-  vertical-align: 1px;
-}
 .setting-hint {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.45;
 }
-/* Settings reads as labels and controls: a row's hint waits under its label
-   and shows, as a small card, when the pointer rests on the row's text or its
-   control has the keyboard. It stays in the page for screen readers (tied to
-   its control, SettingsKit.tsx) and search, and shows in place while
-   searching (the pane's is-filtering), so a match in it is seen. A stacked
-   row's card opens above its text, since its control sits right under it.
-   In place: one holding a link or a button, one marked is-shown (state or a
-   warning), and one whose ⓘ is on. */
-.setting-text:has(> .setting-info) {
-  flex-flow: row wrap;
-  align-items: center;
-  column-gap: 6px;
+/* A row's hint says what it does in a line; what else there is to know waits
+   behind More (SettingsKit.tsx), and shows while searching, so a match in it
+   is seen. */
+.setting-hint {
+  max-width: 76ch;
 }
-.setting-text:has(> .setting-info) > :not(.setting-label, .setting-info) {
-  flex-basis: 100%;
+.setting-more-btn {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 12px;
+}
+.setting-more-btn:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.settings-pane.is-searching .setting-hint-more[hidden] {
+  display: inline;
+}
+.settings-pane.is-searching .setting-more-btn {
+  display: none;
+}
+/* The projects that go their own way, under a default. */
+.setting-own {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1.45;
 }
 /* The long why behind a row, one click away (Settings › Agents' launch
    flags, what the status hooks log). */
@@ -4563,84 +4629,6 @@ td.task-last {
 .setting-more > .launch-table {
   margin-top: 8px;
 }
-.setting-info {
-  display: inline-grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  color: var(--faint);
-}
-.setting-info:hover,
-.setting-info.is-on {
-  color: var(--text);
-  background: var(--shade-hover);
-}
-@media (hover: none) {
-  /* No hover, no card: every hint is in place already. */
-  .setting-info {
-    display: none;
-  }
-}
-.setting-info:focus-visible {
-  outline: none;
-  box-shadow: var(--ring-cursor);
-  color: var(--text);
-}
-@media (hover: hover) {
-  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open) > .setting-text:has(> .setting-hint) {
-    position: relative;
-  }
-  .settings-pane:not(.is-filtering)
-    .setting:not(.is-hint-open)
-    > .setting-text
-    > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: -10px;
-    z-index: 15;
-    box-sizing: border-box;
-    width: max-content;
-    max-width: min(460px, calc(100% + 20px));
-    padding: 8px 11px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-md);
-    background: var(--raised);
-    box-shadow: var(--shadow-float);
-    color: var(--text);
-    opacity: 0;
-    transform: translateY(-3px);
-    pointer-events: none;
-    transition:
-      opacity var(--dur-quick) var(--ease-quick),
-      transform var(--dur-quick) var(--ease-quick);
-  }
-  .settings-pane:not(.is-filtering)
-    .setting.setting-stack:not(.is-hint-open)
-    > .setting-text
-    > .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)) {
-    top: auto;
-    bottom: calc(100% + 6px);
-  }
-  /* As specific as the card's own rule, so it wins by coming after it. */
-  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open) > .setting-text:hover > .setting-hint,
-  .settings-pane:not(.is-filtering) .setting:not(.is-hint-open):focus-within > .setting-text > .setting-hint {
-    opacity: 1;
-    transform: none;
-    transition-delay: var(--delay-hint);
-  }
-  /* The label says there's more to read under it. */
-  .settings-pane:not(.is-filtering)
-    .setting:not(.is-hint-open)
-    > .setting-text:hover:has(> .setting-hint:not(.is-shown, :has(a, button, input, select, textarea)))
-    > .setting-label {
-    text-decoration: underline dotted var(--faint);
-    text-underline-offset: 3px;
-  }
-}
 .stepper {
   display: flex;
   align-items: center;
@@ -4657,61 +4645,50 @@ td.task-last {
 }
 .font-picks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 10px;
-  margin-top: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
 }
 .font-pick {
-  all: unset;
-  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
   min-width: 0;
-  padding: 10px 12px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  background: var(--term);
-  cursor: default;
+  background: none;
+  text-align: left;
 }
 .font-pick:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-}
-.font-pick:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  background: var(--shade-hover);
 }
 .font-pick.is-on {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
-.font-pick-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  font-family: var(--ui);
-}
-.font-pick-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-}
-.font-pick-note {
-  font-size: 11.5px;
-  color: var(--faint);
+.font-pick-name,
+.font-pick-tell {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  font-size: 12px;
 }
-.font-pick-sample {
-  display: block;
-  white-space: pre;
-  overflow: hidden;
-  color: var(--text);
-  /* The terminal draws no ligatures; neither do its samples. */
+/* The terminal draws no ligatures; neither do its samples. */
+.font-pick-tell,
+.font-sample {
   font-variant-ligatures: none;
+}
+.font-pick-tell {
+  color: var(--faint);
+  font-size: 11px;
+}
+.font-sample {
+  margin: 0;
+  padding: 12px 14px;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--term);
+  color: var(--text);
 }
 .mini-board {
   height: 100vh;
@@ -4901,6 +4878,180 @@ td.task-last {
   outline: none;
   user-select: text;
 }
+/* In Settings every control is one height, and a select draws its own
+   chevron in place of the system's. */
+.settings-pane .setting .btn {
+  height: 28px;
+  padding-block: 0;
+}
+.settings-pane .segmented-sm {
+  height: 28px;
+  padding: 2px;
+}
+.settings-pane .budget-input {
+  box-sizing: border-box;
+  height: 28px;
+  background: var(--night);
+}
+.settings-pane .budget-input .setting-input {
+  height: auto;
+  padding: 0;
+}
+.settings :is(.settings-pane select, .settings-section-pick) {
+  appearance: none;
+  padding-right: 28px;
+  /* Two slopes meeting: drawn, not loaded, so it takes the theme's color. */
+  background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%), linear-gradient(-45deg, transparent 50%, var(--faint) 50%);
+  background-position:
+    right 14px center,
+    right 10px center;
+  background-size: 4px 4px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+/* Typed, not nudged: the stepper would sit on the number. */
+.settings-pane input[type="number"] {
+  appearance: textfield;
+}
+.settings-pane input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+}
+/* Agents: a line each, its model, effort and switch in columns
+   (SettingsHarness.tsx). */
+.agent-line {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) minmax(0, 220px) 130px 52px;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  border-top: 1px solid var(--line);
+}
+.agent-table-head {
+  min-height: 32px;
+  color: var(--faint);
+  font-size: 12px;
+}
+/* Each in its own column, whichever of its neighbours search hides. */
+.agent-line > :nth-child(1) {
+  grid-area: 1 / 1;
+}
+.agent-line > :nth-child(2) {
+  grid-area: 1 / 2;
+}
+.agent-line > :nth-child(3) {
+  grid-area: 1 / 3;
+}
+.agent-line > :nth-child(4) {
+  grid-area: 1 / 4;
+  justify-self: end;
+}
+@container settings (max-width: 860px) {
+  .agent-table-head {
+    display: none;
+  }
+  .agent-line {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 8px;
+    padding: 10px 0;
+  }
+  /* With no header over them, the two fields say which they are. */
+  .agent-line .setting-cell:has(> .setting-input) > .setting-text {
+    position: static;
+    width: auto;
+    height: auto;
+    margin-bottom: 4px;
+    clip-path: none;
+    font-size: 12px;
+  }
+  .agent-line .setting-cell :is(.setting-hint, .setting-of) {
+    display: none;
+  }
+  .agent-line .setting-cell .setting-label {
+    color: var(--faint);
+    font-weight: 400;
+  }
+  .agent-none {
+    align-self: end;
+    padding-block: 6px;
+  }
+  .agent-line .setting-cell:has(> .setting-input) > .setting-reset {
+    top: auto;
+    bottom: 3px;
+  }
+  .agent-line > :nth-child(2) {
+    grid-area: 2 / 1;
+  }
+  .agent-line > :nth-child(3) {
+    grid-area: 2 / 2;
+  }
+  .agent-line > :nth-child(4) {
+    grid-area: 1 / 2;
+  }
+}
+.agent-name {
+  font-weight: 550;
+}
+/* The agent picks this itself: nebula can't pass it one. */
+.agent-none {
+  padding-left: 11px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.settings-card .setting-cell {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+.setting-cell > .setting-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.setting-cell > .setting-input {
+  box-sizing: border-box;
+  width: 100%;
+}
+.setting-cell.is-changed > .setting-input {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+/* An agent switched off shows it by its dimmed name; its ↺ is beside the
+   switch, as a row's is. */
+.agent-line:has(.switch:not(.is-on)) > .agent-name {
+  color: var(--faint);
+}
+.setting-cell:has(> .setting-input) > .setting-reset {
+  right: 24px;
+}
+/* Searching, an agent with no match in its line goes whole. */
+.agent-line:not(.agent-table-head):not(:has(.setting:not([data-search-hidden]))) {
+  display: none;
+}
+/* A switch before what it's for, inside a row. */
+.setting-flag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.setting-flag > .switch {
+  flex: none;
+}
+/* A few short fields in one row, each by its name. */
+.setting-lines {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.setting-lines > .setting-input {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--mono);
+}
 .setting-input:focus {
   border-color: var(--accent);
 }
@@ -4971,6 +5122,9 @@ td.task-last {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
   gap: 10px;
+}
+.theme-looks {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
 }
 .look {
   display: flex;
@@ -8602,15 +8756,17 @@ button.rd-sub:focus-visible .rd-sub-open {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 0 14px;
+  margin: 8px 0 0;
 }
 .project-page-title {
   min-width: 0;
 }
 .project-page-title h2 {
   margin: 0;
-  font-size: 17px;
+  font-family: var(--display);
+  font-size: 20px;
   font-weight: 600;
+  letter-spacing: -0.015em;
 }
 .project-page-title .setting-hint {
   display: block;
@@ -8633,7 +8789,7 @@ button.rd-sub:focus-visible .rd-sub-open {
 }
 .project-page-draft {
   display: block;
-  margin: -6px 0 16px;
+  margin: 10px 0 0;
 }
 .project-inline {
   display: flex;
@@ -8672,9 +8828,16 @@ button.rd-sub:focus-visible .rd-sub-open {
 .shared-files-error {
   color: var(--st-waiting);
 }
-.project-page .setting-stack > .setting-input {
+.settings-pane .setting-stack > .setting-input {
   box-sizing: border-box;
   width: 100%;
+}
+/* A command is read whole, so it gets the row's width, in the terminal's type. */
+.settings-pane :is(.setting-stack > .setting-input[list], .setting-wide) {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 12px;
 }
 .task-box.setting-textarea {
   box-sizing: border-box;
@@ -8686,33 +8849,11 @@ button.rd-sub:focus-visible .rd-sub-open {
   font-family: var(--mono);
   font-size: 12px;
 }
-/* A value a project can leave to the app's default: the picker, and under it
-   the default it follows (ProjectPageRows.tsx InheritPick). */
-.inherit-pick {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  min-width: 0;
-}
-.inherit-pick .setting-input {
-  box-sizing: border-box;
-  width: 220px;
-  max-width: 100%;
-}
-.inherit-pick {
-  max-width: 100%;
-}
 @container settings (max-width: 700px) {
   .project-page .setting-input {
     box-sizing: border-box;
     max-width: 100%;
   }
-}
-.inherit-note {
-  color: var(--faint);
-  font-size: 12px;
-  line-height: 1.45;
 }
 /* Projects down Settings' side: icon and name, the name cut short. */
 .settings-project-tab .settings-project-name {
@@ -8725,6 +8866,20 @@ button.rd-sub:focus-visible .rd-sub-open {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.settings-tabs .settings-project-find {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 4px 0;
+}
+.settings-project-none {
+  margin: 4px 10px;
+  color: var(--faint);
+  font-size: 12px;
+}
+.settings-project-more {
+  color: var(--faint);
+  font-size: 12px;
 }
 .settings-project-tab .settings-project-home {
   width: 16px;
@@ -8931,12 +9086,14 @@ button.rd-sub:focus-visible .rd-sub-open {
    the model on pc answered and how long it took. */
 .do-test {
   display: flex;
-  flex-wrap: wrap;
+  flex-flow: row-reverse wrap;
+  max-width: 260px;
   align-items: center;
   gap: 8px;
 }
 .do-test-result {
-  flex: 1 1 200px;
+  flex: 0 1 auto;
+  text-align: right;
   font-size: 12px;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -13639,19 +13796,28 @@ button.care-mark.is-inherited {
 
 /* Leads in Settings (S26): the top lead's folder, model and notes. */
 .top-lead-fields {
-  flex-wrap: wrap;
-  gap: 8px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
 }
 .top-lead-fields .card-cap {
-  display: inline-flex;
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  font-size: 12px;
 }
-.top-lead-fields .setting-input {
-  width: 260px;
-  max-width: 100%;
+.top-lead-fields .lead-pet-pick {
+  grid-template-columns: 72px auto minmax(0, 1fr);
 }
-
+.top-lead-fields :is(.setting-input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  height: 28px;
+}
 
 /* A project's lead on its own (LeadDialog.tsx): its face and state up top,
    then what it may do, its personality, and what it runs on. */
@@ -13733,7 +13899,7 @@ button.care-mark.is-inherited {
 .lead-sec select,
 .lead-sec input.lead-max,
 .top-lead-fields select {
-  background: var(--night);
+  background-color: var(--night);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   padding: 5px 8px;

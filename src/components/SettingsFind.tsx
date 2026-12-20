@@ -2,7 +2,7 @@
 // order, and taking Settings to one row (openSettings). Kept out of
 // Settings.tsx so that file doesn't grow.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { escapeStep, filterSettings, markWords, rankSettings, searchWords } from "../nebula/settingsSearch";
+import { escapeStep, filterSettings, markWords, matches, rankSettings, searchWords } from "../nebula/settingsSearch";
 import { settingEntry, settingPlace, settingsEntries } from "../nebula/settingsIndex";
 import { SETTINGS_TABS, settingsTabOf, type SettingEntry, type SettingsTab } from "../nebula/settingsRows";
 import { goToRow } from "../nebula/settingsTarget";
@@ -10,6 +10,9 @@ import { openSettings, setState, useAppState } from "../nebula/store";
 
 /** Matches listed under the box at most; the pane shows them all. */
 const LISTED = 40;
+/** Projects listed above them, and what marks one's id. */
+const PAGES = 5;
+const PAGE = "page:";
 
 /** What's open over Settings and owns Escape: a menu, a dialog, a popover.
  *  One left open in the view under Settings (inert there) doesn't count. */
@@ -21,14 +24,17 @@ export function useSettingsFind({
   body,
   ready,
   changed,
+  projects,
 }: {
   pane: RefObject<HTMLDivElement | null>;
   body: RefObject<HTMLDivElement | null>;
   ready: boolean;
   /** The rows changed from their defaults, for Show changed only. */
   changed: Set<string>;
+  /** The project pages, found by their project's name. */
+  projects: { key: string; name: string }[];
 }) {
-  const { settingsTab, settingsRow } = useAppState();
+  const { settingsTab, settingsRow, settingsProject } = useAppState();
   const tab = settingsTabOf(settingsTab);
   const [query, setQuery] = useState("");
   const [changedOnly, setChangedOnly] = useState(false);
@@ -47,11 +53,17 @@ export function useSettingsFind({
   const onlyKey = only ? [...only].sort().join(" ") : "";
 
   const matched = useMemo(() => (searching ? rankSettings(query, settingsEntries()) : []), [wordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const listed = useMemo(
+  const rows = useMemo(
     () => (scope ? matched.filter((e) => e.tab === scope) : matched).filter((e) => !only || only.has(e.id)).slice(0, LISTED),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [matched, scope, onlyKey],
   );
+  // A project's name leads to its page, ahead of the rows.
+  const pages: SettingEntry[] =
+    searching && !only && (!scope || scope === "Projects")
+      ? projects.filter((p) => matches(p.name, words)).slice(0, PAGES).map((p) => ({ id: PAGE + p.key, tab: "Projects", label: p.name }))
+      : [];
+  const listed = [...pages, ...rows];
 
   // Every tab is on screen while filtering; hide what doesn't match, and again
   // when a section's own content changes (a lead starting, a version loading).
@@ -62,8 +74,9 @@ export function useSettingsFind({
       setFound(null);
       return;
     }
-    const ids = new Set(matched.map((e) => e.id));
     const run = () => {
+      // A match folded away under a switch that's off shows as that switch.
+      const ids = new Set(matched.map((e) => (e.parent && !root.querySelector(`[data-setting='${e.id}']`) ? e.parent : e.id)));
       const counts = filterSettings(root, words, ids, only ?? undefined);
       markWords(root, words);
       setFound((was) => (was && SETTINGS_TABS.every((t) => was[t] === counts[t]) ? was : counts));
@@ -95,10 +108,28 @@ export function useSettingsFind({
   }, [settingsRow, filtering, pane]);
   useEffect(() => () => going.current?.(), []);
 
-  const openRow = (e: SettingEntry | undefined) => e && openSettings({ tab: e.tab, row: e.id });
+  // Another project's page asked for from outside (⌘1–9, a link): show it,
+  // in place of the matches.
+  const pageAsked = useRef(settingsProject);
+  useEffect(() => {
+    if (pageAsked.current === settingsProject) return;
+    pageAsked.current = settingsProject;
+    setQuery("");
+    setScope(null);
+    setChangedOnly(false);
+  }, [settingsProject]);
+
+  const openRow = (e: SettingEntry | undefined) => {
+    if (!e) return;
+    if (!e.id.startsWith(PAGE)) return openSettings({ tab: e.tab, row: e.id });
+    setQuery("");
+    setScope(null);
+    setListOpen(false);
+    openSettings({ tab: "Projects", project: e.id.slice(PAGE.length) });
+  };
 
   // Focus starts in the box, so typing searches and no key reaches a terminal.
-  useEffect(() => box.current?.focus(), []);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
 
   const shown = listOpen && searching && listed.length > 0;
   const state = useRef({ listOpen: shown, query });
@@ -158,7 +189,7 @@ export function useSettingsFind({
     if (changedOnly && !searching) setScope(null);
     setChangedOnly(!changedOnly);
   };
-  return { tab, query, searching, filtering, changedOnly, toggleChangedOnly, found, scope, openTab, field, showAll: () => setScope(null) };
+  return { tab, query, searching, filtering, changedOnly, toggleChangedOnly, found, pages: pages.length, scope, openTab, field, showAll: () => setScope(null) };
 }
 
 function SearchBox(p: {

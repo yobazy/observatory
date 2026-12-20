@@ -118,7 +118,7 @@ export function Shortcuts() {
     <>
       <FromAnyApp />
       <DoCommands />
-      <Group title="Desktop app" note="the TUI's hotkeys are edited in the TUI">
+      <Group title="Desktop app" note="the terminal app's are edited there">
         <dl className="shortcuts">
           {SHORTCUTS.map(([k, what]) => (
             <div key={k} className="shortcut" data-setting={shortcutId(k)}>

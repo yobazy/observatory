@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CARE_DEFAULTS, careDefaultLabel, careDefaultOf, type CareDefault } from "../nebula/care";
 import { PERMISSION_LABELS, allCards, homeCard, isFolderKey, permissionOf, projectCare, projectPermissions, saveCard, useCards, type PermissionLevel, type ProjectCard } from "../nebula/cards";
-import { ownStricter, permissionWords, switchedToDefault } from "../nebula/permissions";
+import { ownStricter, switchedToDefault } from "../nebula/permissions";
 import { leadState } from "../nebula/lead";
 import { levelOf } from "../nebula/leadLevel";
 import { levelFlash, setLeadLevel } from "../nebula/leadRunner";
@@ -20,10 +20,10 @@ import { LevelPicker } from "./LeadCard";
 import { LeadStateMark, openLeadSettings } from "./LeadDialog";
 import { PermissionLog } from "./PermissionLog";
 import { LeadDecides } from "./LeadDecides";
-import { Group, Setting } from "./SettingsKit";
+import { Group, More, Setting } from "./SettingsKit";
 import { MainSyncDefault } from "./SyncSettings";
 import { ProjectsFolderRow } from "./ProjectsFolderSetting";
-import { PERMISSION_CHOICES, PERMISSION_NOTES } from "../nebula/settingsPages";
+import { PERMISSION_CHOICES, PERMISSION_LINES, PERMISSION_NOTES } from "../nebula/settingsPages";
 
 // The levels and their words are the phone's too (settingsPages.ts, S95).
 const LEVELS: PermissionLevel[] = PERMISSION_CHOICES.map((c) => c.id);
@@ -31,42 +31,30 @@ export { PERMISSION_NOTES };
 
 const careNote = (c: CareDefault) => CARE_DEFAULTS.find((x) => x.id === c)!.note;
 
-/** A picker whose first choice is the app's default, with that default named
- *  under it and a link to where it's set. */
-function InheritPick<T extends string>(p: {
-  id: string;
-  value: T | undefined;
-  global: T;
-  choices: { id: T; label: string }[];
-  defaultRow: "permissions-default" | "care-default";
-  onPick: (v: T | undefined) => void;
-}) {
-  const label = (v: T) => p.choices.find((c) => c.id === v)?.label ?? v;
+/** A picker whose first choice is the app's default, named in it. */
+function InheritPick<T extends string>(p: { id: string; value: T | undefined; global: T; choices: { id: T; label: string }[]; onPick: (v: T | undefined) => void }) {
   return (
-    <span className="inherit-pick">
-      <select id={p.id} className="setting-input" value={p.value ?? ""} onChange={(e) => p.onPick((e.target.value || undefined) as T | undefined)}>
-        <option value="">Use global ({label(p.global)})</option>
-        {p.choices.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.label}
-          </option>
-        ))}
-      </select>
-      <span className="inherit-note">
-        Global default: {label(p.global)}{" "}
-        <button
-          type="button"
-          className="link-btn"
-          onClick={() =>
-            p.defaultRow === "care-default"
-              ? openSettings({ tab: "Projects", row: "care-default" })
-              : openSettings({ tab: "Projects", row: "permissions-default" })
-          }
-        >
-          Change
-        </button>
-      </span>
-    </span>
+    <select id={p.id} className="setting-input" value={p.value ?? ""} onChange={(e) => p.onPick((e.target.value || undefined) as T | undefined)}>
+      <option value="">Default ({p.choices.find((c) => c.id === p.global)?.label ?? p.global})</option>
+      {p.choices.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Where a value that isn't set here comes from, and the way there. */
+function FromDefault({ row }: { row: "permissions-default" | "care-default" }) {
+  return (
+    <button
+      type="button"
+      className="link-btn"
+      onClick={() => (row === "care-default" ? openSettings({ tab: "Projects", row: "care-default" }) : openSettings({ tab: "Projects", row: "permissions-default" }))}
+    >
+      Edit default
+    </button>
   );
 }
 
@@ -75,13 +63,19 @@ export function PermissionsRow({ card, folder, saved, project, onPick }: { card:
   const { level, from } = projectPermissions(card, prefs.permissionsDefault);
   const global = projectPermissions(null, prefs.permissionsDefault).level;
   return (
-    <Setting id="project-permissions" stack>
+    <Setting id="project-permissions">
       <div className="setting-text">
         <label className="setting-label" htmlFor="proj-perms">
           Permissions
         </label>
         <span className="setting-hint">
-          {permissionWords(card, prefs.permissionsDefault)}. {PERMISSION_NOTES[level]}
+          {PERMISSION_LINES[level]} <More>{PERMISSION_NOTES[level]}</More>
+          {from === "global" && (
+            <>
+              {" · "}
+              <FromDefault row="permissions-default" />
+            </>
+          )}
         </span>
       </div>
       <InheritPick
@@ -89,7 +83,6 @@ export function PermissionsRow({ card, folder, saved, project, onPick }: { card:
         value={permissionOf(card.permissions)}
         global={global}
         choices={LEVELS.map((id) => ({ id, label: PERMISSION_LABELS[id] }))}
-        defaultRow="permissions-default"
         onPick={onPick}
       />
       {level === "review" && project && <LeadDecides card={card} project={project} />}
@@ -103,14 +96,19 @@ export function CareRow({ card, patch }: { card: ProjectCard; patch: (p: Partial
   const { level, from } = projectCare(card, prefs.careDefault);
   const global = projectCare(null, prefs.careDefault).level;
   return (
-    <Setting id="project-care" stack>
+    <Setting id="project-care">
       <div className="setting-text">
         <label className="setting-label" htmlFor="proj-care">
           Care
         </label>
         <span className="setting-hint">
-          For threads that don't pick their own (New task, or a thread's menu). {from === "global" ? `${careDefaultLabel(level)}, from the default: ` : ""}
-          {careNote(level)}
+          {careNote(level)} <More>For threads that don't pick their own, in New task or their menu.</More>
+          {from === "global" && (
+            <>
+              {" · "}
+              <FromDefault row="care-default" />
+            </>
+          )}
         </span>
       </div>
       <InheritPick
@@ -118,7 +116,6 @@ export function CareRow({ card, patch }: { card: ProjectCard; patch: (p: Partial
         value={careDefaultOf(card.care)}
         global={global}
         choices={CARE_DEFAULTS.map((c) => ({ id: c.id, label: c.label }))}
-        defaultRow="care-default"
         onPick={(care) => patch({ care })}
       />
     </Setting>
@@ -133,9 +130,9 @@ function OwnValues({ of }: { of: (card: ProjectCard) => string | null }) {
     const v = cards[p.id] ? of(cards[p.id]) : null;
     return v ? [{ p, v }] : [];
   });
-  if (!own.length) return <span className="inherit-note">Every project follows it.</span>;
+  if (!own.length) return null;
   return (
-    <span className="inherit-note">
+    <span className="setting-own">
       Set their own:{" "}
       {own.map(({ p, v }, i) => (
         <span key={p.id}>
@@ -194,60 +191,61 @@ export function ProjectDefaults() {
     });
   };
   return (
-    <Group title="Defaults for every project" note="a project can set its own on its page">
+    <Group>
       {confirm && <ConfirmDialog d={confirm} onClose={() => setConfirm(null)} />}
       <ProjectsFolderRow />
-      <Setting id="permissions-default" stack>
+      <Setting id="permissions-default">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-perms-default">
             Permissions
           </label>
-          <span className="setting-hint">{PERMISSION_NOTES[perms]}</span>
-        </div>
-        <span className="inherit-pick">
-          <select
-            id="set-perms-default"
-            className="setting-input"
-            value={perms}
-            onChange={(e) => pickPerms(permissionOf(e.target.value) ?? "ask")}
-          >
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {PERMISSION_LABELS[l]}
-              </option>
-            ))}
-          </select>
+          <span className="setting-hint">
+            {PERMISSION_LINES[perms]} <More>{PERMISSION_NOTES[perms]}</More>
+          </span>
           <OwnValues of={(c) => (permissionOf(c.permissions) ? PERMISSION_LABELS[c.permissions!] : null)} />
-        </span>
+        </div>
+        <select
+          id="set-perms-default"
+          className="setting-input"
+          value={perms}
+          onChange={(e) => pickPerms(permissionOf(e.target.value) ?? "ask")}
+        >
+          {LEVELS.map((l) => (
+            <option key={l} value={l}>
+              {PERMISSION_LABELS[l]}
+            </option>
+          ))}
+        </select>
       </Setting>
-      <Setting id="care-default" stack>
+      <Setting id="care-default">
         <div className="setting-text">
           <label className="setting-label" htmlFor="set-care-default">
             Care
           </label>
           <span className="setting-hint">
-            For a thread when neither it nor its project picks one. {careNote(care)}
-            {care === "careful" && " A project with its checks turned off keeps them off."}
+            {careNote(care)}{" "}
+            <More>
+              For a thread when neither it nor its project picks one.
+              {care === "careful" && " A project with its checks turned off keeps them off."}
+            </More>
           </span>
-        </div>
-        <span className="inherit-pick">
-          <select
-            id="set-care-default"
-            className="setting-input"
-            value={care}
-            onChange={(e) => {
-              const v = careDefaultOf(e.target.value);
-              void savePrefs({ ...prefs, careDefault: v === "standard" ? undefined : v });
-            }}
-          >
-            {CARE_DEFAULTS.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
           <OwnValues of={(c) => (careDefaultOf(c.care) ? careDefaultLabel(c.care!) : null)} />
-        </span>
+        </div>
+        <select
+          id="set-care-default"
+          className="setting-input"
+          value={care}
+          onChange={(e) => {
+            const v = careDefaultOf(e.target.value);
+            void savePrefs({ ...prefs, careDefault: v === "standard" ? undefined : v });
+          }}
+        >
+          {CARE_DEFAULTS.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </select>
       </Setting>
       <MainSyncDefault />
     </Group>

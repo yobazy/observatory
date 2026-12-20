@@ -38,7 +38,7 @@ export function Updates() {
       <Setting id="updates">
         <div className="setting-text">
           <span className="setting-label">Observatory {DEV_APP ? "Dev " : ""}{version ?? updated?.version ?? ""}</span>
-          <span className="setting-hint is-shown">{status}</span>
+          <span className="setting-hint">{status}</span>
           {notes.length > 0 && (
             <ul className="update-notes update-notes-settings">
               {notes.map((n) => (

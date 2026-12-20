@@ -18,7 +18,7 @@ import { CheckedLine } from "./MachineChecked";
 import { MachineLoadLine } from "./MachineLoad";
 import { IS_WEB } from "../web/platform";
 import { HERE } from "../nebula/remote";
-import { Group, Setting, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, TextSetting } from "./SettingsKit";
 import { forgetPairing, PairMachine } from "./PairMachine";
 import { ThisMacGroup } from "./SettingsThisMac";
 
@@ -54,15 +54,18 @@ export function MachinesSetting() {
 
   return (
     <div id="settings-machines">
-      <Group>
+      <Group title="All machines">
         <Setting id="machine-name">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-machine-name">
               {"This machine's name"}
             </label>
             <span className="setting-hint">
-              What the chips under the thread list and the status bar call this machine. When this machine runs{" "}
-              <code>observatory serve</code> without <code>--name</code>, it&apos;s also the name it gives other machines.
+              What the machine chips and the status bar call it.{" "}
+              <More>
+                When this machine runs{" "}
+                <code>observatory serve</code> without <code>--name</code>, it&apos;s also the name it gives other machines.
+              </More>
             </span>
             <MachineLoadLine machine={null} />
           </div>
@@ -83,8 +86,7 @@ export function MachinesSetting() {
                 </>
               ) : (
                 <>
-                  Each one running <code>observatory serve</code> behind its own tailnet address. Their projects and threads
-                  join this list, tagged with the machine&apos;s name, and a chip under the thread list filters to one.
+                  Each one running <code>observatory serve</code> on your tailnet. Their projects and threads join yours.
                 </>
               )}
             </span>
@@ -130,8 +132,11 @@ export function MachinesSetting() {
                 New tasks run on
               </label>
               <span className="setting-hint">
-                Where a project&apos;s first task starts. After that, New task starts where the project&apos;s last task ran.
-                A machine that can&apos;t be reached, or doesn&apos;t have the project, is passed over.
+                Where a project&apos;s first task starts.{" "}
+                <More>
+                  After that, New task starts where the project&apos;s last task ran.
+                  A machine that can&apos;t be reached, or doesn&apos;t have the project, is passed over.
+                </More>
               </span>
             </div>
             <select

@@ -8,35 +8,36 @@
  *  section's name is its id: what `tab` holds here and in openSettings. */
 export const SETTINGS_TABS = [
   "Appearance",
+  "Notifications",
+  "Shortcuts",
+  "Privacy",
+  "Updates",
   "Sessions",
   "Reading & previews",
-  "Dispatch & automations",
   "Agents",
-  "Quick commands",
+  "Dispatch & automations",
   "Leads",
-  "Projects",
+  "Quick commands",
   "Machines",
   "n8n",
-  "Updates",
-  "Notifications",
-  "Privacy",
-  "Shortcuts",
-  "Experimental",
+  "Terminal app",
+  "Projects",
 ] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
-/** The sections under the headings the list groups them by. */
+/** The sections under the headings the list groups them by: the app itself,
+ *  the work it does, what it reaches, what few people change, and last the
+ *  projects, however many there are. */
 export const SETTINGS_NAV: { title: string; tabs: SettingsTab[] }[] = [
-  { title: "Look", tabs: ["Appearance"] },
-  { title: "Work", tabs: ["Sessions", "Reading & previews", "Dispatch & automations", "Agents", "Quick commands", "Leads"] },
+  { title: "App", tabs: ["Appearance", "Notifications", "Shortcuts", "Privacy", "Updates"] },
+  { title: "Work", tabs: ["Sessions", "Reading & previews", "Agents", "Dispatch & automations", "Leads", "Quick commands"] },
+  { title: "Connections", tabs: ["Machines", "n8n"] },
+  { title: "Advanced", tabs: ["Terminal app"] },
   { title: "Projects", tabs: ["Projects"] },
-  { title: "Machines", tabs: ["Machines"] },
-  { title: "Connections", tabs: ["n8n"] },
-  { title: "System", tabs: ["Updates", "Notifications", "Privacy", "Shortcuts", "Experimental"] },
 ];
 
 /** Where a tab saved before the sections came opens now. */
-const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Projects", "Project commands": "Projects" };
+const RENAMED: Record<string, SettingsTab> = { General: "Sessions", Project: "Projects", "Project commands": "Projects", Experimental: "Terminal app" };
 
 /** The Projects section's page of defaults for every project, as
  *  `settingsProject` holds it; any other value is a card key (a project's
@@ -88,7 +89,7 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Appearance", "Desktop app", [
     { id: "app-mode", label: "Appearance", hint: "System follows macOS. Black is pure black, for OLED screens.", keywords: ["dark", "light", "black", "mode", "theme"] },
     { id: "app-theme", label: "Theme", hint: "The window's colors, in the appearance above. The iPhone app has the same themes, in its own Settings.", keywords: ["theme", "colors", "colours", "palette", "look", "graphite", "dusk", "moss", "ember", "tide"] },
-    { id: "color-theme", label: "Accent", hint: "Default is the theme's own. The others are shared with the TUI's theme.", keywords: ["accent", "colour", "color theme"] },
+    { id: "color-theme", label: "Accent", hint: "Default is the theme's own. The others are shared with the terminal app.", keywords: ["accent", "colour", "color theme"] },
     { id: "sidebar-cat", label: "Pet", hint: "Your pet in the window's corner: say what you want and it starts the thread. And a cat that keeps a working thread company in the Read view.", keywords: ["cat", "jaguar", "assistant", "corner", "sidebar cat"] },
     { id: "status-bar", label: "Status bar", hint: "A line along the bottom of the window: usage, threads, the branch, dev servers, keep awake and the daemon." },
     { id: "one-column-sidebar", label: "One-column sidebar", hint: "Projects fold open in place to show their tasks. Off, projects and tasks are two columns side by side.", keywords: ["layout", "river", "rail"] },
@@ -96,18 +97,14 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Appearance", "Terminal text", [
     { id: "terminal-size", label: "Size", hint: "⌘+ and ⌘− change it from anywhere; ⌘0 puts it back.", keywords: ["font size", "text size", "zoom"] },
     { id: "terminal-line-spacing", label: "Line spacing", keywords: ["line height"] },
-    { id: "terminal-font", label: "Font", hint: "Each is set in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
+    { id: "terminal-font", label: "Font", hint: "Shown in your size and spacing. Picking one changes the terminal now.", keywords: ["typeface", "monospace"] },
   ]),
-  ...rows("Sessions", "Finished threads", [
+  ...rows("Sessions", "Threads", [
     { id: "auto-close", label: "Close safe threads after a day", hint: "A thread whose last reply ends Safe to close is archived once it has sat finished for 24 hours.", keywords: ["archive"] },
-  ]),
-  ...rows("Sessions", "Thread rows", [
     { id: "made-under-rows", label: "Show what threads made under them", hint: "The newest pictures a thread made, small under its row in the sidebar.", keywords: ["thumbnails", "pictures", "images", "screenshots"] },
   ]),
   ...rows("Sessions", "Worktrees", [
     { id: "code-editor", label: "Code editor", hint: "What a branch's </> button opens its checkout in.", keywords: ["vs code", "cursor", "zed", "ide"] },
-  ]),
-  ...rows("Sessions", "Old worktrees", [
     { id: "cleanup", label: "Clean up old worktrees on their own", hint: "Removes a worktree and its branch once it's done with. You see the list and OK it before the first one goes.", keywords: ["delete", "remove"] },
     { id: "cleanup-merged", label: "When its PR merged", hint: "At the commit checked out, so nothing after the merge is lost.", parent: "cleanup" },
     { id: "cleanup-idle", label: "When nobody has touched it for", hint: "Days since a thread there last moved or its last commit.", parent: "cleanup", keywords: ["days", "idle"] },
@@ -132,29 +129,23 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "dev-servers", label: "Open dev servers here", hint: "A dev server's address opens in the preview. Off, it opens in your browser.", keywords: ["browser", "localhost"] },
   ]),
   ...rows("Dispatch & automations", "Dispatch", [
-    { id: "router", label: "Router", hint: "The agent CLI that turns a pasted list into a plan, run headless with the prompt on stdin." },
+    { id: "router", label: "Router", hint: "The command that turns a pasted list into a plan." },
     { id: "dispatch-cap", label: "Sessions at once", hint: "The most that work at the same time on each machine, however they were started.", keywords: ["limit", "concurrency", "parallel", "memory", "disk", "automatic"] },
     { id: "task-budget", label: "Task budget", hint: "What one thread may spend since your last message to it, in the dollars the usage view shows.", keywords: ["cost", "money", "spend"] },
   ]),
-  ...rows("Dispatch & automations", "Triage queue", [
+  ...rows("Dispatch & automations", "Helpers", [
     { id: "triage-on", label: "Triage queue", hint: "A cheap model reads the end of each open thread that changed and says in one line what it needs from you.", keywords: ["⌘J"] },
-    { id: "triage-command", label: "Triage command", hint: "The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools." },
-    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is labelled stale without a model call." },
-  ]),
-  ...rows("Dispatch & automations", "Thread tagging", [
-    { id: "tagger", label: "Thread tagging", hint: "The agent CLI that tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
-  ]),
-  ...rows("Dispatch & automations", "Check before done", [
-    { id: "review-on", label: "Check before done", hint: "When a thread's turn ends with changes, the app runs the project's checks and a read-only reviewer.", keywords: ["review"] },
-    { id: "review-command", label: "Review command", hint: "The reviewer CLI, run headless in the checkout with the prompt on stdin." },
-  ]),
-  ...rows("Dispatch & automations", "Idle threads", [
-    { id: "park-on", label: "Park idle threads in Ideas", hint: "A thread that finished and sat unchanged becomes an idea in its project, and its session is archived." },
-    { id: "park-days", label: "Park after", hint: "How long a thread sits unchanged before it's parked." },
-  ]),
-  ...rows("Dispatch & automations", "Next-prompt suggestions", [
+    { id: "triage-command", label: "Triage command", hint: "The command that reads the threads. Empty uses Haiku with no tools.", parent: "triage-on" },
+    { id: "tagger", label: "Thread tagging", hint: "Tags untagged threads from their project's tags, every 10 minutes.", keywords: ["tags"] },
     { id: "suggest-on", label: "Next-prompt suggestions", hint: "A few things you might send next, under a reply. Each one is a model call." },
-    { id: "suggest-command", label: "Suggestions command", hint: "The agent CLI the suggestions come from. Empty uses Haiku." },
+    { id: "suggest-command", label: "Suggestions command", hint: "The command the suggestions come from. Empty uses Haiku.", parent: "suggest-on" },
+  ]),
+  ...rows("Dispatch & automations", "Finished work", [
+    { id: "review-on", label: "Check before done", hint: "When a thread's turn ends with changes, the app runs the project's checks and a read-only reviewer.", keywords: ["review"] },
+    { id: "review-command", label: "Review command", hint: "The command that reviews. It runs in the checkout." },
+    { id: "triage-stale", label: "Stale after", hint: "A thread unchanged this long is stale: last in the queue, and marked in Stages." },
+    { id: "park-on", label: "Park idle threads in Ideas", hint: "A thread that finished and sat unchanged becomes an idea in its project, and its session is archived." },
+    { id: "park-days", label: "Park after", hint: "How long a thread sits unchanged before it's parked.", parent: "park-on" },
   ]),
   ...rows("Dispatch & automations", "Automations", [
     { id: "automation-labels", label: "Jobs to list", hint: "Label prefixes of the launchd agents the Automations view shows.", keywords: ["launchd"] },
@@ -197,15 +188,6 @@ export const HAND_ROWS: SettingEntry[] = [
     { id: "care-default", label: "Care", hint: "The care a thread gets when neither it nor its project picks one.", keywords: ["quick", "standard", "careful", "global"] },
     { id: "main-sync-default", label: "Keep main up to date", hint: "Fetch each project's main branch and fast-forward it when that's safe.", keywords: ["sync", "pull", "fetch", "fast-forward", "origin", "git"] },
   ]),
-  ...rows("Projects", "What lives here", [
-    { id: "project-description", label: "Description", hint: "What lives in the project, so Dispatch knows which tasks belong.", keywords: ["card", "router"] },
-    { id: "project-skills", label: "Skills", hint: "The skills its agents have, from .claude/skills." },
-    { id: "project-task-kinds", label: "Task kinds", hint: "Kinds of task that belong here, e.g. job applications." },
-  ]),
-  ...rows("Projects", "Commands", [
-    { id: "project-run", label: "Run command", hint: "What Start runs in a worktree, e.g. npm run dev.", keywords: ["dev server", "nebula.json"] },
-    { id: "project-open", label: "Open command", hint: "What the TUI's ⇧O runs to open a worktree.", keywords: ["nebula.json"] },
-  ]),
   ...rows("Projects", "How tasks run", [
     { id: "project-where", label: "Where tasks run", hint: "Each task in its own worktree, or side by side in the main checkout.", keywords: ["policy", "worktree", "shared", "isolated", "concurrency"] },
     { id: "project-base", label: "Start new work from", hint: "The branch new worktrees are cut from: New task, Dispatch and the lead.", keywords: ["base", "branch", "worktree", "develop"] },
@@ -223,6 +205,15 @@ export const HAND_ROWS: SettingEntry[] = [
   ]),
   ...rows("Projects", "Lead", [
     { id: "project-lead", label: "Lead", hint: "The thread that hears of this project's tasks and answers their questions.", keywords: ["level", "pet"] },
+  ]),
+  ...rows("Projects", "Commands", [
+    { id: "project-run", label: "Run command", hint: "What Start runs in a worktree, e.g. npm run dev.", keywords: ["dev server", "nebula.json"] },
+    { id: "project-open", label: "Open command", hint: "What ⇧O runs in the terminal app, to open a worktree.", keywords: ["nebula.json"] },
+  ]),
+  ...rows("Projects", "What lives here", [
+    { id: "project-description", label: "Description", hint: "What lives in the project, so Dispatch knows which tasks belong.", keywords: ["card", "router"] },
+    { id: "project-skills", label: "Skills", hint: "The skills its agents have, from .claude/skills." },
+    { id: "project-task-kinds", label: "Task kinds", hint: "Kinds of task that belong here, e.g. job applications." },
   ]),
   ...rows("Projects", "Home", [
     { id: "project-home", label: "Use as Home", hint: "Errands and scheduling run here.", keywords: ["errands"] },
@@ -242,7 +233,7 @@ export const HAND_ROWS: SettingEntry[] = [
       keywords: ["n8n", "pipelines", "workflows", "api key", "connector", "ingestion"],
     },
   ]),
-  ...rows("Machines", "Machines", [
+  ...rows("Machines", "All machines", [
     { id: "machine-name", label: "This machine's name", hint: "What the machine chips and the status bar call this machine.", keywords: ["hostname", "rename"] },
     {
       id: "machines",

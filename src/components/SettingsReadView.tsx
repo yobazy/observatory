@@ -97,7 +97,7 @@ export function ReadView() {
       <Setting id="notes-folder">
         <div className="setting-text">
           <span className="setting-label">Notes folder</span>
-          <span className="setting-hint is-shown">
+          <span className="setting-hint">
             {prefs.notesFolder ? (
               <>
                 Save as note writes a reply to <code>{prefs.notesFolder}</code>.

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { busyText, canPair, serveLine, serveNotes, updatesLine, UPDATES_README, type PairedDevice, type ServeStatus } from "../nebula/phoneServe";
-import { Group, Setting, Switch } from "./SettingsKit";
+import { Group, More, Setting, Switch } from "./SettingsKit";
 import { PairPhone } from "./PhonePair";
 import { PairedDevices } from "./PhoneDevices";
 import "./thisMac.css";
@@ -66,8 +66,11 @@ export function ThisMacGroup() {
               Let my phone connect
             </label>
             <span className="setting-hint">
-              Runs Observatory&apos;s server for the iPhone app on this Mac, on your tailnet only (<code>tailscale serve</code> at :
-              {status?.httpsPort ?? 7443}, never Funnel). It keeps running after you quit the app, and starts again at login, until you turn it off here.
+              Runs the iPhone app&apos;s server on this Mac, on your tailnet only.{" "}
+              <More>
+                It uses <code>tailscale serve</code> at :
+                {status?.httpsPort ?? 7443}, never Funnel. It keeps running after you quit the app, and starts again at login, until you turn it off here.
+              </More>
             </span>
           </div>
           <Switch id="set-phone-serve" on={on} onChange={(v) => !busy && void flip(v)} />

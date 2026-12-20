@@ -29,7 +29,7 @@ export function ProjectsFolderRow() {
     <Setting id="projects-folder">
       <div className="setting-text">
         <span className="setting-label">Where new projects go</span>
-        <span className="setting-hint is-shown">
+        <span className="setting-hint">
           Add a project clones and creates them in{" "}
           <code>{shown?.folder ? tildify(shown.folder, shown.home) : "…"}</code>
           {prefs.projectsFolder ? "." : ", the default."}

@@ -10,10 +10,13 @@ import { CODEX_REVIEW_COMMAND, DEFAULT_REVIEW_COMMAND } from "../nebula/review";
 import { DEFAULT_PARK_DAYS } from "../nebula/park";
 import { setLimit } from "../nebula/machineLoad";
 import { defaultPrefixes, parsePrefixes } from "../nebula/automations";
-import { Group, InfoToggle, Setting, Switch, TextSetting } from "./SettingsKit";
+import { Group, More, Setting, Switch, TextSetting } from "./SettingsKit";
 
 /** router.rs's DEFAULT_COMMAND: no saved session, no tools. */
 const ROUTER_DEFAULT = 'claude -p --no-session-persistence --tools ""';
+
+/** What tagging runs when it's turned on: a cheap model is plenty. */
+const TAGGER_DEFAULT = "claude -p --model haiku --no-session-persistence";
 
 /** The agent CLI Dispatch routes a list with (router.rs), the one that tags
  *  threads (tagging.ts), and how many sessions it runs at once (batch.ts). */
@@ -22,15 +25,17 @@ export function DispatchSettings() {
   return (
     <>
       <Group title="Dispatch">
-        <Setting id="router">
+        <Setting id="router" stack>
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-router">
               Router
             </label>
-            <InfoToggle />
             <span className="setting-hint">
-              The agent CLI that turns a pasted list into a plan, run headless with the prompt on stdin. Codex needs{" "}
-              <code>--skip-git-repo-check</code>.
+              The command that turns a pasted list into a plan.{" "}
+              <More>
+                An agent CLI, run with the prompt on its input. Codex needs{" "}
+                <code>--skip-git-repo-check</code>.
+              </More>
             </span>
           </div>
           <TextSetting
@@ -51,9 +56,12 @@ export function DispatchSettings() {
               Sessions at once
             </label>
             <span className="setting-hint">
-              The most that work at the same time on each machine, however they were started. Automatic goes by its
-              cores and memory, 4 to 12. A task also waits while its machine is low on memory or disk, and says so. A
-              Shared project's own limit applies as well.
+              The most that work at the same time on each machine, however they were started.{" "}
+              <More>
+                Automatic goes by its
+                cores and memory, 4 to 12. A task also waits while its machine is low on memory or disk, and says so. A
+                Shared project's own limit applies as well.
+              </More>
             </span>
           </div>
           <select
@@ -76,9 +84,11 @@ export function DispatchSettings() {
               Task budget
             </label>
             <span className="setting-hint">
-              What one thread may spend since your last message to it (a Dispatch task: since it started), in the dollars
-              the usage view shows. At 85% the queue flags it stuck and a banner says so, then again at 100%. A Dispatch
-              task can set its own on the board. Nothing is stopped on its own.
+              What one thread may spend since your last message to it.{" "}
+              <More>
+                Counted in the dollars the usage view shows; a Dispatch task counts from its start. At 85% the queue flags it stuck and a banner says so, then again at 100%. A Dispatch
+                task can set its own on the board. Nothing is stopped on its own.
+              </More>
             </span>
           </div>
           <span className="budget-input">
@@ -103,18 +113,19 @@ export function DispatchSettings() {
           </span>
         </Setting>
       </Group>
-      <Group title="Triage queue">
+      <Group title="Helpers" note="each asks a model, and is off until you turn it on">
         <Setting id="triage-on">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-triage-on">
               Triage queue
             </label>
-            <InfoToggle />
             <span className="setting-hint">
-              A cheap model reads the end of each open thread that changed since its last read and says in one line what
-              it needs from you, ranked at the top of the Dispatch board and walked by ⌘J. Each read is a model call, a
-              batch of up to 10 threads at a time; the first one reads every thread that isn't stale. Off, only threads
-              waiting on you show.
+              A cheap model says in a line what each changed thread needs from you.{" "}
+              <More>
+                Ranked at the top of the Dispatch board and walked by ⌘J. Each read is a model call, a
+                batch of up to 10 threads at a time; the first one reads every thread that isn't stale. Off, only threads
+                waiting on you show.
+              </More>
             </span>
           </div>
           <Switch
@@ -123,21 +134,134 @@ export function DispatchSettings() {
             onChange={(on) => void savePrefs({ ...prefs, triageOn: on || undefined })}
           />
         </Setting>
-        <Setting id="triage-command">
+        {prefs.triageOn && (
+          <>
+            <Setting id="triage-command" sub stack>
+              <div className="setting-text">
+                <label className="setting-label" htmlFor="set-triage">
+                  Triage command
+                </label>
+                <span className="setting-hint">
+                  The command that reads the threads. Empty uses Haiku with no tools.
+                </span>
+              </div>
+              <TextSetting
+                id="set-triage"
+                value={prefs.triageCommand ?? ""}
+                placeholder={DEFAULT_TRIAGE_COMMAND}
+                suggestions={[DEFAULT_TRIAGE_COMMAND, "codex exec --skip-git-repo-check"]}
+                onCommit={(v) => void savePrefs({ ...prefs, triageCommand: v || undefined })}
+              />
+            </Setting>
+          </>
+        )}
+        <Setting id="tagger">
           <div className="setting-text">
-            <label className="setting-label" htmlFor="set-triage">
-              Triage command
+            <label className="setting-label" htmlFor="set-tagger">
+              Thread tagging
             </label>
             <span className="setting-hint">
-              The agent CLI that triages, run headless with the prompt on stdin. Empty uses Haiku with no tools.
+              Tags untagged threads from their project's tags, every 10 minutes.{" "}
+              <More>
+                The command below gets the prompt on its input. A cheap model is plenty. Tags you set by hand are never changed. The
+                Matrix's Suggest scores runs through it too, or Claude Haiku when it's empty.
+              </More>
+            </span>
+          </div>
+          <Switch
+            id="set-tagger"
+            on={!!prefs.tagCommand?.trim()}
+            onChange={(on) => void savePrefs({ ...prefs, tagCommand: on ? (prefs.tagCommandKept ?? TAGGER_DEFAULT) : undefined, tagCommandKept: on ? undefined : prefs.tagCommand })}
+          />
+          {prefs.tagCommand?.trim() && (
+            <TextSetting
+              id="set-tagger-command"
+              wide
+              label="Tagging command"
+              value={prefs.tagCommand}
+              suggestions={[TAGGER_DEFAULT, "codex exec --skip-git-repo-check"]}
+              onCommit={(v) => void savePrefs({ ...prefs, tagCommand: v || undefined })}
+            />
+          )}
+        </Setting>
+        <Setting id="suggest-on">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-suggest-on">
+              Next-prompt suggestions
+            </label>
+            <span className="setting-hint">
+              A few things you might send next, under a reply that finished while you watched or that you haven't seen
+              yet. Each one is a model call.
+            </span>
+          </div>
+          <Switch
+            id="set-suggest-on"
+            on={prefs.suggestNext === true}
+            onChange={(on) => void savePrefs({ ...prefs, suggestNext: on || undefined })}
+          />
+        </Setting>
+        {prefs.suggestNext && (
+          <>
+            <Setting id="suggest-command" sub stack>
+              <div className="setting-text">
+                <label className="setting-label" htmlFor="set-suggest">
+                  Suggestions command
+                </label>
+                <span className="setting-hint">
+                  The command the suggestions come from. Empty uses Haiku.
+                </span>
+              </div>
+              <TextSetting
+                id="set-suggest"
+                value={prefs.suggestCommand ?? ""}
+                placeholder="claude -p --model haiku --no-session-persistence"
+                suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
+                onCommit={(v) => void savePrefs({ ...prefs, suggestCommand: v || undefined })}
+              />
+            </Setting>
+          </>
+        )}
+      </Group>
+      <Group title="Finished work">
+        <Setting id="review-on">
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-review-on">
+              Check before done
+            </label>
+            <span className="setting-hint">
+              When a turn ends with changes, its checks run, then a read-only reviewer.{" "}
+              <More>
+                A pass shows it as done and checked; a fail
+                goes back to the thread once. Each review is a model call. Only turns that end while the app is open are checked.
+                Careful threads are always checked and Quick ones never; set the default under Projects.
+              </More>
+            </span>
+          </div>
+          <Switch
+            id="set-review-on"
+            on={prefs.reviewOn === true}
+            onChange={(on) => void savePrefs({ ...prefs, reviewOn: on || undefined })}
+          />
+        </Setting>
+        <Setting id="review-command" stack>
+          <div className="setting-text">
+            <label className="setting-label" htmlFor="set-review">
+              Review command
+            </label>
+            <span className="setting-hint">
+              The command that reviews. It runs in the checkout.{" "}
+              <More>
+                Keep it read-only by its own flags;
+                the app also throws away any verdict from a reviewer that changed files. Empty uses Claude in plan mode.
+              </More>
             </span>
           </div>
           <TextSetting
-            id="set-triage"
-            value={prefs.triageCommand ?? ""}
-            placeholder={DEFAULT_TRIAGE_COMMAND}
-            suggestions={[DEFAULT_TRIAGE_COMMAND, "codex exec --skip-git-repo-check"]}
-            onCommit={(v) => void savePrefs({ ...prefs, triageCommand: v || undefined })}
+            id="set-review"
+            value={prefs.reviewCommand ?? ""}
+            placeholder={DEFAULT_REVIEW_COMMAND}
+            suggestions={[DEFAULT_REVIEW_COMMAND, CODEX_REVIEW_COMMAND]}
+            onCommit={(v) => void savePrefs({ ...prefs, reviewCommand: v || undefined })}
           />
         </Setting>
         <Setting id="triage-stale">
@@ -146,7 +270,7 @@ export function DispatchSettings() {
               Stale after
             </label>
             <span className="setting-hint">
-              A thread unchanged this long is labelled stale without a model call, and folded away at the end of the queue.
+              A thread unchanged this long is stale: last in the queue, and marked in Stages.
             </span>
           </div>
           <select
@@ -166,78 +290,18 @@ export function DispatchSettings() {
             ))}
           </select>
         </Setting>
-      </Group>
-      <Group title="Thread tagging">
-        <Setting id="tagger">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-tagger">
-              Thread tagging
-            </label>
-            <InfoToggle />
-            <span className="setting-hint">
-              The agent CLI that tags untagged threads from their project's tags, every 10 minutes, run headless with
-              the prompt on stdin. A cheap model is plenty. Empty is off; tags you set by hand are never changed. The
-              Matrix's Suggest scores runs through it too, or Claude Haiku when it's empty.
-            </span>
-          </div>
-          <TextSetting
-            id="set-tagger"
-            value={prefs.tagCommand ?? ""}
-            placeholder="Off"
-            suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
-            onCommit={(v) => void savePrefs({ ...prefs, tagCommand: v || undefined })}
-          />
-        </Setting>
-      </Group>
-      <Group title="Check before done">
-        <Setting id="review-on">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-review-on">
-              Check before done
-            </label>
-            <span className="setting-hint">
-              When a thread's turn ends with changes in its checkout, the app runs the project's checks there (its page under
-              Projects) and a read-only reviewer checks the work against the task. A pass shows it as done and checked; a fail
-              goes back to the thread once. Each review is a model call. Only turns that end while the app is open are checked.
-              Careful threads are always checked and Quick ones never; set the default under Projects.
-            </span>
-          </div>
-          <Switch
-            id="set-review-on"
-            on={prefs.reviewOn === true}
-            onChange={(on) => void savePrefs({ ...prefs, reviewOn: on || undefined })}
-          />
-        </Setting>
-        <Setting id="review-command">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-review">
-              Review command
-            </label>
-            <span className="setting-hint">
-              The reviewer CLI, run headless in the checkout with the prompt on stdin. Keep it read-only by its own flags;
-              the app also throws away any verdict from a reviewer that changed files. Empty uses Claude in plan mode.
-            </span>
-          </div>
-          <TextSetting
-            id="set-review"
-            value={prefs.reviewCommand ?? ""}
-            placeholder={DEFAULT_REVIEW_COMMAND}
-            suggestions={[DEFAULT_REVIEW_COMMAND, CODEX_REVIEW_COMMAND]}
-            onCommit={(v) => void savePrefs({ ...prefs, reviewCommand: v || undefined })}
-          />
-        </Setting>
-      </Group>
-      <Group title="Idle threads">
         <Setting id="park-on">
           <div className="setting-text">
             <label className="setting-label" htmlFor="set-park-on">
               Park idle threads in Ideas
             </label>
             <span className="setting-hint">
-              A thread that finished and sat unchanged past the time below becomes an idea in its project, with a brief
-              of what was asked and where it got to, and its session is archived. Never one that's running, waiting on
-              you, dragged into place, or in a Dispatch batch still going. Resume in Ideas brings a thread back as it
-              was; Undo in the sidebar brings back a whole park. The first time, you confirm the list. No model call.
+              A finished thread left alone becomes an idea with a brief, and its session is archived.{" "}
+              <More>
+                Never one that's running, waiting on
+                you, dragged into place, or in a Dispatch batch still going. Resume in Ideas brings a thread back as it
+                was; Undo in the sidebar brings back a whole park. The first time, you confirm the list. No model call.
+              </More>
             </span>
           </div>
           <Switch
@@ -246,65 +310,34 @@ export function DispatchSettings() {
             onChange={(on) => void savePrefs({ ...prefs, parkOn: on || undefined })}
           />
         </Setting>
-        <Setting id="park-days">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-park-days">
-              Park after
-            </label>
-            <span className="setting-hint">How long a thread sits unchanged before it's parked. Separate from Stale after.</span>
-          </div>
-          <select
-            id="set-park-days"
-            className="setting-input"
-            value={String(prefs.parkDays ?? DEFAULT_PARK_DAYS)}
-            onChange={(e) => {
-              const days = Number(e.target.value);
-              void savePrefs({ ...prefs, parkDays: days === DEFAULT_PARK_DAYS ? undefined : days });
-            }}
-          >
-            {[1, 2, 3, 5, 7, 14, 30].map((n) => (
-              <option key={n} value={n}>
-                {n} {n === 1 ? "day" : "days"}
-                {n === DEFAULT_PARK_DAYS ? " (default)" : ""}
-              </option>
-            ))}
-          </select>
-        </Setting>
-      </Group>
-      <Group title="Next-prompt suggestions">
-        <Setting id="suggest-on">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-suggest-on">
-              Next-prompt suggestions
-            </label>
-            <span className="setting-hint">
-              A few things you might send next, under a reply that finished while you watched or that you haven't seen
-              yet. Each one is a model call.
-            </span>
-          </div>
-          <Switch
-            id="set-suggest-on"
-            on={prefs.suggestNext === true}
-            onChange={(on) => void savePrefs({ ...prefs, suggestNext: on || undefined })}
-          />
-        </Setting>
-        <Setting id="suggest-command">
-          <div className="setting-text">
-            <label className="setting-label" htmlFor="set-suggest">
-              Suggestions command
-            </label>
-            <span className="setting-hint">
-              The agent CLI the suggestions come from, run headless with the prompt on stdin. Empty uses Haiku.
-            </span>
-          </div>
-          <TextSetting
-            id="set-suggest"
-            value={prefs.suggestCommand ?? ""}
-            placeholder="claude -p --model haiku --no-session-persistence"
-            suggestions={["claude -p --model haiku --no-session-persistence", "codex exec --skip-git-repo-check"]}
-            onCommit={(v) => void savePrefs({ ...prefs, suggestCommand: v || undefined })}
-          />
-        </Setting>
+        {prefs.parkOn && (
+          <>
+            <Setting id="park-days" sub>
+              <div className="setting-text">
+                <label className="setting-label" htmlFor="set-park-days">
+                  Park after
+                </label>
+                <span className="setting-hint">How long a thread sits unchanged before it's parked. Separate from Stale after.</span>
+              </div>
+              <select
+                id="set-park-days"
+                className="setting-input"
+                value={String(prefs.parkDays ?? DEFAULT_PARK_DAYS)}
+                onChange={(e) => {
+                  const days = Number(e.target.value);
+                  void savePrefs({ ...prefs, parkDays: days === DEFAULT_PARK_DAYS ? undefined : days });
+                }}
+              >
+                {[1, 2, 3, 5, 7, 14, 30].map((n) => (
+                  <option key={n} value={n}>
+                    {n} {n === 1 ? "day" : "days"}
+                    {n === DEFAULT_PARK_DAYS ? " (default)" : ""}
+                  </option>
+                ))}
+              </select>
+            </Setting>
+          </>
+        )}
       </Group>
     </>
   );
@@ -322,10 +355,13 @@ export function AutomationsSettings() {
             Jobs to list
           </label>
           <span className="setting-hint">
-            Label prefixes of the launchd agents the Automations view shows, separated by commas. Empty lists every
-            agent not from Apple, Google, Adobe or Valve. Names come from{" "}
-            <code>~/.config/observatory/automations.json</code>, as{" "}
-            <code>{'{"jobs": [{"label": "…", "name": "…"}]}'}</code>.
+            Label prefixes of the launchd agents Automations shows, with commas between.{" "}
+            <More>
+              Empty lists every
+              agent not from Apple, Google, Adobe or Valve. Names come from{" "}
+              <code>~/.config/observatory/automations.json</code>, as{" "}
+              <code>{'{"jobs": [{"label": "…", "name": "…"}]}'}</code>.
+            </More>
           </span>
         </div>
         <TextSetting

@@ -66,7 +66,7 @@ import { toggleActive, useAutoFollowUps } from "./nebula/organize";
 import { useProjectSessions } from "./nebula/focus";
 import { useRecentTracking } from "./nebula/recent";
 import { useProjectLogos } from "./nebula/icons";
-import { flash, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
+import { flash, fromSettings, getState, openSettings, setState, useAppState, waitingAgents } from "./nebula/store";
 import { usePrPolling } from "./nebula/prs";
 import { useQueueRunner } from "./nebula/queue";
 import { queueOf } from "./nebula/triageRunner";
@@ -303,7 +303,9 @@ export default function App() {
   // ⌘B hid it. Picking the page already showing closes a page over the threads.
   const showPage = useCallback(
     (page: ListPage) => {
-      if (getSidebarPrefs().page === page && !hideProjects && getState().view !== "sessions") setState({ view: "sessions" });
+      // Settings covers the list, so asking for either page leaves it.
+      const at = getState().view;
+      if (at === "settings" || (getSidebarPrefs().page === page && !hideProjects && at !== "sessions")) setState({ view: "sessions" });
       setSidebarPrefs({ page });
       if (hideProjects) setHideProjects(false);
     },
@@ -339,9 +341,10 @@ export default function App() {
       pickHome: () => void pickHome().catch((e) => flash(`Couldn't open the folder picker: ${e instanceof Error ? e.message : String(e)}`)),
       editHome,
       addProject: () => openAddProject(),
-      toggleProjects: () => setHideProjects((h) => !h),
-      showProjects: () => setHideProjects(false),
-      toggleTasks: () => setHideTasks((h) => !h),
+      // Settings covers both lists: from there, either goes back to them.
+      toggleProjects: () => (fromSettings() ? setHideProjects(false) : setHideProjects((h) => !h)),
+      showProjects: () => (fromSettings(), setHideProjects(false)),
+      toggleTasks: () => (fromSettings() ? setHideTasks(false) : setHideTasks((h) => !h)),
       toggleGrid: () => setGrid((g) => !g),
       toggleMap,
       showMap: () => (setState({ view: "sessions" }), setColumnMode("map")),
@@ -397,6 +400,7 @@ export default function App() {
       } else if (e.code === "KeyB") {
         // ⌘B hides the list beside the rail and brings it back; the rail stays.
         e.preventDefault();
+        if (getState().view === "settings") return;
         if (e.altKey) setHideTasks((h) => !h);
         else setHideProjects((h) => !h);
       } else if (e.code === "KeyS" && e.shiftKey && !e.altKey) {
@@ -466,7 +470,7 @@ export default function App() {
   return (
     <div
       ref={app}
-      className={`app${view !== "sessions" ? " is-overlay" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
+      className={`app${view !== "sessions" ? " is-overlay" : ""}${view === "settings" ? " is-settings" : ""}${barOn ? " has-status-bar" : ""}${river ? " is-river" : ""}${phone.on ? ` is-phone phone-${phone.pane}${phone.moving ? " phone-moving" : ""}` : ""}`}
       style={
         {
           "--w-rail": `${railW}px`,
@@ -481,8 +485,8 @@ export default function App() {
         } as React.CSSProperties
       }
     >
-      {!phone.on && <AppRail listShown={!hideProjects} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
-      <div className="column column-sidebar" hidden={!sidebarShown}>
+      {!phone.on && <AppRail listShown={!hideProjects && view !== "settings"} onPage={showPage} mapOn={columnMode === "map"} onMap={openMap} onDispatch={() => openDispatch()} />}
+      <div className="column column-sidebar" hidden={!sidebarShown} inert={view === "settings" && !phone.on}>
         {sidebarShown && (
           <>
             <Sidebar onAddProject={openAddProject} onHide={() => setHideProjects(true)} onNewTask={openLaunch} />

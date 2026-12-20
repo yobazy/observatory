@@ -32,13 +32,13 @@ export interface SummaryState {
   settings: Record<string, unknown>;
   /** The projects in the list, by id, which is also their card's key. */
   projects: string[];
+  /** How many of them Settings lists: the hidden ones are left out. */
+  listed?: number;
   cards: Cards;
   agents: Record<string, { archived: boolean }>;
   update: UpdateState;
   /** The machine workflow metrics go to (metricsDesktop.ts metricsHub), or null for this one. */
   metricsHub: string | null;
-  /** The labels of Experimental's switches that are on. */
-  experimental: string[];
   /** This machine writes times on a 24-hour clock (quietStrip.ts clock24);
    *  12-hour when unset. */
   h24?: boolean;
@@ -102,6 +102,7 @@ function reading(prefs: DesktopPrefs): string {
 function dispatch(prefs: DesktopPrefs): string {
   const passes: [string, boolean][] = [
     ["triage", prefs.triageOn === true],
+    ["tagging", !!prefs.tagCommand?.trim()],
     ["the check before done", prefs.reviewOn === true],
     ["parking", prefs.parkOn === true],
   ];
@@ -109,7 +110,7 @@ function dispatch(prefs: DesktopPrefs): string {
   const cap = setLimit(prefs.dispatchCap);
   const head =
     cap === null ? "Tasks start while their machine has room" : `Up to ${cap} ${cap === 1 ? "session works" : "sessions work"} at once on each machine`;
-  if (!on.length) return `${head}; triage, the check before done and parking are off.`;
+  if (!on.length) return `${head}; triage, tagging, the check before done and parking are off.`;
   return `${head}; ${listWords(on)} ${on.length === 1 ? "is" : "are"} on.`;
 }
 
@@ -153,7 +154,7 @@ const PERMISSION_WORDS: Record<PermissionLevel, string> = {
 };
 
 function projects(prefs: DesktopPrefs, s: SummaryState): string {
-  const n = s.projects.length;
+  const n = s.listed ?? s.projects.length;
   const perms = PERMISSION_WORDS[permissionOf(prefs.permissionsDefault) ?? PERMISSIONS_DEFAULT];
   const care = careDefaultOf(prefs.careDefault) ?? "standard";
   return `${n ? plural(n, "project") : "No projects yet"}; unless one says otherwise, threads ${perms} with ${care} care.`;
@@ -212,11 +213,6 @@ function shortcuts(prefs: DesktopPrefs): string {
   return from.length ? `From any app, ${listWords(from)}; ⌘K finds anything here.` : "No hotkeys from other apps; ⌘K finds anything here.";
 }
 
-function experimental(s: SummaryState): string {
-  const on = s.experimental;
-  return on.length ? `${listWords(on)} ${on.length === 1 ? "is" : "are"} on.` : "Nothing experimental is on.";
-}
-
 /** The sentence `tab` opens with. */
 export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: SummaryState): string {
   switch (tab) {
@@ -248,7 +244,7 @@ export function summaryFor(tab: SettingsTab, prefs: DesktopPrefs, state: Summary
       return privacy(prefs, state);
     case "Shortcuts":
       return shortcuts(prefs);
-    case "Experimental":
-      return experimental(state);
+    case "Terminal app":
+      return "nebula's own terminal app. Nothing here changes this one.";
   }
 }
