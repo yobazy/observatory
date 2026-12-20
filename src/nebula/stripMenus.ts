@@ -16,14 +16,10 @@
 //   a thread in bypass mode, which only a new start gives it.
 // Other CLIs aren't installed where this was built, so their model and
 // effort change Settings › Agents (nebula's launch settings) instead.
-// - Another CLI's models can't reach a thread at all. Under the rest, the
-//   menu lists the agents it can continue in: a new thread in the same
-//   checkout that's handed this one's conversation (continueThread.ts).
 import { LAUNCH } from "./launch.ts";
 import { KIND_LABEL, HARNESSES, settingsStem } from "./harnesses.ts";
 import { PERMISSION_CHOICES, PERMISSION_LINES } from "./settingsPages.ts";
 import type { PermissionLevel } from "./cards.ts";
-import type { ContinueChoice } from "./continuation.ts";
 import type { AgentKind } from "./types";
 
 /** What a row says when picking it can't reach the running thread. */
@@ -40,7 +36,7 @@ export const CONFIRM_PCT = 50;
 
 export interface MenuRow<T extends string = string> {
   id: T;
-  /** The digit that picks it while the menu is open; "" for none. */
+  /** The digit that picks it while the menu is open. */
   key: string;
   label: string;
   /** What it does, in one line. */
@@ -50,8 +46,6 @@ export interface MenuRow<T extends string = string> {
   note: string | null;
   /** Run free: said in the error colour. */
   free?: boolean;
-  /** It can't be picked right now; its line says why. */
-  off?: boolean;
 }
 
 /** The mode menu: the project's three levels. A Claude thread follows a
@@ -144,33 +138,6 @@ export function modelMenu(i: { kind: AgentKind; model: string | null; effort: st
   if (!models.length && !efforts.length) return null;
   // Said once under the menu, not on every row.
   return { live, models, efforts, footer: live ? [REREAD, SAVED_DEFAULT] : note ? [note] : [], hint: live ? KEEP_DEFAULT : null };
-}
-
-/** The heading over the agents a thread can continue in. */
-export const ELSEWHERE = "Continue in another agent";
-
-/** The agents a thread can continue in (continuation.ts), as rows after the
- *  model menu's own, which have used the digits up. */
-export function agentRows(choices: ContinueChoice[]): MenuRow<AgentKind>[] {
-  return choices.map((c) => ({
-    id: c.kind,
-    key: "",
-    label: KIND_LABEL[c.kind],
-    line: c.unavailable ?? "New thread, same checkout",
-    current: false,
-    note: null,
-    ...(c.unavailable ? { off: true } : {}),
-  }));
-}
-
-/** The question picking one of them asks first. */
-export function continueWords(thread: string, kind: AgentKind, working: boolean): { title: string; body: string; yes: string } {
-  const still = working ? " It still shows as working, so stop it first if both could change the same files." : "";
-  return {
-    title: `Continue ${thread} in ${KIND_LABEL[kind]}?`,
-    body: `A new thread starts in the same checkout with this one's last turns and where its whole transcript is. This one stays as it is.${still}`,
-    yes: "Continue",
-  };
 }
 
 /** Where the highlight goes for an arrow key. `groups` is each group's row

@@ -66,10 +66,6 @@ export function limitTitle(resetAt: number | null, now: number): string {
 /** Whether Continue can go now: the reset has passed, or nobody knows when it is. */
 export const canContinue = (resetAt: number | null, now: number) => resetAt === null || now >= resetAt;
 
-/** Whether the card offers another agent: until a reset it knows of has
- *  passed, so for good when the limit's line doesn't say when that is. */
-export const offersAnother = (resetAt: number | null, now: number) => resetAt === null || now < resetAt;
-
 /** When "Continue when it resets" sends it. */
 export const continueAt = (resetAt: number) => resetAt + AFTER_RESET_MS;
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoFor, canContinue, continueAt, continuesLine, limitStop, limitTitle, offersAnother, offersContinue, when } from '../src/nebula/limitCard.ts';
+import { autoFor, canContinue, continueAt, continuesLine, limitStop, limitTitle, offersContinue, when } from '../src/nebula/limitCard.ts';
 import { due } from '../src/nebula/queuegate.ts';
 
 // Local times, so the words don't depend on the machine's zone.
@@ -65,12 +65,4 @@ test('Continue after a stopped turn shows only while nothing has followed it', (
   assert.equal(offersContinue({ ...base, sending: true }), false);
   assert.equal(offersContinue({ ...base, queued: 1 }), false);
   assert.equal(offersContinue({ ...base, working: true }), false);
-});
-
-test('the card offers another agent until a known reset has passed, and always when the line gives none', () => {
-  assert.equal(offersAnother(AT_3PM, NOON), true);
-  assert.equal(offersAnother(AT_3PM, AT_3PM), false);
-  const open = limitStop({ text: "You've hit your usage limit.", at: NOON }, null);
-  assert.equal(open.resetAt, null);
-  assert.equal(offersAnother(open.resetAt, AT_3PM), true);
 });
