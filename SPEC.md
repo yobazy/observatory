@@ -2330,3 +2330,18 @@ Acceptance criteria:
 - Given the Mac connected to pc, then pc's `context.md` lists the Mac's projects (manual check).
 
 Status: in review
+
+### S159: A lead's desk shows what's stalled and what's left over
+As a user, I want the desk to show the work nobody is doing, so that "one working" isn't all I see while threads sit cut off and worktrees pile up.
+Notes:
+- Asked 2026-12-19: "I still see so many branches like detached branches and some stuff that isn't merged yet, but on the lead panel there's only one item working." Such branches were only a number, "N quiet branches".
+- `deskLeft.ts` decides, purely: **Stalled** is a thread nebula has as disconnected on a machine that's in reach; **Left over** is a worktree with no thread at work, at rest an hour (a day while a finished thread is still open on it). Each says what's in it and has one action. Changes come before a merge, so nothing with uncommitted files is offered for removal.
+- What isn't known (git not read yet, no main to compare with) stays in the quiet number instead of being guessed at.
+- "Ask the lead" is for commits that aren't in main under their own names, as after a squash merge: the lead's REMOVE asks GitHub (#448).
+- `stallNews.ts` wakes the lead once per stall, 20 s in, kept over restarts.
+Acceptance criteria:
+- Given each kind of worktree, then its lane, words and action are right, and one in hand, just left or unknown isn't listed (unit tests on `leftRows()`).
+- Given a stall, then the lead hears once, over a restart too, and not for a machine out of reach (test on the app's own runners).
+- Given the demo project, then the desk reads calmly in dark, light and a narrow window, and each action does what it says (screenshots, `docs/pr-shots/1219-desk-left`).
+
+Status: in review

@@ -373,6 +373,38 @@
 .desk-row-branch {
   font: 11.5px var(--mono);
 }
+/* Stalled and left over: the row, and under it what can be done about it,
+   quiet until you reach for it. */
+.desk-lane.is-stalled .group-btn {
+  color: var(--st-waiting);
+}
+.desk-left .desk-row {
+  padding-bottom: 1px;
+}
+.desk-left .desk-row-sub {
+  white-space: normal;
+  line-height: 1.4;
+}
+.desk-left-do {
+  display: inline-block;
+  margin: 0 0 6px 34px;
+  padding: 2px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.desk-left-do:not(.is-done) {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--muted) 45%, transparent);
+  text-underline-offset: 3px;
+}
+.desk-left-do.is-done {
+  cursor: default;
+}
+.desk-left-do:not(.is-done):hover,
+.desk-left-do:not(.is-done):focus-visible {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
 .desk-none,
 .desk-held {
   margin: 14px 6px 0;

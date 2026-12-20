@@ -83,6 +83,7 @@ import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./l
 import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
+import { stallEvents, stallsPaused, stallsTold } from "./stallNews";
 import { loadStuck, type StuckEntries } from "./stuck";
 import { loadReviews, type ReviewRecords } from "./review";
 import type { Agent } from "./types";
@@ -137,6 +138,7 @@ function leadQueue(leadId: string, lead: Agent): LeadQueue {
   };
 }
 
+/** Tell a lead of events. False when it was stopped meanwhile, so nothing went. */
 async function send(leadId: string, all: LeadEvent[]) {
   const started = tasksOf(getState().worktrees[getState().agents[leadId]?.worktree_id ?? ""]?.project_id ?? "");
   const since = Date.now() - MINDED_MS;
@@ -149,15 +151,16 @@ async function send(leadId: string, all: LeadEvent[]) {
   const items = events.flatMap((e, i) => (lines[i] ? [{ from: e.threadId, line: lines[i], now: wakes(e, minding) }] : []));
   const lead = getState().agents[leadId];
   // Stopped meanwhile: nothing goes.
-  if (!lead || lead.archived) return;
+  if (!lead || lead.archived) return false;
   // What the desk already shows waits for the next line it must act on (S150).
   holdLines(leadId, items.filter((i) => !i.now).map((i) => i.line));
   const going = items.filter((i) => i.now);
-  if (!going.length) return;
+  if (!going.length) return true;
   const first = preamble(leadId);
   // Each line goes in the traffic log too (S39), from its thread.
   await deliverLogged(leadId, [...first.map((line) => ({ from: null, line })), ...going], leadQueue(leadId, lead));
   wentAlong(leadId, first);
+  return true;
 }
 
 /** A running lead's old thread, archived before Restart starts a new one,
@@ -525,7 +528,7 @@ export function useLeadRunner() {
     let leadsBefore: RosterEntry[] | null = null;
     const tick = () => {
       const s = getState();
-      if (!s.loaded || s.link.state !== "connected") return;
+      if (!s.loaded || s.link.state !== "connected") return stallsPaused();
       // The top lead hears when a project's lead starts or stops.
       const leadsNow = currentRoster(s);
       const top = s.prefs.topLead;
@@ -540,6 +543,16 @@ export function useLeadRunner() {
       actOnTurns();
       followStarts();
       followReports(tell);
+      for (const [leadId, stalls] of stallEvents(s, runningLeads(allCards(), s.agents, s.projects)))
+        void inTurn(leadId, () =>
+          send(leadId, stalls).then(
+            (went) => stallsTold(getState(), stalls, went ? "went" : "stopped"),
+            (e) => {
+              stallsTold(getState(), stalls, "failed");
+              throw e;
+            },
+          ),
+        );
       for (const e of heldFinishes()) void inTurn(e.leadId, () => send(e.leadId, [e]));
       const stuck = loadStuck();
       const reviews = loadReviews();
