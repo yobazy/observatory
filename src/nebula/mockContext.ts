@@ -3,7 +3,7 @@
 // "context40" / "context90" a reply whose request filled that much of a
 // 200k window; "compact" a compaction with its sizes; "compacting" the
 // running row; "limit" a usage limit that resets in two hours, "limitpast"
-// one that already has; "halt" a turn you stopped. The same states
+// one that already has, "limitopen" one that doesn't say when; "halt" a turn you stopped. The same states
 // scripts/fake-context.py logs for the sandbox, as transcript.rs reads them.
 // Every other thread's newest request comes from `demoContext`, so the strip
 // under the reply box has a ring to show. Nothing here runs in the app.
@@ -50,12 +50,12 @@ export function contextThread(mode: string, base: Entry[], nowMs: number): Trans
       compactions: [{ n, before: 152_345, after: 9_800, trigger: "manual", at: nowMs - 90_000 }],
     };
   }
-  if (mode === "limit" || mode === "limitpast") {
+  if (mode === "limit" || mode === "limitpast" || mode === "limitopen") {
     // Hit three minutes ago and resetting on the hour two hours on; or hit
     // two hours ago, and reset half an hour ago.
-    const at = mode === "limit" ? nowMs - 3 * 60_000 : nowMs - 2 * 3_600_000;
+    const at = mode !== "limitpast" ? nowMs - 3 * 60_000 : nowMs - 2 * 3_600_000;
     const resets = mode === "limit" ? Math.ceil((nowMs + 2 * 3_600_000) / 3_600_000) * 3_600_000 : Math.floor((nowMs - 30 * 60_000) / 60_000) * 60_000;
-    const text = `You've hit your session limit · resets ${clock(resets)}`;
+    const text = mode === "limitopen" ? "You've hit your usage limit." : `You've hit your session limit · resets ${clock(resets)}`;
     add("you", "run the migration on staging");
     add("claude", text);
     return { entries, dropped: 0, turnEndedAt: at, context: { tokens: 120_000, model: MODEL, at }, limit: { text, at } };

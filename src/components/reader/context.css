@@ -255,6 +255,12 @@
 .rd-limit-go:disabled {
   opacity: 0.55;
 }
+/* The card's "Continue with…" is the band's offer for a limit: while it's up,
+   the line under the band keeps only its links (Continue.tsx). */
+.pane:has(.rd-limit-with) .continue-strip.is-limit:not(.is-linked),
+.pane:has(.rd-limit-with) .continue-strip.is-limit > :is(.continue-why, .btn) {
+  display: none;
+}
 /* A thread whose machine is out of reach (OfflineCard.tsx): the limit
    card's shape, in the muted grey of a lost machine's rows, and its reply
    box greyed with what's in it kept. */

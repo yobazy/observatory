@@ -135,18 +135,17 @@ function ThreadLink({ id }: { id: string }) {
 
 /** Under a thread's band: where it was continued from or in, and while it's
  *  stopped at a usage limit or stuck (and not continued yet), the offer.
- *  `carded` when the Read view's limit card is up, which makes a limit's. */
-export function ContinueStrip({ agent, carded }: { agent: Agent; carded: boolean }) {
+ *  A limit's is hidden while the Read view's limit card makes it (context.css). */
+export function ContinueStrip({ agent }: { agent: Agent }) {
   const state = useAppState();
   const stuck = useStuck();
   const from = continuedFrom(state.prefs, agent.id);
   const into = continuedIn(state.prefs, agent.id).filter((id) => state.agents[id]);
-  const reason = into.length ? null : continueReason(state, stuck, agent);
-  const offer = carded && reason?.why === "limit" ? null : reason;
+  const offer = into.length ? null : continueReason(state, stuck, agent);
   const fromShown = !!from && !!state.agents[from];
   if (!fromShown && !into.length && !offer) return null;
   return (
-    <div className={`continue-strip${offer ? " is-offer" : ""}`} aria-label="Continuation">
+    <div className={`continue-strip${offer ? " is-offer" : ""}${offer?.why === "limit" ? " is-limit" : ""}${fromShown ? " is-linked" : ""}`} aria-label="Continuation">
       {fromShown && (
         <span className="continue-link">
           Continued from <ThreadLink id={from!} />

@@ -24,6 +24,7 @@ import {
   INTERRUPTED_TEXT,
   limitStop,
   limitTitle,
+  offersAnother,
   offersContinue,
 } from "../../nebula/limitCard";
 import { canResume } from "../../nebula/sessionHealth";
@@ -121,7 +122,7 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
         {limitTitle(stop.resetAt, now)}
       </span>
       <span className="rd-limit-acts">
-        {!ready && !taken && <ContinueButton className="link-btn" agent={agent} why="limit" reason={stop.text} />}
+        {offersAnother(stop.resetAt, now) && !taken && <ContinueButton className="link-btn rd-limit-with" agent={agent} why="limit" reason={stop.text} />}
         {mine?.notBefore ? (
           <>
             <span className="rd-limit-when">{continuesLine(mine.notBefore, now, false)}</span>
