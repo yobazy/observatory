@@ -11,7 +11,7 @@ import type { Agent } from "../nebula/types";
 import { IndexOffer } from "./ConvoIndex";
 import { openThread } from "./ConvoSearch";
 import { Group } from "./Group";
-import { SideThreadRow } from "./SideThreadRow";
+import { RowProject, SideThreadRow } from "./SideThreadRow";
 import type { OpenMenu } from "./SessionRow";
 import { MachineTag } from "./MachineTag";
 import { StatusDot } from "./StatusDot";
@@ -123,8 +123,8 @@ function SaidRow({ agent, hit, onMenu }: { agent: Agent; hit: ConvoHit; onMenu: 
         <MachineTag id={agent.id} />
       </span>
       <span className="side-row-age">{hitDate(hit.at)}</span>
+      {project && <RowProject project={project} />}
       <span className="found-line">
-        {project && <span className="found-project">{project.name}</span>}
         {hit.before}
         <mark>{hit.matched}</mark>
         {hit.after}

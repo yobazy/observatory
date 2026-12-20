@@ -48,6 +48,7 @@ import { RECENT_SHOWN } from "../nebula/listChips";
 export { PanelGlyph, ProjectDot } from "./SidebarParts";
 
 import { selectAgent } from "./selectAgent";
+import { useShowInList } from "./showInList";
 export { selectAgent };
 
 /** The list beside the app rail: one page at a time, the projects and their
@@ -69,6 +70,7 @@ export function Sidebar({
   const [query, setQuery] = useState("");
   const [needsOnly, setNeedsOnly] = useNeedsOnly();
   const [chip, setChip] = useListChip();
+  useShowInList(() => (setQuery(""), setNeedsOnly(false), setChip(null)));
   const search = useRef<HTMLInputElement>(null);
   const projectMenu = useProjectMenu();
   const rowMenu = useRowMenu(onNewTask);

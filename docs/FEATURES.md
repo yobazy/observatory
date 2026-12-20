@@ -87,12 +87,13 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   the sand to a new figure, so working threads keep shifting, waiting ones hold and pulse, and
   finished ones settle. A project's plate is its emblem in its top band.
 - **Top band**: every page starts with one slim row, level with the window's traffic lights and
-  draggable like a title bar. A thread's holds its plate, name and status, its views (**Read**,
+  draggable like a title bar. A thread's holds its plate, name, project and status, its views (**Read**,
   **Terminal**, **Browser** when it has started a dev server, and **Files**, the file tree in the
   inspector, `⇧⌘E`), then **Follow up**, **Restart** and **Archive** (in **…** when the window is
   narrow), and at its right end the split button and the inspector's toggle. **Read**,
   **Terminal** and **Browser** open in the focused card (or light up the card already showing
-  them), and drag onto a card to put them there. Hover the plate for the project, branch, agent and
+  them), and drag onto a card to put them there. Click the project to see the thread in the
+  sidebar's list, whatever it was filtered to (a narrow band leaves it out). Hover the plate for the project, branch, agent and
   how long it's been as it is.
 - **Cards side by side**: the pane under the top band holds up to four cards, each showing **Read**,
   **Terminal**, **Browser**, **Preview** or **Files** for the open thread, or another thread's
@@ -208,7 +209,7 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   what your threads said; **Not now** puts the question away, and Settings › Privacy has a switch for
   each machine. With it on, typing in the filter lists the threads where you or the agent said those
   words, under the projects and the threads with a matching name, on every connected machine that
-  keeps an index. Right-click one for its thread's menu. The words as you typed them come first, then messages that have them all. Each
+  keeps an index. Each shows its project first, under its name. Right-click one for its thread's menu. The words as you typed them come first, then messages that have them all. Each
   index is a file on its own machine that only you can read, with your prompts and the agents'
   replies as written, never tool output. It's kept current as you search. Turning it off deletes it.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the

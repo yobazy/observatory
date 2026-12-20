@@ -32,6 +32,8 @@ import { openView, splitAt, showing } from "../nebula/splitsStore";
 import type { Edge } from "../nebula/splits";
 import { BandMore, LivePlates } from "./TopBand";
 import { MachineTag } from "./MachineTag";
+import { ProjectIcon } from "./ProjectIcon";
+import { showInList } from "./showInList";
 import { NoteDialog, noteLabel } from "./BranchNote";
 import { noteOf } from "../nebula/branchNotes";
 import { READ_DETAILS, readDetailOf } from "../nebula/readDetail";
@@ -141,6 +143,12 @@ export function ThreadBand({
           </>
         )}
         <span className="pane-meta">
+          {project && !phone && (
+            <button className="band-project" onClick={() => showInList(project.id, agent?.id)} title={`In ${where}. Show it in the list`}>
+              <ProjectIcon project={project} size={14} />
+              <span>{project.name}</span>
+            </button>
+          )}
           {agent && (
             <span className={`pill pill-${shellRun ? "running" : agent.status}`} title={agentSpec(agent)}>
               {shellRun ? RUNNING_LABEL : statusLabel(agent)}
@@ -155,7 +163,7 @@ export function ThreadBand({
           {agent && <ContextMeter agent={agent.id} />}
           {/* The Read view says it under the reply box. */}
           {agent && !(shown.read && !phone) && <PermissionChip agent={agent} />}
-          {where && (
+          {where && phone && (
             <span className="band-where" title={about}>
               {where}
             </span>

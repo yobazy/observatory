@@ -68,9 +68,9 @@
   color: var(--accent);
   font-weight: 600;
 }
-.found-project {
-  margin-right: 6px;
-  color: var(--faint);
+.found-said > .row-project {
+  grid-column: 1 / -1;
+  font-size: 12px;
 }
 .found-none {
   margin: 0 20px 8px;

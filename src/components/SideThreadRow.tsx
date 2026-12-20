@@ -1,14 +1,14 @@
 // A thread's row under the Active chip, in the same two calm lines as a
 // project's thread rows: its name and age (and a dot for a turn you haven't
-// read), then its state word, agent, project and what it's doing. Only the open thread is shaded; one marked active has the
-// cyan edge. Its `data-agent` lets the hover card (HoverPreview.tsx) find it.
+// read), then its project, state word, agent and what it's doing. Only the
+// open thread is shaded; one marked active has the cyan edge. Its `data-agent` lets the hover card (HoverPreview.tsx) find it.
 import type { ReactNode } from "react";
 import { projectOfWorktree, useAppState } from "../nebula/store";
 import { harnessLabel, relativeTime } from "../nebula/status";
 import { isActive } from "../nebula/organize";
-import { sameSession, type Agent } from "../nebula/types";
+import { sameSession, type Agent, type Project } from "../nebula/types";
 import { StateWord, UnreadDot } from "./StateWord";
-import { ProjectDot } from "./SidebarParts";
+import { ProjectIcon } from "./ProjectIcon";
 import { RowMeter } from "./HealthParts";
 import { selectAgent } from "./selectAgent";
 import { MachineTag } from "./MachineTag";
@@ -31,7 +31,7 @@ export function SideThreadRow({
   /** The time its age counts from; when its status last changed, unset. */
   at?: number;
   ageTitle?: string;
-  /** What it did or is doing, after its project. */
+  /** What it did or is doing, last on its second line. */
   text?: string | null;
   /** The second line in the error color: it stopped with an error. */
   error?: boolean;
@@ -64,20 +64,40 @@ export function SideThreadRow({
         <UnreadDot agent={agent} />
       </span>
       <span className={`side-row-sub${error ? " is-error" : ""}`}>
+        {project && (
+          <>
+            <RowProject project={project} />
+            <span className="row-detail-separator" aria-hidden>
+              ·
+            </span>
+          </>
+        )}
         <StateWord agent={agent} />
         <span className="row-detail-separator" aria-hidden>
           ·
         </span>
         <span className="side-row-agent">{harnessLabel(agent)}</span>
-        {(project || text) && (
-          <span className="row-detail-separator" aria-hidden>
-            ·
-          </span>
+        {text && (
+          <>
+            <span className="row-detail-separator" aria-hidden>
+              ·
+            </span>
+            <span className="side-row-text">{text}</span>
+          </>
         )}
-        <ProjectDot project={project} />
-        <span className="side-row-text">{[project?.name, text].filter(Boolean).join(" · ")}</span>
       </span>
       {active && <span className="sr-only">, marked active</span>}
     </button>
+  );
+}
+
+/** Which project a thread listed outside it is in: its icon and name, as the
+ *  project list has them. */
+export function RowProject({ project }: { project: Project }) {
+  return (
+    <span className="row-project">
+      <ProjectIcon project={project} size={14} />
+      <span>{project.name}</span>
+    </span>
   );
 }
