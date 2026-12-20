@@ -567,3 +567,11 @@ test("a Codex task's DONE is read after a long turn the app took for finished, a
   await settled();
   assert.equal(done(), 'second');
 });
+
+test("on another machine the app removes no worktree on its own, though you and a lead still can", async () => {
+  const app = await start({ worktrees: FIX, state: { machineOf: { w1: 'pc' } }, github: () => ({ keep: null }) });
+  const { w1 } = app.m.getState().worktrees;
+  const ask = { head: HEAD, merged: true, anyLocalFiles: false };
+  assert.equal(await app.m.gitKeeps(w1, { ...ask, auto: true }), "it's on pc: only you or a lead removes worktrees there");
+  assert.equal(await app.m.gitKeeps(w1, ask), null);
+});

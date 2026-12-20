@@ -20,6 +20,7 @@ writeFileSync(
     ['client', 'handle'],
     ['landed', 'notePrefsIn'],
     ['prs', 'refreshPrs'],
+    ['cleanupRunner', 'gitKeeps'],
     ['cards', 'saveCard, allCards'],
     ['leadActions', 'leadActs'],
     ['leadDeskStore', 'deskRecord'],
