@@ -1,8 +1,7 @@
 import { writeClipboard } from "../nebula/clipboard";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { flash, getState, setState, type State } from "../nebula/store";
-import { isPreview } from "../nebula/client";
+import { searchConvos } from "../nebula/convoIndex";
 import { setPaneMode } from "../nebula/pane";
 import {
   folderName,
@@ -21,6 +20,8 @@ import {
 } from "../nebula/convoSearch";
 import { statusLook } from "../nebula/statusShape";
 import { statusReason } from "../nebula/status";
+import { IndexOffer } from "./ConvoIndex";
+import { MachineTag } from "./MachineTag";
 import { StatusDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
 import type { Agent } from "../nebula/types";
@@ -31,7 +32,7 @@ const DEBOUNCE_MS = 250;
 /** The scope picked last, for the next time the palette opens. */
 let lastScope: ConvoScope = "everything";
 
-function source(s: State): ScopeSource {
+export function scopeSource(s: State): ScopeSource {
   const sel = s.selectedSession;
   return {
     agents: Object.values(s.agents),
@@ -53,7 +54,9 @@ interface Shown {
 
 function describe(s: State, hit: ConvoHit): Shown {
   const agent = hitThread(Object.values(s.agents), hit);
-  const project = agent ? s.projects[s.worktrees[agent.worktree_id]?.project_id ?? ""] : projectOfCwd(hit.cwd, s.projects, s.worktrees);
+  // Another machine's folder can share a path with one here.
+  const mine = Object.fromEntries(Object.entries(s.projects).filter(([id]) => (s.machineOf[id] ?? null) === (hit.machine ?? null)));
+  const project = agent ? s.projects[s.worktrees[agent.worktree_id]?.project_id ?? ""] : projectOfCwd(hit.cwd, mine, s.worktrees);
   return {
     hit,
     agent,
@@ -71,7 +74,7 @@ function copy(text: string, what: string) {
 }
 
 /** Open a hit's thread in the Read view, at the turn that said it. */
-function openThread(agent: Agent, query: string, at: number) {
+export function openThread(agent: Agent, query: string, at: number) {
   setPaneMode("read");
   jumpTo({ agentId: agent.id, query, at });
   selectAgent(agent);
@@ -79,7 +82,8 @@ function openThread(agent: Agent, query: string, at: number) {
 }
 
 /** ⌘K's Search conversations (a leading `?`, or Tab): where something was said
- *  in this thread, this project or every conversation on this machine.
+ *  in this thread, this project or every conversation on this machine, and on the
+ *  others that keep an index (convoIndex.ts).
  *  The palette's input stays the input; its keys come here through `keys`. */
 export function ConvoSearch({
   query,
@@ -93,7 +97,7 @@ export function ConvoSearch({
   refocus: () => void;
   onClose: () => void;
 }) {
-  const src = useMemo(() => source(getState()), []);
+  const src = useMemo(() => scopeSource(getState()), []);
   const can = (s: ConvoScope) => scopeArgs(s, src) !== null;
   const [scope, setScope] = useState<ConvoScope>(() => (can(lastScope) ? lastScope : "everything"));
   const [found, setFound] = useState<ConvoFound | null>(null);
@@ -121,10 +125,7 @@ export function ConvoSearch({
     let live = true;
     setBusy(true);
     const timer = window.setTimeout(() => {
-      const run = isPreview()
-        ? import("../nebula/convoDemo").then((m) => m.demoConvoSearch(getState(), q, args))
-        : invoke<ConvoFound>("search_conversations", { query: q, scope: args, limit: 60 });
-      run.then(
+      searchConvos(q, args).then(
         (f) => {
           if (!live) return;
           setFound(f);
@@ -218,6 +219,8 @@ export function ConvoSearch({
       {card ? (
         <OutsideCard row={card} onBack={back} />
       ) : (
+        <>
+        <IndexOffer refocus={refocus} />
         <ul className="palette-list convo-list" id="convo-list" role="listbox" aria-label="Conversations" ref={list}>
           {shown.map((row, i) => (
             <li key={`${row.hit.session}:${row.hit.at}:${i}`} role="presentation">
@@ -236,6 +239,7 @@ export function ConvoSearch({
                   <div className="convo-head">
                     <span className="palette-label convo-title">{row.title}</span>
                     {row.where && <span className="convo-where">{row.where}</span>}
+                    {row.agent ? <MachineTag id={row.agent.id} /> : row.hit.machine && <span className="convo-tag">{row.hit.machine}</span>}
                     {!row.agent && <span className="convo-tag">not in Observatory</span>}
                     <span className="palette-age">{row.date}</span>
                   </div>
@@ -249,8 +253,9 @@ export function ConvoSearch({
               </div>
             </li>
           ))}
-          {found && !shown.length && q.length >= 2 && !busy && <li className="palette-empty">Nothing said “{q}” {scope === "thread" ? "in this thread" : scope === "project" ? "in this project" : "on this machine"}.</li>}
+          {found && !shown.length && q.length >= 2 && !busy && <li className="palette-empty">Nothing said “{q}” {scope === "thread" ? "in this thread" : scope === "project" ? "in this project" : "in your conversations"}.</li>}
         </ul>
+        </>
       )}
     </>
   );

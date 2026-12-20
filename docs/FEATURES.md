@@ -202,7 +202,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   with the words marked. `↵` on a thread Observatory runs opens its Read view at that turn, with
   Find open on the words. A conversation Observatory didn't start shows its first prompt, with
   **Copy first prompt** and **Copy session id**; opening it as a thread needs nebula to adopt it.
-  It reads the logs where they are (a 4-second limit, 60 matches), and stores nothing.
+  Until you turn on the index it reads the logs where they are (a 4-second limit, 60 matches), and
+  stores nothing.
+- **Index my conversations**: the sidebar's filter and Search conversations ask once whether to index
+  what your threads said; **Not now** puts the question away, and Settings › Privacy has a switch for
+  each machine. With it on, typing in the filter lists the threads where you or the agent said those
+  words, under the projects and the threads with a matching name, on every connected machine that
+  keeps an index. The words as you typed them come first, then messages that have them all. Each
+  index is a file on its own machine that only you can read, with your prompts and the agents'
+  replies as written, never tool output. It's kept current as you search. Turning it off deletes it.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.

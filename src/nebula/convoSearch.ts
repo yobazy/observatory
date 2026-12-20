@@ -19,6 +19,10 @@ export interface ConvoHit {
   matched: string;
   after: string;
   firstPrompt: string | null;
+  /** It has the query's words, but not as typed. */
+  loose?: boolean;
+  /** The machine it was said on; null or unset is this one. */
+  machine?: string | null;
 }
 
 export interface ConvoFound {
@@ -28,7 +32,54 @@ export interface ConvoFound {
   more: boolean;
   timedOut: boolean;
   stale: boolean;
+  /** From the index (convoIndex.ts), not a scan of the logs. */
+  indexed?: boolean;
   ms: number;
+}
+
+/** Several machines' answers as one: as typed first, then what has the
+ *  words, each newest first, cut at `limit`. */
+export function mergeFound(parts: { machine: string | null; found: ConvoFound }[], limit: number): ConvoFound {
+  const hits = parts
+    .flatMap(({ machine, found }) => found.hits.map((h) => ({ ...h, machine })))
+    .sort((a, b) => Number(!!a.loose) - Number(!!b.loose) || b.at - a.at);
+  const sum = (of: (f: ConvoFound) => number) => parts.reduce((n, p) => n + of(p.found), 0);
+  const any = (of: (f: ConvoFound) => boolean | undefined) => parts.some((p) => !!of(p.found));
+  return {
+    hits: hits.slice(0, limit),
+    searched: sum((f) => f.searched),
+    logs: sum((f) => f.logs),
+    more: hits.length > limit || any((f) => f.more),
+    timedOut: any((f) => f.timedOut),
+    stale: any((f) => f.stale),
+    indexed: parts.length > 0 && parts.every((p) => !!p.found.indexed),
+    ms: Math.max(0, ...parts.map((p) => p.found.ms)),
+  };
+}
+
+/** A machine's index, as its `conversation_index_status` says. */
+export interface IndexStatus {
+  on: boolean;
+  /** The first pass is still to finish: searches scan the logs until then. */
+  building: boolean;
+  done: number;
+  total: number;
+  conversations: number;
+  messages: number;
+  bytes: number;
+  error: string | null;
+}
+
+const size = (bytes: number) => (bytes < 1e9 ? `${Math.max(1, Math.round(bytes / 1e6))} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
+const many = (n: number, one: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : `${one}s`}`;
+
+/** A machine's index in a line, for Settings; null: it couldn't say. */
+export function indexLine(s: IndexStatus | null): string {
+  if (!s) return "Can't be reached, or its Observatory needs an update.";
+  if (!s.on) return "Off. Nothing is kept.";
+  if (s.error) return `Stopped: ${s.error}`;
+  if (s.building) return s.total ? `Indexing ${s.done.toLocaleString("en-US")} of ${many(s.total, "conversation")}…` : "Finding your conversations…";
+  return `${many(s.conversations, "conversation")}, ${many(s.messages, "message")}, ${size(s.bytes)}`;
 }
 
 export type ConvoScope = "thread" | "project" | "everything";

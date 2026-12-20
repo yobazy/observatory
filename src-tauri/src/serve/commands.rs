@@ -392,6 +392,12 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
             arg(a, "limit")?,
         )
         .await),
+        "conversation_index_status" => {
+            res(crate::convo_search::index::conversation_index_status().await)
+        }
+        "set_conversation_index" => {
+            res(crate::convo_search::index::set_conversation_index(arg(a, "on")?).await)
+        }
         "list_dir" => res(files::list_dir(arg(a, "root")?, arg(a, "dir")?).await),
         "file_statuses" => res(files::file_statuses(arg(a, "root")?).await),
         "usage_report" => res(crate::usage::usage_report(arg(a, "days")?, &shared.usage).await),
