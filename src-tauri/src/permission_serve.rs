@@ -215,11 +215,10 @@ pub async fn run() {
                         let list: Vec<PathBuf> = list.into_values().collect();
                         let next = rules(&daemon::read_settings(), &crate::settings::read_desktop_prefs(), &list);
                         if last.as_ref() == Some(&next) {
-                            // Keep the launcher's copy of nebula's harnesses fresh.
-                            if next.iter().any(|r| r.level == LEVEL_FREE) {
-                                if let Err(e) = crate::run_free_launch::sync(&at, true) {
-                                    eprintln!("permissions: {e}");
-                                }
+                            // Keep the launchers' copy of nebula's harnesses fresh.
+                            let free = next.iter().any(|r| r.level == LEVEL_FREE);
+                            if let Err(e) = crate::run_free_launch::sync(&at, free) {
+                                eprintln!("permissions: {e}");
                             }
                             continue;
                         }

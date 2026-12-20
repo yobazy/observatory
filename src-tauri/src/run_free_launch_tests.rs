@@ -120,14 +120,21 @@ fn an_ask_me_project_inside_a_run_free_folder_and_a_lookalike_name_start_as_befo
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// `with_launcher` without a kept program, as (local, base).
+/// A program for Claude, or none.
+fn claude(p: Option<&str>) -> Programs {
+    p.map(|p| ("claude".to_string(), p.to_string()))
+        .into_iter()
+        .collect()
+}
+
+/// `with_launchers` without a kept program, as (local, base).
 fn wl(
     local: Map<String, Value>,
     shared: &Map<String, Value>,
     base: Option<&Value>,
     launcher: Option<&str>,
 ) -> Option<(Map<String, Value>, Option<Value>)> {
-    with_launcher(local, shared, base, None, launcher)
+    with_launchers(local, shared, base, &Programs::new(), &claude(launcher))
         .unwrap()
         .map(|l| (l.local, l.base))
 }
@@ -199,48 +206,110 @@ fn a_claude_program_you_set_is_wrapped_by_the_launcher_and_put_back() {
     let yours = obj(
         json!({ "harnesses": { "claude": { "program": "/opt/my-claude", "model_default": "opus" } } }),
     );
-    let layer = with_launcher(yours.clone(), &Map::new(), None, None, Some(l))
-        .unwrap()
-        .unwrap();
+    let layer = with_launchers(
+        yours.clone(),
+        &Map::new(),
+        None,
+        &claude(None),
+        &claude(Some(l)),
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(layer.local["harnesses"]["claude"]["program"], l);
-    assert_eq!(layer.kept.as_deref(), Some("/opt/my-claude"));
+    assert_eq!(layer.kept, claude(Some("/opt/my-claude")));
     assert_eq!(
-        inner_program(&Map::new(), layer.kept.as_deref()),
+        inner_program(&Map::new(), &layer.kept, "claude"),
         "/opt/my-claude"
     );
-    let back = with_launcher(
+    let back = with_launchers(
         layer.local,
         &Map::new(),
         layer.base.as_ref(),
-        layer.kept.as_deref(),
-        None,
+        &layer.kept,
+        &claude(None),
     )
     .unwrap()
     .unwrap();
     assert_eq!(back.local, yours);
-    assert_eq!(back.kept, None);
+    assert_eq!(back.kept, claude(None));
     // In the shared layer: left there, and run by the launcher.
     let shared = obj(json!({ "harnesses": { "claude": { "program": "/opt/team-claude" } } }));
-    let layer = with_launcher(Map::new(), &shared, None, None, Some(l))
+    let layer = with_launchers(Map::new(), &shared, None, &claude(None), &claude(Some(l)))
         .unwrap()
         .unwrap();
     assert_eq!(layer.local["harnesses"]["claude"]["program"], l);
     assert_eq!(
-        inner_program(&shared, layer.kept.as_deref()),
+        inner_program(&shared, &layer.kept, "claude"),
         "/opt/team-claude"
     );
-    let back = with_launcher(
+    let back = with_launchers(
         layer.local,
         &shared,
         layer.base.as_ref(),
-        layer.kept.as_deref(),
-        None,
+        &layer.kept,
+        &claude(None),
     )
     .unwrap()
     .unwrap();
     assert_eq!(back.local, Map::new());
     // None set: the PATH's.
-    assert_eq!(inner_program(&Map::new(), None), "claude");
+    assert_eq!(
+        inner_program(&Map::new(), &claude(None), "claude"),
+        "claude"
+    );
+}
+
+#[test]
+fn codexs_launcher_stays_while_claudes_comes_and_goes() {
+    let (c, x) = ("/cfg/run-free-claude", "/cfg/codex-launch");
+    let codex: Programs = [("codex".to_string(), x.to_string())].into();
+    let mut both = codex.clone();
+    both.insert("claude".into(), c.into());
+    // The shared layer names a Claude; the local one a Codex.
+    let shared = obj(
+        json!({ "harnesses": { "claude": { "program": "/opt/team-claude" }, "pi": { "enabled": false } } }),
+    );
+    let step = |l: &Layer, wanted: &Programs| {
+        with_launchers(l.local.clone(), &shared, l.base.as_ref(), &l.kept, wanted).unwrap()
+    };
+    let start = Layer {
+        local: obj(json!({ "theme": "dark" })),
+        base: None,
+        kept: Programs::new(),
+    };
+    let with = step(&start, &both).unwrap();
+    assert_eq!(
+        with.local["harnesses"],
+        json!({ "claude": { "program": c }, "codex": { "program": x }, "pi": { "enabled": false } })
+    );
+    assert_eq!(step(&with, &both), None);
+    // Run free goes: the shared layer's Claude is back, Codex's stays.
+    let only = step(&with, &codex).unwrap();
+    assert_eq!(
+        only.local["harnesses"],
+        json!({ "claude": { "program": "/opt/team-claude" }, "codex": { "program": x }, "pi": { "enabled": false } })
+    );
+    assert_eq!(step(&only, &codex), None);
+    assert_eq!(step(&only, &both).unwrap(), with);
+    // Both gone: as it was.
+    assert_eq!(step(&only, &Programs::new()).unwrap(), start);
+    assert_eq!(step(&with, &Programs::new()).unwrap(), start);
+
+    // Programs of your own in the local layer are kept and put back, each.
+    let own = Layer {
+        local: obj(
+            json!({ "harnesses": { "claude": { "program": "/my/claude" }, "codex": { "program": "/my/codex" } } }),
+        ),
+        ..start
+    };
+    let with = step(&own, &both).unwrap();
+    assert_eq!(inner_program(&shared, &with.kept, "codex"), "/my/codex");
+    let only = step(&with, &codex).unwrap();
+    assert_eq!(
+        only.local["harnesses"],
+        json!({ "claude": { "program": "/my/claude" }, "codex": { "program": x } })
+    );
+    assert_eq!(step(&only, &Programs::new()).unwrap(), own);
 }
 
 fn files(d: &Path) -> Files {
@@ -251,6 +320,7 @@ fn files(d: &Path) -> Files {
         nebula_local: d.join("nebula/config.local.json"),
         nebula_shared: d.join("nebula/config.json"),
         exe: PathBuf::from("/opt/observatory/observatory"),
+        codex: false,
     }
 }
 
@@ -321,6 +391,22 @@ fn the_sync_writes_the_launcher_and_its_settings_points_nebula_at_it_then_takes_
         read(&at.nebula_local)["harnesses"]["codex"],
         json!({ "enabled": true })
     );
+
+    // Codex is used here: its launcher goes in too, and stays without Run free.
+    let with_codex = Files {
+        codex: true,
+        ..files(&d)
+    };
+    sync(&with_codex, true).unwrap();
+    sync(&with_codex, false).unwrap();
+    let codex = d.join("obs/codex-launch");
+    assert_eq!(
+        read(&at.nebula_local)["harnesses"],
+        json!({ "codex": { "enabled": true, "program": codex.to_string_lossy() } })
+    );
+    assert!(std::fs::read_to_string(&codex)
+        .unwrap()
+        .contains("--no-daemon"));
 
     sync(&at, false).unwrap();
     assert_eq!(read(&at.nebula_local), json!({ "pane_font": 13 }));
