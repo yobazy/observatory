@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stripParts } from '../src/nebula/composerStrip.ts';
-import { afterSwitch, confirmWords, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchCommand } from '../src/nebula/stripMenus.ts';
+import { continueChoices } from '../src/nebula/continuation.ts';
+import { afterSwitch, agentRows, confirmWords, continueWords, modeRows, modelMenu, moveHover, needsConfirm, settingFor, switchCommand } from '../src/nebula/stripMenus.ts';
 
 test("choosing a model or an effort on a Claude thread types Claude Code's own command", () => {
   assert.equal(switchCommand('claude', { what: 'model', value: 'sonnet' }), '/model sonnet');
@@ -126,4 +127,24 @@ test('the strip says the switched model and effort until the log shows a request
     'no 1M carried over from the model it started on',
   );
   assert.equal(words(afterSwitch(was, { effort: 'max', at: 2_000 })), 'Opus 5.5 1M · max');
+});
+
+test('the agents a thread can continue in are rows without a digit, and one at its limit can’t be picked', () => {
+  const rows = agentRows(continueChoices('claude', ['claude', 'codex', 'cursor'], ['claude', 'cursor']));
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.key, r.label, r.line, r.current, !!r.off]),
+    [
+      ['codex', '', 'Codex', 'New thread, same checkout', false, false],
+      ['cursor', '', 'Cursor', 'At its usage limit too', false, true],
+    ],
+  );
+  assert.deepEqual(agentRows([]), []);
+});
+
+test('continuing in another agent asks first, and warns when the thread still shows as working', () => {
+  const idle = continueWords('Cart Sync', 'codex', false);
+  assert.equal(idle.title, 'Continue Cart Sync in Codex?');
+  assert.equal(idle.yes, 'Continue');
+  assert.doesNotMatch(idle.body, /working/);
+  assert.match(continueWords('Cart Sync', 'codex', true).body, /still shows as working, so stop it first/);
 });
