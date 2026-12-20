@@ -93,10 +93,11 @@ function PopoverMenu({
   useLayoutEffect(() => {
     const el = menu.current;
     if (!el) return;
-    const r = el.getBoundingClientRect();
+    // Its laid-out size: it's still growing from the click, so its box on
+    // screen is smaller.
     setAt({
-      left: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)),
-      top: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)),
+      left: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)),
+      top: Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8)),
     });
     el.focus();
   }, [x, y]);
