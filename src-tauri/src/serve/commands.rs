@@ -232,9 +232,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "git_status" => res(git::git_status(arg(a, "path")?, arg(a, "base")?).await),
         "git_diff" => res(git::git_diff(arg(a, "path")?, arg(a, "base")?).await),
         "local_branches" => res(git::local_branches(arg(a, "repo")?).await),
-        "delete_branch" => {
-            res(git::delete_branch(arg(a, "repo")?, arg(a, "branch")?, arg(a, "force")?).await)
-        }
+        "delete_branch" => res(git::delete_branch(
+            arg(a, "repo")?,
+            arg(a, "branch")?,
+            arg(a, "force")?,
+            arg(a, "at")?,
+        )
+        .await),
         "git_push_ff" => res(git::git_push_ff(arg(a, "path")?, arg(a, "main")?).await),
         "gh_pr" => ok(gh::gh_pr(arg(a, "path")?, arg(a, "pr")?).await),
         "gh_pr_states" => res(gh::gh_pr_states(arg(a, "path")?, arg(a, "numbers")?).await),
@@ -248,6 +252,14 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "gh_pr_ready" => res(gh::gh_pr_ready(arg(a, "path")?, arg(a, "number")?).await),
         "gh_pr_merge" => {
             res(gh::gh_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?).await)
+        }
+        "gh_worktree_landed" => res(gh::landed::gh_worktree_landed(arg(a, "path")?).await),
+        "gh_repo_pr" => res(gh::lead::gh_repo_pr(arg(a, "path")?, arg(a, "number")?).await),
+        "gh_repo_pr_merge" => {
+            res(
+                gh::lead::gh_repo_pr_merge(arg(a, "path")?, arg(a, "number")?, arg(a, "head")?)
+                    .await,
+            )
         }
         "gh_pr_auto_merge" => res(gh::review::gh_pr_auto_merge(
             arg(a, "path")?,

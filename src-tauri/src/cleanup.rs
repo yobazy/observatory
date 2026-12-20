@@ -201,10 +201,29 @@ pub fn local_files(path: &Path, cap: usize) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// What git is in the middle of in the checkout, if anything. Its work can
+/// then be somewhere HEAD doesn't show: a paused rebase leaves the branch's
+/// commits only on the branch, with a clean checkout on main's.
+fn under_way(path: &Path) -> Result<Option<&'static str>, String> {
+    let dir = git(path, &["rev-parse", "--absolute-git-dir"])?;
+    let dir = Path::new(dir.trim());
+    Ok([
+        ("rebase-merge", "a rebase"),
+        ("rebase-apply", "a rebase"),
+        ("MERGE_HEAD", "a merge"),
+        ("CHERRY_PICK_HEAD", "a cherry-pick"),
+        ("REVERT_HEAD", "a revert"),
+        ("BISECT_LOG", "a bisect"),
+    ]
+    .into_iter()
+    .find(|(file, _)| dir.join(file).exists())
+    .map(|(_, what)| what))
+}
+
 /// Why the checkout as it is now must stay, read from git itself right
 /// before removal rather than from the app's last poll: HEAD moved from
-/// `head` (the commit the policy judged), changes git would lose (other
-/// than the app's own files), or, unless its PR merged that commit, commits
+/// `head` (the commit the policy judged), a rebase or merge half done there,
+/// changes git would lose (other than the app's own files), or, unless its PR merged that commit, commits
 /// no remote has.
 pub fn state_refusal(
     path: &Path,
@@ -216,6 +235,9 @@ pub fn state_refusal(
         if now != h {
             return Ok(Some("it has new commits since it was checked".into()));
         }
+    }
+    if let Some(what) = under_way(path)? {
+        return Ok(Some(format!("{what} is half done there")));
     }
     let status = git(path, &["status", "--porcelain=v1", "--untracked-files=all"])?;
     if status
@@ -323,243 +345,5 @@ pub async fn cleanup_check(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::process::Command;
-
-    fn sh_git(dir: &Path, args: &[&str]) {
-        let ok = Command::new("git")
-            .arg("-C")
-            .arg(dir)
-            .args([
-                "-c",
-                "user.email=t@example.com",
-                "-c",
-                "user.name=t",
-                "-c",
-                "init.defaultBranch=main",
-            ])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            ok.status.success(),
-            "git {args:?}: {}",
-            String::from_utf8_lossy(&ok.stderr)
-        );
-    }
-
-    /// A repo at `<tmp>/home/code/shop` with a worktree at
-    /// `<tmp>/home/code/shop-worktrees/fix`.
-    fn fixture(name: &str) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
-        let tmp =
-            std::env::temp_dir().join(format!("observatory-cleanup-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&tmp);
-        let home = tmp.join("home");
-        let repo = home.join("code/shop");
-        std::fs::create_dir_all(&repo).unwrap();
-        sh_git(&repo, &["init", "-q"]);
-        std::fs::write(repo.join(".gitignore"), ".env\nnode_modules/\n").unwrap();
-        sh_git(&repo, &["add", "."]);
-        sh_git(&repo, &["commit", "-qm", "first"]);
-        let wt = home.join("code/shop-worktrees/fix");
-        sh_git(
-            &repo,
-            &["worktree", "add", "-q", "-b", "fix", wt.to_str().unwrap()],
-        );
-        (tmp, home, repo, wt)
-    }
-
-    /// The policy judged it merged at whatever HEAD is.
-    const MERGED: Expect = Expect {
-        head: None,
-        merged: true,
-    };
-
-    #[test]
-    fn a_linked_worktree_inside_the_root_may_go() {
-        let (tmp, home, repo, wt) = fixture("ok");
-        let roots = vec![home.join("code/shop-worktrees")];
-        let c = check(&wt, &repo, &home, &roots, true, &MERGED);
-        assert_eq!(c.keep, None);
-        // Build output doesn't keep it; a .env does.
-        std::fs::create_dir_all(wt.join("node_modules/x")).unwrap();
-        std::fs::write(wt.join("node_modules/x/i.js"), "").unwrap();
-        assert_eq!(check(&wt, &repo, &home, &roots, true, &MERGED).keep, None);
-        std::fs::write(wt.join(".env"), "TOKEN=x").unwrap();
-        let c = check(&wt, &repo, &home, &roots, true, &MERGED);
-        assert_eq!(
-            c.keep.as_deref(),
-            Some("it has files git ignores, like .env")
-        );
-        assert_eq!(c.local, vec![".env".to_string()]);
-        // keepWhen: uncommitted doesn't look at ignored files.
-        assert_eq!(check(&wt, &repo, &home, &roots, false, &MERGED).keep, None);
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    /// macOS's temp folder is reached through a symlink (`/var` to
-    /// `/private/var`), and git lists worktrees by their resolved paths.
-    #[cfg(unix)]
-    #[test]
-    fn a_worktree_reached_through_a_symlinked_folder_is_the_one_git_lists() {
-        let (tmp, _, _, _) = fixture("link");
-        let link = tmp.with_extension("link");
-        let _ = std::fs::remove_file(&link);
-        std::os::unix::fs::symlink(&tmp, &link).unwrap();
-        let home = link.join("home");
-        let repo = home.join("code/shop");
-        let wt = home.join("code/shop-worktrees/fix");
-        let roots = vec![home.join("code/shop-worktrees")];
-        assert_eq!(check(&wt, &repo, &home, &roots, true, &MERGED).keep, None);
-        assert_eq!(
-            git_refusal(&repo, &repo).unwrap().as_deref(),
-            Some("git says it's the main checkout")
-        );
-        let _ = std::fs::remove_file(&link);
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn the_checkout_is_judged_as_it_is_now_not_as_last_polled() {
-        let (tmp, home, repo, wt) = fixture("state");
-        let head = git(&wt, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
-        assert_eq!(state_refusal(&wt, Some(&head), true).unwrap(), None);
-        // The app's own files don't count as changes.
-        std::fs::create_dir_all(wt.join(".claude")).unwrap();
-        std::fs::write(wt.join(".claude/settings.local.json"), "{}").unwrap();
-        std::fs::create_dir_all(wt.join(".observatory")).unwrap();
-        std::fs::write(wt.join(".observatory/setup.log"), "ok").unwrap();
-        assert_eq!(state_refusal(&wt, Some(&head), true).unwrap(), None);
-        assert_eq!(local_files(&wt, 5).unwrap(), Vec::<String>::new());
-        // Never pushed and not merged: kept.
-        assert_eq!(
-            state_refusal(&wt, Some(&head), false).unwrap().as_deref(),
-            Some("it has commits that aren't pushed")
-        );
-        // Your own file: kept.
-        std::fs::write(wt.join("notes.txt"), "mine").unwrap();
-        assert_eq!(
-            state_refusal(&wt, Some(&head), true).unwrap().as_deref(),
-            Some("it has uncommitted changes")
-        );
-        // A commit made since the policy looked: kept, even when merged.
-        sh_git(&wt, &["add", "notes.txt"]);
-        sh_git(&wt, &["commit", "-qm", "more"]);
-        assert_eq!(
-            state_refusal(&wt, Some(&head), true).unwrap().as_deref(),
-            Some("it has new commits since it was checked")
-        );
-        let roots = vec![home.join("code/shop-worktrees")];
-        let expect = Expect {
-            head: Some(&head),
-            merged: true,
-        };
-        assert!(check(&wt, &repo, &home, &roots, true, &expect)
-            .keep
-            .is_some());
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn every_path_guard_refuses() {
-        let home = PathBuf::from("/Users/me");
-        let repo = PathBuf::from("/Users/me/code/shop");
-        let roots = vec![PathBuf::from("/Users/me/code/shop-worktrees")];
-        let why = |p: &str| path_refusal(Path::new(p), &repo, &home, &roots);
-        assert_eq!(why("").as_deref(), Some("its path isn't absolute"));
-        assert_eq!(why("rel/x").as_deref(), Some("its path isn't absolute"));
-        assert_eq!(why("/").as_deref(), Some("it's the root folder"));
-        assert_eq!(
-            why("/Users/me/code/shop").as_deref(),
-            Some("it's the project's main checkout")
-        );
-        assert_eq!(
-            why("/Users/me/code").as_deref(),
-            Some("it holds the project's main checkout")
-        );
-        assert_eq!(
-            why("/Users/me/code/shop-worktrees/../shop").as_deref(),
-            Some("it's the project's main checkout")
-        );
-        assert_eq!(
-            why("/Users").as_deref(),
-            Some("it holds the project's main checkout")
-        );
-        assert_eq!(
-            path_refusal(
-                Path::new("/Users/other"),
-                &repo,
-                &home,
-                &[PathBuf::from("/Users")]
-            )
-            .as_deref(),
-            Some("it's a home folder")
-        );
-        assert_eq!(
-            path_refusal(Path::new("/root"), &repo, &home, &[PathBuf::from("/")]).as_deref(),
-            Some("it's a home folder")
-        );
-        assert_eq!(
-            why("/Users/me/elsewhere/fix").as_deref(),
-            Some("it's outside the project's worktree folder")
-        );
-        assert_eq!(
-            why("/Users/me/code/shop-worktrees").as_deref(),
-            Some("it's outside the project's worktree folder")
-        );
-        assert_eq!(why("/Users/me/code/shop-worktrees/fix"), None);
-        let home_inside = path_refusal(
-            Path::new("/Users/me/code/shop-worktrees/fix"),
-            &repo,
-            Path::new("/Users/me/code/shop-worktrees/fix/h"),
-            &roots,
-        );
-        assert_eq!(home_inside.as_deref(), Some("it holds your home folder"));
-    }
-
-    #[test]
-    fn git_must_list_it_as_a_linked_worktree_with_a_true_link() {
-        let (tmp, home, repo, wt) = fixture("git");
-        let roots = vec![home.join("code/shop-worktrees"), home.join("code")];
-        // The main checkout, by git's list.
-        assert_eq!(
-            git_refusal(&repo, &repo).unwrap().as_deref(),
-            Some("git says it's the main checkout")
-        );
-        // A plain folder in the root that git doesn't list.
-        let stray = home.join("code/shop-worktrees/stray");
-        std::fs::create_dir_all(&stray).unwrap();
-        assert_eq!(
-            check(&stray, &repo, &home, &roots, false, &MERGED)
-                .keep
-                .as_deref(),
-            Some("git doesn't list it as one of the project's worktrees")
-        );
-        // A nested worktree inside it.
-        let nested = wt.join("inner");
-        sh_git(
-            &repo,
-            &[
-                "worktree",
-                "add",
-                "-q",
-                "-b",
-                "inner",
-                nested.to_str().unwrap(),
-            ],
-        );
-        assert_eq!(
-            git_refusal(&wt, &repo).unwrap().as_deref(),
-            Some("another worktree is inside it")
-        );
-        sh_git(&repo, &["worktree", "remove", nested.to_str().unwrap()]);
-        // Its admin record pointing elsewhere: an orphan, kept.
-        let admin = repo.join(".git/worktrees/fix/gitdir");
-        std::fs::write(&admin, "/somewhere/else/.git\n").unwrap();
-        // The folder's link and the repo's record now disagree.
-        let c = check(&wt, &repo, &home, &roots, false, &MERGED);
-        assert!(c.keep.is_some(), "{c:?}");
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-}
+#[path = "cleanup_tests.rs"]
+mod tests;

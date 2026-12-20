@@ -157,9 +157,10 @@ export function useVerdict(agent: Agent | undefined): Chip | null {
 }
 
 /** Close a thread its reply said was done: archive it, move on from it, and
- *  offer Undo instead of asking first. */
-export function closeThread(agent: Agent) {
-  void request("ArchiveAgent", { id: agent.id });
+ *  offer Undo instead of asking first. Settles once the daemon has it. */
+export function closeThread(agent: Agent): Promise<unknown> {
+  const archived = request("ArchiveAgent", { id: agent.id });
   if (sameSession(getState().selectedSession, { Agent: agent.id })) setState(afterClosing);
   flash(`Closed ${agent.name}`, 6000, { label: "Undo", run: () => void request("UnarchiveAgent", { id: agent.id }) });
+  return archived;
 }

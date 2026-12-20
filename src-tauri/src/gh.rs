@@ -4,6 +4,8 @@
 //! remote is an ordinary "couldn't ask", not an error to flash.
 
 pub mod issues;
+pub mod landed;
+pub mod lead;
 pub mod panel;
 pub mod review;
 
@@ -261,15 +263,18 @@ fn merge_flag(repo: &serde_json::Value) -> Option<&'static str> {
 
 /// The merge flag for the repo the checkout at `path` belongs to.
 pub(crate) fn merge_method(path: &Path) -> Result<&'static str, String> {
-    let repo = gh(
-        path,
-        &[
-            "repo",
-            "view",
-            "--json",
-            "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
-        ],
-    )?;
+    merge_method_of(path, None)
+}
+
+/// The same for `repo` (`host/owner/name`), when it's given.
+fn merge_method_of(path: &Path, repo: Option<&str>) -> Result<&'static str, String> {
+    let mut args = vec!["repo", "view"];
+    args.extend(repo);
+    args.extend([
+        "--json",
+        "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
+    ]);
+    let repo = gh(path, &args)?;
     let repo: serde_json::Value = serde_json::from_str(&repo).map_err(|e| e.to_string())?;
     merge_flag(&repo).ok_or_else(|| "This repository doesn't allow any kind of merge".into())
 }
