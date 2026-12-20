@@ -12,6 +12,7 @@ import { allCards, cardFor, draftCard, saveCard, saveLead } from "./cards";
 import { homeSignature, reloadBatches, type Batch, type BatchTask } from "./batch";
 import { leadActs, updateLeadActs } from "./leadActions";
 import { LEADS, leadSays } from "./mockLeads";
+import { leftPr, LEFT_TREES } from "./mockLeft";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
 import { longThread } from "./mockThread";
@@ -45,9 +46,7 @@ const projects: Project[] = [
 const worktrees: Worktree[] = [
   { id: "w0", project_id: "p0", path: `${HOME}/storefront`, branch: "main", is_main: true, sort_order: 0 },
   { id: "w1", project_id: "p0", path: `${HOME}/storefront-worktrees/cart-sync`, branch: "cart-sync", is_main: false, sort_order: 1 },
-  { id: "w2", project_id: "p0", path: `${HOME}/storefront-worktrees/stripe-webhooks`, branch: "stripe-webhooks", is_main: false, sort_order: 2 },
-  { id: "w3", project_id: "p0", path: `${HOME}/storefront-worktrees/search-facets`, branch: "search-facets", is_main: false, sort_order: 3 },
-  { id: "w4", project_id: "p0", path: `${HOME}/storefront-worktrees/checkout-motion`, branch: "dev/checkout-motion", is_main: false, sort_order: 4 },
+  ...LEFT_TREES,
   ...projects.slice(1).map((p, i) => ({
     id: `wm${i}`,
     project_id: p.id,
@@ -103,6 +102,7 @@ const agents: Agent[] = [
   agent("a8", "wm1", "Orders Command Menu", "finished", 60 * 3, ["add a cmd+k menu for orders"], { unseen: true }),
   agent("a9", "wm2", "Share Sheet Mockups", "fresh", 0, []),
   agent("a10", "wm3", "Weekly Invoice Job", "terminated", 45, ["generate the weekly invoice batch"]),
+  agent("a13", "w5", "Gift Card Balance", "disconnected", 50, ["show a gift card's balance at checkout"], { alive: false }),
   agent("a12", "w3", "Search Facets", "finished", 60 * 5, ["add size and color facets to search"]),
   agent("a11", "w0", "Old Spike", "finished", 60 * 24 * 6, ["spike on an image CDN"], { archived: true }),
   // The leads (S17, S26), so the sidebar shows their pets and one calls you.
@@ -826,7 +826,7 @@ export function mockPr(worktreeId: string) {
         pr: { ...base, number: 121, url: base.url + 121, title: "Search facets", state: "MERGED", headRefOid: "a1b2c3d", reviewDecision: "APPROVED", statusCheckRollup: [] },
       };
     default:
-      return { kind: "none" as const };
+      return leftPr(worktreeId);
   }
 }
 

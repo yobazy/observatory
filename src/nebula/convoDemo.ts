@@ -1,8 +1,8 @@
 // The browser preview's Search conversations: the demo threads' own turns
 // (mock.ts), plus one conversation nebula didn't start, searched the way
-// convo_search.rs searches real logs.
+// convo_search.rs searches real logs, and an index that takes a few seconds.
 import type { State } from "./store";
-import type { ConvoFound, ConvoHit, ScopeArgs } from "./convoSearch";
+import type { ConvoFound, ConvoHit, IndexStatus, ScopeArgs } from "./convoSearch";
 
 const OUTSIDE: ConvoHit[] = [
   {
@@ -37,7 +37,21 @@ function cut(text: string, query: string): Pick<ConvoHit, "before" | "matched" |
   };
 }
 
-export async function demoConvoSearch(s: State, query: string, args: ScopeArgs): Promise<ConvoFound> {
+const TOTAL = 412;
+const BUILD_MS = 6_000;
+/** When each machine's made-up index was turned on. */
+const since: Record<string, number> = {};
+
+export function demoIndex(machine: string | null, set?: boolean): IndexStatus {
+  const key = machine ?? "";
+  if (set === true) since[key] ??= Date.now();
+  if (set === false) delete since[key];
+  if (!since[key]) return { on: false, building: false, done: 0, total: 0, conversations: 0, messages: 0, bytes: 0, error: null };
+  const done = Math.min(TOTAL, Math.round(((Date.now() - since[key]) / BUILD_MS) * TOTAL));
+  return { on: true, building: done < TOTAL, done, total: TOTAL, conversations: done, messages: done * 31, bytes: done * 92_000, error: null };
+}
+
+export async function demoConvoSearch(s: State, query: string, args: ScopeArgs, machine: string | null): Promise<ConvoFound> {
   const { mockTranscript } = await import("./mock");
   const q = query.trim();
   const hits: ConvoHit[] = [];
@@ -47,6 +61,7 @@ export async function demoConvoSearch(s: State, query: string, args: ScopeArgs):
   let logs = 0;
   for (const a of Object.values(s.agents)) {
     const cwd = s.worktrees[a.worktree_id]?.path ?? "";
+    if ((s.machineOf[a.id] ?? null) !== machine) continue;
     if (!a.session_id || !inScope(a.session_id, cwd)) continue;
     logs++;
     const entries = mockTranscript(s, a.id)?.entries ?? [];
@@ -61,7 +76,7 @@ export async function demoConvoSearch(s: State, query: string, args: ScopeArgs):
     }
   }
   for (const o of OUTSIDE) {
-    if (!inScope(o.session, o.cwd)) continue;
+    if (machine || !inScope(o.session, o.cwd)) continue;
     logs++;
     OUTSIDE_SAID.forEach((text, i) => {
       const c = cut(text, q);
@@ -69,5 +84,5 @@ export async function demoConvoSearch(s: State, query: string, args: ScopeArgs):
     });
   }
   hits.sort((a, b) => b.at - a.at);
-  return { hits: hits.slice(0, 60), searched: logs, logs, more: hits.length > 60, timedOut: false, stale: false, ms: 3 };
+  return { hits: hits.slice(0, 60), searched: logs, logs, more: hits.length > 60, timedOut: false, stale: false, indexed: demoIndex(machine).on, ms: 3 };
 }

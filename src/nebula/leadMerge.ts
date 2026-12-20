@@ -33,11 +33,18 @@ export interface RepoPr {
   /** CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, UNKNOWN… */
   mergeState: string;
   queue: boolean;
+  /** Labelled `hold`: the user meant to try it first. Said, not refused. */
+  held: boolean;
 }
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" ? (v as Obj) : {});
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+const labels = (pr: Obj): string[] => {
+  const nodes = obj(pr.labels).nodes;
+  return Array.isArray(nodes) ? nodes.map((l) => str(obj(l).name).toLowerCase()) : [];
+};
 
 /** gh/lead.rs's answer (a GraphQL `repository`), or null when the repo has
  *  no such PR. */
@@ -69,6 +76,7 @@ export function foldRepoPr(answer: unknown): RepoPr | null {
     mergeable: str(pr.mergeable),
     mergeState: str(pr.mergeStateStatus),
     queue: pr.isMergeQueueEnabled !== false,
+    held: labels(pr).includes("hold"),
   };
 }
 
@@ -127,8 +135,8 @@ const LOOKS = 4;
 const LOOK_MS = 2_000;
 
 /** Look a PR up and merge it at the commit it was seen green at. Throws
- *  with the reason when it doesn't merge. */
-export async function mergeByNumber(number: number, deps: MergeDeps): Promise<void> {
+ *  with the reason when it doesn't merge; resolves with whether it was held. */
+export async function mergeByNumber(number: number, deps: MergeDeps): Promise<{ held: boolean }> {
   let pr = await deps.look(number);
   for (let i = 1; i < LOOKS && pr && pr.state === "open" && undecided(pr); i++) {
     await deps.wait(LOOK_MS);
@@ -143,14 +151,14 @@ export async function mergeByNumber(number: number, deps: MergeDeps): Promise<vo
   } catch (e) {
     // gh can give up on a merge that went through all the same.
     const after = await deps.look(number).catch(() => null);
-    if (after?.state === "merged" && after.head === pr.head) return;
+    if (after?.state === "merged" && after.head === pr.head) return { held: pr.held };
     throw e;
   }
   for (let i = 0; i < LOOKS; i++) {
     if (i) await deps.wait(LOOK_MS);
     // gh said it merged: a look that fails now doesn't take that back.
     const after = await deps.look(number).catch(() => undefined);
-    if (after === undefined || after?.state === "merged") return;
+    if (after === undefined || after?.state === "merged") return { held: pr.held };
   }
   throw new Error(`GitHub took the merge of #${number} but still shows it open; check it before trying again`);
 }

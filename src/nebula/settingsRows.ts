@@ -274,6 +274,9 @@ export const HAND_ROWS: SettingEntry[] = [
   ...rows("Notifications", "Menu bar", [
     { id: "menu-bar", label: "Keep running in the menu bar", hint: "Closing the window hides it. The menu bar icon counts tasks waiting on you.", keywords: ["badge", "count"] },
   ]),
+  ...rows("Privacy", "Conversation search", [
+    { id: "convo-index", label: "Index my conversations", hint: "So searches find what your threads said. Kept on each machine, never sent.", keywords: ["search", "history", "full text", "threads", "transcripts"] },
+  ]),
   ...rows("Privacy", "Workflow metrics", [
     { id: "metrics", label: "Note how I use Observatory", hint: "The views you open, what you start, answer and try again, terminal fallbacks and errors by kind, for the Metrics view. Never what you type.", keywords: ["metrics", "analytics", "workflows", "telemetry"] },
     { id: "metrics-to", label: "Kept on", hint: "This machine, and the machine they're sent to (pc).", keywords: ["metrics"] },

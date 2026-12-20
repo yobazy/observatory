@@ -91,7 +91,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   const thread = (id: string) => name(id) ?? id;
   let m: RegExpMatchArray | null;
   // A thread's event (S17, S28): `<kind>[ #n]: <title> on <branch> (agent id)…`.
-  if ((m = body.match(/^(finished|failed|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #(\d+))?: ([\s\S]*)$/))) {
+  if ((m = body.match(/^(finished|failed|stalled|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #(\d+))?: ([\s\S]*)$/))) {
     const [, kind, pr, rest] = m;
     const about = rest.match(ABOUT);
     const title = oneLine(about?.[1] ?? rest);
@@ -101,6 +101,8 @@ export function eventText(line: string, name: (agentId: string) => string | unde
         return `${title} finished`;
       case "failed":
         return need ? `${title} failed: ${need}` : `${title} failed`;
+      case "stalled":
+        return need ? `${title} stalled: ${need}` : `${title} stalled`;
       case "needs you":
         return `${title} needs you`;
       case "PR opened":
@@ -157,7 +159,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   if ((m = body.match(/^passed to (Lead .+)$/))) return `Passed to ${m[1]}`;
   if ((m = body.match(/^archived ([\w-]+)$/))) return `Archived ${thread(m[1])}`;
   if ((m = body.match(/^removed the worktree on (\S+)$/))) return `Removed ${m[1]}`;
-  if ((m = body.match(/^merged (#\d+)$/))) return `Merged ${m[1]}`;
+  if ((m = body.match(/^merged (#\d+)(, which was labelled hold)?$/))) return `Merged ${m[1]}${m[2] ?? ""}`;
   if ((m = body.match(/^your level is now (\d), ([^.]+)/))) return `Level ${m[1]}: ${m[2]}`;
   if ((m = body.match(/^the user (merged|archived) (\S+) \(your ASK\)$/))) return `You ${m[1]} ${m[1] === "archived" ? thread(m[2]) : m[2]}`;
   if ((m = body.match(/^the user said no to (merging|archiving) (\S+)$/))) return `You said no to ${m[1]} ${m[1] === "archiving" ? thread(m[2]) : m[2]}`;
@@ -186,7 +188,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
 export function eventThread(line: string): string | null {
   const body = oneLine(line.startsWith(LINE_PREFIX) ? line.slice(LINE_PREFIX.length) : line);
   let m: RegExpMatchArray | null;
-  if ((m = body.match(/^(?:finished|failed|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #\d+)?: ([\s\S]*)$/)))
+  if ((m = body.match(/^(?:finished|failed|stalled|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #\d+)?: ([\s\S]*)$/)))
     return m[1].match(ABOUT)?.[3] ?? null;
   if ((m = body.match(/^started \S+ \(agent ([\w-]+)\)$/))) return m[1];
   if ((m = body.match(/^(?:nudged|archived) ([\w-]+)$/))) return m[1];

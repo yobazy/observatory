@@ -1,0 +1,79 @@
+/* The conversation index: its offer (ConvoIndex.tsx), its machines in
+   Settings, and what it finds under the sidebar's filter (SidebarFound.tsx). */
+.index-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.index-offer strong {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.index-offer.is-building {
+  gap: 2px;
+  padding: 7px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.index-offer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+.index-machines {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.index-machines li {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 24px;
+}
+.index-machines .setting-hint {
+  font-variant-numeric: tabular-nums;
+}
+.found {
+  padding-bottom: 12px;
+}
+.found > .group {
+  margin: 0 10px 6px;
+}
+.found-line {
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.found-line mark {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.found-project {
+  margin-right: 6px;
+  color: var(--faint);
+}
+.found-none {
+  margin: 0 20px 8px;
+  color: var(--faint);
+  font-size: 12px;
+}

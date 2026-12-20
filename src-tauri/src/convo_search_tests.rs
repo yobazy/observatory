@@ -3,17 +3,17 @@ use super::*;
 use serde_json::json;
 
 /// A throwaway home with Claude Code's and Codex's folders, removed after.
-struct Home(PathBuf);
+pub(super) struct Home(pub PathBuf);
 
 impl Home {
-    fn new(name: &str) -> Home {
+    pub fn new(name: &str) -> Home {
         let dir =
             std::env::temp_dir().join(format!("observatory-convo-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Home(dir)
     }
-    fn roots(&self) -> Roots {
+    pub fn roots(&self) -> Roots {
         Roots {
             claude: Some(self.0.join("claude")),
             codex: vec![
@@ -23,7 +23,7 @@ impl Home {
         }
     }
     /// A Claude Code log: `<cwd as a folder>/<session>.jsonl`.
-    fn claude(&self, cwd: &str, session: &str, lines: &[Value]) {
+    pub fn claude(&self, cwd: &str, session: &str, lines: &[Value]) {
         let dir = self.0.join("claude").join(folder_of(cwd));
         std::fs::create_dir_all(&dir).unwrap();
         let text: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
@@ -50,16 +50,16 @@ impl Drop for Home {
     }
 }
 
-fn you(cwd: &str, at: &str, text: &str) -> Value {
+pub(super) fn you(cwd: &str, at: &str, text: &str) -> Value {
     json!({ "type": "user", "cwd": cwd, "timestamp": at, "message": { "role": "user", "content": text } })
 }
-fn reply(cwd: &str, at: &str, text: &str) -> Value {
+pub(super) fn reply(cwd: &str, at: &str, text: &str) -> Value {
     json!({ "type": "assistant", "cwd": cwd, "timestamp": at, "message": { "role": "assistant", "content": [
         { "type": "thinking", "thinking": "maybe the lighthouse keeper" },
         { "type": "text", "text": text },
     ] } })
 }
-fn tool(cwd: &str, at: &str) -> Vec<Value> {
+pub(super) fn tool(cwd: &str, at: &str) -> Vec<Value> {
     vec![
         json!({ "type": "assistant", "cwd": cwd, "timestamp": at, "message": { "content": [
             { "type": "tool_use", "id": "t1", "name": "Bash", "input": { "command": "grep lighthouse notes.txt" } },

@@ -4,7 +4,8 @@
 //! newest first, on a few threads, stopping at a cap on hits or a time limit,
 //! and when a newer search starts. Each matching line is read as JSON and
 //! only what was said counts: tool calls, their output and what the harness
-//! adds are left out. It only reads.
+//! adds are left out. It only reads. With the index on (convo_index.rs), the
+//! search goes there instead.
 
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{sinks::UTF8, BinaryDetection, Searcher, SearcherBuilder};
@@ -21,6 +22,8 @@ use crate::usage::logs_root;
 #[path = "convo_search_said.rs"]
 mod said;
 use said::{codex_meta, excerpt, head, said};
+#[path = "convo_index.rs"]
+pub mod index;
 
 /// Hits kept by default, and at most.
 const LIMIT: usize = 60;
@@ -72,6 +75,8 @@ pub struct Hit {
     pub after: String,
     /// The conversation's first prompt you typed, when found.
     pub first_prompt: Option<String>,
+    /// It has the query's words, but not as typed.
+    pub loose: bool,
 }
 
 #[derive(Serialize, Debug, Default)]
@@ -87,6 +92,8 @@ pub struct Found {
     pub timed_out: bool,
     /// A newer search started, so this one stopped early.
     pub stale: bool,
+    /// From the index, not a scan.
+    pub indexed: bool,
     pub ms: u64,
 }
 
@@ -331,6 +338,7 @@ impl Run<'_> {
                     matched,
                     after,
                     first_prompt: None,
+                    loose: false,
                 });
                 Ok(found.len() < cap)
             }),
@@ -423,6 +431,7 @@ pub(crate) fn search_in(
         more: run.more.load(Ordering::Relaxed),
         timed_out: run.timed_out.load(Ordering::Relaxed),
         stale: run.stale.load(Ordering::Relaxed),
+        indexed: false,
         ms: started.elapsed().as_millis() as u64,
     })
 }
@@ -437,14 +446,11 @@ pub async fn search_conversations(
 ) -> Result<Found, String> {
     let generation = GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
     tauri::async_runtime::spawn_blocking(move || {
-        search_in(
-            &roots(),
-            &query,
-            &scope.unwrap_or_default(),
-            limit.unwrap_or(LIMIT),
-            TIMEOUT,
-            Some(generation),
-        )
+        let (scope, limit) = (scope.unwrap_or_default(), limit.unwrap_or(LIMIT));
+        if let Some(found) = index::search(&query, &scope, limit) {
+            return Ok(found);
+        }
+        search_in(&roots(), &query, &scope, limit, TIMEOUT, Some(generation))
     })
     .await
     .map_err(|e| e.to_string())?

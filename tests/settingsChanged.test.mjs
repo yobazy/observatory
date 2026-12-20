@@ -174,6 +174,8 @@ test('every hand-written row that holds a value has a default; the rest are acti
     'n8n-instance',
     'pair-machine',
     'updates',
+    // The conversation index: kept by each machine (convo_index.rs).
+    'convo-index',
     'metrics-view',
     'use-log-file',
     'moments',

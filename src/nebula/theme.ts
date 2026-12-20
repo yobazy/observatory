@@ -230,6 +230,9 @@ export interface DesktopPrefs
   topLead?: TopLead;
   /** Note what you do in the app to a file on this Mac (uselog.ts); off unless on. */
   keepUseLog?: boolean;
+  /** You answered whether to index your conversations (convoIndex.ts): the
+   *  offer doesn't come back. Each machine keeps whether it does. */
+  searchIndexAsked?: boolean;
   /** Note how the app is used, without content, for pc's Metrics view and
    *  report (S79, metricsDesktop.ts); on unless turned off. */
   keepMetrics?: boolean;

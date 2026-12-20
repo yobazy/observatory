@@ -36,15 +36,15 @@ function github(projectId: string): Omit<MergeDeps, "may"> {
 /** Merge the project's PR `number` if GitHub has it ready now; throws with
  *  the reason when it isn't. `may` is asked right before the merge: why the
  *  lead may not any more, or null. */
-export async function mergeForLead(projectId: string, number: number, may: () => Promise<string | null> = async () => null): Promise<void> {
+export async function mergeForLead(projectId: string, number: number, may: () => Promise<string | null> = async () => null): Promise<{ held: boolean }> {
   if (isPreview()) {
     const [on] = worktreesOn(projectId, number);
     if (!on) throw new Error(`no open PR #${number} in this project`);
     await mergePr(on.wt, on.pr);
-    return;
+    return { held: false };
   }
   try {
-    await mergeByNumber(number, { ...github(projectId), may });
+    return await mergeByNumber(number, { ...github(projectId), may });
   } finally {
     // What the sidebar shows of it catches up, merged or not.
     void refreshPrs(worktreesOn(projectId, number).map((o) => o.wt.id));
@@ -63,13 +63,13 @@ export async function askableForLead(projectId: string, number: number): Promise
  *  way it's the project's own repo's: in a fork's checkout, a worktree's PR
  *  can be the parent's, with the same number. */
 export async function mergeAsked(projectId: string, number: number): Promise<void> {
-  if (isPreview()) return mergeForLead(projectId, number);
+  if (isPreview()) return void (await mergeForLead(projectId, number));
   const gh = github(projectId);
   const pr = await gh.look(number);
   const why = askRefusal(pr, number);
   if (why || !pr) throw new Error(why ?? "it's gone");
   const on = worktreesOn(projectId, number).find((o) => o.pr.url.toLowerCase() === pr.url.toLowerCase());
-  if (!on) return mergeForLead(projectId, number);
+  if (!on) return void (await mergeForLead(projectId, number));
   await gh.merge(number, on.pr.headOid);
   void refreshPrs([on.wt.id]);
 }

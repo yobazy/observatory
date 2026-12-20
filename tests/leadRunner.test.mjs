@@ -567,3 +567,201 @@ test("a Codex task's DONE is read after a long turn the app took for finished, a
   await settled();
   assert.equal(done(), 'second');
 });
+
+test('a thread cut off mid-work wakes its lead once, over a restart too; one on a machine out of reach does not', async () => {
+  const cut = { worktrees: FIX, git: { w1: clean(HEAD, { baseAhead: 0 }) }, agents: worker({ status: 'disconnected', status_changed_at: Date.now() - 60_000, alive: false }) };
+  // It's mid-turn, so the line waits in its queue.
+  const told = (app) => app.toLead().split('stalled: Fix on fix (agent a1): cut off mid-work, nothing committed').length - 1;
+  const app = await start(cut);
+  await app.later(1);
+  await app.later(10_000);
+  assert.equal(app.storage.has('observatory.stallsTold'), false);
+  await app.later(11_000);
+  await until(() => told(app) === 1);
+  await app.later(60_000);
+  assert.equal(told(app), 1);
+  const again = await start({ ...cut, storage: new Map(app.storage) });
+  await again.later(1_000);
+  await again.later(30_000);
+  assert.doesNotMatch(again.toLead(), /stalled/);
+  const far = await start({ ...cut, state: { machineOf: { a1: 'pc' }, hubs: { pc: { loaded: true, state: 'unreachable' } } } });
+  await far.later(1_000);
+  await far.later(60_000);
+  assert.equal(far.storage.has('observatory.stallsTold'), false);
+  // Back, and still cut off: told after its moment.
+  far.m.setState({ hubs: { pc: { loaded: true, state: 'connected' } } });
+  await settled();
+  await far.later(21_000);
+  await until(() => told(far) === 1);
+});
+
+test("on another machine the app removes no worktree on its own, though you and a lead still can", async () => {
+  const app = await start({ worktrees: FIX, state: { machineOf: { w1: 'pc' } }, github: () => ({ keep: null }) });
+  const { w1 } = app.m.getState().worktrees;
+  const ask = { head: HEAD, merged: true, anyLocalFiles: false };
+  assert.equal(await app.m.gitKeeps(w1, { ...ask, auto: true }), "it's on pc: only you or a lead removes worktrees there");
+  assert.equal(await app.m.gitKeeps(w1, ask), null);
+});
+
+const CUT = { worktrees: FIX, git: { w1: clean(HEAD) }, agents: worker({ status: 'disconnected', status_changed_at: Date.now() - 60_000, alive: false }) };
+const stallLines = (app) => app.toLead().split('stalled: Fix on fix').length - 1;
+/** Long enough for a stall to be news. */
+const stalls = async (app) => {
+  await app.later(1);
+  await app.later(21_000);
+};
+
+test("a stall is told once though it can't be saved, and again later when it didn't go", async () => {
+  const full = await start(CUT);
+  globalThis.localStorage.setItem = () => {
+    throw new Error('quota');
+  };
+  await stalls(full);
+  await until(() => stallLines(full) === 1);
+  await full.later(120_000);
+  assert.equal(stallLines(full), 1);
+
+  const app = await start(CUT);
+  app.put('L', { status: 'finished' });
+  app.refuse = (cmd) => cmd === 'send_input';
+  await stalls(app);
+  await until(() => app.went('send_input').length > 0);
+  await settled();
+  assert.equal(app.storage.has('observatory.stallsTold'), false);
+  app.refuse = null;
+  await app.later(61_000);
+  await until(() => app.storage.has('observatory.stallsTold'));
+});
+
+test("the lead isn't woken for a thread cut off once its PR had merged everything, and is for one in pc's copy of the project", async () => {
+  const pr = { kind: 'found', at: Date.now(), pr: { number: 12, state: 'merged', headOid: HEAD, checks: 'passing', failing: [] } };
+  const done = await start({ ...CUT, prs: { w1: pr } });
+  await stalls(done);
+  assert.equal(done.storage.has('observatory.stallsTold'), false);
+  const twin = await start({
+    ...CUT,
+    worktrees: { w1: { ...FIX.w1, project_id: 'q' } },
+    state: { projects: { p: { id: 'p', name: 'shop', repo_path: '/r' }, q: { id: 'q', name: 'shop', repo_path: '/r' } }, machineOf: { q: 'pc', w1: 'pc', a1: 'pc' }, hubs: { pc: { loaded: true, state: 'connected' } } },
+  });
+  await stalls(twin);
+  await until(() => twin.toLead().includes('cut off mid-work, 4 commits not in main, on pc'));
+});
+
+test("a drop of this Mac's own link starts a stall's moment over", async () => {
+  const app = await start(CUT);
+  await app.later(1);
+  app.m.setState({ link: { state: 'disconnected', reason: 'x' } });
+  await app.later(30_000);
+  app.m.setState({ link: { state: 'connected' } });
+  await settled();
+  assert.equal(stallLines(app), 0);
+  await app.later(21_000);
+  await until(() => stallLines(app) === 1);
+  // Another machine's connection, the same.
+  const hub = (state) => ({ hubs: { pc: { loaded: true, state } } });
+  const far = await start({ ...CUT, state: { machineOf: { a1: 'pc' }, ...hub('connected') } });
+  await far.later(1);
+  far.m.setState(hub('unreachable'));
+  await far.later(30_000);
+  far.m.setState(hub('connected'));
+  await settled();
+  assert.equal(stallLines(far), 0);
+});
+
+test("the desk lists a cut-off thread once, and still counts what its PR is", async () => {
+  const pr = (over) => ({ w1: { kind: 'found', at: Date.now(), pr: { number: 12, state: 'open', headOid: HEAD, checks: 'passing', failing: [], failedChecks: [], review: null, conflicts: false, ...over } } });
+  const desk = async (prs) => {
+    const app = await start({ ...CUT, prs });
+    const w = app.m.workOf(app.m.getState(), 'p', Date.now());
+    return [w.rows.length, w.left.map((l) => l.why), w.facts.map((f) => f.text)];
+  };
+  assert.deepEqual(await desk(pr({})), [0, ['Cut off mid-work, #12 checks pass'], ['1 stalled', '1 ready to merge']]);
+  assert.deepEqual(await desk(pr({ checks: 'failing' })), [0, ['Cut off mid-work, #12 checks failing'], ['1 stalled', '1 failing check']]);
+});
+
+test("Remove on a left-over worktree stops at git's word, before and after the archive script, and at a thread that went to work there", async () => {
+  const merged = { w1: { kind: 'found', at: Date.now(), pr: { number: 12, state: 'merged', headOid: HEAD, checks: 'passing', failing: [] } } };
+  const go = async (check, agents = {}) => {
+    let n = 0;
+    const app = await start({ worktrees: FIX, prs: merged, git: { w1: clean(HEAD) }, agents, github: (cmd) => (cmd === 'cleanup_check' ? { keep: check(++n, app) } : null) });
+    const why = await app.m.removeLeft('w1').then(() => null, (e) => e.message);
+    await settled();
+    return [why, app.asked('DeleteWorktree').length, app.went('delete_branch').map((a) => [a.force, a.at])];
+  };
+  assert.deepEqual(await go(() => null), [null, 1, [[true, HEAD]]]);
+  assert.deepEqual(await go(() => 'it has uncommitted changes'), ['It stays: it has uncommitted changes', 0, []]);
+  assert.deepEqual(await go((n) => (n === 2 ? 'it has new commits since it was checked' : null)), ['it has new commits since it was checked', 0, []]);
+  // A thread that never started, days ago, isn't at work.
+  assert.deepEqual((await go(() => null, worker({ status: 'fresh', status_changed_at: 1 })))[1], 1);
+  assert.deepEqual(await go((n, app) => (n === 2 && app.put('a1', { status: 'running' }), null), worker({ status: 'finished' })), ['a thread is working in it now', 0, []]);
+});
+
+test("a stall whose lead was replaced before the line went is told to the new one", async () => {
+  const app = await start(CUT);
+  app.put('L', { status: 'finished' });
+  await app.later(1);
+  // The line before it takes its time.
+  let free;
+  const slow = new Promise((r) => (free = r));
+  const invoke = globalThis.leadAppInvoke;
+  globalThis.leadAppInvoke = async (cmd, a) => (cmd === 'thread_turn' ? slow.then(() => null) : invoke(cmd, a));
+  app.m.setState((s) => ({ agents: { ...s.agents, a2: { ...s.agents.a1, id: 'a2', kind: 'codex', status: 'running' } } }));
+  app.put('a2', { status: 'finished' });
+  await settled();
+  await app.later(21_000);
+  const { L } = app.m.getState().agents;
+  app.m.setState((s) => ({ agents: { ...s.agents, L: { ...L, archived: true }, N: { ...L, id: 'N', status: 'running' } } }));
+  app.m.saveCard('p', { lead: { agentId: 'N', model: 'x', notes: '', level: 4, startedAt: 2 } });
+  free();
+  await settled();
+  await app.later(1_000);
+  await until(() => (app.m.getState().queue.N ?? []).some((q) => q.text.includes('stalled: Fix on fix')));
+  assert.doesNotMatch(app.toLead(), /stalled/);
+});
+
+test("a stall told before a restart isn't told again because its machine came in late", async () => {
+  const both = { ...CUT.agents, b1: { ...CUT.agents.a1, id: 'b1', name: 'Other' } };
+  const pc = (loaded) => ({ machineOf: { b1: 'pc' }, hubs: { pc: { loaded, state: loaded ? 'connected' : 'connecting' } } });
+  const told = new Map([['observatory.stallsTold', JSON.stringify({ b1: CUT.agents.a1.status_changed_at })]]);
+  const app = await start({ ...CUT, storage: told, state: pc(false) });
+  await stalls(app);
+  await until(() => stallLines(app) === 1);
+  app.m.setState({ agents: { ...app.m.getState().agents, b1: both.b1 }, ...pc(true) });
+  await settled();
+  await app.later(21_000);
+  await app.later(21_000);
+  assert.doesNotMatch(app.toLead(), /stalled: Other/);
+});
+
+test('a lead that can\'t be reached is tried less and less often', async () => {
+  const app = await start(CUT);
+  app.put('L', { status: 'finished' });
+  app.refuse = (cmd) => cmd === 'send_input';
+  await stalls(app);
+  for (let i = 0; i < 25; i++) await app.later(60_000);
+  // At once, then 1, 5 and 15 minutes on.
+  assert.equal(app.went('send_input').length, 4);
+  // Replaced meanwhile: the new lead doesn't wait for the old one's next try.
+  app.refuse = null;
+  const { L } = app.m.getState().agents;
+  app.m.setState((x) => ({ agents: { ...x.agents, L: { ...L, archived: true }, N: { ...L, id: 'N', status: 'running' } } }));
+  app.m.saveCard('p', { lead: { agentId: 'N', model: 'x', notes: '', level: 4, startedAt: 2 } });
+  await app.later(1_000);
+  await until(() => (app.m.getState().queue.N ?? []).some((q) => q.text.includes('stalled: Fix on fix')));
+});
+
+test('a thread cut off again while its first stall is being sent is a stall of its own', async () => {
+  const app = await start(CUT);
+  app.put('L', { status: 'finished' });
+  await app.later(1);
+  let free;
+  const invoke = globalThis.leadAppInvoke;
+  globalThis.leadAppInvoke = async (cmd, a) => (cmd === 'send_input' ? new Promise((r) => (free ??= r)) : invoke(cmd, a));
+  await app.later(21_000);
+  await until(() => free);
+  app.put('a1', { status_changed_at: CUT.agents.a1.status_changed_at + 5_000 });
+  free();
+  globalThis.leadAppInvoke = invoke;
+  await until(() => app.storage.has('observatory.stallsTold'));
+  assert.equal(JSON.parse(app.storage.get('observatory.stallsTold')).a1, CUT.agents.a1.status_changed_at);
+});

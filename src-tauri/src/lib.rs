@@ -447,6 +447,8 @@ pub fn run() {
             state_commands::all_files,
             files::search_files,
             convo_search::search_conversations,
+            convo_search::index::conversation_index_status,
+            convo_search::index::set_conversation_index,
             files::list_dir,
             files::file_statuses,
             files::watch_files,

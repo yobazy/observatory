@@ -202,7 +202,15 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   with the words marked. `↵` on a thread Observatory runs opens its Read view at that turn, with
   Find open on the words. A conversation Observatory didn't start shows its first prompt, with
   **Copy first prompt** and **Copy session id**; opening it as a thread needs nebula to adopt it.
-  It reads the logs where they are (a 4-second limit, 60 matches), and stores nothing.
+  Until you turn on the index it reads the logs where they are (a 4-second limit, 60 matches), and
+  stores nothing.
+- **Index my conversations**: the sidebar's filter and Search conversations ask once whether to index
+  what your threads said; **Not now** puts the question away, and Settings › Privacy has a switch for
+  each machine. With it on, typing in the filter lists the threads where you or the agent said those
+  words, under the projects and the threads with a matching name, on every connected machine that
+  keeps an index. The words as you typed them come first, then messages that have them all. Each
+  index is a file on its own machine that only you can read, with your prompts and the agents'
+  replies as written, never tool output. It's kept current as you search. Turning it off deletes it.
 - **Moved a project's folder?** Its row says the folder is missing, and **Locate…** points the
   project at the new place, carrying its icon, color, settings and Claude Code history with it.
   Right-click a project to **Remove from list**; nothing on disk is touched.
@@ -509,12 +517,18 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **A lead's MERGE goes by GitHub, not the app's copy.** At Merge and release, a lead can merge any
   open PR of the project's own repo, with or without a worktree on its branch. GitHub is asked at that moment: the PR must come from a branch in the
   repo (not a fork), merge cleanly and have every check passed on its latest commit, and only
-  that commit is merged. Drafts, and branches that merge through a queue, are left to you.
+  that commit is merged. A PR labelled `hold` still merges, and the lead is told it was held. Drafts, and branches that merge through a queue, are left to you.
 - **Every action line gets an answer.** One the app can't read, one inside a code block that never
   closes, or one that a message from you or a change of level overtook is refused with the reason.
 - **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
   there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
   head, with nothing uncommitted and no thread at work there.
+- **A lead's desk shows what's stalled and what's left over.** **Stalled** is a thread cut off
+  mid-work, with what it left behind and **Pick it up**; its lead is woken once for each. **Left
+  over** is every worktree nobody is in, with why: files not committed, commits main doesn't have,
+  on no branch, or its PR merged. Beside each is what to do: **Start a thread** on it, **Ask the
+  lead**, or **Remove…**, which asks first and is offered only when nothing would be lost. A
+  machine out of reach isn't a stall.
 - **A lead hears "lost" only for a thread that vanished**, not one that was archived or cleaned up
   after its PR merged, and "finished" for a Codex thread only once its log says the turn ended.
 - **Hand a task to another project**: an agent can open
