@@ -12,7 +12,7 @@ import { LeadDialogHost } from "./components/LeadDialog";
 import type { Seed } from "./components/RowMenu";
 import { useHandoffLinks, type Handoff } from "./nebula/handoffLinks";
 import { useMoveRequests } from "./nebula/moveThread";
-import { NEW_TASK } from "./components/Marks";
+import { useNewTaskAsked } from "./components/Marks";
 import type { Origin } from "./nebula/lineage";
 import { DaemonGate } from "./components/DaemonGate";
 import { Welcome } from "./components/Welcome";
@@ -150,12 +150,9 @@ export default function App() {
       setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
     }, []),
   );
-  // New task asked for elsewhere: an empty state's next step (Marks.tsx).
-  useEffect(() => {
-    const on = () => openLaunch();
-    window.addEventListener(NEW_TASK, on);
-    return () => window.removeEventListener(NEW_TASK, on);
-  }, [openLaunch]);
+  // New task asked for elsewhere: an empty state's next step, or a worktree
+  // left over on a lead's desk.
+  useNewTaskAsked(openLaunch);
   // Dispatch, the day's to-do list; `text` is a list to paste in to begin with.
   const [dispatch, setDispatch] = useState<{ text: string } | null>(null);
   const openDispatch = useCallback((text = "") => {

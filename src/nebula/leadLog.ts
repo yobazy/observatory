@@ -19,7 +19,7 @@ export interface LogRow {
 }
 
 const ROUTINE = /^(?:finished|needs you|safe to close|PR opened|CI passed)\b/;
-const WOKE = /^(?:failed|CI failed|DONE |ASK from |exited|lost|from the top lead|bug report)/;
+const WOKE = /^(?:failed|stalled|CI failed|DONE |ASK from |exited|lost|from the top lead|bug report)/;
 const ANSWER = /^the user /;
 
 /** Newest first. `did` is this app's own record, with the time each thing
