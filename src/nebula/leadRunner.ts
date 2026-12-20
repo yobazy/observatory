@@ -92,6 +92,7 @@ import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./l
 import { oncePerPr, reportWakes, wakes, type Minding } from "./leadWake";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
+import { stallEvents } from "./stallNews";
 import { loadStuck, type StuckEntries } from "./stuck";
 import { loadReviews, type ReviewRecords } from "./review";
 import type { Agent } from "./types";
@@ -666,6 +667,7 @@ export function useLeadRunner() {
       actOnTurns();
       followStarts();
       followReports(tell);
+      for (const e of stallEvents(s, runningLeads(allCards(), s.agents, s.projects))) void inTurn(e.leadId, () => send(e.leadId, [e]));
       const stuck = loadStuck();
       const reviews = loadReviews();
       // A lead hears when a thread says ✅ Safe to close: read the verdicts

@@ -225,7 +225,7 @@ export function LeadDesk({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
             )}
           </div>
           <aside className="desk-side" aria-label="Work in this project">
-            <DeskWork projectId={listed} work={work} />
+            <DeskWork projectId={listed} work={work} lead={agent} />
             {log.length > 0 && (
               <Group id={`desk.${listed}.log`} title="What the lead did" items={log} limit={8} folded className="desk-lane desk-log">
                 {(rows) =>

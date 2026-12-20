@@ -91,7 +91,7 @@ export function eventText(line: string, name: (agentId: string) => string | unde
   const thread = (id: string) => name(id) ?? id;
   let m: RegExpMatchArray | null;
   // A thread's event (S17, S28): `<kind>[ #n]: <title> on <branch> (agent id)…`.
-  if ((m = body.match(/^(finished|failed|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #(\d+))?: ([\s\S]*)$/))) {
+  if ((m = body.match(/^(finished|failed|stalled|needs you|PR opened|CI failed|CI passed|PR merged|safe to close)(?: #(\d+))?: ([\s\S]*)$/))) {
     const [, kind, pr, rest] = m;
     const about = rest.match(ABOUT);
     const title = oneLine(about?.[1] ?? rest);
@@ -101,6 +101,8 @@ export function eventText(line: string, name: (agentId: string) => string | unde
         return `${title} finished`;
       case "failed":
         return need ? `${title} failed: ${need}` : `${title} failed`;
+      case "stalled":
+        return need ? `${title} stalled: ${need}` : `${title} stalled`;
       case "needs you":
         return `${title} needs you`;
       case "PR opened":

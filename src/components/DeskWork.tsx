@@ -1,12 +1,16 @@
 // The project's work on its lead's desk (S149), straight from the app's
 // state: each branch by where it is (stages.ts), and a thread in the main
-// checkout while it works or waits on you. Nothing here comes from the lead.
+// checkout while it works or waits on you, then what's stalled and left over
+// (DeskLeft.tsx). Nothing here comes from the lead.
 import { useMemo } from "react";
+import { leftRows, type LeftRow } from "../nebula/deskLeft";
+import { reachable } from "../nebula/stallNews";
 import { prTone, prWord, type Stage, type StageCard } from "../nebula/stages";
 import { cardsOf } from "../nebula/stagesNow";
 import { relativeTime } from "../nebula/status";
 import { listedProject, setState, threadAgents, useAppState, type State } from "../nebula/store";
 import type { Agent } from "../nebula/types";
+import { DeskLeft } from "./DeskLeft";
 import { selectAgent } from "./selectAgent";
 import { Group } from "./Group";
 import { AgentDot } from "./StatusDot";
@@ -37,6 +41,9 @@ const DAY = 24 * 60 * 60_000;
 export interface Work {
   rows: Row[];
   cards: StageCard[];
+  /** What's stalled, and the worktrees nobody is on (deskLeft.ts). */
+  left: LeftRow[];
+  /** Branches nobody is on that nothing can be said of yet, or just left. */
   quiet: number;
   /** "2 working, 1 check failing": where things are, from the app. */
   facts: { text: string; tone: "wait" | "bad" | "" }[];
@@ -70,16 +77,27 @@ function workOf(s: State, projectId: string, now: number): Work {
     const lane = a.status === "needs_feedback" ? "needs" : a.status === "running" ? "working" : null;
     if (lane) rows.push({ key: a.id, lane, title: a.name, branch: wt.branch, agent: a, card: null, at: a.status_changed_at });
   }
+  const trees = Object.values(s.worktrees).filter((w) => listedProject(s, w.project_id) === projectId);
+  // A merged one gives way to Left over once the app's own clean up has had
+  // its turn, and a branch whose thread was cut off to Stalled.
+  const inHand = rows.filter((r) => r.lane !== "merged").map((r) => (r.card ? r.card.worktree : r.agent!.worktree_id));
+  const left = leftRows({ worktrees: trees, threads: threadAgents(s), git: s.git, prs: s.prs, shown: new Set(inHand), reachable: (id) => reachable(s, id), now });
+  const taken = new Set(left.map((l) => l.worktree));
+  const kept = rows.filter((r) => !r.card || !taken.has(r.card.worktree) || r.lane === "needs" || r.lane === "unread" || r.lane === "working");
+  rows.splice(0, rows.length, ...kept);
   rows.sort((a, b) => b.at - a.at);
   const n = (lane: Lane) => rows.filter((r) => r.lane === lane).length;
   const failing = rows.filter((r) => r.card?.pr?.state === "open" && r.card.pr.checks === "failing").length;
   const facts: Work["facts"] = [];
   if (n("working")) facts.push({ text: `${n("working")} working`, tone: "" });
   if (n("failed")) facts.push({ text: `${n("failed")} stopped with an error`, tone: "bad" });
+  const stalled = left.filter((l) => l.lane === "stalled").length;
+  if (stalled) facts.push({ text: `${stalled} stalled`, tone: "wait" });
   if (failing) facts.push({ text: `${failing} failing ${failing === 1 ? "check" : "checks"}`, tone: "bad" });
   if (n("ready")) facts.push({ text: `${n("ready")} ready to merge`, tone: "" });
   if (n("needs")) facts.push({ text: `${n("needs")} ${n("needs") === 1 ? "thread waits" : "threads wait"} on you`, tone: "wait" });
-  return { rows, cards, quiet: cards.filter((c) => c.stage === "quiet" || (c.idle && !c.pr)).length, facts };
+  if (left.length > stalled) facts.push({ text: `${left.length - stalled} left over`, tone: "" });
+  return { rows, cards, left, quiet: cards.filter((c) => !taken.has(c.worktree) && (c.stage === "quiet" || (c.idle && !c.pr))).length, facts };
 }
 
 /** A branch or a PR a question names, as it is now. */
@@ -94,10 +112,11 @@ export const openCard = (c: StageCard, agents: State["agents"]) => {
   else setState({ view: "sessions", selectedProject: c.project });
 };
 
-export function DeskWork({ projectId, work }: { projectId: string; work: Work }) {
+export function DeskWork({ projectId, work, lead }: { projectId: string; work: Work; lead: Agent }) {
   const { agents, machineOf } = useAppState();
   return (
     <div className="desk-work">
+      <DeskLeft projectId={projectId} lead={lead} rows={work.left} lane="stalled" />
       {LANES.map(({ id, label }) => {
         const rows = work.rows.filter((r) => r.lane === id);
         if (!rows.length) return null;
@@ -125,7 +144,8 @@ export function DeskWork({ projectId, work }: { projectId: string; work: Work })
           </Group>
         );
       })}
-      {!work.rows.length && <p className="desk-none">No work under way. Ask the lead for some, or start a task with ⌘N.</p>}
+      {!work.rows.length && !work.left.length && <p className="desk-none">No work under way. Ask the lead for some, or start a task with ⌘N.</p>}
+      <DeskLeft projectId={projectId} lead={lead} rows={work.left} lane="left" />
       {work.quiet > 0 && (
         <button type="button" className="link-btn desk-quiet" onClick={() => setState({ view: "stages" })} title="Branches with nobody working on them. Opens the stages board.">
           {work.quiet} quiet {work.quiet === 1 ? "branch" : "branches"}

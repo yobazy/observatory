@@ -150,9 +150,13 @@ export default function App() {
       setLaunch({ worktree: null, handoff: { projectId: projectId ?? null, named: null, prompt, from }, moving: { agentId: agent.id, name: agent.name, origin } });
     }, []),
   );
-  // New task asked for elsewhere: an empty state's next step (Marks.tsx).
+  // New task asked for elsewhere (Marks.tsx): an empty state's next step, or
+  // a worktree left over on a lead's desk.
   useEffect(() => {
-    const on = () => openLaunch();
+    const on = (e: Event) => {
+      const at = (e as CustomEvent<{ worktree: string; seed: Seed } | null>).detail;
+      openLaunch(at?.worktree, at?.seed);
+    };
     window.addEventListener(NEW_TASK, on);
     return () => window.removeEventListener(NEW_TASK, on);
   }, [openLaunch]);
