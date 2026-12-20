@@ -1,6 +1,7 @@
 // Remove… on a left-over worktree (DeskLeft.tsx), with git's last word before
 // and after the project's archive script.
 import { gitKeeps } from "./cleanupRunner";
+import { live } from "./deskLeft";
 import { cleanUp } from "./prs";
 import { getState } from "./store";
 
@@ -13,7 +14,7 @@ export async function removeLeft(id: string) {
   if (!wt || !g || "error" in g) throw new Error("its git state isn't known right now");
   const keeps = async () => {
     const keep = await gitKeeps(wt, { head: g.head, merged: true, anyLocalFiles: (s.prefs.cleanup?.keepWhen ?? "any-local-files") === "any-local-files" });
-    const busy = Object.values(getState().agents).some((a) => a.worktree_id === id && !a.archived && ["fresh", "running", "needs_feedback"].includes(a.status));
+    const busy = Object.values(getState().agents).some((a) => a.worktree_id === id && !a.archived && live(a, Date.now()));
     return keep ?? (busy ? "a thread is working in it now" : null);
   };
   const keep = await keeps();

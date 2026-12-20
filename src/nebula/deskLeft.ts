@@ -57,7 +57,7 @@ export interface LeftInput {
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 /** A thread at work there or about to be; one that never started isn't, an hour on. */
-const live = (t: LeftThread, now: number) => t.status === "running" || t.status === "needs_feedback" || (t.status === "fresh" && now - t.status_changed_at < HOUR);
+export const live = (t: Pick<LeftThread, "status" | "status_changed_at">, now: number) => t.status === "running" || t.status === "needs_feedback" || (t.status === "fresh" && now - t.status_changed_at < HOUR);
 
 const some = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const changes = (g: GitStatus) => g.staged + g.unstaged + g.untracked + g.conflicted;
@@ -133,7 +133,7 @@ export function leftRows(i: LeftInput): LeftRow[] {
     const rested = Math.max(0, ...threads.map((t) => t.status_changed_at));
     const at = Math.max(rested, (g?.lastCommit?.time ?? 0) * 1000);
     if (i.now - Math.max(at, ulidMs(wt.id) ?? 0) < HOUR || (!done && i.now - rested < DAY)) continue;
-    const left = leftWhy(wt, git, pr, !threads.length ? "no thread on it" : threads.every((t) => t.status === "finished") ? "its thread has finished" : "its thread has stopped");
+    const left = leftWhy(wt, git, pr, !threads.length ? "no thread on it" : threads.every((t) => t.status === "finished") ? "its thread has finished" : threads.every((t) => t.status === "fresh") ? "its thread never started" : "its thread has stopped");
     if (left) out.push({ key: wt.id, lane: "left", worktree: wt.id, agent: null, title: isDetached(wt) ? worktreeName(wt) : branchLabel(wt.branch), ...left, at });
   }
   return out.sort((a, b) => b.at - a.at);

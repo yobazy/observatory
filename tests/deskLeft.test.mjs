@@ -79,7 +79,7 @@ test("what's in hand, only just left, or not known is not called left over", () 
   assert.equal(row({ threads: [{ status: 'finished' }], g: git({ unstaged: 1 }) })[2], '1 file not committed, its thread has finished');
   assert.equal(row({ threads: [{ status: 'terminated' }], g: git({ unstaged: 1 }) })[2], '1 file not committed, its thread has stopped');
   // A thread that never started isn't at work.
-  assert.equal(row({ threads: [{ status: 'fresh' }], g: git({ unstaged: 1 }) })[0], 'left');
+  assert.equal(row({ threads: [{ status: 'fresh' }], g: git({ unstaged: 1 }) })[2], '1 file not committed, its thread never started');
   // Merged minutes ago: the app's own clean up has its turn first.
   assert.equal(row({ p: pr('merged'), threads: [{ status: 'finished', status_changed_at: NOW - 5 * MIN }] }), null);
   assert.equal(row({ g: git({ lastCommit: { subject: 's', time: (NOW - 5 * MIN) / 1000 } }) }), null);

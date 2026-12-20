@@ -4,15 +4,17 @@
 // while the app was closed is told when it opens.
 import type { LeadEvent, Leads } from "./lead";
 import { doneWith, newStalls } from "./deskLeft";
+import { allLanded } from "./landed";
 import { listedProject, threadAgents, type State } from "./store";
 
 const KEY = "observatory.stallsTold";
-/** How long after a line that didn't go before it's tried again. */
-const AGAIN_MS = 60_000;
+/** How long after a line that didn't go before it's tried again, each time. */
+const AGAIN_MS = [1, 5, 15, 60].map((min) => min * 60_000);
 /** When each thread was first seen cut off. */
 const seen = new Map<string, number>();
 /** Being sent now, or not to be tried again before this time. */
 const waiting = new Map<string, number>();
+const tries = new Map<string, number>();
 let told: Record<string, number> | null = null;
 
 function toldNow(): Record<string, number> {
@@ -66,17 +68,23 @@ export function stallEvents(s: State, leads: Leads, now = Date.now()): Map<strin
   return out;
 }
 
-/** How telling them went: kept as told, or to be tried again in a while. */
-export function stallsTold(s: Pick<State, "agents">, events: readonly LeadEvent[], went: boolean, now = Date.now()) {
-  // Threads that are gone are forgotten as new ones are kept.
-  if (went) told = Object.fromEntries(Object.entries(toldNow()).filter(([id]) => s.agents[id]));
+/** How telling them went: kept as told; to be tried again in a while, less
+ *  often each time; or, the lead having been stopped, for the next one. */
+export function stallsTold(s: Pick<State, "agents" | "loaded" | "prefs" | "hubs">, events: readonly LeadEvent[], how: "went" | "failed" | "stopped", now = Date.now()) {
   for (const { threadId } of events) {
-    if (went) waiting.delete(threadId);
-    else waiting.set(threadId, now + AGAIN_MS);
-    const a = s.agents[threadId];
-    if (went && a) told![threadId] = a.status_changed_at;
+    if (how !== "failed") {
+      waiting.delete(threadId);
+      tries.delete(threadId);
+      continue;
+    }
+    const n = tries.get(threadId) ?? 0;
+    tries.set(threadId, n + 1);
+    waiting.set(threadId, now + AGAIN_MS[Math.min(n, AGAIN_MS.length - 1)]);
   }
-  if (!went) return;
+  if (how !== "went") return;
+  // Threads that are gone are forgotten, once every machine's are in.
+  if (allLanded(s)) told = Object.fromEntries(Object.entries(toldNow()).filter(([id]) => s.agents[id]));
+  for (const { threadId } of events) if (s.agents[threadId]) toldNow()[threadId] = s.agents[threadId].status_changed_at;
   try {
     localStorage.setItem(KEY, JSON.stringify(told));
   } catch {

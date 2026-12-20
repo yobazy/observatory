@@ -691,5 +691,54 @@ test("Remove on a left-over worktree stops at git's word, before and after the a
   assert.deepEqual(await go(() => null), [null, 1, [[true, HEAD]]]);
   assert.deepEqual(await go(() => 'it has uncommitted changes'), ['It stays: it has uncommitted changes', 0, []]);
   assert.deepEqual(await go((n) => (n === 2 ? 'it has new commits since it was checked' : null)), ['it has new commits since it was checked', 0, []]);
+  // A thread that never started, days ago, isn't at work.
+  assert.deepEqual((await go(() => null, worker({ status: 'fresh', status_changed_at: 1 })))[1], 1);
   assert.deepEqual(await go((n, app) => (n === 2 && app.put('a1', { status: 'running' }), null), worker({ status: 'finished' })), ['a thread is working in it now', 0, []]);
+});
+
+test("a stall whose lead was replaced before the line went is told to the new one", async () => {
+  const app = await start(CUT);
+  app.put('L', { status: 'finished' });
+  await app.later(1);
+  // The line before it takes its time.
+  let free;
+  const slow = new Promise((r) => (free = r));
+  const invoke = globalThis.leadAppInvoke;
+  globalThis.leadAppInvoke = async (cmd, a) => (cmd === 'thread_turn' ? slow.then(() => null) : invoke(cmd, a));
+  app.m.setState((s) => ({ agents: { ...s.agents, a2: { ...s.agents.a1, id: 'a2', kind: 'codex', status: 'running' } } }));
+  app.put('a2', { status: 'finished' });
+  await settled();
+  await app.later(21_000);
+  const { L } = app.m.getState().agents;
+  app.m.setState((s) => ({ agents: { ...s.agents, L: { ...L, archived: true }, N: { ...L, id: 'N', status: 'running' } } }));
+  app.m.saveCard('p', { lead: { agentId: 'N', model: 'x', notes: '', level: 4, startedAt: 2 } });
+  free();
+  await settled();
+  await app.later(1_000);
+  await until(() => (app.m.getState().queue.N ?? []).some((q) => q.text.includes('stalled: Fix on fix')));
+  assert.doesNotMatch(app.toLead(), /stalled/);
+});
+
+test("a stall told before a restart isn't told again because its machine came in late", async () => {
+  const both = { ...CUT.agents, b1: { ...CUT.agents.a1, id: 'b1', name: 'Other' } };
+  const pc = (loaded) => ({ machineOf: { b1: 'pc' }, hubs: { pc: { loaded, state: loaded ? 'connected' : 'connecting' } } });
+  const told = new Map([['observatory.stallsTold', JSON.stringify({ b1: CUT.agents.a1.status_changed_at })]]);
+  const app = await start({ ...CUT, storage: told, state: pc(false) });
+  await stalls(app);
+  await until(() => stallLines(app) === 1);
+  app.m.setState({ agents: { ...app.m.getState().agents, b1: both.b1 }, ...pc(true) });
+  await settled();
+  await app.later(21_000);
+  await app.later(21_000);
+  assert.doesNotMatch(app.toLead(), /stalled: Other/);
+});
+
+test('a lead that can\'t be reached is tried less and less often', async () => {
+  const app = await start(CUT);
+  app.put('L', { status: 'finished' });
+  app.refuse = (cmd) => cmd === 'send_input';
+  await stalls(app);
+  for (let i = 0; i < 25; i++) await app.later(60_000);
+  // At once, then 1, 5 and 15 minutes on.
+  assert.equal(app.went('send_input').length, 4);
 });
