@@ -50,7 +50,7 @@ export function SettingsNav(p: {
   const isOn = (t: SettingsTab) => (filtering ? scope === t : tab === t);
   // Opened on a page further down the list (a project's, from its menu): show where you are.
   const nav = useRef<HTMLElement>(null);
-  useEffect(() => nav.current?.querySelector(".settings-tab.is-on")?.scrollIntoView({ block: "nearest" }), [tab, p.page, filtering]);
+  useEffect(() => void nav.current?.querySelector(".settings-tab.is-on")?.scrollIntoView({ block: "nearest" }), [tab, p.page, filtering]);
   return (
     <nav ref={nav} className="settings-tabs" aria-label="Settings sections">
       <div className="settings-find">

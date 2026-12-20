@@ -138,7 +138,7 @@ function Inspector({
   const close = () => setInspector({ open: false });
   // A narrow panel scrolls its tabs: the one it's on stays in view.
   const tabs = useRef<HTMLElement>(null);
-  useEffect(() => tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }), [tab]);
+  useEffect(() => void tabs.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }), [tab]);
 
   return (
     <>
