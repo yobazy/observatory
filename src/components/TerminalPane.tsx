@@ -448,7 +448,7 @@ export function TerminalPane({ onNewTask, narrow }: { onNewTask: () => void; nar
         onSplit={narrow ? undefined : (edge) => void splitAt(null, edge)}
       />
 
-      {agent && <ContinueStrip key={agent.id} agent={agent} />}
+      {agent && <ContinueStrip key={agent.id} agent={agent} carded={reading && agent.status !== "needs_feedback"} />}
       {asking && !reading && <AskStrip question={asking} onPick={answer} />}
       {agent && <QueueStrip agent={agent} queued={state.queue[agent.id]} />}
       {agent && <ShelfStrip agent={agent} worktree={wt} items={state.shelf[agent.id]} />}
