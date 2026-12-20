@@ -11,7 +11,7 @@ import { isPreview, send } from "./client";
 import { callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
-import { noteTurn, turnOf } from "./leadTurns";
+import { dropTurn, noteTurn, turnOf } from "./leadTurns";
 import { splitHeld } from "./leadWake";
 import { isVerdict } from "./leadChecks";
 import { askedByThread } from "./leadDesk";
@@ -129,10 +129,10 @@ export async function readLog(a: Agent | undefined): Promise<Transcript | null> 
     : await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind });
 }
 
-async function readReply(a: Agent): Promise<LeadReply | null> {
+async function readReply(a: Agent, current: () => boolean): Promise<LeadReply | null> {
   const t = await readLog(a);
   // Its action lines go by a read of the thread as it was then (leadTurns.ts).
-  if (t) noteTurn(a.id, { said: turnReplies(t.entries), of: a.status_changed_at });
+  if (t && current()) noteTurn(a.id, { said: turnReplies(t.entries), of: a.status_changed_at, status: a.status });
   // A project's lead has a desk (S149); the top lead's is a chat.
   if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
   const reply = lastReply(t?.entries);
@@ -211,8 +211,8 @@ export function useLeadCallRunner() {
   useEffect(() => {
     const stamps = new Map<string, string>();
     const timers = new Set<number>();
-    const read = (a: Agent) =>
-      readReply(a).then(
+    const read = (a: Agent, stamp: string) =>
+      readReply(a, () => stamps.get(a.id) === stamp).then(
         (r) => {
           noteReply(a.id, r);
           // The runner looks now, though what its chat shows hasn't changed.
@@ -225,7 +225,7 @@ export function useLeadCallRunner() {
         timers.delete(t);
         const now = getState().agents[id];
         if (!readable(now) || stamps.get(id) !== stamp) return;
-        if (i === 0 || turnOf(id)?.of !== now.status_changed_at) void read(now);
+        if (i === 0 || !turnOf(id)) void read(now, stamp);
         if (i + 1 < AGAIN_MS.length) later(id, stamp, i + 1);
       }, AGAIN_MS[i] - (AGAIN_MS[i - 1] ?? 0));
       timers.add(t);
@@ -239,7 +239,8 @@ export function useLeadCallRunner() {
         const stamp = `${a.status}|${a.status_changed_at}`;
         if (stamps.get(a.id) === stamp) continue;
         stamps.set(a.id, stamp);
-        void read(a);
+        dropTurn(a.id);
+        void read(a, stamp);
         later(a.id, stamp, 0);
       }
     };

@@ -263,7 +263,7 @@ export async function cleanUp(
     flash(
       landed
         ? `Removed the worktree; the branch stayed: ${e instanceof Error ? e.message : String(e)}`
-        : `Removed the worktree. The ${wt.branch} branch has commits that aren't merged, so it was kept.`,
+        : `Removed the worktree. git kept the ${wt.branch} branch: it has commits that aren't in what's checked out here.`,
     );
     return;
   }

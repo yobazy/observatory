@@ -172,10 +172,56 @@ test('ASK merge is asked of GitHub: one that has closed is refused, not put to y
   assert.deepEqual(merges(app), []);
 });
 
-test("after an update, a lead whose session had started over is heard", async () => {
+test("after an update, a lead whose session had started over gets an answer, and is heard from then on", async () => {
   const app = await start({ storage: new Map([['observatory.leadActions', JSON.stringify({ acted: { L: 50 } })]]), github: github(12) });
   app.says('MERGE #12: green');
   await app.rests();
+  assert.deepEqual([merges(app), app.did()], [[], ["[observatory] refused MERGE #12: Observatory can't tell whether it carried this out before; write it again if it still holds"]]);
+  app.says('MERGE #12: green');
+  await app.rests();
+  assert.equal(merges(app).length, 1);
+});
+
+test("a Codex lead, whose status changes without its time, stops at your words too", async () => {
+  const codex = (app) => app.put('L', { kind: 'codex' });
+  // While GitHub is asked; and with the words in its log before its status moves at all.
+  for (const moves of [true, false]) {
+    const app = await during((x) => {
+      codex(x);
+      x.told('WAIT, do not merge');
+      if (moves) x.put('L', { status: 'running' });
+    });
+    assert.deepEqual(merges(app), [], String(moves));
+  }
+  // Between its turn's end and the read of it.
+  const app = await start({ github: github(12) });
+  codex(app);
+  app.says('MERGE #12: green');
+  let open;
+  app.gate = new Promise((r) => (open = r));
+  app.put('L', { status: 'finished' });
+  await settled();
+  app.told('WAIT, do not merge');
+  app.put('L', { status: 'running' });
+  open();
+  app.gate = null;
+  await settled();
+  app.says('OK.');
+  app.put('L', { status: 'finished' });
+  await settled();
+  assert.deepEqual([merges(app), app.did()], [[], [`[observatory] refused MERGE #12: ${OVERTAKEN}`]]);
+});
+
+test("a turn whose log can't be read at first is acted on once it can", async () => {
+  const app = await start({ github: github(12) });
+  app.says('MERGE #12: green');
+  app.gate = Promise.reject(new Error('pc is out of reach'));
+  app.gate.catch(() => {});
+  await app.rests();
+  await app.later(5_000);
+  app.gate = null;
+  assert.equal(merges(app).length, 0);
+  await app.later(16_000);
   assert.equal(merges(app).length, 1);
 });
 
@@ -412,8 +458,19 @@ test('a thread that vanishes mid-work is lost, once', async () => {
   assert.equal(app.toLead().split('lost: fix on fix').length - 1, 1);
 });
 
+test("a task on this Mac that vanishes is lost, whatever other machine is out of reach; one first missed before a restart waits for its own", async () => {
+  const away = { hubs: { pc: { loaded: false, state: 'connecting' } } };
+  const app = await start({ storage: withTask(task()), worktrees: FIX, state: away });
+  await app.later(1_000);
+  await app.later(31_000);
+  assert.equal(app.m.leadActs().tasks[0].escalated, 'lost');
+  const far = await start({ storage: withTask(task({ goneAt: Date.now() - 600_000 })), state: { ...away, machineOf: { p: 'pc' } } });
+  await far.later(31_000);
+  assert.equal(far.m.leadActs().tasks[0].escalated, undefined);
+});
+
 test("a task on a machine that isn't in yet isn't lost, and one really gone is once it is", async () => {
-  const app = await start({ storage: withTask(task()), worktrees: FIX, state: { hubs: { pc: { loaded: false, state: 'connecting' } } } });
+  const app = await start({ storage: withTask(task()), worktrees: FIX, state: { machineOf: { p: 'pc' }, hubs: { pc: { loaded: false, state: 'connecting' } } } });
   await app.later(31_000);
   await app.later(31_000);
   assert.equal(app.m.leadActs().tasks[0].escalated, undefined);

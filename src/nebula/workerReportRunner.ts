@@ -11,7 +11,7 @@ import { isPreview } from "./client";
 import { onAnySessionExit } from "./taps";
 import { lastReply } from "./leadChat";
 import { ARRIVAL_MS, leadActs, updateLeadActs, type LeadTask } from "./leadActions";
-import { allLanded } from "./landed";
+import { projectLanded } from "./landed";
 import { getState } from "./store";
 import { sessionExit } from "./statusHooksRunner";
 import type { Transcript } from "./transcript";
@@ -132,8 +132,8 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
     }
     const p: Partial<LeadTask> = {};
     const pr = a ? s.prs[a.worktree_id] : undefined;
-    // Gone only once every machine's threads are in: until then it's just not here yet.
-    if (a || allLanded(s)) Object.assign(p, goneMarks(rec, a, pr?.kind === "found" ? pr.pr.state : undefined, now, ARRIVAL_MS));
+    // Gone only once its machine's threads are in: until then it's just not here yet.
+    if (a || projectLanded(s, rec.projectId)) Object.assign(p, goneMarks(rec, a, pr?.kind === "found" ? pr.pr.state : undefined, now, ARRIVAL_MS));
     // The later of the two: an old hook exit mustn't hide a newer crash.
     const exits = [sessionExit(id)?.at, crashed.get(id)].filter((t): t is number => t !== undefined);
     // Only an exit in its current turn counts (one before it was woken again
@@ -160,7 +160,7 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
       { agent: a, exitedAt: view.exitedAt, goneAt: view.goneAt, closed: view.closed, reported: !!view.report, reportedAt: view.report?.at, escalated: view.escalated },
       now,
     );
-    if (!stop || (stop === "lost" && !allLanded(s))) continue;
+    if (!stop || (stop === "lost" && !projectLanded(s, rec.projectId))) continue;
     patch(rec.taskId, { escalated: stop });
     const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
     void tell(rec.leadId, [escalationLine(stop, a?.name ?? rec.branch, branch, id)]);

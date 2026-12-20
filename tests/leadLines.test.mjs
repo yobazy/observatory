@@ -113,7 +113,7 @@ test("the top lead hears why its lines other than PASS didn't run", async () => 
 });
 
 /** What's acted on of a lead at rest that said all this. */
-const toAct = (said, acted, levelAt) => replyToAct({ status: 'finished', archived: false, status_changed_at: 7 }, { said, of: 7 }, acted, levelAt);
+const toAct = (said, acted, levelAt) => replyToAct({ status: 'finished', archived: false, status_changed_at: 7 }, { said, of: 7, status: 'finished' }, acted, levelAt);
 
 test('every message of a turn is acted on, each once, and with nothing acted on yet only the last turn', () => {
   const said = turnReplies([
@@ -123,7 +123,7 @@ test('every message of a turn is acted on, each once, and with nothing acted on 
     { n: 4, kind: 'steps', text: '', at: 22 },
     { n: 5, kind: 'claude', text: 'Merging it now.', at: 23 },
   ]);
-  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, of: 7, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
+  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
   // The first message was acted on before the last one landed.
   assert.deepEqual(toAct(said, { n: 3, at: 21 }).texts, ['Merging it now.']);
   assert.equal(toAct(said, { n: 5, at: 23 }), null);
@@ -135,19 +135,20 @@ test("what's new goes by when it was said: a session that starts over is heard, 
   assert.equal(toAct(said(2, 900), { n: 40, at: 500 }).texts.length, 1);
   assert.equal(toAct(said(41, 500), { n: 2, at: 900 }), null);
   // A mark from before times were kept goes by number, unless it's past the
-  // end of the log: then the session started over since.
+  // end of the log: the session started over, and what it says may be done.
   assert.equal(toAct(said(41, 500), { n: 40 }).texts.length, 1);
   assert.equal(toAct(said(40, 500), { n: 40 }), null);
-  assert.equal(toAct(said(2, 900), { n: 50 }).texts.length, 1);
+  assert.deepEqual(toAct(said(2, 900), { n: 50 }).overtaken, [{ text: 'MERGE #12: green', by: 'unsure' }]);
 });
 
 test('a turn read for the thread as it was before, at work or archived is not acted on', () => {
   const said = [{ n: 2, text: 'MERGE #12: green', at: 900 }];
   const lead = { status: 'finished', archived: false, status_changed_at: 7 };
-  const of = (l, read) => replyToAct({ ...lead, ...l }, { said, of: read }, { n: 1, at: 1 });
+  const of = (l, read) => replyToAct({ ...lead, ...l }, { said, of: read, status: 'finished' }, { n: 1, at: 1 });
   assert.ok(of({}, 7));
   assert.equal(of({}, 6), null);
   assert.equal(of({ status: 'running' }, 7), null);
+  assert.equal(of({ status: 'needs_feedback' }, 7), null);
   assert.equal(of({ archived: true }, 7), null);
 });
 

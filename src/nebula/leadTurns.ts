@@ -7,12 +7,17 @@ import type { TurnReply } from "./leadChat.ts";
 export interface LeadTurn {
   /** Everything it has said, oldest first (leadChat.ts turnReplies()). */
   said: TurnReply[];
-  /** The status_changed_at of the thread this was read for. */
+  /** The thread's status_changed_at and status this was read for. Both: a
+   *  status the app reads off a terminal (Codex's, programStatusWatch.ts)
+   *  changes without the time. */
   of: number;
+  status: string;
 }
 
 const turns = new Map<string, LeadTurn>();
 export const noteTurn = (leadId: string, t: LeadTurn) => void turns.set(leadId, t);
+/** The thread has moved on: what was read of it before isn't to act on. */
+export const dropTurn = (leadId: string) => void turns.delete(leadId);
 export const turnOf = (leadId: string): LeadTurn | undefined => turns.get(leadId);
 
 /** The last reply acted on: its entry, and when it was said (Unix seconds). */
@@ -22,12 +27,10 @@ export interface Acted {
 }
 
 /** What to act on in a lead's turn: its last reply's entry and time, the
- *  status_changed_at it was read at, the words to carry out, and the words
- *  to refuse, with what overtook them. */
+ *  words to carry out, and the words to refuse, with what overtook them. */
 export interface ToAct {
   n: number;
   at: number;
-  of: number;
   texts: string[];
   overtaken: { text: string; by: keyof typeof OVERTAKEN }[];
 }
@@ -37,6 +40,7 @@ export interface ToAct {
 export const OVERTAKEN = {
   words: "you were sent a message before Observatory got to it; write it again if it still holds",
   stopped: "you were interrupted before Observatory got to it; write it again if it still holds",
+  unsure: "Observatory can't tell whether it carried this out before; write it again if it still holds",
   level: "your level changed before Observatory got to it; write it again if it still holds",
 };
 
@@ -53,11 +57,12 @@ export function replyToAct(
   was: Acted | undefined,
   levelAt = 0,
 ): ToAct | null {
-  if (!lead || lead.archived || !turn || turn.of !== lead.status_changed_at) return null;
+  if (!lead || lead.archived || !turn || turn.of !== lead.status_changed_at || turn.status !== lead.status) return null;
   if (lead.status === "running" || lead.status === "fresh") return null;
   // A mark from before times were kept, past the end of this log, is another
-  // session's: nothing in this one has been acted on.
-  const acted = was && !was.at && was.n > (turn.said.at(-1)?.n ?? -1) ? undefined : was;
+  // session's: what this one's last turn says may be old, or done already.
+  const unsure = !!was && !was.at && was.n > (turn.said.at(-1)?.n ?? -1);
+  const acted = unsure ? undefined : was;
   // By time when it's known: a session that started over numbers its replies
   // from 0 again, and an older one brought back has higher numbers.
   const isNew = (r: TurnReply) => {
@@ -68,8 +73,8 @@ export function replyToAct(
   const fresh = turn.said.filter(isNew);
   const last = fresh.at(-1);
   if (!last) return null;
-  const by = (r: TurnReply) => (r.since === "words" || r.since === "stopped" ? r.since : levelAt > 0 && r.at <= levelAt ? "level" : null);
-  const out: ToAct = { n: last.n, at: last.at, of: turn.of, texts: [], overtaken: [] };
+  const by = (r: TurnReply) => (r.since === "words" || r.since === "stopped" ? r.since : levelAt > 0 && r.at <= levelAt ? "level" : unsure ? "unsure" : null);
+  const out: ToAct = { n: last.n, at: last.at, texts: [], overtaken: [] };
   for (const r of fresh) {
     const late = by(r);
     if (late) out.overtaken.push({ text: r.text, by: late });

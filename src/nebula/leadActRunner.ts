@@ -153,13 +153,13 @@ export function tellCutShort() {
 const misread = new Set<string>();
 
 /** Why a lead's lines aren't carried out any more, though they were when its
- *  turn was read: it was stopped since, or written to. Its log is read again
- *  only once its thread has moved on. */
-async function overtakenNow(leadId: string, { n, of }: ToAct): Promise<string | null> {
+ *  turn was read: it was stopped since, or written to. Its log is read each
+ *  time: its status can lag what it was told, and a Codex one's time doesn't
+ *  move with it. */
+async function overtakenNow(leadId: string, { n }: ToAct): Promise<string | null> {
   const lead = getState().agents[leadId];
   if (!lead || lead.archived) return "this lead was stopped";
   if (wordsQueued(leadId)) return OVERTAKEN.words;
-  if (lead.status_changed_at === of) return null;
   for (let tries = 0; tries < 4; tries++) {
     if (tries) await new Promise((r) => setTimeout(r, 300));
     const entries = (await readLog(lead).catch(() => null))?.entries;
