@@ -16,6 +16,7 @@ const QUERY: &str = "query($owner: String!, $repo: String!, $pr: Int!) {
     pullRequest(number: $pr) {
       number url state isDraft isCrossRepository headRefOid mergeable mergeStateStatus isMergeQueueEnabled
       headRepository { nameWithOwner }
+      labels(first: 50) { nodes { name } }
       commits(last: 1) { nodes { commit {
         oid
         statusCheckRollup { state contexts(first: 100) { nodes {

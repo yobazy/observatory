@@ -55,7 +55,7 @@ export async function lineFor(e: LeadEvent): Promise<string | null> {
         : e.kind === "CI passed"
           ? "every check passed"
           : e.kind === "stalled"
-            ? stalledWhy(s.worktrees[a.worktree_id]?.is_main ? null : s.git[a.worktree_id], found).replace(/^C/, "c")
+            ? stalledWhy(s.worktrees[a.worktree_id]?.is_main ? null : s.git[a.worktree_id], found).replace(/^C/, "c") + (s.machineOf[a.id] ? `, on ${s.machineOf[a.id]}` : "")
             : eventNeed(e.kind, a, record, failed, summary),
     pr: e.kind === "PR opened" ? openPr(found) : e.pr !== undefined ? { number: e.pr, url } : null,
   });

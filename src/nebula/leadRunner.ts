@@ -83,7 +83,7 @@ import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./l
 import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
-import { stallEvents } from "./stallNews";
+import { stallEvents, stallsPaused, stallsTold } from "./stallNews";
 import { loadStuck, type StuckEntries } from "./stuck";
 import { loadReviews, type ReviewRecords } from "./review";
 import type { Agent } from "./types";
@@ -526,7 +526,7 @@ export function useLeadRunner() {
     let leadsBefore: RosterEntry[] | null = null;
     const tick = () => {
       const s = getState();
-      if (!s.loaded || s.link.state !== "connected") return;
+      if (!s.loaded || s.link.state !== "connected") return stallsPaused();
       // The top lead hears when a project's lead starts or stops.
       const leadsNow = currentRoster(s);
       const top = s.prefs.topLead;
@@ -541,7 +541,16 @@ export function useLeadRunner() {
       actOnTurns();
       followStarts();
       followReports(tell);
-      for (const e of stallEvents(s, runningLeads(allCards(), s.agents, s.projects))) void inTurn(e.leadId, () => send(e.leadId, [e]));
+      for (const [leadId, stalls] of stallEvents(s, runningLeads(allCards(), s.agents, s.projects)))
+        void inTurn(leadId, () =>
+          send(leadId, stalls).then(
+            () => stallsTold(s, stalls, true),
+            (e) => {
+              stallsTold(s, stalls, false);
+              throw e;
+            },
+          ),
+        );
       for (const e of heldFinishes()) void inTurn(e.leadId, () => send(e.leadId, [e]));
       const stuck = loadStuck();
       const reviews = loadReviews();

@@ -112,6 +112,8 @@ const both = () => placeSnapshot(placeSnapshot(empty, null, macSnap), 'pc', pcSn
 
 test("an action on pc's thread goes to pc: reply, archive, restart, attach, the transcript", () => {
   const i = routeIndex(both());
+  // The last check before a worktree is removed: the folder its worktrees are in is in no checkout.
+  assert.deepEqual(routeOf('cleanup_check', { path: '/pc/shop-worktrees/fix', repo: '/pc/shop', roots: ['/pc/shop-worktrees'] }, routeIndex({ projects: { p: { id: 'p', repo_path: '/pc/shop' } }, worktrees: { w: { id: 'w', path: '/pc/shop-worktrees/fix' } }, agents: {}, terminals: {}, machineOf: { p: 'pc', w: 'pc' } })), { machine: 'pc' });
   assert.deepEqual(routeOf('send_input', { session: { Agent: 'a9' }, data: 'y\r' }, i), { machine: 'pc' });
   assert.deepEqual(routeOf('send', { request: { ArchiveAgent: { id: 'a9', req_id: 4 } } }, i), { machine: 'pc' });
   assert.deepEqual(routeOf('send', { request: { RestartAgent: { id: 'a8' } } }, i), { machine: 'pc' });

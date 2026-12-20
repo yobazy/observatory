@@ -4,6 +4,8 @@ globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: 
 const { parseActions, reportLine, runActions } = await import('../src/nebula/leadActions.ts');
 const { askRefusal, foldRepoPr, mergeByNumber } = await import('../src/nebula/leadMerge.ts');
 
+const { eventText } = await import('../src/nebula/projectChat.ts');
+
 const HEAD = 'a'.repeat(40);
 const PUSHED = 'b'.repeat(40);
 const check = (name, conclusion = 'SUCCESS') => ({ __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion });
@@ -147,4 +149,13 @@ test('ASK merge reaches the user for a PR only GitHub has, checks or not, and is
   assert.deepEqual([ok.said, ok.asks.map((a) => a.pr)], [[], [428]]);
   const gone = await carry('ASK merge #428: green', github(answer({ state: 'CLOSED' })), { level: 3 });
   assert.deepEqual([gone.said, gone.asks], [['[observatory] refused ASK merge #428: #428 is closed'], []]);
+});
+
+test('a merge of a PR labelled hold goes through, and says it was held', async () => {
+  const held = { labels: { nodes: [{ name: 'bug' }, { name: 'Hold' }] } };
+  const gh = github(answer(held));
+  assert.deepEqual((await carry(MERGE, gh)).said, ['[observatory] merged #428, which was labelled hold']);
+  assert.equal(gh.merged.length, 1);
+  assert.deepEqual((await carry(MERGE, github(answer({ labels: { nodes: [{ name: 'holding' }] } })))).said, ['[observatory] merged #428']);
+  assert.equal(eventText('[observatory] merged #428, which was labelled hold'), 'Merged #428, which was labelled hold');
 });

@@ -19,7 +19,10 @@ writeFileSync(
     ['store', 'getState, setState'],
     ['client', 'handle'],
     ['landed', 'notePrefsIn'],
+    ['deskWork', 'workOf'],
+    ['deskRemove', 'removeLeft'],
     ['prs', 'refreshPrs'],
+    ['cleanupRunner', 'gitKeeps'],
     ['cards', 'saveCard, allCards'],
     ['leadActions', 'leadActs'],
     ['leadDeskStore', 'deskRecord'],
@@ -112,6 +115,7 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     if (cmd === 'thread_turn') return turns(cmd, args);
     if (cmd === 'read_settings') return {};
     sent.push([cmd, args]);
+    if (app.refuse?.(cmd, args)) throw new Error('it did not go');
     // The daemon answers each request, as it does.
     const id = cmd === 'send' && Object.values(args.request ?? {})[0]?.req_id;
     if (id) {

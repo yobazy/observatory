@@ -213,3 +213,8 @@ test("a project lead's prompt has the desk's rules, and asks for the why in a qu
   assert.ok(p.includes(DESK_RULES));
   assert.match(DESK_RULES, /why: <why it's mine to decide>/);
 });
+
+test('a stall shows in what the lead did as something that woke it, with its thread to open', () => {
+  const [row] = leadLog(said(['you', '[observatory] stalled: Cart Sync on cart-sync (agent a1): cut off mid-work, nothing committed']), [], [], { now: null, questions: [] });
+  assert.deepEqual([row.kind, row.thread, row.text], ['woke', 'a1', 'Cart Sync stalled: cut off mid-work, nothing committed']);
+});

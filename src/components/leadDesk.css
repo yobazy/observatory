@@ -385,21 +385,23 @@
   white-space: normal;
   line-height: 1.4;
 }
-.desk-left-do,
-.desk-left-did {
+.desk-left-do {
   display: inline-block;
   margin: 0 0 6px 34px;
   padding: 2px 4px;
   color: var(--muted);
   font-size: 12px;
 }
-.desk-left-do {
+.desk-left-do:not(.is-done) {
   text-decoration: underline;
   text-decoration-color: color-mix(in oklab, var(--muted) 45%, transparent);
   text-underline-offset: 3px;
 }
-.desk-left-do:hover,
-.desk-left-do:focus-visible {
+.desk-left-do.is-done {
+  cursor: default;
+}
+.desk-left-do:not(.is-done):hover,
+.desk-left-do:not(.is-done):focus-visible {
   color: var(--text);
   text-decoration-color: currentColor;
 }
