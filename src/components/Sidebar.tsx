@@ -26,6 +26,7 @@ import { FolderGroup, fileInto, LOOSE } from "./SidebarFolder";
 import { carriedTags } from "../nebula/threadtags";
 import { FolderGlyph } from "./ProjectOrganize";
 import { ContextMenu, type MenuItem } from "./Menu";
+import { useRowMenu, type Seed } from "./RowMenu";
 import { useAddMenuItems, type AddWay } from "./AddProjectDialog";
 import { ConfirmDialog, TextDialog, type ConfirmDialogSpec, type TextDialogSpec } from "./Dialogs";
 import { reorderKey, useReorder } from "./useReorder";
@@ -58,7 +59,7 @@ export function Sidebar({
 }: {
   onAddProject: (way?: AddWay, machine?: string | null) => void;
   onHide: () => void;
-  onNewTask: (worktree?: string) => void;
+  onNewTask: (worktree?: string, seed?: Seed) => void;
 }) {
   const state = useAppState();
   const side = useSidebarPrefs();
@@ -70,6 +71,7 @@ export function Sidebar({
   const [chip, setChip] = useListChip();
   const search = useRef<HTMLInputElement>(null);
   const projectMenu = useProjectMenu();
+  const rowMenu = useRowMenu(onNewTask);
   // Dragging reorders the whole list, so not while it's filtered.
   const filtered = !!query || needsOnly || !!chip;
   // Hidden projects (S94) wait under Hidden at the foot, out of the rest.
@@ -175,7 +177,7 @@ export function Sidebar({
         <ShowAllThreads projectId={p.id} />
       </Fold>
     )}
-    {chip === "active" && <ActiveThreads projectId={p.id} />}
+    {chip === "active" && <ActiveThreads projectId={p.id} onMenu={rowMenu.openFor} />}
     </div>
     );
   };
@@ -451,13 +453,14 @@ export function Sidebar({
             </li>
           )}
         </ul>
-        {state.loaded && <SidebarFound query={query} />}
+        {state.loaded && <SidebarFound query={query} onMenu={rowMenu.openFor} />}
         {list.hidden.length > 0 && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
           </>
         )}
       </PreviewArea>
 
       {projectMenu.element}
+      {rowMenu.element}
       {folderMenu && <ContextMenu {...folderMenu} onClose={() => setFolderMenu(null)} />}
       {addMenu && (
         <ContextMenu

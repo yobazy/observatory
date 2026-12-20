@@ -8,6 +8,7 @@ import { useVisits } from "../nebula/recent";
 import { useSidebarPrefs } from "../nebula/sidebarLayout";
 import { chipProjects, LIST_CHIPS, parseChip, type ListChip } from "../nebula/listChips";
 import { SideThreadRow } from "./SideThreadRow";
+import type { OpenMenu } from "./SessionRow";
 import { HubNotices } from "./MachineTag";
 
 const NEEDS_KEY = "observatory.sidebar.needsOnly";
@@ -120,24 +121,24 @@ export const CHIP_EMPTY: Record<ListChip, string> = {
 
 /** A thread marked active; under its own project (`inProject`) it leaves the
  *  project's name out. */
-function ThreadRow({ agent, inProject }: { agent: Agent; inProject?: boolean }) {
+function ThreadRow({ agent, inProject, onMenu }: { agent: Agent; inProject?: boolean; onMenu: OpenMenu }) {
   const marked = useAppState().prefs.activeThreads?.[agent.id];
   return (
     <li>
-      <SideThreadRow agent={agent} inProject={inProject} text={lastPrompt(agent)} ageTitle={marked ? `Marked active ${relativeTime(marked)}` : undefined} />
+      <SideThreadRow agent={agent} inProject={inProject} onMenu={onMenu} text={lastPrompt(agent)} ageTitle={marked ? `Marked active ${relativeTime(marked)}` : undefined} />
     </li>
   );
 }
 
 /** Under a project while Active is on: its threads marked active. */
-export function ActiveThreads({ projectId }: { projectId: string }) {
+export function ActiveThreads({ projectId, onMenu }: { projectId: string; onMenu: OpenMenu }) {
   const state = useAppState();
   const mine = activeAgents(state).filter((a) => threadListedUnder(state, a) === projectId);
   if (!mine.length) return null;
   return (
     <ul className="active-threads" aria-label="Active threads">
       {mine.map((a) => (
-        <ThreadRow key={a.id} agent={a} inProject />
+        <ThreadRow key={a.id} agent={a} inProject onMenu={onMenu} />
       ))}
     </ul>
   );
