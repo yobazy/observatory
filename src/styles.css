@@ -781,6 +781,9 @@ li:has(> .dot-action:focus-visible) > .row > .sdot {
 }
 .has-slide :is(:is(.row, .side-row, .feed-row).is-selected, .inbox-row.is-on):not(:focus-visible) {
   background: transparent;
+}
+/* Its edge is the fill's. A thread row keeps its own: active, or picked. */
+.has-slide .inbox-row.is-on:not(:focus-visible) {
   box-shadow: none;
 }
 /* The Decisions rail's open row is tinted and edged in the accent. */
