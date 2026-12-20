@@ -137,8 +137,9 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
 - **Worktree bands**: sessions grouped by branch, with the ones that need you first. Switching
   projects brings back the session you last had open there.
 - **Thread rows**: two lines each, the name and its age, then its status shape, agent and latest
-  line (or its branch). Only the thread you have open is shaded. One marked active (`A`, or
-  `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their marks.
+  line (or its branch). Only the thread you have open is shaded. One marked active (`⇧`-click,
+  `A`, or `⇧⌘A` for the open one) has a thin cyan edge; pinned, flagged and unread keep their
+  marks. `⌘`-click picks several to act on together, and `⇧⌘`-click picks a run of them.
   Hover a row for a moment for its branch, worktree, agent, when it started, what its last turn
   did and the end of its screen. The Active chip's threads and the phone's list read the same way. In
   the one-column sidebar, a project's **+** (on hover or keyboard focus) starts a task there.
