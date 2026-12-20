@@ -1,8 +1,7 @@
 // Over the reply box, when the thread can't go on by itself: the usage limit
 // it stopped at (when it resets, Continue once it has, or a "continue"
-// queued for then), or an agent from another CLI to carry on now
-// (Continue.tsx), and Continue after a turn you stopped. The words and times
-// are limitCard.ts's.
+// queued for then), and Continue after a turn you stopped. The words and
+// times are limitCard.ts's.
 //
 // After Orca (MIT, Copyright (c) 2026 Lovecast Inc.):
 // src/renderer/src/components/native-chat/usage/NativeChatUsageLimitCard.tsx
@@ -11,7 +10,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { enqueue, unqueue, type Queued } from "../../nebula/queue";
 import { flash, useStore, type State } from "../../nebula/store";
 import { setThreadHealth, useThreadHealth } from "../../nebula/healthLoad";
-import { continuedIn } from "../../nebula/continuation";
 import { limitOf } from "../../nebula/continueThread";
 import { rateLimitHits } from "../../nebula/statusHooksRunner";
 import {
@@ -29,7 +27,6 @@ import {
 import { canResume } from "../../nebula/sessionHealth";
 import type { TLimit } from "../../nebula/contextGauge";
 import type { Agent } from "../../nebula/types";
-import { ContinueButton } from "../Continue";
 import { POP_EXIT, useExit } from "../useExit";
 import "./context.css";
 
@@ -102,8 +99,6 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
   const box = useRef<HTMLDivElement>(null);
   useExit(box, `limit-${agent.id}`, POP_EXIT);
   const ready = canContinue(stop.resetAt, now);
-  // Taken over already: the line under its band says where.
-  const taken = useStore((s) => continuedIn(s.prefs, agent.id).some((id) => !!s.agents[id]));
   const goNow = async () => {
     setGoing(true);
     if (mine) unqueue(agent.id, mine.id);
@@ -121,7 +116,6 @@ function LimitCard({ agent, stop, queue, turnEndedAt }: { agent: Agent; stop: No
         {limitTitle(stop.resetAt, now)}
       </span>
       <span className="rd-limit-acts">
-        {!ready && !taken && <ContinueButton className="link-btn" agent={agent} why="limit" reason={stop.text} />}
         {mine?.notBefore ? (
           <>
             <span className="rd-limit-when">{continuesLine(mine.notBefore, now, false)}</span>

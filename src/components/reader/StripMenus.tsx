@@ -5,25 +5,20 @@
 // row a model with a few words beside it, and the efforts as one scale,
 // weakest first, with the pointed-at level's line under it. A model switch
 // on a thread more than half full asks first, since the whole thread is read
-// again. Below those are the agents from other CLIs the thread can continue
-// in, for when its own is at a usage limit. The words and rules are
-// stripMenus.ts's; what a pick does is stripSwitch.ts's, or for another
-// agent continueThread.ts's.
+// again. The words and rules are stripMenus.ts's; what a pick does is
+// stripSwitch.ts's.
 //
 // Opened from the strip, the menu takes the keys (digits, ↑↓, ←→ along the
 // scale, ↵, Esc) and gives the focus back to the reply box when it closes.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { projectPermissions, useCards } from "../../nebula/cards";
-import type { ContinueChoice } from "../../nebula/continuation";
-import { choicesFor, continueReason, continueThread } from "../../nebula/continueThread";
 import type { Gauge, TContext } from "../../nebula/contextGauge";
 import { leadIds } from "../../nebula/lead";
 import { modelName } from "../../nebula/composerStrip";
-import { ELSEWHERE, OWN_EFFORT, afterSwitch, agentRows, confirmWords, continueWords, modeRows, modelMenu, moveHover, needsConfirm, type Change, type MenuRow } from "../../nebula/stripMenus";
+import { OWN_EFFORT, afterSwitch, confirmWords, modeRows, modelMenu, moveHover, needsConfirm, type Change, type MenuRow } from "../../nebula/stripMenus";
 import { setMode, switchThread, useSwitched } from "../../nebula/stripSwitch";
-import { flash, useAppState } from "../../nebula/store";
-import { loadStuck } from "../../nebula/stuck";
+import { useAppState } from "../../nebula/store";
 import { projectOfAgent } from "../../nebula/threadCare";
 import type { Agent } from "../../nebula/types";
 import { ComposerStrip } from "./ComposerStrip";
@@ -32,19 +27,17 @@ import "./stripMenus.css";
 type Open = { which: "mode" | "model"; at: DOMRect; g: Gauge | null };
 
 /** A row with what picking it does. */
-export type Pickable = MenuRow & { pick: () => void; ask?: { title: string; body: string; yes?: string } };
+export type Pickable = MenuRow & { pick: () => void; ask?: { title: string; body: string } };
 
 /** A menu's rows under a heading: `tight` puts each row's line beside its
- *  label, `scale` lays them out as one row of steps, weakest first, and
- *  `apart` puts the group under the footer, which isn't about it. */
-export type Group = { head: string | null; rows: Pickable[]; tight?: boolean; scale?: boolean; apart?: boolean };
+ *  label, `scale` lays them out as one row of steps, weakest first. */
+export type Group = { head: string | null; rows: Pickable[]; tight?: boolean; scale?: boolean };
 
 export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject<HTMLTextAreaElement | null>; blocked: boolean }) {
   const { agent, context } = p;
   const state = useAppState();
   const cards = useCards();
   const [open, setOpen] = useState<Open | null>(null);
-  const [others, setOthers] = useState<ContinueChoice[]>([]);
   const project = projectOfAgent(state, agent.id);
   const level = projectPermissions(project ? cards[project.id] : null, state.prefs.permissionsDefault).level;
   const lead = leadIds(cards, state.prefs.topLead).has(agent.id);
@@ -59,17 +52,6 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
     if (p.blocked) setOpen(null);
   }, [p.blocked]);
 
-  // Read before the menu opens, so it doesn't grow under the pointer, and
-  // again as it does: a CLI may have reached its limit since.
-  const opened = open?.which === "model";
-  useEffect(() => {
-    let on = true;
-    void choicesFor(agent).then((c) => on && setOthers(c.choices));
-    return () => {
-      on = false;
-    };
-  }, [agent.id, agent.kind, opened]);
-
   let title = "";
   let sub: string | null = null;
   let groups: Group[] = [];
@@ -79,32 +61,19 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
     title = `Mode for ${project.name}`;
     sub = "Every thread in the project follows it.";
     groups = [{ head: null, rows: modeRows(agent.kind, level).map((r) => ({ ...r, pick: () => void setMode(project, r.id) })) }];
-  } else if (open?.which === "model") {
+  } else if (open?.which === "model" && menu) {
     const pick = (c: Change, label: string, r: MenuRow): Pickable => ({
       ...r,
       pick: () => void switchThread(agent, c, label),
-      ask: needsConfirm(c, !!menu?.live, open.g?.pct ?? null) ? confirmWords(agent.name, label, open.g!.pct!) : undefined,
+      ask: needsConfirm(c, menu.live, open.g?.pct ?? null) ? confirmWords(agent.name, label, open.g!.pct!) : undefined,
     });
     title = `${agent.name} runs on ${now.ran || now.model ? modelName(now.ran ?? now.model!) : "the default model"}`;
     groups = [
-      { head: "Model", tight: true, rows: (menu?.models ?? []).map((r) => pick({ what: "model", value: r.id }, r.label, r)) },
-      { head: "Effort", scale: true, rows: (menu?.efforts ?? []).map((r) => pick({ what: "effort", value: r.id }, r.id, r)) },
-      {
-        head: ELSEWHERE,
-        tight: true,
-        apart: true,
-        rows: agentRows(others).map((r) => ({
-          ...r,
-          pick: () => {
-            const why = continueReason(state, loadStuck(), agent);
-            void continueThread(agent, r.id, why?.why ?? "asked", why?.reason).catch((e) => flash(e instanceof Error ? e.message : String(e)));
-          },
-          ask: continueWords(agent.name, r.id, agent.status === "running"),
-        })),
-      },
+      { head: "Model", tight: true, rows: menu.models.map((r) => pick({ what: "model", value: r.id }, r.label, r)) },
+      { head: "Effort", scale: true, rows: menu.efforts.map((r) => pick({ what: "effort", value: r.id }, r.id, r)) },
     ].filter((g) => g.rows.length);
-    footer = menu?.footer ?? [];
-    hint = menu?.hint ?? null;
+    footer = menu.footer;
+    hint = menu.hint;
   }
 
   return (
@@ -113,7 +82,7 @@ export function StripMenus(p: { agent: Agent; context?: TContext; box: RefObject
         agent={agent}
         context={context}
         onMode={project && !lead ? (at) => setOpen({ which: "mode", at: at.getBoundingClientRect(), g: null }) : undefined}
-        onModel={(menu || others.length > 0) && !p.blocked ? (at, g) => setOpen({ which: "model", at: at.getBoundingClientRect(), g }) : undefined}
+        onModel={menu && !p.blocked ? (at, g) => setOpen({ which: "model", at: at.getBoundingClientRect(), g }) : undefined}
       />
       {open && groups.length > 0 && <StripMenu at={open.at} title={title} sub={sub} bare={open.which === "model"} groups={groups} footer={footer} hint={hint} onClose={close} />}
     </>
@@ -147,11 +116,6 @@ export function StripMenu(p: {
     setLeft(Math.max(8, Math.min(p.at.left - 8, window.innerWidth - w - 8)));
     el.current?.focus();
   }, [p.at]);
-  // A clicked row goes as its question comes up, and the focus with it: the
-  // menu takes it back, so ↵ and Esc answer.
-  useLayoutEffect(() => {
-    if (asking) el.current?.focus();
-  }, [asking]);
   useEffect(() => {
     const away = (e: PointerEvent) => !el.current?.contains(e.target as Node) && onClose();
     const gone = () => onClose();
@@ -166,7 +130,6 @@ export function StripMenu(p: {
   }, [onClose]);
 
   const choose = (r: Pickable) => {
-    if (r.off) return;
     if (r.current) return onClose();
     if (r.ask && asking !== r) return setAsking(r);
     onClose();
@@ -195,39 +158,6 @@ export function StripMenu(p: {
     e.stopPropagation();
   };
 
-  const group = (g: Group) => (
-    <div key={g.head ?? "rows"} role="group" aria-label={g.head ?? undefined} className={g.tight ? "strip-tight" : undefined}>
-      {g.head && <div className="strip-menu-group">{g.head}</div>}
-      {g.scale && <Scale rows={g.rows} from={rows.indexOf(g.rows[0])} hover={hover} onHover={setHover} onPick={choose} />}
-      {(g.scale ? [] : g.rows).map((r) => {
-        const i = rows.indexOf(r);
-        return (
-          <button
-            key={r.id}
-            type="button"
-            role="menuitemradio"
-            aria-checked={r.current}
-            aria-disabled={r.off}
-            tabIndex={-1}
-            className={`strip-row${i === hover ? " is-hover" : ""}${r.free ? " is-free" : ""}${r.off ? " is-off" : ""}`}
-            onMouseEnter={() => setHover(i)}
-            onClick={() => choose(r)}
-          >
-            <span className="strip-row-tick" aria-hidden>
-              {r.current ? "✓" : ""}
-            </span>
-            <span className="strip-row-text">
-              <span className="strip-row-label">{r.label}</span>
-              <span className="strip-row-line">{r.line}</span>
-              {r.note && !g.tight && <span className="strip-row-note">{r.note}</span>}
-            </span>
-            {r.key && <kbd className="strip-row-key">{r.key}</kbd>}
-          </button>
-        );
-      })}
-    </div>
-  );
-
   return createPortal(
     <div
       ref={el}
@@ -247,7 +177,7 @@ export function StripMenu(p: {
               Cancel
             </button>
             <button type="button" className="btn btn-primary" onClick={() => choose(asking)}>
-              {asking.ask.yes ?? "Switch"} <kbd>↵</kbd>
+              Switch <kbd>↵</kbd>
             </button>
           </div>
         </div>
@@ -259,7 +189,37 @@ export function StripMenu(p: {
               {p.sub && <span className="strip-menu-sub">{p.sub}</span>}
             </div>
           )}
-          {p.groups.filter((g) => !g.apart).map(group)}
+          {p.groups.map((g, gi) => (
+            <div key={g.head ?? gi} role="group" aria-label={g.head ?? undefined} className={g.tight ? "strip-tight" : undefined}>
+              {g.head && <div className="strip-menu-group">{g.head}</div>}
+              {g.scale && <Scale rows={g.rows} from={rows.indexOf(g.rows[0])} hover={hover} onHover={setHover} onPick={choose} />}
+              {(g.scale ? [] : g.rows).map((r) => {
+                const i = rows.indexOf(r);
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={r.current}
+                    tabIndex={-1}
+                    className={`strip-row${i === hover ? " is-hover" : ""}${r.free ? " is-free" : ""}`}
+                    onMouseEnter={() => setHover(i)}
+                    onClick={() => choose(r)}
+                  >
+                    <span className="strip-row-tick" aria-hidden>
+                      {r.current ? "✓" : ""}
+                    </span>
+                    <span className="strip-row-text">
+                      <span className="strip-row-label">{r.label}</span>
+                      <span className="strip-row-line">{r.line}</span>
+                      {r.note && !g.tight && <span className="strip-row-note">{r.note}</span>}
+                    </span>
+                    <kbd className="strip-row-key">{r.key}</kbd>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
           {p.footer.length > 0 && (
             <div className="strip-menu-foot" title={p.hint ?? undefined}>
               {p.footer.map((f) => (
@@ -267,7 +227,6 @@ export function StripMenu(p: {
               ))}
             </div>
           )}
-          {p.groups.filter((g) => g.apart).map(group)}
         </>
       )}
     </div>,
