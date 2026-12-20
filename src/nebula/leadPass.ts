@@ -32,8 +32,8 @@ export function decidePass(a: Extract<LeadAction, { kind: "pass" }>, targets: re
 }
 
 /** The top lead's reply: its PASS lines forwarded through `forward`
- *  (enqueue(), batched with the project lead's other lines); its START,
- *  NUDGE and ASK lines ignored. The reports go back to the top lead. */
+ *  (enqueue(), batched with the project lead's other lines); any other
+ *  action line refused. The reports go back to the top lead. */
 export async function runPasses(
   actions: LeadAction[],
   targets: readonly PassTarget[],
@@ -41,7 +41,10 @@ export async function runPasses(
 ): Promise<Report[]> {
   const out: Report[] = [];
   for (const a of actions) {
-    if (a.kind !== "pass") continue;
+    if (a.kind !== "pass") {
+      out.push({ kind: "refused", action: a, reason: a.kind === "unread" ? a.why : "the top lead acts only through project leads" });
+      continue;
+    }
     const d = decidePass(a, targets);
     if (!d.ok) {
       out.push({ kind: "refused", action: a, reason: d.reason });

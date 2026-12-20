@@ -6,16 +6,31 @@
 // page's icon (EmptyIcons.tsx), one sentence on what goes there, and the next
 // step as one button. The push arrow and the changed-files page are here too,
 // so they're drawn one way.
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { AgentKind } from "../nebula/types";
 import { EmptyIcon, type EmptyIconName } from "./EmptyIcons";
 
+/** What App's New task box opens on: a worktree that's there, a task begun. */
+type Open = (worktree?: string, seed?: { task: string; kind: AgentKind }) => void;
+
 /** New task from anywhere, for an empty state's next step: App opens the
  *  box, as ⌘N does. */
-export const NEW_TASK = "observatory:new-task";
+const NEW_TASK = "observatory:new-task";
 export const newTask = () => window.dispatchEvent(new Event(NEW_TASK));
 /** The same box on a worktree that's there already, with the task begun. */
 export const newTaskIn = (worktree: string, seed: { task: string; kind: AgentKind }) => window.dispatchEvent(new CustomEvent(NEW_TASK, { detail: { worktree, seed } }));
+
+/** App opens the box when it's asked for elsewhere. */
+export function useNewTaskAsked(open: Open) {
+  useEffect(() => {
+    const on = (e: Event) => {
+      const at = (e as CustomEvent<{ worktree: string; seed: { task: string; kind: AgentKind } } | null>).detail;
+      open(at?.worktree, at?.seed);
+    };
+    window.addEventListener(NEW_TASK, on);
+    return () => window.removeEventListener(NEW_TASK, on);
+  }, [open]);
+}
 
 export type MarkKind = "good" | "bad" | "ask" | "pending" | "clock" | "none";
 

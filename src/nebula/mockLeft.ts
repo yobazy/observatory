@@ -7,7 +7,15 @@ import type { Worktree } from "./types";
 
 const tree = (id: string, folder: string, branch: string, sort_order: number): Worktree => ({ id, project_id: "p0", path: `/Users/dev/code/storefront-worktrees/${folder}`, branch, is_main: false, sort_order });
 
-export const LEFT_TREES: Worktree[] = [tree("w5", "gift-cards", "gift-cards", 5), tree("w6", "review-119", "detached @ 9e41c07", 6), tree("w7", "size-guide", "size-guide", 7)];
+/** storefront's worktrees past its first. */
+export const LEFT_TREES: Worktree[] = [
+  tree("w2", "stripe-webhooks", "stripe-webhooks", 2),
+  tree("w3", "search-facets", "search-facets", 3),
+  tree("w4", "checkout-motion", "dev/checkout-motion", 4),
+  tree("w5", "gift-cards", "gift-cards", 5),
+  tree("w6", "review-119", "detached @ 9e41c07", 6),
+  tree("w7", "size-guide", "size-guide", 7),
+];
 
 export function leftPr(worktreeId: string) {
   if (worktreeId !== "w7") return { kind: "none" as const };

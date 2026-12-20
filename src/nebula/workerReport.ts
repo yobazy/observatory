@@ -121,7 +121,8 @@ export const replyMessage = (answer: string) => `Your lead answers: ${answer.tri
 // ---- stopping without a report ----
 
 /** Why a lead-started task is escalated: its CLI exited, or its thread is
- *  gone (deleted or archived) without a report. */
+ *  gone without a report. One that was archived, or whose PR had merged with
+ *  it at rest, was closed on purpose and isn't lost (closedNow()). */
 export type Stop = "exited" | "lost";
 
 /** How long after a stop the report may still land (the last reply is read
@@ -150,19 +151,85 @@ export interface WorkerView {
   /** When its CLI was seen to exit: a SessionEnd hook, or a session that
    *  ended with an error code. */
   exitedAt?: number;
-  /** When its thread was first seen missing or archived. */
+  /** When its thread was first seen missing. */
   goneAt?: number;
+  /** It was closed on purpose when last seen (closedNow()). */
+  closed?: boolean;
   reported: boolean;
   /** When its latest report was read. */
   reportedAt?: number;
   escalated?: Stop;
 }
 
+/** Whether a thread seen now is closed on purpose: archived (by the lead's
+ *  ARCHIVE, by you, or by the app), or at rest with its PR merged, which is
+ *  when the app removes its worktree and the thread with it. Kept on the
+ *  task, since a thread that's gone can't be asked. */
+export function closedNow(agent: { archived: boolean; status: string }, prState: string | undefined): boolean {
+  return agent.archived || (prState === "merged" && !["fresh", "running", "needs_feedback"].includes(agent.status));
+}
+
+/** What a look at a task's thread changes on its record: when it went
+ *  missing, and whether it had been closed by then. */
+export function goneMarks(
+  rec: { at: number; goneAt?: number; closed?: boolean },
+  agent: { archived: boolean; status: string } | undefined,
+  prState: string | undefined,
+  now: number,
+  arrivalMs: number,
+): { goneAt?: number; closed?: boolean } {
+  if (!agent) return rec.goneAt === undefined && now - rec.at > arrivalMs ? { goneAt: now } : {};
+  const closed = closedNow(agent, prState);
+  return { ...(rec.goneAt !== undefined ? { goneAt: undefined } : {}), ...(closed !== !!rec.closed ? { closed } : {}) };
+}
+
+/** A reply can reach the log a moment after its thread stops: a read that
+ *  found no report looks again this long after the one before. */
+export const LOOK_AGAIN_MS = [2_000, 5_000, 15_000];
+
+/** The reads so far of a turn that ended with no report found, by the turn
+ *  (its status_changed_at). */
+export interface Looks {
+  turn: number;
+  tries: number;
+  at: number;
+}
+
+/** Whether a thread at rest is due a read of its last reply: once for each
+ *  turn (`readAt`, kept once its looks are over, so a restart between them
+ *  starts again), and again while nothing was found. `stirred`: it worked since the
+ *  last read, though its turn's time didn't move (a status the app read off
+ *  its terminal, programStatusWatch.ts). */
+export function readDue(o: { readAt?: number; turn: number; looks?: Looks; stirred?: boolean }, now: number): boolean {
+  if (o.stirred) return true;
+  if (o.readAt === o.turn) return false;
+  const l = o.looks;
+  return !l || l.turn !== o.turn || now - l.at >= LOOK_AGAIN_MS[l.tries - 1];
+}
+
+/** What's new in a reply just read (`at`: when it was said, Unix seconds):
+ *  its report, else its question. Nothing when it's the reply read last time
+ *  (`lastKey`), or, with none read since the app started, the report already
+ *  kept, unless it was said again since. */
+export function newsIn(
+  reply: { text: string; at: number } | null,
+  lastKey: string | undefined,
+  kept: (DoneReport & { at: number }) | undefined,
+): { key: string; report: DoneReport | null; question?: string } {
+  const text = reply?.text;
+  const key = reply ? `${reply.at}:${reply.text.length}:${reply.text.slice(-200)}` : "";
+  if (!reply || !text || key === lastKey) return { key, report: null };
+  const report = parseDone(text);
+  const same = (r: DoneReport) => !!kept && reply.at * 1000 <= kept.at && (["outcome", "summary", "evidence", "blockers"] as const).every((k) => r[k] === kept[k]);
+  if (report) return { key, report: lastKey === undefined && same(report) ? null : report };
+  return { key, report: null, question: parseAskLead(text).at(-1) };
+}
+
 /** Whether to escalate a task now, and why; null when it reported, was
  *  escalated already, or is still within the grace. */
 export function escalation(v: WorkerView, now: number): Stop | null {
   if (v.escalated) return null;
-  if (v.goneAt !== undefined) return !v.reported && now - v.goneAt >= ESCALATE_GRACE_MS ? "lost" : null;
+  if (v.goneAt !== undefined) return !v.reported && !v.closed && now - v.goneAt >= ESCALATE_GRACE_MS ? "lost" : null;
   // A report read before the exit (an earlier turn's, and the task was
   // nudged again since) doesn't speak for the turn the exit cut short.
   if (v.reported && (v.reportedAt === undefined || v.exitedAt === undefined || v.reportedAt >= v.exitedAt)) return null;

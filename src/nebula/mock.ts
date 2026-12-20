@@ -12,6 +12,7 @@ import { allCards, cardFor, draftCard, saveCard, saveLead } from "./cards";
 import { homeSignature, reloadBatches, type Batch, type BatchTask } from "./batch";
 import { leadActs, updateLeadActs } from "./leadActions";
 import { LEADS, leadSays } from "./mockLeads";
+import { leftPr, LEFT_TREES } from "./mockLeft";
 import { byLead, byThread, byTop, byYou, lineageRecord, reloadLineage, saveLineage, withStart, type Origin } from "./lineage";
 import type { TrafficEntry } from "./traffic";
 import { longThread } from "./mockThread";
@@ -45,9 +46,6 @@ const projects: Project[] = [
 const worktrees: Worktree[] = [
   { id: "w0", project_id: "p0", path: `${HOME}/storefront`, branch: "main", is_main: true, sort_order: 0 },
   { id: "w1", project_id: "p0", path: `${HOME}/storefront-worktrees/cart-sync`, branch: "cart-sync", is_main: false, sort_order: 1 },
-  { id: "w2", project_id: "p0", path: `${HOME}/storefront-worktrees/stripe-webhooks`, branch: "stripe-webhooks", is_main: false, sort_order: 2 },
-  { id: "w3", project_id: "p0", path: `${HOME}/storefront-worktrees/search-facets`, branch: "search-facets", is_main: false, sort_order: 3 },
-  { id: "w4", project_id: "p0", path: `${HOME}/storefront-worktrees/checkout-motion`, branch: "dev/checkout-motion", is_main: false, sort_order: 4 },
   ...LEFT_TREES,
   ...projects.slice(1).map((p, i) => ({
     id: `wm${i}`,

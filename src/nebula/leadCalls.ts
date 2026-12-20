@@ -8,9 +8,10 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { allCards, useCards } from "./cards";
 import { isPreview, send } from "./client";
-import { callState, foundLeadsCached, lastReply, leadsOf, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
+import { callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
+import { dropTurn, noteTurn, turnOf } from "./leadTurns";
 import { splitHeld } from "./leadWake";
 import { isVerdict } from "./leadChecks";
 import { askedByThread } from "./leadDesk";
@@ -128,8 +129,10 @@ export async function readLog(a: Agent | undefined): Promise<Transcript | null> 
     : await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind });
 }
 
-async function readReply(a: Agent): Promise<LeadReply | null> {
+async function readReply(a: Agent, current: () => boolean): Promise<LeadReply | null> {
   const t = await readLog(a);
+  // Its action lines go by a read of the thread as it was then (leadTurns.ts).
+  if (t && current()) noteTurn(a.id, { said: turnReplies(t.entries), of: a.status_changed_at, status: a.status });
   // A project's lead has a desk (S149); the top lead's is a chat.
   if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
   const reply = lastReply(t?.entries);
@@ -197,17 +200,36 @@ export function useLeadCalls(leads: LeadEntry[]): Record<string, Call> {
   return useMemo(() => callsFor(leads, agents), [leads, agents, v, acts, desks, queue, prs]);
 }
 
+/** How long after a lead's status moves its log is read again: a turn's last
+ *  reply can reach it after the thread shows finished. The later ones are
+ *  for a log that couldn't be read yet (its machine out of reach). */
+const AGAIN_MS = [4_000, 20_000, 90_000];
+
 /** Mount once: reads a lead's latest reply when its thread's status moves,
- *  and once more a few seconds on, since a turn's last reply can reach the
- *  log after the thread shows finished. */
+ *  and again after. */
 export function useLeadCallRunner() {
   useEffect(() => {
     const stamps = new Map<string, string>();
     const timers = new Set<number>();
-    const read = (a: Agent) =>
-      void readReply(a)
-        .then((r) => noteReply(a.id, r))
-        .catch(() => {});
+    const read = (a: Agent, stamp: string) =>
+      readReply(a, () => stamps.get(a.id) === stamp).then(
+        (r) => {
+          noteReply(a.id, r);
+          // The runner looks now, though what its chat shows hasn't changed.
+          notify();
+        },
+        () => {},
+      );
+    const later = (id: string, stamp: string, i: number) => {
+      const t = window.setTimeout(() => {
+        timers.delete(t);
+        const now = getState().agents[id];
+        if (!readable(now) || stamps.get(id) !== stamp) return;
+        if (i === 0 || !turnOf(id)) void read(now, stamp);
+        if (i + 1 < AGAIN_MS.length) later(id, stamp, i + 1);
+      }, AGAIN_MS[i] - (AGAIN_MS[i - 1] ?? 0));
+      timers.add(t);
+    };
     const tick = () => {
       const s = getState();
       if (!s.loaded) return;
@@ -217,13 +239,9 @@ export function useLeadCallRunner() {
         const stamp = `${a.status}|${a.status_changed_at}`;
         if (stamps.get(a.id) === stamp) continue;
         stamps.set(a.id, stamp);
-        read(a);
-        const t = window.setTimeout(() => {
-          timers.delete(t);
-          const now = getState().agents[a.id];
-          if (readable(now)) read(now);
-        }, 4000);
-        timers.add(t);
+        dropTurn(a.id);
+        void read(a, stamp);
+        later(a.id, stamp, 0);
       }
     };
     tick();

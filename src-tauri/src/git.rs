@@ -423,16 +423,35 @@ pub async fn local_branches(repo: PathBuf) -> Result<Vec<String>, String> {
 /// Delete a local branch after its worktree is gone, as Clean up does.
 /// `force` (`-D`) only when the caller knows its work landed — a squash
 /// merge leaves it "unmerged" to git; otherwise `-d`, which refuses to lose
-/// commits.
+/// commits. `at` is the commit that landed: a branch that isn't there (a
+/// rebase paused in its checkout leaves HEAD somewhere else) isn't forced.
 #[tauri::command]
-pub async fn delete_branch(repo: PathBuf, branch: String, force: bool) -> Result<(), String> {
+pub async fn delete_branch(
+    repo: PathBuf,
+    branch: String,
+    force: bool,
+    at: Option<String>,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        remove_branch(&repo, &branch, force, at.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn remove_branch(repo: &Path, branch: &str, force: bool, at: Option<&str>) -> Result<(), String> {
     if branch.starts_with('-') {
         return Err(format!("refusing to delete a branch named {branch}"));
     }
-    let flag = if force { "-D" } else { "-d" };
-    tauri::async_runtime::spawn_blocking(move || git(&repo, &["branch", flag, &branch]).map(|_| ()))
-        .await
-        .map_err(|e| e.to_string())?
+    let there = |at: &str| {
+        git(repo, &["rev-parse", &format!("refs/heads/{branch}")]).is_ok_and(|t| t.trim() == at)
+    };
+    let flag = if force && at.is_none_or(there) {
+        "-D"
+    } else {
+        "-d"
+    };
+    git(repo, &["branch", flag, branch]).map(|_| ())
 }
 
 /// A push can wait on the network and the remote's hooks for longer than a
