@@ -1,6 +1,7 @@
 // "Continue with…": offered under a thread's band when it stops at a usage
-// limit or is flagged stuck, on stuck rows in the triage queue, and in the
-// thread's right-click menu. The dialog lists the agents from other CLIs
+// limit or is flagged stuck, on the Read view's limit card, on stuck rows in
+// the triage queue, and in the thread's right-click menu. The model menu
+// under the reply box lists the agents too (StripMenus.tsx). The dialog lists the agents from other CLIs
 // (continuation.ts) and one click starts the pick in the same checkout
 // (continueThread.ts). The strip also links a thread to the one it was
 // continued from, and to the ones that continue it.
@@ -133,7 +134,8 @@ function ThreadLink({ id }: { id: string }) {
 }
 
 /** Under a thread's band: where it was continued from or in, and while it's
- *  stopped at a usage limit or stuck (and not continued yet), the offer. */
+ *  stopped at a usage limit or stuck (and not continued yet), the offer.
+ *  A limit's is hidden while the Read view's limit card makes it (context.css). */
 export function ContinueStrip({ agent }: { agent: Agent }) {
   const state = useAppState();
   const stuck = useStuck();
@@ -143,7 +145,7 @@ export function ContinueStrip({ agent }: { agent: Agent }) {
   const fromShown = !!from && !!state.agents[from];
   if (!fromShown && !into.length && !offer) return null;
   return (
-    <div className={`continue-strip${offer ? " is-offer" : ""}`} aria-label="Continuation">
+    <div className={`continue-strip${offer ? " is-offer" : ""}${offer?.why === "limit" ? " is-limit" : ""}${fromShown ? " is-linked" : ""}`} aria-label="Continuation">
       {fromShown && (
         <span className="continue-link">
           Continued from <ThreadLink id={from!} />
