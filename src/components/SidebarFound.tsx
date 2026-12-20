@@ -12,6 +12,7 @@ import { IndexOffer } from "./ConvoIndex";
 import { openThread } from "./ConvoSearch";
 import { Group } from "./Group";
 import { SideThreadRow } from "./SideThreadRow";
+import type { OpenMenu } from "./SessionRow";
 import { MachineTag } from "./MachineTag";
 import { StatusDot } from "./StatusDot";
 import { selectAgent } from "./selectAgent";
@@ -33,13 +34,13 @@ const named = (s: State, q: string): Agent[] =>
       .map((agent) => ({ agent, name: agent.name, kind: "thread" as const, needsYou: agent.status === "needs_feedback", isNew: agent.unseen, machine: null, recentAt: agent.status_changed_at })),
   ).map((r) => r.agent);
 
-export function SidebarFound({ query }: { query: string }) {
+export function SidebarFound({ query, onMenu }: { query: string; onMenu: OpenMenu }) {
   const q = query.trim();
   // A "#tag" is the project list's own.
-  return q.length < 2 || q.startsWith("#") ? null : <Found q={q} />;
+  return q.length < 2 || q.startsWith("#") ? null : <Found q={q} onMenu={onMenu} />;
 }
 
-function Found({ q }: { q: string }) {
+function Found({ q, onMenu }: { q: string; onMenu: OpenMenu }) {
   const state = useAppState();
   const indexes = useIndexes();
   // Which indexes can answer: one finishing searches again.
@@ -88,7 +89,7 @@ function Found({ q }: { q: string }) {
           {(rows) => (
             <div className="found-list">
               {rows.map((a) => (
-                <SideThreadRow key={a.id} agent={a} onOpen={() => (setState({ view: "sessions" }), selectAgent(a))} />
+                <SideThreadRow key={a.id} agent={a} onOpen={() => (setState({ view: "sessions" }), selectAgent(a))} onMenu={onMenu} />
               ))}
             </div>
           )}
@@ -99,7 +100,7 @@ function Found({ q }: { q: string }) {
           {(rows) => (
             <div className="found-list">
               {rows.map(({ agent, hit }) => (
-                <SaidRow key={agent.id} agent={agent} hit={hit} />
+                <SaidRow key={agent.id} agent={agent} hit={hit} onMenu={onMenu} />
               ))}
             </div>
           )}
@@ -112,11 +113,11 @@ function Found({ q }: { q: string }) {
   );
 }
 
-function SaidRow({ agent, hit }: { agent: Agent; hit: ConvoHit }) {
+function SaidRow({ agent, hit, onMenu }: { agent: Agent; hit: ConvoHit; onMenu: OpenMenu }) {
   const state = useAppState();
   const project = projectOfWorktree(state, agent.worktree_id);
   return (
-    <button className="side-row found-said" onClick={() => openThread(agent, hit.matched, hit.at)}>
+    <button className="side-row found-said" onClick={() => openThread(agent, hit.matched, hit.at)} onContextMenu={(e) => onMenu(e, { Agent: agent })}>
       <span className="side-row-name">
         <StatusDot look={statusLook(agent, statusReason(agent))} /> {agent.name}
         <MachineTag id={agent.id} />

@@ -12,6 +12,7 @@ import { ProjectDot } from "./SidebarParts";
 import { RowMeter } from "./HealthParts";
 import { selectAgent } from "./selectAgent";
 import { MachineTag } from "./MachineTag";
+import type { OpenMenu } from "./SessionRow";
 
 export function SideThreadRow({
   agent,
@@ -21,6 +22,7 @@ export function SideThreadRow({
   error,
   inProject,
   onOpen,
+  onMenu,
   children,
 }: {
   agent: Agent;
@@ -34,6 +36,8 @@ export function SideThreadRow({
   /** The second line in the error color: it stopped with an error. */
   error?: boolean;
   onOpen?: () => void;
+  /** Right-click: the thread's menu (RowMenu.tsx). */
+  onMenu?: OpenMenu;
   /** Marks after its name (priority, a flag). */
   children?: ReactNode;
 }) {
@@ -47,6 +51,7 @@ export function SideThreadRow({
       data-agent={agent.id}
       aria-current={selected ? "true" : undefined}
       onClick={onOpen ?? (() => selectAgent(agent))}
+      onContextMenu={onMenu && ((e) => onMenu(e, { Agent: agent }))}
     >
       <span className="side-row-name">
         {agent.name}
