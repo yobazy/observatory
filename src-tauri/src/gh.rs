@@ -4,6 +4,7 @@
 //! remote is an ordinary "couldn't ask", not an error to flash.
 
 pub mod issues;
+pub mod landed;
 pub mod lead;
 pub mod panel;
 pub mod review;

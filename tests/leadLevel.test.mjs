@@ -106,7 +106,6 @@ test("Given an action aimed at another project, then the app refuses it", () => 
   assert.equal(no({ kind: 'remove', branch: 'main', why: 'x' }), "that's the project's main checkout");
   assert.equal(no({ kind: 'remove', branch: 'dirty', why: 'x' }), 'dirty has uncommitted changes');
   assert.equal(no({ kind: 'remove', branch: 'live', why: 'x' }), 'a thread is still working in live');
-  assert.equal(no({ kind: 'remove', branch: 'wip', why: 'x' }), "wip's PR hasn't merged");
   assert.deepEqual(decide({ kind: 'remove', branch: 'done', why: 'x' }, ctx()), { ok: true });
   assert.equal(decide({ kind: 'remove', branch: 'done', why: 'x' }, ctx({ worktrees: { done: { main: false, merged: true, clean: undefined, busy: false } } })).reason, "couldn't tell whether done has uncommitted changes");
 });

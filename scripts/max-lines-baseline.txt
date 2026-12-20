@@ -12,7 +12,6 @@ src/components/Inbox.tsx	666
 src/components/MapView.tsx	783
 src/components/Preview.tsx	785
 src/components/Settings.tsx	813
-src/nebula/leadRunner.ts	692
 src/nebula/mock.ts	1029
 src/nebula/replycard.ts	635
 src/nebula/router.ts	622

@@ -13,13 +13,15 @@ import { NEEDS_YOU_REASONS } from "./needsYouWhy";
 import { handToBranch } from "./queue";
 import { queueBy, readHandoffs, reviewPrompt, writeHandoff, type ReviewHandoff, type ReviewThread } from "./prReview";
 import { foldPr, type PullRequest } from "./prFold.ts";
+import { afterLookup } from "./prKept.ts";
 
 export { foldPr, type Checks, type PullRequest } from "./prFold.ts";
 
-export type PrState =
+export type PrState = { /** The branch it was looked up for. */ branch?: string } & (
   | { kind: "found"; pr: PullRequest; at: number }
   | { kind: "none"; at: number }
-  | { kind: "unavailable"; reason: string; at: number };
+  | { kind: "unavailable"; reason: string; at: number }
+);
 
 type Lookup =
   | { kind: "found"; pr: Record<string, unknown> }
@@ -72,9 +74,9 @@ export async function refreshPrs(ids: string[], minAge = 0) {
   const worker = async () => {
     for (let id = queue.shift(); id; id = queue.shift()) {
       const wt = getState().worktrees[id];
-      const result = wt ? await lookup(wt) : null;
+      const result = wt ? { ...(await lookup(wt)), branch: wt.branch } : null;
       inFlight.delete(id);
-      if (result) setState((st) => ({ prs: { ...st.prs, [id!]: result } }));
+      if (result) setState((st) => ({ prs: { ...st.prs, [id!]: afterLookup(st.prs[id!], result) } }));
     }
   };
   await Promise.all(Array.from({ length: Math.min(MAX_PARALLEL, todo.length) }, worker));

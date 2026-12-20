@@ -498,8 +498,10 @@ Node 20+ and Rust (offering to install what's missing), installs nebula at the p
   repo (not a fork), merge cleanly and have every check passed on its latest commit, and only
   that commit is merged. Drafts, and branches that merge through a queue, are left to you.
 - **Every action line gets an answer.** One the app can't read, one inside a code block that never
-  closes, or one you wrote over before it ran is refused with the reason. REMOVE takes a worktree's
-  name or its full path.
+  closes, or one that a message from you or a change of level overtook is refused with the reason.
+- **REMOVE** takes a worktree's name or its full path. When the app doesn't know that the work
+  there merged, it asks GitHub: the commit checked out must be in main or in a merged PR's final
+  head, with nothing uncommitted and no thread at work there.
 - **A lead hears "lost" only for a thread that vanished**, not one that was archived or cleaned up
   after its PR merged, and "finished" for a Codex thread only once its log says the turn ended.
 - **Hand a task to another project**: an agent can open

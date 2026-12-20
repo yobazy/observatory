@@ -17,8 +17,8 @@ import { findWorktree, type WorktreeFacts } from "./leadWorktrees.ts";
 export { archiveRefusal } from "./leadReport.ts";
 export { ARRIVAL_MS, startedState, type StartedState } from "./leadTaskState.ts";
 export { decidePass, passLine, runPasses, type PassTarget } from "./leadPass.ts";
+export { replyToAct } from "./leadTurns.ts";
 export { askLines, parseActions, validBranch, withoutActions } from "./leadLines.ts";
-import type { AgentStatus } from "./types";
 import type { DoneReport, Stop } from "./workerReport.ts";
 
 export type LeadAction =
@@ -114,7 +114,6 @@ export function decide(a: LeadAction, c: DecideContext): Decision {
     if (typeof found === "string") return no(found);
     const { name, facts: w } = found;
     if (w.main) return no("that's the project's main checkout");
-    if (!w.merged) return no(`${name}'s PR hasn't merged`);
     if (w.clean === undefined) return no(`couldn't tell whether ${name} has uncommitted changes`);
     if (!w.clean) return no(`${name} has uncommitted changes`);
     if (w.busy) return no(`a thread is still working in ${name}`);
@@ -214,46 +213,6 @@ export function reportLine(r: Report): string {
   return line.length <= MAX_LINE ? line : `${line.slice(0, MAX_LINE - 1)}…`;
 }
 
-// ---- which turn to act on ----
-
-/** A reply as it's acted on: its place in the log, its words, when it was
- *  said (Unix seconds), and everything the lead said up to it, itself last
- *  (leadChat.ts turnReplies()). */
-export interface ActReply {
-  n: number;
-  text: string;
-  at?: number;
-  turn?: readonly { n: number; text: string; at: number; since?: "app" | "words" }[];
-}
-
-/** Why an action line from before the lead was written to isn't carried
- *  out: what came after may have changed it. */
-export const OVERTAKEN = "you were sent a message before Observatory got to it; write it again if it still holds";
-
-/** The reply to act on: a lead's turn that's ended (its thread at rest),
- *  with what it has said since the one acted on last, oldest first. That's
- *  its last turn and any before it that only Observatory's own lines came
- *  after (queued ones go in as a turn ends, before it's read here); one
- *  that words came after is `overtaken`, to refuse. Null when there's nothing new, so the same turn seen on two polls
- *  acts once. A session that started over numbers its messages from 0
- *  again: one said later than `actedAt` is new all the same. */
-export function replyToAct(
-  lead: { status: AgentStatus; archived: boolean } | undefined,
-  reply: ActReply | null | undefined,
-  acted: number | undefined,
-  actedAt?: number,
-): (ActReply & { texts: string[]; overtaken: string[] }) | null {
-  if (!lead || lead.archived || !reply) return null;
-  if (lead.status === "running" || lead.status === "fresh") return null;
-  const isNew = (r: { n: number; at?: number }) => acted === undefined || r.n > acted || (actedAt !== undefined && (r.at ?? 0) > actedAt);
-  if (!isNew(reply)) return null;
-  const said: NonNullable<ActReply["turn"]> = reply.turn?.length ? reply.turn : [{ ...reply, at: reply.at ?? 0 }];
-  // With nothing acted on yet there's no telling how old an earlier turn is.
-  const fresh = said.filter((r) => isNew(r) && (acted !== undefined || !r.since));
-  const pick = (late: boolean) => fresh.filter((r) => (r.since === "words") === late).map((r) => r.text);
-  return { ...reply, texts: pick(false), overtaken: pick(true) };
-}
-
 // ---- carrying them out ----
 
 /** What carrying out a reply's actions needs from the app. */
@@ -272,8 +231,13 @@ export interface RunDeps {
   name: (agentId: string) => string;
   /** Archive a thread (it said ✅ Safe to close). */
   archive: (agentId: string) => Promise<unknown> | void;
-  /** Remove a worktree, by its folder's path (its name when that isn't known). */
-  remove: (where: string) => Promise<unknown>;
+  /** Ask GitHub whether a worktree's work is in main or a merged PR, when
+   *  the app's record doesn't say (leadLanded.ts): the commit it's at, or
+   *  throws with why not. */
+  landed: (where: string) => Promise<string>;
+  /** Remove a worktree, by its folder's path (its name when that isn't
+   *  known), still at `head` (unset: the commit the app has it at). */
+  remove: (where: string, head?: string) => Promise<unknown>;
   /** Merge a PR, by number, if GitHub has it ready now (leadMerge.ts). */
   merge: (pr: number) => Promise<unknown>;
   /** Why the user can't be asked to merge a PR, from GitHub, or null. */
@@ -329,7 +293,12 @@ async function carryOut(a: LeadAction, c: DecideContext, deps: RunDeps, out: Run
     case "remove": {
       const found = findWorktree(a.branch, c.worktrees);
       if (typeof found === "string") throw new Error(found);
-      await deps.remove(found.facts.path ?? found.name);
+      const where = found.facts.path ?? found.name;
+      const head = found.facts.merged ? undefined : await deps.landed(where);
+      // A thread may have gone to work there while GitHub was asked.
+      const still = decide(a, deps.context());
+      if (!still.ok) throw new Error(still.reason);
+      await deps.remove(where, head);
       return done({ kind: "removed", branch: found.name }, `Removed ${found.name}`);
     }
     case "merge":
@@ -452,6 +421,10 @@ export interface LeadActs {
   /** The last reply acted on, by lead, and when it was said (Unix seconds). */
   acted: Record<string, number>;
   actedAt: Record<string, number>;
+  /** When each lead's level last changed (Unix seconds): what it wrote before goes by neither. */
+  levelAt: Record<string, number>;
+  /** The actions being carried out for a lead now, by name, so a restart can say they were cut short. */
+  doing: Record<string, string[]>;
   nudges: Nudge[];
   /** Asks answered, by askKey(). */
   answered: string[];
@@ -463,7 +436,7 @@ export interface LeadActs {
 }
 
 const KEY = "observatory.leadActions";
-const EMPTY: LeadActs = { acted: {}, actedAt: {}, nudges: [], answered: [], outcomes: {}, history: [], tasks: [] };
+const EMPTY: LeadActs = { acted: {}, actedAt: {}, levelAt: {}, doing: {}, nudges: [], answered: [], outcomes: {}, history: [], tasks: [] };
 /** Asks and nudges kept: enough for the hour and for the dialogue. */
 const KEEP = 200;
 
@@ -476,6 +449,8 @@ function load(): LeadActs {
     return {
       acted: raw.acted && typeof raw.acted === "object" ? raw.acted : {},
       actedAt: raw.actedAt && typeof raw.actedAt === "object" ? raw.actedAt : {},
+      levelAt: raw.levelAt && typeof raw.levelAt === "object" ? raw.levelAt : {},
+      doing: Object.fromEntries(Object.entries(raw.doing && typeof raw.doing === "object" ? raw.doing : {}).filter(([, x]) => Array.isArray(x))) as Record<string, string[]>,
       nudges: arr<Nudge>(raw.nudges).filter((n) => n && typeof n.agentId === "string" && typeof n.at === "number"),
       answered: arr<string>(raw.answered).filter((s) => typeof s === "string"),
       outcomes: raw.outcomes && typeof raw.outcomes === "object" ? raw.outcomes : {},

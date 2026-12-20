@@ -23,7 +23,6 @@ const {
   nudgesWithin,
   parseActions,
   reloadLeadActs,
-  replyToAct,
   reportLine,
   runActions,
   runPasses,
@@ -132,28 +131,11 @@ test("Given a NUDGE to a thread in the lead's project it goes through enqueue();
   assert.deepEqual(sent, []);
 });
 
-test('Given the same finished lead turn seen on two polls, then its actions run once', () => {
+test('Given a reply acted on, it stays so over a restart', () => {
   reloadLeadActs();
-  const lead = { status: 'finished', archived: false };
-  const reply = { n: 8, text: REPLY };
-  const runs = [];
-  const poll = () => {
-    const r = replyToAct(lead, reply, leadActs().acted.lead1);
-    if (!r) return;
-    markActed('lead1', r.n);
-    runs.push(parseActions(r.text).length);
-  };
-  poll();
-  poll();
-  assert.deepEqual(runs, [8]);
-  // A new reply acts again; a lead mid-turn, archived or with no reply doesn't.
-  assert.ok(replyToAct(lead, { n: 9, text: 'x' }, 8));
-  assert.equal(replyToAct({ status: 'running', archived: false }, { n: 9, text: 'x' }, 8), null);
-  assert.equal(replyToAct({ status: 'finished', archived: true }, { n: 9, text: 'x' }, 8), null);
-  assert.equal(replyToAct(lead, null, 8), null);
-  // Kept across a reload, so a restart doesn't run it again.
+  markActed('lead1', 8, 500);
   reloadLeadActs();
-  assert.equal(replyToAct(lead, reply, leadActs().acted.lead1), null);
+  assert.deepEqual([leadActs().acted.lead1, leadActs().actedAt.lead1], [8, 500]);
 });
 
 const thread = (id, over = {}) => ({ id, projectId: 'p1', status: 'finished', archived: false, failed: null, pr: 12, ...over });
@@ -506,7 +488,7 @@ test("Given leadPrompt(), every level is told REPORT, and only Observatory's own
   assert.ok(!isObservatory({ name: 'career-ops', repo_path: '/data/repos/career-ops' }) && !isObservatory({ name: 'x', repo_path: '/r/observatory-site' }));
 });
 
-test('Given a moment worktree left detached on its merge commit, worktreeFacts() names it by its folder and counts it merged, so REMOVE <folder> goes through; one holding commits main lacks is refused', () => {
+test('Given a moment worktree left detached on its merge commit, worktreeFacts() names it by its folder and counts it merged, so REMOVE <folder> goes through; one holding commits main lacks is not known to have merged', () => {
   const wt = (id, branch, path) => ({ id, project_id: 'p1', path, branch, is_main: false });
   const clean = { staged: 0, unstaged: 0, untracked: 0, conflicted: 0 };
   const s = {
@@ -516,8 +498,8 @@ test('Given a moment worktree left detached on its merge commit, worktreeFacts()
       w3: wt('w3', 'fix-login', '/r-worktrees/fix-login'),
       w4: { ...wt('w4', 'main', '/r'), is_main: true, project_id: 'p2' },
     },
-    prs: { w3: { kind: 'found', pr: { state: 'merged' } } },
-    git: { w1: { ...clean, baseAhead: 0 }, w2: { ...clean, baseAhead: 2 }, w3: { ...clean, baseAhead: 0 } },
+    prs: { w3: { kind: 'found', pr: { state: 'merged', headOid: 'c3' } } },
+    git: { w1: { ...clean, baseAhead: 0 }, w2: { ...clean, baseAhead: 2 }, w3: { ...clean, baseAhead: 2, head: 'c3' } },
     agents: { a1: { worktree_id: 'w1', archived: false, status: 'finished' } },
   };
   const worktrees = worktreeFacts(s, 'p1');
@@ -526,7 +508,8 @@ test('Given a moment worktree left detached on its merge commit, worktreeFacts()
   const remove = (branch) => decide({ kind: 'remove', branch, why: 'merged' }, ctx({ level: 4, worktrees }));
   assert.deepEqual(remove('phone-attach-media'), { ok: true });
   assert.deepEqual(remove('fix-login'), { ok: true });
-  assert.deepEqual(remove('half-done'), { ok: false, reason: "half-done's PR hasn't merged" });
+  // Not merged by the app's own record: GitHub is asked before it goes.
+  assert.equal(worktrees['half-done'].merged, false);
 });
 
 test("Given a thread that said ✅ Safe to close, a lead's ARCHIVE takes its own task at once, leaves anyone else's 30 minutes to be read, waits while it's open, and never takes one you pinned, flagged, queued a prompt for or left a draft in", async () => {

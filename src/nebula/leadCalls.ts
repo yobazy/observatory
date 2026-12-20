@@ -11,6 +11,7 @@ import { isPreview, send } from "./client";
 import { callState, foundLeadsCached, lastReply, leadsOf, turnReplies, markSeenInChat, QUIET, seenCovers, seenInChat, type Call, type LeadEntry, type LeadPlaces, type LeadReply } from "./leadChat";
 import { leadActs, useLeadActs } from "./leadActions";
 import { deskRecord, noteDesk, useDeskRecords, waitingOnYou } from "./leadDeskStore";
+import { noteTurn, turnOf } from "./leadTurns";
 import { splitHeld } from "./leadWake";
 import { isVerdict } from "./leadChecks";
 import { askedByThread } from "./leadDesk";
@@ -44,7 +45,7 @@ export function noteReply(agentId: string, reply: LeadReply | null) {
   // it last said to you stays its latest.
   if (reply && isVerdict(reply.text)) return;
   const was = replies[agentId];
-  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou) && (was.turn?.length ?? 1) >= (reply.turn?.length ?? 1))) return;
+  if (was === reply || (was && reply && was.n === reply.n && was.text === reply.text && (reply.toYou === undefined || was.toYou === reply.toYou))) return;
   replies = { ...replies, [agentId]: reply };
   notify();
 }
@@ -130,11 +131,13 @@ export async function readLog(a: Agent | undefined): Promise<Transcript | null> 
 
 async function readReply(a: Agent): Promise<LeadReply | null> {
   const t = await readLog(a);
+  // Its action lines go by a read of the thread as it was then (leadTurns.ts).
+  if (t) noteTurn(a.id, { said: turnReplies(t.entries), of: a.status_changed_at });
   // A project's lead has a desk (S149); the top lead's is a chat.
   if (getState().prefs.topLead?.agentId !== a.id) noteDesk(a.id, t?.entries);
   const reply = lastReply(t?.entries);
   const before = reply && [...(t?.entries ?? [])].reverse().find((e) => e.kind === "you" && e.n < reply.n);
-  return reply && { ...reply, turn: turnReplies(t?.entries), toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
+  return reply && { ...reply, toYou: !!before && before.n > 0 && !!splitHeld(before.text).words.trim() && !askedByThread(before.text) };
 }
 
 /** Where each lead runs and the project it's listed under (S44). */
@@ -197,17 +200,36 @@ export function useLeadCalls(leads: LeadEntry[]): Record<string, Call> {
   return useMemo(() => callsFor(leads, agents), [leads, agents, v, acts, desks, queue, prs]);
 }
 
+/** How long after a lead's status moves its log is read again: a turn's last
+ *  reply can reach it after the thread shows finished. The later ones are
+ *  for a log that couldn't be read yet (its machine out of reach). */
+const AGAIN_MS = [4_000, 20_000, 90_000];
+
 /** Mount once: reads a lead's latest reply when its thread's status moves,
- *  and once more a few seconds on, since a turn's last reply can reach the
- *  log after the thread shows finished. */
+ *  and again after. */
 export function useLeadCallRunner() {
   useEffect(() => {
     const stamps = new Map<string, string>();
     const timers = new Set<number>();
     const read = (a: Agent) =>
-      void readReply(a)
-        .then((r) => noteReply(a.id, r))
-        .catch(() => {});
+      readReply(a).then(
+        (r) => {
+          noteReply(a.id, r);
+          // The runner looks now, though what its chat shows hasn't changed.
+          notify();
+        },
+        () => {},
+      );
+    const later = (id: string, stamp: string, i: number) => {
+      const t = window.setTimeout(() => {
+        timers.delete(t);
+        const now = getState().agents[id];
+        if (!readable(now) || stamps.get(id) !== stamp) return;
+        if (i === 0 || turnOf(id)?.of !== now.status_changed_at) void read(now);
+        if (i + 1 < AGAIN_MS.length) later(id, stamp, i + 1);
+      }, AGAIN_MS[i] - (AGAIN_MS[i - 1] ?? 0));
+      timers.add(t);
+    };
     const tick = () => {
       const s = getState();
       if (!s.loaded) return;
@@ -217,13 +239,8 @@ export function useLeadCallRunner() {
         const stamp = `${a.status}|${a.status_changed_at}`;
         if (stamps.get(a.id) === stamp) continue;
         stamps.set(a.id, stamp);
-        read(a);
-        const t = window.setTimeout(() => {
-          timers.delete(t);
-          const now = getState().agents[a.id];
-          if (readable(now)) read(now);
-        }, 4000);
-        timers.add(t);
+        void read(a);
+        later(a.id, stamp, 0);
       }
     };
     tick();

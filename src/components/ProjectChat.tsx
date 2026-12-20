@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { markLeadSeen, noteReply, openLeadChat, useChatLead, useLeadCalls, useLeadReply } from "../nebula/leadCalls";
-import { lastReply, QUIET, turnReplies, type LeadEntry } from "../nebula/leadChat";
+import { lastReply, QUIET, type LeadEntry } from "../nebula/leadChat";
 import { chatItems, chatPreview, leadActivity, liveReply, readsScreen, runStarts, splitAsks } from "../nebula/projectChat";
 import { draftFor, keepDraft } from "../nebula/drafts";
 import { enqueue } from "../nebula/queue";
@@ -105,10 +105,7 @@ function Chat({ lead, agent }: { lead: LeadEntry; agent: Agent }) {
   const state = useAppState();
   const t = useTranscript(agent);
   const entries = t?.entries;
-  const reply = useMemo(() => {
-    const last = lastReply(entries);
-    return last && { ...last, turn: turnReplies(entries) };
-  }, [entries]);
+  const reply = useMemo(() => lastReply(entries), [entries]);
   const wt = state.worktrees[agent.worktree_id];
 
   // Opening the chat (or a reply landing while it's open) is seeing it.

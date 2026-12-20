@@ -11,6 +11,7 @@ import { foldPr, type Checks } from "./prFold.ts";
 /** A PR as GitHub has it now. */
 export interface RepoPr {
   number: number;
+  url: string;
   /** The project's repo, as GitHub names it: "acme/shop". */
   repo: string;
   /** Its address is in that repo. */
@@ -25,6 +26,8 @@ export interface RepoPr {
   rollup: string | null;
   checks: Checks;
   failing: string[];
+  /** A check did run: not every one was skipped. */
+  ran: boolean;
   /** MERGEABLE, CONFLICTING or UNKNOWN. */
   mergeable: string;
   /** CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, UNKNOWN… */
@@ -47,9 +50,11 @@ export function foldRepoPr(answer: unknown): RepoPr | null {
   const nodes = obj(pr.commits).nodes;
   const commit = obj(obj(Array.isArray(nodes) ? nodes[nodes.length - 1] : null).commit);
   const rollup = commit.statusCheckRollup ? obj(commit.statusCheckRollup) : null;
-  const folded = foldPr({ ...pr, statusCheckRollup: obj(rollup?.contexts).nodes });
+  const contexts = obj(rollup?.contexts).nodes;
+  const folded = foldPr({ ...pr, statusCheckRollup: contexts });
   return {
     number: folded.number,
+    url: folded.url,
     repo,
     ours: same(/^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+$/.exec(str(pr.url))?.[1] ?? ""),
     fork: pr.isCrossRepository !== false || !same(str(obj(pr.headRepository).nameWithOwner)),
@@ -60,6 +65,7 @@ export function foldRepoPr(answer: unknown): RepoPr | null {
     rollup: rollup ? str(rollup.state) : null,
     checks: folded.checks,
     failing: folded.failing,
+    ran: Array.isArray(contexts) && contexts.some((c) => [obj(c).conclusion, obj(c).state].includes("SUCCESS")),
     mergeable: str(pr.mergeable),
     mergeState: str(pr.mergeStateStatus),
     queue: pr.isMergeQueueEnabled !== false,
@@ -95,6 +101,7 @@ export function mergeRefusal(pr: RepoPr | null, number: number): string | null {
   if (pr.failing.length) return `${unpassed}: ${pr.failing.slice(0, 5).join(", ")} failed`;
   if (pr.checks === "pending") return `${unpassed}: some are still running`;
   if (pr.rollup !== "SUCCESS") return unpassed;
+  if (!pr.ran) return `${n}'s checks were all skipped, so nothing has checked it`;
   if (pr.queue) return `${n}'s base branch merges through a queue, so it's the user's to merge`;
   if (undecided(pr)) return `GitHub hasn't worked out whether ${n} merges cleanly; try again in a minute`;
   if (pr.mergeState === "BLOCKED") return `GitHub won't merge ${n} yet: its base branch's rules aren't met (a review, say)`;
@@ -110,6 +117,8 @@ export interface MergeDeps {
   /** Merge it, only while its branch is still at `head`. */
   merge: (number: number, head: string) => Promise<unknown>;
   wait: (ms: number) => Promise<unknown>;
+  /** Why the lead may not merge any more, asked right before it, or null. */
+  may: () => string | null;
 }
 
 /** How often a PR GitHub hasn't decided on, or still shows open after its
@@ -127,6 +136,8 @@ export async function mergeByNumber(number: number, deps: MergeDeps): Promise<vo
   }
   const why = mergeRefusal(pr, number);
   if (why || !pr) throw new Error(why ?? `no open PR #${number} in this project`);
+  const stopped = deps.may();
+  if (stopped) throw new Error(stopped);
   await deps.merge(number, pr.head);
   for (let i = 0; i < LOOKS; i++) {
     if (i) await deps.wait(LOOK_MS);

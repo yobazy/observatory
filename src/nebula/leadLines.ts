@@ -5,7 +5,25 @@
 // under plain Node.
 import type { LeadAction } from "./leadActions.ts";
 
-const FENCE = /^\s*(```|~~~)/;
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
+
+/** Whether a line is inside a code block, read line by line: "fence" for one
+ *  that opens or closes it. A block ends at a bare fence of its own kind, at
+ *  least as long as the one that opened it, so one can show another. */
+function fences(): (raw: string) => "in" | "out" | "fence" {
+  let open: string | null = null;
+  return (raw) => {
+    const m = raw.match(FENCE);
+    if (open === null) {
+      if (!m) return "out";
+      open = m[1];
+      return "fence";
+    }
+    if (!m || m[1][0] !== open[0] || m[1].length < open.length || m[2].trim()) return "in";
+    open = null;
+    return "fence";
+  };
+}
 // A line may sit in a list ("- START …"); the keywords are case-sensitive.
 const LEAD_IN = /^\s*(?:[-*•]\s+)?/;
 const START = /^START (\S+): (\S.*)$/;
@@ -64,11 +82,11 @@ const FORMS: [keyword: string, form: string][] = [
 ];
 
 /** What follows the keyword of a line meant as an action: up to three words
- *  and a colon, or one word and nothing more, or a dash where the colon
- *  goes. A sentence that only starts with the keyword ("MERGE #12 was
+ *  and a colon, or one word and nothing more, or a dash or a bracket where the
+ *  colon goes. A sentence that only starts with the keyword ("MERGE #12 was
  *  refused because…") isn't one: refusing it would have the lead explain
  *  itself in another, over and over. */
-const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+[-–—]\s|:)/;
+const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-–—]\s|\()|:)/;
 
 /** How a line meant as an action should have been written, or null for
  *  plain words. */
@@ -86,8 +104,10 @@ export function parseActions(text: string): LeadAction[] {
   const out: LeadAction[] = [];
   // The lines since the last fence opened, in case nothing closes it.
   let fenced: string[] | null = null;
+  const at = fences();
   for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
-    if (FENCE.test(raw)) {
+    const where = at(raw);
+    if (where === "fence") {
       fenced = fenced ? null : [];
       continue;
     }
@@ -115,10 +135,9 @@ const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) 
  *  code fence holds stay, as parseActions() leaves them too. */
 export function withoutActions(text: string): string {
   const out: string[] = [];
-  let fenced = false;
+  const at = fences();
   for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
-    if (FENCE.test(raw)) fenced = !fenced;
-    else if (!fenced && ACTION_LINE.test(raw.replace(LEAD_IN, ""))) continue;
+    if (at(raw) === "out" && ACTION_LINE.test(raw.replace(LEAD_IN, ""))) continue;
     out.push(raw);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();

@@ -18,7 +18,7 @@ function worktreesOn(projectId: string, number: number): { wt: Worktree; pr: Pul
 }
 
 /** The project's GitHub, through its main checkout. */
-function github(projectId: string): MergeDeps {
+function github(projectId: string): Omit<MergeDeps, "may"> {
   const main = Object.values(getState().worktrees).find((w) => w.project_id === projectId && w.is_main);
   if (!main) throw new Error("the project has no main checkout to ask GitHub from");
   const ask = <T>(cmd: string, args: Record<string, unknown>) =>
@@ -34,8 +34,9 @@ function github(projectId: string): MergeDeps {
 }
 
 /** Merge the project's PR `number` if GitHub has it ready now; throws with
- *  the reason when it isn't. */
-export async function mergeForLead(projectId: string, number: number): Promise<void> {
+ *  the reason when it isn't. `may` is asked right before the merge: why the
+ *  lead may not any more, or null. */
+export async function mergeForLead(projectId: string, number: number, may: () => string | null = () => null): Promise<void> {
   if (isPreview()) {
     const [on] = worktreesOn(projectId, number);
     if (!on) throw new Error(`no open PR #${number} in this project`);
@@ -43,7 +44,7 @@ export async function mergeForLead(projectId: string, number: number): Promise<v
     return;
   }
   try {
-    await mergeByNumber(number, github(projectId));
+    await mergeByNumber(number, { ...github(projectId), may });
   } finally {
     // What the sidebar shows of it catches up, merged or not.
     void refreshPrs(worktreesOn(projectId, number).map((o) => o.wt.id));
@@ -57,10 +58,18 @@ export async function askableForLead(projectId: string, number: number): Promise
 }
 
 /** Your Yes to a lead's ASK merge. A PR on a worktree here merges as its
- *  Merge button does, at the commit you could see; any other has to be
- *  ready on GitHub, as for the lead's own MERGE. */
+ *  Merge button does, whatever its checks say, at the commit you could see;
+ *  any other has to be ready on GitHub, as for the lead's own MERGE. Either
+ *  way it's the project's own repo's: in a fork's checkout, a worktree's PR
+ *  can be the parent's, with the same number. */
 export async function mergeAsked(projectId: string, number: number): Promise<void> {
-  const [on] = worktreesOn(projectId, number);
-  if (on) await mergePr(on.wt, on.pr);
-  else await mergeForLead(projectId, number);
+  if (isPreview()) return mergeForLead(projectId, number);
+  const gh = github(projectId);
+  const pr = await gh.look(number);
+  const why = askRefusal(pr, number);
+  if (why || !pr) throw new Error(why ?? "it's gone");
+  const on = worktreesOn(projectId, number).find((o) => o.pr.url.toLowerCase() === pr.url.toLowerCase());
+  if (!on) return mergeForLead(projectId, number);
+  await gh.merge(number, on.pr.headOid);
+  void refreshPrs([on.wt.id]);
 }

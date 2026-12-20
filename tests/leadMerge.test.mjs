@@ -49,6 +49,7 @@ function github(...looks) {
       merged.push([n, head]);
     },
     wait: async () => {},
+    may: () => null,
   };
   return gh;
 }
@@ -63,6 +64,7 @@ async function carry(text, gh, over) {
     nudge: async () => {},
     name: (id) => id,
     archive: () => {},
+    landed: async () => assert.fail('nothing to remove'),
     remove: async () => {},
     merge: (n) => mergeByNumber(n, gh),
     askable: async (n) => askRefusal(await gh.look(n), n),
@@ -92,6 +94,7 @@ test('every PR that must not merge is refused with its reason, and nothing merge
     ['failing', answer({}, rollup('FAILURE', check('build'), check('test', 'FAILURE'))), "#428's checks haven't all passed: test failed"],
     ['still running', answer({}, rollup('PENDING', check('build'), check('test', null))), "#428's checks haven't all passed: some are still running"],
     ['green list, but GitHub says otherwise', answer({}, rollup('FAILURE', check('build'))), "#428's checks haven't all passed"],
+    ['only skipped checks', answer({}, rollup('SUCCESS', check('build', 'SKIPPED'))), "#428's checks were all skipped, so nothing has checked it"],
     ['no checks', answer({}, { statusCheckRollup: null }), '#428 has no checks on its latest commit'],
     ['checks of an older commit', answer({}, { oid: PUSHED }), '#428 was just pushed to; try again once its new commit has been checked'],
     ['blocked', answer({ mergeStateStatus: 'BLOCKED' }), "GitHub won't merge #428 yet: its base branch's rules aren't met (a review, say)"],

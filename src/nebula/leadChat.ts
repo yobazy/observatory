@@ -6,7 +6,8 @@
 // under plain Node.
 import { COATS, coatFor, FRAMES, type CritterKind } from "../vendor/pixel-pets/frames.ts";
 import { ASK_USER } from "./leadAsk.ts";
-import { deskLines } from "./leadDesk.ts";
+import { askedByThread, deskLines } from "./leadDesk.ts";
+import { isVerdict } from "./leadChecks.ts";
 import { askLines } from "./leadActions.ts";
 import { splitHeld } from "./leadWake.ts";
 import { levelOf, type LeadLevel } from "./leadLevel.ts";
@@ -212,26 +213,25 @@ export interface LeadReply {
   at: number;
   /** It answers something you said, not an event (leadCalls.ts). */
   toYou?: boolean;
-  /** Everything it has said, itself last (turnReplies()): an action line can come before a tool call, or in a turn nobody read in time. */
-  turn?: TurnReply[];
 }
 
 export interface TurnReply {
   n: number;
   text: string;
   at: number;
-  /** Written to since: only by Observatory, or by someone with words of their own. */
+  /** Written to since: only by Observatory or another thread's question, or with words of yours. */
   since?: "app" | "words";
 }
 
-/** What a thread said, oldest first, each marked with what came after it. */
+/** What a lead said, oldest first, each marked with what came after it. Its
+ *  answers to Observatory's permission checks aren't its own words. */
 export function turnReplies(entries: readonly Pick<Entry, "n" | "kind" | "text" | "at">[] | null | undefined): TurnReply[] {
   const out: TurnReply[] = [];
   for (const e of entries ?? []) {
     if (e.kind === "you") {
-      const by = splitHeld(e.text).words.trim() ? "words" : "app";
+      const by = splitHeld(e.text).words.trim() && !askedByThread(e.text) ? "words" : "app";
       for (const r of out) if (r.since !== "words") r.since = by;
-    } else if (e.kind === "claude" && e.text.trim()) out.push({ n: e.n, text: e.text, at: e.at });
+    } else if (e.kind === "claude" && e.text.trim() && !isVerdict(e.text)) out.push({ n: e.n, text: e.text, at: e.at });
   }
   return out;
 }

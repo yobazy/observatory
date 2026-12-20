@@ -9,14 +9,9 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createAgent, defaultKind } from "./actions";
-import { worktreeName } from "./branches";
-import { worktreeFacts } from "./leadWorktrees";
-import { byLead, fromBefore, lineageRecord } from "./lineage";
+import { fromBefore, lineageRecord } from "./lineage";
 import { allCards, homeCard, isFolderKey, saveLead, type CardLead, type ProjectCard } from "./cards";
-import { allBatches, queueNewTask } from "./batch";
-import { waitsNow } from "./launchRoom";
-import { readLoad } from "./machineLoadWatch";
-import { holdOn, holds, holdText } from "./budgetHold";
+import { allBatches } from "./batch";
 import { isPreview, readSettings, request } from "./client";
 import {
   levelLine,
@@ -35,7 +30,6 @@ import {
   runningLeads,
   startLead,
   startLeadThread,
-  LINE_PREFIX,
   type LeadEvent,
   type LeadQueue,
   voiceChangedLine,
@@ -61,39 +55,32 @@ import {
   DEFAULT_MAX_TASKS,
   leadActs,
   markActed,
-  nudgesWithin,
-  OVERTAKEN,
   parseActions,
   replyToAct,
   reportLine,
-  runActions,
   runPasses,
-  startedState,
   tasksOf,
   updateLeadActs,
   type AskAction,
-  type DecideContext,
   type PassTarget,
-  type Report,
   type LeadTask,
 } from "./leadActions";
-import { latestReply, watchLeadCalls } from "./leadCalls";
-import { cleanUp } from "./prs";
-import { askableForLead, mergeAsked, mergeForLead } from "./leadMergeRunner";
-import { holdsPrWork } from "./autoclean";
+import { watchLeadCalls } from "./leadCalls";
+import { act, refuseOvertaken, tellCutShort, tellReports } from "./leadActRunner";
+import { mergeAsked } from "./leadMergeRunner";
+import { turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
 import type { LeadPet } from "./leadChat";
 import { checkVerdict, closeThread, onVerdicts, safeMark } from "./verdicts";
-import { archiveChecks, archiveForLead, fileReport, observatoryLead, threadsFor } from "./leadReportRunner";
 import { openPreview } from "./preview";
 import { editQueued, enqueue } from "./queue";
-import { followReports, openAsk, sendReply } from "./workerReportRunner";
+import { followReports } from "./workerReportRunner";
 import { deliverLogged, logHandoff } from "./traffic";
 import { lineFor } from "./leadEventLine";
 import { heldFinishes, reallyFinished } from "./leadFinishedRunner";
 import { carriedQuestions } from "./leadDesk";
 import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./leadDeskStore";
-import { oncePerPr, reportWakes, wakes, type Minding } from "./leadWake";
+import { oncePerPr, splitHeld, wakes, type Minding } from "./leadWake";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
@@ -180,6 +167,10 @@ async function retire(lead: CardLead | undefined) {
   if (a && !a.archived) await request("ArchiveAgent", { id: a.id });
 }
 
+/** A lead that starts now has said nothing yet: its first turn counts from
+ *  the start. A minute back, for a machine whose clock is behind. */
+const heardFrom = (leadId: string) => markActed(leadId, -1, Math.floor(Date.now() / 1000) - 60);
+
 /** "Start a lead" (and Restart) on a project's card. `base` is the card as
  *  the dialog has it, for a project with no card saved yet. */
 export async function startProjectLead(
@@ -223,6 +214,7 @@ export async function startProjectLead(
     },
     [...answerRules({ name: leadName(project.name), notes: opts.notes }), carriedQuestions(standing(before?.agentId))],
   );
+  heardFrom(lead.agentId);
   handOver(before?.agentId, lead.agentId);
   // Its guard comes from scopes.json (scopesRunner.ts), rewritten as the
   // new agent shows up.
@@ -309,7 +301,7 @@ export async function startTopLead(opts: { path: string; model: string; notes: s
     {
       create: (text, model) =>
         createAgent({ worktree: main.id, kind, settings, prompt: text, preset: { name: "Lead", kind, model }, select: false }),
-      save: (lead) => void saveTopLead({ ...lead, ...pet, path: opts.path }),
+      save: (lead) => (heardFrom(lead.agentId), void saveTopLead({ ...lead, ...pet, path: opts.path })),
     },
     DEFAULT_TOP_MODEL,
   );
@@ -396,116 +388,11 @@ export function tell(leadId: string, lines: string[]): Promise<unknown> {
   });
 }
 
-/** What came of a lead's action lines: logged on its desk, and sent to it
- *  now only when there's something in it to act on. */
-function tellReports(leadId: string, reports: Report[]) {
-  const lines = reports.map(reportLine);
-  noteDid(leadId, lines);
-  if (reports.some(reportWakes)) return tell(leadId, lines);
-  holdLines(leadId, lines);
-  return Promise.resolve();
-}
-
 /** The project a lead runs for, and its card's lead, or null for the top
  *  lead and anything else. */
 export function projectLead(leadId: string): { projectId: string; lead: CardLead } | null {
   for (const [projectId, card] of Object.entries(allCards())) if (card.lead?.agentId === leadId) return { projectId, lead: card.lead };
   return null;
-}
-
-/** The lead's started tasks with where each is now. */
-export function startedTasks(projectId: string, s: Pick<State, "agents" | "worktrees" | "prs" | "loaded"> = getState()) {
-  const batches = allBatches();
-  return tasksOf(projectId).map((rec) => {
-    const task = batches.find((b) => b.id === rec.batchId)?.tasks.find((t) => t.id === rec.taskId);
-    const agentId = rec.agentId ?? task?.agentId;
-    const agent = agentId ? s.agents[agentId] : undefined;
-    const p = agent ? s.prs[agent.worktree_id] : undefined;
-    return { rec, agent, ...startedState(task, agent, p?.kind === "found" ? p.pr : null, { loaded: s.loaded }) };
-  });
-}
-
-/** Launches are held now, and why (budgetHold.ts), for a task in `projectId`. */
-function holdNow(projectId: string): string | null {
-  const hold = holdOn(
-    { state: "pending", target: "project", projectId } as Parameters<typeof holdOn>[0],
-    holds(getState(), allCards()),
-  );
-  return hold ? holdText(hold) : null;
-}
-
-/** Carry out the action lines in a lead's turn, whose last reply is `n`. */
-async function act(leadId: string, projectId: string, lead: CardLead, { n, at, texts, overtaken }: NonNullable<ReturnType<typeof replyToAct>>) {
-  const actions = texts.flatMap(parseActions);
-  const late = overtaken.flatMap(parseActions).map((action): Report => ({ kind: "refused", action, reason: OVERTAKEN }));
-  if (!actions.length) return void (late.length && (await tellReports(leadId, late)));
-  // Read afresh: the level may have changed since the card was read.
-  const level = levelOf(allCards()[projectId]?.lead ?? lead);
-  // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
-  const checked = await archiveChecks(projectId, actions);
-  // So a START's line says whether it waits, not that nobody has looked.
-  if (actions.some((a) => a.kind === "start" || a.kind === "release")) await readLoad(getState().machineOf[projectId] ?? null, 10_000).catch(() => {});
-  const context = (): DecideContext => {
-    const s = getState();
-    const waiting = tasksOf(projectId).filter((t) => !t.told).map((t) => t.branch);
-    const branches = new Set([
-      ...Object.values(s.worktrees)
-        .filter((w) => w.project_id === projectId)
-        .map((w) => worktreeName(w)),
-      ...waiting,
-    ]);
-    const threads = threadsFor(s, checked);
-    const worktrees = worktreeFacts(s, projectId);
-    return {
-      level,
-      top: false,
-      leadId,
-      projectId,
-      running: startedTasks(projectId, s).filter((t) => t.busy).length,
-      maxTasks: lead.maxTasks ?? DEFAULT_MAX_TASKS,
-      hold: actions.some((a) => a.kind === "start") ? holdNow(projectId) : null,
-      branches,
-      threads,
-      nudges: (id) => nudgesWithin(leadActs().nudges, id),
-      asked: (id) => openAsk(leadId, id),
-      worktrees,
-      reportTo: observatoryLead(),
-    };
-  };
-  const done = await runActions(actions, {
-    context,
-    start: (branch, brief) => {
-      const batch = queueNewTask({ text: brief, projectId, branch, report: true, origin: byLead(leadId) }, allCards());
-      const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, ...(at !== undefined ? { replyAt: at } : {}) };
-      updateLeadActs((x) => ({ tasks: [...x.tasks, rec] }));
-      void import("./batchRunner").then((m) => m.kickBatches());
-      return { why: waitsNow().get(rec.taskId)?.why ?? null };
-    },
-    nudge: async (agentId, message) => {
-      await enqueue(getState().agents[agentId], message, { stay: true });
-      updateLeadActs((x) => ({ nudges: [...x.nudges, { leadId, agentId, at: Date.now() }] }));
-    },
-    reply: (agentId, answer) => sendReply(leadId, agentId, answer),
-    name: (agentId) => getState().agents[agentId]?.name ?? agentId,
-    archive: (agentId) => archiveForLead(projectId, agentId),
-    remove: async (where) => {
-      const s = getState();
-      const mine = Object.values(s.worktrees).filter((w) => w.project_id === projectId && !w.is_main);
-      const wt = mine.find((w) => w.path.replace(/\/+$/, "") === where) ?? mine.find((w) => worktreeName(w) === where);
-      if (!wt) throw new Error(`no worktree on ${where} in this project`);
-      const p = s.prs[wt.id];
-      const g = s.git[wt.id];
-      await cleanUp(wt, false, p?.kind === "found" && !!g && !("error" in g) && holdsPrWork(p.pr, g.head), `${leadName(s.projects[projectId]?.name ?? "")} removed ${worktreeName(wt)}, whose PR merged`);
-      // Its threads went with it, on purpose: none of them is lost.
-      updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.agentId && s.agents[t.agentId]?.worktree_id === wt.id ? { ...t, closed: true } : t)) }));
-    },
-    merge: (number) => mergeForLead(projectId, number),
-    askable: (number) => askableForLead(projectId, number),
-    report: (text) => fileReport(projectId, leadId, text, tell),
-  });
-  const outcome = { n, ...(at !== undefined ? { at } : {}), lines: done.lines, asks: done.asks };
-  updateLeadActs((x) => ({ outcomes: { ...x.outcomes, [leadId]: outcome }, history: [...x.history, { ...outcome, leadId }] }));
-  await tellReports(leadId, [...late, ...done.reports]);
 }
 
 /** Lead-started tasks that have launched (or failed to) since last told. */
@@ -538,29 +425,29 @@ function followStarts() {
  *  action lines are refused. */
 function actOnTurns() {
   const s = getState();
-  const { acted, actedAt } = leadActs();
+  const { acted, actedAt, levelAt } = leadActs();
   const top = s.prefs.topLead?.agentId;
   const ids = [...Object.values(runningLeads(allCards(), s.agents, s.projects)), ...(top ? [top] : [])];
   for (const leadId of ids) {
-    const reply = replyToAct(s.agents[leadId], latestReply(leadId), acted[leadId], actedAt[leadId]);
-    if (!reply) continue;
-    markActed(leadId, reply.n, reply.at);
+    const last = acted[leadId] === undefined ? undefined : { n: acted[leadId], at: actedAt[leadId] };
+    const turn = replyToAct(s.agents[leadId], turnOf(leadId), last, levelAt[leadId]);
+    if (!turn) continue;
+    // Words of yours on their way to it come first: once it has them, what
+    // it wrote before is overtaken.
+    if (s.queue[leadId]?.some((q) => splitHeld(q.text).words.trim())) continue;
+    markActed(leadId, turn.n, turn.at);
     if (leadId === top) {
-      void passOn(leadId, reply.texts, reply.overtaken).catch((e) => flash(`The top lead's PASS didn't go: ${errText(e)}`));
+      void passOn(leadId, turn).catch((e) => flash(`The top lead's PASS didn't go: ${errText(e)}`));
       continue;
     }
     const mine = projectLead(leadId);
-    if (!mine) continue;
-    void act(leadId, mine.projectId, mine.lead, reply).catch((e) => {
-      flash(`The lead's actions didn't go: ${errText(e)}`);
-      void tell(leadId, [`${LINE_PREFIX}couldn't carry out your last action lines: ${errText(e)}. Check what went through before you write them again.`]);
-    });
+    if (mine) void act(leadId, mine.projectId, turn).catch((e) => flash(`The lead's actions didn't go: ${errText(e)}`));
   }
 }
 
 /** The top lead's PASS lines, forwarded to each project's lead; its other
  *  action lines are refused. */
-async function passOn(topId: string, texts: string[], overtaken: string[]) {
+async function passOn(topId: string, { texts, overtaken }: ToAct) {
   const s = getState();
   const targets: PassTarget[] = Object.entries(allCards()).flatMap(([projectId, card]) => {
     const p = s.projects[projectId];
@@ -571,8 +458,7 @@ async function passOn(topId: string, texts: string[], overtaken: string[]) {
     await tell(agentId, [line]);
     void logHandoff({ from: topId, to: agentId, text: line });
   });
-  const late = overtaken.flatMap(parseActions).map((action): Report => ({ kind: "refused", action, reason: OVERTAKEN }));
-  await tell(topId, [...late, ...reports].map(reportLine));
+  await tell(topId, [...refuseOvertaken(overtaken), ...reports].map(reportLine));
 }
 
 /** Yes or No on a lead's ASK row in the dialogue. */
@@ -600,9 +486,8 @@ export function setLeadLevel(projectId: string, lead: CardLead, level: LeadLevel
   saveLead(projectId, next);
   if (leadState(lead, getState().agents) !== "running") return;
   const id = lead.agentId;
-  // What it said before now isn't acted on.
-  const last = latestReply(id);
-  if (last) markActed(id, last.n, last.at);
+  // What it said before now isn't acted on, in a turn under way too.
+  updateLeadActs((x) => ({ levelAt: { ...x.levelAt, [id]: Math.floor(Date.now() / 1000) } }));
   void tell(id, [levelLine(level, lead.maxTasks ?? DEFAULT_MAX_TASKS)]);
 }
 
@@ -651,6 +536,7 @@ export function useLeadRunner() {
       leadsBefore = leadsNow;
       // S28: what each finished lead turn says to do, and how the tasks
       // leads started are getting on.
+      tellCutShort();
       actOnTurns();
       followStarts();
       followReports(tell);

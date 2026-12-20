@@ -76,7 +76,7 @@ fn real_host(host: String) -> String {
     }
 }
 
-fn project_repo(path: &Path) -> Result<(String, String, String), String> {
+pub(super) fn project_repo(path: &Path) -> Result<(String, String, String), String> {
     let origin = crate::serve::clone::origin_of(path)
         .ok_or("this project has no origin remote, so there's no GitHub repo to look in")?;
     let (host, owner, name) =
@@ -109,7 +109,7 @@ fn no_such_pr(error: &str) -> bool {
 
 /// The answer's `repository`. One that came with an error isn't trusted:
 /// what's missing from it could be what would have stopped the merge.
-fn repository(answer: &serde_json::Value) -> Result<serde_json::Value, String> {
+pub(super) fn repository(answer: &serde_json::Value) -> Result<serde_json::Value, String> {
     if let Some(e) = answer.get("errors").filter(|e| !e.is_null()) {
         let said = e[0]["message"].as_str().unwrap_or("it gave an error");
         return Err(format!("GitHub couldn't say: {said}"));
