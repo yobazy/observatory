@@ -741,4 +741,27 @@ test('a lead that can\'t be reached is tried less and less often', async () => {
   for (let i = 0; i < 25; i++) await app.later(60_000);
   // At once, then 1, 5 and 15 minutes on.
   assert.equal(app.went('send_input').length, 4);
+  // Replaced meanwhile: the new lead doesn't wait for the old one's next try.
+  app.refuse = null;
+  const { L } = app.m.getState().agents;
+  app.m.setState((x) => ({ agents: { ...x.agents, L: { ...L, archived: true }, N: { ...L, id: 'N', status: 'running' } } }));
+  app.m.saveCard('p', { lead: { agentId: 'N', model: 'x', notes: '', level: 4, startedAt: 2 } });
+  await app.later(1_000);
+  await until(() => (app.m.getState().queue.N ?? []).some((q) => q.text.includes('stalled: Fix on fix')));
+});
+
+test('a thread cut off again while its first stall is being sent is a stall of its own', async () => {
+  const app = await start(CUT);
+  app.put('L', { status: 'finished' });
+  await app.later(1);
+  let free;
+  const invoke = globalThis.leadAppInvoke;
+  globalThis.leadAppInvoke = async (cmd, a) => (cmd === 'send_input' ? new Promise((r) => (free ??= r)) : invoke(cmd, a));
+  await app.later(21_000);
+  await until(() => free);
+  app.put('a1', { status_changed_at: CUT.agents.a1.status_changed_at + 5_000 });
+  free();
+  globalThis.leadAppInvoke = invoke;
+  await until(() => app.storage.has('observatory.stallsTold'));
+  assert.equal(JSON.parse(app.storage.get('observatory.stallsTold')).a1, CUT.agents.a1.status_changed_at);
 });

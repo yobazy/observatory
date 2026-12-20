@@ -12,9 +12,14 @@ const KEY = "observatory.stallsTold";
 const AGAIN_MS = [1, 5, 15, 60].map((min) => min * 60_000);
 /** When each thread was first seen cut off. */
 const seen = new Map<string, number>();
-/** Being sent now, or not to be tried again before this time. */
+/** By lead and thread, so a new lead starts afresh: being sent now, or not
+ *  to be tried again before this time; and how often it was. */
 const waiting = new Map<string, number>();
 const tries = new Map<string, number>();
+const keyOf = (e: { leadId: string; threadId: string }) => `${e.leadId}|${e.threadId}`;
+/** Each thread's status_changed_at as its stall was noticed: cut off again
+ *  while that's being sent, it's another stall. */
+const noticed = new Map<string, number>();
 let told: Record<string, number> | null = null;
 
 function toldNow(): Record<string, number> {
@@ -59,10 +64,12 @@ export function stallEvents(s: State, leads: Leads, now = Date.now()): Map<strin
     now,
   );
   for (const a of news) {
-    if ((waiting.get(a.id) ?? 0) > now) continue;
-    waiting.set(a.id, Infinity);
     const projectId = projectOf(a.worktree_id)!;
     const leadId = leads[projectId];
+    const key = keyOf({ leadId, threadId: a.id });
+    if ((waiting.get(key) ?? 0) > now) continue;
+    waiting.set(key, Infinity);
+    noticed.set(a.id, a.status_changed_at);
     out.set(leadId, [...(out.get(leadId) ?? []), { kind: "stalled", threadId: a.id, projectId, leadId }]);
   }
   return out;
@@ -71,20 +78,21 @@ export function stallEvents(s: State, leads: Leads, now = Date.now()): Map<strin
 /** How telling them went: kept as told; to be tried again in a while, less
  *  often each time; or, the lead having been stopped, for the next one. */
 export function stallsTold(s: Pick<State, "agents" | "loaded" | "prefs" | "hubs">, events: readonly LeadEvent[], how: "went" | "failed" | "stopped", now = Date.now()) {
-  for (const { threadId } of events) {
+  for (const e of events) {
+    const key = keyOf(e);
     if (how !== "failed") {
-      waiting.delete(threadId);
-      tries.delete(threadId);
+      waiting.delete(key);
+      tries.delete(key);
       continue;
     }
-    const n = tries.get(threadId) ?? 0;
-    tries.set(threadId, n + 1);
-    waiting.set(threadId, now + AGAIN_MS[Math.min(n, AGAIN_MS.length - 1)]);
+    const n = tries.get(key) ?? 0;
+    tries.set(key, n + 1);
+    waiting.set(key, now + AGAIN_MS[Math.min(n, AGAIN_MS.length - 1)]);
   }
   if (how !== "went") return;
   // Threads that are gone are forgotten, once every machine's are in.
   if (allLanded(s)) told = Object.fromEntries(Object.entries(toldNow()).filter(([id]) => s.agents[id]));
-  for (const { threadId } of events) if (s.agents[threadId]) toldNow()[threadId] = s.agents[threadId].status_changed_at;
+  for (const { threadId } of events) if (s.agents[threadId]) toldNow()[threadId] = noticed.get(threadId) ?? s.agents[threadId].status_changed_at;
   try {
     localStorage.setItem(KEY, JSON.stringify(told));
   } catch {
