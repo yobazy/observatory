@@ -6,8 +6,10 @@
 // under plain Node.
 import { COATS, coatFor, FRAMES, type CritterKind } from "../vendor/pixel-pets/frames.ts";
 import { ASK_USER } from "./leadAsk.ts";
-import { deskLines } from "./leadDesk.ts";
+import { askedByThread, deskLines } from "./leadDesk.ts";
+import { isVerdict } from "./leadChecks.ts";
 import { askLines } from "./leadActions.ts";
+import { splitHeld } from "./leadWake.ts";
 import { levelOf, type LeadLevel } from "./leadLevel.ts";
 import { isLeadThread, TOP_LEAD_NAME } from "./lead.ts";
 import type { Entry } from "./transcript";
@@ -211,6 +213,29 @@ export interface LeadReply {
   at: number;
   /** It answers something you said, not an event (leadCalls.ts). */
   toYou?: boolean;
+}
+
+export interface TurnReply {
+  n: number;
+  text: string;
+  at: number;
+  /** What came since: lines of Observatory's or another thread's question, an interrupt, or words of yours. */
+  since?: "app" | "stopped" | "words";
+}
+
+/** What a lead said, oldest first, each marked with what came after it. Its
+ *  answers to Observatory's permission checks aren't its own words. */
+export function turnReplies(entries: readonly Pick<Entry, "n" | "kind" | "text" | "at">[] | null | undefined): TurnReply[] {
+  const out: TurnReply[] = [];
+  for (const e of entries ?? []) {
+    if (e.kind === "you") {
+      const by = splitHeld(e.text).words.trim() && !askedByThread(e.text) ? "words" : "app";
+      for (const r of out) if (by === "words" || !r.since) r.since = by;
+    } else if (e.kind === "stopped") {
+      for (const r of out) if (r.since !== "words") r.since = "stopped";
+    } else if (e.kind === "claude" && e.text.trim() && !isVerdict(e.text)) out.push({ n: e.n, text: e.text, at: e.at });
+  }
+  return out;
 }
 
 /** A thread's latest reply, as the Read view finds it: its last assistant

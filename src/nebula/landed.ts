@@ -10,6 +10,14 @@ let prefsIn = false;
 /** The prefs, which name the machines, have been read. */
 export const notePrefsIn = () => void (prefsIn = true);
 
+/** Whether the machine project `projectId` is on has its threads in: that
+ *  one alone, when the project is listed, else every one that could have it. */
+export function projectLanded(s: Pick<State, "loaded" | "prefs" | "hubs" | "projects" | "machineOf">, projectId: string): boolean {
+  if (!s.projects[projectId]) return allLanded(s);
+  const machine = s.machineOf[projectId];
+  return machine ? !!s.hubs[machine]?.loaded : s.loaded;
+}
+
 export function allLanded(s: Pick<State, "loaded" | "prefs" | "hubs">): boolean {
   if (!s.loaded) return false;
   // A web page is one machine's own.

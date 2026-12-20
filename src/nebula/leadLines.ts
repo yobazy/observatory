@@ -1,0 +1,147 @@
+// Reading the action lines out of a lead's reply (S28): the ones the app can
+// carry out, and the ones that were meant as one but can't be read, which
+// are refused with how to write them rather than dropped. Kept out of
+// leadActions.ts, which re-exports it, and free of the app so its tests run
+// under plain Node.
+import type { LeadAction } from "./leadActions.ts";
+
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
+
+/** Whether a line is inside a code block, read line by line: "fence" for one
+ *  that opens or closes it. A block ends at a bare fence of its own kind, at
+ *  least as long as the one that opened it, so one can show another. */
+function fences(): (raw: string) => "in" | "out" | "fence" {
+  let open: string | null = null;
+  return (raw) => {
+    const m = raw.match(FENCE);
+    if (open === null) {
+      if (!m) return "out";
+      open = m[1];
+      return "fence";
+    }
+    if (!m || m[1][0] !== open[0] || m[1].length < open.length || m[2].trim()) return "in";
+    open = null;
+    return "fence";
+  };
+}
+// A line may sit in a list ("- START …"); the keywords are case-sensitive.
+const LEAD_IN = /^\s*(?:[-*•]\s+)?/;
+const START = /^START (\S+): (\S.*)$/;
+const NUDGE = /^NUDGE ([\w-]+): (\S.*)$/;
+const REPLY = /^REPLY ([\w-]+): (\S.*)$/;
+const ASK_MERGE = /^ASK merge #(\d+): (\S.*)$/;
+const ASK_ARCHIVE = /^ASK archive ([\w-]+): (\S.*)$/;
+const PASS = /^PASS ([^:]*\S): (\S.*)$/;
+const ARCHIVE = /^ARCHIVE ([\w-]+): (\S.*)$/;
+// A worktree goes by its name, or by its folder's path, spaces and all.
+const REMOVE = /^REMOVE (\S+|~?\/[^:]*[^:\s]): (\S.*)$/;
+const MERGE = /^MERGE #(\d+): (\S.*)$/;
+const RELEASE = /^RELEASE (\S+): (\S.*)$/;
+const REPORT = /^REPORT:?\s+(\S.*)$/;
+
+/** A branch name git takes, more or less: no spaces, no `..`, not starting
+ *  with `-` or `/`, not ending with `/`, `.` or `.lock`. */
+export function validBranch(b: string): boolean {
+  return (
+    /^[\w./-]+$/.test(b) && !b.startsWith("-") && !b.startsWith("/") && !b.includes("..") && !/(\/|\.|\.lock)$/.test(b) && !b.includes("//")
+  );
+}
+
+const isPath = (s: string) => /^~?\//.test(s);
+
+/** A whole, well-formed action line, or null. */
+function readLine(line: string): LeadAction | null {
+  let m: RegExpMatchArray | null;
+  if ((m = line.match(START))) return validBranch(m[1]) ? { kind: "start", branch: m[1], brief: m[2].trim() } : null;
+  if ((m = line.match(NUDGE))) return { kind: "nudge", agentId: m[1], message: m[2].trim() };
+  if ((m = line.match(REPLY))) return { kind: "reply", agentId: m[1], answer: m[2].trim() };
+  if ((m = line.match(ASK_MERGE))) return Number(m[1]) > 0 ? { kind: "ask", what: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
+  if ((m = line.match(ASK_ARCHIVE))) return { kind: "ask", what: "archive", agentId: m[1], why: m[2].trim() };
+  if ((m = line.match(PASS))) return { kind: "pass", project: m[1].trim(), brief: m[2].trim() };
+  if ((m = line.match(ARCHIVE))) return { kind: "archive", agentId: m[1], why: m[2].trim() };
+  if ((m = line.match(REMOVE))) return validBranch(m[1]) || isPath(m[1]) ? { kind: "remove", branch: m[1], why: m[2].trim() } : null;
+  if ((m = line.match(MERGE))) return Number(m[1]) > 0 ? { kind: "merge", pr: Number(m[1]), why: m[2].trim() } : null;
+  if ((m = line.match(RELEASE))) return validBranch(m[1]) ? { kind: "release", branch: m[1], brief: m[2].trim() } : null;
+  if ((m = line.match(REPORT))) return { kind: "report", text: m[1].trim() };
+  return null;
+}
+
+/** How each action is written. */
+const FORMS: [keyword: string, form: string][] = [
+  ["START", "START <branch>: <brief>"],
+  ["NUDGE", "NUDGE <agent id>: <message>"],
+  ["REPLY", "REPLY <agent id>: <answer>"],
+  ["ASK merge", "ASK merge #<number>: <why>"],
+  ["ASK archive", "ASK archive <agent id>: <why>"],
+  ["PASS", "PASS <project name>: <brief>"],
+  ["ARCHIVE", "ARCHIVE <agent id>: <why>"],
+  ["REMOVE", "REMOVE <branch or worktree path>: <why>"],
+  ["MERGE", "MERGE #<number>: <why>"],
+  ["RELEASE", "RELEASE <branch>: <brief>"],
+  ["REPORT", "REPORT: <what went wrong>"],
+];
+
+/** What follows the keyword of a line meant as an action: up to three words
+ *  and a colon, or one word and nothing more, or a dash or a bracket where the
+ *  colon goes. A sentence that only starts with the keyword ("MERGE #12 was
+ *  refused because…") isn't one: refusing it would have the lead explain
+ *  itself in another, over and over. */
+const MEANT = /^(?:\s*(?:\S+ ){0,2}[^\s:]*:(?:\s|$)|\s+\S+$|\s+#?\S+\s+(?:[-–—]\s|\()|:)/;
+
+/** How a line meant as an action should have been written, or null for
+ *  plain words. */
+function unreadable(line: string): string | null {
+  const form = FORMS.find(([k]) => line.startsWith(k) && MEANT.test(line.slice(k.length)) && !/^\w/.test(line.slice(k.length)))?.[1];
+  if (form) return `write it as ${form}`;
+  const bare = line.replace(/^\d+[.)]\s+/, "").replace(/\*\*|__/g, "");
+  return bare !== line && readLine(bare) ? "write it at the start of its line, with no number or bold" : null;
+}
+
+/** Every action line in a reply, in order: anywhere in it, outside code
+ *  fences. A line meant as one that can't be read comes as `unread`, with
+ *  why, so the lead hears of it. */
+export function parseActions(text: string): LeadAction[] {
+  const out: LeadAction[] = [];
+  // The lines since the last fence opened, in case nothing closes it.
+  let fenced: string[] | null = null;
+  const at = fences();
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    const where = at(raw);
+    if (where === "fence") {
+      fenced = fenced ? null : [];
+      continue;
+    }
+    const line = raw.replace(LEAD_IN, "").trimEnd();
+    if (fenced) {
+      fenced.push(line);
+      continue;
+    }
+    const a = readLine(line);
+    const why = a ? null : unreadable(line);
+    if (a) out.push(a);
+    else if (why) out.push({ kind: "unread", line, why });
+  }
+  for (const line of fenced ?? [])
+    if (readLine(line)) out.push({ kind: "unread", line, why: "write it outside a code block (one above it never closes)" });
+  return out;
+}
+
+/** Whether a line (outside a code fence) is an action line parseActions()
+ *  would read, well-formed or not: the chat (S29) leaves them out of the
+ *  lead's words. */
+const ACTION_LINE = /^(?:(?:START \S+|NUDGE \S+|REPLY \S+|ASK (?:merge|archive) \S+|PASS [^:]+|ARCHIVE \S+|REMOVE (?:\S+|~?\/[^:]+)|MERGE \S+|RELEASE \S+):|REPORT:?\s+\S|NOW: |SETTLED \S)/;
+
+/** A reply without its action lines, for the chat's bubble: the lines a
+ *  code fence holds stay, as parseActions() leaves them too. */
+export function withoutActions(text: string): string {
+  const out: string[] = [];
+  const at = fences();
+  for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
+    if (at(raw) === "out" && ACTION_LINE.test(raw.replace(LEAD_IN, ""))) continue;
+    out.push(raw);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+/** How many of a reply's lines ask you something (for the pet's call). */
+export const askLines = (text: string) => parseActions(text).filter((a) => a.kind === "ask").length;
