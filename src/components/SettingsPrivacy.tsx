@@ -1,4 +1,4 @@
-// Settings › Privacy: workflow metrics (S79), which go to pc for the Metrics
+// Settings › Privacy: conversation search's index (ConvoIndex.tsx), workflow metrics (S79), which go to pc for the Metrics
 // view and its report, and the usage log (uselog.ts), which stays on this Mac.
 import { savePrefs } from "../nebula/theme";
 import { flash, setState, useAppState } from "../nebula/store";
@@ -8,11 +8,13 @@ import { openInApp } from "../nebula/openInApp";
 import { parsePeers } from "../nebula/machines";
 import { metricsHub, metricsOn } from "../nebula/metricsDesktop";
 import { IS_WEB } from "../web/platform";
+import { ConvoIndexSettings } from "./ConvoIndex";
 import { Group, More, Setting, Switch } from "./SettingsKit";
 
 export function PrivacySettings() {
   return (
     <>
+      <ConvoIndexSettings />
       <WorkflowMetrics />
       <UsageLog />
     </>

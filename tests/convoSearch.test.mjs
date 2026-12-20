@@ -4,8 +4,10 @@ import {
   convoQuery,
   hitDate,
   hitThread,
+  indexLine,
   jumpTo,
   landingEntry,
+  mergeFound,
   nextScope,
   pendingJump,
   projectOfCwd,
@@ -115,4 +117,31 @@ test('a jump waits for its thread and is taken once', () => {
   assert.equal(pendingJump('a1')?.query, 'timer', 'an older jump taken late leaves the newer one');
   takeJump(pendingJump('a1').key);
   assert.equal(pendingJump('a1'), null);
+});
+
+const found = (hits, more = {}) => ({ hits, searched: 10, logs: 10, more: false, timedOut: false, stale: false, indexed: true, ms: 4, ...more });
+
+test("two machines' answers are one list: as typed first, then the loose ones, each newest first", () => {
+  const mac = found([{ session: 'm1', at: 100 }, { session: 'm2', at: 900, loose: true }]);
+  const pc = found([{ session: 'p1', at: 300 }, { session: 'p2', at: 950, loose: true }], { ms: 9 });
+  const all = mergeFound([{ machine: null, found: mac }, { machine: 'pc', found: pc }], 3);
+  assert.deepEqual(all.hits.map((h) => [h.session, h.machine]), [['p1', 'pc'], ['m1', null], ['p2', 'pc']]);
+  assert.deepEqual([all.logs, all.more, all.indexed, all.ms], [20, true, true, 9]);
+});
+
+test('an answer is from the index only when every machine used one', () => {
+  const parts = [{ machine: null, found: found([], { indexed: false, timedOut: true }) }, { machine: 'pc', found: found([]) }];
+  const all = mergeFound(parts, 60);
+  assert.deepEqual([all.indexed, all.timedOut, all.more], [false, true, false]);
+  assert.equal(mergeFound([], 60).indexed, false);
+});
+
+test("a machine's index says where it is in a line", () => {
+  const on = { on: true, building: false, done: 0, total: 0, conversations: 1, messages: 41200, bytes: 312e6, error: null };
+  assert.equal(indexLine(null), "Can't be reached, or its Observatory needs an update.");
+  assert.equal(indexLine({ ...on, on: false }), 'Off. Nothing is kept.');
+  assert.equal(indexLine(on), '1 conversation, 41,200 messages, 312 MB');
+  assert.equal(indexLine({ ...on, building: true }), 'Finding your conversations…');
+  assert.equal(indexLine({ ...on, building: true, done: 40, total: 1200 }), 'Indexing 40 of 1,200 conversations…');
+  assert.equal(indexLine({ ...on, building: true, error: 'disk full' }), 'Stopped: disk full');
 });

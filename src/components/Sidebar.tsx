@@ -19,6 +19,7 @@ import { InboxFeed } from "./InboxFeed";
 import { createFolder, deleteFolder, moveFolder, moveProject, renameFolder, shiftFolder } from "../nebula/organize";
 import { allTags, cleanTag, matches, type ProjectFolder } from "../nebula/folders";
 import { sidebarList } from "../nebula/hiddenProjects";
+import { SidebarFound } from "./SidebarFound";
 import { HiddenProjects } from "./HiddenProjects";
 import { MachineSwitch } from "../web/machines";
 import { FolderGroup, fileInto, LOOSE } from "./SidebarFolder";
@@ -341,7 +342,10 @@ export function Sidebar({
               e.currentTarget.select();
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && shown[0]) {
+              if (e.key === "Enter" && !shown[0]) {
+                // No project: the first thread found under the list.
+                document.querySelector<HTMLElement>(".found-list button")?.click();
+              } else if (e.key === "Enter") {
                 setState({ selectedProject: shown[0].id });
                 setQuery("");
                 e.currentTarget.blur();
@@ -353,7 +357,7 @@ export function Sidebar({
             placeholder="Filter"
             aria-label="Filter projects"
             aria-keyshortcuts="Alt+Meta+P"
-            title="Filter projects (⌥⌘P)"
+            title="Filter projects, and find threads by name or by what was said in them (⌥⌘P)"
             spellCheck={false}
           />
           <button
@@ -447,6 +451,7 @@ export function Sidebar({
             </li>
           )}
         </ul>
+        {state.loaded && <SidebarFound query={query} />}
         {list.hidden.length > 0 && <HiddenProjects projects={list.hidden} onMenu={projectMenu.openFor} />}
           </>
         )}
