@@ -21,6 +21,9 @@ import { statusLook } from "../nebula/statusShape";
 
 const DEBOUNCE_MS = 200;
 const SHOWN = 5;
+/** The index can't look up less (convo_index_find.rs MIN_CHARS): the logs
+ *  would be scanned instead. Names are found from two. */
+const SAID_MIN = 3;
 /** goTo.ts's tiers past here are scattered letters, which find too much. */
 const named = (s: State, q: string): Agent[] =>
   rank(
@@ -40,10 +43,10 @@ function Found({ q }: { q: string }) {
   const state = useAppState();
   const indexes = useIndexes();
   // Which indexes can answer: one finishing searches again.
-  const ready = Object.keys(indexes)
-    .filter((k) => indexes[k]?.on && !indexes[k]?.building)
-    .join("\n");
-  const any = ready !== "" || !!indexes[""]?.on && !indexes[""].building;
+  const built = Object.keys(indexes).filter((k) => indexes[k]?.on && !indexes[k]?.building);
+  // This machine's key is "", so a list of just it isn't an empty one.
+  const ready = JSON.stringify(built);
+  const any = built.length > 0 && [...q].length >= SAID_MIN;
   const [found, setFound] = useState<{ q: string; found: ConvoFound } | null>(null);
   const [failed, setFailed] = useState(false);
 
