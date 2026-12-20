@@ -30,13 +30,15 @@
 //! nebula lays its local layer over the shared `config.json` key by key, so
 //! naming the launcher there takes a copy of the shared `harnesses`; the
 //! copy is refreshed from the shared one at each sync while you haven't
-//! changed it locally, and goes again with the launcher.
+//! changed it locally, and goes again with the launcher. Codex's launcher
+//! (codex_launch.rs) goes in and out by the same sync.
 
 use crate::cli_files::{json_object, json_text, update_file};
 use crate::permission_hooks::{launch_settings, write_atomic, Files};
 use crate::permissions::{checkout_of, real, Config, LEVEL_FREE};
 use crate::scope_guard::{home, lexical, quote};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The flag the launcher runs this binary with.
@@ -124,62 +126,81 @@ exec {claude} "$@"
     )
 }
 
+/// The harnesses nebula starts through a launcher of ours, and its name.
+const LAUNCHERS: [(&str, &str); 2] = [
+    ("claude", LAUNCHER),
+    ("codex", crate::codex_launch::LAUNCHER),
+];
+/// A program per harness: the launchers wanted, or yours they stand in for.
+pub type Programs = BTreeMap<String, String>;
+
 fn is_launcher(program: &str) -> bool {
     Path::new(program)
         .file_name()
-        .is_some_and(|n| n == LAUNCHER)
+        .is_some_and(|n| LAUNCHERS.iter().any(|(_, l)| n == *l))
 }
 
 /// nebula's local layer after a change, with what it was made from: the
-/// shared `harnesses` as copied (`base`), and a Claude program of yours the
-/// launcher took the place of in the local layer (`kept`), put back when it
-/// goes.
+/// shared `harnesses` as copied (`base`), and the programs of yours the
+/// launchers took the place of in the local layer (`kept`), put back when
+/// they go.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layer {
     pub local: Map<String, Value>,
     pub base: Option<Value>,
-    pub kept: Option<String>,
+    pub kept: Programs,
 }
 
-fn program(h: &Value) -> Option<&str> {
-    h.get("claude")?.get("program")?.as_str()
+fn program<'a>(h: &'a Value, harness: &str) -> Option<&'a str> {
+    h.get(harness)?.get("program")?.as_str()
 }
 
-/// `harnesses` without the launcher in it.
-fn without_launcher(h: &Value) -> Value {
+fn set_program(h: &mut Value, harness: &str, to: &str) -> Result<(), String> {
+    let all = h
+        .as_object_mut()
+        .ok_or("nebula's harnesses setting isn't an object")?;
+    let one = all.entry(harness).or_insert_with(|| json!({}));
+    let one = one
+        .as_object_mut()
+        .ok_or_else(|| format!("nebula's {harness} harness setting isn't an object"))?;
+    one.insert("program".into(), Value::String(to.into()));
+    Ok(())
+}
+
+/// `h` without the programs of the harnesses `drop` says.
+fn without_programs(h: &Value, drop: impl Fn(&str) -> bool) -> Value {
     let mut h = h.clone();
     if let Some(all) = h.as_object_mut() {
-        if let Some(claude) = all.get_mut("claude").and_then(Value::as_object_mut) {
-            if claude
-                .get("program")
-                .and_then(Value::as_str)
-                .is_some_and(is_launcher)
-            {
-                claude.remove("program");
+        for (harness, _) in LAUNCHERS {
+            if !drop(harness) {
+                continue;
             }
-            if claude.is_empty() {
-                all.remove("claude");
+            if let Some(one) = all.get_mut(harness).and_then(Value::as_object_mut) {
+                one.remove("program");
+                if one.is_empty() {
+                    all.remove(harness);
+                }
             }
         }
     }
     h
 }
 
-/// nebula's local settings layer (`local`) with Claude's harness program
-/// set to `launcher`, or with the launcher taken out (None). `shared` is the
+/// nebula's local settings layer (`local`) with each harness in `wanted` run
+/// through its launcher, and the other launchers taken out. `shared` is the
 /// portable layer (`config.json`), whose `harnesses` the local key covers;
 /// `base` is the shared `harnesses` as last copied (Null for none). The
 /// local copy follows the shared one while it still matches what was
-/// copied, and keeps changes you made to it. A Claude program of yours is
-/// never lost: one in the local layer is `kept` and put back, and the
-/// launcher runs it (or the shared layer's) instead of `claude`
-/// ([`inner_program`]). Ok(None) when nothing changes.
-pub fn with_launcher(
+/// copied, and keeps changes you made to it. A program of yours is never
+/// lost: one in the local layer is `kept` and put back, and the launcher
+/// runs it (or the shared layer's) instead of the CLI ([`inner_program`]).
+/// Ok(None) when nothing changes.
+pub fn with_launchers(
     mut local: Map<String, Value>,
     shared: &Map<String, Value>,
     base: Option<&Value>,
-    kept: Option<&str>,
-    launcher: Option<&str>,
+    kept: &Programs,
+    wanted: &Programs,
 ) -> Result<Option<Layer>, String> {
     let shared_h = shared.get("harnesses").cloned().unwrap_or(Value::Null);
     let as_map = |v: &Value| if v.is_null() { json!({}) } else { v.clone() };
@@ -187,74 +208,74 @@ pub fn with_launcher(
     let before = Layer {
         local: local.clone(),
         base: base.cloned(),
-        kept: kept.map(str::to_string),
+        kept: kept.clone(),
     };
-    let copied = |h: &Value| base.is_some_and(|b| without_launcher(h) == as_map(b));
-    match launcher {
-        Some(launcher) => {
-            let yours = local_h
-                .as_ref()
-                .and_then(program)
-                .filter(|p| !is_launcher(p))
-                .map(str::to_string);
-            let (mut h, next_base) = match &local_h {
-                // Not there, or still the copy: (again) the shared ones.
-                Some(h) if !copied(h) => (without_launcher(h), base.cloned()),
-                _ => (as_map(&shared_h), Some(shared_h.clone())),
-            };
-            let Some(all) = h.as_object_mut() else {
-                return Err("nebula's harnesses setting isn't an object".into());
-            };
-            let claude = all.entry("claude").or_insert_with(|| json!({}));
-            let Some(claude) = claude.as_object_mut() else {
-                return Err("nebula's Claude harness setting isn't an object".into());
-            };
-            claude.insert("program".into(), Value::String(launcher.into()));
-            local.insert("harnesses".into(), h);
-            let after = Layer {
-                local,
-                base: next_base,
-                kept: yours.or(kept.map(str::to_string)),
-            };
-            Ok((after != before).then_some(after))
-        }
-        None => {
-            let Some(h) = local_h.filter(|h| program(h).is_some_and(is_launcher)) else {
-                return Ok(None);
-            };
-            let mut rest = without_launcher(&h);
-            if let (Some(p), Some(all)) = (kept, rest.as_object_mut()) {
-                let claude = all.entry("claude").or_insert_with(|| json!({}));
-                if let Some(claude) = claude.as_object_mut() {
-                    claude.insert("program".into(), Value::String(p.into()));
-                }
-                local.insert("harnesses".into(), rest);
-            } else if copied(&h) || rest == json!({}) {
-                local.remove("harnesses");
-            } else {
-                local.insert("harnesses".into(), rest);
+    let now = |harness: &str| local_h.as_ref().and_then(|h| program(h, harness));
+    let ours = |harness: &str| now(harness).is_some_and(is_launcher);
+    if wanted.is_empty() && !LAUNCHERS.iter().any(|(h, _)| ours(h)) {
+        return Ok(None);
+    }
+    // Still the copy, launchers aside.
+    let copied = match (&local_h, base) {
+        (Some(h), Some(b)) => without_programs(h, ours) == without_programs(&as_map(b), ours),
+        _ => false,
+    };
+    if wanted.is_empty() && copied && kept.is_empty() {
+        local.remove("harnesses");
+        return Ok(Some(Layer {
+            local,
+            base: None,
+            kept: Programs::new(),
+        }));
+    }
+    let (mut h, next_base) = match &local_h {
+        // Not there, or still the copy: (again) the shared ones.
+        Some(h) if !copied => (without_programs(h, ours), base.cloned()),
+        _ => (as_map(&shared_h), Some(shared_h.clone())),
+    };
+    let mut next_kept = Programs::new();
+    for (harness, _) in LAUNCHERS {
+        // In a copy it's the shared layer's, not yours.
+        let yours = now(harness)
+            .filter(|p| !copied && !is_launcher(p))
+            .or(kept.get(harness).map(String::as_str));
+        if let Some(launcher) = wanted.get(harness) {
+            set_program(&mut h, harness, launcher)?;
+            if let Some(yours) = yours {
+                next_kept.insert(harness.into(), yours.into());
             }
-            Ok(Some(Layer {
-                local,
-                base: None,
-                kept: None,
-            }))
+        } else if ours(harness) {
+            if let Some(p) = yours.or(program(&shared_h, harness)) {
+                set_program(&mut h, harness, p)?;
+            }
         }
     }
+    if wanted.is_empty() && h == json!({}) {
+        local.remove("harnesses");
+    } else {
+        local.insert("harnesses".into(), h);
+    }
+    let after = Layer {
+        local,
+        base: next_base.filter(|_| !wanted.is_empty()),
+        kept: next_kept,
+    };
+    Ok((after != before).then_some(after))
 }
 
-/// The Claude the launcher runs: yours, kept from the local layer or named
-/// in the shared one, else `claude` from the PATH.
-pub fn inner_program(shared: &Map<String, Value>, kept: Option<&str>) -> String {
-    kept.map(str::to_string)
+/// The CLI a harness's launcher runs: yours, kept from the local layer or
+/// named in the shared one, else the harness's own from the PATH.
+pub fn inner_program(shared: &Map<String, Value>, kept: &Programs, harness: &str) -> String {
+    kept.get(harness)
+        .cloned()
         .or_else(|| {
             shared
                 .get("harnesses")
-                .and_then(program)
+                .and_then(|h| program(h, harness))
                 .filter(|p| !is_launcher(p))
                 .map(str::to_string)
         })
-        .unwrap_or_else(|| "claude".into())
+        .unwrap_or_else(|| harness.into())
 }
 
 /// A JSON object file, empty when it isn't there; an error when it isn't an
@@ -268,32 +289,42 @@ fn read_object(path: &Path) -> Result<Map<String, Value>, String> {
     Ok(json_object(path, text.as_deref())?.unwrap_or_default())
 }
 
-/// Write the launcher and its settings (when they differ) and point nebula's
-/// Claude harness at it while `on`, refreshing the copied harnesses; take it
-/// out of nebula's settings otherwise. The script stays, so a thread nebula
-/// is starting meanwhile still finds it.
-pub fn sync(at: &Files, on: bool) -> Result<(), String> {
-    let launcher = at.config.with_file_name(LAUNCHER);
+/// The state file's key for a kept program (Claude's came first).
+fn kept_key(harness: &str) -> String {
+    if harness == "claude" {
+        "kept".into()
+    } else {
+        format!("kept_{harness}")
+    }
+}
+
+/// Write the launchers (when they differ) and point nebula's harnesses at
+/// them: Claude's, with its settings, while some project runs free (`free`),
+/// and Codex's while `at.codex` (codex_launch.rs), refreshing the copied
+/// harnesses. One not wanted is taken out of nebula's settings; its script
+/// stays, so a thread nebula is starting meanwhile still finds it.
+pub fn sync(at: &Files, free: bool) -> Result<(), String> {
     let settings = at.config.with_file_name(SETTINGS);
     let state_path = at.config.with_file_name(BASE);
     let path = std::fs::canonicalize(&at.nebula_local).unwrap_or_else(|_| at.nebula_local.clone());
     let shared = read_object(&at.nebula_shared)?;
     let mut state = read_object(&state_path)?;
     let base = state.remove("base");
-    let kept = state
-        .remove("kept")
-        .and_then(|k| k.as_str().map(str::to_string));
-    let wanted = on.then(|| launcher.to_string_lossy().into_owned());
+    let mut kept = Programs::new();
+    let mut wanted = Programs::new();
+    for (harness, name) in LAUNCHERS {
+        if let Some(Value::String(p)) = state.remove(&kept_key(harness)) {
+            kept.insert(harness.into(), p);
+        }
+        if if harness == "claude" { free } else { at.codex } {
+            let launcher = at.config.with_file_name(name);
+            wanted.insert(harness.into(), launcher.to_string_lossy().into_owned());
+        }
+    }
     let mut next = (base.clone(), kept.clone());
     update_file(&path, |text| {
         let local = json_object(&path, text)?.unwrap_or_default();
-        match with_launcher(
-            local,
-            &shared,
-            base.as_ref(),
-            kept.as_deref(),
-            wanted.as_deref(),
-        )? {
+        match with_launchers(local, &shared, base.as_ref(), &kept, &wanted)? {
             None => Ok(None),
             Some(layer) => {
                 next = (layer.base, layer.kept);
@@ -301,12 +332,19 @@ pub fn sync(at: &Files, on: bool) -> Result<(), String> {
             }
         }
     })?;
-    if on {
-        let claude = inner_program(&shared, next.1.as_deref());
-        let text = script(&at.exe, &at.config, &settings, LIMIT, &claude);
-        if std::fs::read_to_string(&launcher).ok().as_deref() != Some(text.as_str()) {
-            write_executable(&launcher, &text)?;
+    for (harness, launcher) in &wanted {
+        let inner = inner_program(&shared, &next.1, harness);
+        let text = if harness == "claude" {
+            script(&at.exe, &at.config, &settings, LIMIT, &inner)
+        } else {
+            crate::codex_launch::script(&crate::codex_launch::found_dir(&at.config), &inner)
+        };
+        let launcher = Path::new(launcher);
+        if std::fs::read_to_string(launcher).ok().as_deref() != Some(text.as_str()) {
+            write_executable(launcher, &text)?;
         }
+    }
+    if free {
         let (exe, config) = (at.exe.to_string_lossy(), at.config.to_string_lossy());
         let wanted = serde_json::to_string_pretty(&launch_settings(&exe, &config))
             .map_err(|e| e.to_string())?;
@@ -317,8 +355,8 @@ pub fn sync(at: &Files, on: bool) -> Result<(), String> {
         if let Some(b) = next.0 {
             out.insert("base".into(), b);
         }
-        if let Some(k) = next.1 {
-            out.insert("kept".into(), Value::String(k));
+        for (harness, p) in next.1 {
+            out.insert(kept_key(&harness), Value::String(p));
         }
         if out.is_empty() {
             let _ = std::fs::remove_file(&state_path);
@@ -329,7 +367,7 @@ pub fn sync(at: &Files, on: bool) -> Result<(), String> {
     Ok(())
 }
 
-fn write_executable(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_executable(path: &Path, text: &str) -> Result<(), String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }

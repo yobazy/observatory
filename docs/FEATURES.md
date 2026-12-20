@@ -778,6 +778,11 @@ thread wrote reaches the lead marked as data, so a thread can't approve itself. 
 switch shows each decision, who made it and why. A project on another machine uses that machine's lead,
 switch and list. Restarting the lead keeps the switch on; a different lead needs it turned on again.
 
+Codex starts through a small launcher too (`codex-launch`, put in the same way wherever Codex has been
+used, Run free or not). It gives each thread its own Codex server (`--no-daemon`), so nebula hears
+which conversation the thread is in and wakes it there after it's been asleep. A thread nebula never
+heard that from wakes in the conversation the Read view shows.
+
 Codex and Cursor threads never ask in any project: nebula starts them with their own bypass flags. A
 Claude program you set in nebula yourself is wrapped, not replaced: the launcher runs it instead of
 `claude`, and puts it back when Run free goes. Choosing Run
