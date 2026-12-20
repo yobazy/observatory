@@ -189,6 +189,12 @@ fn turn_mark(open: bool) -> String {
     json!({ "type": "system", "subtype": "codex_turn", "open": open }).to_string()
 }
 
+/// The line Claude Code ends a turn with, which the reader takes as the CLI
+/// being back at its prompt (`transcript.rs`).
+fn turn_over(at: &Value) -> String {
+    json!({ "type": "system", "subtype": "turn_duration", "timestamp": at }).to_string()
+}
+
 /// Whether a turn event is about a turn inside another.
 fn is_nested(p: &Value) -> bool {
     let parent = p.pointer("/turn_attribution/parent_turn_id");
@@ -244,7 +250,7 @@ pub(crate) fn as_claude(raw: &str) -> Vec<String> {
         // it says nothing of the thread's own.
         "task_started" | "task_complete" if is_nested(p) => vec![],
         "task_started" => vec![turn_mark(true)],
-        "task_complete" => vec![turn_mark(false)],
+        "task_complete" => vec![turn_over(&at), turn_mark(false)],
         "turn_aborted" => vec![
             user(
                 &at,
@@ -455,6 +461,24 @@ mod tests {
             logged(&failed),
             [Value::Null],
             "a failed change shows nothing it didn't do"
+        );
+    }
+
+    #[test]
+    fn a_turn_over_is_the_line_claude_code_ends_one_with() {
+        let over = |turn: &str| {
+            as_claude(
+                &json!({ "timestamp": "2026-12-20T01:51:17.839Z", "type": "event_msg",
+                    "payload": { "type": "task_complete", "turn_id": turn, "root_turn_id": "t1" } })
+                .to_string(),
+            )
+        };
+        let line: Value = serde_json::from_str(&over("t1")[0]).unwrap();
+        assert_eq!(line["subtype"], "turn_duration");
+        assert_eq!(line["timestamp"], "2026-12-20T01:51:17.839Z");
+        assert!(
+            over("t2").is_empty(),
+            "a subagent's turn isn't the thread's"
         );
     }
 

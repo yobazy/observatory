@@ -236,6 +236,17 @@ reply() { # $1 = a prompt, typed or given at start
       hook UserPromptSubmit "$line"
       log_prompt "$line"
       echo "  ⎿  API Error: Request timed out." ;;
+    # A Codex turn that leaves a command running: no hooks (Codex's shared
+    # server runs them without nebula's environment), only the terminal status
+    # nebula reads, which never goes back to idle. The log says the turn ended
+    # (fake-codex.py), and its input box is back. Start it as a Codex thread.
+    codex*)
+      [ -n "$CODEX_ID" ] || CODEX_ID=$(python3 -c 'import uuid;print(uuid.uuid4())')
+      printf '\e]7501;state=working:app=codex\e\\'
+      python3 "$(dirname "$0")/fake-codex.py" "$CODEX_ID" start "$line"
+      for i in $(seq 1 "${FAKE_CODEX_SECONDS:-12}"); do printf '\r\e[K• Working (%ss • esc to interrupt)' "$i"; sleep 1; done
+      python3 "$(dirname "$0")/fake-codex.py" "$CODEX_ID" end "Built it. The preview server is still up."
+      printf '\r\e[K• Built it. The preview server is still up.\n\n  1 background terminal running · /ps to view · /stop to close\n\n' ;;
     # A turn, then the CLI compacting the conversation for a while (its
     # spinner, as Claude Code draws it), then its boundary with the size
     # before, the recap (logged as your message, which the reader folds
@@ -319,7 +330,11 @@ for c in (f"<command-name>{name}</command-name>\n<command-message>{name[1:]}</co
 # A task it starts on: the prompts above work as tasks too, so scripts/drive
 # can start one without typing into a terminal.
 case "$1" in
-  ask* | menu* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
+  ask* | menu* | plan* | slow* | mcp* | quiz* | agents* | background* | think* | bgflag* | stall* | codex* | safe* | keep* | running* | compact* | steps* | context* | limit* | halt* | 'run '*) reply "$1" ;;
   ?*) hook UserPromptSubmit "$1"; echo "task: $1"; sleep 2; hook Stop ;;
 esac
-while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do reply "$line"; done
+while IFS= read -r -p $'\e[38;5;244m›\e[0m ' line; do
+  # A reply to a Codex thread comes as a paste (typed.ts).
+  line="${line#$'\e[200~'}"
+  reply "${line%$'\e[201~'}"
+done
