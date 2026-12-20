@@ -106,6 +106,7 @@ test('Given a START with room and no hold, decide() queues it; 2 running of 2, a
 test("Given a NUDGE to a thread in the lead's project it goes through enqueue(); the lead's own id, another project's thread, an unknown id or a 4th nudge within an hour are refused", async () => {
   const sent = [];
   const deps = (c) => ({
+    still: async () => null,
     context: () => c,
     start: () => assert.fail('nothing starts'),
     // queue.ts's enqueue(), stubbed.
@@ -232,6 +233,7 @@ test("Given a started, refused, nudged or answered action, then the lead's next 
 
   // From a run: a refused START and a queued one each report back.
   const ran = await runActions([START, { ...START, branch: 'fix-login' }], {
+    still: async () => null,
     context: () => ctx(),
     start: () => ({ why: '4 threads are running on pc, and its limit is 4' }),
     nudge: async () => {},
@@ -252,7 +254,7 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
   assert.deepEqual(callState({ reply: { n: 4, text, at: 1 }, unseen: false, seen: null, actions: true }), { calling: true, count: 2, why: 'ask' });
   // GitHub has only #12 open.
   const askable = async (n) => (n === 12 ? null : `no open PR #${n} in this project`);
-  const run = await runActions(parseActions(text), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id, askable });
+  const run = await runActions(parseActions(text), { still: async () => null, context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id, askable });
   const [ask] = run.asks;
   assert.deepEqual(ask, { kind: 'ask', what: 'merge', pr: 12, why: 'green, you asked for it' });
 
@@ -271,7 +273,7 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
   assert.deepEqual(told, ['[observatory] the user merged #12 (your ASK)', '[observatory] the user said no to merging #12']);
 
   // An ASK for a PR that isn't open in the project isn't shown; it's refused.
-  const gone = await runActions(parseActions('ASK merge #99: green'), { context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id, askable });
+  const gone = await runActions(parseActions('ASK merge #99: green'), { still: async () => null, context: () => ctx(), start: () => ({ why: null }), nudge: async () => {}, name: (id) => id, askable });
   assert.deepEqual(gone.asks, []);
   assert.equal(reportLine(gone.reports[0]), '[observatory] refused ASK merge #99: no open PR #99 in this project');
   // Archive asks, both ways.
@@ -285,6 +287,7 @@ test('Given an ASK merge line, the call count includes it and the row has Yes an
 test("Given a top lead's reply with a START line, then nothing is started", async () => {
   let started = 0;
   const run = await runActions(parseActions(REPLY).filter((a) => a.kind !== 'unread'), {
+    still: async () => null,
     context: () => ctx({ top: true }),
     start: () => {
       started++;
@@ -443,6 +446,7 @@ test("Given ARCHIVE, decide() goes by the thread's fresh reading: safe goes thro
   // Carried out: archived, and the lead hears it.
   const archived = [];
   const done = await runActions([ARCHIVE], {
+    still: async () => null,
     context: () => ctx({ threads: { a1: { projectId: 'p1', safe: archiveRefusal('finished', 'Sent.\n\n**✅ Safe to close.**') === null } } }),
     name: () => 'Job Search Follow-Up Emails',
     archive: (id) => archived.push(id),
@@ -466,11 +470,11 @@ test("Given a REPORT line, parseActions() reads it with or without its colon, th
   assert.equal(decide(REPORT, ctx({ reportTo: { ...to, running: false } })).reason, "Observatory's lead isn't running; tell the user");
   assert.equal(decide(REPORT, ctx({ reportTo: { ...to, agentId: 'lead1' } })).reason, "you're Observatory's lead: keep it in your notes");
   const sent = [];
-  const done = await runActions([REPORT], { context: () => ctx({ reportTo: to }), report: async (text) => (sent.push(text), 'Lead Observatory') });
+  const done = await runActions([REPORT], { still: async () => null, context: () => ctx({ reportTo: to }), report: async (text) => (sent.push(text), 'Lead Observatory') });
   assert.deepEqual(sent, ['ARCHIVE refused for a1']);
   assert.deepEqual(done.reports.map(reportLine), ['[observatory] reported the bug to Lead Observatory']);
   assert.deepEqual(done.lines, ['Reported a bug to Lead Observatory: ARCHIVE refused for a1']);
-  const refused = await runActions([REPORT], { context: () => ctx({ reportTo: null }) });
+  const refused = await runActions([REPORT], { still: async () => null, context: () => ctx({ reportTo: null }) });
   assert.deepEqual(refused.reports.map(reportLine), ["[observatory] refused REPORT: Observatory has no lead to report to; tell the user"]);
   assert.equal(bugReportLine('Lead career-ops', 'lead9', 'ARCHIVE\nrefused'), '[observatory] bug report from Lead career-ops (agent lead9): ARCHIVE refused');
 });

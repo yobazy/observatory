@@ -201,10 +201,29 @@ pub fn local_files(path: &Path, cap: usize) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// What git is in the middle of in the checkout, if anything. Its work can
+/// then be somewhere HEAD doesn't show: a paused rebase leaves the branch's
+/// commits only on the branch, with a clean checkout on main's.
+fn under_way(path: &Path) -> Result<Option<&'static str>, String> {
+    let dir = git(path, &["rev-parse", "--absolute-git-dir"])?;
+    let dir = Path::new(dir.trim());
+    Ok([
+        ("rebase-merge", "a rebase"),
+        ("rebase-apply", "a rebase"),
+        ("MERGE_HEAD", "a merge"),
+        ("CHERRY_PICK_HEAD", "a cherry-pick"),
+        ("REVERT_HEAD", "a revert"),
+        ("BISECT_LOG", "a bisect"),
+    ]
+    .into_iter()
+    .find(|(file, _)| dir.join(file).exists())
+    .map(|(_, what)| what))
+}
+
 /// Why the checkout as it is now must stay, read from git itself right
 /// before removal rather than from the app's last poll: HEAD moved from
-/// `head` (the commit the policy judged), changes git would lose (other
-/// than the app's own files), or, unless its PR merged that commit, commits
+/// `head` (the commit the policy judged), a rebase or merge half done there,
+/// changes git would lose (other than the app's own files), or, unless its PR merged that commit, commits
 /// no remote has.
 pub fn state_refusal(
     path: &Path,
@@ -216,6 +235,9 @@ pub fn state_refusal(
         if now != h {
             return Ok(Some("it has new commits since it was checked".into()));
         }
+    }
+    if let Some(what) = under_way(path)? {
+        return Ok(Some(format!("{what} is half done there")));
     }
     let status = git(path, &["status", "--porcelain=v1", "--untracked-files=all"])?;
     if status
@@ -458,6 +480,33 @@ mod tests {
         assert!(check(&wt, &repo, &home, &roots, true, &expect)
             .keep
             .is_some());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn a_paused_rebase_keeps_a_checkout_that_looks_clean_and_landed() {
+        let (tmp, _home, repo, wt) = fixture("rebase");
+        let main = git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap();
+        let commit = |dir: &Path, text: &str| {
+            std::fs::write(dir.join("same.txt"), text).unwrap();
+            sh_git(dir, &["add", "same.txt"]);
+            sh_git(dir, &["commit", "-qm", text]);
+        };
+        commit(&wt, "theirs");
+        commit(&repo, "ours");
+        // It stops at the conflict; the agent then clears it away.
+        let _ = std::process::Command::new("git")
+            .args(["-c", "user.email=t@t", "-c", "user.name=t", "rebase"])
+            .arg(main.trim())
+            .current_dir(&wt)
+            .output();
+        sh_git(&wt, &["reset", "-q", "--hard"]);
+        let head = git(&wt, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        assert_eq!(git(&repo, &["rev-parse", "HEAD"]).unwrap().trim(), head);
+        assert_eq!(
+            state_refusal(&wt, Some(&head), true).unwrap().as_deref(),
+            Some("a rebase is half done there")
+        );
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

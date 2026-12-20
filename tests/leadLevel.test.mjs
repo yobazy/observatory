@@ -135,6 +135,7 @@ test('Given a lead\'s observatory:// links, then one from a lead at Watch or nam
 test('Given a lead at Merge and release, then its allowed actions are carried out and reported', async () => {
   const did = [];
   const res = await runActions(ALL, {
+    still: async () => null,
     context: () => ctx(),
     start: (branch, brief) => {
       did.push(['start', branch, brief]);
@@ -165,6 +166,7 @@ test('Given a lead at Merge and release, then its allowed actions are carried ou
   ]);
   // A merge that fails goes back as refused, with gh's reason.
   const failed = await runActions([ALL[5]], {
+    still: async () => null,
     context: () => ctx(),
     start: () => ({ why: null }),
     nudge: async () => {},

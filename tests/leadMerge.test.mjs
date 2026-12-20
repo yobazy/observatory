@@ -49,7 +49,7 @@ function github(...looks) {
       merged.push([n, head]);
     },
     wait: async () => {},
-    may: () => null,
+    may: async () => null,
   };
   return gh;
 }
@@ -67,6 +67,7 @@ async function carry(text, gh, over) {
     landed: async () => assert.fail('nothing to remove'),
     remove: async () => {},
     merge: (n) => mergeByNumber(n, gh),
+    still: async () => null,
     askable: async (n) => askRefusal(await gh.look(n), n),
   });
   return { said: run.reports.map(reportLine), asks: run.asks };

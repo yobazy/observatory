@@ -186,6 +186,7 @@ test('REPLY needs an open ASK from that task, and answers it once', async () => 
   let open = true;
   const sent = [];
   const out = await runActions(parseActions('REPLY a1: Use SQLite.\nREPLY a1: Actually Postgres.'), {
+    still: async () => null,
     context: () => ctx({ asked: (id) => id === 'a1' && open }),
     start: () => ({ why: null }),
     nudge: async () => {},
@@ -208,6 +209,7 @@ test('REPLY needs an open ASK from that task, and answers it once', async () => 
 test('a REPLY is sent once through the reply step and reported back', async () => {
   const sent = [];
   const out = await runActions(parseActions('REPLY a1: Use SQLite.\nREPLY b1: nope'), {
+    still: async () => null,
     context: () => ctx(),
     start: () => ({ why: null }),
     nudge: async () => {},
@@ -261,26 +263,30 @@ test('a thread that vanishes mid-work is still lost, after the grace', () => {
 
 test('a DONE line that reaches the log just after the thread stops is read on a later look', () => {
   // The first read came too soon: it still held the reply before.
-  const before = 'Running the checks now.';
-  const done = 'All pushed.\n\nDONE done: #441 ready | evidence: CI passed | blockers: none';
+  const before = { text: 'Running the checks now.', at: 10 };
+  const done = { text: 'All pushed.\n\nDONE done: #441 ready | evidence: CI passed | blockers: none', at: 12 };
   const first = newsIn(before, undefined, undefined);
   assert.deepEqual([first.report, first.question], [null, undefined]);
   const turn = T0;
   const looks = (tries, at) => ({ turn, tries, at });
   assert.equal(readDue({ readAt: undefined, turn }, T0), true);
-  assert.equal(readDue({ readAt: turn, turn, looks: looks(1, T0) }, T0 + LOOK_AGAIN_MS[0] - 1), false);
-  assert.equal(readDue({ readAt: turn, turn, looks: looks(1, T0) }, T0 + LOOK_AGAIN_MS[0]), true);
+  assert.equal(readDue({ turn, looks: looks(1, T0) }, T0 + LOOK_AGAIN_MS[0] - 1), false);
+  assert.equal(readDue({ turn, looks: looks(1, T0) }, T0 + LOOK_AGAIN_MS[0]), true);
   assert.deepEqual(newsIn(done, first.key, undefined).report, { outcome: 'done', summary: '#441 ready', evidence: 'CI passed' });
-  // Found (no looks left over), or looked at often enough: not read again until it works again.
+  // Its looks over: not read again until it works again.
   assert.equal(readDue({ readAt: turn, turn }, T0 + 3_600_000), false);
-  assert.equal(readDue({ readAt: turn, turn, looks: looks(LOOK_AGAIN_MS.length + 1, T0) }, T0 + 3_600_000), false);
   assert.equal(readDue({ readAt: turn, turn, stirred: true }, T0 + 3_600_000), true);
   // Every look fits inside the grace before it would be called lost or exited.
   assert.ok(LOOK_AGAIN_MS.reduce((a, b) => a + b) < ESCALATE_GRACE_MS);
 });
 
-test("after a restart the report already kept isn't passed on again, and a new one is", () => {
-  const kept = { outcome: 'done', summary: 'fixed it', at: 5 };
-  assert.equal(newsIn('DONE done: fixed it', undefined, kept).report, null);
-  assert.equal(newsIn('DONE done: fixed CI too', undefined, kept).report.summary, 'fixed CI too');
+test("after a restart the report already kept isn't passed on again; a new one is, and the same one said again", () => {
+  const kept = { outcome: 'done', summary: 'fixed it', at: 50_000 };
+  const read = (text, at, key) => newsIn({ text, at }, key, kept).report?.summary ?? null;
+  assert.equal(read('DONE done: fixed it', 49), null);
+  assert.equal(read('DONE done: fixed CI too', 49), 'fixed CI too');
+  assert.equal(read('DONE done: fixed it', 60), 'fixed it');
+  const { key } = newsIn({ text: 'DONE done: fixed it', at: 49 }, undefined, undefined);
+  assert.equal(read('DONE done: fixed it', 49, key), null);
+  assert.equal(read('DONE done: fixed it', 60, key), 'fixed it');
 });

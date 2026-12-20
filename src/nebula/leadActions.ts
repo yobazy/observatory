@@ -220,6 +220,9 @@ export interface RunDeps {
   /** The context to decide the next action in, looked at afresh for each
    *  (an earlier START in the same reply counts against the cap). */
   context: () => DecideContext;
+  /** Why none of the rest may be carried out any more (the lead was stopped,
+   *  or told something), asked before each, or null. */
+  still: () => Promise<string | null>;
   /** Queue a new task (queueNewTask()) and record it as the lead's; what it
    *  waits for (launchOrder.ts), or null when it starts now. */
   start: (branch: string, brief: string) => { why: string | null };
@@ -261,6 +264,11 @@ export async function runActions(actions: LeadAction[], deps: RunDeps): Promise<
   for (const a of actions) {
     const refuse = (reason: string) => out.reports.push({ kind: "refused", action: a, reason });
     try {
+      const stopped = await deps.still();
+      if (stopped) {
+        refuse(stopped);
+        continue;
+      }
       const c = deps.context();
       const d = decide(a, c);
       if (d.ok) await carryOut(a, c, deps, out);

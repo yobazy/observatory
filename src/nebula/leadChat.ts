@@ -219,8 +219,8 @@ export interface TurnReply {
   n: number;
   text: string;
   at: number;
-  /** Written to since: only by Observatory or another thread's question, or with words of yours. */
-  since?: "app" | "words";
+  /** What came since: lines of Observatory's or another thread's question, an interrupt, or words of yours. */
+  since?: "app" | "stopped" | "words";
 }
 
 /** What a lead said, oldest first, each marked with what came after it. Its
@@ -230,7 +230,9 @@ export function turnReplies(entries: readonly Pick<Entry, "n" | "kind" | "text" 
   for (const e of entries ?? []) {
     if (e.kind === "you") {
       const by = splitHeld(e.text).words.trim() && !askedByThread(e.text) ? "words" : "app";
-      for (const r of out) if (r.since !== "words") r.since = by;
+      for (const r of out) if (by === "words" || !r.since) r.since = by;
+    } else if (e.kind === "stopped") {
+      for (const r of out) if (r.since !== "words") r.since = "stopped";
     } else if (e.kind === "claude" && e.text.trim() && !isVerdict(e.text)) out.push({ n: e.n, text: e.text, at: e.at });
   }
   return out;

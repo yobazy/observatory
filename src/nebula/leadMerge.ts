@@ -118,7 +118,7 @@ export interface MergeDeps {
   merge: (number: number, head: string) => Promise<unknown>;
   wait: (ms: number) => Promise<unknown>;
   /** Why the lead may not merge any more, asked right before it, or null. */
-  may: () => string | null;
+  may: () => Promise<string | null>;
 }
 
 /** How often a PR GitHub hasn't decided on, or still shows open after its
@@ -136,9 +136,16 @@ export async function mergeByNumber(number: number, deps: MergeDeps): Promise<vo
   }
   const why = mergeRefusal(pr, number);
   if (why || !pr) throw new Error(why ?? `no open PR #${number} in this project`);
-  const stopped = deps.may();
+  const stopped = await deps.may();
   if (stopped) throw new Error(stopped);
-  await deps.merge(number, pr.head);
+  try {
+    await deps.merge(number, pr.head);
+  } catch (e) {
+    // gh can give up on a merge that went through all the same.
+    const after = await deps.look(number).catch(() => null);
+    if (after?.state === "merged" && after.head === pr.head) return;
+    throw e;
+  }
   for (let i = 0; i < LOOKS; i++) {
     if (i) await deps.wait(LOOK_MS);
     // gh said it merged: a look that fails now doesn't take that back.

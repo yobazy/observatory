@@ -232,9 +232,13 @@ pub async fn call(cmd: &str, a: &Value, s: &Session) -> Reply {
         "git_status" => res(git::git_status(arg(a, "path")?, arg(a, "base")?).await),
         "git_diff" => res(git::git_diff(arg(a, "path")?, arg(a, "base")?).await),
         "local_branches" => res(git::local_branches(arg(a, "repo")?).await),
-        "delete_branch" => {
-            res(git::delete_branch(arg(a, "repo")?, arg(a, "branch")?, arg(a, "force")?).await)
-        }
+        "delete_branch" => res(git::delete_branch(
+            arg(a, "repo")?,
+            arg(a, "branch")?,
+            arg(a, "force")?,
+            arg(a, "at")?,
+        )
+        .await),
         "git_push_ff" => res(git::git_push_ff(arg(a, "path")?, arg(a, "main")?).await),
         "gh_pr" => ok(gh::gh_pr(arg(a, "path")?, arg(a, "pr")?).await),
         "gh_pr_states" => res(gh::gh_pr_states(arg(a, "path")?, arg(a, "numbers")?).await),

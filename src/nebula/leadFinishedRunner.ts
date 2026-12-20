@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import type { LeadEvent } from "./lead";
 import { finishedNews, type LoggedTurn } from "./leadFinished";
+import { allLanded } from "./landed";
 import { getState } from "./store";
 import type { Agent } from "./types";
 
@@ -66,11 +67,14 @@ let lookedAt = 0;
 
 /** The held events to look at again, every few seconds. One whose thread
  *  works again by its status, or is gone, is let go: its next finish is an
- *  event of its own. */
+ *  event of its own. One on a machine that isn't in yet waits for it. */
 export function heldFinishes(now = Date.now()): LeadEvent[] {
   if (!held.size || now - lookedAt < LOOK_MS) return [];
   lookedAt = now;
-  const { agents } = getState();
-  for (const id of [...held.keys()]) if (!agents[id] || agents[id].archived || agents[id].status !== "finished") hold(id, null);
-  return [...held.values()];
+  const s = getState();
+  for (const id of [...held.keys()]) {
+    const a = s.agents[id];
+    if (a ? a.archived || !["finished", "disconnected"].includes(a.status) : allLanded(s)) hold(id, null);
+  }
+  return [...held.values()].filter((e) => s.agents[e.threadId]?.status === "finished");
 }

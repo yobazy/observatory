@@ -26,6 +26,7 @@ const ctx = (over = {}) => ({ level: 4, top: false, leadId: 'lead1', projectId: 
 async function carry(text, over = {}) {
   const removed = [];
   const run = await runActions(parseActions(text), {
+    still: async () => null,
     context: () => ctx(),
     start: () => ({ why: null }),
     nudge: async () => {},
@@ -122,7 +123,7 @@ test('every message of a turn is acted on, each once, and with nothing acted on 
     { n: 4, kind: 'steps', text: '', at: 22 },
     { n: 5, kind: 'claude', text: 'Merging it now.', at: 23 },
   ]);
-  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
+  assert.deepEqual(toAct(said, { n: 1, at: 10 }), { n: 5, at: 23, of: 7, texts: ['MERGE #12: green', 'Merging it now.'], overtaken: [] });
   // The first message was acted on before the last one landed.
   assert.deepEqual(toAct(said, { n: 3, at: 21 }).texts, ['Merging it now.']);
   assert.equal(toAct(said, { n: 5, at: 23 }), null);
@@ -133,8 +134,11 @@ test("what's new goes by when it was said: a session that starts over is heard, 
   const said = (n, at) => [{ n, text: 'MERGE #12: green', at }];
   assert.equal(toAct(said(2, 900), { n: 40, at: 500 }).texts.length, 1);
   assert.equal(toAct(said(41, 500), { n: 2, at: 900 }), null);
-  // A mark from before times were kept goes by number.
+  // A mark from before times were kept goes by number, unless it's past the
+  // end of the log: then the session started over since.
   assert.equal(toAct(said(41, 500), { n: 40 }).texts.length, 1);
+  assert.equal(toAct(said(40, 500), { n: 40 }), null);
+  assert.equal(toAct(said(2, 900), { n: 50 }).texts.length, 1);
 });
 
 test('a turn read for the thread as it was before, at work or archived is not acted on', () => {

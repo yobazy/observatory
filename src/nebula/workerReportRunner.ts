@@ -11,6 +11,7 @@ import { isPreview } from "./client";
 import { onAnySessionExit } from "./taps";
 import { lastReply } from "./leadChat";
 import { ARRIVAL_MS, leadActs, updateLeadActs, type LeadTask } from "./leadActions";
+import { allLanded } from "./landed";
 import { getState } from "./store";
 import { sessionExit } from "./statusHooksRunner";
 import type { Transcript } from "./transcript";
@@ -59,13 +60,13 @@ function patch(taskId: string, p: Partial<LeadTask>) {
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.taskId === taskId ? { ...t, ...p } : t)) }));
 }
 
-async function lastText(agentId: string): Promise<string | null> {
+async function lastSaid(agentId: string): Promise<{ text: string; at: number } | null> {
   const a = getState().agents[agentId];
   if (!a?.session_id || !canReport(a.custom_harness ?? a.kind)) return null;
   if (isPreview()) return null;
   // Only its newest messages: this is read again while it finds no report.
   const t = await invoke<Transcript | null>("thread_transcript", { session: a.session_id, from: null, kind: a.kind, last: 10, talk: true }).catch(() => null);
-  return lastReply(t?.entries)?.text ?? null;
+  return lastReply(t?.entries);
 }
 
 /** Read the task's turn that just ended: its report, or its question. */
@@ -73,7 +74,7 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
   const id = rec.agentId!;
   reading.add(id);
   try {
-    const read = await lastText(id);
+    const read = await lastSaid(id);
     // A status change with nothing new said (a permission prompt before the
     // task wrote anything): the reply read last time isn't passed on again.
     const { key, report, question } = newsIn(read, lastRead.get(id), rec.report);
@@ -83,7 +84,7 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
     const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
     const name = a?.name ?? rec.branch;
     const lines: string[] = [];
-    const p: Partial<LeadTask> = { readAt: at };
+    const p: Partial<LeadTask> = {};
     if (report) {
       p.report = { ...report, at: Date.now() };
       p.asked = undefined;
@@ -93,9 +94,12 @@ async function readTurn(rec: LeadTask, at: number, tell: (leadId: string, lines:
       lines.push(askLeadLine(name, id, question));
     }
     const was = looks.get(id);
-    if (report || question) looks.delete(id);
     // Still at work by its own log: however often it's looked at, there's more to come.
-    else looks.set(id, { turn: at, tries: (await stillOpen(a)) ? 1 : Math.min((was?.turn === at ? was.tries : 0) + 1, LOOK_AGAIN_MS.length + 1), at: Date.now() });
+    const tries = (await stillOpen(a)) ? 1 : (was?.turn === at ? was.tries : 0) + 1;
+    if (report || question || tries > LOOK_AGAIN_MS.length) {
+      looks.delete(id);
+      p.readAt = at;
+    } else looks.set(id, { turn: at, tries, at: Date.now() });
     patch(rec.taskId, p);
     if (lines.length) await tell(rec.leadId, lines);
   } finally {
@@ -128,7 +132,8 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
     }
     const p: Partial<LeadTask> = {};
     const pr = a ? s.prs[a.worktree_id] : undefined;
-    Object.assign(p, goneMarks(rec, a, pr?.kind === "found" ? pr.pr.state : undefined, now, ARRIVAL_MS));
+    // Gone only once every machine's threads are in: until then it's just not here yet.
+    if (a || allLanded(s)) Object.assign(p, goneMarks(rec, a, pr?.kind === "found" ? pr.pr.state : undefined, now, ARRIVAL_MS));
     // The later of the two: an old hook exit mustn't hide a newer crash.
     const exits = [sessionExit(id)?.at, crashed.get(id)].filter((t): t is number => t !== undefined);
     // Only an exit in its current turn counts (one before it was woken again
@@ -155,7 +160,7 @@ export function followReports(tell: (leadId: string, lines: string[]) => unknown
       { agent: a, exitedAt: view.exitedAt, goneAt: view.goneAt, closed: view.closed, reported: !!view.report, reportedAt: view.report?.at, escalated: view.escalated },
       now,
     );
-    if (!stop) continue;
+    if (!stop || (stop === "lost" && !allLanded(s))) continue;
     patch(rec.taskId, { escalated: stop });
     const branch = (a && s.worktrees[a.worktree_id]?.branch) || rec.branch;
     void tell(rec.leadId, [escalationLine(stop, a?.name ?? rec.branch, branch, id)]);

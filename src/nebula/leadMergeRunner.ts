@@ -36,7 +36,7 @@ function github(projectId: string): Omit<MergeDeps, "may"> {
 /** Merge the project's PR `number` if GitHub has it ready now; throws with
  *  the reason when it isn't. `may` is asked right before the merge: why the
  *  lead may not any more, or null. */
-export async function mergeForLead(projectId: string, number: number, may: () => string | null = () => null): Promise<void> {
+export async function mergeForLead(projectId: string, number: number, may: () => Promise<string | null> = async () => null): Promise<void> {
   if (isPreview()) {
     const [on] = worktreesOn(projectId, number);
     if (!on) throw new Error(`no open PR #${number} in this project`);

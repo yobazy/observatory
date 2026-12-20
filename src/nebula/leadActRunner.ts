@@ -6,6 +6,7 @@ import { worktreeName } from "./branches";
 import { allBatches, queueNewTask } from "./batch";
 import { holdOn, holds, holdText } from "./budgetHold";
 import { allCards } from "./cards";
+import { holdsPrWork } from "./autoclean";
 import { cleanUp } from "./prs";
 import { gitKeeps } from "./cleanupRunner";
 import { isPreview } from "./client";
@@ -24,6 +25,7 @@ import {
   tasksOf,
   updateLeadActs,
   type DecideContext,
+  type LeadAction,
   type LeadTask,
   type Report,
 } from "./leadActions";
@@ -32,9 +34,11 @@ import { landedRefusal, type LandedFacts } from "./leadLanded";
 import { levelOf } from "./leadLevel";
 import { askableForLead, mergeForLead } from "./leadMergeRunner";
 import { archiveChecks, archiveForLead, fileReport, observatoryLead, threadsFor } from "./leadReportRunner";
+import { readLog } from "./leadCalls";
+import { turnReplies } from "./leadChat";
 import { tell } from "./leadRunner";
 import { OVERTAKEN, type ToAct } from "./leadTurns";
-import { reportWakes } from "./leadWake";
+import { reportWakes, splitHeld } from "./leadWake";
 import { worktreeFacts } from "./leadWorktrees";
 import { byLead } from "./lineage";
 import { readLoad } from "./machineLoadWatch";
@@ -54,9 +58,9 @@ export function tellReports(leadId: string, reports: Report[], quiet = false) {
   return Promise.resolve();
 }
 
-/** The lines someone's words overtook, refused. */
-export const refuseOvertaken = (texts: string[]): Report[] =>
-  texts.flatMap(parseActions).map((action) => ({ kind: "refused", action, reason: OVERTAKEN }));
+/** The lines something overtook, refused with what. */
+export const refuseOvertaken = (late: ToAct["overtaken"]): Report[] =>
+  late.flatMap(({ text, by }) => parseActions(text).map((action): Report => ({ kind: "refused", action, reason: OVERTAKEN[by] })));
 
 /** The lead's started tasks with where each is now. */
 export function startedTasks(projectId: string, s: Pick<State, "agents" | "worktrees" | "prs" | "loaded"> = getState()) {
@@ -100,17 +104,25 @@ async function landed(projectId: string, where: string): Promise<string> {
   return facts.head;
 }
 
-/** Remove a worktree whose work landed at `head`, after git's last word:
- *  still at that commit, with nothing uncommitted. */
-async function remove(projectId: string, where: string, head: string | undefined) {
+/** Remove a worktree whose work landed at `head` (asked of GitHub; unset:
+ *  the app's own record says so), after git's last word: still at that
+ *  commit, with nothing uncommitted or half done. Asked again once the
+ *  project's archive script has run, as is `may`: a thread can go to work
+ *  there meanwhile, and git lets a clean checkout go with new commits. */
+async function remove(projectId: string, where: string, head: string | undefined, may: () => Promise<string | null>) {
   const s = getState();
   const wt = worktreeAt(projectId, where);
   const g = s.git[wt.id];
   const at = head ?? (g && !("error" in g) ? g.head : null);
   if (!at) throw new Error("git didn't say which commit it's at");
-  const keep = await gitKeeps(wt, { head: at, merged: true, anyLocalFiles: false });
+  const keeps = async () => (await gitKeeps(wt, { head: at, merged: true, anyLocalFiles: s.prefs.cleanup?.keepWhen === "any-local-files" })) ?? (await may());
+  const keep = await keeps();
   if (keep) throw new Error(keep);
-  await cleanUp(wt, false, true, `${leadName(s.projects[projectId]?.name ?? "")} removed ${worktreeName(wt)}, whose work has merged`);
+  const pr = s.prs[wt.id];
+  // Its branch is forced away only when that commit is known to have landed;
+  // in main, git needs no force.
+  const landed = head !== undefined || (pr?.kind === "found" && pr.pr.state === "merged" && holdsPrWork(pr.pr, at));
+  await cleanUp(wt, false, landed, `${leadName(s.projects[projectId]?.name ?? "")} removed ${worktreeName(wt)}, whose work has merged`, { at, last: keeps });
   // Its threads went with it, on purpose: none of them is lost.
   updateLeadActs((x) => ({ tasks: x.tasks.map((t) => (t.agentId && s.agents[t.agentId]?.worktree_id === wt.id ? { ...t, closed: true } : t)) }));
 }
@@ -121,14 +133,18 @@ const setDoing = (leadId: string, names: string[] | null) =>
     return { doing: names ? { ...doing, [leadId]: names } : doing };
   });
 
-let resumed = false;
-/** Once after launch: a lead whose lines were being carried out as the app
- *  quit hears that nobody saw how they went. */
+let cutShort: [string, string[]][] | null = null;
+/** After launch: a lead whose lines were being carried out as the app quit
+ *  hears that nobody saw how they went, once it's listed (one on another
+ *  machine comes in later). */
 export function tellCutShort() {
-  if (resumed) return;
-  resumed = true;
-  for (const [leadId, names] of Object.entries(leadActs().doing)) {
+  cutShort ??= Object.entries(leadActs().doing);
+  for (const [leadId, names] of cutShort) {
+    const lead = getState().agents[leadId];
+    if (!lead) continue;
+    cutShort = cutShort.filter(([id]) => id !== leadId);
     setDoing(leadId, null);
+    if (lead.archived) continue;
     void tell(leadId, [`${LINE_PREFIX}Observatory restarted while carrying out ${names.join(", ")}: check which of them went through before you write any again`]);
   }
 }
@@ -136,8 +152,32 @@ export function tellCutShort() {
 /** Leads whose last turn's refusals were all lines that couldn't be read. */
 const misread = new Set<string>();
 
+/** Why a lead's lines aren't carried out any more, though they were when its
+ *  turn was read: it was stopped since, or written to. Its log is read again
+ *  only once its thread has moved on. */
+async function overtakenNow(leadId: string, { n, of }: ToAct): Promise<string | null> {
+  const lead = getState().agents[leadId];
+  if (!lead || lead.archived) return "this lead was stopped";
+  if (wordsQueued(leadId)) return OVERTAKEN.words;
+  if (lead.status_changed_at === of) return null;
+  for (let tries = 0; tries < 4; tries++) {
+    if (tries) await new Promise((r) => setTimeout(r, 300));
+    const entries = (await readLog(lead).catch(() => null))?.entries;
+    // At work again with nothing after its reply: what set it going is
+    // still on its way to the log.
+    if (!entries || (lead.status === "running" && !entries.some((e) => e.n > n))) continue;
+    const since = turnReplies(entries).find((r) => r.n === n)?.since;
+    return since === "words" || since === "stopped" ? OVERTAKEN[since] : null;
+  }
+  return "Observatory couldn't read what you were told since; write it again if it still holds";
+}
+
+/** Words of yours wait in the lead's queue. */
+export const wordsQueued = (leadId: string) => !!getState().queue[leadId]?.some((q) => splitHeld(q.text).words.trim());
+
 /** Carry out the action lines in a lead's turn. */
-export async function act(leadId: string, projectId: string, { n, at, texts, overtaken }: ToAct) {
+export async function act(leadId: string, projectId: string, turn: ToAct) {
+  const { n, at, texts, overtaken } = turn;
   const actions = texts.flatMap(parseActions);
   const late = refuseOvertaken(overtaken);
   if (!actions.length) {
@@ -145,7 +185,7 @@ export async function act(leadId: string, projectId: string, { n, at, texts, ove
     if (late.length) await tellReports(leadId, late);
     return;
   }
-  setDoing(leadId, actions.filter((a) => a.kind !== "unread").map(actionName));
+  setDoing(leadId, [...late.flatMap((r) => (r.kind === "refused" ? [r.action] : [])), ...actions].filter((a) => a.kind !== "unread").map(actionName));
   try {
     // ARCHIVE goes by each thread's reply as it is now (leadReport.ts).
     const checked = await archiveChecks(projectId, actions);
@@ -174,8 +214,14 @@ export async function act(leadId: string, projectId: string, { n, at, texts, ove
         reportTo: observatoryLead(),
       };
     };
+    const may = async (a: LeadAction) => {
+      const stopped = await overtakenNow(leadId, turn);
+      const d = decide(a, context());
+      return stopped ?? (d.ok ? null : d.reason);
+    };
     const done = await runActions(actions, {
       context,
+      still: () => overtakenNow(leadId, turn),
       start: (branch, brief) => {
         const batch = queueNewTask({ text: brief, projectId, branch, report: true, origin: byLead(leadId) }, allCards());
         const rec: LeadTask = { leadId, projectId, batchId: batch.id, taskId: batch.tasks[0].id, branch, at: Date.now(), n, reports: true, replyAt: at };
@@ -191,12 +237,8 @@ export async function act(leadId: string, projectId: string, { n, at, texts, ove
       name: (agentId) => getState().agents[agentId]?.name ?? agentId,
       archive: (agentId) => archiveForLead(projectId, agentId),
       landed: (where) => landed(projectId, where),
-      remove: (where, head) => remove(projectId, where, head),
-      merge: (number) =>
-        mergeForLead(projectId, number, () => {
-          const still = decide({ kind: "merge", pr: number, why: "" }, context());
-          return still.ok ? null : still.reason;
-        }),
+      remove: (where, head) => remove(projectId, where, head, () => may({ kind: "remove", branch: where, why: "" })),
+      merge: (number) => mergeForLead(projectId, number, () => may({ kind: "merge", pr: number, why: "" })),
       askable: (number) => askableForLead(projectId, number),
       report: (text) => fileReport(projectId, leadId, text, tell),
     });

@@ -66,7 +66,7 @@ import {
   type LeadTask,
 } from "./leadActions";
 import { watchLeadCalls } from "./leadCalls";
-import { act, refuseOvertaken, tellCutShort, tellReports } from "./leadActRunner";
+import { act, refuseOvertaken, tellCutShort, tellReports, wordsQueued } from "./leadActRunner";
 import { mergeAsked } from "./leadMergeRunner";
 import { turnOf, type ToAct } from "./leadTurns";
 import { DEFAULT_LEVEL, levelName, levelOf, type LeadLevel } from "./leadLevel";
@@ -80,7 +80,7 @@ import { lineFor } from "./leadEventLine";
 import { heldFinishes, reallyFinished } from "./leadFinishedRunner";
 import { carriedQuestions } from "./leadDesk";
 import { handOver, holdLines, noteDid, preamble, standing, wentAlong } from "./leadDeskStore";
-import { oncePerPr, splitHeld, wakes, type Minding } from "./leadWake";
+import { oncePerPr, wakes, type Minding } from "./leadWake";
 import { savePrefs, type TopLead } from "./theme";
 import { flash, getState, leadThreads, subscribe, type State } from "./store";
 import { loadStuck, type StuckEntries } from "./stuck";
@@ -434,7 +434,7 @@ function actOnTurns() {
     if (!turn) continue;
     // Words of yours on their way to it come first: once it has them, what
     // it wrote before is overtaken.
-    if (s.queue[leadId]?.some((q) => splitHeld(q.text).words.trim())) continue;
+    if (wordsQueued(leadId)) continue;
     markActed(leadId, turn.n, turn.at);
     if (leadId === top) {
       void passOn(leadId, turn).catch((e) => flash(`The top lead's PASS didn't go: ${errText(e)}`));

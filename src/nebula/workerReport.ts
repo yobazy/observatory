@@ -196,27 +196,31 @@ export interface Looks {
 }
 
 /** Whether a thread at rest is due a read of its last reply: once for each
- *  turn, and again while nothing was found. `stirred`: it worked since the
+ *  turn (`readAt`, kept once its looks are over, so a restart between them
+ *  starts again), and again while nothing was found. `stirred`: it worked since the
  *  last read, though its turn's time didn't move (a status the app read off
  *  its terminal, programStatusWatch.ts). */
 export function readDue(o: { readAt?: number; turn: number; looks?: Looks; stirred?: boolean }, now: number): boolean {
-  if (o.readAt !== o.turn || o.stirred) return true;
+  if (o.stirred) return true;
+  if (o.readAt === o.turn) return false;
   const l = o.looks;
-  return !!l && l.turn === o.turn && l.tries <= LOOK_AGAIN_MS.length && now - l.at >= LOOK_AGAIN_MS[l.tries - 1];
+  return !l || l.turn !== o.turn || now - l.at >= LOOK_AGAIN_MS[l.tries - 1];
 }
 
-/** What's new in a reply just read: its report, else its question. Nothing
- *  when it's the reply read last time (`lastKey`), or, with none read since
- *  the app started, the report already kept. */
+/** What's new in a reply just read (`at`: when it was said, Unix seconds):
+ *  its report, else its question. Nothing when it's the reply read last time
+ *  (`lastKey`), or, with none read since the app started, the report already
+ *  kept, unless it was said again since. */
 export function newsIn(
-  text: string | null,
+  reply: { text: string; at: number } | null,
   lastKey: string | undefined,
-  kept: DoneReport | undefined,
+  kept: (DoneReport & { at: number }) | undefined,
 ): { key: string; report: DoneReport | null; question?: string } {
-  const key = text ? `${text.length}:${text.slice(-200)}` : "";
-  if (!text || key === lastKey) return { key, report: null };
+  const text = reply?.text;
+  const key = reply ? `${reply.at}:${reply.text.length}:${reply.text.slice(-200)}` : "";
+  if (!reply || !text || key === lastKey) return { key, report: null };
   const report = parseDone(text);
-  const same = (r: DoneReport) => !!kept && (["outcome", "summary", "evidence", "blockers"] as const).every((k) => r[k] === kept[k]);
+  const same = (r: DoneReport) => !!kept && reply.at * 1000 <= kept.at && (["outcome", "summary", "evidence", "blockers"] as const).every((k) => r[k] === kept[k]);
   if (report) return { key, report: lastKey === undefined && same(report) ? null : report };
   return { key, report: null, question: parseAskLead(text).at(-1) };
 }

@@ -14,10 +14,12 @@ process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 writeFileSync(
   join(dir, 'entry.ts'),
   [
-    ['leadRunner', 'useLeadRunner, setLeadLevel, answerLeadAsk'],
+    ['leadRunner', 'useLeadRunner, setLeadLevel, answerLeadAsk, startProjectLead'],
     ['leadCalls', 'useLeadCallRunner, noteReply'],
     ['store', 'getState, setState'],
     ['client', 'handle'],
+    ['landed', 'notePrefsIn'],
+    ['prs', 'refreshPrs'],
     ['cards', 'saveCard, allCards'],
     ['leadActions', 'leadActs'],
     ['leadDeskStore', 'deskRecord'],
@@ -59,18 +61,30 @@ Object.assign(globalThis, {
 });
 globalThis.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } }, invoke: (c, a) => globalThis.leadAppInvoke(c, a), transformCallback: none };
 
+/** Wait for `what` to come true, however long the machine takes over it. */
+export async function until(what) {
+  for (let i = 0; i < 1_000 && !what(); i++) await new Promise((r) => after(r, 5));
+  if (!what()) throw new Error(`it never happened: ${what}`);
+}
+
 /** Let everything already under way finish. */
 export const settled = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 };
 
-// The app's polls and its longer waits don't keep a finished test running.
-const { setInterval: every, setTimeout: after } = globalThis;
-globalThis.setInterval = (...a) => every(...a).unref();
+// The app's waits of a second or more run on the clock a test moves
+// (`later`), so nothing here hangs on how busy the machine is; its polls
+// only run when a test sets something, which the app looks at too.
+const { setTimeout: after, clearTimeout: stop } = globalThis;
+let waits = new Set();
+globalThis.setInterval = () => 0;
 globalThis.setTimeout = (f, ms, ...a) => {
-  const t = after(f, ms, ...a);
-  return ms >= 1_000 ? t.unref() : t;
+  if (!(ms >= 1_000)) return after(f, ms, ...a);
+  const w = { due: Date.now() + ms, run: () => f(...a), unref: () => w };
+  waits.add(w);
+  return w;
 };
+globalThis.clearTimeout = (t) => (t && waits.delete(t)) || stop(t);
 
 const realNow = Date.now;
 let runs = 0;
@@ -79,8 +93,9 @@ export const HEAD = 'a'.repeat(40);
 /** The app started afresh with one project, its lead `L` at `level`, and
  *  `storage` from the run before. `github(cmd, args)` answers the gh_
  *  commands; `turns` the logs of threads other than the lead's. */
-export async function start({ level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null } = {}) {
+export async function start({ level = 4, storage = new Map(), acted = true, agents = {}, worktrees = {}, prs = {}, git = {}, github = () => null, turns = () => null, state = {}, daemon = () => null } = {}) {
   let ahead = 0;
+  waits = new Set();
   Date.now = () => realNow() + ahead;
   globalThis.localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) };
   if (acted && !storage.has('observatory.leadActions')) storage.set('observatory.leadActions', JSON.stringify({ acted: { L: 0 }, actedAt: { L: 1 } }));
@@ -95,17 +110,22 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
       return { entries, dropped: 0, turnEndedAt: null };
     }
     if (cmd === 'thread_turn') return turns(cmd, args);
+    if (cmd === 'read_settings') return {};
     sent.push([cmd, args]);
     // The daemon answers each request, as it does.
     const id = cmd === 'send' && Object.values(args.request ?? {})[0]?.req_id;
-    if (id) setTimeout(() => m.handle({ Ack: { req_id: id, created: null } }), 0);
+    if (id) {
+      const said = daemon(Object.keys(args.request)[0]);
+      setTimeout(() => m.handle(said instanceof Error ? { Error: { req_id: id, message: said.message } } : { Ack: { req_id: id, created: said } }), 0);
+    }
     if (cmd.startsWith('gh_') || cmd === 'cleanup_check') return app.github(cmd, args);
     return null;
   };
   m = await import(`${pathToFileURL(join(dir, 'app.mjs')).href}?run=${runs++}`);
   const lead = { id: 'L', name: 'Lead shop', worktree_id: 'w0', kind: 'claude', session_id: 'lead', status: 'running', status_changed_at: 1, archived: false, alive: true, unseen: false };
   const main = { id: 'w0', project_id: 'p', path: '/r', branch: 'main', is_main: true };
-  m.setState({ loaded: true, link: { state: 'connected' }, projects: { p: { id: 'p', name: 'shop', repo_path: '/r' } }, worktrees: { w0: main, ...worktrees }, agents: { L: lead, ...agents }, prs, git });
+  m.setState({ loaded: true, link: { state: 'connected' }, projects: { p: { id: 'p', name: 'shop', repo_path: '/r' } }, worktrees: { w0: main, ...worktrees }, agents: { L: lead, ...agents }, prs, git, ...state });
+  m.notePrefsIn();
   m.saveCard('p', { lead: { agentId: 'L', model: 'x', notes: '', level, startedAt: 1 } });
   m.useLeadCallRunner();
   m.useLeadRunner();
@@ -117,7 +137,16 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     put,
     /** Move the clock on, and let the app look. */
     later: async (ms) => {
-      ahead += ms;
+      const end = Date.now() + ms;
+      for (;;) {
+        const next = [...waits].filter((w) => w.due <= end).sort((a, b) => a.due - b.due)[0];
+        if (!next) break;
+        waits.delete(next);
+        ahead += Math.max(0, next.due - Date.now());
+        next.run();
+        await settled();
+      }
+      ahead += Math.max(0, end - Date.now());
       m.setState({});
       await settled();
     },
@@ -135,6 +164,7 @@ export async function start({ level = 4, storage = new Map(), acted = true, agen
     asked: (what) => sent.filter(([c, a]) => c === 'send' && a.request?.[what]).map(([, a]) => a.request[what]),
     /** What the lead did and was told, and what waits in its queue or is held. */
     did: () => m.deskRecord('L').did.map((d) => d.line),
+    stops: () => void log.push({ n: log.length, kind: 'stopped', text: '', at: (t += 10) }),
     toLead: () => [...(m.getState().queue.L ?? []).map((q) => q.text), ...sent.filter(([c, a]) => c === 'send' && JSON.stringify(a).includes('[observatory]')).map(([, a]) => JSON.stringify(a)), ...m.deskRecord('L').held].join('\n'),
   });
 }

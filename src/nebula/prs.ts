@@ -232,8 +232,16 @@ export async function resolveThreads(wt: Worktree, pr: PullRequest, threads: Rev
 /** Remove the worktree and its local branch. `landed` (the PR merged at
  *  exactly this commit) deletes the branch with -D, since a squash merge
  *  leaves it "unmerged" to git; otherwise -d, which keeps a branch that
- *  still has commits nothing else holds. */
-export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, done = `Cleaned up ${wt.branch}`) {
+ *  still has commits nothing else holds. `o.at` is the commit that landed
+ *  (unset: the one the app has it at). `o.last` is asked right before the
+ *  removal, the archive script having run: why it must stay, or null. */
+export async function cleanUp(
+  wt: Worktree,
+  force: boolean,
+  landed: boolean,
+  done = `Cleaned up ${wt.branch}`,
+  o: { at?: string; last?: () => Promise<string | null> } = {},
+) {
   const project = getState().projects[wt.project_id];
   // The project's archive script first, when the removal will go ahead: git
   // refuses a checkout with changes unless forced, and then nothing should
@@ -241,6 +249,8 @@ export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, don
   const g = getState().git[wt.id];
   const clean = !!g && !("error" in g) && g.staged + g.unstaged + g.untracked + g.conflicted === 0;
   if (force || clean) await runArchive(wt);
+  const stays = await o.last?.();
+  if (stays) throw new Error(stays);
   await request("DeleteWorktree", { id: wt.id, force });
   // A detached checkout has no branch to delete with it.
   if (!project || isPreview() || isDetached(wt)) {
@@ -248,7 +258,7 @@ export async function cleanUp(wt: Worktree, force: boolean, landed: boolean, don
     return;
   }
   try {
-    await invoke("delete_branch", { repo: project.repo_path, branch: wt.branch, force: landed });
+    await invoke("delete_branch", { repo: project.repo_path, branch: wt.branch, force: landed, at: landed ? (o.at ?? (g && !("error" in g) ? g.head : null)) : null });
   } catch (e) {
     flash(
       landed

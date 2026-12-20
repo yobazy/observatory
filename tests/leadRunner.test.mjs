@@ -2,7 +2,7 @@
 // GitHub and the daemon faked: what reaches them, and what the lead hears.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HEAD, settled, start } from './support/leadApp.mjs';
+import { HEAD, settled, start, until } from './support/leadApp.mjs';
 
 const PUSHED = 'b'.repeat(40);
 /** GitHub with these PRs open and green, merging what it's asked to. */
@@ -32,7 +32,7 @@ const merges = (app) => app.went('gh_repo_pr_merge').map((a) => [a.path, a.numbe
 const OVERTAKEN = 'you were sent a message before Observatory got to it; write it again if it still holds';
 
 test("a MERGE of a PR with no worktree goes to GitHub from the project's main checkout, at the commit seen green", async () => {
-  const app = await start({ github: github(428) });
+  const app = await start({ github: github(428), worktrees: folder('1', 'other', '/r-wt/other') });
   app.says('MERGE #428: checks pass');
   app.says('Merging it.');
   await app.rests();
@@ -86,6 +86,99 @@ test('lowering the level while a reply is carried out stops what is left of it, 
   assert.deepEqual(app.did(), [`[observatory] refused MERGE #12: ${why}`, `[observatory] refused MERGE #13: ${why}`]);
 });
 
+/** Two MERGEs, and what happens while GitHub is asked about the first. */
+async function during(what, text = 'MERGE #12: green\nMERGE #13: green') {
+  const gh = github(12, 13);
+  const app = await start({ github: gh });
+  let done = false;
+  app.github = async (cmd, a) => {
+    if (cmd === 'gh_repo_pr' && a.number === 12 && !done) {
+      done = true;
+      await what(app);
+    }
+    return gh(cmd, a);
+  };
+  app.says(text);
+  await app.rests();
+  await settled();
+  return app;
+}
+
+test('your words, an interrupt or the lead being stopped while GitHub is asked stop the merge and the rest of the reply', async () => {
+  const both = (why) => [12, 13].map((n) => `[observatory] refused MERGE #${n}: ${why}`);
+  const told = await during((app) => (app.told('WAIT, do not merge'), app.works()));
+  assert.deepEqual([merges(told), told.did()], [[], both(OVERTAKEN)]);
+  const queued = await during((app) => app.m.setState({ queue: { L: [{ id: 'q1', text: 'WAIT, do not merge' }] } }));
+  assert.deepEqual([merges(queued), queued.did()], [[], both(OVERTAKEN)]);
+  const esc = await during((app) => (app.stops(), app.put('L', { status_changed_at: 999 })));
+  assert.deepEqual([merges(esc), esc.did()], [[], both('you were interrupted before Observatory got to it; write it again if it still holds')]);
+  assert.deepEqual(merges(await during((app) => app.put('L', { archived: true }))), []);
+  // Another lead took over the project.
+  assert.deepEqual(merges(await during((app) => app.m.saveCard('p', { lead: { agentId: 'L2', level: 4 } }))), []);
+  // Not only a merge: anything after it in the reply.
+  const next = await during((app) => {
+    app.told('WAIT');
+    app.works();
+  }, 'MERGE #12: green\nSTART fix-cart: Fix the cart.');
+  assert.deepEqual(next.did(), [`[observatory] refused MERGE #12: ${OVERTAKEN}`, `[observatory] refused START fix-cart: ${OVERTAKEN}`]);
+  // Observatory's own lines setting it to work again change nothing.
+  assert.equal(merges(await during((app) => (app.told('[observatory] finished: A on a (agent a1)'), app.works()))).length, 2);
+});
+
+test('an interrupt right after a MERGE line, or words of yours still in the queue, stop it', async () => {
+  const esc = await start({ github: github(12) });
+  esc.says('MERGE #12: green');
+  esc.stops();
+  await esc.rests();
+  assert.deepEqual(merges(esc), []);
+  const app = await start({ github: github(12) });
+  app.says('MERGE #12: green');
+  app.m.setState({ queue: { L: [{ id: 'q1', text: 'WAIT, do not merge' }] } });
+  await app.rests();
+  assert.deepEqual([merges(app), app.did()], [[], []]);
+  // Once it has them, the line is refused.
+  app.m.setState({ queue: {} });
+  app.told('WAIT, do not merge');
+  app.works();
+  app.says('OK.');
+  await app.rests();
+  assert.deepEqual([merges(app), app.did()], [[], [`[observatory] refused MERGE #12: ${OVERTAKEN}`]]);
+});
+
+test('a merge gh gave up on, though it went through, is said to have merged', async () => {
+  const gh = github(12);
+  const app = await start({
+    github: (cmd, a) => {
+      const r = gh(cmd, a);
+      if (cmd === 'gh_repo_pr_merge') throw new Error('gh took too long to answer');
+      return r;
+    },
+  });
+  app.says('MERGE #12: green');
+  await app.rests();
+  assert.deepEqual(app.did(), ['[observatory] merged #12']);
+});
+
+test('ASK merge is asked of GitHub: one that has closed is refused, not put to you', async () => {
+  const app = await start({ level: 3, github: github(12) });
+  app.says('ASK merge #12: green\nASK merge #99: green');
+  await app.rests();
+  assert.deepEqual(app.m.leadActs().history[0].asks.map((a) => a.pr), [12]);
+  assert.deepEqual(app.did(), ['[observatory] refused ASK merge #99: no open PR #99 in this project']);
+  // Closed by the time you say Yes.
+  app.github = () => ({ nameWithOwner: 'acme/shop', pullRequest: null });
+  const [o] = app.m.leadActs().history;
+  await assert.rejects(app.m.answerLeadAsk('L', o.n, o.asks[0], true, o.at), /no open PR #12/);
+  assert.deepEqual(merges(app), []);
+});
+
+test("after an update, a lead whose session had started over is heard", async () => {
+  const app = await start({ storage: new Map([['observatory.leadActions', JSON.stringify({ acted: { L: 50 } })]]), github: github(12) });
+  app.says('MERGE #12: green');
+  await app.rests();
+  assert.equal(merges(app).length, 1);
+});
+
 test("raising the level doesn't carry out what was written before it", async () => {
   const app = await start({ level: 3, github: github(13) });
   // Written in a turn still under way, at a time before the raise.
@@ -93,7 +186,7 @@ test("raising the level doesn't carry out what was written before it", async () 
   app.m.setLeadLevel('p', app.m.allCards().p.lead, 4);
   await app.rests();
   assert.deepEqual(merges(app), []);
-  assert.deepEqual(app.did(), [`[observatory] refused MERGE #13: ${OVERTAKEN}`]);
+  assert.deepEqual(app.did(), ['[observatory] refused MERGE #13: your level changed before Observatory got to it; write it again if it still holds']);
 });
 
 test("Yes on an ASK merges the project's own PR, not the parent repo's with the same number on a worktree", async () => {
@@ -119,24 +212,81 @@ test('a restart in the middle of carrying lines out is told, not left unanswered
   app.says('MERGE #12: green');
   await app.rests();
   const again = await start({ storage: new Map(app.storage), github: github(12) });
+  // A lead on another machine isn't listed until that machine is in.
+  const { L } = again.m.getState().agents;
+  const far = await start({ storage: new Map(app.storage), github: github(12) , state: { agents: {} } });
+  assert.doesNotMatch(far.toLead(), /Observatory restarted/);
+  await far.later(1_000);
+  far.m.setState({ agents: { L } });
+  await settled();
+  assert.match(far.toLead(), /Observatory restarted while carrying out MERGE #12/);
   assert.match(again.toLead(), /Observatory restarted while carrying out MERGE #12: check which of them went through/);
   assert.deepEqual(merges(again), []);
 });
 
 test("a lead is woken once, not over and over, for lines the app can't read", async () => {
   const app = await start();
-  const queued = () => app.asked('QueuePrompt').length + app.went('send_input').length;
+  const typed = (words) => app.went('send_input').some((a) => a.data.includes(words));
   app.says('START: nothing to start.');
   await app.rests();
-  await new Promise((r) => setTimeout(r, 400));
-  const once = queued();
-  assert.ok(once > 0);
+  await until(() => typed('refused START: nothing to start.'));
   app.told('[observatory] refused');
   app.says('START: as I said, nothing.');
   await app.rests();
-  await new Promise((r) => setTimeout(r, 400));
-  assert.equal(queued(), once);
-  assert.equal(app.did().length, 2);
+  // It waits with the routine lines for the next thing the lead hears.
+  await until(() => app.m.deskRecord('L').held.some((l) => l.includes('refused START: as I said')));
+  assert.equal(typed('as I said'), false);
+});
+
+test("a thread the daemon wouldn't archive isn't said to be archived", async () => {
+  const done = worker({ status: 'finished', status_changed_at: 50 });
+  const app = await start({ storage: withTask(task()), worktrees: FIX, agents: done, daemon: (what) => (what === 'ArchiveAgent' ? new Error('no such agent') : null), turns: (cmd) => (cmd === 'thread_turn' ? { number: 1, said: '✅ Safe to close', saidEnd: '✅ Safe to close', steps: [] } : []) });
+  app.says('ARCHIVE a1: done');
+  await app.rests();
+  assert.deepEqual(app.did(), ['[observatory] refused ARCHIVE a1: no such agent']);
+});
+
+test("a message that reaches the lead's log after its thread came to rest is acted on at a later look", async () => {
+  const app = await start({ github: github(12) });
+  app.says('On it.');
+  await app.rests();
+  app.says('MERGE #12: green');
+  await app.later(4_000);
+  assert.equal(merges(app).length, 1);
+});
+
+test("a new lead's first turn is heard, though Observatory's own line reached it before that was read", async () => {
+  const app = await start({ github: github(12), daemon: (what) => (what === 'CreateAgent' ? { Agent: 'N' } : null) });
+  const lead = await app.m.startProjectLead('p', { model: 'x', notes: 'n.md' });
+  app.m.saveCard('p', { lead: { ...app.m.allCards().p.lead, level: 4 } });
+  app.log.length = 0;
+  const now = Math.floor(Date.now() / 1000);
+  app.log.push({ n: 0, kind: 'you', text: 'You are the lead', at: now }, { n: 1, kind: 'claude', text: 'MERGE #12: green', at: now + 1 }, { n: 2, kind: 'you', text: '[observatory] finished: A on a (agent a1)', at: now + 2 }, { n: 3, kind: 'claude', text: 'Noted.', at: now + 3 });
+  const { L } = app.m.getState().agents;
+  app.m.setState({ agents: { [lead.agentId]: { ...L, id: lead.agentId, status: 'finished', status_changed_at: 9, archived: false } } });
+  await settled();
+  assert.equal(merges(app).length, 1);
+});
+
+test("the top lead's lines that yours overtook are refused too", async () => {
+  const app = await start({ state: { prefs: { topLead: { agentId: 'L', path: '/r', model: 'x', notes: '' } } } });
+  app.m.saveCard('p', { lead: undefined });
+  app.says('PASS shop: fix the cart');
+  app.told('No, leave it.');
+  app.says('OK.');
+  await app.rests();
+  await until(() => app.toLead().includes('refused PASS shop: you were sent a message'));
+});
+
+test('a PR the app saw merged stays merged when gh is out of reach, and is forgotten once the checkout is on another branch', async () => {
+  const seen = { w1: { kind: 'found', at: 1, branch: 'fix', pr: { number: 12, state: 'merged', headOid: HEAD } } };
+  const after = async (branch) => {
+    const app = await start({ worktrees: folder('w1', branch, '/r-wt/fix'), prs: seen, github: () => ({ kind: 'unavailable', reason: 'no network' }) });
+    await app.m.refreshPrs(['w1']);
+    return app.m.getState().prs.w1.kind;
+  };
+  assert.equal(await after('fix'), 'found');
+  assert.equal(await after('next'), 'unavailable');
 });
 
 // ---- REMOVE ----
@@ -147,15 +297,21 @@ const landed = (over = {}) => ({ head: HEAD, known: true, inMain: false, prs: [{
 const MOMENT = 'moment-2026-12-19t09-19-42-556z';
 
 /** The lead REMOVEs `name`, with what the app knows and what GitHub says. */
-async function remove(name, { wt = folder('w1', name, `/r-wt/${name}`), prs = {}, git = clean(HEAD), says = landed(), keep = null, agents = {}, during } = {}) {
+async function remove(name, { wt = folder('w1', name, `/r-wt/${name}`), prs = {}, git = clean(HEAD), says = landed(), keep = null, agents = {}, during, checking, prefs } = {}) {
+  let checks = 0;
   const app = await start({
     level: 3,
     worktrees: wt,
     prs,
     git: { w1: git },
     agents,
+    ...(prefs ? { state: { prefs } } : {}),
     github: async (cmd) => {
-      if (cmd === 'cleanup_check') return { keep };
+      if (cmd === 'cleanup_check') {
+        checks++;
+        checking?.(app, checks);
+        return { keep: typeof keep === 'function' ? keep(checks) : keep };
+      }
       if (cmd !== 'gh_worktree_landed') return null;
       during?.(app);
       if (says instanceof Error) throw says;
@@ -164,15 +320,20 @@ async function remove(name, { wt = folder('w1', name, `/r-wt/${name}`), prs = {}
   });
   app.says(`REMOVE ${name}: merged, clean, no thread left`);
   await app.rests();
-  return { said: app.did(), removed: app.asked('DeleteWorktree').map((a) => a.id), looked: app.went('gh_worktree_landed').map((a) => a.path), checked: app.went('cleanup_check')[0] };
+  return { said: app.did(), removed: app.asked('DeleteWorktree').map((a) => a.id), looked: app.went('gh_worktree_landed').map((a) => a.path), checked: app.went('cleanup_check')[0], branch: app.went('delete_branch')[0] };
 }
 
 test("a worktree whose merged PR the app has forgotten, or never could know, is removed once GitHub says its commit landed", async () => {
   // As on 2026-12-19, minutes after the app restarted: no PR known.
   const gone = await remove(MOMENT);
   assert.deepEqual([gone.said, gone.removed, gone.looked], [[`[observatory] removed the worktree on ${MOMENT}`], ['w1'], [`/r-wt/${MOMENT}`]]);
-  // git is held to the very commit GitHub was asked about.
-  assert.deepEqual([gone.checked.head, gone.checked.merged], [HEAD, true]);
+  // git is held to the very commit GitHub was asked about, not the app's last look, and so is its branch.
+  const moved = await remove('fix', { git: clean(PUSHED) });
+  assert.deepEqual([moved.checked.head, moved.checked.merged, moved.checked.anyLocalFiles], [HEAD, true, false]);
+  assert.deepEqual([moved.branch.branch, moved.branch.force, moved.branch.at], ['fix', true, HEAD]);
+  // In main by the app's own count: the branch goes only if git agrees nothing is lost with it.
+  const inMain = await remove('fix', { git: clean(HEAD, { baseAhead: 0 }) });
+  assert.deepEqual([inMain.looked, inMain.removed, inMain.branch.force], [[], ['w1'], false]);
   // gh couldn't say at the last look.
   assert.equal((await remove(MOMENT, { prs: { w1: { kind: 'unavailable', reason: 'no network', at: 1 } } })).removed.length, 1);
   // On no branch, by its folder's name; on a branch no PR has; in main already.
@@ -207,6 +368,11 @@ test('a thread at work there, before GitHub is asked or by the time it answers, 
   assert.deepEqual([before.said, before.removed, before.looked], [busy, [], []]);
   const meanwhile = await remove('fix', { agents: thread('finished'), during: (app) => app.put('a1', { status: 'running' }) });
   assert.deepEqual([meanwhile.said, meanwhile.removed], [busy, []]);
+  // The checks are made again once the project's archive script has run.
+  const late = await remove('fix', { agents: thread('finished'), checking: (app, n) => n === 2 && app.put('a1', { status: 'running' }) });
+  assert.deepEqual([late.said, late.removed], [busy, []]);
+  const committed = await remove('fix', { keep: (n) => (n === 2 ? 'it has new commits since it was checked' : null) });
+  assert.deepEqual([committed.said, committed.removed], [['[observatory] refused REMOVE fix: it has new commits since it was checked'], []]);
   const dirty = await remove('fix', { keep: 'it has uncommitted changes' });
   assert.deepEqual([dirty.said, dirty.removed], [['[observatory] refused REMOVE fix: it has uncommitted changes'], []]);
 });
@@ -242,8 +408,31 @@ test('a thread that vanishes mid-work is lost, once', async () => {
   await app.later(31_000);
   await app.later(31_000);
   assert.equal(app.m.leadActs().tasks[0].escalated, 'lost');
-  await new Promise((r) => setTimeout(r, 400));
+  await until(() => app.toLead().includes('lost: fix on fix'));
   assert.equal(app.toLead().split('lost: fix on fix').length - 1, 1);
+});
+
+test("a task on a machine that isn't in yet isn't lost, and one really gone is once it is", async () => {
+  const app = await start({ storage: withTask(task()), worktrees: FIX, state: { hubs: { pc: { loaded: false, state: 'connecting' } } } });
+  await app.later(31_000);
+  await app.later(31_000);
+  assert.equal(app.m.leadActs().tasks[0].escalated, undefined);
+  app.m.setState({ hubs: { pc: { loaded: true, state: 'connected' } } });
+  await settled();
+  // Its time to show up starts now.
+  assert.equal(app.m.leadActs().tasks[0].escalated, undefined);
+  await app.later(31_000);
+  assert.equal(app.m.leadActs().tasks[0].escalated, 'lost');
+});
+
+test('a DONE line that lands while the app restarts is still read', async () => {
+  const entries = [{ n: 1, kind: 'claude', text: 'Pushing now.', at: 60 }];
+  const turns = (cmd) => (cmd === 'thread_transcript' ? entries : null);
+  const at = worker({ status: 'finished', status_changed_at: 70 });
+  const app = await start({ storage: withTask(task()), worktrees: FIX, agents: at, turns });
+  entries.push({ n: 2, kind: 'claude', text: 'DONE done: #441 ready', at: 70 });
+  const again = await start({ storage: new Map(app.storage), worktrees: FIX, agents: at, turns });
+  assert.equal(again.m.leadActs().tasks[0].report?.summary, '#441 ready');
 });
 
 test('a thread removed by the lead with its worktree is not lost', async () => {
@@ -265,7 +454,10 @@ test('a Codex thread shown finished mid-turn is told once its turn ends, over a 
   app.put('a1', { status: 'finished' });
   await app.later(6_000);
   assert.equal(told(app), 0);
-  const again = await boot({ storage: new Map(app.storage), agent: { status: 'finished' } });
+  const again = await boot({ storage: new Map(app.storage), agent: { status: 'finished' }, state: { agents: {}, hubs: { pc: { loaded: false, state: 'connecting' } } } });
+  await again.later(6_000);
+  // Its machine comes in.
+  again.m.setState({ agents: app.m.getState().agents, hubs: { pc: { loaded: true, state: 'connected' } } });
   await again.later(6_000);
   assert.equal(told(again), 0);
   open = false;
@@ -290,4 +482,24 @@ test("a thread's log that never closes its turn isn't read for ever once its CLI
   app.put('a1', { status: 'finished', status_changed_at: 70, alive: false });
   for (let i = 0; i < 8; i++) await app.later(16_000);
   assert.equal(reads, 4);
+});
+
+test("a Codex task's DONE is read after a long turn the app took for finished, and after a second turn nebula's clock never saw", async () => {
+  let open = true;
+  const entries = [{ n: 1, kind: 'claude', text: 'Still at it.', at: 60 }];
+  const turns = (cmd) => (cmd === 'thread_turn' ? { number: 1, open, steps: [] } : entries);
+  const app = await start({ storage: withTask(task()), worktrees: FIX, agents: worker({ kind: 'codex' }), turns });
+  const done = () => app.m.leadActs().tasks[0].report?.summary;
+  app.put('a1', { status: 'finished' });
+  for (let i = 0; i < 8; i++) await app.later(16_000);
+  open = false;
+  entries.push({ n: 2, kind: 'claude', text: 'DONE done: first', at: 90 });
+  await app.later(16_000);
+  assert.equal(done(), 'first');
+  // Nudged: at work and done again, its status_changed_at as before.
+  app.put('a1', { status: 'running' });
+  entries.push({ n: 3, kind: 'claude', text: 'DONE done: second', at: 95 });
+  app.put('a1', { status: 'finished' });
+  await settled();
+  assert.equal(done(), 'second');
 });
