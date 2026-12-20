@@ -5,9 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IS_WEB } from "../../nebula/client";
 import { reveal } from "../../nebula/reveal";
 import { untilText } from "../../nebula/checkin";
-import { beforeAfter, imagesIn } from "../../nebula/replyImages";
-import { optionText } from "../../nebula/askOptions";
-import { isCard, readCard, suggested, type Card, type Chip } from "../../nebula/replycard";
+import { beforeAfter, isCard, readCard, suggested, type Card, type Chip } from "../../nebula/replycard";
 import { withBefore, withRevisions } from "../../nebula/askVersions";
 import { markReasons } from "../../nebula/needsYouWhy";
 import { canConfirm } from "../../nebula/confirmPick";
@@ -137,13 +135,8 @@ export function CardReply({
   const headline = useMemo(() => (card.headline ? toHtml(card.headline, true) : ""), [card.headline]);
   // The option each decision's reply marks as its pick, offered first.
   const defaults = useMemo(() => suggested(card), [card]);
-  // An option's own pictures are by the option (CardAsks.tsx), not up here.
-  const pictures = useMemo(() => {
-    const theirs = new Set(card.asks.flatMap((a) => (a.superseded ? [] : a.options.flatMap((o) => imagesIn(optionText(o))))));
-    return card.images.filter((p) => !theirs.has(p));
-  }, [card]);
   return (
-    <article className="rd-card" data-thread={from}>
+    <article className="rd-card">
       {headline && <h3 className="rd-head" dangerouslySetInnerHTML={{ __html: headline }} onClick={openLink} />}
       {card.chips.length > 0 && (
         <div className="rd-chips">
@@ -154,11 +147,10 @@ export function CardReply({
           ))}
         </div>
       )}
-      {/* Small in Decisions' list, but there: what it looks like is often what decides it. */}
-      <Pictures paths={pictures} from={from} pair={pair} small={compact} />
+      {!compact && <Pictures paths={card.images} from={from} pair={pair} />}
       {!compact && <Videos paths={card.videos} from={from} />}
       {!compact && card.body && <Md text={card.body} />}
-      {compact && <More card={card} from={from} />}
+      {compact && <More card={card} from={from} pair={pair} />}
       {/* Needs you without numbered decisions still says what to do: a command to run, a file to look at. */}
       {(card.asks.length > 0 || card.asksNote) && (
         <section className="rd-needs" aria-label="Needs you">
@@ -177,7 +169,6 @@ export function CardReply({
                 pick={picks[a.n] ?? ""}
                 onPick={onPick}
                 onConfirm={onConfirm}
-                from={from}
               />
             ),
           )}
@@ -211,14 +202,14 @@ export function CardReply({
 export type Ship = { label: string; title: string; run: () => void };
 
 /** The rest of a compact card, folded: what was done and why, its
- *  videos and Details, for when the headline isn't enough to decide on.
+ *  pictures and Details, for when the headline isn't enough to decide on.
  *  Nothing in it loads until it's opened. */
-function More({ card, from }: { card: Card; from: string }) {
+function More({ card, from, pair }: { card: Card; from: string; pair: [string, string] | null }) {
   const [open, setOpen] = useState(false);
-  const videos = card.videos.length;
+  const pics = card.images.length + card.videos.length;
   const what = [
     card.body && "what it did",
-    videos && (videos === 1 ? "1 video" : `${videos} videos`),
+    pics && (pics === 1 ? "1 picture" : `${pics} pictures`),
     card.details && "Details",
   ].filter(Boolean);
   if (!what.length) return null;
@@ -233,6 +224,7 @@ function More({ card, from }: { card: Card; from: string }) {
         <summary>More: {what.join(", ")}</summary>
         {open && (
           <>
+            <Pictures paths={card.images} from={from} pair={pair} />
             <Videos paths={card.videos} from={from} />
             {card.body && <Md text={card.body} />}
             {card.details && <Md text={card.details} />}
@@ -303,12 +295,5 @@ export function Reply(props: {
     [props.text, thread, marks],
   );
   const pair = useMemo(() => beforeAfter(card.images, props.text), [card.images, props.text]);
-  if (isCard(card)) return <CardReply card={card} pair={pair} {...rest} />;
-  return (
-    <>
-      <Md className={prose} text={props.text} />
-      <Pictures paths={card.images} from={props.from} pair={pair} />
-      <Videos paths={card.videos} from={props.from} />
-    </>
-  );
+  return isCard(card) ? <CardReply card={card} pair={pair} {...rest} /> : <Md className={prose} text={props.text} />;
 }

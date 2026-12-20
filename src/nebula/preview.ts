@@ -7,8 +7,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { IS_WEB, isPreview, onFilesOpened } from "./client";
-import type { BrowserPage } from "./browser";
-import { invokeOn, machineAt } from "./hubs";
 import { flash, getState, setState } from "./store";
 import { addToShelf, noteOpened } from "./shelf";
 import { noteMadePaths } from "./madeStore";
@@ -24,10 +22,6 @@ export interface PreviewFile {
   /** The agent whose terminal or `nebula open` showed it: who comments on
    *  it go to. Unset for a file opened some other way. */
   from?: string;
-  /** A browser tab's page (kind "web", browser.ts). */
-  page?: BrowserPage;
-  /** The machine it's on, when it isn't this one: its server sends it. */
-  machine?: string;
   /** The line a link pointed at, to show it there; `key` tells one click
    *  from the next on the same line. */
   goto?: { line: number; key: number };
@@ -44,12 +38,10 @@ export const dirName = (path: string) => tilde(path.slice(0, path.lastIndexOf("/
 
 /** The `preview://` URL a file is served at. Each segment is encoded on its
  *  own, so a page's relative links resolve against its folder. */
-export function previewUrl(path: string, rev = 0, pick = false, machine?: string): string {
+export function previewUrl(path: string, rev = 0, pick = false): string {
   if (isPreview() && kindOf(path) === "image") return demoPicture(path);
-  // The web build gets the same files from its server, under /preview, and
-  // the Mac app another machine's from that machine's.
-  const there = machine && getState().hubs[machine]?.url.replace(/\/+$/, "");
-  const url = (there ? `${there}/preview` : IS_WEB ? "/preview" : "preview://localhost") + path.split("/").map(encodeURIComponent).join("/");
+  // The web build gets the same files from its server, under /preview.
+  const url = (IS_WEB ? "/preview" : "preview://localhost") + path.split("/").map(encodeURIComponent).join("/");
   // `pick=1` has preview.rs add comment mode's script to the page.
   const query = [rev ? `rev=${rev}` : "", pick ? "pick=1" : ""].filter(Boolean).join("&");
   return query ? `${url}?${query}` : url;
@@ -78,43 +70,22 @@ function kindOf(path: string): PreviewKind {
   return "text";
 }
 
-/** Let `preview://` serve `path`, and say what it is. `from`, the thread
- *  that named it, says whose disk it's on: pc's thread means pc's, in a
- *  checkout there or not. A path that isn't there is looked for where its
- *  checkout is, else here. */
-export async function describe(path: string, from?: string | null): Promise<PreviewFile> {
+/** Let `preview://` serve `path`, and say what it is. */
+export async function describe(path: string): Promise<PreviewFile> {
   if (isPreview()) return { path, kind: kindOf(path), size: 0, modified: 0 };
-  const on = async (machine: string | null) => {
-    const file = await invokeOn<PreviewFile>(machine, "open_preview", { path });
-    return machine ? { ...file, machine } : file;
-  };
-  const threads = from ? (getState().machineOf[from] ?? null) : null;
-  const other = machineAt(path);
-  if (!threads || threads === other) return on(other);
-  try {
-    return await on(threads);
-  } catch (e) {
-    return on(other).catch(() => Promise.reject(e));
-  }
+  return invoke<PreviewFile>("open_preview", { path });
 }
 
 /** A previewed file's text: Markdown, code. */
-export async function readText(path: string, machine?: string): Promise<string> {
+export async function readText(path: string): Promise<string> {
   if (isPreview()) return demoText(path);
-  return invokeOn<string>(machine ?? null, "read_preview_text", { path });
+  return invoke<string>("read_preview_text", { path });
 }
 
 /** A previewed file's bytes: a PDF, for pdf.js. */
-export async function readBytes(path: string, machine?: string): Promise<ArrayBuffer> {
+export async function readBytes(path: string): Promise<ArrayBuffer> {
   if (isPreview()) throw new Error("the browser preview has no files to read");
-  if (machine) throw new Error(`This PDF is on ${machine}, and PDFs open here only from this Mac.`);
   return invoke<ArrayBuffer>("read_preview_bytes", { path });
-}
-
-/** When a previewed file last changed, in ms; -1 when that can't be said. */
-export async function modifiedAt(path: string, machine?: string): Promise<number> {
-  const [at] = await invokeOn<number[]>(machine ?? null, "preview_modified", { paths: [path] }).catch(() => [-1]);
-  return at ?? -1;
 }
 
 /** Open `paths` in the preview, `front` (or the first of them) in front.
@@ -124,7 +95,7 @@ export async function openPreview(paths: string[], from?: string | null, front?:
   const opened: PreviewFile[] = [];
   for (const path of paths) {
     try {
-      opened.push({ ...(await describe(path, from)), ...(from ? { from } : {}), ...(line ? { goto: { line, key: Date.now() } } : {}) });
+      opened.push({ ...(await describe(path)), ...(from ? { from } : {}), ...(line ? { goto: { line, key: Date.now() } } : {}) });
     } catch (e) {
       flash(`Couldn't preview ${tilde(path)}: ${e instanceof Error ? e.message : e}`, 6000);
     }

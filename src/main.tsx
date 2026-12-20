@@ -26,7 +26,6 @@ import "@fontsource/roboto-mono/latin-400.css";
 import "@fontsource/roboto-mono/latin-700.css";
 import "./styles.css";
 import App from "./App";
-import { LinkMenu } from "./components/LinkMenu";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { startUseLog } from "./nebula/uselog";
 import { startMetrics } from "./nebula/metricsDesktop";
@@ -66,6 +65,6 @@ if (!board && !quick) {
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <ErrorBoundary>{board ? <MiniBoard /> : quick ? <QuickEntry /> : <App />}</ErrorBoundary>
-    {IS_WEB ? <OfflineBar /> : !board && !quick && <LinkMenu />}
+    {IS_WEB && <OfflineBar />}
   </React.StrictMode>,
 );

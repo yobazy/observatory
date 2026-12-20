@@ -171,9 +171,8 @@ export function logicalLine(row: (i: number) => Row | undefined, y: number, cols
  *  (`src/sync.ts`, `~/notes/plan.md:12`), without its line number. */
 export function pathInCode(text: string): string | null {
   const bare = text.trim().replace(/:\d+(?::\d+)?$/, "");
-  // One with spaces comes first, then the shorter runs inside it.
-  const [whole] = findPaths(bare);
-  return whole?.start === 0 && whole.text === bare ? bare : null;
+  const found = findPaths(bare);
+  return found.length === 1 && found[0].start === 0 && found[0].text === bare ? bare : null;
 }
 
 /** "#75" in prose, as the PR it names: where each one is in `text`. */

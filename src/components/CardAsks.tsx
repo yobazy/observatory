@@ -5,16 +5,11 @@
 // leaves behind. A pick waits for Confirm (CardReply), or a double-click or
 // Enter on the picked row.
 
-import { Fragment, useContext, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import "./decisionOptions.css";
-import { optionText } from "../nebula/askOptions";
 import { DECLINE, type Card, type Option } from "../nebula/replycard";
 import { withReason } from "../nebula/needsYouWhy";
-import { imagesIn, withoutImages } from "../nebula/replyImages";
-import { previewUrl } from "../nebula/preview";
-import { Md, toHtml, Where } from "./reader/Md";
-import { openGallery } from "./reader/Media";
-import { useShowable } from "./ReaderAttach";
+import { Md, toHtml } from "./reader/Md";
 
 /** A question, its why muted, any command fenced under it as its own
  *  block, and a marker after it ("revised"). */
@@ -50,7 +45,6 @@ export function AskRow({
   onPick,
   onConfirm,
   bare = false,
-  from = "",
 }: {
   ask: Card["asks"][number];
   def: string | undefined;
@@ -63,14 +57,7 @@ export function AskRow({
   /** Its question is shown by the caller, which has the keys too (a lead's
    *  desk): only its options. */
   bare?: boolean;
-  /** The thread that asks, whose disk its options' pictures are on. */
-  from?: string;
 }) {
-  const { root } = useContext(Where);
-  // Each option's pictures, drawn under it: to choose by looking.
-  const named = useMemo(() => a.options.map((o) => imagesIn(optionText(o))), [a.options]);
-  const shown = useShowable([...new Set(named.flat())], from, root || null);
-  const pictured = shown.length > 0;
   const declined = pick === DECLINE;
   const written = pick.length > 1 && !declined ? pick : "";
   const takesEnter = !bare && live && !!def && a.options.length > 0;
@@ -122,13 +109,10 @@ export function AskRow({
         </p>
       )}
       {a.options.length > 0 && (
-        <div className={`rd-picks${pictured ? " is-pictured" : ""}`} role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`}>
-          {a.options.map((o, i) => {
+        <div className="rd-picks" role="radiogroup" aria-label={bare ? a.text : `Decision ${a.n}`}>
+          {a.options.map((o) => {
             const on = pick === o.letter;
-            const pics = shown.filter((p) => named[i].includes(p.path));
-            // Drawn under it, a picture's path needn't be read too.
-            const said = (text: string) => toHtml(pics.length ? withoutImages(text) : text, true);
-            const row = (
+            return (
               <button
                 key={o.letter}
                 role="radio"
@@ -150,31 +134,15 @@ export function AskRow({
                 <span className="rd-pick-mark" aria-hidden />
                 <span className="rd-pick-text">
                   <span className="rd-pick-label">
-                    <span dangerouslySetInnerHTML={{ __html: said(o.label) }} />
+                    <span dangerouslySetInnerHTML={{ __html: toHtml(o.label, true) }} />
                     {bare && def === o.letter && <small>lead's pick</small>}
                   </span>
-                  {o.detail && <span className="rd-pick-detail" dangerouslySetInnerHTML={{ __html: said(o.detail) }} />}
+                  {o.detail && <span className="rd-pick-detail" dangerouslySetInnerHTML={{ __html: toHtml(o.detail, true) }} />}
                 </span>
                 <kbd className="rd-pick-key" aria-hidden>
                   {o.letter}
                 </kbd>
               </button>
-            );
-            if (!pictured) return row;
-            return (
-              <div key={o.letter} className="rd-pick-cell">
-                {row}
-                {pics.map(({ path, file }) => (
-                  <button
-                    key={path}
-                    className="rd-pic"
-                    title={`Open ${path}`}
-                    onClick={() => void openGallery(shown.map((p) => p.path), from, root, file.path)}
-                  >
-                    <img src={previewUrl(file.path, 0, false, file.machine)} alt={`Option ${o.letter}`} />
-                  </button>
-                ))}
-              </div>
             );
           })}
         </div>

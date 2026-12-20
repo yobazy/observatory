@@ -11,9 +11,12 @@ import { Scrim } from "./Scrim";
 
 export const openLink = openExternal;
 
-/** A dev server's address: in the app's browser (or the system's, as
- *  Settings has it), and with ⌥ in the other. */
-export const openServer = (e: React.MouseEvent, url: string, from?: string) => openDevServer(url, from, e.altKey);
+/** A dev server's address: in the app's browser, or with ⌥ in the system
+ *  browser. */
+export function openServer(e: React.MouseEvent, url: string, from?: string) {
+  if (e.altKey) void openExternal(url);
+  else openDevServer(url, from);
+}
 
 /** Up, or up where only its own machine (pc) can reach it. */
 function ServerDot({ localOn }: { localOn: string | null }) {

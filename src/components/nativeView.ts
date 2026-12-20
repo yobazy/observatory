@@ -30,8 +30,6 @@ export interface NativeView {
   label: string;
   /** The command that moves or hides it. */
   place: string;
-  /** What else that command is told: which tab. */
-  args?: Record<string, unknown>;
   /** Whether its view is the one on screen. */
   shown: boolean;
   /** What it shows: a change opens it again. */
@@ -44,8 +42,6 @@ export interface NativeView {
  *  the picture standing in for it while it's hidden under something. */
 export function useNativeView(stage: React.RefObject<HTMLDivElement | null>, view: NativeView): string | null {
   const { label, place: placeCmd, shown, nav } = view;
-  const args = useRef(view.args);
-  args.current = view.args;
   const opener = useRef(view.open);
   opener.current = view.open;
   const [frozen, setFrozen] = useState<string | null>(null);
@@ -83,7 +79,7 @@ export function useNativeView(stage: React.RefObject<HTMLDivElement | null>, vie
     const key = JSON.stringify({ bounds, visible });
     if (key === last.current) return;
     last.current = key;
-    await invoke(placeCmd, { ...args.current, bounds, visible }).catch(() => {});
+    await invoke(placeCmd, { bounds, visible }).catch(() => {});
     // Live again: drop the picture once the page is back over it.
     if (visible) setTimeout(() => !covering.current && freeze(null), 60);
   }, [stage, shown, freeze, label, placeCmd]);
@@ -132,7 +128,7 @@ export function useNativeView(stage: React.RefObject<HTMLDivElement | null>, vie
     () => () => {
       last.current = "";
       freeze(null);
-      if (!isPreview()) void invoke(placeCmd, { ...args.current, bounds: { x: 0, y: 0, w: 1, h: 1 }, visible: false }).catch(() => {});
+      if (!isPreview()) void invoke(placeCmd, { bounds: { x: 0, y: 0, w: 1, h: 1 }, visible: false }).catch(() => {});
     },
     [placeCmd, freeze],
   );

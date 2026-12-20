@@ -6,7 +6,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isPreview } from "./client";
 import { getState, setState, subscribe, type State } from "./store";
-import { restoredTabs, watchTabs } from "./browser";
 import { allDrafts, restoreDraft, saveDrafts } from "./drafts";
 import { arrangementOf, selfOf, updateArrangement } from "./splitsStore";
 import { parseLayouts } from "./splits";
@@ -143,9 +142,8 @@ export async function restoreCheckpoint(cp: Checkpoint) {
     review: cp.review,
     reviewFrom: cp.reviewFrom,
     compare: cp.compare,
-    preview: restoredTabs(cp.preview as PreviewState | null) ?? s.preview,
+    preview: (cp.preview as PreviewState | null) ?? s.preview,
   }));
-  watchTabs();
   // Read the way a saved one is, so a bad one is left out.
   const layout = cp.layout && parseLayouts(JSON.stringify({ [cp.layout.worktree]: cp.layout.arrangement }))[cp.layout.worktree];
   if (cp.layout && layout && cp.layout.worktree in s.worktrees) updateArrangement(cp.layout.worktree, () => layout);

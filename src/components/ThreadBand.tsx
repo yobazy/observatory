@@ -15,6 +15,7 @@ import { afterClosing } from "../nebula/recentThreads";
 import { closeThread, useVerdict } from "../nebula/verdicts";
 import { useLanded } from "../nebula/prwatch";
 import { openLeadChat, useIsLead } from "../nebula/leadCalls";
+import { BROWSER_PATH } from "../nebula/browser";
 import type { Agent, TerminalTab } from "../nebula/types";
 import { TextDialog, type TextDialogSpec } from "./Dialogs";
 import { AgentServerLink } from "./Run";
@@ -86,7 +87,7 @@ export function ThreadBand({
   const about = agent
     ? [project?.name, wt?.branch, harnessLabel(agent), relativeTime(agent.status_changed_at)].filter(Boolean).join(" · ")
     : where;
-  const browsing = state.preview?.files[state.preview.active]?.kind === "web";
+  const browsing = state.preview?.files[state.preview.active]?.path === BROWSER_PATH;
   const live = agent && !agent.archived;
   const restart = () => agent && void request("RestartAgent", { id: agent.id });
   const archive = () => {

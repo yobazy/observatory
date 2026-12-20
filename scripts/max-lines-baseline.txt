@@ -10,7 +10,7 @@ src-tauri/src/usage_sources.rs	694
 src/components/DispatchBoard.tsx	684
 src/components/Inbox.tsx	666
 src/components/MapView.tsx	783
-src/components/Preview.tsx	707
+src/components/Preview.tsx	785
 src/nebula/mock.ts	1029
-src/nebula/replycard.ts	615
+src/nebula/replycard.ts	635
 src/nebula/router.ts	622

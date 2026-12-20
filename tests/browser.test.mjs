@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addressOf, errorPrompt, isLocalUrl, linkPlace, overlaps, pageKey, problems, rateGate, tabFor } from '../src/nebula/browserText.ts';
+import { addressOf, errorPrompt, isLocalUrl, overlaps, pageKey, problems } from '../src/nebula/browserText.ts';
 import { commentPrompt } from '../src/nebula/commentText.ts';
 
 test('the address bar fills in what a dev server address leaves out', () => {
@@ -74,35 +74,4 @@ test('comments on a running page ask for the code to change, not a file', () => 
     'Feedback on the running page at http://localhost:5173/cart. Please change the code that renders it:\n\n' +
       '1. The <button> "Check out" (button#checkout): Make it green',
   );
-});
-
-test('web links open outside and dev servers here, until Settings says otherwise', () => {
-  assert.equal(linkPlace('https://github.com/a/b', {}), 'outside');
-  assert.equal(linkPlace('https://github.com/a/b', { web: true }), 'here');
-  assert.equal(linkPlace('http://localhost:5173/', {}), 'here');
-  assert.equal(linkPlace('http://localhost:5173/', { dev: false, web: true }), 'outside');
-  // pc's localhost, opened at pc's address, is still a dev server.
-  assert.equal(linkPlace('http://pc.example.ts.net:5173/', { local: 'http://localhost:5173/' }), 'here');
-});
-
-test('⌥ sends a link to the other place, and mail never comes here', () => {
-  assert.equal(linkPlace('https://github.com/a/b', {}, true), 'here');
-  assert.equal(linkPlace('https://github.com/a/b', { web: true }, true), 'outside');
-  assert.equal(linkPlace('http://localhost:5173/', {}, true), 'outside');
-  assert.equal(linkPlace('mailto:a@b.test', { web: true }, true), 'outside');
-  assert.equal(linkPlace('javascript:alert(1)', { web: true }), 'outside');
-});
-
-test('a page already in a tab is shown there; a dev server goes to its own tab', () => {
-  const open = ['https://github.com/a', 'http://localhost:5173/cart', ''];
-  assert.deepEqual(tabFor(open, 'https://github.com/a'), { tab: 0, go: false });
-  assert.equal(tabFor(open, 'https://github.com/b'), null);
-  assert.deepEqual(tabFor(open, 'http://localhost:5173'), { tab: 1, go: false });
-  assert.deepEqual(tabFor(open, 'http://localhost:5173/about'), { tab: 1, go: true });
-  assert.equal(tabFor(open, 'http://localhost:3000'), null);
-});
-
-test('a page can ask for only so many tabs in a row', () => {
-  const allow = rateGate(2, 1000);
-  assert.deepEqual([allow(0), allow(10), allow(20), allow(1005), allow(1006)], [true, true, false, true, false]);
 });

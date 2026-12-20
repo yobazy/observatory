@@ -131,7 +131,6 @@ const HAND: Record<string, Default> = {
   "preview-hover": pref("previewOnHover", true),
   "preview-shown-files": pref("previewShownFiles", true),
   "dev-servers": pref("devServersInApp", true),
-  "web-links": pref("webLinksInApp", false),
   // Dispatch & automations
   router: pref("routerCommand", ""),
   "dispatch-cap": pref("dispatchCap", null, (p) => setLimit(p.dispatchCap)),

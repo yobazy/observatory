@@ -10,7 +10,6 @@ import { saysRunning } from "./checkin.ts";
 import { textCache } from "./textCache.ts";
 import { revisions, withBefore, withRevisions } from "./askVersions.ts";
 import { OPTION, boldWhole, detailUnder, optionText, readOptionLine, sentenceEnd, splitDots, splitOption, type Option } from "./askOptions.ts";
-import { imagesIn } from "./replyImages.ts";
 
 export type { Option } from "./askOptions.ts";
 export { readVerdict } from "./verdictLine.ts";
@@ -46,7 +45,7 @@ export interface Card {
   /** Markdown under the Needs you list: "I'd pick 1A, 2B…". */
   asksNote: string;
   details: string | null;
-  /** The images the reply names, in order, as it writes them (replyImages.ts). */
+  /** Absolute paths of the images the reply names, in order. */
   images: string[];
   /** Absolute paths of the videos it names: in backticks a path may have
    *  spaces, as a render's file name often does. */
@@ -164,6 +163,7 @@ function verdictOf(line: string): Chip | null {
 // A numbered decision, also as a bullet or with its number in bold:
 // "2. Ship today?", "- 2. Ship today?", "- **2. Ship today?** A …".
 const ITEM = /^\s*(?:[-*]\s+)?(\*\*|__)?(\d+)[.)]\s+(.+)$/;
+const IMAGE = /(?:^|[\s`("'[])(\/[^\s`)"'\]]+\.(?:png|jpe?g|gif|webp|svg|avif))/gi;
 const VIDEO = /`(\/[^`\n]+\.(?:mp4|m4v|mov|webm))`|(?:^|[\s("'[])(\/[^\s`)"'\]]+\.(?:mp4|m4v|mov|webm))/gi;
 
 // Where a Needs you or Decisions heading started, among the section's lines.
@@ -335,7 +335,7 @@ function parseCard(text: string): Card {
   }
 
   const details = sections.details.join("\n").trim();
-  const images = imagesIn(text);
+  const images = [...new Set([...text.matchAll(IMAGE)].map((m) => m[1]))];
   const videos = [...new Set([...text.matchAll(VIDEO)].map((m) => m[1] ?? m[2]))];
   return {
     headline,
@@ -540,6 +540,26 @@ export function turnsOf(entries: { n: number; kind: string; text: string }[]): {
     }
   }
   return out;
+}
+
+/** A reply's two pictures as before and after, when it says which is which:
+ *  by their names ("reader-before.png") or on the lines naming them. */
+export function beforeAfter(images: string[], text: string): [string, string] | null {
+  if (images.length !== 2) return null;
+  const said = (p: string) => {
+    const name = p.split("/").pop() ?? p;
+    const line = text.split("\n").find((l) => l.includes(p)) ?? "";
+    for (const where of [name, line]) {
+      const before = /\bbefore\b/i.test(where.replace(/[-_.]/g, " "));
+      const after = /\bafter\b/i.test(where.replace(/[-_.]/g, " "));
+      if (before !== after) return before ? "before" : "after";
+    }
+    return null;
+  };
+  const [a, b] = images.map(said);
+  if (a === "before" && b === "after") return [images[0], images[1]];
+  if (a === "after" && b === "before") return [images[1], images[0]];
+  return null;
 }
 
 /** What a thread waits on you for, as Decisions lists it. */

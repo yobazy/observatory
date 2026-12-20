@@ -1,20 +1,25 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
-import { isPreview, IS_WEB } from "../nebula/client";
-import { isTab, newTab, openLink } from "../nebula/browser";
+import { isPreview } from "../nebula/client";
 import { openInApp } from "../nebula/openInApp";
 import { flash, flashSetting, useAppState } from "../nebula/store";
 import {
   baseName,
+  cardPointer,
   closePreview,
   closePreviewFile,
+  DEMO_HTML,
+  describe,
   dirName,
+  hideCard,
   openPreview,
   previewUrl,
-  modifiedAt,
+  readText,
   showPreviewFile,
+  useHover,
   type PreviewFile,
 } from "../nebula/preview";
 import { currentEditor } from "./Editor";
@@ -35,7 +40,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The files open in the preview, over the terminal or beside it. */
 export function PreviewPane() {
-  const { preview, prefs } = useAppState();
+  const { preview, prefs, browser } = useAppState();
   const beside = prefs.previewPlacement === "beside";
   const root = useRef<HTMLElement>(null);
   const [width, setWidth] = useState<Width>("full");
@@ -43,10 +48,10 @@ export function PreviewPane() {
   const file = preview ? preview.files[preview.active] : undefined;
   const [commenting, setCommenting] = useState(false);
   const [picked, setPicked] = useState<{ target: Target; spot: Spot } | null>(null);
-  const web = isTab(file);
+  const web = file?.kind === "web";
   const canComment = file?.kind === "html" || file?.kind === "markdown" || file?.kind === "image" || web;
   // A live page's comments are filed under the page, not the tab.
-  const commentPath = web ? pageKey(file.page.url) : file?.path ?? "";
+  const commentPath = web ? pageKey(browser?.url ?? "") : file?.path ?? "";
   const onPick = useCallback((target: Target, spot: Spot) => setPicked({ target, spot }), []);
   const stopCommenting = useCallback(() => {
     setPicked(null);
@@ -63,17 +68,16 @@ export function PreviewPane() {
 
   // Live reload: the agent rewriting the file shows at once.
   const path = file?.path;
-  const machine = file?.machine;
   useEffect(() => {
     if (!path || isPreview() || web) return;
     let last = -1;
     const timer = setInterval(async () => {
-      const modified = await modifiedAt(path, machine);
+      const [modified] = await invoke<number[]>("preview_modified", { paths: [path] }).catch(() => [-1]);
       if (last >= 0 && modified !== last) setRev((r) => r + 1);
       last = modified;
     }, 1000);
     return () => clearInterval(timer);
-  }, [path, web, machine]);
+  }, [path, web]);
 
   if (!preview || !file) return null;
 
@@ -116,36 +120,26 @@ export function PreviewPane() {
     >
       <header className="fpv-head top-band" data-tauri-drag-region>
         <div className="fpv-tabs" role="tablist" data-tauri-drag-region>
-          {preview.files.map((f, i) => {
-            const name = isTab(f) ? browserTabName(f.page) : baseName(f.path);
-            return (
+          {preview.files.map((f, i) => (
             <div
               key={f.path}
               className={`fpv-tab${i === preview.active ? " is-on" : ""}`}
-              title={isTab(f) ? f.page.url || name : f.path}
-              // The middle button closes a tab, as in a browser.
-              onAuxClick={(e) => e.button === 1 && closePreviewFile(i)}
+              title={f.path}
               ref={i === preview.active ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}
             >
               <button role="tab" aria-selected={i === preview.active} onClick={() => showPreviewFile(i)}>
                 {f.kind === "web" && <GlobeGlyph />}
-                <span className="fpv-tab-name">{name}</span>
+                {f.kind === "web" ? browserTabName(browser) : baseName(f.path)}
               </button>
               <button
                 className="fpv-tab-x"
-                aria-label={`Close ${name}`}
+                aria-label={`Close ${f.kind === "web" ? browserTabName(browser) : baseName(f.path)}`}
                 onClick={() => closePreviewFile(i)}
               >
                 ×
               </button>
             </div>
-            );
-          })}
-          {!IS_WEB && (
-            <button className="icon-btn fpv-tab-new" onClick={() => newTab("", file.from)} aria-label="New browser tab" title="New browser tab">
-              +
-            </button>
-          )}
+          ))}
         </div>
         <div className="fpv-actions">
           {canComment && (
@@ -180,8 +174,7 @@ export function PreviewPane() {
               <button className="icon-btn" onClick={() => setRev((r) => r + 1)} title="Reload" aria-label="Reload">
                 ↻
               </button>
-              {/* Its apps are this Mac's; a file elsewhere has none here. */}
-              {!file.machine && <OpenMenu file={file} />}
+              <OpenMenu file={file} />
             </>
           )}
           <button className="icon-btn" onClick={close} aria-label="Close preview" title="Close (Esc)">
@@ -191,7 +184,6 @@ export function PreviewPane() {
       </header>
       {!web && <div className="fpv-bar">
         <span className="fpv-where" title={file.path}>
-          {file.machine ? `${file.machine}: ` : ""}
           {dirName(file.path)}
         </span>
         {file.kind === "html" && (
@@ -221,7 +213,7 @@ export function PreviewPane() {
       )}
       <div className="fpv-body">
         {web ? (
-          <BrowserView key={file.path} file={file} commenting={commenting} onPick={onPick} onEscape={stopCommenting} />
+          <BrowserView file={file} commenting={commenting} onPick={onPick} onEscape={stopCommenting} />
         ) : (
         <FileView
           key={file.path}
@@ -309,21 +301,21 @@ function FileView({ file, rev, width, ...picking }: { file: PreviewFile; rev: nu
     case "html":
       return <HtmlView file={file} rev={rev} width={width} {...picking} />;
     case "markdown":
-      return <MarkdownView path={file.path} machine={file.machine} from={file.from} rev={rev} {...picking} />;
+      return <MarkdownView path={file.path} from={file.from} rev={rev} {...picking} />;
     case "image":
       return <ImageView file={file} rev={rev} {...picking} />;
     case "video":
       return (
         <div className="fpv-stage fpv-image">
-          <video key={rev} src={previewUrl(file.path, rev, false, file.machine)} controls autoPlay playsInline />
+          <video key={rev} src={previewUrl(file.path, rev)} controls autoPlay playsInline />
         </div>
       );
     case "pdf":
       return <PdfView file={file} rev={rev} />;
     case "csv":
-      return <SheetView path={file.path} machine={file.machine} rev={rev} />;
+      return <SheetView path={file.path} rev={rev} />;
     default:
-      return <TextView path={file.path} machine={file.machine} rev={rev} goto={file.goto} />;
+      return <TextView path={file.path} rev={rev} goto={file.goto} />;
   }
 }
 
@@ -487,7 +479,7 @@ function ImageView({
       >
         <img
           ref={img}
-          src={previewUrl(file.path, rev, false, file.machine)}
+          src={previewUrl(file.path, rev)}
           alt={baseName(file.path)}
           draggable={false}
           onLoad={() => {
@@ -561,14 +553,14 @@ function ImageView({
 
 /** Markdown as HTML, sanitized: a doc can't run script in the app. Relative
  *  images load from beside the doc; links to other docs and pages open
- *  here, and web links where links go. */
-export function renderMarkdown(text: string, path: string, machine?: string): string {
+ *  here, and web links in the browser. */
+export function renderMarkdown(text: string, path: string): string {
   const html = DOMPurify.sanitize(marked.parse(text, { async: false }) as string);
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   const dir = path.slice(0, path.lastIndexOf("/"));
   for (const img of doc.querySelectorAll("img")) {
     const src = img.getAttribute("src") ?? "";
-    if (src && !/^[a-z]+:/i.test(src)) img.setAttribute("src", previewUrl(joinPath(dir, src), 0, false, machine));
+    if (src && !/^[a-z]+:/i.test(src)) img.setAttribute("src", previewUrl(joinPath(dir, src)));
   }
   return doc.body.innerHTML;
 }
@@ -600,19 +592,18 @@ function findBlock(root: HTMLElement, target: Target): Element | null {
 
 function MarkdownView({
   path,
-  machine,
   from,
   rev,
   commenting,
   onPick,
-}: { path: string; machine?: string; from?: string; rev: number } & Picking) {
-  const { text, error } = useText(path, rev, machine);
+}: { path: string; from?: string; rev: number } & Picking) {
+  const { text, error } = useText(path, rev);
   const doc = useRef<HTMLElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const lit = useRef<Element | null>(null);
   const comments = useAppState().comments[path];
   const [pins, setPins] = useState<{ n: number; top: number; left: number; sent: boolean }[]>([]);
-  const html = text === null ? "" : renderMarkdown(text, path, machine);
+  const html = text === null ? "" : renderMarkdown(text, path);
 
   // Pins sit in the margin, at the top left of what each comment is on.
   useLayoutEffect(() => {
@@ -684,7 +675,7 @@ function MarkdownView({
         if (!href || href.startsWith("#")) return;
         e.preventDefault();
         if (/^https?:/i.test(href)) {
-          openLink(href, from, e.altKey);
+          void import("@tauri-apps/plugin-opener").then(({ openUrl }) => openUrl(href)).catch(() => {});
         } else if (!/^[a-z]+:/i.test(href)) {
           void openPreview([joinPath(path.slice(0, path.lastIndexOf("/")), href.split("#")[0])], from);
         }
@@ -699,9 +690,96 @@ function MarkdownView({
   );
 }
 
-function SheetView({ path, machine, rev }: { path: string; machine?: string; rev: number }) {
-  const { text, error } = useText(path, rev, machine);
+function SheetView({ path, rev }: { path: string; rev: number }) {
+  const { text, error } = useText(path, rev);
   if (error) return <p className="fpv-empty">{error}</p>;
   if (text === null) return <p className="fpv-empty">Reading…</p>;
   return <CsvView path={path} text={text} />;
+}
+
+// ---- the hover card ----
+
+const CARD_W = 340;
+const CARD_H = 272;
+
+/** A path's preview beside the pointer while it rests on the path. */
+export function HoverCard() {
+  const hover = useHover();
+  const [file, setFile] = useState<PreviewFile | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFile(null);
+    setText(null);
+    setError(null);
+    if (!hover) return;
+    let live = true;
+    describe(hover.path)
+      .then(async (f) => {
+        if (!live) return;
+        setFile(f);
+        if (f.kind === "markdown" || f.kind === "text" || f.kind === "csv") {
+          const t = await readText(f.path);
+          if (live) setText(t);
+        }
+      })
+      .catch((e) => live && setError(errText(e)));
+    return () => {
+      live = false;
+    };
+  }, [hover?.path]);
+
+  if (!hover) return null;
+  // Beside the pointer, kept inside the window.
+  const left = Math.min(hover.x + 14, window.innerWidth - CARD_W - 12);
+  const below = hover.y + 18 + CARD_H < window.innerHeight;
+  const top = below ? hover.y + 18 : Math.max(12, hover.y - CARD_H - 14);
+
+  return createPortal(
+    <div
+      className="fpv-card"
+      style={{ left, top, width: CARD_W }}
+      onMouseEnter={() => cardPointer(true)}
+      onMouseLeave={() => cardPointer(false)}
+      onClick={() => {
+        hideCard();
+        void openPreview([hover.path], hover.from);
+      }}
+      role="button"
+      aria-label={`Open ${baseName(hover.path)} in the preview`}
+    >
+      <div className="fpv-card-body">
+        {error ? (
+          <p className="fpv-empty">{error}</p>
+        ) : !file ? (
+          <p className="fpv-empty">…</p>
+        ) : file.kind === "html" ? (
+          <iframe
+            className="fpv-thumb"
+            title={baseName(file.path)}
+            sandbox="allow-scripts"
+            tabIndex={-1}
+            {...(isPreview() ? { srcDoc: DEMO_HTML } : { src: previewUrl(file.path) })}
+          />
+        ) : file.kind === "image" ? (
+          <img className="fpv-card-img" src={previewUrl(file.path)} alt="" />
+        ) : file.kind === "video" ? (
+          <video className="fpv-card-img" src={previewUrl(file.path)} muted autoPlay loop playsInline />
+        ) : file.kind === "markdown" && text !== null ? (
+          <article className="md-doc md-doc-mini" dangerouslySetInnerHTML={{ __html: renderMarkdown(text.slice(0, 4000), file.path) }} />
+        ) : text !== null ? (
+          <pre className="fpv-text fpv-text-mini">{text.split("\n").slice(0, 16).join("\n")}</pre>
+        ) : (
+          <p className="fpv-empty">{file.kind === "pdf" ? "PDF" : "…"}</p>
+        )}
+      </div>
+      <footer className="fpv-card-foot">
+        <span className="fpv-card-name">{baseName(hover.path)}</span>
+        <span className="fpv-card-dir">{dirName(hover.path)}</span>
+        <span className="fpv-card-hint">Click to open</span>
+      </footer>
+    </div>,
+    document.body,
+  );
 }
