@@ -2,6 +2,7 @@
 // the store: the thread's title and branch, its PR, and what it needs or did.
 import { invoke } from "@tauri-apps/api/core";
 import { worktreeName } from "./branches";
+import { stalledWhy } from "./deskLeft";
 import { isPreview } from "./client";
 import { eventLine, eventNeed, type LeadEvent } from "./lead";
 import { failedCount, loadReviews } from "./review";
@@ -36,7 +37,7 @@ export async function lineFor(e: LeadEvent): Promise<string | null> {
   const failed =
     raised?.reason ??
     (rev?.state === "failed" ? [failedCount(rev.failures.length), rev.failures[0]].filter(Boolean).join(": ") : null);
-  const summary = fresh || (e.kind === "failed" && failed) || e.kind === "CI failed" || e.kind === "CI passed" ? "" : await turnSummary(a).catch(() => "");
+  const summary = fresh || (e.kind === "failed" && failed) || e.kind === "CI failed" || e.kind === "CI passed" || e.kind === "stalled" ? "" : await turnSummary(a).catch(() => "");
   const found = s.prs[a.worktree_id];
   const url = found?.kind === "found" && found.pr.number === e.pr ? found.pr.url : undefined;
   return eventLine({
@@ -53,7 +54,9 @@ export async function lineFor(e: LeadEvent): Promise<string | null> {
         ? (e.failing ?? []).join(", ") || "a check"
         : e.kind === "CI passed"
           ? "every check passed"
-          : eventNeed(e.kind, a, record, failed, summary),
+          : e.kind === "stalled"
+            ? stalledWhy(s.worktrees[a.worktree_id]?.is_main ? null : s.git[a.worktree_id], found).replace(/^C/, "c") + (s.machineOf[a.id] ? `, on ${s.machineOf[a.id]}` : "")
+            : eventNeed(e.kind, a, record, failed, summary),
     pr: e.kind === "PR opened" ? openPr(found) : e.pr !== undefined ? { number: e.pr, url } : null,
   });
 }

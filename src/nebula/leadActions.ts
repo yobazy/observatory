@@ -153,7 +153,7 @@ export type Report =
   | { kind: "replied"; agentId: string }
   | { kind: "archived"; agentId: string }
   | { kind: "removed"; branch: string }
-  | { kind: "merged"; pr: number }
+  | { kind: "merged"; pr: number; held?: boolean }
   | { kind: "passed"; project: string }
   | { kind: "reported"; to: string }
   | { kind: "answered"; ask: AskAction; yes: boolean; error?: string };
@@ -194,7 +194,7 @@ export function reportLine(r: Report): string {
       case "removed":
         return `removed the worktree on ${r.branch}`;
       case "merged":
-        return `merged #${r.pr}`;
+        return `merged #${r.pr}${r.held ? ", which was labelled hold" : ""}`;
       case "passed":
         return `passed to Lead ${r.project}`;
       case "reported":
@@ -242,7 +242,7 @@ export interface RunDeps {
    *  known), still at `head` (unset: the commit the app has it at). */
   remove: (where: string, head?: string) => Promise<unknown>;
   /** Merge a PR, by number, if GitHub has it ready now (leadMerge.ts). */
-  merge: (pr: number) => Promise<unknown>;
+  merge: (pr: number) => Promise<{ held: boolean } | void>;
   /** Why the user can't be asked to merge a PR, from GitHub, or null. */
   askable: (pr: number) => Promise<string | null>;
   /** File a bug with Observatory's lead (decide() found it running); its name. */
@@ -309,9 +309,10 @@ async function carryOut(a: LeadAction, c: DecideContext, deps: RunDeps, out: Run
       await deps.remove(where, head);
       return done({ kind: "removed", branch: found.name }, `Removed ${found.name}`);
     }
-    case "merge":
-      await deps.merge(a.pr);
-      return done({ kind: "merged", pr: a.pr }, `Merged #${a.pr}`);
+    case "merge": {
+      const held = !!(await deps.merge(a.pr))?.held;
+      return done({ kind: "merged", pr: a.pr, ...(held ? { held } : {}) }, `Merged #${a.pr}${held ? ", which was labelled hold" : ""}`);
+    }
     case "nudge":
       await deps.nudge(a.agentId, a.message);
       return done({ kind: "nudged", agentId: a.agentId }, `Nudged ${deps.name(a.agentId)}`);

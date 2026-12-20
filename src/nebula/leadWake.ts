@@ -19,6 +19,7 @@ export function wakes(e: Pick<LeadEvent, "kind" | "threadId">, m: Minding): bool
   const mine = m.started(e.threadId);
   switch (e.kind) {
     case "failed":
+    case "stalled":
     case "CI failed":
       return true;
     case "CI passed":
