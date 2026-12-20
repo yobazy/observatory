@@ -135,8 +135,12 @@ async function run(req: Req): Promise<unknown> {
       const box = el.getBoundingClientRect();
       if (!el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)))
         el.scrollIntoView({ block: "center" });
-      if (req.cmd === "click") el.click();
-      else {
+      if (req.cmd === "click" && req.hold === undefined) el.click();
+      else if (req.cmd === "click") {
+        // With keys held ("shift", "cmd+shift"), read as a chord's.
+        const { metaKey, shiftKey, altKey, ctrlKey } = chord(`${str(req, "hold")}+esc`);
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, metaKey, shiftKey, altKey, ctrlKey }));
+      } else {
         // A right-click, for the menus a row keeps there.
         const r = el.getBoundingClientRect();
         el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
