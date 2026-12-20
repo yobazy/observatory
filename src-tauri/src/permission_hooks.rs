@@ -167,6 +167,8 @@ pub struct Files {
     /// nebula's shared settings, which the local layer lies over.
     pub nebula_shared: PathBuf,
     pub exe: PathBuf,
+    /// Whether Codex is used here, so it gets its launcher (codex_launch.rs).
+    pub codex: bool,
 }
 
 impl Files {
@@ -179,6 +181,7 @@ impl Files {
             nebula_local: nebula_core::paths::config_local_path(),
             nebula_shared: nebula_core::paths::config_path(),
             exe: std::env::current_exe().map_err(|e| e.to_string())?,
+            codex: crate::codex_launch::used(),
         })
     }
 }

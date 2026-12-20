@@ -81,6 +81,7 @@ fn the_serve_puts_run_free_in_and_takes_it_out_when_the_setting_goes_back() {
         nebula_local: d.join("nebula/config.local.json"),
         nebula_shared: d.join("nebula/config.json"),
         exe: PathBuf::from("/opt/observatory/observatory"),
+        codex: false,
     };
     std::fs::create_dir_all(d.join("claude")).unwrap();
     std::fs::write(&at.claude, r#"{ "model": "opus" }"#).unwrap();

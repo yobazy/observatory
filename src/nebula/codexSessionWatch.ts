@@ -1,6 +1,7 @@
 // Looks for the logs of Codex threads nebula has no session id for
 // (codexSession.ts): the first rollout in the thread's checkout to start
-// after it, that no other thread has (codex_find.rs). The thread's
+// after it, that no other thread has (codex_find.rs). That machine notes
+// it too, so the thread wakes in it (codex_launch.rs). The thread's
 // checkout routes the look to the machine it runs on (remoteRoute.ts).
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -21,7 +22,7 @@ async function look(a: Agent) {
   const taken = Object.values(s.agents)
     .filter((o) => o.id !== a.id && o.kind === "codex" && o.session_id && (s.machineOf[o.id] ?? null) === machine)
     .map((o) => o.session_id as string);
-  const session = await invoke<string | null>("codex_session_for", { cwd, since, taken }).catch(() => null);
+  const session = await invoke<string | null>("codex_session_for", { cwd, since, taken, agent: a.id }).catch(() => null);
   if (!session) return;
   sessionFound(a.id, session);
   setState((st) => {
