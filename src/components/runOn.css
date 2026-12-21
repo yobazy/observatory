@@ -41,6 +41,9 @@
   border: 1px dashed var(--line);
   border-radius: var(--r-md);
 }
+.run-on-setup .dialog-note code {
+  font-size: 12px;
+}
 .run-on-setup .dialog-note {
   margin: 0;
 }
@@ -63,23 +66,10 @@
 .run-on-setup-head .btn.is-on {
   border-color: var(--accent);
 }
-.run-on-command,
 .run-on-folder {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.run-on-command code {
-  flex: 1;
-  min-width: 0;
-  padding: 6px 8px;
-  background: var(--night);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  font-size: 12px;
-  overflow-x: auto;
-  white-space: nowrap;
-  user-select: all;
 }
 .run-on-folder input {
   flex: 1;
