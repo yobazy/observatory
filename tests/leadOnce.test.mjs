@@ -496,7 +496,7 @@ test("what was held for a lead reaches the one it's restarted as, once, when its
   }
 });
 
-test("a Yes that couldn't be noted in one copy can be given in another", async () => {
+for (const lost of ['holder', 'other']) test(`a Yes that couldn't be noted in one copy can be given in another (${lost})`, async () => {
   const gh = github(12);
   const one = await start({ level: 3, github: gh });
   one.says('ASK merge #12: you asked for it');
@@ -506,11 +506,49 @@ test("a Yes that couldn't be noted in one copy can be given in another", async (
   await two.later(GONE);
   const [o] = one.m.leadActs().history;
   const yes = (x) => x.m.answerLeadAsk('L', o.n, o.asks[0], true, o.at);
-  lose(one, (r) => r.answering.length === 1);
-  await assert.rejects(yes(one), /pc went away/);
+  // The copy that has the lead, or the other: `lose` fails whichever asks first.
+  const [a, b] = lost === 'holder' ? [one, two] : [two, one];
+  lose(a, (r) => r.answering.length === 1);
+  await assert.rejects(yes(a), /pc went away/);
   await one.later(GONE);
-  await yes(two);
+  await two.later(GONE);
+  await yes(b);
   assert.deepEqual(gh.asked, [12]);
-  assert.equal(await yes(one), null);
+  assert.equal(await yes(a), null);
   assert.deepEqual(gh.asked, [12]);
+});
+
+test('a lead restarted twice while its machine is away still gets what was held for the first, once', async () => {
+  const names = ['N', 'M'];
+  const app = await start({ worktrees: FIX, agents: fixer(), daemon: (w) => (w === 'CreateAgent' ? { Agent: names.shift() } : null) });
+  needs(app);
+  await until(() => app.record().held.length === 1);
+  await settled();
+  const list = (id) => app.m.setState((s) => ({ agents: { ...s.agents, [id]: { ...s.agents.L, id, archived: false, status: 'finished', status_changed_at: 80 } } }));
+  app.away = 'pc is unreachable';
+  for (const id of ['N', 'M']) {
+    await app.m.startProjectLead('p', { model: 'x', notes: '', level: 4 });
+    list(id);
+    await app.later(3_000);
+  }
+  app.away = null;
+  await app.later(GONE);
+  await app.later(GONE);
+  const held = (id) => app.records.get(id)?.record.held.length ?? 0;
+  assert.deepEqual([held('L'), held('N'), held('M')], [0, 0, 1]);
+  assert.equal(app.storage.get('observatory.heldMoves'), '[]');
+});
+
+test("lines a copy died sending to a lead that's then restarted: the new one hears they may be missing", async () => {
+  const app = await start({ worktrees: FIX, agents: fixer(), daemon: (w) => (w === 'CreateAgent' ? { Agent: 'N' } : null) });
+  const { record } = app.records.get('L');
+  app.records.set('L', { rev: 9e14, record: { ...record, sending: [{ id: 's', copy: 'gone', at: Date.now(), lines: ['[observatory] needs you: Fix'] }] } });
+  await app.m.startProjectLead('p', { model: 'x', notes: '', level: 4 });
+  app.m.setState((s) => ({ agents: { ...s.agents, N: { ...s.agents.L, id: 'N', archived: false, status: 'finished', status_changed_at: 80 } } }));
+  await app.later(GONE);
+  assert.equal(app.records.get('N').record.held.length, 0);
+  await app.later(6 * 60_000);
+  await app.later(GONE);
+  assert.match(app.records.get('N').record.held.join(), /quit while sending you 1 routine update/);
+  assert.equal(app.storage.get('observatory.heldMoves'), '[]');
 });

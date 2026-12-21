@@ -2,6 +2,7 @@
 // claims, and the lines held for a lead's next wake. The record is on the
 // lead's own machine, so for a lead on pc every call here goes there.
 import { invoke } from "@tauri-apps/api/core";
+import { allCards } from "./cards";
 import { isPreview } from "./client";
 import { LINE_PREFIX } from "./lead";
 import { adoptAsks, leadActs } from "./leadActions";
@@ -62,6 +63,8 @@ async function update(leadId: string, f: (r: LeadRecord, now: number) => LeadRec
  *  heard how they went. */
 const mine = new Map<string, ReturnType<Mine>>();
 
+const settled = (r: LeadRecord, now: number) => tidy(r, ME, now, (id) => mine.get(id) ?? "not done");
+
 const nextBeat = new Map<string, number>();
 /** Leads whose machine runs an Observatory without records. */
 const old = new Set<string>();
@@ -75,10 +78,11 @@ export function keepLead(leadId: string, then: () => void, tooOld: () => void, o
   nextBeat.set(leadId, Date.now() + BEAT_MS);
   const was = isMine(leadId);
   const beat = (r: LeadRecord, now: number) => {
-    const held = take(r, ME, now);
-    return held && tidy(held, ME, now, (id) => mine.get(id) ?? "not done");
+    // What this copy left unfinished is settled whoever has the lead.
+    const next = settled(take(r, ME, now) ?? r, now);
+    return next === r ? null : next;
   };
-  for (const m of moves) if (m.to === leadId) void move(m);
+  for (const m of moves) if (leadOf(m.project) === leadId) void move(m);
   void update(leadId, beat).then(
     () => {
       old.delete(leadId);
@@ -264,14 +268,16 @@ export async function withHeldLines<T>(leadId: string, go: (first: string[]) => 
   }
 }
 
-/** What was held for a lead that was restarted, on its way to the one that
- *  took its place: tried until it's there, over a restart of the app too. */
+/** What was held for a lead that was restarted, on its way to the project's
+ *  lead by then, which may have been restarted again: tried until it's there,
+ *  over a restart of the app too. */
 interface Move {
   id: string;
   from: string;
-  to: string;
+  project: string;
   at: number;
 }
+const leadOf = (project: string) => allCards()[project]?.lead?.agentId;
 const MOVES = "observatory.heldMoves";
 /** After this long the lead before can't be read any more, and the new one is told. */
 const MOVE_MS = 60 * 60_000;
@@ -281,7 +287,7 @@ const moving = new Set<string>();
 function loadMoves(): Move[] {
   try {
     const raw = JSON.parse(localStorage.getItem(MOVES) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((m) => [m?.id, m?.from, m?.to].every((x) => typeof x === "string") && typeof m.at === "number") : [];
+    return Array.isArray(raw) ? raw.filter((m) => [m?.id, m?.from, m?.project].every((x) => typeof x === "string") && typeof m.at === "number") : [];
   } catch {
     return [];
   }
@@ -297,37 +303,46 @@ function setMoves(next: Move[]) {
 
 /** Marked as on its way in the old record, kept here for the new one under the
  *  move's id, then off the old one: tried again from any point, it adds once. */
-async function move({ id, from, to, at }: Move) {
+async function move(m: Move) {
+  const { id, from, project, at } = m;
   if (moving.has(id)) return;
   moving.add(id);
   mine.set(id, "under way");
   try {
     const late = waiting.get(from) ?? [];
     let lines: string[] = [];
+    // A message to it still on its way, or an answer being acted on: what
+    // comes of that is held for it after this, so there's another move to make.
+    let more = false;
     await update(from, (r, now) => {
-      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines), r);
+      const all = late.reduce((x, h) => addHeld(x, h.id, h.lines), settled(r, now));
+      more = all.sending.some((s) => s.id !== id) || all.answering.length > 0;
       const out = all.sending.some((s) => s.id === id) ? all : takeHeld(all, ME, now, id);
       lines = out?.sending.find((s) => s.id === id)?.lines ?? [];
-      return out;
+      return out ?? (all === r ? null : all);
     });
+    const to = leadOf(project);
+    // None for now: they wait for the next one.
+    if (!to || to === from) return;
     if (late.length) setWaiting(from, (waiting.get(from) ?? []).filter((h) => !late.includes(h)));
     if (lines.length) setWaiting(to, [...(waiting.get(to) ?? []).filter((h) => h.id !== id), { id, lines }]);
-    setMoves(moves.filter((m) => m.id !== id));
+    setMoves([...moves.filter((x) => x.id !== id), ...(more ? [{ ...m, id: crypto.randomUUID() }] : [])]);
     void flush(to);
     if (lines.length) await endSend(from, id, true);
   } catch {
-    if (Date.now() - at < MOVE_MS) return;
-    setMoves(moves.filter((m) => m.id !== id));
+    const to = leadOf(project);
+    if (!to || Date.now() - at < MOVE_MS) return;
+    setMoves(moves.filter((x) => x.id !== id));
     void holdLines(to, [`${LINE_PREFIX}Observatory couldn't read the updates held for the lead before you, so some may be missing: look at your threads and PRs as they are now`]);
   } finally {
     moving.delete(id);
   }
 }
 
-/** A restarted lead gets what was held for the one before it. */
-export function handOverHeld(from: string | undefined, to: string) {
+/** A project's restarted lead gets what was held for the one before it. */
+export function handOverHeld(from: string | undefined, project: string) {
   if (!from) return;
-  const m = { id: crypto.randomUUID(), from, to, at: Date.now() };
+  const m = { id: crypto.randomUUID(), from, project, at: Date.now() };
   setMoves([...moves, m]);
   void move(m);
 }
