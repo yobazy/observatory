@@ -94,9 +94,9 @@ const DETAIL_WORDS = { normal: "", thinking: ", with thinking open", verbose: ",
 function reading(prefs: DesktopPrefs): string {
   const as = prefs.chatBubbles !== false ? "a chat" : "a transcript";
   const size = prefs.readerText ?? "medium";
-  const where = prefs.previewPlacement === "beside" ? "beside" : "over";
+  const where = prefs.previewPlacement ? `previews open ${prefs.previewPlacement} the thread` : "desktop images open beside the thread";
   const detail = DETAIL_WORDS[defaultDetail(prefs)];
-  return `Replies read as ${as} in ${size} text${detail}; previews open ${where} the terminal.`;
+  return `Replies read as ${as} in ${size} text${detail}; ${where}.`;
 }
 
 function dispatch(prefs: DesktopPrefs): string {

@@ -31,18 +31,19 @@ test('Sessions says when idle sessions stop, whether safe threads close, and whe
 });
 
 test('Reading & previews says how replies read and where previews open', () => {
-  assert.equal(summaryFor('Reading & previews', {}, fresh), 'Replies read as a chat in medium text; previews open over the terminal.');
+  assert.equal(summaryFor('Reading & previews', { previewPlacement: 'over' }, fresh), 'Replies read as a chat in medium text; previews open over the thread.');
+  assert.equal(summaryFor('Reading & previews', {}, fresh), 'Replies read as a chat in medium text; desktop images open beside the thread.');
   assert.equal(
     summaryFor('Reading & previews', { chatBubbles: false, readerText: 'large', previewPlacement: 'beside' }, fresh),
-    'Replies read as a transcript in large text; previews open beside the terminal.',
+    'Replies read as a transcript in large text; previews open beside the thread.',
   );
   assert.equal(
     summaryFor('Reading & previews', { readDetail: 'thinking' }, fresh),
-    'Replies read as a chat in medium text, with thinking open; previews open over the terminal.',
+    'Replies read as a chat in medium text, with thinking open; desktop images open beside the thread.',
   );
   assert.equal(
     summaryFor('Reading & previews', { chatBubbles: false, readerText: 'large', previewPlacement: 'beside', readDetail: 'verbose' }, fresh),
-    'Replies read as a transcript in large text, with every step open; previews open beside the terminal.',
+    'Replies read as a transcript in large text, with every step open; previews open beside the thread.',
   );
 });
 
